@@ -134,6 +134,12 @@ describe('prunePage', () => {
     expect(find(prunePage(page, [], access({ models: restricted({ invoices: ['total'] }) })), 'Table')!.props).toEqual({ resource: 'invoices' })
   })
 
+  it('keeps a tree whose parent the caller can read, and draws it flat when they cannot', () => {
+    const page: PageModel = { name: 'p', title: 'p', tree: Page({ title: 'p', children: Table({ resource: 'invoices', columns: ['number'], parent: 'memo' }) }) }
+    expect(find(prunePage(page, [], access()), 'Table')!.props.parent).toBe('memo')
+    expect(find(prunePage(page, [], access({ models: restricted({ invoices: ['memo'] }) })), 'Table')!.props).toEqual({ resource: 'invoices', columns: ['number'] })
+  })
+
   it('narrows table columns with a priority by their name, keeping the priority', () => {
     const page: PageModel = { name: 'p', title: 'p', tree: Page({ title: 'p', children: Table({ resource: 'invoices', columns: [{ name: 'total', priority: 1 }, { name: 'status', priority: 2 }] }) }) }
     expect(find(prunePage(page, [], access({ models: restricted({ invoices: ['total'] }) })), 'Table')!.props.columns).toEqual([{ name: 'status', priority: 2 }])

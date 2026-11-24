@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { columnName, type TableProps } from '@protobase/layout'
+import { columnName, treeFields, type TableProps } from '@protobase/layout'
 import type { AppAddress, ResourceModel } from '@protobase/schema'
 import { DataGrid } from '../../../data-grid'
 import { useIsDesktop, useIsXs } from '../../../lib/use-media-query'
@@ -8,6 +8,7 @@ import { recordId } from '../../../live/model-helpers'
 import type { RouteTarget } from '../../../primitives/route-link'
 import { embeddedColumns } from '../../embedded-list/embedded-columns'
 import { embeddedRowTargets } from '../../embedded-list/embedded-row-targets'
+import { useTreeGrid } from '../../embedded-list/tree-grid'
 import { useAdminMeta, usePermissions } from '../../meta-gate'
 import { can } from '../../permissions'
 import { useProjectUi } from '../project-ui'
@@ -18,10 +19,10 @@ import { CardFrame, Quiet } from './card-frame'
 import { phoneSpecs } from './table-phone-columns'
 import { text } from '../messages'
 
-type Props = Pick<TableProps, 'columns' | 'button' | 'title' | 'description' | 'empty'> & { model: ResourceModel; items: readonly unknown[]; actions: ReactNode; className?: string }
+type Props = Pick<TableProps, 'columns' | 'button' | 'title' | 'description' | 'empty' | 'parent' | 'parentKey'> & { model: ResourceModel; items: readonly unknown[]; actions: ReactNode; className?: string }
 
 // The list page's table over records the list around it read, in the list's order: it reads nothing of its own
-const LoadedListTable = ({ model, items, columns, button, title, description, empty, actions, className }: Props) => {
+const LoadedListTable = ({ model, items, columns, button, title, description, empty, actions, className, parent, parentKey }: Props) => {
   const { resources, views } = useAdminMeta()
   const view = views[model.name]
   const { fields: fieldTypes } = useProjectUi()
@@ -32,19 +33,22 @@ const LoadedListTable = ({ model, items, columns, button, title, description, em
   const names = useMemo(() => columns?.map(columnName) ?? listColumnNames(model, view), [columns, model, view])
   const all = useMemo(() => embeddedColumns(model, view, names, { resources, views, fieldTypes }), [model, view, names, resources, views, fieldTypes])
   const specs = useMemo(() => (xs ? phoneSpecs(columns)(all) : all), [xs, columns, all])
-  const gridColumns = useMemo(() => (button ? withRowButton(specs, model, view, button, resources, narrow) : specs), [specs, model, view, button, resources, narrow])
-  const rows = useMemo(() => items.map((item) => ({ ...(item as Record<string, unknown>), id: recordId(model, item as Record<string, unknown>) })), [items, model])
+  const buttoned = useMemo(() => (button ? withRowButton(specs, model, view, button, resources, narrow) : specs), [specs, model, view, button, resources, narrow])
+  const listed = useMemo(() => items.map((item) => ({ ...(item as Record<string, unknown>), id: recordId(model, item as Record<string, unknown>) })), [items, model])
+  const tree = useMemo(() => treeFields({ parent, parentKey }, model), [parent, parentKey, model])
+  const nested = useTreeGrid(listed, buttoned, tree, xs)
+  const rows = nested.rows ?? listed
   const source = useMemo(() => ({ total: rows.length, rowAt: (index: number) => rows[index]! }), [rows])
   const targets = embeddedRowTargets({ model, view, opens: undefined, resources, views, canUpdate })
   const linkTo = (to: AppAddress): RouteTarget => ({ href: href(to), onFollow: () => go(to) })
   return (
     <CardFrame title={title} description={description} actions={actions} className={className}>
-      {rows.length === 0 ? (
+      {listed.length === 0 ? (
         <Quiet>{empty ?? text('nothingYet')}</Quiet>
       ) : (
         <DataGrid
           fit
-          columns={gridColumns}
+          columns={nested.columns}
           source={source}
           latencyMs={0}
           onOpenRow={(row) => go(targets.address(row))}

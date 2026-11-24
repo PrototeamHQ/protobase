@@ -81,6 +81,14 @@ export type TableProps = Omit<DataProps, 'resource'> &
      * with it, and the children draw inside the chosen row's record, or nothing while none is chosen.
      */
     select?: string
+    /**
+     * Tree mode: the field holding the key of each row's parent row, such as `parent_id`. A row whose parent is none of
+     * the rows shown is a root; the others sit indented under their parent, which can fold them away. Siblings keep the
+     * table's order.
+     */
+    parent?: string
+    /** The field of a row that another row's `parent` holds; the primary key by default, and needed when that has several fields. */
+    parentKey?: string
     children?: LayoutChildren
   }
 export type CardRowProps = DataProps & Heading & { limit?: number; empty?: string; span?: GridSpan; children?: LayoutChildren }

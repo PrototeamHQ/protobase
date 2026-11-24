@@ -205,7 +205,8 @@ export const DataGrid = ({ columns: given, source, naturalSort, initialScrollInd
         const editable = Boolean(cellEditor?.editable(row, cell.column.id))
         const linked = rowLink && cell.column.id === linkColumn && !editable ? <RouteLink to={rowLink(row)} className="flex min-w-0 items-center hover:underline">{content}</RouteLink> : content
         const stacked = spec.below ? <div className="flex min-w-0 flex-col items-start gap-1">{linked}{spec.below(row)}</div> : linked
-        return { spec, ...(cellEditing ? cellEditing.cell(index, row, cell.column.id, stacked) : { content: stacked }) }
+        const led = spec.before ? <div className="flex h-full min-w-0 items-center">{spec.before(row)}{stacked}</div> : stacked
+        return { spec, ...(cellEditing ? cellEditing.cell(index, row, cell.column.id, led) : { content: led }) }
       }),
     }
     return reorder ? <SortableRow key={row.id} {...props} row={row} label={reorder.label(row)} /> : <DataRow key={row.id} {...props} />

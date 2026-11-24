@@ -1,3 +1,4 @@
+import type { ResourceModel } from '@protobase/schema'
 import type { LayoutNode } from '../node'
 import { timelineFields } from '../check-timeline'
 import { pageParamValues } from '../page-params'
@@ -5,6 +6,7 @@ import { planReadId, type PlanRead, type ReadPlan } from '../read-plan'
 import { plannedRows, runReadPlan, type PlanResult } from '../run-plan'
 import { selectOf } from '../select-blocks'
 import { columnName, type TableColumn } from '../table-columns'
+import { treeFields, treeRows } from '../table-tree'
 import { renderText } from './render-text'
 import type { TableText } from './table-text'
 import type { TextFieldLabels, TextOptions } from './text-form'
@@ -31,11 +33,16 @@ const rowsAt = (outcomes: Outcomes, reads: Map<string, PlanRead>, id: string, re
 
 // A table without `resource` has no resource to take labels from, so its columns read under their names; a
 // timeline's are its segments' fields, which it reads the latest first and shows the earliest first
-const tableOf = (node: LayoutNode, rows: Record<string, unknown>[], labels: PageTextOptions['labels']): TableText => {
+const tableOf = (node: LayoutNode, rows: Record<string, unknown>[], labels: PageTextOptions['labels'], model: ResourceModel | undefined): TableText => {
   const own = typeof node.props.resource === 'string' ? labels?.[node.props.resource] : undefined
   const timeline = node.type === 'Timeline'
   const names = timeline ? timelineFields(node) : ((node.props.columns as TableColumn[] | undefined)?.map(columnName) ?? Object.keys(rows[0] ?? {}))
   const columns = names.map((name) => ({ name, label: own?.[name]?.label ?? name, ...(own?.[name]?.valueLabels && { valueLabels: own[name].valueLabels }) }))
+  const tree = timeline ? undefined : treeFields(node.props, model)
+  if (tree) {
+    const nested = treeRows(rows, (row) => row[tree.key], (row) => row[tree.parent])
+    return { columns, rows: nested.map(({ row }) => row), depths: nested.map(({ depth }) => depth) }
+  }
   return { columns, rows: timeline ? rows.toReversed() : rows }
 }
 
@@ -54,9 +61,9 @@ export const pageText = async (tree: LayoutNode, plan: ReadPlan, { read, labels,
     rowsAt(outcomes, reads, selectOf(node) ? planReadId({ block: at, part: 'chosen' }) : at, record, params)
   // A table without `resource` shows the list around it, whose read the list block made
   const tables: TextOptions['tables'] = (node, at, record, around) => {
-    if (node.props.resource === undefined) return around && tableOf(node, around.filter(isRecord), labels)
+    if (node.props.resource === undefined) return around && tableOf(node, around.filter(isRecord), labels, undefined)
     const rows = rowsAt(outcomes, reads, at, record, params)
-    return rows && tableOf(node, rows, labels)
+    return rows && tableOf(node, rows, labels, options.models?.[String(node.props.resource)])
   }
   const planned: TextOptions['planned'] = (id, record) => rowsAt(outcomes, reads, id, record, params)
   return renderText(tree, { ...options, ...(labels && { labels }), params, records, tables, planned })

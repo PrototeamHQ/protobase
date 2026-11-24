@@ -13,6 +13,7 @@ import { fieldEquality, keyEquality, splitFilter, type ImpliedSplit, type SplitF
 import { planReadId } from './read-plan'
 import { totalOf } from './plan-total'
 import { columnName, type TableColumn } from './table-columns'
+import { treeFieldNames } from './table-tree'
 import { readList, selectOf } from './select-blocks'
 import { label, type Scope } from './walk'
 
@@ -96,7 +97,7 @@ const ownFields = (node: LayoutNode, reads: BlockReads, model: ResourceModel): S
   switch (node.type) {
     case 'Table': {
       const columns = node.props.columns as TableColumn[] | undefined
-      return columns ? names([...columns.map(columnName), ...placeholders(node.props.button)]) : undefined
+      return columns ? names([...columns.map(columnName), ...placeholders(node.props.button), ...treeFieldNames(node)]) : undefined
     }
     case 'Thread':
       return names([...threadFields(node), ...(text(node.props.status) ? [String(node.props.status)] : [])])

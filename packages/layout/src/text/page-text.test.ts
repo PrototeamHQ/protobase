@@ -5,7 +5,7 @@ import { RecordsIterator, ReferenceManyField } from '../list-blocks'
 import type { LayoutNode } from '../node'
 import type { PlanRead } from '../read-plan'
 import type { PlanResult } from '../run-plan'
-import { nested } from '../testing/models'
+import { field, model, nested } from '../testing/models'
 import { pageText } from './page-text'
 
 // Open tasks in a row of cards, each with its claims, and the claims' steps under each claim
@@ -78,6 +78,16 @@ describe('pageText', () => {
     const { plan } = compileReadPlan(tree, { models: nested })
     const text = await pageText(tree, plan, { read: async () => ({ rows: rows.workers! }), labels: { workers: { name: { label: 'Name' } } } })
     expect(text).toBe('# Team\n\n### [Workers](/workers)\n\n| Name |\n| --- |\n| Ann |')
+  })
+
+  it('reads a table in tree mode with its parent field, each nested row indented under its parent', async () => {
+    const items = model('items', [field('id', 'integer'), field('parent_id', 'integer'), field('title', 'text')])
+    const tree = Page({ title: 'Plan', children: Table({ resource: 'items', title: 'Items', columns: ['title'], parent: 'parent_id' as never }) })
+    const { plan } = compileReadPlan(tree, { models: { items } })
+    expect(plan.reads[0]?.fields).toEqual(expect.arrayContaining(['id', 'title', 'parent_id']))
+    const read = async () => ({ rows: [{ id: 1, parent_id: null, title: 'Root' }, { id: 3, parent_id: 2, title: 'Grandchild' }, { id: 2, parent_id: 1, title: 'Child' }] })
+    const text = await pageText(tree, plan, { read, models: { items } })
+    expect(text).toBe('# Plan\n\n### [Items](/items)\n\n| title |\n| --- |\n| Root |\n| ↳ Child |\n| \u2003↳ Grandchild |')
   })
 
   it('reads a block whose read failed as it reads without records', async () => {

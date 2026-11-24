@@ -1,4 +1,4 @@
-import { columnName, type TableProps } from '@protobase/layout'
+import { columnName, treeFields, type TableProps } from '@protobase/layout'
 import { embeddedFields } from '../../embedded-list/embedded-fields'
 import { embeddedRowsQuery } from '../../embedded-list/use-embedded-rows'
 import { defaultOrderBy } from '../../list-order'
@@ -12,7 +12,7 @@ import { phoneSpecs } from './table-phone-columns'
  * row as `ChosenRecord` reads it; a table of the list around it has no read of its own.
  */
 export const tableQueries: BlockQueries = (node, read, reader) => {
-  const { resource, filter = '', sort = '', columns, button, bulk = false, limit = 10, select } = propsOf<TableProps>(node)
+  const { resource, filter = '', sort = '', columns, button, bulk = false, limit = 10, select, parent, parentKey } = propsOf<TableProps>(node)
   const model = resource === undefined ? undefined : reader.resources[resource]
   if (!model) return []
   if (read.part === 'chosen') {
@@ -21,6 +21,6 @@ export const tableQueries: BlockQueries = (node, read, reader) => {
     return key ? [blockQuery(firstRecordQuery(reader.client, model, { key }))] : []
   }
   const view = reader.views[model.name]
-  const { fields, read: readFields } = embeddedFields({ ...reader, model, view, columns: columns?.map(columnName), button, bulk, phoneColumns: phoneSpecs(columns) })
+  const { fields, read: readFields } = embeddedFields({ ...reader, model, view, columns: columns?.map(columnName), button, bulk, phoneColumns: phoneSpecs(columns), tree: treeFields({ parent, parentKey }, model) })
   return [blockQuery(embeddedRowsQuery(reader, { model, filter, orderBy: sort || defaultOrderBy(model, view), limit, fields, read: readFields }))]
 }

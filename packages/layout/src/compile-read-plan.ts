@@ -9,6 +9,7 @@ import { pointerOf } from './element-at'
 import { newSlots } from './plan-slots'
 import type { ReadPlan, UnplannedBlock } from './read-plan'
 import { columnName, type TableColumn } from './table-columns'
+import { treeFieldNames } from './table-tree'
 import { actsOnList, childScope, label, propScope, type Scope } from './walk'
 
 export type ReadPlanInput = {
@@ -34,6 +35,7 @@ const drawList = (node: LayoutNode, list: Draft | undefined) => {
   const columns = node.props.columns as TableColumn[] | undefined
   if (!columns) list.fields = undefined
   for (const column of columns ?? []) reads(list, columnName(column).split('.')[0]!)
+  if (columns) for (const name of treeFieldNames(node)) reads(list, name)
   if (node.props.bulk === true) list.etag = true
 }
 
