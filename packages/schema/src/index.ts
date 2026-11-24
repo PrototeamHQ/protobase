@@ -112,6 +112,7 @@ export type {
   DurationLiteral,
   Literal,
   NowValue,
+  RowValue,
   FilterValue,
   CompareOp,
   FilterOf,

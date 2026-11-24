@@ -1,2 +1,6 @@
 /** The alias of a row's place within its value in a per-value read, which `extraColumns` may not take. */
 export const rankAlias = '__pb_rank'
+/** The rows a picking lookup is read for, inside its grouped query: each field a pick groups by, under its own name. */
+export const rowsAlias = '__pb_rows'
+/** The page of rows a list reads before it reads their picking lookups. */
+export const pageAlias = '__pb_page'

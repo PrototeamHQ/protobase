@@ -7,8 +7,9 @@ import type { Db } from './db'
 import { QueryError } from './errors'
 import type { Scope } from './scope'
 import { assertFilterRequirements } from './filter-requirements'
-import { rankAlias } from './internal-aliases'
+import { pageAlias, rankAlias } from './internal-aliases'
 import { orderTerm } from './order'
+import { pagePicks, pageRowSelections, withPicks } from './pick-lookup'
 import { seekCondition } from './seek'
 import { effectiveSort, flip, type SortKey } from './sort'
 
@@ -28,6 +29,9 @@ export type ListOptions = {
 }
 
 const keyAlias = (index: number) => `__pb_key${index}`
+const sortAlias = (index: number) => `__pb_sort${index}`
+// The columns a page reads only for itself: the cursor's keys, and with picking lookups the sort and what they read
+const isInternal = (name: string) => name.startsWith('__pb_key') || name.startsWith('__pb_sort') || name.startsWith('__pb_row_')
 
 export const clampLimit = (limit: number) => {
   if (!Number.isInteger(limit) || limit < 1) throw new QueryError('invalid_limit', 'limit must be a positive integer')
@@ -50,7 +54,7 @@ export type ListPlan = {
 export const extraSelections = (model: ResourceModel, extras: ExtraColumn[] = []) =>
   extras.map(({ field, as, alias }) => {
     if (as !== 'text') throw new QueryError('invalid_option', 'extraColumns only supports as: "text"')
-    if (Object.hasOwn(model.fields, alias) || alias.startsWith('__pb_key') || alias === rankAlias) {
+    if (Object.hasOwn(model.fields, alias) || isInternal(alias) || alias === rankAlias) {
       throw new QueryError('invalid_option', `extra column alias "${alias}" collides with a field or internal column`)
     }
     return sql`${columnRef(findField(model, field))}::text`.as(alias)
@@ -59,13 +63,20 @@ export const extraSelections = (model: ResourceModel, extras: ExtraColumn[] = []
 const selectPage = (db: Db, model: ResourceModel, query: ListQuery, scope: Scope | undefined, keys: SortKey[], cursorValues: Array<string | null> | undefined, options: ListOptions) => {
   const reading = query.direction ?? 'after'
   const reverse = reading === 'before'
+  const fields = requestedFields(model, query.columns)
+  // A picking lookup among them is read for the whole page at once, after the page
+  const picks = pagePicks(fields)
+  const direction = (key: SortKey) => (reverse ? flip(key.direction) : key.direction)
   let select = baseQuery(db, model, query.filter, scope)
-    .select(requestedFields(model, query.columns).map(field => sql`${columnRef(field)}`.as(field.name)))
+    .select(fields.filter(field => !picks.some(pick => pick.name === field.name)).map(field => sql`${columnRef(field)}`.as(field.name)))
     .select(extraSelections(model, options.extraColumns))
     .select(keys.map((key, i) => sql`${columnRef(key.field)}::text`.as(keyAlias(i))))
   if (cursorValues) select = select.where(seekCondition(keys, cursorValues, reading))
-  for (const key of keys) select = select.orderBy(orderTerm(key, reverse ? flip(key.direction) : key.direction))
-  return select.limit(clampLimit(query.limit) + 1)
+  for (const key of keys) select = select.orderBy(orderTerm(key, direction(key)))
+  const page = select.limit(clampLimit(query.limit) + 1)
+  if (picks.length === 0) return page
+  const sorted = page.select(keys.map((key, i) => sql`${columnRef(key.field)}`.as(sortAlias(i)))).select(pageRowSelections(picks))
+  return withPicks(db, sorted, picks, keys.map((key, i) => orderTerm(key, direction(key), sql.id(pageAlias, sortAlias(i)))))
 }
 
 /** Validates the request and builds, without executing, the query listQuery would run. */
@@ -95,7 +106,7 @@ export const listQuery = async (db: Db, model: ResourceModel, query: ListQuery, 
   const last = page.at(-1)
 
   return {
-    rows: page.map(row => Object.fromEntries(Object.entries(row).filter(([name]) => !name.startsWith('__pb_key')))),
+    rows: page.map(row => Object.fromEntries(Object.entries(row).filter(([name]) => !isInternal(name)))),
     nextCursor: last && (reverse ? hasCursor : more) ? cursorOf(last) : null,
     prevCursor: first && (reverse ? more : hasCursor) ? cursorOf(first) : null,
   }

@@ -1,7 +1,8 @@
 import type { FieldModel, FieldPath, FilterError, ResourceModel } from '../model'
 import { filterError, suggest } from './errors'
 
-export type CheckContext = { model: ResourceModel; errors: FilterError[] }
+/** `row` is the resource a lookup's filter reads `{{name}}` of; without it a filter holds no `{{name}}`. */
+export type CheckContext = { model: ResourceModel; errors: FilterError[]; row?: ResourceModel }
 
 export const findField = (model: ResourceModel, name: string) =>
   Object.hasOwn(model.fields, name)

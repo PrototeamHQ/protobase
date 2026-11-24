@@ -24,7 +24,9 @@ const relatedPage = ({ orderBy, limit, pageToken, span }: RelatedFilter): Operan
   return pageToken === undefined ? [order, count] : [order, count, text(pageToken, span)]
 }
 
+// A lookup's `{{name}}` prints as written; nothing evaluates it but the database
 const value = (node: FilterValue): Operand => {
+  if (node.kind === 'row') return { kind: 'member', path: [`{{${node.field}}}`], span: node.span }
   if (node.kind !== 'now') return node
   const now: Operand = { kind: 'call', name: 'now', args: [], span: node.span }
   if (!node.offset) return now

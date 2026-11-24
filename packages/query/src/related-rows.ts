@@ -8,7 +8,8 @@ import { maxLimit } from './list-query'
 import { orderTerm } from './order'
 import type { Scope } from './scope'
 import { effectiveSort } from './sort'
-import { rankAlias } from './internal-aliases'
+import { pageAlias, rankAlias } from './internal-aliases'
+import { pagePicks, pageRowSelections, withPicks } from './pick-lookup'
 
 /** The values of `field` a per-value read keeps: those among `values` when given, else every one the filter keeps. */
 export type PerValue = {
@@ -69,17 +70,22 @@ export const firstPerValue = (db: Db, model: ResourceModel, per: PerValue, scope
 export const buildRelatedRows = (db: Db, model: ResourceModel, query: RelatedRowsQuery, scope?: Scope, extra: Array<AliasedRawBuilder<unknown, string>> = []) => {
   checkPerLimit(query.limit)
   const columns = [...new Set([query.field, ...query.columns])].map(name => findField(model, name))
+  // A picking lookup is read for all the rows at once, after them (`withPicks`)
+  const picks = pagePicks(columns)
   const order = effectiveSort(model, query.sort).map(key => orderTerm(key))
   const built = firstPerValue(db, model, query, scope, sameValue => {
     let rows = baseQuery(db, model, query.filter, scope)
-      .select(columns.map(field => sql`${columnRef(field)}`.as(field.name)))
+      .select(columns.filter(field => !picks.some(pick => pick.name === field.name)).map(field => sql`${columnRef(field)}`.as(field.name)))
       .select(extra)
+      .select(pageRowSelections(picks))
       .select(sql`row_number() over (order by ${sql.join(order)})`.as(rankAlias))
       .where(sameValue)
     for (const term of order) rows = rows.orderBy(term)
     return rows.limit(query.limit)
   }).selectAll('r')
-  return query.total === undefined ? built : built.limit(query.total)
+  const limited = query.total === undefined ? built : built.limit(query.total)
+  if (picks.length === 0) return limited
+  return withPicks(db, limited, picks, [sql`${sql.id(pageAlias, query.field)}`, sql`${sql.id(pageAlias, rankAlias)}`])
 }
 
 /**
@@ -90,5 +96,5 @@ export const relatedRows = async (db: Db, model: ResourceModel, query: RelatedRo
   const built = buildRelatedRows(db, model, query, scope, extra)
   if (query.values?.length === 0) return []
   const found = await built.execute() as Array<Record<string, unknown>>
-  return found.map(({ [rankAlias]: _rank, ...row }) => row)
+  return found.map(({ [rankAlias]: _rank, ...row }) => Object.fromEntries(Object.entries(row).filter(([name]) => !name.startsWith('__pb_row_'))))
 }

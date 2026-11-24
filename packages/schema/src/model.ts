@@ -2116,8 +2116,21 @@ export type NowValue = {
   span: Span
 }
 
-/** What a field is compared with in a filter: a written value or `now()`. */
-export type FilterValue = Literal | NowValue
+/**
+ * `{{name}}` in a lookup's filter (`.lookup()`): the value of the field `name` of the record the lookup is read for,
+ * compared as a column of the same query. No other filter holds one.
+ */
+export type RowValue = {
+  /** A field of the record read. */
+  kind: 'row'
+  /** The field's name. */
+  field: string
+  /** Where it stands in the filter text. */
+  span: Span
+}
+
+/** What a field is compared with in a filter: a written value, `now()`, or in a lookup's filter a field of the record read. */
+export type FilterValue = Literal | NowValue | RowValue
 
 /** A comparison in a filter. */
 export type CompareOp = '=' | '!=' | '<' | '<=' | '>' | '>='

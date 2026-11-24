@@ -3,7 +3,21 @@ import type { FieldPath, FilterError, FilterExpr, FilterValue, Literal, Span } f
 import { filterError } from './errors'
 import { functions } from './profile'
 
-export type Lowering = { errors: FilterError[] }
+/**
+ * `rows` holds, by where each starts, the `{{name}}` templates of a lookup's filter, which `parseFilter` reads as the
+ * text `"{name}"` of the same length: a value compared with a field reads the record's field `name`.
+ */
+export type Lowering = { errors: FilterError[]; rows?: ReadonlyMap<number, string> }
+
+const rowAt = (l: Lowering, node: Arg) => (node.kind === 'string' ? l.rows?.get(node.span.start) : undefined)
+
+// A template anywhere but the value of a comparison would be read as its own text
+const misplacedRow = (l: Lowering, node: Arg) => {
+  const name = rowAt(l, node)
+  if (name === undefined) return false
+  l.errors.push(filterError('unsupported', `{{${name}}} can only be compared with a field`, `Write a comparison such as status = {{${name}}}`, node.span))
+  return true
+}
 
 const unsupported = (l: Lowering, message: string, hint: string, span: Span) => {
   l.errors.push(filterError('unsupported', message, hint, span))
@@ -31,12 +45,15 @@ const valueOf = (l: Lowering, node: Operand): FilterValue | undefined => {
       }
       return unsupported(l, 'Arithmetic is only supported as now() +/- duration', 'Write now() - 30d', node.span)
     }
-    default:
-      return node
+    default: {
+      const row = rowAt(l, node)
+      return row === undefined ? node : { kind: 'row', field: row, span: node.span }
+    }
   }
 }
 
 const literalOf = (l: Lowering, node: Arg): Literal | undefined => {
+  if (misplacedRow(l, node)) return undefined
   const value = 'kind' in node && ['member', 'call', 'binary'].includes(node.kind) ? undefined : (node as Literal)
   if (value) return value
   if (node.kind === 'member') return { kind: 'string', value: node.path.join('.'), span: node.span }
@@ -96,7 +113,7 @@ const lowerRelated = (l: Lowering, node: Call, field: FieldPath | undefined, bad
 const lowerCall = (l: Lowering, node: Call): FilterExpr | undefined => {
   const [first, second, ...rest] = node.args
   const field = first?.kind === 'member' ? fieldOf(l, first) : undefined
-  const string = (arg: Arg | undefined) => (arg?.kind === 'string' ? arg.value : undefined)
+  const string = (arg: Arg | undefined) => (arg?.kind === 'string' && !misplacedRow(l, arg) ? arg.value : undefined)
   const bad = (usage: string) => {
     l.errors.push(filterError('invalid-arguments', `Invalid arguments to ${node.name}()`, `Usage: ${usage}`, node.span))
     return undefined
@@ -153,7 +170,7 @@ export const lower = (l: Lowering, node: Generic): FilterExpr | undefined => {
       return field && { kind: 'present', field, span: node.span }
     }
     case 'global':
-      return { kind: 'search', text: wordOf(node.value), span: node.span }
+      return misplacedRow(l, node.value) ? undefined : { kind: 'search', text: wordOf(node.value), span: node.span }
     case 'call':
       return lowerCall(l, node)
   }
