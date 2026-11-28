@@ -36,7 +36,7 @@ export const authStoreMigrations = async (dir: string) => {
 // its number also holds other features' statements, which removing it would lose.
 const authOnly = /^\d+_auth\.sql$/
 
-// The shared rate limits' own migration holds counts only, which the import keeps none of: it goes with the snapshot,
+// The limits schema's own migration holds counts and single-use keys only, which the import keeps none of: it goes with the snapshot,
 // and the next `protobase migration` writes the limits schema again from the config. A custom migration of the same
 // name holds the developer's own statements, so it stays, and refuses the removal as any kept migration does.
 const limitsOnly = /^\d+_limits\.sql$/
