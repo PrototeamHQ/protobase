@@ -37,14 +37,15 @@ export const authStoreMigrations = async (dir: string) => {
 const authOnly = /^\d+_auth\.sql$/
 
 // The shared rate limits' own migration holds counts only, which the import keeps none of: it goes with the snapshot,
-// and the next `protobase migration` writes the limits schema again from the config.
+// and the next `protobase migration` writes the limits schema again from the config. A custom migration of the same
+// name holds the developer's own statements, so it stays, and refuses the removal as any kept migration does.
 const limitsOnly = /^\d+_limits\.sql$/
 
 /** The rate limits' migrations Protobase wrote in `migrations` that go with the auth store's `files` and the snapshot. */
 const limitsMigrations = (migrations: MigrationFile[], files: string[]) => {
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
   if (!headed) return []
-  return migrations.filter(({ file, header }) => header && limitsOnly.test(file)).map(({ file }) => file)
+  return migrations.filter(({ file, header }) => header && !header.custom && limitsOnly.test(file)).map(({ file }) => file)
 }
 
 /**
