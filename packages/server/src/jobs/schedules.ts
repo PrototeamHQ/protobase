@@ -21,27 +21,31 @@ export const createSchedules = (boss: PgBoss, db: Db, now: () => Date, version: 
     boss.send(name, null as unknown as object, { id: runId(name, at), startAfter: at, singletonKey: scheduleKey, db: jobsDatabase(db) })
 
   /**
-   * Stores the schedules of `definitions` where no newer version stored them, drops those of the jobs it does not
-   * schedule where no newer version stored them, then makes each of its jobs' waiting runs match the schedule that
-   * holds and enqueues that schedule's next run. A run that is due stays, to run as soon as it can. The jobs of a newer
-   * version this one does not know keep their schedules and runs.
+   * Stores the schedules of `definitions` where no newer version wrote or removed them, makes each of its jobs' waiting
+   * runs match the schedule that holds and enqueues that schedule's next run, and only then removes the schedules of
+   * the jobs it does not schedule where no newer version stored them, with the runs of jobs no version schedules. A
+   * run that is due stays, to run as soon as it can, and so does a retry, which waits for its retry time rather than
+   * one of the schedule's. The jobs of a newer version this one does not know keep their schedules and runs.
    */
   const sync = async (definitions: JobDefinition[]) => {
     const appVersion = version()
     const scheduled = definitions.filter((definition) => definition.options.schedule !== undefined)
-    await stored.dropOthers(scheduled.map(({ name }) => name), appVersion)
     for (const { name, options } of scheduled) {
       const holds = await stored.write(name, { cron: options.schedule!, timezone: options.timezone ?? 'UTC' }, appVersion)
       if (!holds) continue
       const waiting = await sql<{ id: string; start_after: Date }>`
-        select id, start_after from ${job} where name = ${name} and singleton_key = ${scheduleKey} and state < 'active'`.execute(db)
+        select id, start_after from ${job} where name = ${name} and singleton_key = ${scheduleKey} and state < 'active' and retry_count = 0`.execute(db)
       const stale = waiting.rows.filter((run) => !isRun(holds.cron, holds.timezone, new Date(run.start_after))).map((run) => run.id)
-      if (stale.length > 0) await sql`delete from ${job} where name = ${name} and id = any(${stale}::uuid[])`.execute(db)
+      if (stale.length > 0) await stored.dropRuns(name, stale, holds)
       await enqueueRun(name, nextRun(holds.cron, holds.timezone, now()))
     }
+    await stored.removeOthers(scheduled.map(({ name }) => name), appVersion)
   }
 
-  /** As the run of job `name` due at `at` starts: whether it runs, by the schedule that holds, after enqueueing the run after it. */
+  /**
+   * As the first try of the run of job `name` due at `at` starts: whether it runs, by the schedule that holds, after
+   * enqueueing the run after it. A retry is not checked again: its first try ran, and its time is its retry's.
+   */
   const start = async (name: string, at: Date) => {
     const { runs, next } = startedRun(await stored.read(name), at, now())
     if (next) await enqueueRun(name, next)

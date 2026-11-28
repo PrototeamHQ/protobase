@@ -151,8 +151,9 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       async ([job]) => {
         const current = definitions.get(definition.name) ?? definition
         return runInBackground(async () => {
-          // A recurring run left from a schedule that no longer holds completes without running.
-          if (job!.singletonKey === scheduleKey && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
+          // A recurring run left from a schedule that no longer holds completes without running. Only its first try is
+          // checked: a retry waits for its retry time, which is none of the schedule's.
+          if (job!.singletonKey === scheduleKey && job!.retryCount === 0 && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
           // A job may send notifications when the app's jobs deliver them.
           return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
         }, { longQueries: current.options.longQueries })

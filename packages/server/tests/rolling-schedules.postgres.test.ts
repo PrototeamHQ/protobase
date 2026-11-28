@@ -58,8 +58,31 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
       await sleep(4_000)
       expect(ran.length).toBeLessThanOrEqual(ended + 1)
       expect(await waiting()).toEqual([])
+
+      // An old instance that starts again, as a restart or a scale-up during the deploy would, does not bring it back.
+      await serve([tick('1-59/2 * * * * *')], 1)
+      expect(await waiting()).toEqual([])
     } finally {
       for (const runtime of instances) await runtime.stop()
+    }
+    expect(errors).toEqual([])
+  })
+
+  it('runs a failed run again on its retry, which falls on none of the schedule\'s times', async () => {
+    const store = await openPostgresDatabase('jobs')
+    const errors: unknown[] = []
+    const tries: Array<{ id: string; attempt: number }> = []
+    const tick = defineJob({ name: 'tick', schedule: '*/10 * * * * *', retryDelay: '1s', run: (_, { job }) => {
+      tries.push({ id: job.id, attempt: job.attempt })
+      if (job.attempt === 1) throw new Error('not yet')
+    } })
+    const runtime = await startJobs({ db: new Kysely<any>({ dialect: appDialect(store.pool({ max: 5 })) }), jobs: [tick], builtAt: 1, pollSeconds: 0.5, onError: (error) => errors.push(error) })
+    clearCurrentJobs(runtime)
+    try {
+      await vi.waitFor(() => expect(tries.map(({ attempt }) => attempt)).toEqual([1, 2]), { timeout: 20_000, interval: 50 })
+      expect(tries[1]!.id).toBe(tries[0]!.id)
+    } finally {
+      await runtime.stop()
     }
     expect(errors).toEqual([])
   })
