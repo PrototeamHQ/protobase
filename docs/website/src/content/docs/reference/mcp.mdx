@@ -153,6 +153,10 @@ It runs one `SELECT` in a read-only transaction as the query role, `<database>_q
 
 ### Writes
 
+:::caution[Beta]
+A deleted record cannot be restored over MCP yet, as [below](#writes-without-approval).
+:::
+
 `mcpEndpoint.writes` also offers four tools that change records, to everyone signed in:
 
 ```ts
