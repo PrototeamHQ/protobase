@@ -45,15 +45,20 @@ export const storedSchedules = (db: Db) => {
 
   /**
    * Removes the schedules of jobs other than `scheduled` that no newer version wrote, as this version has no schedule
-   * for them, then deletes the waiting runs of jobs no version schedules any more.
+   * for them, then deletes the waiting runs of jobs no version schedules any more. Both hold the schedules against
+   * every write: a version that writes a schedule meanwhile either comes first, and its runs stay, or waits, and then
+   * enqueues its next run again.
    */
   const removeOthers = async (scheduled: string[], appVersion: number) => {
-    await sql`
-      update ${table} set options = jsonb_build_object('version', ${appVersion}::bigint, 'removed', true), updated_on = now()
-      where key = ${scheduleKey} and not (name = any(${scheduled}::text[])) and (options->>'version')::bigint <= ${appVersion}::bigint`.execute(db)
-    await sql`
-      delete from ${job} where singleton_key = ${scheduleKey} and state < 'active'
-        and not exists (select from ${table} where ${table}.name = ${job}.name and ${table}.key = ${scheduleKey} and ${live})`.execute(db)
+    await db.transaction().execute(async (trx) => {
+      await sql`lock table ${table} in share row exclusive mode`.execute(trx)
+      await sql`
+        update ${table} set options = jsonb_build_object('version', ${appVersion}::bigint, 'removed', true), updated_on = now()
+        where key = ${scheduleKey} and not (name = any(${scheduled}::text[])) and (options->>'version')::bigint <= ${appVersion}::bigint`.execute(trx)
+      await sql`
+        delete from ${job} where singleton_key = ${scheduleKey} and state < 'active'
+          and not exists (select from ${table} where ${table}.name = ${job}.name and ${table}.key = ${scheduleKey} and ${live})`.execute(trx)
+    })
   }
 
   return { write, read, dropRuns, removeOthers }

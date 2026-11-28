@@ -97,6 +97,42 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
     expect(errors).toEqual([])
   })
 
+  it('keeps the next run of a schedule a newer version restores while an older one removes it', async () => {
+    const store = await openPostgresDatabase('jobs')
+    const db = new Kysely<any>({ dialect: appDialect(store.pool({ max: 5 })) })
+    const errors: unknown[] = []
+    const tick = defineJob({ name: 'tick', schedule: '0 7 * * *', run: () => {} })
+    const waiting = async () =>
+      (await sql<{ start_after: Date }>`select start_after from jobs.job where name = 'tick' and state < 'active'`.execute(db)).rows.map((run) => run.start_after)
+    const lockWaits = async () =>
+      (await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(store.db)).rows[0]!.n
+    const now = () => new Date('2030-01-07T06:00:00Z')
+    const instance = async (builtAt: number) => {
+      const runtime = await startJobs({ db, jobs: [tick], builtAt, now, onError: (error) => errors.push(error) })
+      clearCurrentJobs(runtime)
+      await runtime.stop()
+    }
+    await instance(1)
+    expect(await waiting()).toEqual([new Date('2030-01-07T07:00:00Z')])
+
+    // The older version's cleanup of the removed schedule's runs takes its snapshot, then waits on the next run's row,
+    // which another session holds, while the newer version restores the schedule and finds that run already waiting.
+    const holder = await store.pool({ max: 1 }).connect()
+    await holder.query('begin')
+    await holder.query(`select id from jobs.job where name = 'tick' for update`)
+    const removing = retireSchedules(db, 1)
+    await vi.waitFor(async () => expect(await lockWaits()).toBe(1), { timeout: 10_000, interval: 50 })
+    let restored = false
+    const restoring = instance(2).then(() => { restored = true })
+    await vi.waitFor(async () => expect(restored || (await lockWaits()) === 2).toBe(true), { timeout: 10_000, interval: 50 })
+    await holder.query('rollback')
+    holder.release()
+    await Promise.all([removing, restoring])
+
+    expect(await waiting()).toEqual([new Date('2030-01-07T07:00:00Z')])
+    expect(errors).toEqual([])
+  })
+
   it('runs a failed run again on its retry, which falls on none of the schedule\'s times', async () => {
     const store = await openPostgresDatabase('jobs')
     const errors: unknown[] = []
