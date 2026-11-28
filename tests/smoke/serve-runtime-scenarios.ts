@@ -36,6 +36,11 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
 
   beforeAll(async () => {
     const { bundle, env } = erp()
+    // The serves before signed in from this address too, and their tries stay counted in the database's shared limits:
+    // these scenarios sign in up to the limit themselves, so they start from no tries.
+    const sql = postgres(env.DATABASE_URL!, { max: 1, onnotice: () => {} })
+    await sql`delete from limits.takes`
+    await sql.end()
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-serve-'))
     await cp(bundle, path.join(dir, 'app'), { recursive: true })
     await buildServeRuntime({ outFile: path.join(dir, 'opt/protobase-serve.js'), bun: true })

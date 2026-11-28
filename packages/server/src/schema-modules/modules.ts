@@ -7,6 +7,7 @@ import { streamModule } from '../changes/stream/stream-module'
 import { commentsModule } from '../comments/comments-module'
 import { historyModule } from '../history/history-module'
 import { jobsModule } from '../jobs/jobs-module'
+import { limitsModule } from '../limits/limits-module'
 import { noticesModule } from '../live/notices-module'
 import { mailFeedbackModule } from '../mail/feedback/mail-feedback-module'
 import { unsubscribesModule } from '../mail/unsubscribe/unsubscribes-module'
@@ -55,6 +56,7 @@ export const schemaModules = {
   user_tables: userTablesModule,
   unsubscribes: unsubscribesModule,
   query: queryModule,
+  limits: limitsModule,
 } satisfies Record<string, SchemaModule>
 
 export type SchemaModuleId = keyof typeof schemaModules

@@ -9,6 +9,7 @@ import { betterAuthLinkedAccounts, type TokenAuth } from './linked-accounts'
 import { resolvePersonalMail } from './personal-mail-providers'
 import { personalMailer } from './personal-mailer'
 import { senderRows } from './sender-rows'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const noSenders = senderRows()
 
@@ -56,7 +57,7 @@ const stubGoogle = (refused: string[] = []) => {
 // Better Auth with Protobase's options and Google sign-in on a store in memory, and Ada signed in with her password.
 const setUp = async () => {
   const store: Record<string, Record<string, unknown>[]> = { user: [], account: [], session: [], verification: [], two_factor: [], passkey: [], sign_in_policy: [], jwks: [] }
-  const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user' }
+  const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter }
   // Without rate limits: Better Auth keeps their counts per process, which other test files in this worker share.
   const auth = betterAuth({ ...betterAuthOptions(base, resolved), database: memoryAdapter(store), rateLimit: { enabled: false } })
   const ada = (await auth.api.createUser({ body: { email: 'ada@example.com', password, name: 'Ada', role: 'user' } })).user

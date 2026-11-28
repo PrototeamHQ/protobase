@@ -3,7 +3,9 @@ import type { Db } from '@protobase/query'
 import { limits } from '@protobase/workflows'
 import { webhookBodyCeiling, webhookBodyDefault, type WebhookTrigger } from '@protobase/workflows/plugin'
 import type { FilesRuntime } from '../../files/runtime'
-import { clientAddress, createRateLimit } from '../../forms/rate-limit'
+import { clientAddress } from '../../forms/rate-limit'
+import { addressRefusals } from '../address-refusals'
+import type { Limiter } from '../../limits/limiter'
 import { badRequest, HttpProblem, notFound, problemResponse, unauthorized } from '../../problem'
 import { callPlugin } from '../triggers/plugin-call'
 import { itemCeiling, itemsProblem, runKeyLength } from '../triggers/poll-result'
@@ -23,6 +25,8 @@ const refusalsPerMinute = 30
 const callsPerMinute = 60
 
 export type HookRouteInput = {
+  /** Where the refusals of each address are counted, shared by every process serving the app. */
+  limiter: Limiter
   db: Db
   schema: string
   webhooks: (type: string) => WebhookTrigger | undefined
@@ -47,13 +51,15 @@ const bodyLimit = (input: Record<string, unknown>) => Math.min(typeof input.body
  * the request, answered with nothing of it.
  */
 export const hookRoute = (input: HookRouteInput) => {
-  const { db, schema } = input
-  const refusals = createRateLimit()
-  const calls = createRateLimit()
+  const { db, schema, limiter } = input
+  const refusals = addressRefusals(limiter, 'hooks-refusals', refusalsPerMinute)
   const app = new Hono()
 
-  app.onError((error) => {
-    if (error instanceof HttpProblem) return problemResponse(error, '/workflows/hooks')
+  app.onError(async (error) => {
+    if (error instanceof HttpProblem) {
+      await refusals.charge(error)
+      return problemResponse(error, '/workflows/hooks')
+    }
     input.report(error)
     return problemResponse(new HttpProblem(500, 'internal-error', 'Internal Server Error', 'The call could not be taken; send it again'), '/workflows/hooks')
   })
@@ -62,13 +68,10 @@ export const hookRoute = (input: HookRouteInput) => {
     if (c.req.method !== 'POST') return c.body(null, 405, { Allow: 'POST' })
     const request = c.req.raw
     const address = clientAddress(request.headers)
-    const wait = refusals.spent(address, refusalsPerMinute)
+    const wait = await refusals.wait(address)
     if (wait > 0) throw tooMany(wait, 'Too many refused calls from this address; wait a minute')
     // A refusal the address is charged for.
-    const refused = (problem: HttpProblem) => {
-      refusals.take(address, refusalsPerMinute)
-      return problem
-    }
+    const refused = refusals.refused(address)
 
     const target = await findHook(db, schema, c.req.param(webhookParams.key), input.webhookTypes())
     const type = target && input.webhooks(target.type)
@@ -80,7 +83,7 @@ export const hookRoute = (input: HookRouteInput) => {
     if (!mode || !(await authenticated(signed, mode, target))) throw refused(unauthorized('The call does not carry this webhook\'s secret or signature'))
 
     const perMinute = typeof target.input.per_minute === 'number' ? target.input.per_minute : callsPerMinute
-    const rate = calls.take(target.trigger_id, perMinute)
+    const rate = await limiter.take(`hooks-calls|${target.trigger_id}`, { window: 60, max: perMinute })
     if (rate > 0) throw tooMany(rate, `This webhook takes ${perMinute} calls a minute`)
     const key = idempotencyKey(request, mode, target.input)
     if (key !== undefined && key.length > runKeyLength) throw refused(badRequest('invalid-idempotency-key', `The call's id is over ${runKeyLength} characters`))

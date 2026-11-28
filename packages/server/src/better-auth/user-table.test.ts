@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { betterAuthOptions, type CreateAuthOptions } from './create-auth'
 import { resolveOrganizations } from './organizations/options'
 import { roleDefinitions } from './organizations/role-definitions'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const base: CreateAuthOptions = { database: undefined, baseURL: 'https://admin.example.com', secret: 'test-secret-test-secret-test-secret-1234' }
 
@@ -14,6 +15,7 @@ const schemaWith = (tables?: CreateAuthOptions['tables'], users?: CreateAuthOpti
       {
         roles: ['admin', 'user'],
         definitions: roleDefinitions(),
+        limiter: countingLimiter().limiter,
         mailer: { send: async () => ({}) },
         organizations: resolveOrganizations({}, roleDefinitions({ sales: 'Sales' }, { organizations: true })),
       },

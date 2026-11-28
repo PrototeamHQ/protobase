@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { authSchemaMigration, createUser } from '@protobase/server'
+import { authSchemaMigration, createUser, limitsSchemaSql } from '@protobase/server'
 import { createAuth } from '@protobase/server/internal'
 import { openSnapshotDb, settled, type SnapshotDb } from '../../../../test-support/sql-snapshot'
 import { supabaseUsers } from '../../src/supabase/auth-config'
@@ -87,6 +87,7 @@ it("signs Supabase's users in with their own passwords and GitHub, and adds new 
   expect(migration).toContain('create table if not exists "auth"."users"')
   await pg.exec(migration!)
   await pg.exec(accountsMigration())
+  await pg.exec(limitsSchemaSql())
 
   const [users] = await pg.exec('select email, name, email_verified, image, banned, ban_expires = banned_until as ban_kept, app_role from auth.users order by email')
   expect(users!.rows).toEqual([

@@ -1,6 +1,7 @@
 import { sql } from 'kysely'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
+import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { createUser } from '../src/better-auth/users'
@@ -34,6 +35,7 @@ const serve = async (template: 'auth' | 'empty', options: Partial<CreateAuthOpti
     ...options,
   })
   if (template === 'empty') await store.exec((await authSchemaMigration(auth))!)
+  if (template === 'empty') await store.exec(limitsSchemaSql())
   await createUser(auth, { email: 'octo@example.com', password, role: 'user' })
   const app = createAdmin({ resources: [], db: store.db, authenticate: betterAuthAuthenticator({ auth }), auth })
   const request = (path: string, body: unknown, cookie?: string) =>

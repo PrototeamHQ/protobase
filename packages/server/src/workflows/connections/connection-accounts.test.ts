@@ -6,6 +6,7 @@ import { roleDefinitions } from '../../better-auth/organizations/role-definition
 import { refreshRefusalsPlugin } from '../../better-auth/refresh-refusals'
 import type { TokenAuth } from '../../personal-mail/linked-accounts'
 import { betterAuthConnectionAccounts } from './connection-accounts'
+import { countingLimiter } from '../../limits/testing/counting-limiter'
 
 const tokenEndpoint = 'https://oauth2.googleapis.com/token'
 const secret = 'test-secret-test-secret-test-secret-1234'
@@ -23,7 +24,7 @@ const connected = async (token: () => Response) => {
     throw new Error(`Unexpected request to ${url}`)
   })
   const options = { database: undefined, baseURL: 'https://admin.example.com', secret, socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } } }
-  const authOptions = betterAuthOptions(options, { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user' })
+  const authOptions = betterAuthOptions(options, { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter })
   const auth = betterAuth({ ...authOptions, plugins: [...(authOptions.plugins ?? []), refreshRefusalsPlugin()], database: memoryAdapter({ user: [], account: [], session: [], verification: [] }) })
   const context = await auth.$context
   const user = await context.internalAdapter.createUser({ email: 'ada@example.com', name: 'Ada', emailVerified: true, role: 'user' }, { method: 'admin' })

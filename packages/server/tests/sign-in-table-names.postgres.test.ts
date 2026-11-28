@@ -2,6 +2,7 @@ import { Kysely } from 'kysely'
 import { everyOrganization } from '@protobase/query'
 import { describe, expect, it, vi } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
+import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { appAuthOptions } from '../src/better-auth/auth-settings'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { buildAuth } from '../src/better-auth/create-auth'
@@ -34,6 +35,7 @@ const serve = async () => {
   const db = new Kysely<any>({ dialect: store.dialect })
   const auth = await buildAuth(appAuthOptions({ baseURL, secret: 'table-names-test-secret-0123456789', schema: 'login', mailer: false, roles: { manager: 'Manager' }, organizations: { enabled: true, default: { id: 'default', name: 'Default', slug: 'default' } }, personalAccessTokens: { prefix: 'test_' }, tables }, { db }))
   await store.exec((await authSchemaMigration(auth))!)
+  await store.exec(limitsSchemaSql())
   const request = (path: string, init: { cookie?: string; body?: unknown } = {}) =>
     auth.handler(
       new Request(`${baseURL}${path}`, {

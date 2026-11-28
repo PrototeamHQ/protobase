@@ -5,6 +5,7 @@ import type { MailMessage } from '../../mail/mail-message'
 import { betterAuthOptions, type CreateAuthOptions } from '../create-auth'
 import { resolveOrganizations, type OrganizationsOptions } from '../organizations/options'
 import { roleDefinitions } from '../organizations/role-definitions'
+import { countingLimiter } from '../../limits/testing/counting-limiter'
 
 const baseURL = 'https://admin.example.com'
 const custom = 'https://homes.example.com'
@@ -23,6 +24,7 @@ const setUp = async ({ mail, invitationUrl }: { mail: boolean; invitationUrl?: s
     origins: [custom],
     roles: definitions.names,
     definitions,
+    limiter: countingLimiter().limiter,
     organizations: resolveOrganizations(organizations, definitions),
     ...(mail && { mailer: { send: async (message: MailMessage) => { mails.push(message); return {} } } }),
     context: () => instance!.$context,

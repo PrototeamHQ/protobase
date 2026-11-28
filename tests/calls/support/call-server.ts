@@ -7,6 +7,7 @@ import type { CallsService } from '../../../packages/server/src/calls/calls-serv
 import { callsRuntime } from '../../../packages/server/src/calls/calls-runtime'
 import { guestRoutes } from '../../../packages/server/src/calls/guest-routes'
 import { createErrorHandler } from '../../../packages/server/src/error-handler'
+import { createLimiter } from '../../../packages/server/src/limits/limiter'
 import { functionRoutes } from '../../../packages/server/src/functions/routes'
 import { appScope } from '../../../packages/server/src/organization-scope/app-scope'
 import { notFound } from '../../../packages/server/src/problem'
@@ -76,7 +77,7 @@ export const startCallServer = async ({ calls, db, page }: CallServerInput) => {
     calls: service,
     report: (error) => void errors.push(error),
   })
-  const guests = guestRoutes({ calls: service, addressOf: () => '127.0.0.1', upgradeWebSocket, onError: createErrorHandler((error) => void errors.push(error)), report: (error) => void errors.push(error) })
+  const guests = guestRoutes({ calls: service, limiter: createLimiter(() => db), addressOf: () => '127.0.0.1', upgradeWebSocket, onError: createErrorHandler((error) => void errors.push(error)), report: (error) => void errors.push(error) })
   const guestsPath = '/api/calls/guests'
   // node-server hands the app its upgrade through `env`, which the function routes need for a socket.
   const fetch = (request: Request, env: unknown) => {

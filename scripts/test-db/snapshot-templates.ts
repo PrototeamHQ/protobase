@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
-import { authSchemaMigration, jobsSchemaSql } from '@protobase/server'
+import { authSchemaMigration, jobsSchemaSql, limitsSchemaSql } from '@protobase/server'
 import { buildAuth } from '@protobase/server/internal'
 import { queryDdl } from '../../test-support/fixtures/query-ddl'
 import { restDdl } from '../../test-support/fixtures/rest-ddl'
@@ -37,9 +37,10 @@ export const snapshotTemplates = {
     await exec(db, queryDdl)
     await exec(db, 'vacuum analyze')
   }),
-  /** The server tests' fixture (test-support/server.ts). */
-  fixture: snapshot('snapshot_fixture_test_template', ['test-support/fixtures/server-ddl.ts'], async (db) => {
+  /** The server tests' fixture (test-support/server.ts), with the limits schema its sign-ins count in. */
+  fixture: snapshot('snapshot_fixture_test_template', ['test-support/fixtures/server-ddl.ts', 'packages/server/src/limits'], async (db) => {
     await exec(db, serverDdl)
+    await exec(db, limitsSchemaSql())
     await exec(db, 'vacuum analyze')
   }),
   /** An app moved from Supabase, for `/api/sb/rest/v1`: Supabase's roles and `auth` functions, tables under RLS, functions to call. */
@@ -49,9 +50,10 @@ export const snapshotTemplates = {
   }),
   /**
    * A migrated Better Auth store with nothing in it, as `protobase auth migration` writes it: no users, no signing keys.
-   * Every feature with tables of its own is on, so a test turns on any of them over it.
+   * Every feature with tables of its own is on, so a test turns on any of them over it. With the limits schema its
+   * rate limits count in.
    */
-  auth: snapshot('snapshot_auth_test_template', ['packages/server/src/better-auth/store', 'packages/server/src/better-auth/names', 'bun.lock'], async (db, url) => {
+  auth: snapshot('snapshot_auth_test_template', ['packages/server/src/better-auth/store', 'packages/server/src/better-auth/names', 'packages/server/src/limits', 'bun.lock'], async (db, url) => {
     const pool = new pg.Pool({ connectionString: url, max: 1 })
     const auth = await buildAuth({
       database: { dialect: new PostgresDialect({ pool }), type: 'postgres' },
@@ -68,6 +70,7 @@ export const snapshotTemplates = {
       socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } },
     })
     await exec(db, (await authSchemaMigration(auth))!)
+    await exec(db, limitsSchemaSql())
     // A template holds no clock values: the steps' record keeps no time it was applied, and the default organization
     // takes the time the tests run at, so a recording does not depend on when the template was built.
     await exec(db, 'update auth_steps set applied_at = null')
@@ -76,8 +79,11 @@ export const snapshotTemplates = {
   }),
   /** A restored Supabase `storage` schema with buckets and policies, for `/api/sb/storage/v1`. */
   storage: snapshot('snapshot_storage_test_template', ['test-support/fixtures/storage-ddl.ts'], (db) => exec(db, storageDdl)),
-  /** The jobs schema, as `protobase migration` writes it. */
-  jobs: snapshot('snapshot_jobs_test_template', ['packages/server/src/jobs'], (db) => exec(db, jobsSchemaSql())),
+  /** The jobs schema, as `protobase migration` writes it, and the limits schema the public forms and workflows count in. */
+  jobs: snapshot('snapshot_jobs_test_template', ['packages/server/src/jobs', 'packages/server/src/limits'], async (db) => {
+    await exec(db, jobsSchemaSql())
+    await exec(db, limitsSchemaSql())
+  }),
   /**
    * On Supabase's Postgres image, a database as a dedicated Protobase Cloud instance has it, with the schema
    * `extensions` the tenant `postgres`'s own. A clone belongs to whoever made it, so a test makes the tenant its owner

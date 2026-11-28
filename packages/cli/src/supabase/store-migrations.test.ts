@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { migrationText } from '../auth/migration-file'
+import { noInput } from '@protobase/server/internal'
 import { writeCustomMigration } from '../migration/snapshot/custom'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from '../migration/snapshot/project-fixture'
+import { runMigration } from '../migration/snapshot/run-migration'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
 import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
 
@@ -38,6 +40,28 @@ it('refuses, deleting nothing, when Protobase wrote a migration that stays after
   expect(before).toHaveLength(2)
   await expect(removeStoreMigrations(projectDir, dir, ['001_auth.sql'])).rejects.toThrow(`${before[1]} was written by \`protobase migration\``)
   expect((await readdir(dir)).sort()).toEqual(before)
+  expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
+})
+
+it('removes the rate limits\' migration Protobase wrote with the auth store\'s, which the next migration writes again', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const dir = migrationsOf(projectDir)
+  await runMigration({ projectDir, dir, auth: authOf(), modules: { limits: noInput }, database: undefined, protobaseVersion: '1.0.0', newId: () => 'limits-id' })
+  expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
+  await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
+  expect(await readdir(dir)).toEqual([])
+  expect(existsSync(path.join(projectDir, snapshotFile))).toBe(false)
+})
+
+it('refuses, deleting nothing, when a custom migration is named limits', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const dir = migrationsOf(projectDir)
+  await writeCustomMigration({ projectDir, dir, name: 'limits', recordConfig: false, auth: authOf(), protobaseVersion: '1.0.0', newId: () => 'limits-id' })
+  expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
+  await expect(removeStoreMigrations(projectDir, dir, ['001_auth.sql'])).rejects.toThrow('002_limits.sql was written by `protobase migration`')
+  expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
 })
 
