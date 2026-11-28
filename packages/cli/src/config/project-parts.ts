@@ -62,6 +62,9 @@ export const projectDerived = (config: MergedConfig): Record<string, DerivedComp
 }
 
 /** The API functions of every config's functions/ folder by name, each its file's default export. */
+/** Whether the project has API functions, read from its file names alone. */
+export const hasFunctions = (config: MergedConfig) => config.sources.some(({ files }) => Object.keys(files.functions).length > 0)
+
 export const projectFunctions = async (config: MergedConfig): Promise<Record<string, FunctionSource> | undefined> => {
   const all = config.sources.flatMap(({ files, label }) => Object.entries(files.functions).map(([name, load]) => ({ name, value: load, label })))
   if (all.length === 0) return undefined

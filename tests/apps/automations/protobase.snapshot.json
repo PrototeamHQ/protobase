@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "029_limits.sql",
-    "id": "1b518e6e-ee60-4d14-add2-e7132b686b7d"
+    "file": "030_limits.sql",
+    "id": "ad612640-a37a-4539-a7b8-6feb721c5508"
   },
-  "modelHash": "714f70e75bfc7ea211998dabccc62f1756a28fe37438bb2164f9c38524e3af15",
+  "modelHash": "d87ec13d73a45ee157ebc2cd8b5ef6b143e7fde8fc7b81a3d29ae84f0042039b",
   "model": {
     "auth": {
       "schema": "auth",
@@ -238,7 +238,7 @@
         }
       },
       "limits": {
-        "lastStep": 1,
+        "lastStep": 2,
         "replaceables": {}
       }
     }

@@ -1,4 +1,5 @@
-import { defineTool, mcpApprovals, mcpHandler, mcpServer, notFound, type Authenticator, type BaseToolContext } from '@protobase/server'
+import type { Db } from '@protobase/query'
+import { createSingleUse, defineTool, mcpApprovals, mcpHandler, mcpServer, notFound, type Authenticator, type BaseToolContext, type McpApprovals } from '@protobase/server'
 
 // The host's own data: here a map, in a real host its own database or API.
 const projects = new Map([[1, { id: 1, name: 'Website', owner: 'ann', archived: false }]])
@@ -28,10 +29,11 @@ export const archiveProject = defineTool<BaseToolContext>({
   },
 })
 
-const approvals = mcpApprovals()
+/** The host's approvals: signed with a key derived from its secret, each answered once in the limits schema of `db`, on any instance. */
+export const hostApprovals = (db: Db) => mcpApprovals({ secret: async () => process.env.PROTOBASE_SECRET!, used: createSingleUse()(db) })
 
 /** The host's MCP endpoint, admitting the tokens `authenticate`, the host's own `Authenticator`, verifies. */
-export const projectsEndpoint = (authenticate: Authenticator) =>
+export const projectsEndpoint = (authenticate: Authenticator, approvals: McpApprovals) =>
   mcpHandler({
     authenticate,
     resource: 'https://console.example.com/api/mcp',

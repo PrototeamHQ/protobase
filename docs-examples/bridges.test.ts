@@ -1,12 +1,18 @@
+import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import type { FunctionContext } from '@protobase/server'
 import { workshopConsole } from './bridges/workshop-console'
 
 // The documentation shows this bridge; this keeps what it says about who reaches which machine true.
 
+// A database that takes every statement and answers none, where the app keeps its tokens.
+const db = new Kysely<any>({
+  dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (kysely) => new PostgresIntrospector(kysely), createQueryCompiler: () => new PostgresQueryCompiler() },
+})
+
 const askToken = async (roles: string[], target: string) => {
   const request = new Request('http://shop.test/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target }) })
-  const context = { session: { user: { id: 'u1', roles } } } as unknown as FunctionContext
+  const context = { db, session: { user: { id: 'u1', roles } } } as unknown as FunctionContext
   return Promise.resolve(workshopConsole(request, context)).then(
     async (response) => ({ status: response.status, body: (await response.json()) as { expires_at: string } }),
     (problem: { status: number }) => ({ status: problem.status, body: undefined }),

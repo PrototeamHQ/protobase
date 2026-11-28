@@ -16,7 +16,7 @@ description: Fields and actions filled by a model, the assistant beside the admi
 - [MCP instructions of your own](/reference/mcp/#the-apps-instructions): Your own text tells AI clients how to use the app's MCP endpoint when they connect, after the framework's advice on reading records.
 - [MCP app icon](/reference/mcp/#the-apps-icon) (beta): AI clients show the app's own icon beside its name when someone adds its MCP endpoint.
 - [MCP SQL for admins](/reference/mcp/#sql-for-admins): People with the `admin` or `ai` role run read-only SQL over MCP when you turn it on.
-- [MCP writes](/reference/mcp/#writes) (beta): When turned on, for every resource or only those you list, AI clients create, update and delete records after the person approves each write.
+- [MCP writes](/reference/mcp/#writes) (beta): When turned on, for every resource or only those you list, AI clients create, update and delete records after the person approves each write; an approval counts once, on any instance serving the app.
 - [Small MCP write results](/reference/mcp/#what-a-write-returns): A write over MCP returns the record's key, new ETag, the fields written and the read-only fields that changed, not the whole record; `fields` asks for more.
 - [MCP writes without approval](/reference/mcp/#writes-without-approval) (beta): Roles you name, such as service accounts, write over MCP without being asked to approve each write; everyone else is still asked.
 - [MCP comments](/reference/mcp/#comments): AI clients read a record's comments, and with MCP writes on add one after the person approves it.
