@@ -5,6 +5,10 @@ import { createAuth, type CreateAuthOptions } from '../../src/better-auth/create
 import { createUser } from '../../src/better-auth/users'
 import { createAdmin } from '../../src/create-admin'
 import type { MailMessage } from '../../src/mail/smtp-mailer'
+import { saveSignInPolicy } from '../../src/better-auth/policy-store'
+import type { SignInPolicy } from '../../src/better-auth/sign-in-policy'
+import { issueSignUpTicket } from '../../src/better-auth/sign-up/sign-up-ticket'
+import type { AuthContext } from '../../src/better-auth/organizations/store'
 import { openSnapshotDb, type SnapshotDb } from '../../../../test-support/sql-snapshot'
 
 // Apps with open sign-up, for the sign-up tests: each on a copy of a store, keeping the mail it sends.
@@ -25,11 +29,12 @@ export const signUpServer = () => {
   let empty: SnapshotDb
   let withUsers: SnapshotDb
   let appDb: Kysely<any>
+  let rootId: string
   beforeAll(async () => {
     empty = await openSnapshotDb('auth')
     withUsers = await empty.clone()
     const auth = authOf(withUsers)
-    await createUser(auth, { email: 'root@example.com', password })
+    rootId = (await createUser(auth, { email: 'root@example.com', password })).id
     await createUser(auth, { email: 'sanne@example.com', password, role: 'member' })
     appDb = new Kysely<any>({ dialect: empty.dialect })
     // React Email and the templates load with the first auth email; render one here, so no test pays for that load.
@@ -78,12 +83,8 @@ export const signUpServer = () => {
     const cookiesOf = (response: Response) => response.headers.getSetCookie().map((line) => line.split(';')[0]!).filter((pair) => !pair.endsWith('=')).join('; ')
     const tokenOf = async (cookie: string) => (await (await request('/token', { cookie })).json()) as { token?: string; code?: string }
     const verify = (email: string, code: string) => request('/sign-up/verify-code', { body: { email, code } })
-    // The ticket a right code for `to` is traded for: what makes the account.
-    const ticketFor = async (to: string) => {
-      await askCode(to)
-      const { ticket } = (await (await verify(to, codeFor(to))).json()) as { ticket: string }
-      return ticket
-    }
+    // The ticket a right code for `to` is traded for, issued in the store: the code steps have tests of their own.
+    const ticketFor = async (to: string) => issueSignUpTicket((await auth.$context) as unknown as AuthContext, to)
     // The emailed sign-in code, asked for and signed in with as the sign-in page does.
     const askSignInCode = async (email: string) => {
       const before = sent.length
@@ -104,8 +105,15 @@ export const signUpServer = () => {
       return ((await invited.json()) as { id: string }).id
     }
     const invitations = async () => ((await (await request('/users/invitations', { cookie: await rootCookie() })).json()) as { invitations: { email: string }[] }).invitations
-    const userOf = async (email: string) => (await (await auth.$context).internalAdapter.findUserByEmail(email))?.user as { role?: string; name: string; emailVerified: boolean } | undefined
-    return { auth, store, sent, request, askCode, status, codeFor, cookiesOf, tokenOf, verify, ticketFor, askSignInCode, signInWithCode, rootCookie, invite, invitations, userOf }
+    // Root saves `policy`, written in the store as the policy endpoint does.
+    const savePolicy = async (policy: SignInPolicy) => saveSignInPolicy((await auth.$context).adapter, policy, rootId)
+    // Only the columns the tests check, so the recordings stay small.
+    const userOf = async (email: string) => {
+      const user = await new Kysely<any>({ dialect: store.dialect }).selectFrom('user').select(['id', 'role', 'name', 'email_verified']).where('email', '=', email).executeTakeFirst()
+      if (!user) return
+      return { id: user.id as string, role: user.role as string | null, name: user.name as string, emailVerified: user.email_verified as boolean }
+    }
+    return { auth, store, sent, request, askCode, status, codeFor, cookiesOf, tokenOf, verify, ticketFor, askSignInCode, signInWithCode, rootCookie, invite, invitations, savePolicy, userOf }
   }
 
   return { serve, dialect: () => empty.dialect }

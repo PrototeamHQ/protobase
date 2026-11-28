@@ -15,7 +15,7 @@ const signUp = { role: 'member' }
 
 describe('open sign-up, off by default', () => {
   it('is not offered, and its endpoints and Better Auth\'s own sign-up do not exist or refuse', async () => {
-    const { auth, request, status, sent } = await serve()
+    const { auth, request, status, sent, userOf } = await serve()
     expect(auth.signUp).toBe(false)
     expect(await status()).not.toHaveProperty('signUp')
     expect((await request('/sign-up/send-code', { body: { email: 'new@example.com' } })).status).toBe(404)
@@ -23,7 +23,7 @@ describe('open sign-up, off by default', () => {
     expect((await request('/sign-up/create', { body: { ticket: 'ticket', name: 'New', password } })).status).toBe(404)
     const native = await request('/sign-up/email', { body: { email: 'new@example.com', name: 'New', password } })
     expect(native.status).toBeGreaterThanOrEqual(400)
-    expect(await (await auth.$context).internalAdapter.findUserByEmail('new@example.com')).toBeNull()
+    expect(await userOf('new@example.com')).toBeUndefined()
     expect(sent).toEqual([])
   })
 
@@ -46,7 +46,7 @@ describe('open sign-up, off by default', () => {
 describe('open sign-up, turned on', () => {
   // The whole flow, from the mailed code to a second sign-in: longer than one request on a busy runner.
   it('makes a verified account with the sign-up role from the mailed code, signed in, whatever role the request asks for', async () => {
-    const { auth, request, status, sent, codeFor, cookiesOf, tokenOf, askCode, verify } = await serve({ signUp, appName: 'Homes' })
+    const { request, status, sent, codeFor, cookiesOf, tokenOf, askCode, verify, userOf } = await serve({ signUp, appName: 'Homes' })
     expect(await status()).toMatchObject({ signUp: true, signUpFields: ['email', 'name'] })
     const asked = await askCode(' New@Example.com ')
     expect(asked.status).toBe(200)
@@ -60,17 +60,17 @@ describe('open sign-up, turned on', () => {
     const { ticket } = (await verified.json()) as { ticket: string }
     expect(ticket).toMatch(/^[\w-]{43}$/)
     expect(cookiesOf(verified)).toBe('')
-    expect(await (await auth.$context).internalAdapter.findUserByEmail('new@example.com')).toBeNull()
+    expect(await userOf('new@example.com')).toBeUndefined()
 
     const created = await request('/sign-up/create', { body: { ticket, email: 'other@example.com', name: 'Nia', password, role: 'admin', emailVerified: false } })
     expect(created.status).toBe(200)
     expect(await created.json()).toEqual({ user: { id: expect.any(String), email: 'new@example.com', name: 'Nia', role: 'member' } })
-    const user = await (await auth.$context).internalAdapter.findUserByEmail('new@example.com')
-    expect(user?.user).toMatchObject({ role: 'member', emailVerified: true, name: 'Nia' })
+    const user = await userOf('new@example.com')
+    expect(user).toMatchObject({ role: 'member', emailVerified: true, name: 'Nia' })
 
     // The session is the new member's, and so is the token: no other role, no admin.
     const { token } = await tokenOf(cookiesOf(created))
-    expect(decodeJwt(token!)).toMatchObject({ sub: user!.user.id, email: 'new@example.com', role: 'member' })
+    expect(decodeJwt(token!)).toMatchObject({ sub: user!.id, email: 'new@example.com', role: 'member' })
     expect((await request('/admin/list-users', { cookie: cookiesOf(created) })).status).toBe(403)
 
     // Signing in again works with the password chosen.
@@ -78,7 +78,7 @@ describe('open sign-up, turned on', () => {
   }, 20_000)
 
   it('answers the same for an address with an account, mails it no code, and makes no second account', async () => {
-    const { auth, request, sent, askCode } = await serve({ signUp })
+    const { request, sent, askCode, userOf } = await serve({ signUp })
     const asked = await askCode('sanne@example.com')
     expect(asked.status).toBe(200)
     expect(await asked.json()).toEqual({ sent: true })
@@ -86,7 +86,7 @@ describe('open sign-up, turned on', () => {
     expect(sent.at(-1)!.text).not.toMatch(/\d{6}/)
     expect(sent.at(-1)!.text).toContain(`Sign in to Protobase ${origin}/-/sign-in`)
     expect(await (await request('/sign-up/verify-code', { body: { email: 'sanne@example.com', code: '000000' } })).json()).toMatchObject({ code: 'SIGN_UP_CODE_INVALID' })
-    expect((await (await auth.$context).internalAdapter.findUserByEmail('sanne@example.com'))?.user).toMatchObject({ name: 'sanne', role: 'member' })
+    expect(await userOf('sanne@example.com')).toMatchObject({ name: 'sanne', role: 'member' })
   })
 
   it('takes a code once, and only for its address', async () => {
@@ -108,24 +108,24 @@ describe('open sign-up, turned on', () => {
   })
 
   it('makes one account with a ticket, once, and none with a ticket it did not hand out', async () => {
-    const { auth, request, ticketFor } = await serve({ signUp })
+    const { request, ticketFor, userOf } = await serve({ signUp })
     const ticket = await ticketFor('new@example.com')
     expect(await (await request('/sign-up/create', { body: { ticket: `${ticket}x`, name: 'Mallory', password } })).json()).toMatchObject({ code: 'SIGN_UP_TICKET_INVALID' })
     expect(await (await request('/sign-up/create', { body: { ticket: '', name: 'Mallory', password } })).json()).toMatchObject({ code: 'VALIDATION_ERROR' })
     expect((await request('/sign-up/create', { body: { ticket, name: 'Nia', password } })).status).toBe(200)
     expect(await (await request('/sign-up/create', { body: { ticket, name: 'Mallory', password } })).json()).toMatchObject({ code: 'SIGN_UP_TICKET_INVALID' })
-    expect((await (await auth.$context).internalAdapter.findUserByEmail('new@example.com'))?.user).toMatchObject({ name: 'Nia' })
+    expect(await userOf('new@example.com')).toMatchObject({ name: 'Nia' })
   })
 
   // Two codes and the account: the whole flow, longer than one request on a busy runner.
   it('sends a new code after one lapsed, and makes the account with that one', async () => {
-    const { auth, request, codeFor, verify, askCode } = await serve({ signUp })
+    const { request, codeFor, verify, askCode, userOf } = await serve({ signUp })
     await askCode('new@example.com')
     const lapsed = codeFor('new@example.com')
     vi.useFakeTimers({ now: Date.now() + 11 * 60 * 1000, toFake: ['Date'] })
     try {
       expect(await (await verify('new@example.com', lapsed)).json()).toMatchObject({ code: 'SIGN_UP_CODE_INVALID' })
-      expect(await (await auth.$context).internalAdapter.findUserByEmail('new@example.com')).toBeNull()
+      expect(await userOf('new@example.com')).toBeUndefined()
       await askCode('new@example.com')
       const fresh = codeFor('new@example.com')
       const { ticket } = (await (await verify('new@example.com', fresh)).json()) as { ticket: string }
@@ -147,27 +147,24 @@ describe('open sign-up, turned on', () => {
   })
 
   it('follows the sign-in policy for the password, and keeps the ticket when the password is refused', async () => {
-    const { request, cookiesOf, ticketFor } = await serve({ signUp })
-    const root = cookiesOf(await request('/sign-in/email', { body: { email: 'root@example.com', password } }))
-    expect((await request('/policy/sign-in', { cookie: root, body: { ...defaultSignInPolicy, password: 'forbidden' } })).status).toBe(200)
+    const { request, ticketFor, savePolicy } = await serve({ signUp })
+    await savePolicy({ ...defaultSignInPolicy, password: 'forbidden' })
     const ticket = await ticketFor('new@example.com')
     expect(await (await request('/sign-up/create', { body: { ticket, name: 'Nia', password } })).json()).toMatchObject({ code: 'SIGN_IN_METHOD_FORBIDDEN' })
     expect((await request('/sign-up/create', { body: { ticket, name: 'Nia' } })).status).toBe(200)
   })
 
   it('needs a password while emailed codes are off', async () => {
-    const { request, cookiesOf, ticketFor } = await serve({ signUp })
-    const root = cookiesOf(await request('/sign-in/email', { body: { email: 'root@example.com', password } }))
-    expect((await request('/policy/sign-in', { cookie: root, body: { ...defaultSignInPolicy, emailCode: 'forbidden' } })).status).toBe(200)
+    const { request, ticketFor, savePolicy } = await serve({ signUp })
+    await savePolicy({ ...defaultSignInPolicy, emailCode: 'forbidden' })
     const ticket = await ticketFor('new@example.com')
     expect(await (await request('/sign-up/create', { body: { ticket, name: 'Nia' } })).json()).toMatchObject({ code: 'PASSWORD_REQUIRED' })
     expect(await (await request('/sign-up/create', { body: { ticket, name: 'Nia', password: 'short' } })).json()).toMatchObject({ code: 'PASSWORD_LENGTH' })
   })
 
   it('holds the token back until what the policy requires is set up, as after any sign-in', async () => {
-    const { request, cookiesOf, tokenOf, ticketFor } = await serve({ signUp })
-    const root = cookiesOf(await request('/sign-in/email', { body: { email: 'root@example.com', password } }))
-    expect((await request('/policy/sign-in', { cookie: root, body: { ...defaultSignInPolicy, twoFactor: 'required' } })).status).toBe(200)
+    const { request, cookiesOf, tokenOf, ticketFor, savePolicy } = await serve({ signUp })
+    await savePolicy({ ...defaultSignInPolicy, twoFactor: 'required' })
     const created = await request('/sign-up/create', { body: { ticket: await ticketFor('new@example.com'), name: 'Nia', password } })
     expect(created.status).toBe(200)
     expect(await tokenOf(cookiesOf(created))).toMatchObject({ code: 'SIGN_IN_SETUP_REQUIRED' })
@@ -182,17 +179,17 @@ describe('open sign-up, turned on', () => {
   })
 
   it('limits code requests per client as sign-ins are', async () => {
-    const { request } = await serve({ signUp })
+    const { request } = await serve({ signUp, signInPerMinute: 1 })
     const answers = []
-    for (let attempt = 0; attempt < 6; attempt++) answers.push((await request('/sign-up/send-code', { body: { email: `new${attempt}@example.com` } })).status)
-    expect(answers).toEqual([200, 200, 200, 200, 200, 429])
+    for (let attempt = 0; attempt < 2; attempt++) answers.push((await request('/sign-up/send-code', { body: { email: `new${attempt}@example.com` } })).status)
+    expect(answers).toEqual([200, 429])
   })
 
   it('limits code checks per client as sign-ins are', async () => {
-    const { verify } = await serve({ signUp })
+    const { verify } = await serve({ signUp, signInPerMinute: 1 })
     const answers = []
-    for (let attempt = 0; attempt < 6; attempt++) answers.push((await verify(`new${attempt}@example.com`, '000000')).status)
-    expect(answers).toEqual([400, 400, 400, 400, 400, 429])
+    for (let attempt = 0; attempt < 2; attempt++) answers.push((await verify(`new${attempt}@example.com`, '000000')).status)
+    expect(answers).toEqual([400, 429])
   })
 })
 
@@ -201,23 +198,23 @@ describe('open sign-up, limited to email domains', () => {
 
   // The whole flow, from the mailed code to the account: longer than one request on a busy runner.
   it('makes the account of an address at a listed domain or a subdomain of one, whatever its case', async () => {
-    const { auth, request, status, askCode, codeFor, verify } = await serve({ signUp: limited })
+    const { auth, request, status, askCode, codeFor, verify, userOf } = await serve({ signUp: limited })
     expect(auth.signUpDomains).toEqual(['example.com'])
     expect(await status()).toMatchObject({ signUp: true })
     await askCode('nia@Mail.Example.com')
     const { ticket } = (await (await verify('nia@Mail.Example.com', codeFor('nia@mail.example.com'))).json()) as { ticket: string }
     expect((await request('/sign-up/create', { body: { ticket, name: 'Nia', password } })).status).toBe(200)
-    expect((await (await auth.$context).internalAdapter.findUserByEmail('nia@mail.example.com'))?.user).toMatchObject({ role: 'member', emailVerified: true })
+    expect(await userOf('nia@mail.example.com')).toMatchObject({ role: 'member', emailVerified: true })
   }, 20_000)
 
   it('refuses an address elsewhere at every step, mails it nothing and makes no account', async () => {
-    const { auth, request, sent, verify } = await serve({ signUp: limited })
+    const { request, sent, verify, userOf } = await serve({ signUp: limited })
     for (const email of ['new@elsewhere.test', 'new@notexample.com']) {
       const asked = await request('/sign-up/send-code', { body: { email } })
       expect(asked.status).toBe(403)
       expect(await asked.json()).toMatchObject({ code: 'EMAIL_DOMAIN_NOT_ALLOWED' })
       expect(await (await verify(email, '123456')).json()).toMatchObject({ code: 'EMAIL_DOMAIN_NOT_ALLOWED' })
-      expect(await (await auth.$context).internalAdapter.findUserByEmail(email)).toBeNull()
+      expect(await userOf(email)).toBeUndefined()
     }
     expect(sent).toEqual([])
   })
