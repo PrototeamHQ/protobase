@@ -41,6 +41,17 @@ it('refuses, deleting nothing, when Protobase wrote a migration that stays after
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
 })
 
+it('removes the rate limits\' migration Protobase wrote with the auth store\'s, which the next migration writes again', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const dir = migrationsOf(projectDir)
+  await writeCustomMigration({ projectDir, dir, name: 'limits', recordConfig: false, auth: authOf(), protobaseVersion: '1.0.0', newId: () => 'limits-id' })
+  expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
+  await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
+  expect(await readdir(dir)).toEqual([])
+  expect(existsSync(path.join(projectDir, snapshotFile))).toBe(false)
+})
+
 it('finds an auth migration with Windows line endings', async () => {
   const projectDir = await newProject()
   await migrate(projectDir, authOf())
