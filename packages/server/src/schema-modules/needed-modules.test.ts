@@ -159,4 +159,9 @@ describe('neededModules', () => {
     const contact = { resource: 'tickets', forms: [{ name: 'contact' }] } as unknown as ViewModel
     expect(ids(app([tickets.toModel()], { views: [contact] }))).toEqual(['limits'])
   })
+
+  it('needs the limits schema for an app with functions, whose TCP bridges keep their tokens there, even without sign-in', () => {
+    expect(ids(app([], { functions: true }))).toEqual(['limits'])
+    expect(ids(app([], { functions: false }))).toEqual([])
+  })
 })

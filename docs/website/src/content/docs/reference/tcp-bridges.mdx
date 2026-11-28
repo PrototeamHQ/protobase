@@ -8,7 +8,6 @@ import workshopConsole from '../../../../../../docs-examples/bridges/workshop-co
 import openTruingStand from '../../../../../../docs-examples/bridges/open-truing-stand.ts?raw'
 
 :::caution[Beta]
-<gap>An app without sign-in, public forms, calls or workflows cannot keep bridge tokens because a migration of the limits schema for an app's TCP bridges is not implemented.</gap>
 <gap>A page that signs in with a bearer token instead of the session cookie cannot open a bridge from a browser because function sockets do not take a token without a header.</gap>
 :::
 
@@ -26,7 +25,7 @@ A bridge is an [API function](/guides/api-functions/) whose handler is `tcpBridg
 
 ## Opening a bridge
 
-1. `POST /api/functions/<name>` with `{ "target": "<name>" }` runs the rule. It answers `201` with `{ token, open_by, expires_at }`, or a `404` problem for a target the caller may not reach, without connecting anywhere. The token is kept in the app's limits schema, which every server instance shares, so the socket opens on whichever instance it reaches.
+1. `POST /api/functions/<name>` with `{ "target": "<name>" }` runs the rule. It answers `201` with `{ token, open_by, expires_at }`, or a `404` problem for a target the caller may not reach, without connecting anywhere. The token is kept in the app's limits schema, which every server instance shares, so the socket opens on whichever instance it reaches. [`protobase migration`](/reference/cli/#migration) adds that schema for every app with functions.
 2. A WebSocket to `/api/functions/<name>?token=<token>`, before `open_by`, 30 seconds after the token was issued, opens the bridge. The token opens one bridge, for the same caller only; a token used before, too late, or by someone else is a `404`. The rule runs again, then the server connects to the target, and a target that does not answer within 10 seconds is a `502` that names no address. A bridge whose `expires_at` passes, or whose target is withdrawn, while the rule runs or the server connects does not open either.
 3. Each binary message is written to the service as it is, and what the service sends comes back as binary messages, in order. A text message closes the bridge with `1003`.
 
