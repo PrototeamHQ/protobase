@@ -66,6 +66,8 @@ import { passkeyPlugin } from './passkey-plugin'
 import { passwordResetOptions } from './password-reset'
 import { mailPasswordChanged, passwordChangePlugin } from './password-change'
 import { passwordChecksPlugin } from './password-checks'
+import { createLimiter, type Limiter } from '../limits/limiter'
+import { authRateLimitStorage } from './auth-rate-limit-storage'
 import { setPasswordPath, setPasswordPlugin } from './set-password'
 import { rolesPlugin } from './roles/roles-plugin'
 import { versionedSecrets } from './secret-versions'
@@ -391,6 +393,8 @@ const adminImpersonationPaths = ['/admin/impersonate-user', '/admin/stop-imperso
 export const providerTokenPaths = ['/get-access-token', '/refresh-token']
 
 type Resolved = {
+  /** The rate limits every process serving the app shares (`createLimiter`), which Better Auth's limits and the current-password checks count in. */
+  limiter: Limiter
   /** The store's names, from `resolveNames`; default those of `tables`. */
   names?: ResolvedNames
   /**
@@ -493,7 +497,7 @@ const pageLoadReads = ['/get-session', '/role/current', '/token']
  * The options `createAuth` gives Better Auth, with the roles, default role, mailer, operator provider and platform
  * sign-in provider already resolved.
  */
-export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, ...plugins }: Resolved) => {
+export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, limiter, ...plugins }: Resolved) => {
   const named = betterAuthNames(names)
   // Organizations off, maybe after being on: the tables they keep, under their kept names, read while the pin holds.
   const kept = off?.kept
@@ -621,7 +625,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // After the policy's plugin, so an emailed code it refuses makes no account.
       ...(mail && codeSignUp ? [codeSignUpPlugin({ role: codeSignUp, ...(signUpDomains && { domains: signUpDomains }), mail })] : []),
       idTokenSignInPlugin({ tokenSignIn: signIns.filter(({ tokenSignIn }) => tokenSignIn).map(({ provider, clientId, devices }) => ({ provider, clientId, devices })) }),
-      passwordChecksPlugin(),
+      passwordChecksPlugin(limiter),
       setPasswordPlugin(),
       passwordChangePlugin(mail),
       ...(options.leakedPasswords ? [leakedPasswordsPlugin()] : []),
@@ -692,6 +696,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       enabled: true,
       window: 60,
       max: 100,
+      // Counted in the limits schema, so every process serving the app counts the same takes.
+      customStorage: authRateLimitStorage(limiter),
       customRules: {
         // Every page load reads the session, the role it acts with and its token: limiting them would refuse browsing.
         ...Object.fromEntries(pageLoadReads.map((path) => [path, false as const])),
@@ -798,7 +804,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   // callers without the option, such as tests over a store with every module's tables, keep organizations out of sign-in.
   const kept = options.organizationsOff && !options.organizations ? keptNamesOf(names) : undefined
   const pin = kept && pinOnce(plainStoreDb({ options }), kept, options.organizationsOff!)
-  const authOptions = betterAuthOptions(options, { ...plugins, names, ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
+  const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
   // Better Auth merges the plugins' endpoints by key, so a clash would hide one of them without a word.
   assertNoEndpointKeyClashes(authOptions.plugins)
   const auth = betterAuth(authOptions)

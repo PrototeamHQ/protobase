@@ -2,6 +2,7 @@ import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
 import type { PageModel } from '@protobase/layout'
 import type { Db } from '@protobase/query'
+import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
 import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
@@ -22,6 +23,8 @@ import type { MailSender } from './personal-mail/mail-sender'
 /** Everything a route needs, built once by `createAdmin` and passed down explicitly. */
 export type Deps = {
   db: Db
+  /** The rate limits every process serving the app shares, such as those of public forms and workflow webhooks. */
+  limiter: Limiter
   registry: Registry
   views: ViewModel[]
   userMenu?: UserMenuModel

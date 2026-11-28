@@ -132,6 +132,8 @@ import type { FilesOptions } from './files/options'
 import { fileRoutes } from './files/routes'
 import type { Difficulty } from './forms/challenge'
 import { formRoutes } from './forms/routes'
+import { createLimiter } from './limits/limiter'
+import { withoutAppPlugins } from './better-auth/store/store-db'
 import { createFormsRuntime } from './forms/runtime'
 import { createFilesRuntime } from './files/runtime'
 import { fieldDecrypter } from './encryption/decrypt-field'
@@ -375,6 +377,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const accessOptions = { ...(options.roles && { roles: options.roles }), ...(options.defaultAccess && { defaultAccess: options.defaultAccess }) }
   const deps: Deps = {
     db,
+    limiter: createLimiter(() => withoutAppPlugins(db, 'the rate limits count every organization in one table')),
     registry,
     views: viewModels,
     pages: pageModels.map((entry) => withSettingsFields(entry, resourceModels)),
@@ -559,7 +562,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The guests' lobby and call socket, which take only guests' tokens; with organizations, the admin's switch for them.
   if (deps.calls && auth) {
     const addressOf = (request: Request) => getIP(request, auth.options)
-    app.route(guestCallsPath(systemPath), guestRoutes({ calls: deps.calls, addressOf, origins: auth.origins, onError, ...(upgradeWebSocket && { upgradeWebSocket }), report }))
+    app.route(guestCallsPath(systemPath), guestRoutes({ calls: deps.calls, limiter: deps.limiter, addressOf, origins: auth.origins, onError, ...(upgradeWebSocket && { upgradeWebSocket }), report }))
     if (auth.organizations) app.route(guestCallsPath(systemPath, 'organization'), guarded((routes) => void routes.route('/', organizationGuestsRoute({ calls: deps.calls!, roleIn: organizationRole(auth) }))))
   }
   if (forms) app.route(`${systemPath}/forms`, formRoutes(deps, forms))

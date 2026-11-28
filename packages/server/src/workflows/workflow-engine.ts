@@ -107,8 +107,8 @@ export const workflowEngine = (options: WorkflowsOptions, deps: () => Deps, auth
   // The public webhook address, where a caller who may change a workflow issues its URL or a runner's registration
   // token, the waiting Tasks' answers, and the runners' calls.
   const routes = {
-    tasks: () => taskRoute({ answer: answerTask, report: (error) => deps().report(error) }),
-    hooks: () => hookRoute({ db: deps().db, schema, webhooks, webhookTypes: () => [...types.webhooks.keys()].filter((id) => webhooks(id)), files: () => deps().files, report: (error) => deps().report(error), redact: redactor.text }),
+    tasks: () => taskRoute({ limiter: deps().limiter, answer: answerTask, report: (error) => deps().report(error) }),
+    hooks: () => hookRoute({ db: deps().db, limiter: deps().limiter, schema, webhooks, webhookTypes: () => [...types.webhooks.keys()].filter((id) => webhooks(id)), files: () => deps().files, report: (error) => deps().report(error), redact: redactor.text }),
     issue: () => {
       const app = issueRoute(issue)
       if (runners) app.route('/runners', runners.registration())

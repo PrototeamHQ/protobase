@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { betterAuthOptions, type CreateAuthOptions } from './create-auth'
 import { readLockedAccounts } from './locked-accounts'
 import { roleDefinitions } from './organizations/role-definitions'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const base: CreateAuthOptions = { database: undefined, baseURL: 'https://admin.example.com', secret: 'test-secret-test-secret-test-secret-1234' }
-const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', lockedAccounts: ['demo@example.com'] }
+const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter, lockedAccounts: ['demo@example.com'] }
 const password = 'correct horse battery'
 const newPassword = 'another horse battery'
 
