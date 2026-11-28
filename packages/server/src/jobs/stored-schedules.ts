@@ -36,10 +36,11 @@ export const storedSchedules = (db: Db) => {
   /**
    * Deletes the waiting runs `ids` of job `name`, only while `held` still holds: the row is locked for the statement,
    * so a version that writes another schedule meanwhile either comes first, and nothing is deleted, or waits for it.
+   * A run that another version started or retries meanwhile stays, as it is no longer a waiting first try.
    */
   const dropRuns = async (name: string, ids: string[], held: StoredSchedule) => {
     await sql`
-      delete from ${job} where name = ${name} and id = any(${ids}::uuid[]) and exists (
+      delete from ${job} where name = ${name} and id = any(${ids}::uuid[]) and state < 'active' and retry_count = 0 and exists (
         select from ${table} where name = ${name} and key = ${scheduleKey} and cron = ${held.cron} and timezone = ${held.timezone} and ${live} for share)`.execute(db)
   }
 

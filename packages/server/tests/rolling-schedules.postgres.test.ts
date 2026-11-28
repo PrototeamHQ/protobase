@@ -6,6 +6,7 @@ import { retireSchedules } from '../src/jobs/retire-schedules'
 import { defineJob } from '../src/jobs/define-job'
 import type { JobDefinition } from '../src/jobs/job-types'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
+import { storedSchedules } from '../src/jobs/stored-schedules'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
 
 // Workers poll on real timers, every half second here, and the schedules fire every two seconds.
@@ -130,6 +131,32 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
     await Promise.all([removing, restoring])
 
     expect(await waiting()).toEqual([new Date('2030-01-07T07:00:00Z')])
+    expect(errors).toEqual([])
+  })
+
+  it('keeps a stale run that another version started or retries meanwhile', async () => {
+    const store = await openPostgresDatabase('jobs')
+    const db = new Kysely<any>({ dialect: appDialect(store.pool({ max: 5 })) })
+    const tick = defineJob({ name: 'tick', schedule: '0 7 * * *', run: () => {} })
+    const now = () => new Date('2030-01-07T06:00:00Z')
+    const errors: unknown[] = []
+    const runtime = await startJobs({ db, jobs: [tick], builtAt: 1, now, onError: (error) => errors.push(error) })
+    clearCurrentJobs(runtime)
+    await runtime.stop()
+    const [run] = (await sql<{ id: string }>`select id from jobs.job where name = 'tick'`.execute(db)).rows
+    const held = { cron: '0 7 * * *', timezone: 'UTC' }
+    const state = async () => (await sql<{ state: string }>`select state from jobs.job where id = ${run!.id}`.execute(db)).rows[0]?.state
+
+    // A sync that found the run stale under another schedule deletes it only while it still waits for its first try.
+    await sql`update jobs.job set state = 'active', started_on = now() where id = ${run!.id}`.execute(db)
+    await storedSchedules(db).dropRuns('tick', [run!.id], held)
+    expect(await state()).toBe('active')
+    await sql`update jobs.job set state = 'retry', retry_count = 1 where id = ${run!.id}`.execute(db)
+    await storedSchedules(db).dropRuns('tick', [run!.id], held)
+    expect(await state()).toBe('retry')
+    await sql`update jobs.job set state = 'created', retry_count = 0, started_on = null where id = ${run!.id}`.execute(db)
+    await storedSchedules(db).dropRuns('tick', [run!.id], held)
+    expect(await state()).toBeUndefined()
     expect(errors).toEqual([])
   })
 
