@@ -172,10 +172,11 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       if (workers.delete(name)) await boss.offWork(name)
     }
     for (const definition of next) definitions.set(definition.name, definition)
-    // A process that only enqueues stores its version's schedules too, so they hold while workers of an older one run.
-    await schedules.sync(next)
+    // A process that only enqueues writes no schedules, as it may serve with a role that changes nothing: the processes
+    // of its version that run the jobs store them.
     if (!work) return
     for (const definition of next) await startWorker(definition)
+    await schedules.sync(next)
   }
 
   const enqueue = async (definition: JobDefinition, target: Db, payload: unknown, options: EnqueueOptions = {}) => {

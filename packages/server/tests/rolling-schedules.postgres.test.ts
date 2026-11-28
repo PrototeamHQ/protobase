@@ -69,7 +69,7 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
     expect(errors).toEqual([])
   })
 
-  it('takes the schedule of a newer version that only enqueues, and ends it with a newer version without jobs', async () => {
+  it('takes no schedule from a process that only enqueues, and ends it with a newer version without jobs', async () => {
     const store = await openPostgresDatabase('jobs')
     const db = new Kysely<any>({ dialect: appDialect(store.pool({ max: 5 })) })
     const errors: unknown[] = []
@@ -86,6 +86,8 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
 
     await instance([tick('0 7 * * *')], 1, true)
     await instance([tick('0 8 * * *')], 2, false)
+    expect(await waiting()).toEqual([new Date('2030-01-07T07:00:00Z')])
+    await instance([tick('0 8 * * *')], 2, true)
     expect(await waiting()).toEqual([new Date('2030-01-07T08:00:00Z')])
 
     await retireSchedules(db, 3)

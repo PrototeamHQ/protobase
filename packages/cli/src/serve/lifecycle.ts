@@ -73,8 +73,9 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     if (env.startupChecks) checkAi({ models: resources.map((resource) => resource.toModel()), views: views.map((source) => source.toModel()), assistant: project.options?.assistant, env: process.env })
     const { admin, jobs: definitions } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket)
     const jobs = definitions.length > 0 ? await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, work: env.runJobs, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) : undefined
-    // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving.
-    if (!jobs) await retireSchedules(db, builtAt)
+    // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
+    // no jobs at all, as it may serve with a role that changes nothing.
+    if (!jobs && env.runJobs) await retireSchedules(db, builtAt)
     const release = project.mobile ? await servedRelease({ site, mobile: project.mobile, issuer: project.auth?.issuer, signingKey: env.mobileSigningKey, serverVersion: protobaseVersion, push: Boolean(project.notifications) }) : undefined
     const mobile = project.mobile && { ...(release && { release }), serverVersion: protobaseVersion }
     const app = createServeApp({ admin, requestLog: env.requestLog, site, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }), ...(mobile && { mobile }) })
