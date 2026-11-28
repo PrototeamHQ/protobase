@@ -152,7 +152,8 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         const current = definitions.get(definition.name) ?? definition
         return runInBackground(async () => {
           // A recurring run left from a schedule that no longer holds completes without running. Only its first try is
-          // checked: a retry waits for its retry time, which is none of the schedule's.
+          // checked: a retry waits for its retry time, which is none of the schedule's, and only makes sure a next run waits.
+          if (job!.singletonKey === scheduleKey && job!.retryCount > 0) await schedules.follow(current.name)
           if (job!.singletonKey === scheduleKey && job!.retryCount === 0 && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
           // A job may send notifications when the app's jobs deliver them.
           return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
@@ -171,9 +172,10 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       if (workers.delete(name)) await boss.offWork(name)
     }
     for (const definition of next) definitions.set(definition.name, definition)
+    // A process that only enqueues stores its version's schedules too, so they hold while workers of an older one run.
+    await schedules.sync(next)
     if (!work) return
     for (const definition of next) await startWorker(definition)
-    await schedules.sync(next)
   }
 
   const enqueue = async (definition: JobDefinition, target: Db, payload: unknown, options: EnqueueOptions = {}) => {

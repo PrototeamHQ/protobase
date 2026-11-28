@@ -52,5 +52,14 @@ export const createSchedules = (boss: PgBoss, db: Db, now: () => Date, version: 
     return runs
   }
 
-  return { sync, start }
+  /**
+   * As a retry of the run of job `name` starts: enqueues the schedule's next run from now, in case the first try failed
+   * before it did. Its id is the one the first try enqueued, unless the retry runs past that time.
+   */
+  const follow = async (name: string) => {
+    const holds = await stored.read(name)
+    if (holds) await enqueueRun(name, nextRun(holds.cron, holds.timezone, now()))
+  }
+
+  return { sync, start, follow }
 }

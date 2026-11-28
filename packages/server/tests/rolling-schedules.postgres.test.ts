@@ -2,6 +2,7 @@ import { Kysely, sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
 import { appDialect } from '../src/app-dialect'
 import { clearCurrentJobs } from '../src/jobs/current'
+import { retireSchedules } from '../src/jobs/retire-schedules'
 import { defineJob } from '../src/jobs/define-job'
 import type { JobDefinition } from '../src/jobs/job-types'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
@@ -68,6 +69,32 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
     expect(errors).toEqual([])
   })
 
+  it('takes the schedule of a newer version that only enqueues, and ends it with a newer version without jobs', async () => {
+    const store = await openPostgresDatabase('jobs')
+    const db = new Kysely<any>({ dialect: appDialect(store.pool({ max: 5 })) })
+    const errors: unknown[] = []
+    const tick = (schedule: string) => defineJob({ name: 'tick', schedule, run: () => {} })
+    const waiting = async () =>
+      (await sql<{ start_after: Date }>`select start_after from jobs.job where name = 'tick' and state < 'active'`.execute(db)).rows.map((run) => run.start_after)
+    // Far from the next run, so the runs stay waiting while the test looks at them.
+    const now = () => new Date('2030-01-07T06:00:00Z')
+    const instance = async (jobs: JobDefinition[], builtAt: number, work: boolean) => {
+      const runtime = await startJobs({ db, jobs, builtAt, work, now, onError: (error) => errors.push(error) })
+      clearCurrentJobs(runtime)
+      await runtime.stop()
+    }
+
+    await instance([tick('0 7 * * *')], 1, true)
+    await instance([tick('0 8 * * *')], 2, false)
+    expect(await waiting()).toEqual([new Date('2030-01-07T08:00:00Z')])
+
+    await retireSchedules(db, 3)
+    expect(await waiting()).toEqual([])
+    await instance([tick('0 7 * * *')], 1, true)
+    expect(await waiting()).toEqual([])
+    expect(errors).toEqual([])
+  })
+
   it('runs a failed run again on its retry, which falls on none of the schedule\'s times', async () => {
     const store = await openPostgresDatabase('jobs')
     const errors: unknown[] = []
@@ -81,6 +108,9 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
     try {
       await vi.waitFor(() => expect(tries.map(({ attempt }) => attempt)).toEqual([1, 2]), { timeout: 20_000, interval: 50 })
       expect(tries[1]!.id).toBe(tries[0]!.id)
+      // The next run waits, whichever try enqueued it.
+      const next = await sql<{ n: number }>`select count(*)::int as n from jobs.job where name = 'tick' and state = 'created' and id <> ${tries[0]!.id}`.execute(store.db)
+      expect(next.rows[0]!.n).toBe(1)
     } finally {
       await runtime.stop()
     }
