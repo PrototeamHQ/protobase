@@ -14,20 +14,23 @@ const appKeys = await generateKeyPair('EdDSA')
 const appJwk = { ...(await exportJWK(appKeys.publicKey)), alg: 'EdDSA', kid: 'app' }
 const otherKeys = await generateKeyPair('EdDSA')
 
-// The part of a Better Auth instance the authenticator reads: its keys, the store DPoP proofs are reserved in, and
+// The store's database DPoP proofs are claimed in: each key's first claim answers a row, as the single-use table does.
+const claimedKeys = new Set<string>()
+const storeDatabase = recordedDb((statement) => {
+  if (!statement.sql.startsWith('insert into "limits"."single_use"')) return []
+  const key = Buffer.from(statement.parameters[0] as Uint8Array).toString('hex')
+  return claimedKeys.has(key) ? [] : (claimedKeys.add(key), [{ claimed: 1 }])
+})
+
+// The part of a Better Auth instance the authenticator reads: its keys, the database DPoP proofs are claimed in, and
 // the store of grants, where Ana, who holds sales, allows the assistant.
-const reserved = new Set<string>()
 const authOver = (adapter: unknown) =>
   ({
     issuer,
+    options: { database: { db: storeDatabase.db, type: 'postgres' } },
     api: { getJwks: async () => ({ keys: [appJwk] }) },
     pinnedOrganization: async () => undefined,
-    $context: Promise.resolve({
-      adapter,
-      internalAdapter: {
-        reserveVerificationValue: async ({ identifier }: { identifier: string }) => (reserved.has(identifier) ? false : (reserved.add(identifier), true)),
-      },
-    }),
+    $context: Promise.resolve({ adapter }),
   }) as unknown as AdminAuth
 const allowedAt = new Date(Date.now() - 60_000)
 const ana = { id: 'ana', role: 'sales', banned: false, banExpires: null }

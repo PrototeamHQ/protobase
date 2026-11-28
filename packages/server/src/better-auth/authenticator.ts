@@ -1,4 +1,4 @@
-import { createDpopReplayStore, type DpopReplayStore } from 'better-auth/oauth2'
+import type { DpopReplayStore } from 'better-auth/oauth2'
 import type { Db } from '@protobase/query'
 import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtOptions, type JwtVerifyOptions } from '../auth/jwt'
@@ -17,7 +17,7 @@ import { checkTokenStanding, checkUserStanding, tokenClaims } from './token-stan
 import { keptNames } from './organizations/kept-organizations'
 import { tokenOrganization } from './personal-access-tokens/pinned-tokens'
 import { storeSqlOf } from './store/store-sql'
-import { withoutAppPlugins } from './store/store-db'
+import { plainStoreDb, withoutAppPlugins } from './store/store-db'
 import { createSingleUse } from '../limits/single-use'
 import { dpopReplays } from './dpop-replays'
 
@@ -31,7 +31,7 @@ export type BetterAuthAuthenticatorOptions = {
   jwksUrl?: string | URL
   /**
    * With `jwksUrl` alone, the app's database, whose `limits` schema reserves each DPoP proof once for every process
-   * serving the app; `forAudience` needs it there. With `auth`, the auth store reserves them.
+   * serving the app; `forAudience` needs it there. With `auth`, the auth store's database does.
    */
   db?: Db
   /** Defaults to the auth instance's `issuer`, its `baseURL`; it is both issuer and audience of its tokens. */
@@ -137,16 +137,15 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     }
   }
 
-  // Each DPoP proof is reserved once for every instance: in the auth store, or with only a JWKS URL in the limits schema.
-  // Made at the first `forAudience`, which fails without either.
+  // Each DPoP proof is reserved once for every instance, in the limits schema's single-use table: of the auth store's
+  // database, where the auth's rate limits count too, or with only a JWKS URL of `db`. Made at the first `forAudience`,
+  // which fails without either.
   const replays = (): (() => Promise<DpopReplayStore>) => {
-    if (auth) {
-      let store: Promise<DpopReplayStore> | undefined
-      return () => (store ??= auth.$context.then(({ internalAdapter }) => createDpopReplayStore(internalAdapter)))
-    }
-    if (!options.db) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for forAudience, whose limits schema reserves each DPoP proof once')
-    const store = Promise.resolve(dpopReplays(createSingleUse()(withoutAppPlugins(options.db, 'the DPoP proofs of every organization are in one table'))))
-    return () => store
+    const { db } = options
+    const replaysDb = auth ? () => plainStoreDb(auth) : db && (() => withoutAppPlugins(db, 'the DPoP proofs of every organization are in one table'))
+    if (!replaysDb) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for forAudience, whose limits schema reserves each DPoP proof once')
+    let store: DpopReplayStore | undefined
+    return async () => (store ??= dpopReplays(createSingleUse()(replaysDb())))
   }
   let dpopReplayStore: (() => Promise<DpopReplayStore>) | undefined
 
