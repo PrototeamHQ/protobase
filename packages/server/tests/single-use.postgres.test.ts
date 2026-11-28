@@ -13,7 +13,7 @@ import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } fr
 // what one issues the other takes, once, through the limits schema's single-use table.
 vi.setConfig({ testTimeout: 60_000 })
 
-const ready = await postgresTemplateReady('fixture')
+const ready = await postgresTemplateReady('auth')
 
 // The database of one serving process: a pool of its own on `store`.
 const processDb = (store: PostgresDatabase) => new Kysely<any>({ dialect: new PostgresDialect({ pool: store.pool({ max: 5 }) }) })
@@ -23,7 +23,7 @@ afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
 
 describe.runIf(ready)('the single-use keys of two instances on one database', () => {
   it('take an MCP approval asked for on one on the other, then refuse it on both', async () => {
-    const store = await openPostgresDatabase('fixture')
+    const store = await openPostgresDatabase('auth')
     const secret = async () => 'test-secret-test-secret-test-secret-1234'
     const [a, b] = [0, 1].map(() => mcpApprovals({ secret, used: createSingleUse()(processDb(store)) })) as [ReturnType<typeof mcpApprovals>, ReturnType<typeof mcpApprovals>]
     const [scope, call] = ['a'.repeat(64), 'b'.repeat(64)]
@@ -34,7 +34,7 @@ describe.runIf(ready)('the single-use keys of two instances on one database', ()
   })
 
   it('give one of two checks of an approval sent to both at once its nonce', async () => {
-    const store = await openPostgresDatabase('fixture')
+    const store = await openPostgresDatabase('auth')
     const secret = async () => 'test-secret-test-secret-test-secret-1234'
     const [a, b] = [0, 1].map(() => mcpApprovals({ secret, used: createSingleUse()(processDb(store)) })) as [ReturnType<typeof mcpApprovals>, ReturnType<typeof mcpApprovals>]
     const [scope, call] = ['a'.repeat(64), 'b'.repeat(64)]
@@ -44,7 +44,7 @@ describe.runIf(ready)('the single-use keys of two instances on one database', ()
   })
 
   it('open a bridge whose token one issued on the other, once', async () => {
-    const store = await openPostgresDatabase('fixture')
+    const store = await openPostgresDatabase('auth')
     const connections: Socket[] = []
     const target = createServer((socket) => void connections.push(socket))
     await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve))
@@ -69,7 +69,7 @@ describe.runIf(ready)('the single-use keys of two instances on one database', ()
   })
 
   it('refuse on one a DPoP proof the other took, with a JWKS URL alone', async () => {
-    const store = await openPostgresDatabase('fixture')
+    const store = await openPostgresDatabase('auth')
     const issuer = 'https://admin.example.com'
     const resource = `${issuer}/api/mcp`
     const appKeys = await generateKeyPair('EdDSA')
