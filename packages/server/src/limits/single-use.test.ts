@@ -33,6 +33,9 @@ describe('createSingleUse', () => {
       parameters: [hashed('dpop|j'), new Date(at + 60_000), new Date(at)],
     })
     expect(await createSingleUse({ now: () => at })(recordedDb().db).claim('dpop|j', at + 60_000)).toBe(false)
+    const expired = recordedDb(() => [{ claimed: 1 }])
+    expect(await createSingleUse({ now: () => at })(expired.db).claim('dpop|j', at)).toBe(false)
+    expect(expired.statements.filter((statement) => statement.sql.startsWith('insert'))).toEqual([])
   })
 
   it('deletes the keys expired 10 minutes before, at its first write and then once a minute, on whichever database it writes', async () => {

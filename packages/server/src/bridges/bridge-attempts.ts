@@ -43,17 +43,21 @@ export const bridgeAttempts = () => {
     }
   }
 
-  // How many withdrawals each target had, so a bridge whose token is still being read learns of one made meanwhile.
-  const withdrawals = new Map<string, number>()
+  // The targets withdrawn during each token read still going on, so a bridge whose target is known only once its token
+  // is read learns of a withdrawal made meanwhile. A read's set goes once it ends, so this holds the reads in flight only.
+  const reads = new Set<Set<string>>()
 
   const withdraw = (target: string) => {
-    withdrawals.set(target, (withdrawals.get(target) ?? 0) + 1)
+    for (const withdrawn of reads) withdrawn.add(target)
     for (const attempt of byTarget.get(target) ?? []) attempt.withdraw()
   }
 
-  /** A mark to start from: `since(mark)` tells whether `target` was withdrawn after it was taken, whatever the target. */
-  const mark = () => new Map(withdrawals)
-  const since = (marked: Map<string, number>, target: string) => (withdrawals.get(target) ?? 0) !== (marked.get(target) ?? 0)
+  /** A token read starting: `withdrawn(target)` tells whether `target` was withdrawn since; `end` once it is answered. */
+  const read = () => {
+    const withdrawn = new Set<string>()
+    reads.add(withdrawn)
+    return { withdrawn: (target: string) => withdrawn.has(target), end: () => void reads.delete(withdrawn) }
+  }
 
-  return { start, withdraw, mark, since }
+  return { start, withdraw, read }
 }
