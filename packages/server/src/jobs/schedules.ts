@@ -3,40 +3,50 @@ import type { PgBoss } from 'pg-boss'
 import type { Db } from '@protobase/query'
 import { jobsDatabase } from './database'
 import type { JobDefinition } from './job-types'
-import { isRun, nextRun, runId, scheduleKey } from './schedule'
+import { isRun, nextRun, runId, scheduleKey, startedRun } from './schedule'
 import { jobsSchema } from './schema'
+import { storedSchedules } from './stored-schedules'
 
 const job = sql.id(jobsSchema, 'job')
 
-/** The recurring jobs' runs: enqueued ahead, one per time, and kept in step with their schedules. */
-export const createSchedules = (boss: PgBoss, db: Db, now: () => Date) => {
-  const timezone = (definition: JobDefinition) => definition.options.timezone ?? 'UTC'
+/**
+ * The recurring jobs' runs: enqueued ahead, one per time, on the schedules the database holds. `version` is this app's
+ * version, its bundle's build time in ms: while several versions serve one database, the newest one's schedules hold.
+ */
+export const createSchedules = (boss: PgBoss, db: Db, now: () => Date, version: () => number) => {
+  const stored = storedSchedules(db)
 
   // The run at `at`, unless a worker enqueued it already: its id is the same everywhere.
-  const enqueueRun = (definition: JobDefinition, at: Date) =>
-    boss.send(definition.name, null as unknown as object, { id: runId(definition.name, at), startAfter: at, singletonKey: scheduleKey, db: jobsDatabase(db) })
+  const enqueueRun = (name: string, at: Date) =>
+    boss.send(name, null as unknown as object, { id: runId(name, at), startAfter: at, singletonKey: scheduleKey, db: jobsDatabase(db) })
 
   /**
-   * Makes the waiting runs match `definitions`: drops those of jobs without a schedule now, and those at a time the
-   * schedule no longer has, then enqueues each schedule's next run. A run that is due stays, to run as soon as it can.
+   * Stores the schedules of `definitions` where no newer version stored them, drops those of the jobs it does not
+   * schedule where no newer version stored them, then makes each of its jobs' waiting runs match the schedule that
+   * holds and enqueues that schedule's next run. A run that is due stays, to run as soon as it can. The jobs of a newer
+   * version this one does not know keep their schedules and runs.
    */
   const sync = async (definitions: JobDefinition[]) => {
+    const appVersion = version()
     const scheduled = definitions.filter((definition) => definition.options.schedule !== undefined)
-    await sql`delete from ${job} where singleton_key = ${scheduleKey} and state < 'active' and not (name = any(${scheduled.map(({ name }) => name)}::text[]))`.execute(db)
-    for (const definition of scheduled) {
+    await stored.dropOthers(scheduled.map(({ name }) => name), appVersion)
+    for (const { name, options } of scheduled) {
+      const holds = await stored.write(name, { cron: options.schedule!, timezone: options.timezone ?? 'UTC' }, appVersion)
+      if (!holds) continue
       const waiting = await sql<{ id: string; start_after: Date }>`
-        select id, start_after from ${job} where name = ${definition.name} and singleton_key = ${scheduleKey} and state < 'active'`.execute(db)
-      const stale = waiting.rows.filter((run) => !isRun(definition.options.schedule!, timezone(definition), new Date(run.start_after))).map((run) => run.id)
-      if (stale.length > 0) await sql`delete from ${job} where name = ${definition.name} and id = any(${stale}::uuid[])`.execute(db)
-      await enqueueRun(definition, nextRun(definition.options.schedule!, timezone(definition), now()))
+        select id, start_after from ${job} where name = ${name} and singleton_key = ${scheduleKey} and state < 'active'`.execute(db)
+      const stale = waiting.rows.filter((run) => !isRun(holds.cron, holds.timezone, new Date(run.start_after))).map((run) => run.id)
+      if (stale.length > 0) await sql`delete from ${job} where name = ${name} and id = any(${stale}::uuid[])`.execute(db)
+      await enqueueRun(name, nextRun(holds.cron, holds.timezone, now()))
     }
   }
 
-  /** As a run starts, the one after it: from its own time, or from now when it ran late, so missed times are skipped. */
-  const following = async (definition: JobDefinition, ranAt: Date) => {
-    const from = new Date(Math.max(ranAt.getTime(), now().getTime()))
-    await enqueueRun(definition, nextRun(definition.options.schedule!, timezone(definition), from))
+  /** As the run of job `name` due at `at` starts: whether it runs, by the schedule that holds, after enqueueing the run after it. */
+  const start = async (name: string, at: Date) => {
+    const { runs, next } = startedRun(await stored.read(name), at, now())
+    if (next) await enqueueRun(name, next)
+    return runs
   }
 
-  return { sync, following }
+  return { sync, start }
 }

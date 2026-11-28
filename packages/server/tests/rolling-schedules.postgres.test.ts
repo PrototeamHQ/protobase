@@ -1,0 +1,66 @@
+import { Kysely, sql } from 'kysely'
+import { describe, expect, it, vi } from 'vitest'
+import { appDialect } from '../src/app-dialect'
+import { clearCurrentJobs } from '../src/jobs/current'
+import { defineJob } from '../src/jobs/define-job'
+import type { JobDefinition } from '../src/jobs/job-types'
+import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
+import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
+
+// Workers poll on real timers, every half second here, and the schedules fire every two seconds.
+vi.setConfig({ testTimeout: 60_000 })
+
+const ready = await postgresTemplateReady('jobs')
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+describe.skipIf(!ready)('a recurring job while several versions of an app serve one database', () => {
+  it('runs once per time on the newest version\'s schedule, and stops once the newest version drops it', async () => {
+    const store = await openPostgresDatabase('jobs')
+    const errors: unknown[] = []
+    const ran: string[] = []
+    const instances: JobsRuntime[] = []
+    // An instance of its own, as a process of its own would be: its own pool, and not the process's one runtime.
+    const serve = async (jobs: JobDefinition[], builtAt: number) => {
+      const runtime = await startJobs({ db: new Kysely<any>({ dialect: appDialect(store.pool({ max: 5 })) }), jobs, builtAt, pollSeconds: 0.5, onError: (error) => errors.push(error) })
+      clearCurrentJobs(runtime)
+      instances.push(runtime)
+    }
+    const tick = (schedule: string) => defineJob({ name: 'tick', schedule, run: (_, { job }) => void ran.push(job.id) })
+    const other = defineJob({ name: 'other', run: () => {} })
+    const runs = async (ids: string[]) =>
+      (await sql<{ id: string; start_after: Date }>`select id, start_after from jobs.job where id = any(${ids}::uuid[]) order by start_after`.execute(store.db)).rows
+    const waiting = async () =>
+      (await sql<{ start_after: Date }>`select start_after from jobs.job where name = 'tick' and state < 'active'`.execute(store.db)).rows.map((run) => run.start_after)
+
+    try {
+      // The old version runs on odd seconds.
+      await serve([tick('1-59/2 * * * * *')], 1)
+      await vi.waitFor(() => expect(ran.length).toBeGreaterThan(0), { timeout: 10_000, interval: 50 })
+
+      // The new version moves it to even seconds; then an even older version without the job starts too, while the
+      // old one keeps serving and taking runs.
+      await serve([tick('*/2 * * * * *')], 2)
+      await serve([other], 0)
+      const switched = Date.now()
+      await sleep(9_000)
+      const after = (await runs(ran)).filter((run) => run.start_after.getTime() > switched)
+      expect(after.length).toBeGreaterThanOrEqual(3)
+      expect(after.map((run) => run.start_after.getUTCSeconds() % 2)).toEqual(after.map(() => 0))
+      expect(new Set(after.map((run) => run.id)).size).toBe(after.length)
+      expect(ran.length).toBe(new Set(ran).size)
+      expect((await waiting()).map((at) => at.getUTCSeconds() % 2)).toEqual([0])
+
+      // A newer version without the job ends it, though the versions that have it still serve.
+      await serve([other], 3)
+      expect(await waiting()).toEqual([])
+      const ended = ran.length
+      await sleep(4_000)
+      expect(ran.length).toBeLessThanOrEqual(ended + 1)
+      expect(await waiting()).toEqual([])
+    } finally {
+      for (const runtime of instances) await runtime.stop()
+    }
+    expect(errors).toEqual([])
+  })
+})

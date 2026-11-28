@@ -98,7 +98,8 @@
       {"repeated":9},
       {"repeated":9},
       {"repeated":9},
-      {"sql":"delete from \"jobs\".\"job\" where singleton_key = $1 and state < 'active' and not (name = any($2::text[]))","params":["protobase.schedule","{}"],"result":{"command":"DELETE","rowCount":0,"columns":[],"rows":[]}},
+      {"sql":"delete from \"jobs\".\"schedule\" where key = $1 and not (name = any($2::text[])) and (options->>'version')::bigint <= $3::bigint","params":["protobase.schedule","{}","1785542400000"],"result":{"command":"DELETE","rowCount":0,"columns":[],"rows":[]}},
+      {"sql":"\n      delete from \"jobs\".\"job\" where singleton_key = $1 and state < 'active'\n        and not exists (select from \"jobs\".\"schedule\" where \"jobs\".\"schedule\".name = \"jobs\".\"job\".name and \"jobs\".\"schedule\".key = $2)","params":["protobase.schedule","protobase.schedule"],"result":{"command":"DELETE","rowCount":0,"columns":[],"rows":[]}},
       {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["f"]]}}
     ]
   },
@@ -179,7 +180,8 @@
       {"repeated":9},
       {"repeated":9},
       {"repeated":9},
-      {"sql":"delete from \"jobs\".\"job\" where singleton_key = $1 and state < 'active' and not (name = any($2::text[]))","params":["protobase.schedule","{}"],"result":{"command":"DELETE","rowCount":0,"columns":[],"rows":[]}},
+      {"sql":"delete from \"jobs\".\"schedule\" where key = $1 and not (name = any($2::text[])) and (options->>'version')::bigint <= $3::bigint","params":["protobase.schedule","{}","1785542400000"],"result":{"command":"DELETE","rowCount":0,"columns":[],"rows":[]}},
+      {"sql":"\n      delete from \"jobs\".\"job\" where singleton_key = $1 and state < 'active'\n        and not exists (select from \"jobs\".\"schedule\" where \"jobs\".\"schedule\".name = \"jobs\".\"job\".name and \"jobs\".\"schedule\".key = $2)","params":["protobase.schedule","protobase.schedule"],"result":{"command":"DELETE","rowCount":0,"columns":[],"rows":[]}},
       {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["f"]]}}
     ]
   }

@@ -25,6 +25,22 @@ export const isSchedule = (schedule: string, timezone: string) => {
 /** Whether `at` is a run of `schedule`, so a run left from an earlier schedule can be told apart. */
 export const isRun = (schedule: string, timezone: string, at: Date) => nextRun(schedule, timezone, new Date(at.getTime() - 1)).getTime() === at.getTime()
 
+/** A recurring job's schedule as the database holds it (`storedSchedules`). */
+export type StoredSchedule = { cron: string; timezone: string }
+
+/**
+ * What a run of a recurring job, due at `at`, does as it starts, by the schedule the database holds: it runs when `at`
+ * is a time of that schedule, and is skipped when it is left from another one. Either way it enqueues the schedule's
+ * next run, from `at` or from `now` when it started late, so missed times are skipped; that run's id is the one the
+ * schedule's own runs enqueue, so it is never a second one. Without a schedule, the job is no longer recurring: the run
+ * is skipped and nothing follows it.
+ */
+export const startedRun = (schedule: StoredSchedule | undefined, at: Date, now: Date): { runs: boolean; next?: Date } => {
+  if (!schedule) return { runs: false }
+  const next = nextRun(schedule.cron, schedule.timezone, new Date(Math.max(at.getTime(), now.getTime())))
+  return { runs: isRun(schedule.cron, schedule.timezone, at), next }
+}
+
 /**
  * The id of the run of job `name` at `at`: the same in every process, so however many workers enqueue a run, the
  * database keeps one (its primary key), and the run happens once.
