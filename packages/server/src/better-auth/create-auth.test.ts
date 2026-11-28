@@ -6,9 +6,10 @@ import { samlPlugin } from './saml-plugin'
 import { resolveSamlProviders, samlDisabledPaths } from './saml-sign-in'
 import { betterAuthNames } from './names/better-auth-names'
 import { resolveNames } from './names/resolve-names'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const base: CreateAuthOptions = { database: undefined, baseURL: 'https://admin.example.com', secret: 'test-secret-test-secret-test-secret-1234' }
-const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user' }
+const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter }
 // Better Auth's plugins and the hooks are new functions on every call, so options compare by their data.
 const data = (options: object) => JSON.parse(JSON.stringify(options))
 const github = { github: { clientId: 'Iv1.client', clientSecret: 'client-secret' } }

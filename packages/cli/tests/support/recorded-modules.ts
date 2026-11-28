@@ -5,9 +5,9 @@ import { recordBlock } from '../../src/migration/record/record-block'
 /**
  * Records on `db` a migration that made the schema modules `targets` as this version writes them, on top of the auth store
  * the record's newest row holds, as a file's record block does once applied: what the server's startup reads for an
- * app that needs them.
+ * app that needs them. By default the jobs schema, and the limits schema an app with sign-in needs.
  */
-export const recordModules = async (db: Kysely<any>, targets: ModuleTargets = { jobs: noInput }) => {
+export const recordModules = async (db: Kysely<any>, targets: ModuleTargets = { jobs: noInput, limits: noInput }) => {
   const [found] = (await sql<{ found: boolean }>`select to_regclass(${recordTable}) is not null as found`.execute(db)).rows
   const newest = found!.found ? (await sql<{ model: RecordModel }>`select model from ${sql.raw(recordTable)} order by applied_at desc limit 1`.execute(db)).rows[0] : undefined
   const model: RecordModel = { ...(newest?.model.auth && { auth: newest.model.auth }), modules: latestModules(targets) }

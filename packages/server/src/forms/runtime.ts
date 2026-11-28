@@ -2,7 +2,6 @@ import { anonymousRole, type RoleLimit, type ViewModel } from '@protobase/schema
 import type { Registry } from '../registry'
 import { createFormChallenges, type Difficulty } from './challenge'
 import { checkForms } from './check-forms'
-import { createRateLimit } from './rate-limit'
 
 export type FormsRuntimeInput = {
   registry: Registry
@@ -23,7 +22,7 @@ const anonymousCreates = (limits: readonly RoleLimit[]) => (resource: string) =>
 }
 
 /**
- * The public forms of the views, checked, with the challenges that guard them and their rate limit; `undefined` without
+ * The public forms of the views, checked, with the challenges that guard them; `undefined` without
  * any. Fails at startup on a form that cannot be served and when nothing signs the challenges.
  */
 export const createFormsRuntime = ({ registry, views, limits, env, secret: appSecret, difficulty }: FormsRuntimeInput) => {
@@ -34,7 +33,7 @@ export const createFormsRuntime = ({ registry, views, limits, env, secret: appSe
   const forms = checkForms(registry, declared, anonymousCreates(limits))
   const secret = env.PROTOBASE_FORMS_SECRET ?? appSecret ?? env.PROTOBASE_SECRET
   if (!secret) throw new Error('Public forms need a secret to sign their bot checks: set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')
-  return { forms, challenges: createFormChallenges(secret, { ...(difficulty && { difficulty }) }), limit: createRateLimit() }
+  return { forms, challenges: createFormChallenges(secret, { ...(difficulty && { difficulty }) }) }
 }
 
 export type FormsRuntime = NonNullable<ReturnType<typeof createFormsRuntime>>

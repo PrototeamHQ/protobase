@@ -11,6 +11,7 @@ const names: Record<SchemaModuleId, ModuleNames> = {
   mail_feedback: {},
   computed: {},
   changes: { schema: 'changes' },
+  change_stream: { schema: 'changes' },
   history: { schema: 'changes' },
   derived: {},
   notices: { schema: 'changes' },
@@ -30,6 +31,7 @@ const names: Record<SchemaModuleId, ModuleNames> = {
   user_tables: {},
   unsubscribes: {},
   query: {},
+  limits: {},
 }
 
 // The SHA-256 of each step's statements, by module and step. Steps that call builders shared with other code, such as
@@ -39,6 +41,7 @@ const pinned: Record<string, string> = {
   'mail_feedback 1': 'be4f83f7805e3736',
   'computed 1': '847f661dba56a7b8',
   'changes 1': '5889c9ed5e886936',
+  'change_stream 1': 'cd0d9a8a8cf0c08c',
   'history 1': '43a670bbef1d4916',
   'notices 1': 'd2b58c96a65b1012',
   'comments 1': '12e989b42111e36b',
@@ -59,6 +62,7 @@ const pinned: Record<string, string> = {
   'user_tables 1': '11c037437f43c712',
   'unsubscribes 1': 'e4eaab53ba7582c7',
   'query 1': '2d150fd084bd7092',
+  'limits 1': '2f88df5f25e4b757',
 }
 
 const digests = () =>

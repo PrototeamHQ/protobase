@@ -47,10 +47,16 @@ describe('neededModules', () => {
 
   it('needs the jobs schema for webhooks, workflows, notifications and mail feedback, whose events a job dispatches, and their own tables', () => {
     expect(ids(app([], { webhooks: {} }))).toEqual(['jobs', 'webhooks'])
-    expect(ids(app([], { workflows: {} }))).toEqual(['jobs', 'workflows'])
+    expect(ids(app([], { workflows: {} }))).toEqual(['jobs', 'workflows', 'limits'])
     expect(ids(app([], { notifications: {} }))).toEqual(['jobs', 'notification_devices', 'notification_history'])
     expect(ids(app([], { mailFeedback: true }))).toEqual(['jobs', 'mail_feedback', 'changes'])
     expect(ids(app([], { unsubscribe: true }))).toEqual(['unsubscribes'])
+  })
+
+  it('needs the schema change messages with events.stream, in the schema events names, and not without it', () => {
+    expect(neededModules(app([], { events: { schema: 'events', stream: true } })).change_stream).toEqual({ names: { schema: 'events' }, resources: {} })
+    expect(ids(app([], { events: { stream: false } }))).toEqual([])
+    expect(ids(app([]))).toEqual([])
   })
 
   it("needs an option's own tables as a module of their own while the option is on, under the schema the config names", () => {
@@ -58,7 +64,7 @@ describe('neededModules', () => {
     expect(webhooks.webhooks).toEqual({ names: { schema: 'hooks', changes: 'events' }, resources: {} })
     expect(webhooks.webhook_delivery_log).toEqual({ names: { schema: 'hooks' }, resources: {} })
     const workflows = neededModules(app([], { workflows: { schema: 'flows', storage: {}, customSteps: true } }))
-    expect(Object.keys(workflows)).toEqual(['jobs', 'workflows', 'workflow_storage', 'workflow_custom_steps'])
+    expect(Object.keys(workflows)).toEqual(['jobs', 'workflows', 'workflow_storage', 'workflow_custom_steps', 'limits'])
     expect(workflows.workflow_custom_steps).toEqual({ names: { schema: 'flows' }, resources: {} })
   })
 
@@ -76,18 +82,18 @@ describe('neededModules', () => {
     const live = tickets.fields({ id: f.integer(), title: f.text(), members: f.json() }).live().toModel()
     const store = settingsStoreNames({})
     const relay = neededModules(app([live], { views: [view], signIn: true, authStore: store }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay', 'limits'])
     expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"' })
     expect(relay.relay!.resources.members!.tickets).toMatchObject({ table: { name: 'tickets' }, input: { resource: 'tickets', table: '"tickets"', key: 'id', members: 'members', deleted: '' } })
     expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'notices'])
-    expect(ids(app([tickets.fields({ id: f.integer(), members: f.json() }).toModel()], { views: [view], signIn: true, authStore: store }))).toEqual([])
+    expect(ids(app([tickets.fields({ id: f.integer(), members: f.json() }).toModel()], { views: [view], signIn: true, authStore: store }))).toEqual(['limits'])
   })
 
   it("needs the relay for the channels the config declares, with no listed members, and refuses it without the app's own sign-in", () => {
     expect(ids(app([tickets.toModel()]))).toEqual([])
     const declared = { realtime: { relay: { channels: { tickets: {} } } } }
     const relay = neededModules(app([tickets.toModel()], { ...declared, signIn: true, authStore: settingsStoreNames({}) }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'relay'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'relay', 'limits'])
     expect(relay.relay!.resources).toEqual({ members: {} })
     expect(() => neededModules(app([tickets.toModel()], declared))).toThrow("relay needs the app's own sign-in (auth)")
   })
@@ -110,14 +116,14 @@ describe('neededModules', () => {
   it("needs the query module, last, with read-only queries, of the built-in assistant or the MCP endpoint's sql, its grants by resource but an auth table's", () => {
     const people = resource('people').table('auth.user').fields({ id: f.text() }).primaryKey((r) => r.id)
     const targets = neededModules(app([tickets.toModel(), people.toModel()], { readOnlyQueries: true, jobs: [{}], signIn: true, authStore: settingsStoreNames({}) }))
-    expect(Object.keys(targets)).toEqual(['jobs', 'query'])
+    expect(Object.keys(targets)).toEqual(['jobs', 'query', 'limits'])
     expect(targets.query).toEqual({ names: {}, resources: { grants: { tickets: { table: { name: 'tickets' }, input: { name: 'tickets' } } } } })
     expect(ids(app([tickets.toModel()]))).not.toContain('query')
   })
 
   it('needs the calls schema and the notices table rings reach open pages through, in the schema events names', () => {
     const calls = neededModules(app([], { calls: {}, events: { schema: 'events' } }))
-    expect(Object.keys(calls)).toEqual(['notices', 'calls'])
+    expect(Object.keys(calls)).toEqual(['notices', 'calls', 'limits'])
     expect(calls.notices).toEqual({ names: { schema: 'events' }, resources: {} })
   })
 
@@ -143,5 +149,14 @@ describe('neededModules', () => {
     expect(() => neededModules(app([tickets.events((e) => e.crud()).toModel(), orders.events((e) => e.crud()).toModel()]))).toThrow('Not implemented: resources "tickets" and "orders" both have events or history on table "public"."tickets"')
     const qualified = resource('qualified').table('public.tickets').fields({ id: f.integer() }).primaryKey((r) => r.id).events((e) => e.crud())
     expect(() => neededModules(app([tickets.events((e) => e.crud()).toModel(), qualified.toModel()]))).toThrow('Not implemented: resources "tickets" and "qualified" both have events or history on table "public"."tickets"')
+  })
+
+  it('needs the limits schema for the rate limits of sign-in, public forms, calls and workflows, and not without them', () => {
+    expect(ids(app([tickets.toModel()]))).not.toContain('limits')
+    expect(ids(app([], { signIn: true }))).toEqual(['limits'])
+    expect(ids(app([], { calls: {} }))).toContain('limits')
+    expect(ids(app([], { workflows: {} }))).toContain('limits')
+    const contact = { resource: 'tickets', forms: [{ name: 'contact' }] } as unknown as ViewModel
+    expect(ids(app([tickets.toModel()], { views: [contact] }))).toEqual(['limits'])
   })
 })

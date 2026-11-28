@@ -10,6 +10,7 @@ import { betterAuthLinkedAccounts, idTokenAddress, type TokenAuth } from './link
 import { resolvePersonalMail } from './personal-mail-providers'
 import { personalMailer } from './personal-mailer'
 import { senderRows } from './sender-rows'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const noSenders = senderRows()
 
@@ -19,7 +20,7 @@ const tokenEndpoint = 'https://oauth2.googleapis.com/token'
 // has expired, the refresh token is what Google gave.
 const linkedUser = async () => {
   const options = { database: undefined, baseURL: 'https://admin.example.com', secret: 'test-secret-test-secret-test-secret-1234', socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } } }
-  const authOptions = betterAuthOptions(options, { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user' })
+  const authOptions = betterAuthOptions(options, { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter })
   const auth = betterAuth({ ...authOptions, plugins: [refreshRefusalsPlugin()], database: memoryAdapter({ user: [], account: [], session: [], verification: [] }) })
   const context = await auth.$context
   const user = await context.internalAdapter.createUser({ email: 'ada@example.com', name: 'Ada', emailVerified: true, role: 'user' }, { method: 'admin' })

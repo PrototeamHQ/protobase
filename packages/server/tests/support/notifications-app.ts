@@ -15,7 +15,7 @@ import { postgresDeviceStore } from '../../src/notifications/postgres-store'
 import { noProgress } from '../../src/notifications/push-payload'
 import type { PushSender } from '../../src/notifications/sender'
 import { checkedSend } from '../../src/notifications/send-input'
-import { notificationsSchemaSql } from '../../src/schema-modules/feature-schemas-sql'
+import { limitsSchemaSql, notificationsSchemaSql } from '../../src/schema-modules/feature-schemas-sql'
 import { openSnapshotDb, settled } from '../../../../test-support/sql-snapshot'
 
 export const origin = 'http://localhost:5173'
@@ -38,6 +38,7 @@ export const serve = async ({ notifications = true, store, historyStore, tables,
     return made
   }
   await pg.exec((await authSchemaMigration(await authOn()))!)
+  await pg.exec(limitsSchemaSql())
   const auth = await authOn()
   const options = { ...(store && { store }), ...(historyStore && { historyStore }) }
   if (notifications && !(store && historyStore)) await pg.exec(notificationsSchemaSql(options, auth))

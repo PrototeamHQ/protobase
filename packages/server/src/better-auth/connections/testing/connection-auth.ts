@@ -6,6 +6,7 @@ import { connectionEvents, type ConnectionListener } from '../connection-events'
 import { resolveConnections, type DeclaredConnection } from '../declared-connections'
 import { releaseUserConnections } from '../release-user-connections'
 import { userDeletion } from '../../user-deletion'
+import { countingLimiter } from '../../../limits/testing/counting-limiter'
 
 const password = 'correct horse battery'
 export const appOrigin = 'https://admin.example.com'
@@ -40,7 +41,7 @@ export const connectionAuth = async (origin: string, { checkOrigin = false, list
   const context = (() => instance!.$context) as never
   const deletion = userDeletion()
   deletion.set('connections', releaseUserConnections({ connections: resolved, events, allowPrivateAddresses: true, context }))
-  const options = betterAuthOptions(base, { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', context, deletion, connections: { resolved, events, allowPrivateAddresses: true } })
+  const options = betterAuthOptions(base, { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter, context, deletion, connections: { resolved, events, allowPrivateAddresses: true } })
   // Better Auth keeps its rate limits in memory shared by every instance in the process, which other test files read too.
   const auth = betterAuth({ ...options, database: memoryAdapter(store), rateLimit: { ...options.rateLimit, enabled: false }, advanced: { ...options.advanced, disableOriginCheck: !checkOrigin } })
   instance = auth as never

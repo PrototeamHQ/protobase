@@ -8,9 +8,12 @@ import { guestLimits } from './guest-limits'
 import { guestName } from './guest-name'
 import { guestSocket } from './guest-socket'
 import { guestTokenPrefix, linkTokenPrefix, newToken, tokenHash } from './guest-tokens'
+import type { Limiter } from '../limits/limiter'
 
 export type GuestRoutesInput = {
   calls: CallsService
+  /** Where the lobby's limits are counted, shared by every process serving the app. */
+  limiter: Limiter
   /** The address a request comes from, as the sign-in routes' rate limits take it; `null` when none can be trusted. */
   addressOf: (request: Request) => string | null
   /** The origins the app is served on, which alone may open a guest's socket. */
@@ -38,68 +41,69 @@ const bearer = (c: Context) => c.req.header('authorization')?.match(/^Bearer (.+
  * Each address may enter `entriesPerMinute` times a minute, and is answered 429 for the rest of the minute after
  * `refusalsPerMinute` unknown or refused tokens; each guest asks after their wait `pollsPerMinute` times at most.
  */
-export const guestRoutes = ({ calls, addressOf, origins, upgradeWebSocket, onError, report }: GuestRoutesInput) => {
+export const guestRoutes = ({ calls, limiter, addressOf, origins, upgradeWebSocket, onError, report }: GuestRoutesInput) => {
   const app = new Hono()
   app.onError(onError)
-  const limits = guestLimits()
+  const limits = guestLimits(limiter)
   const address = (c: Context) => addressOf(c.req.raw) ?? 'no-trusted-address'
-  const open = (c: Context) => {
+  const open = async (c: Context) => {
     const at = address(c)
-    if (limits.blocked(at)) throw tooMany()
+    if (await limits.blocked(at)) throw tooMany()
     return at
   }
-  const guestToken = (c: Context, at: string) => {
+  const guestToken = async (c: Context, at: string) => {
     const hash = tokenHash(guestTokenPrefix, bearer(c))
     if (!hash) {
-      limits.refused(at)
+      await limits.refused(at)
       throw unauthorized('Send the token the lobby gave you')
     }
-    if (!limits.poll(hash.toString('hex'))) throw tooMany()
+    if (!(await limits.poll(hash.toString('hex')))) throw tooMany()
     return hash
   }
 
   app.post('/lobby', async (c) => {
-    const at = open(c)
+    const at = await open(c)
     const body = (await c.req.json().catch(() => undefined)) as { link?: unknown; name?: unknown } | undefined
-    if (!limits.enter(at)) throw tooMany()
+    if (!(await limits.enter(at))) throw tooMany()
     const name = guestName(body?.name)
     const link = tokenHash(linkTokenPrefix, body?.link)
     if (!link) {
-      limits.refused(at)
+      await limits.refused(at)
       throw noLobby()
     }
     const token = newToken(guestTokenPrefix)
     const entered = await (await calls.runtime()).guests().enter({ link, name, token: tokenHash(guestTokenPrefix, token)! })
     if ('refused' in entered) {
-      limits.refused(at)
+      await limits.refused(at)
       throw noLobby()
     }
     return c.json({ guest: entered.guest, token }, 201, noStore)
   })
 
   app.get('/lobby', async (c) => {
-    const at = open(c)
-    const hash = guestToken(c, at)
+    const at = await open(c)
+    const hash = await guestToken(c, at)
     const state = await (await calls.runtime()).guests().state(hash)
     if (!state) {
-      limits.refused(at)
+      await limits.refused(at)
       throw unauthorized('This token lets nobody into a call')
     }
     return c.json(state, 200, noStore)
   })
 
   app.delete('/lobby', async (c) => {
-    const at = open(c)
-    await (await calls.runtime()).guests().leave(guestToken(c, at))
+    const at = await open(c)
+    const hash = await guestToken(c, at)
+    await (await calls.runtime()).guests().leave(hash)
     return c.body(null, 204)
   })
 
   app.get('/socket', async (c) => {
-    const at = open(c)
+    const at = await open(c)
     if (!allowedOrigin(c.req.raw, origins)) throw forbidden('foreign-origin', 'This page’s origin may not open a socket to this app')
     const runtime = await calls.runtime()
     const acceptor = socketAcceptor({ c, upgradeWebSocket, report })
-    return acceptor.answer('guest call', acceptor.accept(guestSocket(runtime, () => limits.refused(at))))
+    return acceptor.answer('guest call', acceptor.accept(guestSocket(runtime, () => void limits.refused(at).catch(report))))
   })
 
   return app

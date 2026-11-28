@@ -43,22 +43,31 @@ const resourcesFile = "export * from '../../config'\n"
 const rolesFile = "export { roles } from '../../config/roles'\n"
 
 // The auth store's tables in the project's own schema, as `protobase auth migration` would write them.
-// The store as `protobase auth migration` writes it, in a folder of its own, so the record of migrations has it too.
-const migrateFile = `import { mkdtemp, readFile, rm } from 'node:fs/promises'
+// The store as `protobase auth migration` writes it, in a folder of its own, so the record of migrations has it too,
+// then the limits schema as `protobase migration` writes it.
+const migrateFile = `import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Kysely, PostgresDialect } from 'kysely'
 import pg from 'pg'
-import { appAuthOptions, createAuth } from '@protobase/server/internal'
+import { appAuthOptions, createAuth, noInput, organizationsInput, storeNames } from '@protobase/server/internal'
 import { writeAuthMigration } from '../../../../packages/cli/src/auth/write-migration'
+import { runMigration } from '../../../../packages/cli/src/migration/snapshot/run-migration'
+import { protobaseVersion } from '../../../../packages/cli/src/version/version'
 const schema = process.env.TEST_AUTH_SCHEMA!
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 })
 await pool.query(\`create schema \${schema}\`)
 await pool.query(\`create sequence \${schema}.user_ids\`)
 const auth = createAuth(appAuthOptions({ baseURL: 'http://localhost:1', secret: '${secret}', schema }, { db: new Kysely<any>({ dialect: new PostgresDialect({ pool }) }) }))
 const folder = await mkdtemp(path.join(tmpdir(), 'protobase-cli-test-auth-'))
-const file = await writeAuthMigration({ auth, projectDir: folder, dir: path.join(folder, 'db/migrations'), name: 'auth' })
+const dir = path.join(folder, 'db/migrations')
+const file = await writeAuthMigration({ auth, projectDir: folder, dir, name: 'auth' })
 await pool.query(await readFile(file!, 'utf8'))
+// The limits schema sign-in counts its tries in, as \`protobase migration\` writes it next, so the record has it too.
+const target = { names: storeNames(auth), organizationsOn: Boolean(auth.organizations), organizations: organizationsInput(auth.organizations?.options) }
+const limits = await runMigration({ projectDir: folder, dir, auth: target, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+await pool.query(await readFile(limits!, 'utf8'))
 await rm(folder, { recursive: true, force: true })
 await pool.end()
 process.exit(0)

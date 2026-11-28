@@ -66,11 +66,14 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
   // The history and notices tables live in the changes schema too; rings reach open pages through the notices.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
+  // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks.
+  const limits = app.signIn || Boolean(app.calls || app.workflows) || app.views.some((view) => (view.forms ?? []).length > 0)
   return {
     ...(jobs && { jobs: noInput }),
     ...(app.mailFeedback && { mail_feedback: noInput }),
     ...(app.models.some(computedOn) && { computed: computedInput(app.models) }),
     ...(changes && { changes: changesInput(captured, app.events) }),
+    ...(app.events?.stream && { change_stream: events }),
     ...(app.models.some((model) => model.history) && { history: events }),
     ...(derivedNames(app.models).length > 0 && { derived: derivedInput(app.models) }),
     ...((app.models.some((model) => model.live) || Boolean(app.calls)) && { notices: events }),
@@ -86,5 +89,6 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.userTables && { user_tables: noInput }),
     ...(app.unsubscribe && { unsubscribes: noInput }),
     ...(app.readOnlyQueries && { query: queryInput(app.models, app.authStore) }),
+    ...(limits && { limits: noInput }),
   }
 }

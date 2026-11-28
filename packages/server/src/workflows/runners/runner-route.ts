@@ -2,7 +2,9 @@ import { Hono, type Context } from 'hono'
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { limits } from '@protobase/workflows'
-import { clientAddress, createRateLimit } from '../../forms/rate-limit'
+import { clientAddress } from '../../forms/rate-limit'
+import type { Limiter } from '../../limits/limiter'
+import { addressRefusals } from '../address-refusals'
 import { badRequest, HttpProblem, problemResponse } from '../../problem'
 import { readBody } from '../hooks/read-body'
 import { register } from './registration'
@@ -20,6 +22,8 @@ const refusalsPerMinute = 30
 const bodyLimit = limits.valueBytes + 4096
 
 export type RunnerRouteInput = {
+  /** Where the refusals of each address are counted, shared by every process serving the app. */
+  limiter: Limiter
   db: () => Db
   schema: string
   broker: ReturnType<typeof runnerBroker>
@@ -42,25 +46,25 @@ const path = '/runners/v1'
  * `{ step, status, digest?, log? }` reports a build of a step's image as it starts and ends. An address refused 30
  * times this minute waits, before any lookup.
  */
-export const runnerRoute = ({ db, schema, broker, jobs, files, report }: RunnerRouteInput) => {
-  const refusals = createRateLimit()
+export const runnerRoute = ({ limiter, db, schema, broker, jobs, files, report }: RunnerRouteInput) => {
+  const refusals = addressRefusals(limiter, 'runners-refusals', refusalsPerMinute)
   const app = new Hono()
 
-  app.onError((error) => {
-    if (error instanceof HttpProblem) return problemResponse(error, path)
+  app.onError(async (error) => {
+    if (error instanceof HttpProblem) {
+      await refusals.charge(error)
+      return problemResponse(error, path)
+    }
     report(error)
     return problemResponse(new HttpProblem(500, 'internal-error', 'Internal Server Error', 'The call could not be taken; make it again'), path)
   })
 
   // Counts a refusal of the caller's address, and a call from one refused too often waits before anything is read.
-  const guard = (c: Context) => {
+  const guard = async (c: Context) => {
     const address = clientAddress(c.req.raw.headers)
-    const wait = refusals.spent(address, refusalsPerMinute)
+    const wait = await refusals.wait(address)
     if (wait > 0) throw new HttpProblem(429, 'too-many-calls', 'Too Many Requests', 'Too many refused calls from this address; wait a minute', {}, { 'Retry-After': String(wait) })
-    return (problem: HttpProblem) => {
-      refusals.take(address, refusalsPerMinute)
-      return problem
-    }
+    return refusals.refused(address)
   }
 
   const bodyOf = async (c: Context, refused: (problem: HttpProblem) => HttpProblem) => {
@@ -89,7 +93,7 @@ export const runnerRoute = ({ db, schema, broker, jobs, files, report }: RunnerR
   }
 
   app.post('/register', async (c) => {
-    const refused = guard(c)
+    const refused = await guard(c)
     const given = parsed(registrationOf(await bodyOf(c, refused)), refused)
     try {
       return c.json(await register(db(), schema, given), 200, { 'Cache-Control': 'no-store' })
@@ -99,36 +103,36 @@ export const runnerRoute = ({ db, schema, broker, jobs, files, report }: RunnerR
   })
 
   app.post('/claim', async (c) => {
-    const refused = guard(c)
+    const refused = await guard(c)
     const runner = await runnerOf(c, refused)
     const state = parsed(runnerStateOf(await bodyOf(c, refused)), refused)
     return c.json(await broker.claim(runner, state, c.req.raw.signal), 200, { 'Cache-Control': 'no-store' })
   })
 
   app.post('/jobs/:id/heartbeat', async (c) => {
-    const runner = await runnerOf(c, guard(c))
+    const runner = await runnerOf(c, await guard(c))
     return c.json(await jobs.heartbeat(runner, c.req.param('id')))
   })
 
   app.post('/jobs/:id/log', async (c) => {
-    const refused = guard(c)
+    const refused = await guard(c)
     const runner = await runnerOf(c, refused)
     return c.json(await jobs.log(runner, c.req.param('id'), parsed(logLinesOf(await bodyOf(c, refused)), refused)))
   })
 
   app.post('/jobs/:id/complete', async (c) => {
-    const refused = guard(c)
+    const refused = await guard(c)
     const runner = await runnerOf(c, refused)
     return c.json(await jobs.complete(runner, c.req.param('id'), parsed(completionOf(await bodyOf(c, refused)), refused)))
   })
 
   app.get('/jobs/:id/inputs/:name', async (c) => {
-    const runner = await runnerOf(c, guard(c))
+    const runner = await runnerOf(c, await guard(c))
     return files.input(runner, c.req.param('id'), c.req.param('name'))
   })
 
   app.put('/jobs/:id/outputs/*', async (c) => {
-    const runner = await runnerOf(c, guard(c))
+    const runner = await runnerOf(c, await guard(c))
     const prefix = `/jobs/${c.req.param('id')}/outputs/`
     const at = c.req.path.indexOf(prefix)
     const path = at < 0 ? '' : decodeURIComponent(c.req.path.slice(at + prefix.length))
@@ -137,7 +141,7 @@ export const runnerRoute = ({ db, schema, broker, jobs, files, report }: RunnerR
   })
 
   app.post('/builds', async (c) => {
-    const refused = guard(c)
+    const refused = await guard(c)
     const runner = await runnerOf(c, refused)
     return c.json(await reportBuild(db(), schema, runner, parsed(buildReportOf(await bodyOf(c, refused)), refused)))
   })
