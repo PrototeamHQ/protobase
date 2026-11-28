@@ -43,6 +43,16 @@ describe.runIf(ready)('the single-use keys of two instances on one database', ()
     expect(answers.filter(Boolean)).toHaveLength(1)
   })
 
+  it('refuse a claim that passed its expiry check just before the expiry, after another instance pruned', async () => {
+    const store = await openPostgresDatabase('auth')
+    const expiresAt = Date.now() + 1000
+    expect(await createSingleUse()(processDb(store)).claim('mcp.approve|n', expiresAt)).toBe(true)
+    // Another instance, a minute past the expiry, prunes; the row stays, as it expired less than 10 minutes before.
+    expect(await createSingleUse({ now: () => expiresAt + 60_000 })(processDb(store)).claim('mcp.approve|other', expiresAt + 120_000)).toBe(true)
+    // A claim whose caller checked the expiry just before it, then stalled, still meets the row.
+    expect(await createSingleUse({ now: () => expiresAt - 1 })(processDb(store)).claim('mcp.approve|n', expiresAt)).toBe(false)
+  })
+
   it('open a bridge whose token one issued on the other, once', async () => {
     const store = await openPostgresDatabase('auth')
     const connections: Socket[] = []

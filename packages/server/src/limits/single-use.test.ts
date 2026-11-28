@@ -35,7 +35,7 @@ describe('createSingleUse', () => {
     expect(await createSingleUse({ now: () => at })(recordedDb().db).claim('dpop|j', at + 60_000)).toBe(false)
   })
 
-  it('deletes the expired keys at its first write and then once a minute, on whichever database it writes', async () => {
+  it('deletes the keys expired 10 minutes before, at its first write and then once a minute, on whichever database it writes', async () => {
     let now = at
     const store = createSingleUse({ now: () => now })
     const [a, b] = [recordedDb(), recordedDb()]
@@ -46,8 +46,8 @@ describe('createSingleUse', () => {
     await store(b.db).claim('c', now + 1000)
     const deletes = [...a.statements, ...b.statements].filter((statement) => statement.sql.startsWith('delete'))
     expect(deletes).toEqual([
-      { sql: 'delete from "limits"."single_use" where "expires_at" <= $1', parameters: [new Date(at)] },
-      { sql: 'delete from "limits"."single_use" where "expires_at" <= $1', parameters: [new Date(at + 60_000)] },
+      { sql: 'delete from "limits"."single_use" where "expires_at" <= $1', parameters: [new Date(at - 600_000)] },
+      { sql: 'delete from "limits"."single_use" where "expires_at" <= $1', parameters: [new Date(at + 60_000 - 600_000)] },
     ])
   })
 })
