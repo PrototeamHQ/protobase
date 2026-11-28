@@ -1,5 +1,5 @@
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '@protobase/query'
 import { recordedDb } from '../workflows/triggers/recorded-db'
 import { betterAuthAuthenticator } from './authenticator'
@@ -271,6 +271,8 @@ describe('DPoP-bound tokens', () => {
 })
 
 describe('DPoP proofs with a JWKS URL alone', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   const remote = (db?: Db) => betterAuthAuthenticator({ jwksUrl: `${issuer}/api/auth/jwks`, issuer, ...(db && { db }) })
 
   it('are reserved once in the limits schema of the database given', async () => {
@@ -283,7 +285,6 @@ describe('DPoP proofs with a JWKS URL alone', () => {
     expect(await verify(request(`DPoP ${bound}`, once))).toMatchObject({ user: { id: 'ana' } })
     await refused(verify, request(`DPoP ${bound}`, once))
     expect(recorded.statements.filter((statement) => statement.sql.startsWith('insert into "limits"."single_use"'))).toHaveLength(2)
-    vi.restoreAllMocks()
   })
 
   it('need the database: forAudience fails without one', () => {

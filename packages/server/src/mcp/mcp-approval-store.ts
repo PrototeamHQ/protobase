@@ -82,7 +82,14 @@ const approvalKey = async (secret: string) => {
  */
 export const mcpApprovals = ({ secret, used }: { secret: () => Promise<string>; used: SingleUse }): McpApprovals => {
   let store: Promise<McpApprovals> | undefined
-  const opened = () => (store ??= secret().then(async (value) => approvalStore({ key: await approvalKey(value), used })))
+  // A failed read of the secret is not kept, so the next ask or check reads it again.
+  const opened = () =>
+    (store ??= secret()
+      .then(async (value) => approvalStore({ key: await approvalKey(value), used }))
+      .catch((error: unknown) => {
+        store = undefined
+        throw error
+      }))
   return {
     ask: async (scope, call) => (await opened()).ask(scope, call),
     check: async (scope, call, state) => (await opened()).check(scope, call, state),

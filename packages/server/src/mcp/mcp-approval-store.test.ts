@@ -151,6 +151,15 @@ describe('mcpApprovals', () => {
     await expect(createRequestStateCodec({ key }).verify(state, undefined as unknown as ServerContext)).rejects.toThrow('mac')
   })
 
+  it('reads the secret again after a failed read, and keeps it once read', async () => {
+    const reads = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('no secret')).mockImplementation(secret)
+    const approvals = mcpApprovals({ secret: reads, used: memorySingleUse() })
+    await expect(approvals.ask(scope, call)).rejects.toThrow('no secret')
+    const { state, nonce } = await approvals.ask(scope, call)
+    expect(await approvals.check(scope, call, state)).toBe(nonce)
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
   it('refuses a state an app with another secret signed', async () => {
     const used = memorySingleUse()
     const { state } = await mcpApprovals({ secret: async () => 'another-secret-another-secret-another-1', used }).ask(scope, call)

@@ -95,8 +95,11 @@ export const tcpBridgeOver = ({ target: rule, now = Date.now }: TcpBridgeOptions
 
   const bridge = async (request: Request, context: FunctionContext) => {
     const token = new URL(request.url).searchParams.get(bridgeTokenParam)
+    // The token's target is known only once it is read, so a withdrawal while it is read is told by the mark.
+    const marked = attempts.mark()
     const grant = token ? await tokens.take(used(context), token) : undefined
     if (!grant || !sameCaller(grant.caller, context.session) || grant.expiresAt <= now()) throw noSuchToken()
+    if (attempts.since(marked, grant.target)) throw withdrawn()
     const attempt = attempts.start(grant.target)
     // Until the connection exists, a refusal or a failed connection ends the attempt; from then on the connection's close does.
     const tcp = await connectGranted(grant, context, attempt).catch((error: unknown) => {

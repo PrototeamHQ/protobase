@@ -46,9 +46,9 @@ export const createSingleUse = ({ now = () => Date.now() }: { now?: () => number
       return row.value
     },
     claim: async (key, expiresAt) => {
+      await prune(db, now())
+      // A key whose row expired, and is not pruned yet, is claimed anew, by this process's clock as the statement is sent.
       const at = now()
-      await prune(db, at)
-      // A key whose row expired, and is not pruned yet, is claimed anew.
       const { rows } = await sql`insert into ${sql.raw(singleUseTable)} as u ("key", "expires_at") values (${storedKey(key)}, ${new Date(expiresAt)})
         on conflict ("key") do update set "value" = null, "expires_at" = excluded."expires_at" where u."expires_at" <= ${new Date(at)}
         returning 1 as "claimed"`.execute(db)

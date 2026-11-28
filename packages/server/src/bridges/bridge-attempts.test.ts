@@ -39,4 +39,13 @@ describe('bridgeAttempts', () => {
     expect(attempt.withdrawn()).toBe(false)
     expect(socket.close).not.toHaveBeenCalled()
   })
+  it('tells a withdrawal of a target since a mark, and of no other target', () => {
+    const attempts = bridgeAttempts()
+    const marked = attempts.mark()
+    expect(attempts.since(marked, 'db')).toBe(false)
+    attempts.withdraw('db')
+    expect(attempts.since(marked, 'db')).toBe(true)
+    expect(attempts.since(marked, 'other')).toBe(false)
+    expect(attempts.since(attempts.mark(), 'db')).toBe(false)
+  })
 })

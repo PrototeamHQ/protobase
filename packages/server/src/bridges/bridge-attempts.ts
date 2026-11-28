@@ -43,9 +43,17 @@ export const bridgeAttempts = () => {
     }
   }
 
+  // How many withdrawals each target had, so a bridge whose token is still being read learns of one made meanwhile.
+  const withdrawals = new Map<string, number>()
+
   const withdraw = (target: string) => {
+    withdrawals.set(target, (withdrawals.get(target) ?? 0) + 1)
     for (const attempt of byTarget.get(target) ?? []) attempt.withdraw()
   }
 
-  return { start, withdraw }
+  /** A mark to start from: `since(mark)` tells whether `target` was withdrawn after it was taken, whatever the target. */
+  const mark = () => new Map(withdrawals)
+  const since = (marked: Map<string, number>, target: string) => (withdrawals.get(target) ?? 0) !== (marked.get(target) ?? 0)
+
+  return { start, withdraw, mark, since }
 }
