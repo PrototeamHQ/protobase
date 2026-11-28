@@ -2,6 +2,8 @@ import { bridgeTokenParam } from '@protobase/schema/internal'
 import type { FunctionContext, FunctionHandler } from '../functions/define-function'
 import { readJson } from '../functions/read-json'
 import { sameCaller } from '../functions/same-caller'
+import { withoutAppPlugins } from '../better-auth/store/store-db'
+import { createSingleUse, type SingleUse } from '../limits/single-use'
 import { badRequest, forbidden, HttpProblem, notFound } from '../problem'
 import { bridgeAttempts, type BridgeAttempt } from './bridge-attempts'
 import { bridgeClosings } from './bridge-closings'
@@ -37,12 +39,19 @@ const withdrawn = () => forbidden('target-withdrawn', bridgeClosings.withdrawn.r
  * private network, as a function's handler: `export default defineFunction(tcpBridge({ target }))`.
  *
  * - `POST` with `{ "target": "…" }` asks the access rule and answers `{ token, open_by, expires_at }`, or a 404 problem.
+ *   The token is kept in the `limits` schema's single-use table, so it opens on whichever process the socket lands on.
  * - A WebSocket upgrade with `?token=` before `open_by`, by the same caller, connects to the target and passes binary
  *   messages through as bytes. A token opens one bridge only, which closes at `expires_at`, when the rule refuses
  *   again or answers another address, on `withdraw`, or as any function socket does once the caller is refused. One
  *   that expires or is withdrawn while it is still being set up never opens.
  */
-export const tcpBridge = ({ target: rule, now = Date.now }: TcpBridgeOptions): TcpBridge => {
+export const tcpBridge = (options: TcpBridgeOptions): TcpBridge => {
+  const store = createSingleUse({ ...(options.now && { now: options.now }) })
+  return tcpBridgeOver(options, (context) => store(withoutAppPlugins(context.db, 'the bridge tokens of every organization are in one table')))
+}
+
+/** `tcpBridge` with its tokens kept in the single-use keys `used` gives for a request's context. */
+export const tcpBridgeOver = ({ target: rule, now = Date.now }: TcpBridgeOptions, used: (context: FunctionContext) => SingleUse): TcpBridge => {
   const tokens = bridgeTokens({ now })
   const attempts = bridgeAttempts()
 
@@ -57,7 +66,7 @@ export const tcpBridge = ({ target: rule, now = Date.now }: TcpBridgeOptions): T
     const target = await resolve(body.target, context)
     if (!target) throw noSuchTarget()
     const expiresAt = now() + target.seconds * 1000
-    const { token, openBy } = tokens.issue({ caller: context.session, target: body.target, host: target.host, port: target.port, expiresAt })
+    const { token, openBy } = await tokens.issue(used(context), { caller: context.session, target: body.target, host: target.host, port: target.port, expiresAt })
     return Response.json({ token, open_by: new Date(openBy).toISOString(), expires_at: new Date(expiresAt).toISOString() }, { status: 201 })
   }
 
@@ -86,7 +95,7 @@ export const tcpBridge = ({ target: rule, now = Date.now }: TcpBridgeOptions): T
 
   const bridge = async (request: Request, context: FunctionContext) => {
     const token = new URL(request.url).searchParams.get(bridgeTokenParam)
-    const grant = token ? tokens.take(token) : undefined
+    const grant = token ? await tokens.take(used(context), token) : undefined
     if (!grant || !sameCaller(grant.caller, context.session) || grant.expiresAt <= now()) throw noSuchToken()
     const attempt = attempts.start(grant.target)
     // Until the connection exists, a refusal or a failed connection ends the attempt; from then on the connection's close does.

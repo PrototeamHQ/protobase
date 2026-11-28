@@ -10,7 +10,8 @@ import type { FunctionRecords } from '../functions/records'
 import { functionRoutes } from '../functions/routes'
 import { bridgeClosings } from './bridge-closings'
 import type { BridgeTarget } from './bridge-target'
-import { tcpBridge } from './tcp-bridge'
+import { memorySingleUse } from '../limits/testing/memory-single-use'
+import { tcpBridgeOver } from './tcp-bridge'
 import { connectTcp } from './tcp-connect'
 import { appScope } from '../organization-scope/app-scope'
 
@@ -56,7 +57,8 @@ const echoServer = async () => {
 
 // The app's function routes on a server of npm ws, with a bridge whose rule reads `allowed`; callers are `Bearer <user>`.
 const serveBridge = async (allowed: Map<string, BridgeTarget>, now?: () => number) => {
-  const bridge = tcpBridge({ target: (name, { session }) => (session.user.id === 'ann' ? allowed.get(name) : undefined), ...(now && { now }) })
+  const used = memorySingleUse(now)
+  const bridge = tcpBridgeOver({ target: (name, { session }) => (session.user.id === 'ann' ? allowed.get(name) : undefined), ...(now && { now }) }, () => used)
   const app = functionRoutes({
     basePath: '/api/functions',
     functions: { console: defineFunction(bridge) },

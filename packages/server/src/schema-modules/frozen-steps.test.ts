@@ -63,6 +63,7 @@ const pinned: Record<string, string> = {
   'unsubscribes 1': 'e4eaab53ba7582c7',
   'query 1': '2d150fd084bd7092',
   'limits 1': '2f88df5f25e4b757',
+  'limits 2': '28a71d69aae67efa',
 }
 
 const digests = () =>

@@ -1,5 +1,7 @@
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { Db } from '@protobase/query'
+import { recordedDb } from '../workflows/triggers/recorded-db'
 import { betterAuthAuthenticator } from './authenticator'
 import type { Authenticator } from '../types'
 import type { AdminAuth } from './create-auth'
@@ -262,5 +264,26 @@ describe('DPoP-bound tokens', () => {
   it('cannot pass an unbound token off as bound', async () => {
     const unbound = await token()
     await refused(mcp, request(`DPoP ${unbound}`, await proof(unbound)))
+  })
+})
+
+describe('DPoP proofs with a JWKS URL alone', () => {
+  const remote = (db?: Db) => betterAuthAuthenticator({ jwksUrl: `${issuer}/api/auth/jwks`, issuer, ...(db && { db }) })
+
+  it('are reserved once in the limits schema of the database given', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ keys: [appJwk] }))
+    let claimed = false
+    const recorded = recordedDb((statement) => (statement.sql.startsWith('insert') && !claimed ? ((claimed = true), [{ claimed: 1 }]) : []))
+    const verify = remote(recorded.db).forAudience(resource)
+    const bound = await token({ cnf: { jkt } })
+    const once = await proof(bound)
+    expect(await verify(request(`DPoP ${bound}`, once))).toMatchObject({ user: { id: 'ana' } })
+    await refused(verify, request(`DPoP ${bound}`, once))
+    expect(recorded.statements.filter((statement) => statement.sql.startsWith('insert into "limits"."single_use"'))).toHaveLength(2)
+    vi.restoreAllMocks()
+  })
+
+  it('need the database: forAudience fails without one', () => {
+    expect(() => remote().forAudience(resource)).toThrow('needs `db` for forAudience')
   })
 })
