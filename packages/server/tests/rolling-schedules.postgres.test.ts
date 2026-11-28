@@ -119,16 +119,20 @@ describe.skipIf(!ready)('a recurring job while several versions of an app serve 
     // The older version's cleanup of the removed schedule's runs takes its snapshot, then waits on the next run's row,
     // which another session holds, while the newer version restores the schedule and finds that run already waiting.
     const holder = await store.pool({ max: 1 }).connect()
-    await holder.query('begin')
-    await holder.query(`select id from jobs.job where name = 'tick' for update`)
-    const removing = retireSchedules(db, 1)
-    await vi.waitFor(async () => expect(await lockWaits()).toBe(1), { timeout: 10_000, interval: 50 })
-    let restored = false
-    const restoring = instance(2).then(() => { restored = true })
-    await vi.waitFor(async () => expect(restored || (await lockWaits()) === 2).toBe(true), { timeout: 10_000, interval: 50 })
-    await holder.query('rollback')
-    holder.release()
-    await Promise.all([removing, restoring])
+    const started: Promise<unknown>[] = []
+    try {
+      await holder.query('begin')
+      await holder.query(`select id from jobs.job where name = 'tick' for update`)
+      started.push(retireSchedules(db, 1))
+      await vi.waitFor(async () => expect(await lockWaits()).toBe(1), { timeout: 10_000, interval: 50 })
+      let restored = false
+      started.push(instance(2).then(() => { restored = true }))
+      await vi.waitFor(async () => expect(restored || (await lockWaits()) === 2).toBe(true), { timeout: 10_000, interval: 50 })
+    } finally {
+      await holder.query('rollback')
+      holder.release()
+      await Promise.all(started)
+    }
 
     expect(await waiting()).toEqual([new Date('2030-01-07T07:00:00Z')])
     expect(errors).toEqual([])
