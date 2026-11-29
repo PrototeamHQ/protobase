@@ -21,6 +21,9 @@ const parts = ({ table }: MigrationNames) => {
 
 const now = sql.raw('pg_catalog.clock_timestamp()')
 
+// The entries of each user once: `distinct` before the time is added, as each row's own clock reading tells them apart.
+const usersOnce = (users: ReturnType<typeof ddl>) => ddl`select once.id, null::text, ${now} from (select distinct ${users}) as once (id)`
+
 /**
  * The token revocations: one entry for a session that ended, and one for a user whose roles, ban or memberships changed
  * or who was deleted, which refuses their tokens issued before it (a token's `rev` claim is the user's latest entry
@@ -100,13 +103,13 @@ $$`,
         ddl`create or replace function ${fn('members_moved')}() returns trigger language plpgsql as $$
 begin
   if tg_op = 'INSERT' then
-    ${insert} select distinct added.${m.user_id}::text, null::text, ${now} from added;
+    ${insert} ${usersOnce(ddl`added.${m.user_id}::text from added`)};
   elsif tg_op = 'DELETE' then
-    ${insert} select distinct removed.${m.user_id}::text, null::text, ${now} from removed;
+    ${insert} ${usersOnce(ddl`removed.${m.user_id}::text from removed`)};
   else
-    ${insert} select distinct moved.id, null::text, ${now} from removed join added on added.id = removed.id
+    ${insert} ${usersOnce(ddl`moved.id from removed join added on added.id = removed.id
       cross join lateral (values (removed.${m.user_id}::text), (added.${m.user_id}::text)) as moved (id)
-      where ${changed};
+      where ${changed}`)};
   end if;
   ${purge};
   return null;

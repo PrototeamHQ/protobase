@@ -53,13 +53,13 @@ if not exists (select from "auth"."auth_steps" where "module" = 'auth' and "step
 execute $statement$create or replace function "auth"."token_revocation_members_moved"() returns trigger language plpgsql as $$
 begin
   if tg_op = 'INSERT' then
-    insert into "auth"."token_revocation" ("user_id", "session_id", "revoked_at") select distinct added."user_id"::text, null::text, pg_catalog.clock_timestamp() from added;
+    insert into "auth"."token_revocation" ("user_id", "session_id", "revoked_at") select once.id, null::text, pg_catalog.clock_timestamp() from (select distinct added."user_id"::text from added) as once (id);
   elsif tg_op = 'DELETE' then
-    insert into "auth"."token_revocation" ("user_id", "session_id", "revoked_at") select distinct removed."user_id"::text, null::text, pg_catalog.clock_timestamp() from removed;
+    insert into "auth"."token_revocation" ("user_id", "session_id", "revoked_at") select once.id, null::text, pg_catalog.clock_timestamp() from (select distinct removed."user_id"::text from removed) as once (id);
   else
-    insert into "auth"."token_revocation" ("user_id", "session_id", "revoked_at") select distinct moved.id, null::text, pg_catalog.clock_timestamp() from removed join added on added.id = removed.id
+    insert into "auth"."token_revocation" ("user_id", "session_id", "revoked_at") select once.id, null::text, pg_catalog.clock_timestamp() from (select distinct moved.id from removed join added on added.id = removed.id
       cross join lateral (values (removed."user_id"::text), (added."user_id"::text)) as moved (id)
-      where removed."organization_id" is distinct from added."organization_id" or removed."user_id" is distinct from added."user_id" or removed."role" is distinct from added."role" or removed."app_roles" is distinct from added."app_roles";
+      where removed."organization_id" is distinct from added."organization_id" or removed."user_id" is distinct from added."user_id" or removed."role" is distinct from added."role" or removed."app_roles" is distinct from added."app_roles") as once (id);
   end if;
   delete from "auth"."token_revocation" where "revoked_at" < pg_catalog.clock_timestamp() - interval '86700 seconds';
   return null;
