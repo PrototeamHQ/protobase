@@ -3,9 +3,9 @@
   "protobaseVersion": "0.14.2",
   "endsAt": {
     "file": "043_auth.sql",
-    "id": "5a24d17c-0888-495f-8eee-44bef13ccea4"
+    "id": "249196c4-c564-4606-ba10-f96c406d82f6"
   },
-  "modelHash": "3f5fe4b6766906d509450ccfae08b89c8ec86574843acd93f1d5fa4038d195de",
+  "modelHash": "24451169c17ef506860fabcf54cf76b5e049e3a3ad2ec173ac06926eeaa5d9b3",
   "model": {
     "auth": {
       "schema": "auth",
@@ -120,10 +120,11 @@
               "columns": {
                 "user_id": "user_id",
                 "session_id": "session_id",
-                "revoked_at": "revoked_at"
+                "revoked_at": "revoked_at",
+                "txid": "txid"
               },
               "indexes": {
-                "token_revocation_user_id_idx": "token_revocation_user_id_idx",
+                "token_revocation_txid_idx": "token_revocation_txid_idx",
                 "token_revocation_revoked_at_idx": "token_revocation_revoked_at_idx"
               }
             },
@@ -718,9 +719,10 @@
       "auth.token_revocation.id",
       "auth.token_revocation.revoked_at",
       "auth.token_revocation.session_id",
+      "auth.token_revocation.txid",
       "auth.token_revocation.user_id",
       "auth.token_revocation_revoked_at_idx",
-      "auth.token_revocation_user_id_idx",
+      "auth.token_revocation_txid_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",
       "auth.two_factor.failed_verification_count",
