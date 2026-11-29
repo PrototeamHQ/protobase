@@ -46,6 +46,10 @@ export type ModuleApp = {
   userTables?: boolean
   /** Whether read-only queries run, of the built-in assistant or the MCP endpoint's `sql`, as a role of their own that must not read the auth store. */
   readOnlyQueries?: boolean
+  /** Whether the built-in assistant serves, whose conversations are kept in the assistant schema. */
+  assistant?: boolean
+  /** Whether the app has API functions, any of which may be a TCP bridge whose tokens are kept in the limits schema. */
+  functions?: boolean
 }
 
 /**
@@ -66,11 +70,15 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
   // The history and notices tables live in the changes schema too; rings reach open pages through the notices.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
+  // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use
+  // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
+  const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions) || app.views.some((view) => (view.forms ?? []).length > 0)
   return {
     ...(jobs && { jobs: noInput }),
     ...(app.mailFeedback && { mail_feedback: noInput }),
     ...(app.models.some(computedOn) && { computed: computedInput(app.models) }),
     ...(changes && { changes: changesInput(captured, app.events) }),
+    ...(app.events?.stream && { change_stream: events }),
     ...(app.models.some((model) => model.history) && { history: events }),
     ...(derivedNames(app.models).length > 0 && { derived: derivedInput(app.models) }),
     ...((app.models.some((model) => model.live) || Boolean(app.calls)) && { notices: events }),
@@ -86,5 +94,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.userTables && { user_tables: noInput }),
     ...(app.unsubscribe && { unsubscribes: noInput }),
     ...(app.readOnlyQueries && { query: queryInput(app.models, app.authStore) }),
+    ...(limits && { limits: noInput }),
+    ...(app.assistant && { assistant: noInput }),
   }
 }

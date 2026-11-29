@@ -1,6 +1,7 @@
 import type { ClientCapabilities } from '@modelcontextprotocol/server'
 import { describe, expect, it, vi } from 'vitest'
-import { ApprovalNeeded, approvalAsked, approvalKey, mcpApproval, writesUnasked } from './mcp-approval'
+import { ApprovalNeeded } from '../assistant/approval'
+import { approvalAsked, approvalKey, mcpApproval, writesUnasked } from './mcp-approval'
 
 const request = { title: 'Create a record in companies?', body: 'A new customer', fields: [{ label: 'Owner', value: 'Ann' }], code: '{ "name": "Acme" }', approveLabel: 'Create' }
 const refusal = { content: [{ type: 'text', text: 'This client cannot ask you to approve a change, so nothing was written; use a client that supports MCP elicitation.' }], isError: true }

@@ -58,9 +58,10 @@ The second argument of a handler (`c.env` in a [Hono app](#hono-apps)):
 | `acceptWebSocket(events)` | Answers a WebSocket upgrade with a socket; return its response. See [WebSockets](#websockets). |
 | `calls.join(member)` | The events of a member's socket in a call, for `acceptWebSocket`. See [Calls](/reference/calls/). |
 | `channels` | `channels.broadcast({ resource, key, event, payload })` sends to whoever is on a record's [channel](/reference/channels/#from-the-server), as the server. |
+| `live` | `live.refresh({ user })` tells a person's open pages to read again once their access changed. See [Refreshing access](/reference/live/#refreshing-access). |
 | `name` | The function's name. |
 
-A [public function](#public-functions-and-webhooks) has only `db`, `caller()`, `acceptWebSocket`, `calls`, `channels` and `name`.
+A [public function](#public-functions-and-webhooks) has only `db`, `caller()`, `acceptWebSocket`, `calls`, `channels`, `live` and `name`.
 
 ### The organization's tables
 
@@ -86,6 +87,27 @@ const { rows } = await sql`select count(*) as members from ${scoped('auth.member
 ```
 
 `scoped(table)` runs only on a database that keeps the scope: elsewhere Postgres refuses it as an unknown function. SQL written as plain text, `sql.raw`, a database view, or Kysely's `CompiledQuery.raw` is not seen, so name these tables through the helpers. The `.tenant` resources of the app's own tables are not kept to the organization in `db`: their API and `records` are.
+
+## Transactions
+
+`db.transaction(queries)` sends Kysely query builders as one transaction, in one round trip to the database: its begin, every query and the commit go out together, and it resolves to one result per query, `{ rows, numAffectedRows }`, typed by its builder. Either every query applies or none does: the first that fails rolls the whole transaction back, and the call rejects with its error.
+
+```ts
+const [moved, total] = await db.transaction((q) => [
+  q.updateTable('stock').set((eb) => ({ count: eb('count', '-', 1) })).where('item_id', '=', itemId).where('count', '>', 0),
+  q.selectFrom('stock').select(({ fn }) => fn.sum('count').as('total')),
+])
+if (moved.numAffectedRows === 0n) return new Response('Sold out', { status: 409 })
+```
+
+The queries are built up front: the callback gets a database that only builds them, returns them without awaiting, and anything it executes or awaits is refused with an error naming the ways out. A transaction that reads, decides in code and then writes would hold its connection, and a lock, across round trips while the code runs. Write such work as one of these instead:
+
+- **One statement**, such as an `update … where` that checks the condition itself, as above, or an `insert … on conflict`.
+- **A batch**, when the queries do not need each other's results.
+- **A stored procedure or a trigger**, when the decision needs data the queries read: Postgres makes it next to the data.
+- **A write that checks an ETag**, such as `records.update(resource, key, data, { etag })`, which fails with `412` when the record changed after it was read.
+
+<gap>Kysely's interactive `db.transaction().execute(...)` cannot be refused yet because moving Protobase's own interactive transactions to batches is not implemented.</gap>
 
 ## Reading and writing records as the caller
 

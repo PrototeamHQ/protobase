@@ -45,6 +45,11 @@ export type StartJobsOptions = {
   /** The time recurring jobs are scheduled from; tests pass their own. */
   now?: () => Date
   /**
+   * When the app's bundle was built (ms), its version: while several versions serve one database, recurring jobs run on
+   * the schedules of the newest. Default the time the jobs take their definitions, for an app built at start.
+   */
+  builtAt?: number
+  /**
    * What jobs send mail with (`context.mail`): by default the platform's SMTP server from `PROTOBASE_SMTP_URL` and
    * `PROTOBASE_MAIL_FROM`, when set; `false` turns mail off whatever the environment says.
    */
@@ -102,7 +107,7 @@ const createBoss = (db: BossDb, work: boolean) =>
  * that retries jobs whose worker died. It reads the jobs schema, never changes it: the startup checks the
  * record of migrations for it first (`checkMigrationRecord`). Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
  */
-export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
+export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
   const base = mailer === undefined ? platformMailer() : mailer || undefined
   const mail = base && appBulkMailer(base, db, unsubscribe)
   let decrypter = decryptField
@@ -110,7 +115,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   const boss = createBoss(database.db, work)
   boss.on('error', onError)
   await boss.start()
-  const schedules = createSchedules(boss, db, now)
+  const schedules = createSchedules(boss, db, now, () => builtAt ?? now().getTime())
   // A job works in the organization it was enqueued in, if any.
   const jobDb = (organization: Organization) => scopedDb(db, scope, organization)
 
@@ -146,7 +151,10 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       async ([job]) => {
         const current = definitions.get(definition.name) ?? definition
         return runInBackground(async () => {
-          if (current.options.schedule !== undefined && job!.singletonKey === scheduleKey) await schedules.following(current, job!.startAfter)
+          // A recurring run left from a schedule that no longer holds completes without running. Only its first try is
+          // checked: a retry waits for its retry time, which is none of the schedule's, and only makes sure a next run waits.
+          if (job!.singletonKey === scheduleKey && job!.retryCount > 0) await schedules.follow(current.name)
+          if (job!.singletonKey === scheduleKey && job!.retryCount === 0 && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
           // A job may send notifications when the app's jobs deliver them.
           return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
         }, { longQueries: current.options.longQueries })
@@ -164,6 +172,8 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       if (workers.delete(name)) await boss.offWork(name)
     }
     for (const definition of next) definitions.set(definition.name, definition)
+    // A process that only enqueues writes no schedules, as it may serve with a role that changes nothing: the processes
+    // of its version that run the jobs store them.
     if (!work) return
     for (const definition of next) await startWorker(definition)
     await schedules.sync(next)

@@ -42,7 +42,7 @@ export type Backend = {
 const connectBackend = async (database: string, server: Template['server']): Promise<Backend> => {
   const connect = () =>
     withRealRandomness(async () => {
-      const client = new pg.Client({ connectionString: databaseUrl(database, templateServer({ server })), types: asText, connectionTimeoutMillis: 15_000 })
+      const client = new pg.Client({ connectionString: databaseUrl(database, templateServer({ server })), types: asText, connectionTimeoutMillis: 15_000, pipeline: true })
       await client.connect()
       return client
     })

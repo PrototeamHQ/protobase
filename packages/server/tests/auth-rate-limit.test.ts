@@ -45,9 +45,9 @@ const failedSignIns = async (client: string, count: number) => {
 }
 
 describe('the auth rate limit', () => {
-  it('refuses none of the session, role and token reads of 200 page loads in a minute, and leaves the session its role', async () => {
+  it('refuses none of the session, role and token reads of 101 page loads in a minute, one over the limit of each, and leaves the session its role', async () => {
     const answers = []
-    for (let load = 0; load < 200; load++) answers.push(...(await pageLoad('198.51.100.1')))
+    for (let load = 0; load < 101; load++) answers.push(...(await pageLoad('198.51.100.1')))
     expect(answers.filter((status) => status === 429)).toEqual([])
     const cookie = (await signIn('198.51.100.1')).headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
     expect(await pageLoad('198.51.100.1', cookie)).toEqual([200, 200, 200, 200, 200])
@@ -56,7 +56,7 @@ describe('the auth rate limit', () => {
 
   it('refuses no page load of visitors without a client address, who would share one limit', async () => {
     const answers = []
-    for (let load = 0; load < 200; load++) answers.push(...(await pageLoad()))
+    for (let load = 0; load < 101; load++) answers.push(...(await pageLoad()))
     expect(answers.filter((status) => status === 429)).toEqual([])
   })
 

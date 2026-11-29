@@ -65,8 +65,10 @@ const openHandle = async (opening: Promise<Backend> | undefined): Promise<Snapsh
 
   const record = async (sql: string, params: RawParam[] | undefined): Promise<Outcome> => {
     const encoded = params?.map((param) => (typeof param === 'string' ? context.values.encodeParam(param) : { real: param, kept: param }))
-    const outcome = await backend!.run(sql, encoded?.map(({ real }) => sendable(real)))
     const entry: Entry = { sql, ...(encoded && { params: encoded.map(({ kept }) => kept) }) }
+    // In the order the queries were sent, as a pipelined connection answers them, however long each answer takes here.
+    context.recording.append(currentScope(), handle, entry)
+    const outcome = await backend!.run(sql, encoded?.map(({ real }) => sendable(real)))
     if ('error' in outcome) {
       const texts = Object.values(outcome.error).filter((value): value is string => typeof value === 'string')
       const encode = context.values.encodeResult(texts)
@@ -79,7 +81,6 @@ const openHandle = async (opening: Promise<Backend> | undefined): Promise<Snapsh
       const kept = results.map((result) => ({ ...result, rows: result.rows.map((row) => row.map((value) => (value === null ? null : encode(value)))) }))
       entry.result = Array.isArray(outcome.result) ? kept : kept[0]
     }
-    context.recording.append(currentScope(), handle, entry)
     return entry as Outcome
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defineJob } from './define-job'
-import { isRun, isSchedule, nextRun, runId } from './schedule'
+import { isRun, isSchedule, nextRun, runId, startedRun } from './schedule'
 
 const at = (iso: string) => new Date(iso)
 
@@ -29,6 +29,26 @@ describe('isRun', () => {
     expect(isRun('0 7 * * *', 'UTC', at('2026-10-12T07:00:00Z'))).toBe(true)
     expect(isRun('0 8 * * *', 'UTC', at('2026-10-12T07:00:00Z'))).toBe(false)
     expect(isRun('0 7 * * *', 'Europe/Amsterdam', at('2026-10-12T07:00:00Z'))).toBe(false)
+  })
+})
+
+describe('startedRun', () => {
+  const nightly = { cron: '0 7 * * *', timezone: 'UTC' }
+
+  it('runs a run of the schedule that holds and enqueues the one after it', () => {
+    expect(startedRun(nightly, at('2026-10-12T07:00:00Z'), at('2026-10-12T07:00:01Z'))).toEqual({ runs: true, next: at('2026-10-13T07:00:00Z') })
+  })
+
+  it('enqueues the next run from now when it started late, skipping the times it missed', () => {
+    expect(startedRun(nightly, at('2026-10-12T07:00:00Z'), at('2026-10-14T09:00:00Z'))).toEqual({ runs: true, next: at('2026-10-15T07:00:00Z') })
+  })
+
+  it('skips a run left from another schedule, and enqueues the next run of the one that holds instead', () => {
+    expect(startedRun(nightly, at('2026-10-12T08:00:00Z'), at('2026-10-12T08:00:01Z'))).toEqual({ runs: false, next: at('2026-10-13T07:00:00Z') })
+  })
+
+  it('skips a run of a job no version schedules any more, and enqueues nothing after it', () => {
+    expect(startedRun(undefined, at('2026-10-12T07:00:00Z'), at('2026-10-12T07:00:01Z'))).toEqual({ runs: false })
   })
 })
 

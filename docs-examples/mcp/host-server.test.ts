@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Session } from '@protobase/server'
+import { mcpApprovals, type Session, type SingleUse } from '@protobase/server'
 import { projectsEndpoint } from './host-server'
 
 // The documentation shows this host's endpoint; this keeps what it says about it true.
@@ -15,8 +15,17 @@ const modern = {
   'io.modelcontextprotocol/clientInfo': { name: 'client', version: '1.0.0' },
 }
 
+// The answers claimed in this process, where the host's are claimed in its database.
+const claimed = new Set<string>()
+const used: SingleUse = {
+  keep: async () => {},
+  take: async () => undefined,
+  claim: async (key) => !claimed.has(key) && Boolean(claimed.add(key)),
+}
+const approvals = mcpApprovals({ secret: async () => 'test-secret-test-secret-test-secret-1234', used })
+
 const post = async (session: Session, method: string, params: Record<string, unknown>) => {
-  const endpoint = projectsEndpoint(async () => session)
+  const endpoint = projectsEndpoint(async () => session, approvals)
   const headers: Record<string, string> = method === 'tools/call'
     ? { 'mcp-protocol-version': '2026-07-28', 'mcp-method': method, 'mcp-name': String(params.name) }
     : { 'mcp-protocol-version': '2025-11-25' }

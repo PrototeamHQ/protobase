@@ -1,5 +1,7 @@
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Db } from '@protobase/query'
+import { recordedDb } from '../workflows/triggers/recorded-db'
 import { betterAuthAuthenticator } from './authenticator'
 import type { Authenticator } from '../types'
 import type { AdminAuth } from './create-auth'
@@ -12,20 +14,23 @@ const appKeys = await generateKeyPair('EdDSA')
 const appJwk = { ...(await exportJWK(appKeys.publicKey)), alg: 'EdDSA', kid: 'app' }
 const otherKeys = await generateKeyPair('EdDSA')
 
-// The part of a Better Auth instance the authenticator reads: its keys, the store DPoP proofs are reserved in, and
+// The store's database DPoP proofs are claimed in: each key's first claim answers a row, as the single-use table does.
+const claimedKeys = new Set<string>()
+const storeDatabase = recordedDb((statement) => {
+  if (!statement.sql.startsWith('insert into "limits"."single_use"')) return []
+  const key = Buffer.from(statement.parameters[0] as Uint8Array).toString('hex')
+  return claimedKeys.has(key) ? [] : (claimedKeys.add(key), [{ claimed: 1 }])
+})
+
+// The part of a Better Auth instance the authenticator reads: its keys, the database DPoP proofs are claimed in, and
 // the store of grants, where Ana, who holds sales, allows the assistant.
-const reserved = new Set<string>()
 const authOver = (adapter: unknown) =>
   ({
     issuer,
+    options: { database: { db: storeDatabase.db, type: 'postgres' } },
     api: { getJwks: async () => ({ keys: [appJwk] }) },
     pinnedOrganization: async () => undefined,
-    $context: Promise.resolve({
-      adapter,
-      internalAdapter: {
-        reserveVerificationValue: async ({ identifier }: { identifier: string }) => (reserved.has(identifier) ? false : (reserved.add(identifier), true)),
-      },
-    }),
+    $context: Promise.resolve({ adapter }),
   }) as unknown as AdminAuth
 const allowedAt = new Date(Date.now() - 60_000)
 const ana = { id: 'ana', role: 'sales', banned: false, banExpires: null }
@@ -291,5 +296,27 @@ describe("the app's own tokens with auth.tokens", () => {
     await refused(over({ check: 'revocations', databaseRoles: [] }), request(`Bearer ${await own({})}`))
     expect(reads).toEqual([])
     expect(await withTokens({ check: 'database', databaseRoles: [] })(request(`Bearer ${await own({ rev: 0 })}`))).toMatchObject({ user: { id: 'ana' }, signIn: { session: 's1' } })
+  })
+})
+
+describe('DPoP proofs with a JWKS URL alone', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const remote = (db?: Db) => betterAuthAuthenticator({ jwksUrl: `${issuer}/api/auth/jwks`, issuer, ...(db && { db }) })
+
+  it('are reserved once in the limits schema of the database given', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ keys: [appJwk] }))
+    let claimed = false
+    const recorded = recordedDb((statement) => (statement.sql.startsWith('insert') && !claimed ? ((claimed = true), [{ claimed: 1 }]) : []))
+    const verify = remote(recorded.db).forAudience(resource)
+    const bound = await token({ cnf: { jkt } })
+    const once = await proof(bound)
+    expect(await verify(request(`DPoP ${bound}`, once))).toMatchObject({ user: { id: 'ana' } })
+    await refused(verify, request(`DPoP ${bound}`, once))
+    expect(recorded.statements.filter((statement) => statement.sql.startsWith('insert into "limits"."single_use"'))).toHaveLength(2)
+  })
+
+  it('need the database: forAudience fails without one', () => {
+    expect(() => remote().forAudience(resource)).toThrow('needs `db` for forAudience')
   })
 })

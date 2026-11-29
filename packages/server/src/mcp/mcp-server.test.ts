@@ -4,7 +4,7 @@ import type { ToolRecords } from '../assistant/records'
 import { defineTool, type ToolContext } from '../assistant/tools'
 import { writeRecordTools } from '../assistant/write-record-tools'
 import { forbidden } from '../problem'
-import { mcpApprovals } from './mcp-approval-store'
+import { testApprovals } from './testing/test-approvals'
 import { mcpInstructions } from './mcp-instructions'
 import { mcpServer, type McpServerInput } from './mcp-server'
 
@@ -42,7 +42,7 @@ const write = defineTool({
 
 type Served = Partial<Pick<McpServerInput, 'info' | 'tools' | 'context' | 'rolesWithoutApproval' | 'approvals'>>
 
-const approvals = mcpApprovals()
+const approvals = testApprovals()
 const authInfo = { token: 't', clientId: 'client', scopes: ['mcp'], resource: new URL('http://localhost/api/mcp') }
 
 const post = async (report: (error: unknown) => void, headers: Record<string, string>, method: string, params: object, served: Served = {}) => {

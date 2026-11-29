@@ -5,7 +5,7 @@ import path from 'node:path'
 import pg from 'pg'
 import postgres from 'postgres'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { checkMigrationRecord, createUser, setUserBanned, setUserRole, type AdminAuth } from '@protobase/server'
+import { checkMigrationRecord, createUser, limitsSchemaSql, setUserBanned, setUserRole, type AdminAuth } from '@protobase/server'
 import { betterAuthAuthenticator, createAuth, organizationsInput, plainStoreDb, runtimeModel, storeNames } from '@protobase/server/internal'
 import { writeAuthMigration } from '../../src/auth/write-migration'
 import { applyMigrations } from '../../src/migration/apply-migrations'
@@ -142,6 +142,10 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     const on = authOf(databaseUrl, true)
     await migration(where, on)
     await migrate(databaseUrl, where.dir)
+    // The limits schema sign-in counts its tries in, which the migration here leaves to the app's config.
+    const limits = postgres(databaseUrl, { max: 1, onnotice: () => {} })
+    await limits.unsafe(limitsSchemaSql())
+    await limits.end()
     const token = await tokenOf(on)
     expect(await sessionOf(on, token)).toEqual(['sales'])
 

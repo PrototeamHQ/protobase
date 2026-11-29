@@ -105,7 +105,6 @@ export const aggregate = async (deps: Deps, entry: Entry, session: Session, inpu
   const labels = params.label === undefined ? [] : await labelRequests(deps, session, model, [params.group_by], `${params.group_by}.${params.label}`)
   const body = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
     const totals = await groupTotals(trx, model, params.group_by, {
-      statementTimeoutMs: deps.statementTimeoutMs,
       ...(filter && { filter }),
       ...(measure && { measure }),
       ...(params.limit !== undefined && { limit: params.limit }),

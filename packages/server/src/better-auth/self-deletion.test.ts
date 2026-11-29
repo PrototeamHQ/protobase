@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { betterAuthOptions, type CreateAuthOptions } from './create-auth'
 import { roleDefinitions } from './organizations/role-definitions'
 import { userDeletion } from './user-deletion'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const base: CreateAuthOptions = { database: undefined, baseURL: 'https://admin.example.com', secret: 'test-secret-test-secret-test-secret-1234' }
 const password = 'correct horse battery'
@@ -17,7 +18,7 @@ const setUp = async (options: Partial<CreateAuthOptions> = {}) => {
   deletion.set('test', async (userId) => void deleted.push(userId))
   let instance: { $context: Promise<{ adapter: never }> } | undefined
   const context = () => instance!.$context
-  const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', lockedAccounts: ['demo@example.com'], deletion, context: context as never }
+  const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter, lockedAccounts: ['demo@example.com'], deletion, context: context as never }
   const auth = betterAuth({ ...betterAuthOptions({ ...base, ...options }, resolved), database: memoryAdapter(store) })
   instance = auth as never
   const create = async (email: string, role: string) => (await auth.api.createUser({ body: { email, password, name: email, role: role as 'user' } })).user

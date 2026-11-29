@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
-import { readMigrationFiles } from '../migration/snapshot/migration-files'
+import { readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
 import { intro } from '../migration/snapshot/run-migration'
 import { removeSnapshot, snapshotFile } from '../migration/snapshot/snapshot-file'
 
@@ -36,6 +36,18 @@ export const authStoreMigrations = async (dir: string) => {
 // its number also holds other features' statements, which removing it would lose.
 const authOnly = /^\d+_auth\.sql$/
 
+// The limits schema's own migration holds counts and single-use keys only, which the import keeps none of: it goes with the snapshot,
+// and the next `protobase migration` writes the limits schema again from the config. A custom migration of the same
+// name holds the developer's own statements, so it stays, and refuses the removal as any kept migration does.
+const limitsOnly = /^\d+_limits\.sql$/
+
+/** The rate limits' migrations Protobase wrote in `migrations` that go with the auth store's `files` and the snapshot. */
+const limitsMigrations = (migrations: MigrationFile[], files: string[]) => {
+  const headed = migrations.some(({ file, header }) => header && files.includes(file))
+  if (!headed) return []
+  return migrations.filter(({ file, header }) => header && !header.custom && limitsOnly.test(file)).map(({ file }) => file)
+}
+
 /**
  * Refuses when one of `files`, the auth store's migrations of `dir`, that Protobase wrote holds other features'
  * statements too, or when Protobase wrote one of them and one of the migrations that stay, since removing the snapshot
@@ -46,18 +58,20 @@ export const refuseStoreRemoval = async (dir: string, files: string[]) => {
   const mixed = migrations.filter(({ file, header }) => header && files.includes(file) && !authOnly.test(file)).map(({ file }) => file)
   if (mixed.length > 0) throw new Error(`${mixed.join(', ')} ${mixed.length === 1 ? 'holds' : 'hold'} other features' statements next to the auth migrations Supabase's users replace; move them to a migration of their own first, leaving the auth statements in a file named \`<number>_auth.sql\``)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
-  const kept = migrations.filter(({ file, header }) => header && !files.includes(file)).map(({ file }) => file)
+  const limits = limitsMigrations(migrations, files)
+  const kept = migrations.filter(({ file, header }) => header && !files.includes(file) && !limits.includes(file)).map(({ file }) => file)
   if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; drop ${kept.length === 1 ? 'it' : 'them'} with \`protobase migration drop\` first`)
 }
 
 /**
  * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them, the project's
- * snapshot, which describes the store they made; the auth migration written next starts it again. Refuses first, as
- * `refuseStoreRemoval` does, deleting nothing.
+ * snapshot, which describes the store they made, with the rate limits' migrations; the auth migration written next
+ * starts it again. Refuses first, as `refuseStoreRemoval` does, deleting nothing.
  */
 export const removeStoreMigrations = async (projectDir: string, dir: string, files: string[]) => {
   await refuseStoreRemoval(dir, files)
-  const headed = (await readMigrationFiles(dir)).some(({ file, header }) => header && files.includes(file))
-  for (const file of files) await rm(path.join(dir, file))
+  const migrations = await readMigrationFiles(dir)
+  const headed = migrations.some(({ file, header }) => header && files.includes(file))
+  for (const file of [...files, ...limitsMigrations(migrations, files)]) await rm(path.join(dir, file))
   if (headed && existsSync(path.join(projectDir, snapshotFile))) await removeSnapshot(projectDir)
 }

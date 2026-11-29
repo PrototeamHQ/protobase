@@ -11,6 +11,7 @@ import { resolvePlatformSignIns } from '../platform-sign-in'
 import { samlPlugin } from '../saml-plugin'
 import { resolveSamlProviders } from '../saml-sign-in'
 import { resolveNames, type TableNames } from './resolve-names'
+import { countingLimiter } from '../../limits/testing/counting-limiter'
 
 // Each feature that brings tables or columns of its own: the store's names must be Better Auth's whichever are on.
 const features = ['organizations', 'mcp', 'personalAccessTokens', 'personalMail', 'devices'] as const
@@ -35,6 +36,7 @@ const optionsWith = (on: Feature[], tables?: TableNames) => {
       names,
       roles: ['admin', 'user'],
       definitions: roleDefinitions(),
+      limiter: countingLimiter().limiter,
       mailer: { send: async () => ({}) },
       operator: resolveOperator({ issuer: 'https://id.operator.example', clientId: 'app', clientSecret: 'secret' }),
       // With SAML providers too, which live in config: the SSO plugin adds no table.

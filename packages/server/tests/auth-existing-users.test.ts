@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
 import { createAuth } from '../src/better-auth/create-auth'
 import { createUser } from '../src/better-auth/users'
+import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { openSnapshotDb, settled, type SnapshotDb } from '../../../test-support/sql-snapshot'
 
 const origin = 'http://localhost:5173'
@@ -83,6 +84,7 @@ describe('Better Auth on an existing users table', () => {
       { column_name: 'two_factor_enabled', data_type: 'boolean' },
     ])
     await pg.exec(`insert into auth.account (account_id, provider_id, user_id, password, updated_at) select id::text, 'credential', id, encrypted_password, now() from auth.users`)
+    await pg.exec(limitsSchemaSql())
 
     const served = await authOn(pg)
     const signIn = (password: string) =>

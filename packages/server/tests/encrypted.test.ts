@@ -6,6 +6,7 @@ import { defineRoles, encrypted, f, l, resource, view, where } from '@protobase/
 import type { AuditEvent, AuditQueue, WriteEvent } from '../src/types'
 import { createAdmin } from '../src/create-admin'
 import { createEncryptionTools } from '../src/encryption/tools'
+import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { as, testAuthenticator } from '../../../test-support/server'
 import { openSnapshotDb } from '../../../test-support/sql-snapshot'
 
@@ -109,6 +110,8 @@ beforeAll(async () => {
     create table locks (id integer generated always as identity primary key, name text not null, secret text);
     create table applications (id integer generated always as identity primary key, name text not null, iban text);
   `)
+  // The limits schema the public form counts its submissions in.
+  await pg.exec(limitsSchemaSql())
   db = new Kysely({ dialect: pg.dialect })
   app = adminWith({ current: keyA })
 })

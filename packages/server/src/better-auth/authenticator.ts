@@ -1,4 +1,5 @@
-import { createDpopReplayStore, createInMemoryDpopReplayStore, type DpopReplayStore } from 'better-auth/oauth2'
+import type { DpopReplayStore } from 'better-auth/oauth2'
+import type { Db } from '@protobase/query'
 import type { JWTPayload } from 'jose'
 import { jwtSessions, type JwtOptions, type JwtVerifyOptions } from '../auth/jwt'
 import type { Authenticator, Membership, Session, TenantValue } from '../types'
@@ -18,6 +19,9 @@ import { checksDatabase } from './revocations/token-checks'
 import { keptNames } from './organizations/kept-organizations'
 import { tokenOrganization } from './personal-access-tokens/pinned-tokens'
 import { storeSqlOf } from './store/store-sql'
+import { plainStoreDb, withoutAppPlugins } from './store/store-db'
+import { createSingleUse } from '../limits/single-use'
+import { dpopReplays } from './dpop-replays'
 
 /** The client id of a personal access token at the MCP endpoint, where every request comes from a client. */
 export const personalAccessTokenClient = (id: string) => `personal-access-token:${id}`
@@ -27,6 +31,11 @@ export type BetterAuthAuthenticatorOptions = {
   auth?: AdminAuth
   /** Or its JWKS endpoint, for an API that runs apart from the auth server. Needs `issuer`. */
   jwksUrl?: string | URL
+  /**
+   * With `jwksUrl` alone, the app's database, whose `limits` schema reserves each DPoP proof once for every process
+   * serving the app; `forAudience` needs it there. With `auth`, the auth store's database does.
+   */
+  db?: Db
   /** Defaults to the auth instance's `issuer`, its `baseURL`; it is both issuer and audience of its tokens. */
   issuer?: string
   /** The one tenant everyone works in, for an app without organizations; never read from the token. */
@@ -54,7 +63,7 @@ export type BetterAuthAuthenticator = Authenticator & {
    * (`checkMcpGrant`), and that they exist unbanned and still hold each role the token carries where it works
    * (`checkUserStanding`), so a disconnected client, a secured account, a ban, a lowered role or a deletion ends its
    * tokens at once; the session's roles are the token's checked ones, and nothing later reads the claims again. With `jwksUrl` instead of
-   * `auth`, a token works until it expires, and a DPoP proof's single use holds in this process only.
+   * `auth`, a token works until it expires, and a DPoP proof's single use holds in the `limits` schema of `db`.
    */
   forAudience: (audience: string) => Authenticator
 }
@@ -132,10 +141,17 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
     }
   }
 
-  // Each DPoP proof is reserved once: in the auth store, shared by every instance, or with only a JWKS URL in this process.
-  let replayStore: Promise<DpopReplayStore> | undefined
-  const dpopReplayStore = () =>
-    (replayStore ??= options.auth ? options.auth.$context.then(({ internalAdapter }) => createDpopReplayStore(internalAdapter)) : Promise.resolve(createInMemoryDpopReplayStore()))
+  // Each DPoP proof is reserved once for every instance, in the limits schema's single-use table: of the auth store's
+  // database, where the auth's rate limits count too, or with only a JWKS URL of `db`. Made at the first `forAudience`,
+  // which fails without either.
+  const replays = (): (() => Promise<DpopReplayStore>) => {
+    const { db } = options
+    const replaysDb = auth ? () => plainStoreDb(auth) : db && (() => withoutAppPlugins(db, 'the DPoP proofs of every organization are in one table'))
+    if (!replaysDb) throw new Error('betterAuthAuthenticator with `jwksUrl` alone needs `db` for forAudience, whose limits schema reserves each DPoP proof once')
+    let store: DpopReplayStore | undefined
+    return async () => (store ??= dpopReplays(createSingleUse()(replaysDb())))
+  }
+  let dpopReplayStore: (() => Promise<DpopReplayStore>) | undefined
 
   // Against the revocations, unless `auth.tokens` asks the store for the token's roles, or the token or the store
   // leaves the revocations unable to tell (`revocationStanding`); the store also while organizations are off after
@@ -161,6 +177,6 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   // tokens have; a token bound to a key is refused, as no proof is checked here.
   const api = auth?.oauthApi && sessionOf({ audience: auth.oauthApi.resource, typ: accessTokenType, oauthClient: true }, grantStanding)
   return Object.assign(withTrustedApps(api ? withAccessTokens(own, api) : own, issuer, options.apps ?? []), {
-    forAudience: (audience: string) => sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: dpopReplayStore }, oauthClient: true }, grantStanding),
+    forAudience: (audience: string) => sessionOf({ audience, typ: accessTokenType, dpop: { url: audience, replayStore: (dpopReplayStore ??= replays()) }, oauthClient: true }, grantStanding),
   })
 }

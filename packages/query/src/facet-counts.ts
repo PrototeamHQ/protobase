@@ -13,7 +13,8 @@ import { withStatementTimeout } from './with-statement-timeout'
 const defaultLimit = 100
 const maxLimit = 1000
 
-export type FacetOptions = { statementTimeoutMs: number; limit?: number; scope?: Scope }
+/** `statementTimeoutMs` bounds the count in a transaction of its own; leave it out when `db` already bounds its statements. */
+export type FacetOptions = { statementTimeoutMs?: number; limit?: number; scope?: Scope }
 export type FacetCount = { value: unknown; count: number }
 
 /** How many values a facet keeps, the most frequent first: `limit`, 100 by default, or a `QueryError`. */

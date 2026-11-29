@@ -35,6 +35,23 @@
     "runnerBody": "The command holds a one-time token, valid for an hour and shown to this client once: whoever runs it with it registers a machine that runs your custom steps.",
     "createNamedAction": "Create {resource} \"{title}\""
   },
+  "assistant/approval": {
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved.",
+    "rejected": "Rejected. Nothing ran.",
+    "expired": "Not answered in time. Nothing ran.",
+    "declined": "Not answered before the next message. Nothing ran.",
+    "interrupted": "Answered, but the server stopped before the result was saved."
+  },
+  "assistant/turn": {
+    "failedTitle": "The assistant could not answer",
+    "serverFailed": "The server failed to answer.",
+    "unreadableJson": "The model answered with JSON that could not be read.",
+    "stopped": "Stopped after {steps} steps.",
+    "movedTitle": "The conversation went on elsewhere",
+    "movedBody": "Another tab or device changed this conversation first, so this message was not kept. Send it again."
+  },
   "mcp/approval": {
     "cannotAsk": "This client cannot ask you to approve a change, so nothing was written; use a client that supports MCP elicitation.",
     "approve": "Approve"

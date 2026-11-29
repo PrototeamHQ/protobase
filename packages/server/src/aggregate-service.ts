@@ -53,7 +53,6 @@ export const facets = async (deps: Deps, entry: Entry, session: Session, input: 
   const warning = await deps.guard(entry, { ...(others && { filter: others }), groupBy: params.field }, { model, scope })
   const body = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
     const counts = await facetCounts(trx, model, params.field, checked, {
-      statementTimeoutMs: deps.statementTimeoutMs,
       ...(params.limit !== undefined && { limit: params.limit }),
       scope,
     })
