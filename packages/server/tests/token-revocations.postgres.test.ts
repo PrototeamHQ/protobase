@@ -1,6 +1,7 @@
 import { sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
+import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, loadAuthPlugins, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { createOrganization } from '../src/better-auth/organizations/host'
@@ -25,6 +26,7 @@ const serve = async (more: Partial<CreateAuthOptions> = {}) => {
   const options: CreateAuthOptions = { database: { dialect: watched.dialect, type: 'postgres' }, baseURL: origin, secret: 'test-secret-test-secret-test-secret-1234', mailer: false, roles: { admin: 'Admin', sales: 'Sales', support: 'Support' }, ...more }
   const auth = createAuth(options, await loadAuthPlugins(options))
   await store.exec((await authSchemaMigration(auth))!)
+  await store.exec(limitsSchemaSql())
   await createUser(auth, { email: 'ana@example.com', password, name: 'Ana', role: 'admin' })
   await createUser(auth, { email: 'bob@example.com', password, name: 'Bob', role: 'sales' })
   const authenticate = betterAuthAuthenticator({ auth })
