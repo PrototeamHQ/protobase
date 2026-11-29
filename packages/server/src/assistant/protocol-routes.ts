@@ -84,7 +84,9 @@ export const assistantProtocolRoutes = (backend: AssistantBackend) => {
 
   // The backend replies from here until `reply` settles, so the process keeps the conversation and asks no other request in.
   const replying = (conversation: Conversation, reply: () => Promise<void>) => {
-    void reply()
+    // Started in a promise, so a callback that throws before it returns one still ends the reply.
+    void Promise.resolve()
+      .then(reply)
       .catch((error: unknown) => backend.report?.(error))
       .finally(() => {
         if (conversation.state().replying) conversation.apply({ type: 'patch', replying: false })
