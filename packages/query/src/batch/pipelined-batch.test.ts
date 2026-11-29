@@ -57,4 +57,18 @@ describe('sendBatch', () => {
     answer()
     await expect(done).rejects.toBe(unique)
   })
+
+  it('sends a JSON parameter as its text, and nothing when one cannot be encoded', async () => {
+    const { connection, sent, answer } = heldConnection()
+    const done = sendBatch(connection, { readOnly: false }, [CompiledQuery.raw('insert $1', [{ a: [1] }])])
+    answer()
+    await done
+    expect(sent[1]).toEqual({ sql: 'insert $1', parameters: ['{"a":[1]}'] })
+
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    const refused = heldConnection()
+    await expect(sendBatch(refused.connection, { readOnly: false }, [CompiledQuery.raw('insert 1'), CompiledQuery.raw('insert $1', [[circular]])])).rejects.toThrow(TypeError)
+    expect(refused.sent).toEqual([])
+  })
 })

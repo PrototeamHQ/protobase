@@ -1,4 +1,5 @@
 import { CompiledQuery, type DatabaseConnection, type QueryResult } from 'kysely'
+import { withJsonEncoded } from './json-parameters'
 
 /** How a batch's transaction opens: read-only or not, the statement timeout, and settings such as a caller's claims. */
 export type Framing = { readOnly: boolean; timeoutMs?: number; settings?: Record<string, string> }
@@ -21,10 +22,12 @@ const commit = CompiledQuery.raw('commit')
  * waiting in between, so on a pipelining connection (node-postgres `pipeline: true`) it takes one round trip. Postgres
  * runs them in order; once one fails, it refuses the rest (25P02) and answers the commit with a rollback, so either all
  * of them apply or none. The batch then fails with the first error, the one that caused it. Returns each query's
- * result, in order.
+ * result, in order. A query the driver fails before sending it reaches no Postgres error and would leave the commit to
+ * keep what came before it, so the JSON parameters, which can fail that way, are encoded before anything is sent.
  */
 export const sendBatch = async (connection: DatabaseConnection, framing: Framing, queries: readonly CompiledQuery[]) => {
-  const statements = [begin(framing), ...settingsQuery(framing), ...queries, commit]
+  const encoded = queries.map(withJsonEncoded)
+  const statements = [begin(framing), ...settingsQuery(framing), ...encoded, commit]
   // Each executeQuery hands its statement to the client before it awaits, so they all go out together, in order.
   const settled = await Promise.allSettled(statements.map((statement) => connection.executeQuery<unknown>(statement)))
   const failed = settled.find((outcome) => outcome.status === 'rejected')
