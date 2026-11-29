@@ -370,6 +370,17 @@ Turns on personal access tokens: a signed-in person makes long-lived tokens on t
 export default defineConfig({ auth: { personalAccessTokens: { prefix: 'invoices_' } } })
 ```
 
+## auth.tokens
+
+- **Type:** `{ check?: 'revocations' | 'database'; databaseRoles?: string[] }`
+- **Default:** `{ check: 'revocations' }`
+
+How a request's token from the app's own sign-in is checked. `'revocations'` checks it against each process's copy of the token revocations, read about every second, so a request reads nothing of the database for its sign-in and a sign-out, a ban or a changed role ends the token within about a second. `'database'` reads the session, the user and the membership on every request, which ends it at once. `databaseRoles` are the roles whose tokens get the database check either way. See [When a token stops working](/reference/auth/#when-a-token-stops-working).
+
+```ts
+export default defineConfig({ auth: { tokens: { databaseRoles: ['admin'] } } })
+```
+
 ## authenticate
 
 - **Type:** `AuthenticateSettings`

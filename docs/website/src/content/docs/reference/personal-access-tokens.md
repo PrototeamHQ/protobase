@@ -44,7 +44,7 @@ A token is the prefix, 40 random characters and a 6-character checksum of both, 
 
 ## When it stops
 
-These take effect on the next request, as for the app's own tokens (see [When a token stops working](/reference/auth/#when-a-token-stops-working)); a refused token is a `401` problem with `WWW-Authenticate: Bearer`:
+These take effect on the next request, as for the app's own tokens checked in the database (see [When a token stops working](/reference/auth/#when-a-token-stops-working)), whatever `auth.tokens.check` says; a refused token is a `401` problem with `WWW-Authenticate: Bearer`:
 
 | Change | The token |
 | --- | --- |
