@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "032_jobs.sql",
-    "id": "fe8a21f3-56ec-47e1-8f22-e026761ed5e3"
+    "file": "033_auth.sql",
+    "id": "da104912-3675-4826-9f4c-10cdcb302375"
   },
-  "modelHash": "67cb15bc4f96cac6de9b5bed49f31494ff7b6bbd1c01039f0d3dd9b5b1fdcce4",
+  "modelHash": "1a2b8a5614cb5ef8d8e6cf118d7d09a5319de20bc052ee03964ad82d438ddc6f",
   "model": {
     "auth": {
       "schema": "auth",
@@ -15,7 +15,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 6,
+          "lastStep": 7,
           "tables": {
             "user": {
               "name": "user",
@@ -111,6 +111,19 @@
                 "crv": "crv"
               },
               "indexes": {}
+            },
+            "token_revocation": {
+              "name": "token_revocation",
+              "scope": "global",
+              "columns": {
+                "user_id": "user_id",
+                "session_id": "session_id",
+                "revoked_at": "revoked_at"
+              },
+              "indexes": {
+                "token_revocation_user_id_idx": "token_revocation_user_id_idx",
+                "token_revocation_revoked_at_idx": "token_revocation_revoked_at_idx"
+              }
             },
             "auth_steps": {
               "name": "auth_steps",
@@ -662,6 +675,13 @@
       "auth.staff_sign_in.user_id",
       "auth.staff_sign_in_session_id_idx",
       "auth.staff_sign_in_started_at_idx",
+      "auth.token_revocation",
+      "auth.token_revocation.id",
+      "auth.token_revocation.revoked_at",
+      "auth.token_revocation.session_id",
+      "auth.token_revocation.user_id",
+      "auth.token_revocation_revoked_at_idx",
+      "auth.token_revocation_user_id_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",
       "auth.two_factor.failed_verification_count",
