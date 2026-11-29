@@ -71,4 +71,13 @@ describe('sendBatch', () => {
     await expect(sendBatch(refused.connection, { readOnly: false }, [CompiledQuery.raw('insert 1'), CompiledQuery.raw('insert $1', [[circular]])])).rejects.toThrow(TypeError)
     expect(refused.sent).toEqual([])
   })
+
+  it('refuses a parameter with its own toPostgres encoding, sending nothing', async () => {
+    const own = { toPostgres: () => 'encoded' }
+    for (const parameter of [own, [own]]) {
+      const { connection, sent } = heldConnection()
+      await expect(sendBatch(connection, { readOnly: false }, [CompiledQuery.raw('insert 1'), CompiledQuery.raw('insert $1', [parameter])])).rejects.toThrow('toPostgres')
+      expect(sent).toEqual([])
+    }
+  })
 })
