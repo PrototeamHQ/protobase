@@ -8,9 +8,8 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select image from products where id = $1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["image",25]],"rows":[["https://images.example.com/listings/42/front%20door.jpg?width=720"]]}},
       {"sql":"update products set image_placeholder = 'YJqGPQw7sFlslqhFafSE+Q6oJ1h2iHB2Rw' where id = $1","params":["1"],"result":{"command":"UPDATE","rowCount":1,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"image\" as \"image\", \"image_placeholder\" as \"imagePlaceholder\", \"image_width\" as \"imageWidth\", \"image_ratio\" as \"imageRatio\", \"datasheet\" as \"datasheet\", \"deleted_at\" as \"deletedAt\" from \"products\" as t where \"deleted_at\" is null and \"organization_id\" = $1 and \"id\" = $2 limit 1","params":["1","1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["image",25],["imagePlaceholder",25],["imageWidth",23],["imageRatio",1700],["datasheet",25],["deletedAt",1184]],"rows":[["1","1","House","https://images.example.com/listings/42/front%20door.jpg?width=720","YJqGPQw7sFlslqhFafSE+Q6oJ1h2iHB2Rw",null,null,null,null]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -49,9 +48,8 @@
       {"sql":"insert into \"products\" (\"name\", \"organization_id\") values ($1, $2) returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"image\" as \"image\", \"image_placeholder\" as \"imagePlaceholder\", \"image_width\" as \"imageWidth\", \"image_ratio\" as \"imageRatio\", \"datasheet\" as \"datasheet\", \"deleted_at\" as \"deletedAt\"","params":["House","1"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["image",25],["imagePlaceholder",25],["imageWidth",23],["imageRatio",1700],["datasheet",25],["deletedAt",1184]],"rows":[["1","1","House",null,null,null,null,null,null]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"update products set image = $1 where id = $2","params":["https://images.example.com/listings/42/front%20door.jpg?width=720","1"],"result":{"command":"UPDATE","rowCount":1,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"image\" as \"image\", \"image_placeholder\" as \"imagePlaceholder\", \"image_width\" as \"imageWidth\", \"image_ratio\" as \"imageRatio\", \"datasheet\" as \"datasheet\", \"deleted_at\" as \"deletedAt\" from \"products\" as t where \"deleted_at\" is null and \"organization_id\" = $1 and \"id\" = $2 limit 1","params":["1","1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["image",25],["imagePlaceholder",25],["imageWidth",23],["imageRatio",1700],["datasheet",25],["deletedAt",1184]],"rows":[["1","1","House","https://images.example.com/listings/42/front%20door.jpg?width=720",null,null,null,null,null]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]

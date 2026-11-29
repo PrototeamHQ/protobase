@@ -1020,9 +1020,8 @@
         ["invoices_pkey","btree","f","id","id","int4_ops"],
         ["invoices_region_idx","btree","f","region","region","text_ops"]
       ]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"number\" as \"number\", \"t\".\"customer_id\" as \"customerId\", \"t\".\"region\" as \"region\", \"t\".\"total\" as \"total\", \"t\".\"paid\" as \"paid\", \"t\".\"issued_on\" as \"issuedOn\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoices\" as \"t\" where \"t\".\"region\" = $1 order by \"t\".\"id\" asc limit $2","params":["north","501"],"result":{"command":"SELECT","rowCount":501,"columns":[["id",23],["number",25],["customerId",23],["region",25],["total",1700],["paid",16],["issuedOn",1082],["__pb_key0",25]],"rows":[
         ["1","INV-0001","2","north","1.50","f","2026-01-02","1"],
         ["2","INV-0002","1","north","2.50","f","2026-01-03","2"],
@@ -1526,15 +1525,20 @@
         ["666","INV-0666","1","north","666.50","t","2027-10-29","666"],
         ["667","INV-0667","2","north","667.50","f","2027-10-30","667"]
       ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"number\" as \"number\", \"t\".\"customer_id\" as \"customerId\", \"t\".\"region\" as \"region\", \"t\".\"total\" as \"total\", \"t\".\"paid\" as \"paid\", \"t\".\"issued_on\" as \"issuedOn\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoices\" as \"t\" where \"t\".\"region\" = $1 and (\"t\".\"id\") > ($2) order by \"t\".\"id\" asc limit $3","params":["north","666","501"],"result":{"command":"SELECT","rowCount":501,"columns":[["id",23],["number",25],["customerId",23],["region",25],["total",1700],["paid",16],["issuedOn",1082],["__pb_key0",25]],"rows":[
         ["667","INV-0667","2","north","667.50","f","2027-10-30","667"],
         ["669","INV-0669","2","north","669.50","t","2027-11-01","669"],
@@ -2038,15 +2042,20 @@
         ["1333","INV-1333","2","north","1333.50","f","2029-08-26","1333"],
         ["1334","INV-1334","1","north","1334.50","f","2029-08-27","1334"]
       ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"number\" as \"number\", \"t\".\"customer_id\" as \"customerId\", \"t\".\"region\" as \"region\", \"t\".\"total\" as \"total\", \"t\".\"paid\" as \"paid\", \"t\".\"issued_on\" as \"issuedOn\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoices\" as \"t\" where \"t\".\"region\" = $1 and (\"t\".\"id\") > ($2) order by \"t\".\"id\" asc limit $3","params":["north","1333","501"],"result":{"command":"SELECT","rowCount":200,"columns":[["id",23],["number",25],["customerId",23],["region",25],["total",1700],["paid",16],["issuedOn",1082],["__pb_key0",25]],"rows":[
         ["1334","INV-1334","1","north","1334.50","f","2029-08-27","1334"],
         ["1335","INV-1335","2","north","1335.50","t","2029-08-28","1335"],
@@ -2249,7 +2258,13 @@
         ["1598","INV-1598","1","north","1598.50","f","2030-05-18","1598"],
         ["1599","INV-1599","2","north","1599.50","t","2030-05-19","1599"]
       ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["1","2","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
@@ -2259,21 +2274,31 @@
   },
   "exporting a list through the API > stops at the limit and says more matched": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"repeated":1},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"invoices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["1600"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"repeated":2},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"invoices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["1600"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
@@ -2283,29 +2308,38 @@
   },
   "exporting a list through the API > builds a workbook in the same pages": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"repeated":1},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"invoices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["1600"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"repeated":2},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"invoices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["1600"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"number\" as \"number\", \"t\".\"customer_id\" as \"customerId\", \"t\".\"region\" as \"region\", \"t\".\"total\" as \"total\", \"t\".\"cost\" as \"cost\", \"t\".\"paid\" as \"paid\", \"t\".\"issued_on\" as \"issuedOn\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoices\" as \"t\" where (\"t\".\"id\") > ($1) order by \"t\".\"id\" asc limit $2","params":["1000","501"],"result":{"command":"SELECT","rowCount":501,"columns":[["id",23],["number",25],["customerId",23],["region",25],["total",1700],["cost",1700],["paid",16],["issuedOn",1082],["__pb_key0",25]],"rows":[
         ["1001","INV-1001","2","north","1001.50","1001.00","f","2028-09-28","1001"],
         ["1002","INV-1002","1","north","1002.50","1002.00","t","2028-09-29","1002"],
@@ -2809,15 +2843,20 @@
         ["1500","INV-1500","1","south","1500.50","1500.00","t","2030-02-09","1500"],
         ["1501","INV-1501","2","north","1501.50","1501.00","f","2030-02-10","1501"]
       ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"invoices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["1600"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"number\" as \"number\", \"t\".\"customer_id\" as \"customerId\", \"t\".\"region\" as \"region\", \"t\".\"total\" as \"total\", \"t\".\"cost\" as \"cost\", \"t\".\"paid\" as \"paid\", \"t\".\"issued_on\" as \"issuedOn\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoices\" as \"t\" where (\"t\".\"id\") > ($1) order by \"t\".\"id\" asc limit $2","params":["1500","501"],"result":{"command":"SELECT","rowCount":100,"columns":[["id",23],["number",25],["customerId",23],["region",25],["total",1700],["cost",1700],["paid",16],["issuedOn",1082],["__pb_key0",25]],"rows":[
         ["1501","INV-1501","2","north","1501.50","1501.00","f","2030-02-10","1501"],
         ["1502","INV-1502","1","north","1502.50","1502.00","f","2030-02-11","1502"],
@@ -2920,7 +2959,13 @@
         ["1599","INV-1599","2","north","1599.50","1599.00","t","2030-05-19","1599"],
         ["1600","INV-1600","1","south","1600.50","1600.00","f","2030-05-20","1600"]
       ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"invoices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["1600"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"customers\" as \"t\" where \"t\".\"id\" in ($1, $2) order by \"t\".\"id\" asc limit $3","params":["2","1","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
         ["1","Acme","1"],
         ["2","Globex","2"]

@@ -27,9 +27,8 @@
   },
   "a time rollup read by :aggregate and :series > gives the counts of the records its buckets hold": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"taken_at\"::timestamptz at time zone $5::text)) as \"bucket\", count(*)::text as \"n\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"taken_at\" >= $7::timestamptz and \"t\".\"taken_at\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25]],"rows":[
         ["2026-07-02T00:00:00","164"],
         ["2026-07-03T00:00:00","165"],
@@ -40,16 +39,20 @@
         ["2026-07-08T00:00:00","164"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -63,9 +66,8 @@
         ["readings_pkey","btree","f","id","id","int8_ops"],
         ["readings_taken_at_idx","btree","f","taken_at","taken_at","timestamptz_ops"]
       ]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"taken_at\"::timestamptz at time zone $5::text)) as \"bucket\", count(*)::text as \"n\", avg(\"t\".\"watts\")::text as \"m\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"taken_at\" >= $7::timestamptz and \"t\".\"taken_at\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","266.8292682926829268"],
         ["2026-07-03T00:00:00","165","294.0000000000000000"],
@@ -87,15 +89,16 @@
         ["readings_hourly_org_id_bucket","btree","f","bucket","bucket","timestamptz_ops"],
         ["readings_hourly_pkey","btree","f","id","id","int8_ops"]
       ]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":1},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"taken_at\"::timestamptz at time zone $5::text)) as \"bucket\", count(*)::text as \"n\", sum(\"t\".\"cost\")::text as \"m\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"taken_at\" >= $7::timestamptz and \"t\".\"taken_at\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","762.60"],
         ["2026-07-03T00:00:00","165","1310.10"],
@@ -106,10 +109,12 @@
         ["2026-07-08T00:00:00","164","716.68"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"bucket\"::timestamptz at time zone $5::text)) as \"bucket\", sum(\"t\".\"events\")::text as \"n\", sum(\"t\".\"cost_sum\")::text as \"m\" from \"readings_hourly\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"bucket\" >= $7::timestamptz and \"t\".\"bucket\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","762.60"],
         ["2026-07-03T00:00:00","165","1310.10"],
@@ -120,9 +125,8 @@
         ["2026-07-08T00:00:00","164","716.68"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"taken_at\"::timestamptz at time zone $5::text)) as \"bucket\", count(*)::text as \"n\", max(\"t\".\"watts\")::text as \"m\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"taken_at\" >= $7::timestamptz and \"t\".\"taken_at\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","498"],
         ["2026-07-03T00:00:00","165","458"],
@@ -133,10 +137,12 @@
         ["2026-07-08T00:00:00","164","498"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"bucket\"::timestamptz at time zone $5::text)) as \"bucket\", sum(\"t\".\"events\")::text as \"n\", max(\"t\".\"watts_max\")::text as \"m\" from \"readings_hourly\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"bucket\" >= $7::timestamptz and \"t\".\"bucket\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","498"],
         ["2026-07-03T00:00:00","165","458"],
@@ -147,9 +153,8 @@
         ["2026-07-08T00:00:00","164","498"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"taken_at\"::timestamptz at time zone $5::text)) as \"bucket\", count(*)::text as \"n\", avg(\"t\".\"cost\")::text as \"m\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"taken_at\" >= $7::timestamptz and \"t\".\"taken_at\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","4.6500000000000000"],
         ["2026-07-03T00:00:00","165","7.9400000000000000"],
@@ -160,10 +165,12 @@
         ["2026-07-08T00:00:00","164","4.3700000000000000"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"bucket\"::timestamptz at time zone $5::text)) as \"bucket\", sum(\"t\".\"events\")::text as \"n\", (sum(\"t\".\"cost_sum\") / nullif(sum(\"t\".\"cost_count\"), 0))::text as \"m\" from \"readings_hourly\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"bucket\" >= $7::timestamptz and \"t\".\"bucket\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","4.6500000000000000"],
         ["2026-07-03T00:00:00","165","7.9400000000000000"],
@@ -174,19 +181,20 @@
         ["2026-07-08T00:00:00","164","4.3700000000000000"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":1},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
   "a time rollup read by :aggregate and :series > gives the average of an optional field over the records with a value, and none for a day without": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"taken_at\"::timestamptz at time zone $5::text)) as \"bucket\", count(*)::text as \"n\", avg(\"t\".\"peak\")::text as \"m\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"taken_at\" >= $7::timestamptz and \"t\".\"taken_at\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","46.7659574468085106"],
         ["2026-07-03T00:00:00","165","41.3191489361702128"],
@@ -197,10 +205,12 @@
         ["2026-07-08T00:00:00","164","45.4609929078014184"]
       ]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 day'::interval) as bucket\n    ), c as ((select date_trunc('day', (\"t\".\"bucket\"::timestamptz at time zone $5::text)) as \"bucket\", sum(\"t\".\"events\")::text as \"n\", (sum(\"t\".\"peak_sum\") / nullif(sum(\"t\".\"peak_count\"), 0))::text as \"m\" from \"readings_hourly\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"bucket\" >= $7::timestamptz and \"t\".\"bucket\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n, c.m\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-07-02T00:00:00+02:00","Europe/Amsterdam","2026-07-09T00:00:00+02:00","Europe/Amsterdam","Europe/Amsterdam","1","2026-07-02T00:00:00+02:00","2026-07-09T00:00:00+02:00"],"result":{"command":"SELECT","rowCount":7,"columns":[["bucket",25],["n",25],["m",25]],"rows":[
         ["2026-07-02T00:00:00","164","46.7659574468085106"],
         ["2026-07-03T00:00:00","165","41.3191489361702128"],
@@ -215,57 +225,34 @@
   },
   "a time rollup read by :aggregate and :series > gives the totals per value of a field the records give": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select current_setting('statement_timeout') as value","result":{"command":"SELECT","rowCount":1,"columns":[["value",25]],"rows":[["1s"]]}},
-      {"sql":"select set_config('statement_timeout', $1, true)","params":["1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"kind\" as \"value\", count(*)::text as \"n\", avg(\"t\".\"watts\")::text as \"m\" from \"readings\" as \"t\" where \"t\".\"org_id\" = $1 group by \"t\".\"kind\" order by avg(\"t\".\"watts\") desc nulls last, \"t\".\"kind\" asc limit $2","params":["1","100"],"result":{"command":"SELECT","rowCount":2,"columns":[["value",25],["n",25],["m",25]],"rows":[
         ["heat","500","249.0000000000000000"],
         ["power","1000","249.0000000000000000"]
       ]}},
-      {"sql":"select set_config('statement_timeout', $1, true)","params":["1s"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select current_setting('statement_timeout') as value","result":{"command":"SELECT","rowCount":1,"columns":[["value",25]],"rows":[["1s"]]}},
-      {"sql":"select set_config('statement_timeout', $1, true)","params":["1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"kind\" as \"value\", sum(\"t\".\"events\")::text as \"n\", (sum(\"t\".\"watts_sum\") / nullif(sum(\"t\".\"watts_count\"), 0))::text as \"m\" from \"readings_hourly\" as \"t\" where \"t\".\"org_id\" = $1 group by \"t\".\"kind\" order by (sum(\"t\".\"watts_sum\") / nullif(sum(\"t\".\"watts_count\"), 0)) desc nulls last, \"t\".\"kind\" asc limit $2","params":["1","100"],"result":{"command":"SELECT","rowCount":2,"columns":[["value",25],["n",25],["m",25]],"rows":[
         ["heat","500","249.0000000000000000"],
         ["power","1000","249.0000000000000000"]
       ]}},
-      {"sql":"select set_config('statement_timeout', $1, true)","params":["1s"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
   "a time rollup read by :aggregate and :series > refuses what its buckets cannot give": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('day', ($1::timestamptz at time zone $2::text)), date_trunc('day', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 day'::interval, '1 day'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 3600 <> 0\n    ) as inside\n  ","params":["2026-07-02T00:00:00Z","Asia/Kolkata","2026-07-04T00:00:00Z","Asia/Kolkata","Asia/Kolkata"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["t"]]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select exists (\n      select 1 from generate_series(date_trunc('week', ($1::timestamptz at time zone $2::text)), date_trunc('week', ($3::timestamptz at time zone $4::text) - interval '1 microsecond') + '1 week'::interval, '1 week'::interval) as b\n      where extract(epoch from b at time zone $5::text) % 86400 <> 0\n    ) as inside\n  ","params":["2026-06-29T00:00:00Z","UTC","2026-07-13T00:00:00Z","UTC","UTC"],"result":{"command":"SELECT","rowCount":1,"columns":[["inside",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"\n    with b as (\n      select generate_series(date_trunc('week', ($1::timestamptz at time zone $2::text)), date_trunc('week', ($3::timestamptz at time zone $4::text) - interval '1 microsecond'), '1 week'::interval) as bucket\n    ), c as ((select date_trunc('week', (\"t\".\"bucket\"::timestamptz at time zone $5::text)) as \"bucket\", sum(\"t\".\"events\")::text as \"n\" from \"readings_daily\" as \"t\" where \"t\".\"org_id\" = $6 and \"t\".\"bucket\" >= $7::timestamptz and \"t\".\"bucket\" < $8::timestamptz group by 1))\n    select to_char(b.bucket, 'YYYY-MM-DD\"T\"HH24:MI:SS') as bucket, coalesce(c.n, '0') as n\n    from b left join c on c.bucket = b.bucket\n    order by b.bucket\n  ","params":["2026-06-29T00:00:00Z","UTC","2026-07-13T00:00:00Z","UTC","UTC","1","2026-06-29T00:00:00Z","2026-07-13T00:00:00Z"],"result":{"command":"SELECT","rowCount":2,"columns":[["bucket",25],["n",25]],"rows":[
         ["2026-06-29T00:00:00","821"],
         ["2026-07-06T00:00:00","679"]
