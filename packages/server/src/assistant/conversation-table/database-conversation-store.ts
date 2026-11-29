@@ -25,6 +25,10 @@ export const databaseConversationStore = (db: Db): ConversationStore => ({
       throw error
     }
   },
+  size: async (owner, id) => {
+    const { rows } = await sql<{ size: number }>`select count(*)::int as "size" from ${table} where "owner" = ${owner} and "conversation" = ${id}`.execute(db)
+    return rows[0]!.size
+  },
   list: async (owner) => {
     const { rows } = await sql<{ id: string; updated_at: Date }>`select "conversation" as "id", max("created_at") as "updated_at" from ${table} where "owner" = ${owner} group by "conversation" order by "updated_at" desc`.execute(db)
     return rows.map((row) => ({ id: row.id, updatedAt: row.updated_at }))

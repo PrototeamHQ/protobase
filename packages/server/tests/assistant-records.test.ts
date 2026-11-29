@@ -29,7 +29,7 @@ const recordsFor = async (org: number, roles: string, hooks: Array<(event: Write
   } })
   const replies = [callGrab, answer]
   const fetch = (async () => replies.shift()!()) as typeof globalThis.fetch
-  const app = createTestApp(fixture, { assistant: { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'test', fetch, tools: [grab] } }, hooks)
+  const app = createTestApp(fixture, { assistant: { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'test', checkEveryMs: 3_600_000, fetch, tools: [grab] } }, hooks)
   // The turn's save ends with replying false: waited for, so it stays in the test that started it.
   const events = await app.request('/api/assistant/events', { headers: as(org, roles) })
   const controller = new AbortController()

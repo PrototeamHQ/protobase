@@ -7,9 +7,10 @@ import type { AssistantTool } from './tools'
  * `url`: an assistant backend elsewhere, which the dock talks to instead of the built-in one.
  * `apiKey`, `model`, `baseUrl`: the built-in assistant, which answers questions about the app with a chat model.
  * Each falls back to its environment variable; `fetch` replaces the model endpoint, for tests.
+ * `checkEveryMs`: how often a process with an open chat checks for what other processes saved; default 2000.
  * `tools`: the app's own tools, which the built-in assistant offers after its own; a backend elsewhere has its own.
  */
-export type AssistantOptions = { url?: string; apiKey?: string; model?: string; baseUrl?: string; fetch?: typeof fetch; tools?: AssistantTool[] }
+export type AssistantOptions = { url?: string; apiKey?: string; model?: string; baseUrl?: string; checkEveryMs?: number; fetch?: typeof fetch; tools?: AssistantTool[] }
 
 export type AssistantSettings = { kind: 'external'; url: string } | { kind: 'built-in'; model: ModelSettings }
 

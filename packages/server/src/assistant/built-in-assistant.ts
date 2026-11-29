@@ -19,6 +19,8 @@ import type { TurnOptions } from './turn-options'
 
 export type BuiltInAssistantInput = {
   model: ModelSettings
+  /** How often a process with an open chat checks the store for what other processes saved. Default 2 seconds. */
+  checkEveryMs?: number
   db: Db
   meta: Meta
   authenticate: Authenticator
@@ -38,8 +40,9 @@ const pageContext = (page: string | undefined) => page && `The user is on the pa
  * kept in the assistant schema of the app's database, which every process serving the app shares. On OpenRouter it
  * caches the prompt and asks for little reasoning.
  */
-export const builtInAssistant = ({ model, db, meta, authenticate, tools: appTools = [], records, report }: BuiltInAssistantInput) => {
-  const conversations = createConversations({ store: databaseConversationStore(withoutAppPlugins(db, 'the conversations of every organization are in one table')) })
+export const builtInAssistant = ({ model, checkEveryMs, db, meta, authenticate, tools: appTools = [], records, report }: BuiltInAssistantInput) => {
+  if (checkEveryMs !== undefined && !(Number.isInteger(checkEveryMs) && checkEveryMs > 0)) throw new Error('options.assistant.checkEveryMs must be a whole number of milliseconds above 0')
+  const conversations = createConversations({ store: databaseConversationStore(withoutAppPlugins(db, 'the conversations of every organization are in one table')), ...(checkEveryMs !== undefined && { checkEveryMs }), ...(report && { report }) })
   const tools = checkedTools([readOnlyQueryTool(db), readWriteQueryTool(db), ...appTools])
   const onOpenRouter = model.baseUrl === openRouterUrl
   const turnOptions = async (session: Session, conversation: Conversation, page?: string): Promise<TurnOptions> => {

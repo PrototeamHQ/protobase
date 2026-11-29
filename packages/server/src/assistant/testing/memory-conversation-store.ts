@@ -13,6 +13,7 @@ export const memoryConversationStore = () => {
       appends.push(records)
       conversations.set(`${owner}/${id}`, [...stored, ...structuredClone(records)])
     },
+    size: async (owner, id) => conversations.get(`${owner}/${id}`)?.length ?? 0,
     list: async () => [],
   }
   return { store, appends }

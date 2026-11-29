@@ -40,10 +40,11 @@ afterAll(async () => {
   await db.destroy()
 })
 
-// An OpenAI-compatible endpoint other than OpenRouter's, which gets plain messages.
-const plain = { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3' }
+// An OpenAI-compatible endpoint other than OpenRouter's, which gets plain messages. Its open chats never check the
+// store for other processes' records during a test, so the recording holds only the queries the requests make.
+const plain = { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3', checkEveryMs: 3_600_000 }
 
-const admin = (assistant: AdminOptions['assistant']) => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant } })
+const admin = (assistant: AdminOptions['assistant']) => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: assistant && { checkEveryMs: plain.checkEveryMs, ...assistant } } })
 
 const metaFor = async (app: ReturnType<typeof admin>, roles: string) => (await app.request('/api/meta', { headers: as(1, roles) })).json()
 

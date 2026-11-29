@@ -48,6 +48,7 @@ export const fileConversationStore = (directory: string): ConversationStore => {
       })
       return done
     },
+    size: async (owner, id) => (await load(owner, id)).length,
     list: async (owner) => {
       const { readdir, stat } = await fs()
       const names = await readdir(folder(owner)).catch((error: unknown) => {

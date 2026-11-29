@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AssistantMessage } from '@protobase/schema'
 import type { ChatMessage } from './chat-completions'
 import type { ConversationStore } from './conversation-store'
@@ -51,6 +51,21 @@ describe('createConversations', () => {
     await other.save()
     await here('ann')
     expect(tab.state().messages).toHaveLength(1)
+  })
+
+  it('shows an open tab what another process saved, checking the store while no turn runs here', async () => {
+    const { store } = memoryConversationStore()
+    const here = createConversations({ store, checkEveryMs: 5 })
+    const tab = await here('ann')
+    const events: string[] = []
+    const stop = tab.subscribe((event) => events.push(event.type))
+    const other = await createConversations({ store })('ann')
+    other.apply({ type: 'message', message: said('m1', 'user', 'Hi') })
+    await other.save()
+
+    await vi.waitFor(() => expect(tab.state().messages).toEqual([said('m1', 'user', 'Hi')]))
+    expect(events).toEqual(['state'])
+    stop()
   })
 
   it('keeps nothing a reload read while a reply started here', async () => {
@@ -127,7 +142,7 @@ describe('createConversations', () => {
 
   it('tries a load that failed again on the next request', async () => {
     let fail = true
-    const store: ConversationStore = { load: async () => (fail ? Promise.reject(new Error('disk gone')) : []), append: async () => {}, list: async () => [] }
+    const store: ConversationStore = { load: async () => (fail ? Promise.reject(new Error('disk gone')) : []), append: async () => {}, size: async () => 0, list: async () => [] }
     const conversations = createConversations({ store })
     await expect(conversations('ann')).rejects.toThrow('disk gone')
     fail = false

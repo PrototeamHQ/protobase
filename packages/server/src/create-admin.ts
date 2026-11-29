@@ -512,7 +512,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (assistant?.kind === 'built-in') {
     const tools = options.assistant ? options.assistant.tools : undefined
     const records = (session: Session) => assistantRecords(deps, session)
-    app.route(`${systemPath}/assistant`, builtInAssistant({ model: assistant.model, db, meta, authenticate, tools, records, report: options.onUnhandledError }))
+    app.route(`${systemPath}/assistant`, builtInAssistant({ model: assistant.model, ...(options.assistant && options.assistant.checkEveryMs !== undefined && { checkEveryMs: options.assistant.checkEveryMs }), db, meta, authenticate, tools, records, report: options.onUnhandledError }))
   }
   const { report } = deps
   // Before the system endpoints, which want an app token for everything under them

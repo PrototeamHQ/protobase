@@ -7,7 +7,7 @@ The keys of what the admin app draws besides the resources, at the top level of 
 
 ## assistant
 
-- **Type:** `{ url?: string; apiKey?: string; model?: string; baseUrl?: string } | false`
+- **Type:** `{ url?: string; apiKey?: string; model?: string; baseUrl?: string; checkEveryMs?: number } | false`
 - **Default:** the backend of `PROTOBASE_ASSISTANT_URL`; otherwise the built-in one, when `PROTOBASE_ASSISTANT_API_KEY` is set; otherwise none
 - **Environment variables:** `PROTOBASE_ASSISTANT_URL`, `PROTOBASE_ASSISTANT_API_KEY`, `PROTOBASE_ASSISTANT_MODEL`, `PROTOBASE_ASSISTANT_BASE_URL`
 
@@ -17,6 +17,7 @@ The assistant in the admin app's dock, which admins and the `ai` role see. Each 
 - `apiKey`: turns on the built-in assistant, which answers with a chat model.
 - `baseUrl`: the model's OpenAI-compatible endpoint; default OpenRouter's, `https://openrouter.ai/api/v1`.
 - `model`: the model; default `openrouter/auto` with OpenRouter, and required with any other endpoint.
+- `checkEveryMs`: how often an instance with an open chat checks for what other instances saved; default `2000`. It has no variable.
 
 `false` turns the assistant off. A value that cannot work stops the app at start. See [Assistant](/reference/assistant/#which-backend).
 

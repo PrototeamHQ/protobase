@@ -367,6 +367,16 @@
                   "$ref": "#/definitions/EnvValue"
                 }
               ]
+            },
+            "checkEveryMs": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
             }
           },
           "additionalProperties": false

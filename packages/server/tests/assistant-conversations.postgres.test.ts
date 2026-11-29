@@ -91,6 +91,8 @@ describe.runIf(ready)('databaseConversationStore', () => {
     await b!.append('ann', 'newer', 0, [record('hi')])
     await b!.append('bob', 'theirs', 0, [record('hi')])
     expect(await a!.load('ann', 'older')).toEqual([record('one'), record('two'), record('three')])
+    expect(await a!.size('ann', 'older')).toBe(3)
+    expect(await a!.size('ann', 'none')).toBe(0)
     expect((await a!.list('ann')).map((entry) => entry.id)).toEqual(['newer', 'older'])
   })
 })
@@ -117,6 +119,17 @@ describe.runIf(ready)('the assistant on two instances on one database', () => {
       { role: 'assistant', content: 'Hello from b.' },
       { role: 'user', content: 'Again a' },
     ])
+  })
+
+  it('shows a tab streaming from one instance the reply another instance ran, without connecting again', async () => {
+    const store = await setup()
+    const model = fakeModel([says('Answered on a.')])
+    const [a, b] = [instance(store, model.fetch), instance(store, model.fetch)]
+    const tab = await watch(b)
+    expect((await a.request('/api/assistant/messages', json({ text: 'Hi' }, as(1, 'admin')))).status).toBe(202)
+    await tab.until((state) => texts(state).at(-1) === 'Answered on a.')
+    tab.stop()
+    expect(texts(tab.state())).toEqual(['Hi', 'Answered on a.'])
   })
 
   it('runs a write asked for on one instance once the user approves it on the other, and takes one answer only', async () => {
