@@ -35,6 +35,15 @@ describe('fileConversationStore', () => {
     expect(await store.load(owner, 'chat')).toEqual([question])
   })
 
+  it('takes one of two appends sent at one position at once, and the next position after it', async () => {
+    const store = fileConversationStore(directory)
+    const results = await Promise.allSettled([store.append(owner, 'chat', 0, [question]), store.append(owner, 'chat', 0, [answer])])
+    expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected'])
+    expect((results[1] as PromiseRejectedResult).reason).toBeInstanceOf(ConversationMoved)
+    await store.append(owner, 'chat', 1, [answer])
+    expect(await store.load(owner, 'chat')).toEqual([question, answer])
+  })
+
   it('lists an owner’s conversations, the latest changed first', async () => {
     const store = fileConversationStore(directory)
     expect(await store.list(owner)).toEqual([])

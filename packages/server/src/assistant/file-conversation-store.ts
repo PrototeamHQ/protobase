@@ -18,6 +18,9 @@ const extension = '.jsonl'
 export const fileConversationStore = (directory: string): ConversationStore => {
   const folder = (owner: string) => `${directory}/${segment(owner)}`
   const file = (owner: string, id: string) => `${folder(owner)}/${segment(id)}${extension}`
+  // The appends running per file, so a check of the position and its append run one at a time; an entry is
+  // dropped once its file has no append left.
+  const appending = new Map<string, Promise<void>>()
   const load = async (owner: string, id: string) => {
     const text = await (await fs()).readFile(file(owner, id), 'utf8').catch((error: unknown) => {
       if (missing(error)) return ''
@@ -30,10 +33,20 @@ export const fileConversationStore = (directory: string): ConversationStore => {
     load,
     append: async (owner, id, position, records) => {
       if (records.length === 0) return
-      if ((await load(owner, id)).length !== position) throw new ConversationMoved()
-      const { appendFile, mkdir } = await fs()
-      await mkdir(folder(owner), { recursive: true })
-      await appendFile(file(owner, id), records.map((record) => `${JSON.stringify(record)}\n`).join(''))
+      const path = file(owner, id)
+      const run = async () => {
+        if ((await load(owner, id)).length !== position) throw new ConversationMoved()
+        const { appendFile, mkdir } = await fs()
+        await mkdir(folder(owner), { recursive: true })
+        await appendFile(path, records.map((record) => `${JSON.stringify(record)}\n`).join(''))
+      }
+      const done = (appending.get(path) ?? Promise.resolve()).then(run, run)
+      const settled = done.then(() => {}, () => {})
+      appending.set(path, settled)
+      void settled.then(() => {
+        if (appending.get(path) === settled) appending.delete(path)
+      })
+      return done
     },
     list: async (owner) => {
       const { readdir, stat } = await fs()
