@@ -22,7 +22,7 @@ export type TokenChecks = { check: 'revocations' | 'database'; databaseRoles: re
 export const tokenChecks = (options: TokenCheckOptions = {}, store: () => Promise<StoreSql>, report: (error: unknown) => void = (error) => console.error(error)): TokenChecks => {
   const check = options.check ?? 'revocations'
   if (check !== 'revocations' && check !== 'database') throw new Error(`auth.tokens.check is "${String(check)}": it takes 'revocations' or 'database'`)
-  return { check, databaseRoles: options.databaseRoles ?? [], revocations: revocationList({ read: async (since) => readRevocations(await store(), since), report }) }
+  return { check, databaseRoles: options.databaseRoles ?? [], revocations: revocationList({ read: async (after) => readRevocations(await store(), after), report }) }
 }
 
 /** Whether a token with these roles is checked in the database: always with `check: 'database'`, else for `databaseRoles`. */

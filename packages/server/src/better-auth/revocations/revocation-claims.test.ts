@@ -14,11 +14,11 @@ const setup = (rows: Record<string, Record<string, unknown> | null>) => {
       return rows[model] ?? null
     },
   } as unknown as AuthContext['adapter']
-  const horizon = async () => {
-    reads.push('rev')
+  const revision = async (_store: StoreSql, userId: string) => {
+    reads.push(`rev of ${userId}`)
     return 7
   }
-  const issue = (lifetime = 900) => revocationClaims({ store: {} as StoreSql, adapter }, 's1', lifetime, now, horizon)
+  const issue = (lifetime = 900) => revocationClaims({ store: {} as StoreSql, adapter }, { id: 's1', userId: 'ana' }, lifetime, now, revision)
   return { reads, issue }
 }
 
@@ -28,7 +28,7 @@ describe('revocationClaims', () => {
   it('reads rev before the session and the user, and makes the claims of the rows read after it', async () => {
     const { reads, issue } = setup({ session: { id: 's1', userId: 'ana', expiresAt: new Date(now + 3_600_000), activeRole: 'sales' }, user: ana })
     const issued = await issue()
-    expect(reads).toEqual(['rev', 'session', 'user'])
+    expect(reads).toEqual(['rev of ana', 'session', 'user'])
     expect(issued).toMatchObject({ session: { activeRole: 'sales' }, user: ana, claims: { iat: now / 1000, exp: now / 1000 + 900, rev: 7 } })
     expect(issued.claims).not.toHaveProperty('act')
   })
@@ -38,8 +38,9 @@ describe('revocationClaims', () => {
     expect((await issue()).claims).toEqual({ iat: now / 1000, exp: now / 1000 + 60, rev: 7, act: { sub: 'staff-1' } })
   })
 
-  it('issues nothing for a session that ended or a user who is gone', async () => {
+  it('issues nothing for a session that ended or is no longer theirs, or a user who is gone', async () => {
     await expect(setup({ session: null, user: ana }).issue()).rejects.toMatchObject({ statusCode: 401 })
+    await expect(setup({ session: { id: 's1', userId: 'bob', expiresAt: new Date(now + 60_000) }, user: ana }).issue()).rejects.toMatchObject({ statusCode: 401 })
     await expect(setup({ session: { id: 's1', userId: 'ana', expiresAt: new Date(now) }, user: ana }).issue()).rejects.toMatchObject({ statusCode: 401 })
     await expect(setup({ session: { id: 's1', userId: 'ana', expiresAt: new Date(now + 60_000) }, user: null }).issue()).rejects.toMatchObject({ statusCode: 401 })
   })
