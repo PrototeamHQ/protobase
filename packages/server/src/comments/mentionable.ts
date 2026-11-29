@@ -1,9 +1,9 @@
+import { batchEachQuery } from '@protobase/query'
 import { z } from 'zod'
 import type { Deps } from '../deps'
 import { parseParams } from '../params'
 import { notFound } from '../problem'
 import type { Entry } from '../registry'
-import { readTransaction } from '../transactions'
 import type { Session } from '../types'
 import { commentAccess, mayRead, readableRecord, requireSignedIn, userSessions } from './comment-access'
 
@@ -24,7 +24,7 @@ export const mentionable = async (deps: Deps, entry: Entry, session: Session, ke
   const users = deps.comments?.users
   const found = users ? (await users.search(q.trim(), candidates)).filter((user) => user.id !== String(session.user.id)) : []
   const sessions = await userSessions(deps, session, found.map((user) => user.id))
-  const readers = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const readers = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     if (!(await readableRecord(trx, access, key, 'hide'))) return undefined
     const ids = new Set<string>()
     for (const { id, session: theirs } of sessions) {

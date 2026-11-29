@@ -1,3 +1,4 @@
+import { batchEachQuery } from '@protobase/query'
 import type { ComputedReveal, FieldModel, ResourceModel } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import { bindingOf } from './encryption/binding'
@@ -8,7 +9,6 @@ import { fetchReadable } from './fetch-readable'
 import type { Entry } from './registry'
 import { requestAccess, requireOperation, type RequestAccess } from './request-access'
 import { tenantScope } from './tenant'
-import { readTransaction } from './transactions'
 import type { AuditOrigin, Row, Session } from './types'
 
 // An encrypted field opens under the record it was read from; an empty one reveals null like any other.
@@ -61,7 +61,7 @@ const publishReveal = async (deps: Deps, entry: Entry, session: Session, request
 const revealComputed = async (access: RequestAccess, reveal: ComputedReveal<Row>, request: RevealRequest, name: string) => {
   const { deps, entry, session } = access
   const fields = Object.values(access.model.fields)
-  const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => fetchReadable(trx, access, request.key, 'hide', { fields }))
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchReadable(trx, access, request.key, 'hide', { fields }))
   if (!found) throw notFound(`No ${entry.name} with this key`)
   if (reveal.strongSignIn) await requireStrongSignIn(session, reveal.strongSignIn.minutes ?? 15)
   const record = Object.fromEntries(fields.map((field) => [field.name, found.record[field.name] ?? null]))
@@ -91,7 +91,7 @@ export const revealField = async (deps: Deps, entry: Entry, session: Session, re
   // An encrypted value is bound to its tenant as well as its key
   const tenantField = full.fields[name]!.encrypted && full.tenant && !full.primaryKey.includes(full.tenant) ? [full.tenant] : []
   const keyFields = [...full.primaryKey, ...tenantField].map((part) => full.fields[part]!)
-  const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => fetchReadable(trx, access, request.key, 'hide', { fields: [...keyFields, full.fields[name]!] }))
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchReadable(trx, access, request.key, 'hide', { fields: [...keyFields, full.fields[name]!] }))
   if (!found) throw notFound(`No ${entry.name} with this key`)
   if (field.strongSignIn) await requireStrongSignIn(session, field.strongSignIn.minutes)
   // Every access check is done: only now is the value decrypted, and one that does not open is a 500 with no audit.

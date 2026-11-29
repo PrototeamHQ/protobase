@@ -1,6 +1,6 @@
 import { checkFilter, createWhere, type CardPhotosModel, type ResourceModel } from '@protobase/schema'
 import { cardPhotoLimit } from '@protobase/schema/internal'
-import { relatedRows } from '@protobase/query'
+import { relatedRows, batchEachQuery } from '@protobase/query'
 import type { Deps } from './deps'
 import { checkedSort } from './filter-input'
 import { presentFiles } from './files/present'
@@ -8,7 +8,6 @@ import { badRequest } from './problem'
 import { readScope } from './read-scope'
 import { requestAccess, type RequestAccess } from './request-access'
 import { exposeRow } from './rows'
-import { readTransaction } from './transactions'
 import type { Row, Session } from './types'
 import { cardPhotosErrors } from './view-card-photos'
 
@@ -68,7 +67,7 @@ export const recordPhotos = async (deps: Deps, request: PhotosRequest, model: Re
   if (!filter.ok) throw new Error(`Keys of "${model.name}" do not make a filter of "${photos.resource}": ${filter.errors[0]!.message}`)
   const scope = await readScope(access)
   const warning = await deps.guard(access.entry, { filter: filter.filter, ...(sort && { sort }) }, { model: access.model, scope })
-  const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) =>
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     relatedRows(trx, access.model, { field: photos.field, values: keys, columns: photoColumns({ photos, access }), ...(sort && { sort }), limit: cardPhotoLimit }, scope),
   )
   const shown = await presentFiles(access, found.map((row) => exposeRow(access.model, row)))

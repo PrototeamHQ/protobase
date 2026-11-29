@@ -1,9 +1,10 @@
+import { batchEachQuery } from '@protobase/query'
 import type { Db } from '@protobase/query'
 import { callerActor, callerSettings } from '../api-keys/caller-settings'
 import type { Caller } from '../api-keys/resolve-caller'
 import type { Signer } from '../files/signer'
 import type { FileStore } from '../files/store'
-import { applySettings, readTransaction, writeTransaction } from '../transactions'
+import { applySettings, writeTransaction } from '../transactions'
 
 /** What `/api/sb/storage/v1` needs: the database, the store of the provider that keeps the bytes, and the files signer. */
 export type StorageDeps = {
@@ -29,7 +30,7 @@ export const becomeCaller = async (trx: Db, deps: Pick<StorageDeps, 'actorSettin
 /** Runs `work` in one transaction as `caller`, read-only when `readOnly`. */
 export const asCaller = <T>(deps: Omit<StorageDeps, 'store' | 'signer' | 'maxBytes'>, caller: Caller, readOnly: boolean, work: (trx: Db) => Promise<T>) => {
   const settings = callerSettings(caller, deps.actorSetting)
-  if (readOnly) return readTransaction(deps.db, deps.statementTimeoutMs, work, settings)
+  if (readOnly) return batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs, settings }, work)
   return writeTransaction(deps.db, deps.statementTimeoutMs, work, settings, callerActor(caller))
 }
 

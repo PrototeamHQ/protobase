@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { aggregateScan, readIdentity, withoutField, type Granularity, type ScanRequests, type ScanResults, type Scope } from '@protobase/query'
+import { aggregateScan, readIdentity, withoutField, type Granularity, type ScanRequests, type ScanResults, type Scope, batchEachQuery } from '@protobase/query'
 import type { CheckedFilter, FilterExpr } from '@protobase/schema'
 import { facetParams, histogramParams, namedFacets, seriesParams, seriesRange } from './aggregate-service'
 import type { Deps } from './deps'
@@ -9,7 +9,6 @@ import { labelRequests } from './related-labels'
 import type { Entry } from './registry'
 import { readFilter } from './related-filter'
 import { requestAccess, requireOperation } from './request-access'
-import { readTransaction } from './transactions'
 import type { Session } from './types'
 
 /** How many reads of each kind one batch holds at most. */
@@ -82,7 +81,7 @@ export const batchAggregates = async (deps: Deps, entry: Entry, session: Session
     return { field: one.field, granularity, timeZone, placed: range && place(filter, scope, 'series', { field: one.field, range, granularity, timeZone }) }
   })
 
-  const body = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const body = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     for (const scan of scans()) scan.results = await aggregateScan(trx, model, scan.filter, scan.scope, scan.requests)
     return {
       facets: await inOrder(facets, async ({ field, labels, placed }) => ({ field, facets: await namedFacets(trx, labels, field, resultOf(placed, 'facets')) })),

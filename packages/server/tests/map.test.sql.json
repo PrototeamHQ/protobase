@@ -80,9 +80,6 @@
         ["292","Rotterdam 1","house","51.920000","4.481000","0.000000","292"],
         ["293","Rotterdam 2","house","51.920000","4.482000","0.000000","293"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"places\" as \"t\" where (\"t\".\"lat\" >= $1 and \"t\".\"lat\" <= $2 and \"t\".\"lng\" >= $3 and \"t\".\"lng\" <= $4)","params":["51.8","52.2","4","5.5"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Index Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Scan Direction\": \"Forward\",\n      \"Index Name\": \"places_lng_idx\",\n      \"Relation Name\": \"places\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.15,\n      \"Total Cost\": 8.17,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Index Cond\": \"((t.lng >= '4'::numeric) AND (t.lng <= 5.5))\",\n      \"Filter\": \"((t.lat >= 51.8) AND (t.lat <= 52.2))\"\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -150,9 +147,6 @@
         ["292","Rotterdam 1","house","51.920000","4.481000","0.000000","292"],
         ["293","Rotterdam 2","house","51.920000","4.482000","0.000000","293"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"places\" as \"t\" where (\"t\".\"kind\" = $1 and \"t\".\"lat\" >= $2 and \"t\".\"lat\" <= $3 and \"t\".\"lng\" >= $4 and \"t\".\"lng\" <= $5)","params":["house","50.7","53.6","3.3","7.3"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Index Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Scan Direction\": \"Forward\",\n      \"Index Name\": \"places_lng_idx\",\n      \"Relation Name\": \"places\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.15,\n      \"Total Cost\": 8.18,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Index Cond\": \"((t.lng >= 3.3) AND (t.lng <= 7.3))\",\n      \"Filter\": \"((t.lat >= 50.7) AND (t.lat <= 53.6) AND (t.kind = 'house'::text))\"\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -368,13 +362,7 @@
         ["200","Amsterdam 199","flat","52.390000","4.792000","0.000000","200"],
         ["201","Amsterdam 200","house","52.390000","4.798000","0.000000","201"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"places\" as \"t\" where (\"t\".\"lat\" >= $1 and \"t\".\"lat\" <= $2 and \"t\".\"lng\" >= $3 and \"t\".\"lng\" <= $4)","params":["50.7","53.6","3.3","7.3"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Index Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Scan Direction\": \"Forward\",\n      \"Index Name\": \"places_lng_idx\",\n      \"Relation Name\": \"places\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.15,\n      \"Total Cost\": 8.17,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Index Cond\": \"((t.lng >= 3.3) AND (t.lng <= 7.3))\",\n      \"Filter\": \"((t.lat >= 50.7) AND (t.lat <= 53.6))\"\n    }\n  }\n]"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select count(*)::text as \"n\" from (select 1 as \"one\" from \"places\" as \"t\" where (\"t\".\"lat\" >= $1 and \"t\".\"lat\" <= $2 and \"t\".\"lng\" >= $3 and \"t\".\"lng\" <= $4) limit $5) as \"found\"","params":["50.7","53.6","3.3","7.3","10001"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",25]],"rows":[["293"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]

@@ -1,3 +1,4 @@
+import { batchEachQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { presentFiles } from './files/present'
 import { deletedRows, selectedFields } from './params'
@@ -8,7 +9,7 @@ import { ownScope, requestAccess, requireOperation, visibleFields, writableField
 import { keyFilter } from './live/token/key-filter'
 import { rowPermissions } from './row-permissions'
 import { pickFields } from './rows'
-import { readTransaction, snapshotReadTransaction } from './transactions'
+import { snapshotReadTransaction } from './transactions'
 import type { Session } from './types'
 
 export type RecordPermissions = { update: boolean; delete: boolean; fields: Record<string, 'edit' | 'read'> }
@@ -39,11 +40,10 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
   const names = Object.keys(access.model.fields)
   const asked = live && entry.model.live && deps.liveTokens && !access.resolved.recordChecks.includes('read')
   const subject = asked ? await deps.liveTokens!.subject(session) : undefined
-  const transaction = subject ? snapshotReadTransaction : readTransaction
   // The token names the fields asked for, checked before its read; without one, `fields` is checked once the record is found
   const sealed = subject && selectedFields(access.model, fields)
 
-  const found = await transaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const readFound = async (trx: Db) => {
     const current = await fetchReadable(trx, access, key, deleted, { etagFields: names, fields: visibleFields(access) })
     if (!current) return undefined
     const record = pickFields(current.record, names)
@@ -52,7 +52,8 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
     const read = { model: full, scope: ownScope(access, full), filter: keyFilter(full, key), fields: sealed || names }
     const token = subject && (await deps.liveTokens!.seal(trx, subject, read))
     return { record, etag: current.etag, permissions: { ...row!, fields: fieldModes(access, row!.update) }, token }
-  })
+  }
+  const found = subject ? await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, readFound) : await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, readFound)
   if (!found) throw notFound(`No ${entry.name} with this key`)
   return { ...found, columns: selectedFields(access.model, fields), record: (await presentFiles(access, [found.record]))[0]! }
 }

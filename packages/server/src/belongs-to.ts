@@ -1,3 +1,4 @@
+import { batchEachQuery } from '@protobase/query'
 import { printFilter, where, type FilterExpr, type ResourceModel } from '@protobase/schema'
 import { relatedTarget } from '@protobase/schema/internal'
 import type { Deps } from './deps'
@@ -6,7 +7,6 @@ import { badRequest, notFound } from './problem'
 import type { Entry } from './registry'
 import { listAccess } from './related-filter'
 import { hasNoAccess, requestAccess, requireOperation, type RequestAccess } from './request-access'
-import { readTransaction } from './transactions'
 import type { Session } from './types'
 
 type KeyValue = string | number
@@ -52,7 +52,7 @@ const requireParent = async (deps: Deps, parent: Entry, session: Session, key: K
   const access = await requestAccess(deps, parent, session)
   if (hasNoAccess(access.resolved)) throw notFound(`There is no resource "${parent.name}"`)
   const name = access.full.primaryKey[0]!
-  const read = access.resolved.operations.read && (await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => fetchReadable(trx, access, key, 'hide', { etagFields: [], fields: [access.full.fields[name]!] })))
+  const read = access.resolved.operations.read && (await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchReadable(trx, access, key, 'hide', { etagFields: [], fields: [access.full.fields[name]!] })))
   if (!read) throw notFound(`No ${parent.name} with this key`)
 }
 

@@ -1,10 +1,10 @@
+import { batchEachQuery } from '@protobase/query'
 import type { FieldModel } from '@protobase/schema'
 import { appReadMaxBytes, isAppRead } from '@protobase/schema/internal'
 import { HttpProblem, forbidden, notFound } from '../problem'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
 import { fetchRecord } from '../records'
-import { readTransaction } from '../transactions'
 import { downloadExpiry, readDownloadUrl } from './download-url'
 import { contentDisposition } from './media-types'
 import type { FileStore } from './store'
@@ -48,7 +48,7 @@ const grantedFile = async (deps: Deps, provider: string, path: string, query: UR
   const tenantField = entry.model.tenant ? entry.model.fields[entry.model.tenant] : undefined
   const typeField = field.file?.typeField === undefined ? undefined : entry.model.fields[field.file.typeField]
   const fields = [field, ...(tenantField ? [tenantField] : []), ...(typeField ? [typeField] : [])]
-  const row = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => fetchRecord(trx, entry, decodeKeyText(entry, grant.key), undefined, { deleted: 'show', fields }))
+  const row = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchRecord(trx, entry, decodeKeyText(entry, grant.key), undefined, { deleted: 'show', fields }))
   const value = row?.record[field.name]
   const held = heldFile(value, provider, path)
   if (!held) throw gone()
