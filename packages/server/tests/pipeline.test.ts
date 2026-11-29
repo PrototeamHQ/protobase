@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readTransaction } from '../src/transactions'
+import { batchEachQuery } from '@protobase/query'
 import type { WriteEvent } from '../src/types'
 import { as, createFixtureDb, createTestApp, json } from '../../../test-support/server'
 
@@ -46,8 +46,8 @@ describe('write pipeline hooks', () => {
 
 describe('read transactions', () => {
   it('are read-only and refuse writes', async () => {
-    const shown = await readTransaction(fixture.db, 1000, (trx) => sql<{ transaction_read_only: string }>`show transaction_read_only`.execute(trx))
+    const shown = await batchEachQuery(fixture.db, { readOnly: true, timeoutMs: 1000 }, (trx) => sql<{ transaction_read_only: string }>`show transaction_read_only`.execute(trx))
     expect(shown.rows[0]!.transaction_read_only).toBe('on')
-    await expect(readTransaction(fixture.db, 1000, (trx) => sql`delete from labels`.execute(trx))).rejects.toMatchObject({ code: '25006' })
+    await expect(batchEachQuery(fixture.db, { readOnly: true, timeoutMs: 1000 }, (trx) => sql`delete from labels`.execute(trx))).rejects.toMatchObject({ code: '25006' })
   })
 })

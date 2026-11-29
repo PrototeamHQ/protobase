@@ -2,12 +2,14 @@ import { randomBytes } from 'node:crypto'
 import { Kysely, sql } from 'kysely'
 import pg from 'pg'
 import { afterEach, describe, expect, it } from 'vitest'
-import { batchTransaction } from '@protobase/query'
+import { batchEachQuery, batchTransaction } from '@protobase/query'
+import { f, resource } from '@protobase/schema'
+import { createAdmin } from '@protobase/server'
 import { appDialect, appPool } from '@protobase/server/internal'
-import { readTransaction } from '../../packages/server/src/transactions'
 import { databaseUrl, poolerReachable, poolerUrl, serverUrl } from '../../scripts/test-db/templates'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 import { openRoundTripProxy } from '../../test-support/round-trip-proxy'
+import { signTestToken, testAuthenticator } from '../../test-support/server'
 
 const opened: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -40,17 +42,53 @@ const openApp = async (server: string) => {
   return { db, proxy, role }
 }
 
+const tasks = resource('tasks').table('tasks').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id)
+
+// The API over a fresh database, reached at `server` through a proxy that counts round trips from after a first list
+// and read, which read what the app keeps for the process, such as the table's indexes.
+const openApi = async (server: string) => {
+  const database = await openPostgresDatabase('empty')
+  opened.push(database.close)
+  await database.exec(`
+    create table tasks (id integer generated always as identity primary key, title text not null);
+    insert into tasks (title) values ('first'), ('second');
+  `)
+  const proxy = await openRoundTripProxy(databaseUrl(new URL(database.url).pathname.slice(1), server))
+  opened.push(proxy.close)
+  const db = new Kysely<any>({ dialect: appDialect(appPool(pg, proxy.url, 1)) })
+  opened.push(() => db.destroy())
+  const app = createAdmin({ resources: [tasks], db, authenticate: testAuthenticator })
+  const get = (path: string) => app.request(`/api/v1/${path}`, { headers: { authorization: `Bearer ${signTestToken({ roles: ['admin'] })}` } })
+  await get('tasks')
+  await get('tasks/1')
+  proxy.reset()
+  return { get, proxy }
+}
+
 const scenarios = (server: () => string) => {
+  it('lists a page with its estimate and its exact count in one round trip', async () => {
+    const { get, proxy } = await openApi(server())
+    const listed = await get('tasks?count=exact')
+    expect(await listed.json()).toMatchObject({ items: [{ id: 1, title: 'first' }, { id: 2, title: 'second' }], total_size: 2 })
+    expect(proxy.trips()).toBe(1)
+  })
+
+  it('reads a record in one round trip', async () => {
+    const { get, proxy } = await openApi(server())
+    expect(await (await get('tasks/1')).json()).toMatchObject({ id: 1, title: 'first' })
+    expect(proxy.trips()).toBe(1)
+  })
+
   it('sends a read, its read-only begin, timeout and claims in one round trip, and the policy sees the user', async () => {
     const { db, proxy, role } = await openApp(server())
-    const read = await readTransaction(db, 1000, (trx) => trx.selectFrom('notes').select('id').execute(), { role, 'request.jwt.claim.sub': 'ann' })
+    const read = await batchEachQuery(db, { readOnly: true, timeoutMs: 1000, settings: { role, 'request.jwt.claim.sub': 'ann' } }, (trx) => trx.selectFrom('notes').select('id').execute())
     expect(read).toEqual([{ id: 1 }])
     expect(proxy.trips()).toBe(1)
   })
 
   it("sends a read's queries made at once in one round trip, each its own transaction", async () => {
     const { db, proxy } = await openApp(server())
-    const [notes, tallies] = await readTransaction(db, 1000, (trx) => Promise.all([trx.selectFrom('notes').select('id').execute(), trx.selectFrom('tallies').select('id').execute()]))
+    const [notes, tallies] = await batchEachQuery(db, { readOnly: true, timeoutMs: 1000 }, (trx) => Promise.all([trx.selectFrom('notes').select('id').execute(), trx.selectFrom('tallies').select('id').execute()]))
     expect([notes, tallies]).toEqual([[{ id: 1 }, { id: 2 }], []])
     expect(proxy.trips()).toBe(1)
   })
@@ -76,7 +114,7 @@ const scenarios = (server: () => string) => {
 
   it("stops a query of a read past the batch's statement timeout", async () => {
     const { db } = await openApp(server())
-    await expect(readTransaction(db, 100, (trx) => sql`select pg_sleep(1)`.execute(trx))).rejects.toMatchObject({ code: '57014' })
+    await expect(batchEachQuery(db, { readOnly: true, timeoutMs: 100 }, (trx) => sql`select pg_sleep(1)`.execute(trx))).rejects.toMatchObject({ code: '57014' })
   })
 }
 

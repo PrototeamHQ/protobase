@@ -14,7 +14,8 @@
   ],
   "counts > unfiltered estimate reads reltuples": {
     "(hooks)#0": [
-      {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"order_lines\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["10000"]]}}
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"order_lines\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["10000"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"order_lines\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"order_lines\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 164.00,\n      \"Plan Rows\": 10000,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}}
     ]
   },
   "counts > filtered estimate comes from the planner": {

@@ -1,7 +1,7 @@
+import { batchEachQuery } from '@protobase/query'
 import { encodeKey } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { fetchRecord } from '../records'
-import { readTransaction } from '../transactions'
 import type { FieldRevealedEvent } from '../types'
 import { bindingOf } from './binding'
 import type { FieldDecrypter, FieldReader } from './decrypt-field-types'
@@ -31,7 +31,7 @@ export const fieldDecrypter = (deps: Deps): FieldDecrypter => (reader) => async 
   // The binding reads the key and the tenant, as the reveal does.
   const tenantField = model.tenant && !model.primaryKey.includes(model.tenant) ? [model.tenant] : []
   const fields = [...model.primaryKey, ...tenantField, field].map((name) => model.fields[name]!)
-  const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => fetchRecord(trx, entry, parts, undefined, { deleted: 'hide', fields }))
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchRecord(trx, entry, parts, undefined, { deleted: 'hide', fields }))
   if (!found) throw new Error(`No ${resource} with key "${encodeKey(parts)}"`)
   const stored = found.record[field] ?? null
   const value = stored === null ? null : openText(deps.encryption.keyring, bindingOf(model, target, found.record), String(stored), { resource, field })

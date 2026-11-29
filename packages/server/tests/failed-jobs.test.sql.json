@@ -17,13 +17,7 @@
         ["{{uuid:2:4}}","flaky","SMTP down for 2","1","{{now:4: :-:+00}}","{{now:3: :-:+00}}",null,"{\"n\": 2}","{\"name\": \"Error\", \"message\": \"SMTP down for 2\"}","f","{{now:4: :-:+00}}","{{uuid:2:4}}"],
         ["{{uuid:1:4}}","flaky","SMTP down for 1","1","{{now:2: :-:+00}}","{{now:1: :-:+00}}",null,"{\"n\": 1}","{\"name\": \"Error\", \"message\": \"SMTP down for 1\"}","f","{{now:2: :-:+00}}","{{uuid:1:4}}"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"jobs\".\"failed\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"jobs\".\"failed\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"jobs\".\"failed\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Index Only Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Scan Direction\": \"Forward\",\n      \"Index Name\": \"job_common_completed_on_idx\",\n      \"Relation Name\": \"job_common\",\n      \"Schema\": \"jobs\",\n      \"Alias\": \"job\",\n      \"Startup Cost\": 0.14,\n      \"Total Cost\": 8.16,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]

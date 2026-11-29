@@ -1,3 +1,4 @@
+import { batchEachQuery } from '@protobase/query'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { encodeKey } from '@protobase/schema/internal'
@@ -6,7 +7,6 @@ import { parseParams } from '../params'
 import { notFound } from '../problem'
 import type { Entry } from '../registry'
 import { tenantScope } from '../tenant'
-import { readTransaction } from '../transactions'
 import type { Session } from '../types'
 import { commentAccess, readableRecord } from './comment-access'
 import { commentColumns, commentItem, namedUsers, type CommentRow } from './comment-item'
@@ -29,7 +29,7 @@ export const readComments = async (deps: Deps, entry: Entry, session: Session, k
   const size = page_size || defaultPageSize
   const tenant = tenantScope(entry, session)?.tenantValue
 
-  const rows = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const rows = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     if (!(await readableRecord(trx, access, key, entry.model.softDelete ? 'show' : 'hide'))) return undefined
     const { rows } = await sql<CommentRow>`select ${sql.raw(commentColumns)}
       from ${sql.raw(commentsTable)} where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}

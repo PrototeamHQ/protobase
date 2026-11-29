@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { FilterExpr } from '@protobase/schema'
-import { checkMapPosition, countUpTo, mapBuckets, maxMapZoom } from '@protobase/query'
+import { checkMapPosition, countUpTo, mapBuckets, maxMapZoom, batchEachQuery } from '@protobase/query'
 import type { Deps } from './deps'
 import { photosRequest } from './list-photos'
 import { listRecords } from './list-service'
@@ -9,7 +9,6 @@ import { labelRequests } from './related-labels'
 import type { Entry } from './registry'
 import { readFilter } from './related-filter'
 import { requestAccess, requireOperation } from './request-access'
-import { readTransaction } from './transactions'
 import type { Session } from './types'
 
 /** Up to this many matching records, the map gets the records themselves rather than buckets. */
@@ -41,7 +40,7 @@ export const mapRecords = async (deps: Deps, entry: Entry, session: Session, inp
   const position = { latitude: params.latitude, longitude: params.longitude }
   checkMapPosition(access.model, position)
   const { filter, scope } = await readFilter(access, access.model, access.full, params.filter, undefined, within)
-  const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => countUpTo(trx, access.model, mapRecordsLimit + 1, filter, scope))
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => countUpTo(trx, access.model, mapRecordsLimit + 1, filter, scope))
 
   if (found <= mapRecordsLimit || params.zoom >= mapRecordsZoom) {
     const { latitude: _latitude, longitude: _longitude, zoom: _zoom, ...asked } = params
@@ -52,6 +51,6 @@ export const mapRecords = async (deps: Deps, entry: Entry, session: Session, inp
   // Buckets name no records, but `labels` and `photos` are checked all the same, so a wrong one fails at every zoom
   if (params.labels !== undefined) await labelRequests(deps, session, access.model, selectedFields(access.model, params.fields), params.labels)
   await photosRequest(deps, session, access.model, params.photos, params.photos_order_by)
-  const result = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => mapBuckets(trx, access.model, position, params.zoom, filter, scope))
+  const result = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => mapBuckets(trx, access.model, position, params.zoom, filter, scope))
   return { warning: undefined, body: { items: [], buckets: result.buckets, total_size: result.total, ...(params.labels !== undefined && { labels: {} }), ...(params.photos !== undefined && { photos: {} }) } }
 }
