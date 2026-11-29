@@ -17,6 +17,11 @@ import type { Row, WriteEvent } from './types'
 
 export type WriteResult = { record: Row; etag: string }
 
+export type WriteRequest =
+  | { operation: 'create'; body: unknown }
+  | { operation: 'update'; key: (string | number)[]; body: unknown; ifMatch: string | null }
+  | { operation: 'delete' | 'undelete'; key: (string | number)[]; ifMatch: string | null }
+
 export const missing = (entry: Entry) => notFound(`No ${entry.name} with this key`)
 
 export const checkPrecondition = (current: StoredRecord, ifMatch: string | null, required: boolean) => {
@@ -24,8 +29,10 @@ export const checkPrecondition = (current: StoredRecord, ifMatch: string | null,
     if (required) throw preconditionRequired('Send the ETag of the record you read in an If-Match header (or * for any version)')
     return
   }
-  if (!ifMatchSatisfied(ifMatch, current.etag)) throw preconditionFailed('The record changed since it was read; fetch it again')
+  if (!ifMatchSatisfied(ifMatch, current.etag)) throw changedSinceRead()
 }
+
+export const changedSinceRead = () => preconditionFailed('The record changed since it was read; fetch it again')
 
 export const denied = (entry: Entry, operation: string) => forbidden('access-denied', `You may not ${operation} this ${entry.name} record`)
 
@@ -75,10 +82,12 @@ const lookupValues = async (trx: Db, access: RequestAccess, written: StoredRecor
  * The caller sees the readable fields only, its lookup fields among them, files as objects with their URL; hooks get
  * the whole record, a set encrypted field as `encrypted`.
  */
-export const shown = async (trx: Db, access: RequestAccess, written: StoredRecord): Promise<WriteResult> => {
-  const record = { ...written.record, ...(await lookupValues(trx, access, written)) }
-  return { record: (await presentFiles(access, [pickFields(record, Object.keys(access.model.fields))]))[0]!, etag: written.etag }
-}
+export const shown = async (trx: Db, access: RequestAccess, written: StoredRecord): Promise<WriteResult> =>
+  presented(access, { ...written, record: { ...written.record, ...(await lookupValues(trx, access, written)) } })
+
+/** `shown` for a record whose lookup fields were read with it. */
+export const presented = async (access: RequestAccess, written: StoredRecord): Promise<WriteResult> =>
+  ({ record: (await presentFiles(access, [pickFields(written.record, Object.keys(access.model.fields))]))[0]!, etag: written.etag })
 
 /**
  * Runs the pipeline hooks for one write, inside the transaction, and adds the files it took out of its row to `removed`,

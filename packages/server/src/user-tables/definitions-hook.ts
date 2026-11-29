@@ -8,6 +8,7 @@ import { fieldsResourceName, tablesResourceName } from './definitions-resources'
 import { definitionsSchema, userTablesSchema } from './names'
 import { readDefinitions, readUserTableColumns } from './read-definitions'
 import { createOrganizationTableSql, createTableSql, fieldSql, trigramIndexSql, type FieldRow } from './table-ddl'
+import { forResources } from '../hook-scope'
 
 const refuse = (field: string, message: string) => badRequest('invalid-record', `The request body is invalid: ${field}: ${message}`, { errors: [{ field, code: 'invalid-value', message }] })
 
@@ -73,7 +74,7 @@ const setTitle = async (trx: Db, table: Row) => {
  * of the record's ETag (`etagBump` in `records.ts`). A definition is never deleted.
  * `taken` holds the names of the app's resources and those Protobase adds.
  */
-export const definitionsHook = (taken: readonly string[]): PipelineHook => async (event, trx) => {
+export const definitionsHook = (taken: readonly string[]): PipelineHook => forResources([tablesResourceName, fieldsResourceName], async (event, trx) => {
   const { name } = event.resource
   if (name !== tablesResourceName && name !== fieldsResourceName) return
   if (event.operation === 'delete' || event.operation === 'undelete') throw new Error(`A ${name} record is never deleted`)
@@ -85,4 +86,4 @@ export const definitionsHook = (taken: readonly string[]): PipelineHook => async
   }
   if (event.operation === 'create') return addField(trx, after, taken)
   await raiseVersion(trx, after.table_id)
-}
+})

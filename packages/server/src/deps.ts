@@ -16,7 +16,8 @@ import type { PluginOption } from './plugins/plugin-settings'
 import type { Registry } from './registry'
 import type { SourceOption } from './sources/source-settings'
 import type { ScanGuard } from './scan-guard'
-import type { AuditQueue, PipelineHook, Session, WriteCheck } from './types'
+import type { AuditQueue, Session, WriteCheck } from './types'
+import type { ScopedHook } from './hook-scope'
 import type { CallsService } from './calls/calls-service-type'
 import type { MailSender } from './personal-mail/mail-sender'
 import type { LiveTokens } from './live/token/live-tokens'
@@ -39,7 +40,8 @@ export type Deps = {
   systemPath: string
   statementTimeoutMs: number
   guard: ScanGuard
-  hooks: readonly PipelineHook[]
+  /** Run after every write, inside its transaction; one that names its resources runs only on theirs (`ScopedHook`). */
+  hooks: readonly ScopedHook[]
   /** Run on a create's or update's body before its transaction opens (see `WriteCheck`). */
   writeChecks: readonly WriteCheck[]
   accessOptions: ResolveOptions

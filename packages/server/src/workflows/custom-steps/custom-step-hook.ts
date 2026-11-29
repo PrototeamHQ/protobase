@@ -4,6 +4,7 @@ import { manifestProblems, type CustomStepManifest } from '@protobase/workflows'
 import { isDatabaseError } from '../../error-handler'
 import { badRequest, HttpProblem } from '../../problem'
 import type { PipelineHook } from '../../types'
+import { forResources } from '../../hook-scope'
 
 /** The resource of the custom steps, whose writes the hook checks. */
 export const customStepsResource = 'workflow_custom_steps'
@@ -25,7 +26,7 @@ const saveVersion = async (schema: string, id: string, user: string, trx: Db) =>
  * as a refused workflow is; a version another write of its name took meanwhile is a 409 to send again. Either way the
  * write rolls back.
  */
-export const customStepSaveHook = (schema: string): PipelineHook => async (event, trx) => {
+export const customStepSaveHook = (schema: string): PipelineHook => forResources([customStepsResource], async (event, trx) => {
   if (event.resource.name !== customStepsResource || !event.after) return
   if (event.operation !== 'create' && event.operation !== 'update') return
   const problems = manifestProblems(event.after as CustomStepManifest)
@@ -44,4 +45,4 @@ export const customStepSaveHook = (schema: string): PipelineHook => async (event
     if (isDatabaseError(error) && error.code === '23505' && error.constraint === 'custom_step_versions_name') throw versionTaken()
     throw error
   }
-}
+})

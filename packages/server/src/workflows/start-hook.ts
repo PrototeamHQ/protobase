@@ -9,6 +9,7 @@ import type { PipelineHook } from '../types'
 import { checkRunInput } from './input-limits'
 import { startReplay } from './replay'
 import { keepEarlierCheckpoints } from './rerun'
+import { forResources } from '../hook-scope'
 
 /**
  * Starts a run as it is created through the API, in the write's transaction: it refuses an input over its limits and
@@ -16,7 +17,7 @@ import { keepEarlierCheckpoints } from './rerun'
  * of the run it re-runs, checks a replay may replay its run, and queues the run's first segment, which runs once the write commits. The resource
  * records who started it, as the run's author.
  */
-export const runStartHook = (runner: Runner<Db>, deps: () => Deps, schema: string): PipelineHook => async (event, trx) => {
+export const runStartHook = (runner: Runner<Db>, deps: () => Deps, schema: string): PipelineHook => forResources(['workflow_runs'], async (event, trx) => {
   if (event.resource.name !== 'workflow_runs' || event.operation !== 'create' || !event.after) return
   checkRunInput(event.after.input)
   const entry = deps().registry.find('workflows')!
@@ -29,4 +30,4 @@ export const runStartHook = (runner: Runner<Db>, deps: () => Deps, schema: strin
   if (event.after.replay === true) await startReplay(trx, deps(), { ...event, after: event.after })
   else if (event.after.rerun_of) await keepEarlierCheckpoints(trx, deps(), runner, schema, { ...event, after: event.after })
   await runner.start(trx, String(event.after.id))
-}
+})

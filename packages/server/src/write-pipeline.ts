@@ -4,42 +4,29 @@ import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
 import { insertOrOpen } from './open-existing'
 import { isDatabaseError } from './error-handler'
-import { attachFiles, scheduleRemovedFiles } from './files/attach'
-import { checkMailSenders } from './personal-mail/check-mail-senders'
+import { scheduleRemovedFiles } from './files/attach'
 import type { ScheduledDelete } from './files/cleanup-schedule'
 import { badRequest, HttpProblem } from './problem'
 import { bindingOf, pendingBinding } from './encryption/binding'
 import { encryptedValuesOf, hasEncryptedValues, sealValues } from './encryption/seal-values'
 import { deleteRecord, fetchRecord, restoreRecord, updateRecord, type Shape, type StoredRecord } from './records'
-import { requestAccess, requireOperation, targetFilter, writableFields, type RequestAccess } from './request-access'
+import { requestAccess, requireOperation, targetFilter, type RequestAccess } from './request-access'
 import { tenantScope } from './tenant'
 import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
 import type { Row, Session, WriteCheck } from './types'
-import { checkRules, validateFields } from './validate-body'
 import { applyUpdate, planUpdate } from './write-update'
-import { assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteResult } from './write-shared'
+import { assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteRequest, type WriteResult } from './write-shared'
 import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
 import { lockOrders, writeOrderLocks } from './batch/order-lock'
 import { withDeclaredChecks } from './declared-checks'
 import { prepareValues } from './prepare-values'
+import { createInput } from './create-input'
+import { batchable, oneBatchWrite } from './one-batch-write'
 
-export type { WriteResult }
-
-export type WriteRequest =
-  | { operation: 'create'; body: unknown }
-  | { operation: 'update'; key: (string | number)[]; body: unknown; ifMatch: string | null }
-  | { operation: 'delete' | 'undelete'; key: (string | number)[]; ifMatch: string | null }
-
-// `.own` on create: a resource with an owner field, whose create rule is limited to rows, is created owned by the caller.
-const withOwner = (access: RequestAccess, values: Row) => {
-  const { owner } = access.full
-  const caller = access.session.user.id
-  if (!owner || !access.resolved.rowFilter.create || values[owner] !== undefined || caller === undefined) return values
-  return { ...values, [owner]: caller }
-}
+export type { WriteRequest, WriteResult }
 
 // The first write seals encrypted values under a pending binding, as the database makes the key; this update in the same
 // transaction seals them again under the key as the API shows it, so no committed value stays pending.
@@ -54,18 +41,11 @@ const bindEncrypted = async (trx: Db, deps: Deps, access: RequestAccess, row: Ro
 }
 
 const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown, removed: ScheduledDelete[]): Promise<WriteResult> => {
-  const { entry, full } = access
-  const scope = tenantScope(entry, access.session)
-  const tenantValues = full.tenant && scope ? { [full.tenant]: scope.tenantValue } : {}
-  // The owner is preset before validation when the caller may write it (it counts as given), otherwise set afterwards.
-  const preset = typeof body === 'object' && body !== null && !Array.isArray(body) && writableFields(access, 'create').includes(full.owner ?? '')
-    ? withOwner(access, body as Row)
-    : body
-  // The rules see the mail senders as they are stored.
-  const checked = checkRules(access, 'create', await checkMailSenders(access, validateFields(access, 'create', preset)), tenantValues)
+  const { full } = access
+  const { values: input, tenantValues } = await createInput(access, body)
   // The rules check what the caller sent, and again what `.prepare()` returns. The author is set after it, so a hook
   // neither returns it nor drops it.
-  const values = withAuthor(access, await prepareValues(trx, access, 'create', await attachFiles(access, withOwner(access, checked)), tenantValues))
+  const values = withAuthor(access, await prepareValues(trx, access, 'create', input, tenantValues))
   const row = { ...values, ...tenantValues }
   const filter = await decide(access, 'create', undefined, row)
   // Before the insert, so a missing parent answers as an invisible one does rather than as a foreign key conflict; after
@@ -149,9 +129,10 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
 }
 
 /**
- * The path every single write takes: resolve access once, the checks that come before the transaction, then `writeIn`
- * in its own transaction with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The caller has already authenticated `session`; `form` is the
- * public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
+ * The path every single write takes: resolve access once, the checks that come before the transaction, then the write
+ * as one batch when nothing needs its stored record (`oneBatchWrite`), otherwise `writeIn` in its own transaction;
+ * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
+ * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
 export const runWrite = async (deps: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FormModel): Promise<WriteResult> => {
   const access = await requestAccess(deps, entry, session, form)
@@ -159,10 +140,12 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
   if (request.operation === 'create' || request.operation === 'update') await checkBeforeWrite(deps, { resource: entry.name, operation: request.operation, body: request.body })
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
-  const result = await withDeclaredChecks(deps.registry, () => writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
-    await lockOrders(trx, locks)
-    return writeIn(trx, deps, access, request, removed)
-  }, actorSettings(deps, session), sessionActor(session)))
+  const result = await withDeclaredChecks(deps.registry, () => batchable(deps, access, request)
+    ? oneBatchWrite(deps, access, request, locks)
+    : writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+      await lockOrders(trx, locks)
+      return writeIn(trx, deps, access, request, removed)
+    }, actorSettings(deps, session), sessionActor(session)))
   await scheduleRemovedFiles(deps, removed)
   wakeDispatch(deps)
   return result

@@ -1523,8 +1523,9 @@
       {"sql":"select id from organizations where name = $1","params":["Own Tool Org"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",23]],"rows":[]}},
       {"sql":"insert into \"limits\".\"single_use\" as u (\"key\", \"expires_at\") values ($1, $2)\n        on conflict (\"key\") do update set \"value\" = null, \"expires_at\" = excluded.\"expires_at\" where u.\"expires_at\" <= $3\n        returning 1 as \"claimed\"","params":[{"hex":"ce14564147726da1cd9952a5e048e2b3c456ea3ad23bb5959f7839b407888f89"},"2026-08-01T00:10:00.000+00:00","2026-08-01T00:00:00.000+00:00"],"result":{"command":"INSERT","rowCount":1,"columns":[["claimed",23]],"rows":[["1"]]}},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"UwUsuSrgx4Ts1LXZpiWn4cp0nq9pm2z6\",\"roles\":[\"sales\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
-      {"sql":"insert into \"organizations\" (\"name\") values ($1) returning \"id\" as \"id\", \"name\" as \"name\"","params":["Own Tool Org"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["4","Own Tool Org"]]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"UwUsuSrgx4Ts1LXZpiWn4cp0nq9pm2z6\",\"roles\":[\"sales\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"organizations\" (\"name\") values ($1) returning *) select \"id\" as \"id\", \"name\" as \"name\" from written as t","params":["Own Tool Org"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["4","Own Tool Org"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select id from organizations where name = $1","params":["Own Tool Org"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23]],"rows":[["4"]]}}
     ],
@@ -1646,8 +1647,9 @@
   "the MCP endpoint > writes at once for a user holding a role of rolesWithoutApproval, and asks anyone else": {
     "(hooks)#0": [
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"4ajoehhPfXSnVSBv5adBHmTcgoJtuAGB\",\"roles\":[\"sales\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
-      {"sql":"insert into \"organizations\" (\"name\") values ($1) returning \"id\" as \"id\", \"name\" as \"name\"","params":["Unasked Org"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["5","Unasked Org"]]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"4ajoehhPfXSnVSBv5adBHmTcgoJtuAGB\",\"roles\":[\"sales\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"organizations\" (\"name\") values ($1) returning *) select \"id\" as \"id\", \"name\" as \"name\" from written as t","params":["Unasked Org"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["5","Unasked Org"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ],
     "the MCP endpoint > writes at once for a user holding a role of rolesWithoutApproval, and asks anyone else#0": [
@@ -1854,8 +1856,9 @@
   "the MCP endpoint > refuses an update or a delete with an etag the record changed since, and leaves it as it is": {
     "(hooks)#0": [
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"hPhTnLtsAiUcLWDnLMlprKaOyPzYFwXr\",\"roles\":[\"sales\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
-      {"sql":"insert into \"organizations\" (\"name\") values ($1) returning \"id\" as \"id\", \"name\" as \"name\"","params":["Stale Org"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["6","Stale Org"]]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"hPhTnLtsAiUcLWDnLMlprKaOyPzYFwXr\",\"roles\":[\"sales\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"organizations\" (\"name\") values ($1) returning *) select \"id\" as \"id\", \"name\" as \"name\" from written as t","params":["Stale Org"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["6","Stale Org"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
