@@ -2,6 +2,7 @@ import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
 import type { PageModel } from '@protobase/layout'
 import type { Db } from '@protobase/query'
+import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
 import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
@@ -18,10 +19,13 @@ import type { ScanGuard } from './scan-guard'
 import type { AuditQueue, PipelineHook, Session, WriteCheck } from './types'
 import type { CallsService } from './calls/calls-service-type'
 import type { MailSender } from './personal-mail/mail-sender'
+import type { LiveTokens } from './live/token/live-tokens'
 
 /** Everything a route needs, built once by `createAdmin` and passed down explicitly. */
 export type Deps = {
   db: Db
+  /** The rate limits every process serving the app shares, such as those of public forms and workflow webhooks. */
+  limiter: Limiter
   registry: Registry
   views: ViewModel[]
   userMenu?: UserMenuModel
@@ -95,4 +99,6 @@ export type Deps = {
   mailSenders?: (userId: string) => Promise<MailSender[]>
   /** With `calls`: the app's calls, which functions admit members to and the records' readers follow. */
   calls?: CallsService
+  /** With the relay: the live tokens a list or record read of a live resource gives on `Prefer: live`. */
+  liveTokens?: LiveTokens
 }

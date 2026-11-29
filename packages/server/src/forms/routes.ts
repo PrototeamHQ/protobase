@@ -50,7 +50,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime) => {
     const { declared, action } = find(c.req.param('target'))
     if (action !== '') throw notFound(`There is no method ":${action}"`)
     const { form, view } = declared
-    const wait = runtime.limit.take(`${form.name}|${clientAddress(c.req.raw.headers)}`, form.perMinute)
+    const wait = await deps.limiter.take(`forms|${form.name}|${clientAddress(c.req.raw.headers)}`, { window: 60, max: form.perMinute })
     if (wait > 0) throw new HttpProblem(429, 'too-many-submissions', 'Too Many Requests', 'This form was sent too often; wait a minute and send it again', {}, { 'Retry-After': String(wait) })
     const body = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')

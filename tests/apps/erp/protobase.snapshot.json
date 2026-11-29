@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "040_jobs.sql",
-    "id": "db642996-871f-4984-9dca-500a78a16d63"
+    "file": "042_limits.sql",
+    "id": "c8636940-66df-4da7-a4a1-41baed72ef22"
   },
-  "modelHash": "0e32ef5276dab3822720dccc5369007325b4aedc4d019e0da4edd94be5fe6276",
+  "modelHash": "fc930f45981a1d9283782aea9c4f08d6c26758ee38e276ea01fa0f65de4306e8",
   "model": {
     "auth": {
       "schema": "auth",
@@ -281,6 +281,10 @@
         "replaceables": {
           "functions": 5
         }
+      },
+      "limits": {
+        "lastStep": 2,
+        "replaceables": {}
       }
     }
   },

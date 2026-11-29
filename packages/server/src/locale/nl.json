@@ -35,6 +35,23 @@
     "runnerBody": "De opdracht bevat een eenmalig token, een uur geldig en eenmalig aan deze client getoond: wie hem ermee uitvoert, registreert een machine die je eigen stappen draait.",
     "createNamedAction": "{resource} \"{title}\" aanmaken"
   },
+  "assistant/approval": {
+    "approve": "Goedkeuren",
+    "reject": "Afwijzen",
+    "approved": "Goedgekeurd.",
+    "rejected": "Afgewezen. Er is niets uitgevoerd.",
+    "expired": "Niet op tijd beantwoord. Er is niets uitgevoerd.",
+    "declined": "Niet beantwoord vóór het volgende bericht. Er is niets uitgevoerd.",
+    "interrupted": "Beantwoord, maar de server stopte voordat het resultaat was opgeslagen."
+  },
+  "assistant/turn": {
+    "failedTitle": "De assistent kon niet antwoorden",
+    "serverFailed": "De server kon niet antwoorden.",
+    "unreadableJson": "Het model antwoordde met JSON die niet te lezen was.",
+    "stopped": "Gestopt na {steps} stappen.",
+    "movedTitle": "Het gesprek ging elders verder",
+    "movedBody": "Een ander tabblad of apparaat wijzigde dit gesprek eerst, dus dit bericht is niet bewaard. Stuur het opnieuw."
+  },
   "mcp/approval": {
     "cannotAsk": "Deze client kan je niet vragen een wijziging goed te keuren, dus er is niets opgeslagen; gebruik een client die MCP-elicitation ondersteunt.",
     "approve": "Goedkeuren"

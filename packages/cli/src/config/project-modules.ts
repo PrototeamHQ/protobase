@@ -3,11 +3,12 @@ import { runtimeModel, storeNames } from '@protobase/server/internal'
 import { authTarget } from '../migration/snapshot/auth-target'
 import type { BuiltProject } from './build-project'
 import { mailFeedbackOn } from './mail-feedback-config'
+import { builtInAssistantOn } from './built-in-assistant'
 import { readOnlyQueriesOn } from './read-only-queries'
 import type { MergedConfig } from './merge-config'
 import { unsubscribeOn } from './unsubscribe-config'
 import { userTablesOn } from './user-tables-config'
-import { projectJobs, projectNotifications, projectResources, projectWebhooks } from './project-parts'
+import { hasFunctions, projectJobs, projectNotifications, projectResources, projectWebhooks } from './project-parts'
 
 // The schema modules an app needs (`neededModules`), from the app as it serves or from its config alone, which
 // `protobase migration` reads without a database.
@@ -35,6 +36,8 @@ export const builtModules = (project: BuiltProject) =>
     events: project.events,
     userTables: project.userTables,
     readOnlyQueries: readOnlyQueriesOn(project.options ?? {}, process.env),
+    assistant: builtInAssistantOn(project.options?.assistant, process.env),
+    functions: Object.keys(project.functions ?? {}).length > 0,
   })
 
 /** The model the app `project` reads of its database's record of migrations (`runtimeModel`). */
@@ -59,5 +62,7 @@ export const configModules = async (config: MergedConfig) => {
     events: config.events,
     userTables: userTablesOn(config),
     readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, process.env),
+    assistant: builtInAssistantOn(config.assistant, process.env),
+    functions: hasFunctions(config),
   })
 }

@@ -3,8 +3,9 @@ import { configExports, neededModules } from '@protobase/server'
 import { checkStatusOptions, storeNames } from '@protobase/server/internal'
 import { projectAuth } from '../config/build-project'
 import type { MergedConfig } from '../config/merge-config'
-import { projectJobs, projectNotifications, projectResources, projectWebhooks } from '../config/project-parts'
+import { hasFunctions, projectJobs, projectNotifications, projectResources, projectWebhooks } from '../config/project-parts'
 import { mailFeedbackOn } from '../config/mail-feedback-config'
+import { builtInAssistantOn } from '../config/built-in-assistant'
 import { readOnlyQueriesOn } from '../config/read-only-queries'
 import { unsubscribeOn } from '../config/unsubscribe-config'
 import { userTablesOn } from '../config/user-tables-config'
@@ -21,7 +22,7 @@ export const migrationProject = async (config: MergedConfig, url: string | undef
   const exported = configExports(resources)
   const models = exported.resources.map((source) => source.toModel())
   const views = exported.views.map((source) => source.toModel())
-  const app = { models, views, jobs, signIn: Boolean(auth), ...(auth && { authStore: storeNames(auth) }), mailFeedback: mailFeedbackOn(config), unsubscribe: unsubscribeOn(config), webhooks, workflows: config.workflows, notifications, ...(config.status && { status: checkStatusOptions(config.status) }), calls: config.calls, realtime: config.realtime, events: config.events, userTables: userTablesOn(config), readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, process.env) }
+  const app = { models, views, jobs, signIn: Boolean(auth), ...(auth && { authStore: storeNames(auth) }), mailFeedback: mailFeedbackOn(config), unsubscribe: unsubscribeOn(config), webhooks, workflows: config.workflows, notifications, ...(config.status && { status: checkStatusOptions(config.status) }), calls: config.calls, realtime: config.realtime, events: config.events, userTables: userTablesOn(config), readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, process.env), assistant: builtInAssistantOn(config.assistant, process.env), functions: hasFunctions(config) }
   return {
     models,
     views,

@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "028_jobs.sql",
-    "id": "77fe5743-f5b5-42f5-ac20-a004acd4469b"
+    "file": "030_limits.sql",
+    "id": "ad612640-a37a-4539-a7b8-6feb721c5508"
   },
-  "modelHash": "eb224365f3b2c0f7c01af02904c8df240f31b3f42a0d3e7689824d1d9a3dc5f1",
+  "modelHash": "d87ec13d73a45ee157ebc2cd8b5ef6b143e7fde8fc7b81a3d29ae84f0042039b",
   "model": {
     "auth": {
       "schema": "auth",
@@ -236,6 +236,10 @@
         "names": {
           "schema": "workflows"
         }
+      },
+      "limits": {
+        "lastStep": 2,
+        "replaceables": {}
       }
     }
   },

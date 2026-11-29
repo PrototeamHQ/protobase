@@ -41,7 +41,7 @@ export const customStepRunners = ({ deps, schema, settings, secrets, key, answer
   }
   return {
     queue: customStepQueue(schema, sealer, () => broker.nudge()),
-    route: () => runnerRoute({ db, schema, broker, jobs, files, report }),
+    route: () => runnerRoute({ limiter: deps().limiter, db, schema, broker, jobs, files, report }),
     install: () => installRoute(appOf),
     registration,
     /**

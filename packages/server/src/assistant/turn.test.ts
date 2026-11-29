@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ConversationRecord } from './conversation-store'
 import { createConversations } from './conversations'
+import { memoryConversationStore } from './testing/memory-conversation-store'
 import { defineTool } from './tools'
-import { runTurn, type TurnOptions } from './turn'
+import { runTurn } from './turn'
+import type { TurnOptions } from './turn-options'
 
 const sse = (chunks: unknown[]) => new Response([...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`), 'data: [DONE]\n\n'].join(''), { headers: { 'content-type': 'text/event-stream' } })
 const says = (content: string) => () => sse([{ choices: [{ delta: { content } }] }])
@@ -25,12 +26,11 @@ const countTool = defineTool({ name: 'count', description: 'Counts orders', para
 
 const setup = async (answers: Array<() => Response>, options: Partial<TurnOptions> = {}) => {
   const model = fakeModel(answers)
-  const saved: ConversationRecord[] = []
-  const conversations = createConversations({ store: { load: async () => [], append: async (_owner, _id, records) => void saved.push(...records), list: async () => [] } })
-  const conversation = await conversations('ann')
+  const { store, appends } = memoryConversationStore()
+  const conversation = await createConversations({ store })('ann')
   const turn = (text: string, more: Partial<TurnOptions> = {}) =>
     runTurn({ model: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'key', model: 'test/model', fetch: model.fetch }, conversation, session: { user: { id: 1, roles: ['admin'] } }, system: 'You answer.', tools: [countTool], ...options, ...more }, text)
-  return { model, conversation, saved, turn }
+  return { model, conversation, appends, turn }
 }
 
 const reasoning = [{ type: 'reasoning.encrypted', data: 'abc', index: 0 }]
@@ -72,12 +72,12 @@ describe('runTurn', () => {
   })
 
   it('keeps only the user’s message of a failed turn, shows why and saves the chat', async () => {
-    const { model, conversation, saved, turn } = await setup([calls('count', {}), () => Response.json({ error: { message: 'Overloaded' } }, { status: 503 }), says('Fine now.')])
+    const { model, conversation, appends, turn } = await setup([calls('count', {}), () => Response.json({ error: { message: 'Overloaded' } }, { status: 503 }), says('Fine now.')])
     await turn('How many orders?')
     expect(conversation.transcript()).toEqual([{ role: 'user', content: 'How many orders?' }])
     expect(conversation.state().replying).toBe(false)
     expect(conversation.state().messages.at(-1)?.parts.at(-1)).toMatchObject({ type: 'card', tone: 'danger', body: 'The model endpoint https://openrouter.ai/api/v1 answered 503: Overloaded' })
-    expect(saved.filter((record) => record.type === 'transcript')).toEqual([{ type: 'transcript', message: { role: 'user', content: 'How many orders?' } }])
+    expect(appends.flat().filter((record) => record.type === 'transcript')).toEqual([{ type: 'transcript', message: { role: 'user', content: 'How many orders?' } }])
 
     await turn('Again?')
     expect(model.bodies[2].messages.slice(1)).toEqual([{ role: 'user', content: 'How many orders?' }, { role: 'user', content: 'Again?' }])

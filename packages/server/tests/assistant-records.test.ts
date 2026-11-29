@@ -1,7 +1,6 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { AssistantEvent } from '@protobase/schema'
+import { readEventStream } from '@protobase/schema/internal'
 import { HttpProblem } from '../src/problem'
 import { countRecordsTool } from '../src/assistant/count-records-tool'
 import { defineTool, type ToolContext } from '../src/assistant/tools'
@@ -10,14 +9,11 @@ import type { WriteEvent } from '../src/types'
 import { as, createFixtureDb, createTestApp, json } from '../../../test-support/server'
 
 let fixture: Awaited<ReturnType<typeof createFixtureDb>>
-let chats: string
 beforeAll(async () => {
   fixture = await createFixtureDb()
-  chats = await mkdtemp(path.join(tmpdir(), 'protobase-records-'))
 })
 afterAll(async () => {
   await fixture.db.destroy()
-  await rm(chats, { recursive: true, force: true })
 })
 
 const sse = (chunks: unknown[]) => new Response([...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`), 'data: [DONE]\n\n'].join(''), { headers: { 'content-type': 'text/event-stream' } })
@@ -33,9 +29,21 @@ const recordsFor = async (org: number, roles: string, hooks: Array<(event: Write
   } })
   const replies = [callGrab, answer]
   const fetch = (async () => replies.shift()!()) as typeof globalThis.fetch
-  const app = createTestApp(fixture, { assistant: { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'test', chats: path.join(chats, crypto.randomUUID()), fetch, tools: [grab] } }, hooks)
+  const app = createTestApp(fixture, { assistant: { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'test', checkEveryMs: 3_600_000, fetch, tools: [grab] } }, hooks)
+  // The turn's save ends with replying false: waited for, so it stays in the test that started it.
+  const events = await app.request('/api/assistant/events', { headers: as(org, roles) })
+  const controller = new AbortController()
+  const ended = new Promise<void>((resolve) => {
+    let replied = false
+    void readEventStream(events.body!, (data) => {
+      const event = JSON.parse(data) as AssistantEvent
+      if (event.type === 'patch' && event.replying === true) replied = true
+      if (event.type === 'patch' && event.replying === false && replied) resolve()
+    }, controller.signal)
+  })
   await app.request('/api/assistant/messages', json({ text: 'Go' }, as(org, roles)))
-  await vi.waitFor(() => expect(records).toBeDefined())
+  await ended
+  controller.abort()
   return records!
 }
 

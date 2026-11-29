@@ -2,6 +2,7 @@ import { Kysely } from 'kysely'
 import { expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
+import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { createUser } from '../src/better-auth/users'
@@ -53,6 +54,7 @@ it.each(cases)("refuses every read, filter, embed and write of the organization'
   await auth.$context
   await settled()
   await pg.exec((await authSchemaMigration(auth))!)
+  await pg.exec(limitsSchemaSql())
 
   // The store's own name of each table, as a path names it: bare, and with its schema.
   const stored = scoped.map(([internal, column]) => {

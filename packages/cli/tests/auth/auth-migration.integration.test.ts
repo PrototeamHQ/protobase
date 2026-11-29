@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -9,8 +9,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Kysely, PostgresDialect } from 'kysely'
 import { f, resource } from '@protobase/schema'
 import { authSchemaDrift, authSchemaMigration, checkMigrationRecord, checkResourcesOutsideAuthStore, createOrganization, createUser, unauthorized, type AdminAuth } from '@protobase/server'
-import { buildAuth, createAuth, legacyVersions, organizationsInput, plainStoreDb, runtimeModel, stepsOfVersions, storeNames } from '@protobase/server/internal'
+import { buildAuth, createAuth, legacyVersions, noInput, organizationsInput, plainStoreDb, runtimeModel, stepsOfVersions, storeNames } from '@protobase/server/internal'
 import { checkMigrations } from '../../src/migration/snapshot/check'
+import { runMigration } from '../../src/migration/snapshot/run-migration'
 import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
 import { migrationText } from '../../src/auth/migration-file'
 import { textBeforeRecord } from '../../src/migration/record/record-block'
@@ -397,7 +398,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await query(databaseUrl, 'alter table passkey drop column rp_id; alter table jwks alter column alg type integer using null')
     const folder = await migrationsDir()
     await expect(writeAuthMigration({ auth, projectDir: projectOf(folder), dir: folder, name: 'auth' })).rejects.toThrow(
-      /matches none of its migrations' versions: 1 core has jwks\.alg as int4, not text; 3 passkeys lacks passkey\.rp_id\. Bring it to the schema of Protobase 0\.47 first/,
+      /^The auth store an earlier Protobase made matches none of its migrations' versions: 1 core has jwks\.alg as int4, not text; 3 passkeys lacks passkey\.rp_id\.$/,
     )
     expect(await readdir(folder)).toEqual([])
     expect(await query(databaseUrl, "select nspname from pg_namespace where nspname = 'protobase_auth_adoption'")).toEqual([])
@@ -423,7 +424,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     const older = await createDatabase()
     await query(older, versionRecord)
     await expect(authSchemaMigration(authOn(older))).rejects.toThrow(
-      'The auth store records its migrations by version in auth_migrations, without auth_steps, as a Protobase before 0.130 left it: bring the project to Protobase 0.130 first',
+      /^The auth store records its migrations by version in auth_migrations, without auth_steps, as a Protobase before 0\.130 left it, which no step of this version of Protobase reads$/,
     )
   })
 
@@ -478,8 +479,12 @@ describe.skipIf(!reachable)('the auth store and the app\'s resources', () => {
     const auth = createAuth({ database, baseURL: 'http://localhost:1', secret, mailer: false, operator: false, signInProviders: [], ...(userTable && { tables: { user: { name: userTable } } }) })
     // Written as `protobase auth migration` writes it, so the record of migrations has the store too.
     const project = await mkdtemp(path.join(tmpdir(), 'protobase-auth-store-'))
-    const file = await writeAuthMigration({ auth, projectDir: project, dir: path.join(project, 'db/migrations'), name: 'auth' })
+    const dir = path.join(project, 'db/migrations')
+    const file = await writeAuthMigration({ auth, projectDir: project, dir, name: 'auth' })
     await pool.query(await readFile(file!, 'utf8'))
+    // The limits schema sign-in counts its tries in, as `protobase migration` writes it next, so the record has it too.
+    const limits = await runMigration({ projectDir: project, dir, auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+    await pool.query(await readFile(limits!, 'utf8'))
     await rm(project, { recursive: true, force: true })
     await pool.query('create table orders (id text primary key)')
     const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })

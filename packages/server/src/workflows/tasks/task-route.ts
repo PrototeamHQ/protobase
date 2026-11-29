@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
 import { limits, type AnswerRefusal, type TaskAnswer } from '@protobase/workflows'
-import { clientAddress, createRateLimit } from '../../forms/rate-limit'
+import { clientAddress } from '../../forms/rate-limit'
+import type { Limiter } from '../../limits/limiter'
+import { addressRefusals } from '../address-refusals'
 import { badRequest, HttpProblem, problemResponse } from '../../problem'
 import { readBody } from '../hooks/read-body'
 import { answerCalls, answerOf, refusalProblems, type AnswerCall } from './task-answer'
@@ -12,6 +14,8 @@ const refusalsPerMinute = 30
 const bodyLimit = limits.valueBytes + 4096
 
 export type TaskRouteInput = {
+  /** Where the refusals of each address are counted, shared by every process serving the app. */
+  limiter: Limiter
   answer: (token: string, answer: TaskAnswer) => Promise<{ run: string } | AnswerRefusal>
   /** Reports an error the route did not expect, without the request: its body holds the token. */
   report: (error: unknown) => void
@@ -26,12 +30,15 @@ const path = '/workflows/tasks'
  * take them, `output` a string of JSON, so a caller written for Step Functions works unchanged. Answers 200 `{}`, or a problem whose title names the refusal as Step Functions does
  * (`TaskTimedOut`, ...). An address refused 30 times this minute waits, before any lookup.
  */
-export const taskRoute = ({ answer, report }: TaskRouteInput) => {
-  const refusals = createRateLimit()
+export const taskRoute = ({ limiter, answer, report }: TaskRouteInput) => {
+  const refusals = addressRefusals(limiter, 'tasks-refusals', refusalsPerMinute)
   const app = new Hono()
 
-  app.onError((error) => {
-    if (error instanceof HttpProblem) return problemResponse(error, path)
+  app.onError(async (error) => {
+    if (error instanceof HttpProblem) {
+      await refusals.charge(error)
+      return problemResponse(error, path)
+    }
     report(error)
     return problemResponse(new HttpProblem(500, 'internal-error', 'Internal Server Error', 'The answer could not be taken; send it again'), path)
   })
@@ -40,12 +47,9 @@ export const taskRoute = ({ answer, report }: TaskRouteInput) => {
     const call = c.req.param('call')
     if (!Object.hasOwn(answerCalls, call)) return c.notFound()
     const address = clientAddress(c.req.raw.headers)
-    const wait = refusals.spent(address, refusalsPerMinute)
+    const wait = await refusals.wait(address)
     if (wait > 0) throw new HttpProblem(429, 'too-many-calls', 'Too Many Requests', 'Too many refused answers from this address; wait a minute', {}, { 'Retry-After': String(wait) })
-    const refused = (problem: HttpProblem) => {
-      refusals.take(address, refusalsPerMinute)
-      return problem
-    }
+    const refused = refusals.refused(address)
     const bytes = await readBody(c.req.raw, bodyLimit)
     if (!bytes) throw refused(new HttpProblem(413, 'body-too-large', 'Payload Too Large', `The body is over ${bodyLimit} bytes, more than a result a step keeps`))
     let body: unknown

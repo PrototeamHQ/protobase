@@ -9,7 +9,7 @@ import { checkMigrationRecord } from '../../packages/server/src/migration-record
 import { writeBaseline } from '../../packages/cli/src/migration/baseline/write-baseline'
 import { runMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
 import { f, resource, type ResourceModel } from '@protobase/schema'
-import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
+import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
 import { functionsVersion } from '../../packages/server/src/jobs/functions-sql'
 import { rollupFunctionSql } from '../../packages/server/src/computed/rollup-sql'
@@ -178,7 +178,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await expect(check(auth, app(captured))).rejects.toThrow('the database lacks the change capture, which this version needs at step 1 (outbox)')
 
     const file = (await migrateModels(project, auth, captured, 'changes-id'))!
-    expect(path.basename(file)).toBe('002_jobs_changes.sql')
+    expect(path.basename(file)).toBe('002_jobs_changes_limits.sql')
     await database.exec(await readFile(file, 'utf8'))
     await expect(check(auth, app(captured))).resolves.toBeUndefined()
 
@@ -201,7 +201,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     // An update trigger that fires only when columns other than the ignored ones change, whose condition Postgres words otherwise.
     const logs = resource('logs').table('logs').fields({ id: f.integer(), title: f.text(), views: f.integer() }).primaryKey((r) => r.id).history({ ignore: ['views'] })
     const captured = [notes.events((e) => e.crud()).history().toModel(), refunds.toModel(), logs.toModel()]
-    await database.exec(`${tables} create table logs (id integer primary key, title text, views integer);\n${jobsSchemaSql()}\n${captureSchemaSql(captured)}`)
+    await database.exec(`${tables} create table logs (id integer primary key, title text, views integer);\n${jobsSchemaSql()}\n${captureSchemaSql(captured)}\n${limitsSchemaSql()}`)
     await expect(migrateModels(project, auth, captured, 'refused', database)).rejects.toThrow('The database has the jobs schema, which protobase.snapshot.json does not record')
 
     const modules = neededModules({ models: captured, views: [], jobs: [], signIn: true })
@@ -220,9 +220,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const { auth, project } = await migratedByThisVersion(database, true)
     const commented = resource('notes').table('notes').fields({ id: f.integer(), body: f.text() }).primaryKey((r) => r.id).comments()
     const app: Partial<ModuleApp> = { models: [commented.toModel()], webhooks: { deliveryLog: true }, workflows: { storage: {}, customSteps: true }, notifications: {}, mailFeedback: true, unsubscribe: true }
-    // What the migrations of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`).
+    // What the migrations of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`), and the limits schema of sign-in.
     await database.exec(`${tables}\n${jobsSchemaSql()}\n${mailFeedbackSchemaSql()}\n${captureSchemaSql([mailFeedbackResource.toModel()])}\n${commentsSchemaSql()}\n${webhooksSchemaSql({ deliveryLog: true })}`)
-    await database.exec(`${workflowsSchemaSql({ storage: {}, customSteps: true })}\n${notificationsSchemaSql({}, auth)}\n${unsubscribesSchemaSql()}`)
+    await database.exec(`${workflowsSchemaSql({ storage: {}, customSteps: true })}\n${notificationsSchemaSql({}, auth)}\n${unsubscribesSchemaSql()}\n${limitsSchemaSql()}`)
     await expect(migrateApp(project, auth, app, 'refused', database)).rejects.toThrow('The database has the jobs schema, which protobase.snapshot.json does not record')
 
     const modules = featureModules(auth, app)
@@ -271,8 +271,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const rooms = resource('rooms').table('rooms').fields({ id: f.integer(), members: f.json() }).primaryKey((r) => r.id).live().toModel()
     const channels = { rooms: { members: { field: 'members' } } }
     const app: Partial<ModuleApp> = { models: [rooms], status: {}, calls: {}, realtime: { relay: { channels }, processes: 'many', sqlSends: true } }
-    // What the migrations of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`).
-    await database.exec(`create table rooms (id integer primary key, members jsonb);\n${jobsSchemaSql()}\n${captureSchemaSql([rooms])}\n${statusSchemaSql({}, auth)}\n${callsSchemaSql()}\n${relaySchemaSql(auth, channels, [rooms])}\n${realtimeRelaySchemaSql()}\n${channelSendsSchemaSql()}`)
+    // What the migrations of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`), and the limits schema of sign-in.
+    await database.exec(`create table rooms (id integer primary key, members jsonb);\n${jobsSchemaSql()}\n${captureSchemaSql([rooms])}\n${statusSchemaSql({}, auth)}\n${callsSchemaSql()}\n${relaySchemaSql(auth, channels, [rooms])}\n${realtimeRelaySchemaSql()}\n${channelSendsSchemaSql()}\n${limitsSchemaSql()}`)
     const modules = featureModules(auth, app)
     const file = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(file, 'utf8')
@@ -332,10 +332,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await expect(check(auth, modules)).rejects.toThrow('the database lacks the rollups and formulas, which this version needs at step 1 (rollups)')
 
     const file = (await migrateModels(project, auth, computed, 'computed-id'))!
-    expect(path.basename(file)).toBe('002_computed.sql')
+    expect(path.basename(file)).toBe('002_computed_limits.sql')
     await database.exec(await readFile(file, 'utf8'))
     expect(await amounts(database)).toEqual([{ amount: null }])
-    await expect(check(auth, modules)).rejects.toThrow('002_computed has not finished its .after.sql')
+    await expect(check(auth, modules)).rejects.toThrow('002_computed_limits has not finished its .after.sql')
     // As `protobase migrate` runs it once the file commits, then marks the file complete.
     await database.exec(await readFile(file.replace(/\.sql$/, '.after.sql'), 'utf8'))
     await database.exec(`update ${recordTable} set completed_at = clock_timestamp() where id = 'computed-id'`)
@@ -347,7 +347,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
   it('describes with a baseline the rollups and formulas an earlier migration made, after which the next migration writes nothing', async () => {
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
-    await database.exec(`${orderTables}\n${computedSchemaSql(computed)}`)
+    await database.exec(`${orderTables}\n${computedSchemaSql(computed)}\n${limitsSchemaSql()}`)
     // An earlier version named the tables in a rollup's function as the catalogue qualifies them.
     const [target] = rollupTargets(computed, (model) => `public.${model.table.name}`)
     await database.exec(`${rollupFunctionSql(target!)};`)
@@ -374,7 +374,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const migrate = (dir: string, owner: AdminAuth, id: string, live?: PostgresDatabase) =>
       runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: { names: storeNames(owner), organizationsOn: false, organizations: undefined }, modules: modules(true), database: live && { url: live.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(live.db, input) }, protobaseVersion: '1.0.0', newId: () => id })
     const file = (await migrate(project, auth, 'derived-id'))!
-    expect(path.basename(file)).toBe('002_jobs_changes_derived_user_tables.sql')
+    expect(path.basename(file)).toBe('002_jobs_changes_derived_user_tables_limits.sql')
     await database.exec(await readFile(file, 'utf8'))
     await expect(check(auth, modules(true))).resolves.toBeUndefined()
     expect((await sql<{ name: string }>`select name from derived.declared`.execute(database.db)).rows).toEqual([{ name: 'notes.summary' }])
@@ -382,7 +382,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
 
     const earlier = await openPostgresDatabase('empty')
     const second = await migratedByThisVersion(earlier, true)
-    await earlier.exec(`create table notes (id integer primary key, body text not null, summary text);\n${jobsSchemaSql()}\n${captureSchemaSql(summarised)}\n${derivedSchemaSql(summarised)}\n${userTablesSchemaSql()}`)
+    await earlier.exec(`create table notes (id integer primary key, body text not null, summary text);\n${jobsSchemaSql()}\n${captureSchemaSql(summarised)}\n${derivedSchemaSql(summarised)}\n${userTablesSchemaSql()}\n${limitsSchemaSql()}`)
     const baseline = await writeBaseline({ projectDir: second.project, dir: path.join(second.project, 'db/migrations'), auth: { names: storeNames(second.auth), organizationsOn: false, organizations: undefined }, modules: modules(true), url: earlier.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(baseline, 'utf8')
     expect(text).toContain("-- The state of the resources' derived values and what they read: at step 1 (derived), its values of notes.summary.")
@@ -408,8 +408,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
     await expect(check(auth, featureModules(auth, queries([notes.toModel()])))).rejects.toThrow("the database lacks the query role of read-only queries, which this version needs at step 1 (role)")
-    // What the migration of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`).
-    await database.exec(`${tables}\n${querySchemaSql([notes.toModel()], auth)}`)
+    // What the migration of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`), and the limits schema of sign-in.
+    await database.exec(`${tables}\n${querySchemaSql([notes.toModel()], auth)}\n${limitsSchemaSql()}`)
     const modules = featureModules(auth, queries([notes.toModel()]))
     const baseline = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(baseline, 'utf8')

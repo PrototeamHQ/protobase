@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ToolContext } from '../../assistant/tools'
-import { mcpApprovals } from '../../mcp/mcp-approval-store'
+import { testApprovals } from '../../mcp/testing/test-approvals'
 import { mcpHandler } from '../../mcp/mcp-handler'
 import { mcpServer } from '../../mcp/mcp-server'
 import { unauthorized } from '../../problem'
@@ -50,7 +50,7 @@ describe('list_connections over the MCP endpoint', () => {
       authenticate,
       resource,
       scope: 'mcp',
-      server: (caller) => mcpServer({ info: { name: 'App', version: '1.0.0' }, tools: [listConnectionsTool(list)], context: { ...context, session: caller }, report: () => {}, approvals: mcpApprovals() }),
+      server: (caller) => mcpServer({ info: { name: 'App', version: '1.0.0' }, tools: [listConnectionsTool(list)], context: { ...context, session: caller }, report: () => {}, approvals: testApprovals() }),
     })
   const call = (authorization?: string) =>
     new Request(resource, {

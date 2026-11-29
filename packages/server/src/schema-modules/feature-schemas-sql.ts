@@ -64,3 +64,9 @@ export const unsubscribesSchemaSql = () => modulesSql({ unsubscribes: noInput })
 
 /** The role of read-only queries and its runner, with select on the tables of `models` but those of `auth`'s store. */
 export const querySchemaSql = (models: readonly ResourceModel[], auth?: StoreNamesSource) => modulesSql({ query: queryInput(models, auth && storeNames(auth)) })
+
+/** The `limits` schema of the rate limits every process serving the app shares. */
+export const limitsSchemaSql = () => modulesSql({ limits: noInput })
+
+/** The `assistant` schema of the built-in assistant's conversations. */
+export const assistantSchemaSql = () => modulesSql({ assistant: noInput })

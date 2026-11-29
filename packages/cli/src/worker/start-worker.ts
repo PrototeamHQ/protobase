@@ -22,6 +22,8 @@ export type WorkerOptions = {
   /** The bundle's config, read with this process's environment (`loadBundle`). */
   config: MergedConfig
   databaseUrl?: string
+  // When the bundle was built (ms): its recurring jobs run on the newest version's schedules (StartJobsOptions.builtAt).
+  builtAt?: number
   // How the app's database is opened; tests replace it.
   openDb?: (url: string) => AppDatabase
 }
@@ -31,7 +33,7 @@ export type WorkerOptions = {
  * their own, built from the config the same way. It reads the record of migrations at start and refuses a database
  * the app would not start on, like `serve`.
  */
-export const startWorker = async ({ config, databaseUrl, openDb = (url) => openAppDatabase(pg, url) }: WorkerOptions) => {
+export const startWorker = async ({ config, databaseUrl, builtAt, openDb = (url) => openAppDatabase(pg, url) }: WorkerOptions) => {
   if (!databaseUrl) throw new Error('No database: set DATABASE_URL')
   const database = openDb(databaseUrl)
   const { db } = database
@@ -46,7 +48,7 @@ export const startWorker = async ({ config, databaseUrl, openDb = (url) => openA
     if (project.jobs.length === 0 && !builtIn) throw new Error('The bundle has no jobs: name their module in protobase.config.ts as `jobs`, or give a resource events, history, comments or an AI field, or declare a time rollup')
     const { admin, jobs: definitions } = projectAdmin(project, db)
     await checkMigrationRecord(db, builtRuntimeModel(project), protobaseVersion)
-    return { definitions, runtime: await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) }
+    return { definitions, runtime: await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) }
   }
   const { definitions, runtime: jobs } = await start().catch(async (error: Error) => {
     await db.destroy()
@@ -62,9 +64,10 @@ export const startWorker = async ({ config, databaseUrl, openDb = (url) => openA
   }
 }
 
-/** `protobase worker <bundle>`: the bundle's jobs until SIGTERM or SIGINT. */
+/** `protobase worker <bundle>`: the bundle's config and when it was built, from the manifest beside it. */
 export const loadWorkerBundle = async (bundle: string) => {
   const file = await bundleConfigFile(bundle)
   checkBundleManifest(file)
-  return loadBundle(file)
+  const { builtAt } = await readManifest(path.dirname(file))
+  return { config: await loadBundle(file), ...(builtAt !== undefined && { builtAt }) }
 }

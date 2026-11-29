@@ -15,6 +15,7 @@ import { resolvePersonalMail } from './personal-mail-providers'
 import { personalMailer } from './personal-mailer'
 import { senderRows } from './sender-rows'
 import { appScope } from '../organization-scope/app-scope'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const noSenders = senderRows()
 
@@ -39,7 +40,7 @@ const secrets = [google.access_token, google.refresh_token, google.id_token]
 const setUp = async () => {
   const store: Record<string, Record<string, unknown>[]> = { user: [], account: [], session: [], verification: [], two_factor: [], passkey: [], sign_in_policy: [], jwks: [] }
   let instance: { $context: Promise<{ adapter: never }> } | undefined
-  const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', context: (() => instance!.$context) as never }
+  const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter, context: (() => instance!.$context) as never }
   const auth = betterAuth({ ...betterAuthOptions(base, resolved), database: memoryAdapter(store) })
   instance = auth as never
   const ada = (await auth.api.createUser({ body: { email: 'ada@example.com', password, name: 'Ada', role: 'user' } })).user
