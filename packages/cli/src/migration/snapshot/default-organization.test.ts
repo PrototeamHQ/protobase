@@ -53,9 +53,9 @@ describe('the default organization', () => {
     expect(await readFile(off, 'utf8')).not.toContain('"personal_access_token" alter column')
     const on = (await migrate(dir, { auth: organizationsOn, force: true }))!
     // No statement that fills rows; the token revocations' trigger on the member table names updates, as it follows them.
-    expect(await readFile(on, 'utf8')).not.toMatch(/^\s*update /m)
+    expect(await readFile(on, 'utf8')).not.toMatch(/(^|;)\s*update /m)
     expect(await readFile(on, 'utf8')).not.toContain('insert into "auth"."organization"')
-    expect(await readFile(on.replace(/\.sql$/, '.after.sql'), 'utf8')).not.toMatch(/^\s*update /m)
+    expect(await readFile(on.replace(/\.sql$/, '.after.sql'), 'utf8')).not.toMatch(/(^|;)\s*update /m)
   })
 })
 
