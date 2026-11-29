@@ -157,13 +157,29 @@ describe('a tool call that asks for approval', () => {
     expect((await processes[1]!('ann')).paused()).toBeUndefined()
   })
 
-  it('never runs again once its answer was claimed and the process stopped before the result was saved', async () => {
-    const { write, processes, options } = setup([calls('write'), says('Checked.')])
+  it('counts as running in the process that took the answer until its lease passes', async () => {
+    const { processes, options, clock } = setup([calls('write')])
     const conversation = await processes[0]!('ann')
     await runTurn(options(conversation), 'Write it')
     await conversation.claim(cardOf(conversation)!.id, 'approve')
 
+    clock.now = new Date('2026-11-29T12:09:59Z')
+    const other = await processes[1]!('ann')
+    expect(other.answeredElsewhere()).toBe(true)
+    expect(other.paused()).toBeUndefined()
+    expect(cardOf(other)).toMatchObject({ note: 'Approved.' })
+    expect(other.transcript().at(-1)).toEqual({ role: 'user', content: 'Write it' })
+  })
+
+  it('never runs again once its answer was claimed and the process stopped before the result was saved', async () => {
+    const { write, processes, options, clock } = setup([calls('write'), says('Checked.')])
+    const conversation = await processes[0]!('ann')
+    await runTurn(options(conversation), 'Write it')
+    await conversation.claim(cardOf(conversation)!.id, 'approve')
+
+    clock.now = new Date('2026-11-29T12:10:00Z')
     const restarted = await processes[1]!('ann')
+    expect(restarted.answeredElsewhere()).toBe(false)
     expect(restarted.paused()).toBeUndefined()
     expect(cardOf(restarted)).toMatchObject({ note: 'Answered, but the server stopped before the result was saved.' })
     expect(restarted.transcript().at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'call-write', content: expect.stringContaining('whether this call ran is not known') })

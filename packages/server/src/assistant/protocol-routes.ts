@@ -37,6 +37,7 @@ const messageOf = (body: unknown, max: number): AssistantMessageRequest => {
   return { text: text.trim(), ...(page && { page }) }
 }
 
+// Also while another process runs the turn whose card was answered there.
 const replyingProblem = () => new HttpProblem(409, 'assistant-replying', 'Conflict', 'The assistant is still answering')
 const movedProblem = () => new HttpProblem(409, 'assistant-moved', 'Conflict', 'The conversation changed since it was read')
 
@@ -97,7 +98,7 @@ export const assistantProtocolRoutes = (backend: AssistantBackend) => {
     const session = c.get('session')
     const message = messageOf(await c.req.json(), backend.maxMessageLength ?? 4000)
     const conversation = await backend.conversationOf(session)
-    if (conversation.state().replying) throw replyingProblem()
+    if (conversation.state().replying || conversation.answeredElsewhere()) throw replyingProblem()
     conversation.apply({ type: 'patch', replying: true })
     replying(conversation, () => backend.onMessage(message, session, conversation))
     return c.body(null, 202)
@@ -107,7 +108,7 @@ export const assistantProtocolRoutes = (backend: AssistantBackend) => {
     const session = c.get('session')
     const { partId, actionId } = actionOf(await c.req.json())
     const conversation = await backend.conversationOf(session)
-    if (conversation.state().replying) throw replyingProblem()
+    if (conversation.state().replying || conversation.answeredElsewhere()) throw replyingProblem()
     // Replying while the answer is claimed, so no other request reads the conversation again meanwhile.
     conversation.apply({ type: 'patch', replying: true })
     const answered = await conversation.claim(partId, actionId).catch((error: unknown) => {
