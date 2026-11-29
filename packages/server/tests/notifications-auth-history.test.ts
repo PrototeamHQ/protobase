@@ -41,7 +41,8 @@ describe('the history with auth', () => {
   })
 
   it("serves the signed-in user's own, and refuses a signed-out token, a cookie alone and an issued token, changing nothing", async () => {
-    const { pg, app, auth, alice, cookieOf, tokenOf, post } = await serve()
+    // Checked in the store, which refuses the signed-out token at once rather than at the next read of the revocations.
+    const { pg, app, auth, alice, cookieOf, tokenOf, post } = await serve({ tokens: { check: 'database' } })
     const entry = await postgresHistoryStore(pg.db).record(alice.id, { title: 'Alice', body: null, url: '/tasks/1', data: null })
     const token = await tokenOf('alice@example.com')
     const bearer = { authorization: `Bearer ${token}`, origin }
