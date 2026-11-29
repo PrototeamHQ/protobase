@@ -15,9 +15,8 @@
         ["companies_organization_id_status_idx","btree","f","status","status","text_ops"],
         ["companies_pkey","btree","f","id","id","int4_ops"]
       ]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organizationId\", \"t\".\"name\" as \"name\", \"t\".\"status\" as \"status\", \"t\".\"revenue\" as \"revenue\", \"t\".\"notes\" as \"notes\", \"t\".\"meta\" as \"meta\", \"t\".\"created_at\" as \"createdAt\", \"t\".\"updated_at\" as \"updatedAt\", \"t\".\"deleted_at\" as \"deletedAt\", \"t\".\"updated_at\"::text as \"__pb_etag\", \"t\".\"id\"::text as \"__pb_key0\" from \"companies\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"organization_id\" = $1 order by \"t\".\"id\" asc limit $2","params":["1","51"],"result":{"command":"SELECT","rowCount":51,"columns":[["id",23],["organizationId",23],["name",25],["status",25],["revenue",1700],["notes",25],["meta",3802],["createdAt",1184],["updatedAt",1184],["deletedAt",1184],["__pb_etag",25],["__pb_key0",25]],"rows":[
         ["1","1","Company 1","won","1.00",null,null,"2026-01-02 00:00:00+00","2026-07-25 00:00:00+00",null,"2026-07-25 00:00:00+00","1"],
         ["2","1","Company 2","lost","2.00",null,null,"2026-01-03 00:00:00+00","2026-07-25 00:00:00+00",null,"2026-07-25 00:00:00+00","2"],
@@ -71,6 +70,9 @@
         ["50","1","Company 50","lost","50.00",null,null,"2026-02-20 00:00:00+00","2026-07-25 00:00:00+00",null,"2026-07-25 00:00:00+00","50"],
         ["51","1","Company 51","open","51.00",null,null,"2026-02-21 00:00:00+00","2026-07-25 00:00:00+00",null,"2026-07-25 00:00:00+00","51"]
       ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"companies\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"organization_id\" = $1","params":["1"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"companies\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 80.75,\n      \"Plan Rows\": 2970,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Filter\": \"((t.deleted_at IS NULL) AND (t.organization_id = 1))\"\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
