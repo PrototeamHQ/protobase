@@ -138,7 +138,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
   it("lets the project's own migration catch its snapshot up, which its migrate applies without doing a step twice", async () => {
     await cli(['migration'], database.url)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(5)
-    expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(6)
+    expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(7)
     expect((await cli(['migrate'], database.url)).stdout).toMatch(/^applying 002_auth\.sql\napplied 1 migrations\n$/)
     expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 5")).toEqual([{ rows: 1 }])
   })
