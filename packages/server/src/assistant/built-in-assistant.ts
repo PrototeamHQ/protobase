@@ -14,7 +14,8 @@ import { readOnlyQueryTool, readWriteQueryTool } from './query-tools'
 import { readableResources } from './readable-resources'
 import type { ToolRecords } from './records'
 import type { AssistantTool } from './tools'
-import { resumeTurn, runTurn, type TurnOptions } from './turn'
+import { resumeTurn, runTurn } from './turn'
+import type { TurnOptions } from './turn-options'
 
 export type BuiltInAssistantInput = {
   model: ModelSettings

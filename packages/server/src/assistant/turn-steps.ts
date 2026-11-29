@@ -6,7 +6,7 @@ import { ModelError, streamChatCompletion, type ChatMessage, type ToolCall } fro
 import { ConversationMoved } from './conversation-store'
 import { noRecords } from './records'
 import type { AssistantTool, ReadableResources, ToolContext } from './tools'
-import type { TurnOptions } from './turn'
+import type { TurnOptions } from './turn-options'
 
 const noResources = async (): Promise<ReadableResources> => ({ models: [], views: [] })
 

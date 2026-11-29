@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { f, resource, type AssistantEvent, type AssistantState } from '@protobase/schema'
 import { applyAssistantEvent, emptyAssistantState, readEventStream } from '@protobase/schema/internal'
 import { createAdmin } from '../src/create-admin'
+import { ConversationMoved, type ConversationRecord } from '../src/assistant/conversation-store'
+import { databaseConversationStore } from '../src/assistant/conversation-table/database-conversation-store'
 import { assistantSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { as, json, testAuthenticator } from '../../../test-support/server'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
@@ -77,6 +79,21 @@ const setup = async () => {
   await store.exec(`create table tasks (id integer generated always as identity primary key, title text not null);\n${assistantSchemaSql()}`)
   return store
 }
+
+describe.runIf(ready)('databaseConversationStore', () => {
+  it('appends at a position once, loads in order and lists an owner’s conversations, the latest changed first', async () => {
+    const store = await setup()
+    const [a, b] = [0, 1].map(() => databaseConversationStore(new Kysely<any>({ dialect: new PostgresDialect({ pool: store.pool({ max: 2 }) }) })))
+    const record = (content: string): ConversationRecord => ({ type: 'transcript', message: { role: 'user', content } })
+    await a!.append('ann', 'older', 0, [record('one'), record('two')])
+    await expect(b!.append('ann', 'older', 1, [record('late')])).rejects.toBeInstanceOf(ConversationMoved)
+    await b!.append('ann', 'older', 2, [record('three')])
+    await b!.append('ann', 'newer', 0, [record('hi')])
+    await b!.append('bob', 'theirs', 0, [record('hi')])
+    expect(await a!.load('ann', 'older')).toEqual([record('one'), record('two'), record('three')])
+    expect((await a!.list('ann')).map((entry) => entry.id)).toEqual(['newer', 'older'])
+  })
+})
 
 describe.runIf(ready)('the assistant on two instances on one database', () => {
   it('carries a conversation on whichever instance a message reaches, with its whole history', async () => {

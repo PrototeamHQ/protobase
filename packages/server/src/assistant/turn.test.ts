@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { createConversations } from './conversations'
 import { memoryConversationStore } from './testing/memory-conversation-store'
 import { defineTool } from './tools'
-import { runTurn, type TurnOptions } from './turn'
+import { runTurn } from './turn'
+import type { TurnOptions } from './turn-options'
 
 const sse = (chunks: unknown[]) => new Response([...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`), 'data: [DONE]\n\n'].join(''), { headers: { 'content-type': 'text/event-stream' } })
 const says = (content: string) => () => sse([{ choices: [{ delta: { content } }] }])
