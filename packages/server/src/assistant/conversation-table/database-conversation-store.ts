@@ -17,7 +17,7 @@ export const databaseConversationStore = (db: Db): ConversationStore => ({
   },
   append: async (owner, id, position, records) => {
     if (records.length === 0) return
-    const values = records.map((record, index) => sql`(${owner}, ${id}, ${position + index}, ${JSON.stringify(record)}::jsonb)`)
+    const values = records.map((record, index) => sql`(${owner}, ${id}, ${position + index}, ${JSON.stringify(record)}::json)`)
     try {
       await sql`insert into ${table} ("owner", "conversation", "position", "record") values ${sql.join(values)}`.execute(db)
     } catch (error) {

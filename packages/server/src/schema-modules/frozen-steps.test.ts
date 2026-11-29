@@ -65,7 +65,7 @@ const pinned: Record<string, string> = {
   'query 1': '2d150fd084bd7092',
   'limits 1': '2f88df5f25e4b757',
   'limits 2': '28a71d69aae67efa',
-  'assistant 1': 'f3782b9ada38883b',
+  'assistant 1': '95540cb264167b3f',
 }
 
 const digests = () =>
