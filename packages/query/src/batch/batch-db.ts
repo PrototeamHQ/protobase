@@ -1,4 +1,4 @@
-import { Kysely, type ConnectionProvider, type DatabaseConnection, type Dialect, type Driver } from 'kysely'
+import { Kysely, WithSchemaPlugin, type ConnectionProvider, type DatabaseConnection, type Dialect, type Driver, type KyselyPlugin, type QueryExecutor } from 'kysely'
 import type { Db } from '../db'
 
 /** What refusing an interactive transaction says: what to use instead. */
@@ -10,7 +10,7 @@ const refuse = () => {
 }
 
 // A database made from another's executor has no driver or dialect of its own: opening a transaction or connection on
-// it, or on a database it makes (`withSchema` and the like), is refused.
+// it is refused.
 const refusingDriver: Driver = {
   init: async () => {},
   acquireConnection: refuse,
@@ -23,7 +23,13 @@ const refusingDriver: Driver = {
 
 const refusingDialect: Dialect = { createDriver: refuse, createQueryCompiler: refuse, createAdapter: refuse, createIntrospector: refuse }
 
+// A batch's database, and every database it makes (`withSchema` and the like), which Kysely would make plain: each is
+// a transaction already, so a batch of its own is refused, and so is opening a transaction or connection on it.
 class BatchDb extends Kysely<any> {
+  constructor(executor: QueryExecutor) {
+    super({ config: { dialect: refusingDialect }, driver: refusingDriver, dialect: refusingDialect, executor })
+  }
+
   override transaction(): never {
     return refuse()
   }
@@ -39,11 +45,38 @@ class BatchDb extends Kysely<any> {
   override get isTransaction() {
     return true
   }
+
+  override withPlugin(plugin: KyselyPlugin) {
+    return new BatchDb(this.getExecutor().withPlugin(plugin))
+  }
+
+  override withoutPlugins() {
+    return new BatchDb(this.getExecutor().withoutPlugins())
+  }
+
+  override withSchema(schema: string) {
+    return new BatchDb(this.getExecutor().withPluginAtFront(new WithSchemaPlugin(schema)))
+  }
+
+  override $extendTables() {
+    return new BatchDb(this.getExecutor())
+  }
+
+  override $omitTables() {
+    return new BatchDb(this.getExecutor())
+  }
+
+  override $pickTables() {
+    return new BatchDb(this.getExecutor())
+  }
+
+  override withTables() {
+    return new BatchDb(this.getExecutor())
+  }
 }
 
 /** `db`'s compiler and plugins over `provider`: its queries reach the database only as `provider` sends them. */
-export const overProvider = (db: Db, provider: ConnectionProvider): Db =>
-  new BatchDb({ config: { dialect: refusingDialect }, driver: refusingDriver, dialect: refusingDialect, executor: db.getExecutor().withConnectionProvider(provider) })
+export const overProvider = (db: Db, provider: ConnectionProvider): Db => new BatchDb(db.getExecutor().withConnectionProvider(provider))
 
 const refusingProvider: ConnectionProvider = { provideConnection: refuse }
 

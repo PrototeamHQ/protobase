@@ -87,4 +87,16 @@ describe('batchEachQuery', () => {
     const { db } = recordingDb()
     await expect(batchEachQuery(db, { readOnly: true }, async (each) => each.transaction())).rejects.toThrow(interactiveRefusal)
   })
+
+  it('keeps the databases it derives each-query batches, which refuse a batch of their own', async () => {
+    const { db, sent } = recordingDb()
+    await batchEachQuery(db, { readOnly: false }, async (each) => {
+      await each.withSchema('app').selectFrom('a').select('x').execute()
+      for (const derived of [each.withSchema('app'), each.withPlugin({ transformQuery: ({ node }) => node, transformResult: async ({ result }) => result }), each.withoutPlugins(), each.withTables()]) {
+        await expect(batchTransaction(derived, [derived.deleteFrom('a')], { readOnly: false })).rejects.toThrow('A batch opens its own transaction')
+        expect(() => derived.transaction()).toThrow(interactiveRefusal)
+      }
+    })
+    expect(sent).toEqual(['begin', 'select "x" from "app"."a"', 'commit'])
+  })
 })

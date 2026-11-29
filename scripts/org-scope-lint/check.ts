@@ -12,9 +12,10 @@ import { findRawTables } from './find-raw-tables'
 import { scopedNames } from './scoped-names'
 import { sourceFiles } from './source-files'
 
-// The files that drop query plugins: the scope itself, which rebuilds the plugin chain around its own, and the store's
-// plain database, which leaves the scope by name first (`withoutAppPlugins`).
-const dropPlugins = new Set(['packages/query/src/table-scope/scoped-db.ts', 'packages/server/src/better-auth/store/store-db.ts'])
+// The files that drop query plugins: the scope itself, which rebuilds the plugin chain around its own, a batch's
+// database, which makes Kysely's derived databases its own and is guarded by the scope like them (`guardOf`), and the
+// store's plain database, which leaves the scope by name first (`withoutAppPlugins`).
+const dropPlugins = new Set(['packages/query/src/table-scope/scoped-db.ts', 'packages/query/src/batch/batch-db.ts', 'packages/server/src/better-auth/store/store-db.ts'])
 
 const root = path.join(import.meta.dirname, '../..')
 const listPath = path.join(import.meta.dirname, 'opt-out-uses.json')
