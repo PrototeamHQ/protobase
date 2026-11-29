@@ -86,6 +86,33 @@ describe('sendBatch', () => {
     expect(refused.sent).toEqual([])
   })
 
+  it('sends plain values the driver converts without running their code, and nothing when their code fails', async () => {
+    const overridden = Object.assign(new Date(0), {
+      getTime: () => {
+        throw new Error('no time')
+      },
+    })
+    const { connection, sent, answer } = heldConnection()
+    const done = sendBatch(connection, { readOnly: false }, [CompiledQuery.raw('insert $1, $2, $3, $4', [overridden, [overridden], 1.5, null])])
+    answer()
+    await done
+    const [date, [inArray], number, none] = sent[1]?.parameters as [Date, Date[], unknown, unknown]
+    for (const one of [date, inArray!]) {
+      expect(one).toEqual(new Date(0))
+      expect(Object.hasOwn(one, 'getTime')).toBe(false)
+    }
+    expect([number, none]).toEqual(['1.5', null])
+
+    const failing = {
+      toJSON: () => {
+        throw new Error('no JSON')
+      },
+    }
+    const refused = heldConnection()
+    await expect(sendBatch(refused.connection, { readOnly: false }, [CompiledQuery.raw('insert 1'), CompiledQuery.raw('insert $1', [failing])])).rejects.toThrow('no JSON')
+    expect(refused.sent).toEqual([])
+  })
+
   it('refuses a parameter with its own toPostgres encoding, sending nothing', async () => {
     const own = { toPostgres: () => 'encoded' }
     for (const parameter of [own, [own]]) {
