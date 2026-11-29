@@ -74,8 +74,8 @@ export const auth = {
     // Written by the triggers of `store/steps/auth/007-token-revocations.ts` alone; read by `revocations/`.
     token_revocation: {
       scope: 'global',
-      columns: { user_id: field('userId'), session_id: field('sessionId'), revoked_at: field('revokedAt'), txid: field('txid') },
-      indexes: ['token_revocation_txid_idx', 'token_revocation_revoked_at_idx'],
+      columns: { user_id: field('userId'), session_id: field('sessionId'), revoked_at: field('revokedAt') },
+      indexes: ['token_revocation_user_id_idx', 'token_revocation_revoked_at_idx'],
     },
     auth_steps: {
       scope: 'global',

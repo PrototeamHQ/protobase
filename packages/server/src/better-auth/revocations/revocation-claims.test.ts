@@ -5,7 +5,7 @@ import { revocationClaims } from './revocation-claims'
 
 const now = Date.parse('2026-08-01T12:00:00Z')
 
-// A store whose rows the test gives, logging each read in order with the read of `rev`.
+// A store whose rows the test gives, logging each read in order with the read of `rev` and the user it reads it for.
 const setup = (rows: Record<string, Record<string, unknown> | null>) => {
   const reads: string[] = []
   const adapter = {
@@ -14,21 +14,21 @@ const setup = (rows: Record<string, Record<string, unknown> | null>) => {
       return rows[model] ?? null
     },
   } as unknown as AuthContext['adapter']
-  const horizon = async () => {
-    reads.push('rev')
+  const horizon = async (_store: StoreSql, userId: string) => {
+    reads.push(`rev ${userId}`)
     return 7
   }
-  const issue = (lifetime = 900) => revocationClaims({ store: {} as StoreSql, adapter }, 's1', lifetime, now, horizon)
+  const issue = (lifetime = 900) => revocationClaims({ store: {} as StoreSql, adapter }, { id: 's1', userId: 'ana' }, lifetime, now, horizon)
   return { reads, issue }
 }
 
 const ana = { id: 'ana', email: 'ana@example.com', role: 'sales' }
 
 describe('revocationClaims', () => {
-  it('reads rev before the session and the user, and makes the claims of the rows read after it', async () => {
+  it("reads the session's user's rev before the session and the user, and makes the claims of the rows read after it", async () => {
     const { reads, issue } = setup({ session: { id: 's1', userId: 'ana', expiresAt: new Date(now + 3_600_000), activeRole: 'sales' }, user: ana })
     const issued = await issue()
-    expect(reads).toEqual(['rev', 'session', 'user'])
+    expect(reads).toEqual(['rev ana', 'session', 'user'])
     expect(issued).toMatchObject({ session: { activeRole: 'sales' }, user: ana, claims: { iat: now / 1000, exp: now / 1000 + 900, rev: 7 } })
     expect(issued.claims).not.toHaveProperty('act')
   })

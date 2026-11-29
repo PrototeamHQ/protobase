@@ -51,7 +51,7 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   const found = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: options.email.toLowerCase() }] })
   if (!found) throw new Error(`No user with email ${options.email}`)
   // `rev` before the user and their memberships are read for the claims (`revocationHorizon`).
-  const rev = await revocationHorizon(storeSqlOf(context))
+  const rev = await revocationHorizon(storeSqlOf(context), found.id)
   const user = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'id', value: found.id }] })
   if (!user) throw new Error(`No user with email ${options.email}`)
   if (user.banned) throw new Error(`${options.email} is banned`)

@@ -546,7 +546,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // The claims come from the session and the user as `revocationClaims` reads them after `rev`, not as given here.
       definePayload: async ({ session: given }) => {
         const store = await context()
-        const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given.id, tokenLifetimeSeconds)
+        const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given, tokenLifetimeSeconds)
         const wanted = [session.activeRole, user.lastRole]
         const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
         return { ...claims, sid: session.id, ...revocation }

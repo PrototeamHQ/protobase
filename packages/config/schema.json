@@ -3030,16 +3030,6 @@
                       "$ref": "#/definitions/EnvValue"
                     }
                   ]
-                },
-                "txid": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
                 }
               },
               "additionalProperties": false

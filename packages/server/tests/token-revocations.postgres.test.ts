@@ -98,7 +98,7 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     await refusedSoon(ana)
   })
 
-  it('end a token issued while a role change was open once it commits, though another entry of theirs committed first', async () => {
+  it('end a token issued while a role change was open once it commits, and write the next entry only after it', async () => {
     const { store, signIn, tokenOf, call, refusedSoon, request } = await serve()
     const laptop = await signIn('bob@example.com')
     const phone = await signIn('bob@example.com')
@@ -106,13 +106,15 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     const open = await pool.connect()
     await open.query('begin')
     await open.query(`update "user" set role = 'support' where email = 'bob@example.com'`)
-    // The phone signs out after the role change wrote its entry, and commits first; the laptop's token, issued now,
-    // reads the old role.
-    expect((await request('/api/auth/sign-out', { cookie: phone, body: {} })).status).toBe(200)
+    // The phone's sign-out waits for the role change to commit before it writes its entry, so ids commit in order;
+    // the laptop's token, issued meanwhile, reads the old role.
+    const signedOut = request('/api/auth/sign-out', { cookie: phone, body: {} })
     const token = await tokenOf(laptop)
     expect(await call(token)).toMatchObject({ user: { roles: ['sales'] } })
+    expect(await Promise.race([signedOut.then(() => 'signed out'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 300))])).toBe('waiting')
     await open.query('commit')
     open.release()
+    expect((await signedOut).status).toBe(200)
     await refusedSoon(token)
     expect(await call(await tokenOf(laptop))).toMatchObject({ user: { roles: ['support'] } })
   })

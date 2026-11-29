@@ -28,4 +28,11 @@ describe('the token revocations step', () => {
     expect(named('trigger')).toContain(revocationRoutine(name, revocationTriggers.user))
   })
 
+  it('writes every entry under the lock that keeps ids in commit order, taken only for a batch with entries', () => {
+    const text = statements('token_revocation')
+    const inserts = [...text.matchAll(/insert into "token_revocation"/g)]
+    const locked = [...text.matchAll(/if exists \(select [^;]*\) then\n {4}perform pg_catalog\.pg_advisory_xact_lock\('"token_revocation"'::regclass::oid::bigint\);\n {4}insert into "token_revocation" [^;]*;\n {2}end if;/g)]
+    expect(inserts).toHaveLength(6)
+    expect(locked).toHaveLength(inserts.length)
+  })
 })
