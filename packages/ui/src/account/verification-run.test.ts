@@ -21,9 +21,17 @@ const run = (started: MailSenderVerification[], answers: MailSenderVerification[
   return { states, read, wait, done }
 }
 
+// Unit files share a worker, so a timer another file left running would keep `runAllTimersAsync` going: the clock runs a
+// fixed span past the deadline instead. Answers the fake time the run ended at.
+const pastDeadline = verifyDeadline + verifyInterval
 const settle = async (done: Promise<void>) => {
-  await vi.runAllTimersAsync()
-  await done
+  let endedAt = Number.NaN
+  const ended = done.then(() => {
+    endedAt = Date.now()
+  })
+  await vi.advanceTimersByTimeAsync(pastDeadline)
+  await ended
+  return endedAt
 }
 
 describe('a From address verification', () => {
@@ -53,8 +61,7 @@ describe('a From address verification', () => {
   it('times out at its deadline, however many reads that took', async () => {
     const start = Date.now()
     const { states, read, done } = run([pending], [], { delay: 7000 })
-    await settle(done)
-    expect(Date.now() - start).toBe(verifyDeadline)
+    expect((await settle(done)) - start).toBe(verifyDeadline)
     expect(read.mock.calls.length).toBeLessThan(verifyDeadline / verifyInterval)
     expect(states).toEqual([{ status: 'pending' }, { status: 'timed_out' }])
   })
@@ -86,7 +93,7 @@ describe('a From address verification', () => {
   it('rejects as a request fails before the deadline', async () => {
     const { states, done } = run([pending], [], { delay: 1000, fails: true })
     const failed = expect(done).rejects.toThrow('read failed')
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(pastDeadline)
     await failed
     expect(states).toEqual([{ status: 'pending' }])
   })
