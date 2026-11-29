@@ -48,6 +48,13 @@ const scenarios = (server: () => string) => {
     expect(proxy.trips()).toBe(1)
   })
 
+  it("sends a read's queries made at once in one round trip, each its own transaction", async () => {
+    const { db, proxy } = await openApp(server())
+    const [notes, tallies] = await readTransaction(db, 1000, (trx) => Promise.all([trx.selectFrom('notes').select('id').execute(), trx.selectFrom('tallies').select('id').execute()]))
+    expect([notes, tallies]).toEqual([[{ id: 1 }, { id: 2 }], []])
+    expect(proxy.trips()).toBe(1)
+  })
+
   it('sends a batch of query builders in one round trip, with a result per query', async () => {
     const { db, proxy } = await openApp(server())
     const [inserted, read] = await batchTransaction(db, (q) => [q.insertInto('tallies').values({ id: 1 }), q.selectFrom('tallies').select('id')], { readOnly: false, timeoutMs: 1000 })

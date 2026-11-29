@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import { batchPerQuery, type Db } from '@protobase/query'
+import { batchEachQuery, type Db } from '@protobase/query'
 
 /**
  * One transaction whose statements Postgres cancels after `timeoutMs` (SET LOCAL statement_timeout), with `settings`
@@ -14,10 +14,10 @@ export const writeTransaction = <T>(db: Db, timeoutMs: number, run: (trx: Db) =>
 
 /**
  * Runs `run` with a database where every query is its own read-only transaction under `timeoutMs`, with `settings`,
- * sent in one round trip (`batchPerQuery`): Postgres refuses any write.
+ * sent in one round trip (`batchEachQuery`): Postgres refuses any write.
  */
 export const readTransaction = <T>(db: Db, timeoutMs: number, run: (trx: Db) => Promise<T>, settings: Record<string, string> = {}) =>
-  run(batchPerQuery(db, { readOnly: true, timeoutMs, settings }))
+  batchEachQuery(db, { readOnly: true, timeoutMs, settings }, run)
 
 /** A read-only transaction whose statements all read one snapshot (REPEATABLE READ), cancelled after `timeoutMs` each. */
 export const snapshotReadTransaction = <T>(db: Db, timeoutMs: number, run: (trx: Db) => Promise<T>) =>

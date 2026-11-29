@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
 import { interactiveRefusal } from './batch-db'
-import { batchPerQuery, batchTransaction } from './batch-transaction'
+import { batchEachQuery, batchTransaction } from './batch-transaction'
 
 // Kysely's Postgres driver over one pg client that records what it is sent and answers each statement with its text.
 const recordingDb = () => {
@@ -63,20 +63,28 @@ describe('batchTransaction', () => {
   })
 })
 
-describe('batchPerQuery', () => {
-  it('sends each query as its own transaction with the settings', async () => {
+describe('batchEachQuery', () => {
+  it('sends each query as its own transaction with the settings, on one connection', async () => {
     const { db, sent, client } = recordingDb()
-    const each = batchPerQuery(db, { readOnly: true, timeoutMs: 100 })
-    const { rows } = await sql`select 1`.execute(each)
-    await each.selectFrom('a').select('x').execute()
+    const rows = await batchEachQuery(db, { readOnly: true, timeoutMs: 100 }, async (each) => {
+      const { rows } = await sql`select 1`.execute(each)
+      await each.selectFrom('a').select('x').execute()
+      return rows
+    })
     expect(rows).toEqual([{ text: 'select 1' }])
     const framed = (query: string) => ['start transaction read only', 'select set_config($1, $2, true)', query, 'commit']
     expect(sent).toEqual([...framed('select 1'), ...framed('select "x" from "a"')])
-    expect(client.release).toHaveBeenCalledTimes(2)
+    expect(client.release).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a transaction opened on it', () => {
+  it('sends queries made at once without waiting, each batch whole', async () => {
+    const { db, sent } = recordingDb()
+    await batchEachQuery(db, { readOnly: true }, (each) => Promise.all([sql`select 1`.execute(each), sql`select 2`.execute(each)]))
+    expect(sent).toEqual(['start transaction read only', 'select 1', 'commit', 'start transaction read only', 'select 2', 'commit'])
+  })
+
+  it('refuses a transaction opened on it', async () => {
     const { db } = recordingDb()
-    expect(() => batchPerQuery(db, { readOnly: true }).transaction()).toThrow(interactiveRefusal)
+    await expect(batchEachQuery(db, { readOnly: true }, async (each) => each.transaction())).rejects.toThrow(interactiveRefusal)
   })
 })

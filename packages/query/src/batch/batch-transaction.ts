@@ -43,15 +43,16 @@ export const batchTransaction = async <const Queries extends readonly Compilable
 }
 
 /**
- * `db` where every query is its own one-round-trip transaction with `framing`, such as a read-only one under the
- * statement timeout with a caller's claims. Statements share no snapshot, as they would not under READ COMMITTED
- * either, and the pooled connection is free between them.
+ * Runs `run` with `db` where every query is its own one-round-trip transaction with `framing`, such as a read-only one
+ * under the statement timeout with a caller's claims, all on one connection of `db`'s pool, held until `run` is done.
+ * Queries sent at once, such as by `Promise.all`, are not serialised: their batches follow each other on the wire, in
+ * one round trip. Statements share no snapshot, as they would not under READ COMMITTED either, and a pooler in
+ * transaction mode holds a server connection only while a batch runs.
  */
-export const batchPerQuery = (db: Db, framing: Framing) => {
+export const batchEachQuery = <T>(db: Db, framing: Framing, run: (each: Db) => Promise<T>) => {
   ownDatabase(db)
-  const executor = db.getExecutor()
-  return overProvider(db, {
-    provideConnection: (consumer) =>
-      executor.provideConnection((connection) => consumer(sendingConnection(async (query) => (await sendBatch(connection, framing, [query]))[0] as QueryResult<any>))),
+  return db.getExecutor().provideConnection((connection) => {
+    const sending = sendingConnection(async (query) => (await sendBatch(connection, framing, [query]))[0] as QueryResult<any>)
+    return run(overProvider(db, { provideConnection: (consumer) => consumer(sending) }))
   })
 }
