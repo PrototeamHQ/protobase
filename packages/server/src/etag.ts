@@ -18,8 +18,11 @@ export const etagOf = async (entry: Entry, raw: Row, exposed: Row) => {
   return `"h${await hash(stableJson(own))}"`
 }
 
-/** The hash `etagOf` takes of an ETag column's text, computed in the database: the first 32 hex digits of its SHA-256. */
-export const textHash = (value: Expression<unknown>) => sql<string>`left(encode(sha256(convert_to(${value}::text, 'UTF8')), 'hex'), 32)`
+/**
+ * The hash `etagOf` takes of an ETag column's text, computed in the database: the first 32 hex digits of its SHA-256,
+ * of the text `null` for a NULL, as `etagOf` reads one.
+ */
+export const textHash = (value: Expression<unknown>) => sql<string>`left(encode(sha256(convert_to(coalesce(${value}::text, 'null'), 'UTF8')), 'hex'), 32)`
 
 const etagPrefix = (etag: EtagSource) => (etag.kind === 'version' ? 'v' : 't')
 

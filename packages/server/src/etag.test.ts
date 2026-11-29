@@ -16,7 +16,7 @@ const where = (ifMatch: string) => ifMatchCondition(notes, ifMatch).map((conditi
 
 describe('If-Match in the statement', () => {
   it('compares the hash of the ETag column with each version tag sent, weak ones too', () => {
-    expect(where('"vaaa", W/"vbbb"')).toEqual([{ sql: `left(encode(sha256(convert_to("version"::text, 'UTF8')), 'hex'), 32) in ($1, $2)`, parameters: ['aaa', 'bbb'] }])
+    expect(where('"vaaa", W/"vbbb"')).toEqual([{ sql: `left(encode(sha256(convert_to(coalesce("version"::text, 'null'), 'UTF8')), 'hex'), 32) in ($1, $2)`, parameters: ['aaa', 'bbb'] }])
   })
 
   it('matches nothing for tags of another kind, and checks nothing for *', () => {
