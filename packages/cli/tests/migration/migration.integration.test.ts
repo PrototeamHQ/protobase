@@ -137,9 +137,9 @@ export const notes = resource('notes').table('notes').fields({ id: f.integer().r
     expect(await migrationFor(config)).toEqual([])
   })
 
-  it("writes the role of the built-in assistant's read-only queries, then nothing once applied", async () => {
+  it("writes the role of the built-in assistant's read-only queries and the schema of its conversations, then nothing once applied", async () => {
     const config = { webhooks: {}, config: { notes: notes().events((e) => e.crud()) }, assistant: { apiKey: 'test-key' } }
-    expect(await migrationFor(config)).toEqual(['004_query.sql'])
+    expect(await migrationFor(config)).toEqual(['004_query_assistant.sql'])
     await applyAll()
     expect(await migrationFor(config)).toEqual([])
   })

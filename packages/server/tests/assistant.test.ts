@@ -1,13 +1,11 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 import { Kysely, sql } from 'kysely'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { f, resource, type AssistantEvent, type AssistantState } from '@protobase/schema'
 import { applyAssistantEvent, emptyAssistantState, readEventStream } from '@protobase/schema/internal'
 import { createAdmin } from '../src/create-admin'
 import { queryInput } from '../src/assistant/query-runner/query-input'
 import { modulesSql } from '../src/schema-modules/modules-sql'
+import { noInput } from '../src/schema-modules/schema-module'
 import { defineTool } from '../src/assistant/tools'
 import { widget } from '../src/assistant/widget'
 import type { AdminOptions } from '../src/admin-options'
@@ -26,27 +24,27 @@ const proposals = resource('proposals')
   .primaryKey((r) => r.id)
 
 let db: Kysely<any>
-let chats: string
 beforeAll(async () => {
   const pg = await openSnapshotDb('empty')
   await pg.exec('create table tasks (id integer generated always as identity primary key, title text not null, status text not null)')
   await pg.exec('create table proposals (id integer generated always as identity primary key, title text not null, status text not null, decided_by text)')
   db = new Kysely({ dialect: pg.dialect })
-  await pg.exec(modulesSql({ query: queryInput([tasks.toModel(), proposals.toModel()], undefined) }))
-  chats = await mkdtemp(path.join(tmpdir(), 'protobase-assistant-'))
+  await pg.exec(modulesSql({ query: queryInput([tasks.toModel(), proposals.toModel()], undefined), assistant: noInput }))
+})
+// Every test starts a conversation of its own.
+beforeEach(async () => {
+  await sql`truncate assistant.conversation_records`.execute(db)
 })
 afterAll(async () => {
   await sql`do $$ begin execute format('drop owned by %I', left(current_database(), 57) || '_query'); execute format('drop role %I', left(current_database(), 57) || '_query'); end $$`.execute(db)
   await db.destroy()
-  await rm(chats, { recursive: true, force: true })
 })
 
-// An OpenAI-compatible endpoint other than OpenRouter's, which gets plain messages.
-const plain = { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3' }
+// An OpenAI-compatible endpoint other than OpenRouter's, which gets plain messages. Its open chats never check the
+// store for other processes' records during a test, so the recording holds only the queries the requests make.
+const plain = { apiKey: 'key', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3', checkEveryMs: 3_600_000 }
 
-// Each app keeps its conversations in a directory of its own, unless it is given one.
-const admin = (assistant: AdminOptions['assistant']) =>
-  createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: assistant && { chats: path.join(chats, crypto.randomUUID()), ...assistant } } })
+const admin = (assistant: AdminOptions['assistant']) => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: assistant && { checkEveryMs: plain.checkEveryMs, ...assistant } } })
 
 const metaFor = async (app: ReturnType<typeof admin>, roles: string) => (await app.request('/api/meta', { headers: as(1, roles) })).json()
 
@@ -167,21 +165,19 @@ describe('the built-in assistant', () => {
     expect(model.bodies[0].messages[1].content).toBe('The user is on the page /tasks/7 of the app (/<resource> lists records, /<resource>/<key> shows one).\n\nWhat is this?')
   })
 
-  it('keeps conversations in files, so a restarted server shows the chat and the model reads it again', async () => {
-    const directory = path.join(chats, 'restart')
+  it('keeps conversations in the database, so another server on it shows the chat and the model reads it again', async () => {
     const before = fakeModel([says('There are none.')])
-    const first = admin({ ...plain, chats: directory, fetch: before.fetch })
+    const first = admin({ ...plain, fetch: before.fetch })
     const stream = await watch(first, 'admin')
     await first.request('/api/assistant/messages', json({ text: 'Any open tasks?' }, as(1, 'admin')))
     await stream.until(done)
     await stream.stop()
-    expect(await readdir(directory)).toHaveLength(1)
 
     const after = fakeModel([says('Still none.')])
-    const restarted = admin({ ...plain, chats: directory, fetch: after.fetch })
-    const again = await watch(restarted, 'admin')
+    const other = admin({ ...plain, fetch: after.fetch })
+    const again = await watch(other, 'admin')
     expect(again.state().messages.map((message) => message.parts.map((part) => part.type === 'text' && part.text))).toEqual([['Any open tasks?'], ['There are none.']])
-    await restarted.request('/api/assistant/messages', json({ text: 'And now?' }, as(1, 'admin')))
+    await other.request('/api/assistant/messages', json({ text: 'And now?' }, as(1, 'admin')))
     await again.until((state) => state.messages.length === 4 && !state.replying)
     await again.stop()
     expect(after.bodies[0].messages.slice(1)).toEqual([
@@ -230,11 +226,12 @@ describe('the built-in assistant', () => {
 
     const card = cardOf(stream.state())!
     expect(card).toMatchObject({ title: 'Run this change?', body: 'Adds the task Ship.', code: `insert into tasks (title, status) values ('Ship', 'open') returning title`, actions: [{ id: 'approve', label: 'Approve', style: 'primary' }, { id: 'reject', label: 'Reject' }] })
-    expect(stream.state().replying).toBe(true)
+    await stream.until((state) => !state.replying)
     expect((await sql`select * from tasks`.execute(db)).rows).toEqual([])
 
     expect((await app.request('/api/assistant/actions', json({ partId: card.id, actionId: 'approve' }, as(1, 'admin')))).status).toBe(202)
-    await stream.until(done)
+    expect((await app.request('/api/assistant/actions', json({ partId: card.id, actionId: 'approve' }, as(1, 'admin')))).status).not.toBe(202)
+    await stream.until((state) => cardOf(state)?.note !== undefined && done(state))
     await stream.stop()
     expect(cardOf(stream.state())).toMatchObject({ note: 'Approved.' })
     expect(cardOf(stream.state())).not.toHaveProperty('actions')
@@ -250,8 +247,9 @@ describe('the built-in assistant', () => {
     const stream = await watch(app, 'ai')
     await app.request('/api/assistant/messages', json({ text: 'Delete every task' }, as(1, 'ai')))
     await stream.until((state) => cardOf(state)?.actions !== undefined)
+    await stream.until((state) => !state.replying)
     await app.request('/api/assistant/actions', json({ partId: cardOf(stream.state())!.id, actionId: 'reject' }, as(1, 'ai')))
-    await stream.until(done)
+    await stream.until((state) => cardOf(state)?.note !== undefined && done(state))
     await stream.stop()
     expect(cardOf(stream.state())).toMatchObject({ note: 'Rejected. Nothing ran.' })
     expect((await sql`select * from tasks`.execute(db)).rows).toHaveLength(1)
@@ -304,7 +302,7 @@ const stampDecider: NonNullable<AdminOptions['writeHooks']>[number] = async (eve
 
 describe('app tools in the built-in assistant', () => {
   const app = (fetch: typeof globalThis.fetch) =>
-    createAdmin({ resources: [tasks, proposals], db, authenticate: testAuthenticator, options: { writeHooks: [stampDecider], assistant: { ...plain, chats: path.join(chats, crypto.randomUUID()), fetch, tools: [proposeTask] } } })
+    createAdmin({ resources: [tasks, proposals], db, authenticate: testAuthenticator, options: { writeHooks: [stampDecider], assistant: { ...plain, fetch, tools: [proposeTask] } } })
 
   it('offers them after the built-in tools, and refuses a name taken twice', () => {
     expect(() => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: { ...plain, tools: [{ ...proposeTask, name: 'run_read_only_query' }] } } })).toThrow('Two assistant tools are named "run_read_only_query"')

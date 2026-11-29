@@ -121,6 +121,11 @@ describe('neededModules', () => {
     expect(ids(app([tickets.toModel()]))).not.toContain('query')
   })
 
+  it("needs the assistant schema, last, with the built-in assistant, whose conversations it keeps", () => {
+    expect(ids(app([], { assistant: true }))).toEqual(['assistant'])
+    expect(ids(app([], { readOnlyQueries: true }))).not.toContain('assistant')
+  })
+
   it('needs the calls schema and the notices table rings reach open pages through, in the schema events names', () => {
     const calls = neededModules(app([], { calls: {}, events: { schema: 'events' } }))
     expect(Object.keys(calls)).toEqual(['notices', 'calls', 'limits'])

@@ -46,6 +46,8 @@ export type ModuleApp = {
   userTables?: boolean
   /** Whether read-only queries run, of the built-in assistant or the MCP endpoint's `sql`, as a role of their own that must not read the auth store. */
   readOnlyQueries?: boolean
+  /** Whether the built-in assistant serves, whose conversations are kept in the assistant schema. */
+  assistant?: boolean
   /** Whether the app has API functions, any of which may be a TCP bridge whose tokens are kept in the limits schema. */
   functions?: boolean
 }
@@ -93,5 +95,6 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.unsubscribe && { unsubscribes: noInput }),
     ...(app.readOnlyQueries && { query: queryInput(app.models, app.authStore) }),
     ...(limits && { limits: noInput }),
+    ...(app.assistant && { assistant: noInput }),
   }
 }

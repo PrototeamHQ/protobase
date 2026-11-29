@@ -368,10 +368,10 @@
                 }
               ]
             },
-            "chats": {
+            "checkEveryMs": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "number"
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
