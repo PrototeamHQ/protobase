@@ -71,21 +71,38 @@ describe('createConversations', () => {
   it('keeps nothing a reload read while a reply started here', async () => {
     const { store } = memoryConversationStore()
     let hold: Promise<void> | undefined
-    const slow: typeof store = { ...store, load: async (owner, id) => { const records = await store.load(owner, id); await hold; return records } }
+    let reached = () => {}
+    const slow: typeof store = {
+      ...store,
+      load: async (owner, id) => {
+        const records = await store.load(owner, id)
+        reached()
+        await hold
+        return records
+      },
+    }
     const conversations = createConversations({ store: slow })
     const conversation = await conversations('ann')
     conversation.subscribe(() => {})
     let release = () => {}
     hold = new Promise<void>((resolve) => (release = resolve))
+    const loaded = new Promise<void>((resolve) => (reached = resolve))
     const reloading = conversations('ann')
+    // The reload has read the store, still empty, and waits; a whole reply starts and ends meanwhile.
+    await loaded
     conversation.apply({ type: 'patch', replying: true })
     conversation.apply({ type: 'message', message: said('m1', 'user', 'Hi') })
-    release()
-    await reloading
-    expect(conversation.state()).toMatchObject({ replying: true, messages: [said('m1', 'user', 'Hi')] })
     conversation.remember(user('Hi'))
     await conversation.save()
-    expect(await store.load('ann', 'chat')).toHaveLength(2)
+    conversation.apply({ type: 'patch', replying: false })
+    release()
+    await reloading
+
+    expect(conversation.state()).toEqual({ messages: [said('m1', 'user', 'Hi')], replying: false })
+    expect(conversation.transcript()).toEqual([user('Hi')])
+    conversation.apply({ type: 'message', message: said('m2', 'user', 'Again') })
+    await conversation.save()
+    expect(await store.load('ann', 'chat')).toHaveLength(3)
   })
 
   it('saves the changed messages and the new transcript, and loads them back after a restart', async () => {
