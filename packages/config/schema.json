@@ -367,16 +367,6 @@
                   "$ref": "#/definitions/EnvValue"
                 }
               ]
-            },
-            "chats": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "$ref": "#/definitions/EnvValue"
-                }
-              ]
             }
           },
           "additionalProperties": false
