@@ -20,8 +20,8 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"organizations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["2"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"name\" as \"name\", \"t\".\"id\"::text as \"__pb_key0\" from \"organizations\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["2"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["name",25],["__pb_key0",25]],"rows":[
@@ -31,8 +31,8 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"organizations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["2"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"insert into \"organizations\" (\"name\") values ($1) returning \"id\" as \"id\", \"name\" as \"name\"","params":["Initech"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["name",25]],"rows":[["3","Initech"]]}},
@@ -164,8 +164,8 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"organizations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["2"]]}}
+      {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"organizations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["2"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ],
     "an OAuth client's access token for the API > keeps working through a refresh, and stops at once when the person disconnects the client#0": [
       {"sql":"select \"primary\".* from (select * from \"oauth_resource\" where \"oauth_resource\".\"identifier\" = $1) as \"primary\"","params":["http://localhost:5173/api"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",25],["identifier",25],["name",25],["access_token_ttl",23],["refresh_token_ttl",23],["signing_algorithm",25],["signing_key_id",25],["allowed_scopes",3802],["custom_claims",3802],["dpop_bound_access_tokens_required",16],["disabled",16],["created_at",1184],["updated_at",1184],["policy_version",23],["metadata",3802]],"rows":[]}},

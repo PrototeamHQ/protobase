@@ -214,8 +214,8 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"organizations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["2"]]}}
+      {"sql":"\n    select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)\n  ","params":["\"organizations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["2"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ],
     "sessions and tokens while organizations are off after being on > end for someone no longer a member of the default organization, who gets no new token#0": [
       {"sql":"select \"primary\".* from (select * from \"oauth_resource\" where \"oauth_resource\".\"identifier\" = $1) as \"primary\"","params":["http://localhost:5173/api/mcp"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",25],["identifier",25],["name",25],["access_token_ttl",23],["refresh_token_ttl",23],["signing_algorithm",25],["signing_key_id",25],["allowed_scopes",3802],["custom_claims",3802],["dpop_bound_access_tokens_required",16],["disabled",16],["created_at",1184],["updated_at",1184],["policy_version",23],["metadata",3802]],"rows":[]}},
