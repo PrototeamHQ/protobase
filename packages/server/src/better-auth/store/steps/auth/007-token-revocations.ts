@@ -1,0 +1,116 @@
+import { sql } from 'kysely'
+import { tableId } from '../../../names/identifiers'
+import { revocationKeptSeconds, revocationTriggers } from '../../../revocations/revocation-names'
+import { ddl } from '../../ddl'
+import type { MigrationNames, Step } from '../step'
+
+// The parts every trigger function shares: the table, a function's name beside it, and the delete of the entries no
+// token outlives, which each revoking statement runs, so the table holds about a day of revocations.
+const parts = ({ table }: MigrationNames) => {
+  const revocation = table('token_revocation')
+  const r = revocation.columns
+  const kept = sql.raw(`interval '${revocationKeptSeconds} seconds'`)
+  return {
+    revocation,
+    insert: ddl`insert into ${revocation} (${r.user_id}, ${r.session_id}, ${r.revoked_at})`,
+    purge: ddl`delete from ${revocation} where ${r.revoked_at} < pg_catalog.clock_timestamp() - ${kept}`,
+    fn: (name: string) => tableId(revocation.schema, `${revocation.name}_${name}`),
+    trigger: (name: string) => `${revocation.name}_${name}`,
+  }
+}
+
+const now = sql.raw('pg_catalog.clock_timestamp()')
+
+/**
+ * The token revocations: one entry for a session that ended, and one for a user whose roles, ban or memberships changed
+ * or who was deleted, which refuses their tokens issued before it (a token's `rev` claim is the user's latest entry
+ * then, `revocations/revocation-reads.ts`). Triggers write them whatever made the change: a sign-out of one or every
+ * device, a password change, a stopped staff session, a ban, an admin or SQL. `revoked_at` is the time of the change
+ * itself, which the reads also go by for entries a slower transaction commits after later ones. The user table's triggers
+ * are left out when it is one Protobase did not make, which `revocations/revocation-reads.ts` reads as no triggers.
+ */
+export const tokenRevocations: Step = {
+  step: 7,
+  version: 20,
+  name: 'token_revocations',
+  title: 'The token revocations, and the triggers that write them as sessions end and users change',
+  tables: ['token_revocation'],
+  statements: (names) => {
+    const { revocation, insert, purge, fn, trigger } = parts(names)
+    const r = revocation.columns
+    const session = names.table('session')
+    const user = names.table('user')
+    const u = user.columns
+    return [
+      ddl`create table ${revocation} (
+  id bigint generated always as identity primary key,
+  ${r.user_id} text not null,
+  ${r.session_id} text,
+  ${r.revoked_at} timestamptz not null
+)`,
+      ddl`create index ${revocation.index('token_revocation_user_id_idx')} on ${revocation} (${r.user_id}, id)`,
+      ddl`create index ${revocation.index('token_revocation_revoked_at_idx')} on ${revocation} (${r.revoked_at})`,
+      // Sessions are deleted rather than marked, so the delete stands for the end.
+      ddl`create function ${fn('session_ended')}() returns trigger language plpgsql as $$
+begin
+  ${insert} select ended.${session.columns.user_id}::text, ended.id::text, ${now} from ended;
+  ${purge};
+  return null;
+end
+$$`,
+      ddl`create trigger ${trigger(revocationTriggers.session)} after delete on ${session} referencing old table as ended for each statement execute function ${fn('session_ended')}()`,
+      ...names.userDdl([
+        ddl`create function ${fn('user_changed')}() returns trigger language plpgsql as $$
+begin
+  ${insert} values (new.id::text, null, ${now});
+  ${purge};
+  return null;
+end
+$$`,
+        ddl`create trigger ${trigger(revocationTriggers.user)} after update of ${u.role}, ${u.banned}, ${u.ban_expires} on ${user} for each row
+  when (old.${u.role} is distinct from new.${u.role} or old.${u.banned} is distinct from new.${u.banned} or old.${u.ban_expires} is distinct from new.${u.ban_expires})
+  execute function ${fn('user_changed')}()`,
+        ddl`create function ${fn('users_deleted')}() returns trigger language plpgsql as $$
+begin
+  ${insert} select gone.id::text, null, ${now} from gone;
+  ${purge};
+  return null;
+end
+$$`,
+        ddl`create trigger ${trigger('users_deleted')} after delete on ${user} referencing old table as gone for each statement execute function ${fn('users_deleted')}()`,
+      ]),
+    ]
+  },
+  adds: {
+    // A membership added, changed or ended changes the roles and organizations of its user's tokens.
+    organizations: (names) => {
+      const { insert, purge, fn, trigger } = parts(names)
+      const member = names.table('member')
+      const m = member.columns
+      const moved = [m.organization_id, m.user_id, m.role, m.app_roles].map((column) => ddl`old.${column} is distinct from new.${column}`)
+      return [
+        ddl`create function ${fn('members_moved')}() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    ${insert} select distinct added.${m.user_id}::text, null::text, ${now} from added;
+  else
+    ${insert} select distinct removed.${m.user_id}::text, null::text, ${now} from removed;
+  end if;
+  ${purge};
+  return null;
+end
+$$`,
+        ddl`create trigger ${trigger('members_added')} after insert on ${member} referencing new table as added for each statement execute function ${fn('members_moved')}()`,
+        ddl`create trigger ${trigger('members_removed')} after delete on ${member} referencing old table as removed for each statement execute function ${fn('members_moved')}()`,
+        ddl`create function ${fn('member_changed')}() returns trigger language plpgsql as $$
+begin
+  ${insert} select distinct moved.id, null::text, ${now} from (values (old.${m.user_id}::text), (new.${m.user_id}::text)) as moved (id);
+  ${purge};
+  return null;
+end
+$$`,
+        ddl`create trigger ${trigger('member_changed')} after update on ${member} for each row when (${sql.join(moved, sql` or `)}) execute function ${fn('member_changed')}()`,
+      ]
+    },
+  },
+}

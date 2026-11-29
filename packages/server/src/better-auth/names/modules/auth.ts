@@ -1,6 +1,6 @@
 import { field, own, type ModuleDeclaration } from '../declaration'
 
-/** Sign-in itself: users, with their roles and bans, sessions, accounts, codes, the token signing keys and the record of its steps. */
+/** Sign-in itself: users, with their roles and bans, sessions, accounts, codes, the token signing keys, the token revocations and the record of its steps. */
 export const auth = {
   id: 'auth',
   requires: [],
@@ -70,6 +70,12 @@ export const auth = {
       model: 'jwks',
       scope: 'global',
       columns: { public_key: field('publicKey'), private_key: field('privateKey'), created_at: field('createdAt'), expires_at: field('expiresAt'), alg: field('alg'), crv: field('crv') },
+    },
+    // Written by the triggers of `store/steps/auth/007-token-revocations.ts` alone; read by `revocations/`.
+    token_revocation: {
+      scope: 'global',
+      columns: { user_id: field('userId'), session_id: field('sessionId'), revoked_at: field('revokedAt') },
+      indexes: ['token_revocation_user_id_idx', 'token_revocation_revoked_at_idx'],
     },
     auth_steps: {
       scope: 'global',

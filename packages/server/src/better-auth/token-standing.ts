@@ -28,7 +28,8 @@ export const tokenClaims = (payload: JWTPayload, roles: readonly string[], tenan
   ...(typeof tenant === 'string' && { organizationId: tenant }),
 })
 
-const revoked = () => unauthorized('The bearer token was revoked: get a new one')
+/** The 401 of a token that no longer stands, so the client asks its session for a new one. */
+export const revoked = () => unauthorized('The bearer token was revoked: get a new one')
 
 /** Whether the user's ban stands at `now`: it has no end, or its end is still to come. */
 export const bannedNow = (user: Pick<StandingUser, 'banned' | 'banExpires'>, now: Date) => Boolean(user.banned) && (!user.banExpires || user.banExpires > now)

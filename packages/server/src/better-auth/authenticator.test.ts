@@ -264,3 +264,32 @@ describe('DPoP-bound tokens', () => {
     await refused(mcp, request(`DPoP ${unbound}`, await proof(unbound)))
   })
 })
+
+describe("the app's own tokens with auth.tokens", () => {
+  // Ana's session s1 in the store, and a copy of the revocations that holds none of hers.
+  const store = fakeAdapter({ user: [ana], session: [{ id: 's1', userId: 'ana', expiresAt: new Date(Date.now() + 3_600_000), impersonatedBy: null }] })
+  const reads: string[] = []
+  const revocations = { standing: async ({ userId }: { userId: string }) => (reads.push(userId), 'standing' as const) }
+  const withTokens = (tokens: { check: 'revocations' | 'database'; databaseRoles: string[] }) =>
+    betterAuthAuthenticator({ auth: Object.assign(authOver(store.adapter), { tokens: { ...tokens, revocations } }) })
+  const own = (claims: Record<string, unknown>) => token({ aud: issuer, typ: 'JWT', claims: { sid: 's1', ...claims } })
+
+  it('checks a token with rev against the revocations, which read nothing of the store, so a token whose session is gone still works', async () => {
+    const gone = fakeAdapter({ user: [ana] })
+    const authenticate = betterAuthAuthenticator({ auth: Object.assign(authOver(gone.adapter), { tokens: { check: 'revocations', databaseRoles: [], revocations } }) })
+    reads.length = 0
+    expect(await authenticate(request(`Bearer ${await own({ rev: 0 })}`))).toMatchObject({ user: { id: 'ana', roles: ['sales'] }, signIn: { session: 's1', staff: false } })
+    expect(reads).toEqual(['ana'])
+  })
+
+  it("checks in the store with check 'database', for a role databaseRoles lists, and for a token without rev", async () => {
+    const gone = fakeAdapter({ user: [ana] })
+    const over = (tokens: { check: 'revocations' | 'database'; databaseRoles: string[] }) => betterAuthAuthenticator({ auth: Object.assign(authOver(gone.adapter), { tokens: { ...tokens, revocations } }) })
+    reads.length = 0
+    await refused(over({ check: 'database', databaseRoles: [] }), request(`Bearer ${await own({ rev: 0 })}`))
+    await refused(over({ check: 'revocations', databaseRoles: ['sales'] }), request(`Bearer ${await own({ rev: 0 })}`))
+    await refused(over({ check: 'revocations', databaseRoles: [] }), request(`Bearer ${await own({})}`))
+    expect(reads).toEqual([])
+    expect(await withTokens({ check: 'database', databaseRoles: [] })(request(`Bearer ${await own({ rev: 0 })}`))).toMatchObject({ user: { id: 'ana' }, signIn: { session: 's1' } })
+  })
+})

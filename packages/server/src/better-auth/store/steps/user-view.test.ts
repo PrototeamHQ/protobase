@@ -15,7 +15,10 @@ const statementsOf = (options: UserTableOptions) => {
   const rendered = renderSteps(migrationNames({ schema: 'app_auth', names, users: userTable(options), uuidIds: true }), names.modules, () => false, { default: { id: 'main', name: 'Main', slug: 'main' }, existingUsersRole: 'sales' })
   return rendered.flatMap((part) => part.statements.map(ddlText))
 }
-const userDdl = (statement: string) => /^(create table if not exists|alter table|create index if not exists "\w+" on) "app_auth"\."users"/.test(statement) || statement === pgTrgm
+const userDdl = (statement: string) =>
+  /^(create table if not exists|alter table|create index if not exists "\w+" on) "app_auth"\."users"/.test(statement) || statement === pgTrgm || userRevocations.test(statement)
+// The triggers that revoke a changed or deleted user's tokens, and their functions.
+const userRevocations = /^create (function "app_auth"\."token_revocation_(user_changed|users_deleted)"|trigger "\w+" after (update of [^\n]*|delete) on "app_auth"\."users")/
 // Only the index of the users' names needs pg_trgm, so a store over a view makes neither.
 const pgTrgm = 'create extension if not exists pg_trgm'
 // What each column holding a user's id references.
@@ -37,7 +40,7 @@ describe('the store over a user view', () => {
   })
 
   it('makes the user table and its columns without the option, and points the foreign keys at it', () => {
-    expect(plain.filter(userDdl)).toEqual([
+    expect(plain.filter((statement) => userDdl(statement) && !userRevocations.test(statement))).toEqual([
       'create table if not exists "app_auth"."users" (id uuid default pg_catalog.gen_random_uuid() primary key)',
       expect.stringMatching(/^alter table "app_auth"\."users"\n {2}add column if not exists "name" text not null,/),
       'alter table "app_auth"."users" add column if not exists "raw_user_meta_data" jsonb',
@@ -50,5 +53,6 @@ describe('the store over a user view', () => {
       'alter table "app_auth"."users" add column if not exists "last_organization_id" text',
     ])
     expect(new Set(references(plain))).toEqual(new Set(['references "app_auth"."users" (id)']))
+    expect(plain.filter((statement) => userRevocations.test(statement))).toHaveLength(4)
   })
 })
