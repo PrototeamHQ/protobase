@@ -3,7 +3,7 @@ import { findOrganizationByKey } from './organizations/host'
 import { mayEnter, startingOrganization } from './organizations/session-organization'
 import type { AuthContext } from './organizations/store'
 import { maxTokenTtlSeconds } from './revocations/revocation-names'
-import { latestRevocation } from './revocations/revocation-reads'
+import { revocationHorizon } from './revocations/revocation-reads'
 import { storeSqlOf } from './store/store-sql'
 import { tokenClaims } from './token-claims'
 
@@ -37,8 +37,8 @@ const organizationOf = async (auth: AdminAuth, adapter: AuthContext['adapter'], 
  * Mints a bearer token for an existing user: signed with the JWT plugin's keys, same issuer, audience and claims as
  * `/api/auth/token` for a new session of theirs (see `tokenClaims`), so the API accepts it like a token from a browser
  * session. It carries the role the user last chose, else their first; with organizations, the claims of
- * `options.organization`, else of the organization a new session would start in, and `rev`, the user's latest token
- * revocation, so a later one refuses it. Host side only: there is no HTTP route for this.
+ * `options.organization`, else of the organization a new session would start in, and `rev`, so a revocation that commits
+ * after the claims were read sends it to the store check. Host side only: there is no HTTP route for this.
  */
 export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) => {
   const ttl = options.ttlSeconds ?? defaultTtlSeconds
@@ -48,14 +48,17 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   if (options.organization !== undefined && !auth.organizations) throw new Error('Organizations are off: a token cannot name an organization')
   const context = (await auth.$context) as unknown as AuthContext
   const { adapter } = context
-  const user = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: options.email.toLowerCase() }] })
+  const found = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: options.email.toLowerCase() }] })
+  if (!found) throw new Error(`No user with email ${options.email}`)
+  // `rev` before the user and their memberships are read for the claims (`revocationHorizon`).
+  const rev = await revocationHorizon(storeSqlOf(context))
+  const user = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'id', value: found.id }] })
   if (!user) throw new Error(`No user with email ${options.email}`)
   if (user.banned) throw new Error(`${options.email} is banned`)
   const organizationId = auth.organizations ? await organizationOf(auth, adapter, user, options.organization) : undefined
   const claims = await tokenClaims(user, { wanted: [user.lastRole], organizationId, ...(auth.organizations && { organizations: adapter }) })
   const issuedAt = Math.floor(Date.now() / 1000)
   await auth.api.ensureSigningKey()
-  const rev = await latestRevocation(storeSqlOf(context), user.id)
   const { token } = await auth.api.signJWT({
     body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, rev, ...claims } },
   })

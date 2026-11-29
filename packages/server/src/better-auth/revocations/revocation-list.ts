@@ -1,19 +1,19 @@
-import { clockMarginSeconds, revocationKeptSeconds } from './revocation-names'
-import { lateCommitSeconds, type Revocation, type RevocationsRead } from './revocation-reads'
+import { revocationKeptSeconds } from './revocation-names'
+import type { Revocation, RevocationsRead } from './revocation-reads'
 
-/** A token as the revocations see it: its user, its session (`sid`), its `rev` claim and when it was issued (`iat`, in seconds). */
-export type RevocableToken = { userId: string; sessionId?: string; rev: number; issuedAt: number }
+/** A token as the revocations see it: its user, its session (`sid`) and its `rev` claim (`revocationHorizon`). */
+export type RevocableToken = { userId: string; sessionId?: string; rev: number }
 
 /**
- * Whether a token stands against the revocations: `untracked` while the user table has no trigger that writes them,
- * so a role change or a ban would go unseen, or while an entry its `rev` counts may have committed after its issue read
- * the session and the user; the token must then be checked in the store instead.
+ * Whether a token stands against the revocations, or must be checked in the store instead: `untracked` while the user
+ * table has no trigger that writes them, so a role change or a ban would go unseen, or once its session or its user
+ * has an entry of a transaction at or past its `rev`, which may have committed after it was issued.
  */
-export type RevocationStanding = 'standing' | 'revoked' | 'untracked'
+export type RevocationStanding = 'standing' | 'untracked'
 
 export type RevocationListOptions = {
-  /** Reads the entries after an id, 0 for every one (`readRevocations`). */
-  read: (after: number) => Promise<RevocationsRead>
+  /** Reads the entries committed since a snapshot, every one without it (`readRevocations`). */
+  read: (since?: string) => Promise<RevocationsRead>
   /** Where a failed read in the background goes. */
   report: (error: unknown) => void
   now?: () => number
@@ -23,7 +23,7 @@ export type RevocationListOptions = {
   staleMs?: number
 }
 
-/** The revocations of this instance: entries kept by user and by session, each its latest id, for `revocationKeptSeconds`. */
+/** The revocations of this instance: entries kept by user and by session, each its latest transaction's, for `revocationKeptSeconds`. */
 export type RevocationList = { standing: (token: RevocableToken) => Promise<RevocationStanding> }
 
 /**
@@ -35,13 +35,13 @@ export type RevocationList = { standing: (token: RevocableToken) => Promise<Revo
 export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000, staleMs = 2000 }: RevocationListOptions): RevocationList => {
   const users = new Map<string, Revocation>()
   const sessions = new Map<string, Revocation>()
-  let after = 0
+  let snapshot: string | undefined
   let userTrigger = false
   let readAt: number | undefined
   let reading: Promise<void> | undefined
 
   const keep = (byKey: Map<string, Revocation>, key: string, entry: Revocation) => {
-    if ((byKey.get(key)?.id ?? 0) < entry.id) byKey.set(key, entry)
+    if ((byKey.get(key)?.txid ?? 0) < entry.txid) byKey.set(key, entry)
   }
   // The entries no token outlives go, as they go from the table.
   const prune = (byKey: Map<string, Revocation>, before: number) => {
@@ -51,8 +51,8 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
     for (const entry of result.entries) {
       if (entry.sessionId === null) keep(users, entry.userId, entry)
       else keep(sessions, entry.sessionId, entry)
-      after = Math.max(after, entry.id)
     }
+    snapshot = result.snapshot
     userTrigger = result.userTrigger
     readAt = at
     const before = at - revocationKeptSeconds * 1000
@@ -62,7 +62,7 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
   // Concurrent checks share one read.
   const refresh = () => {
     const at = now()
-    reading ??= read(after)
+    reading ??= read(snapshot)
       .then((result) => apply(result, at))
       .finally(() => {
         reading = undefined
@@ -71,17 +71,14 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
   }
 
   return {
-    standing: async ({ userId, sessionId, rev, issuedAt }) => {
+    standing: async ({ userId, sessionId, rev }) => {
       const age = readAt === undefined ? Infinity : now() - readAt
       if (age > staleMs) await refresh().catch((error: unknown) => (readAt === undefined ? Promise.reject(error) : report(error)))
       else if (age > refreshMs) refresh().catch(report)
       if (!userTrigger) return 'untracked'
-      const entries = [users.get(userId), sessionId === undefined ? undefined : sessions.get(sessionId)].filter((entry) => entry !== undefined)
-      if (entries.some((entry) => entry.id > rev)) return 'revoked'
-      // An entry `rev` counts that was written shortly before the token may have committed after the issue read the
-      // session and the user, or after a later entry gave the token its `rev`, as ids are taken before commit.
-      const settled = (issuedAt - lateCommitSeconds - clockMarginSeconds) * 1000
-      return entries.some((entry) => entry.revokedAt.getTime() > settled) ? 'untracked' : 'standing'
+      const entries = [users.get(userId), sessionId === undefined ? undefined : sessions.get(sessionId)]
+      // The store tells a token whose change came after it from one issued after the change, as it reads them now.
+      return entries.some((entry) => entry !== undefined && entry.txid >= rev) ? 'untracked' : 'standing'
     },
   }
 }

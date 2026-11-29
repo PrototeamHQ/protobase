@@ -98,6 +98,25 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     await refusedSoon(ana)
   })
 
+  it('end a token issued while a role change was open once it commits, though another entry of theirs committed first', async () => {
+    const { store, signIn, tokenOf, call, refusedSoon, request } = await serve()
+    const laptop = await signIn('bob@example.com')
+    const phone = await signIn('bob@example.com')
+    const pool = store.pool()
+    const open = await pool.connect()
+    await open.query('begin')
+    await open.query(`update "user" set role = 'support' where email = 'bob@example.com'`)
+    // The phone signs out after the role change wrote its entry, and commits first; the laptop's token, issued now,
+    // reads the old role.
+    expect((await request('/api/auth/sign-out', { cookie: phone, body: {} })).status).toBe(200)
+    const token = await tokenOf(laptop)
+    expect(await call(token)).toMatchObject({ user: { roles: ['sales'] } })
+    await open.query('commit')
+    open.release()
+    await refusedSoon(token)
+    expect(await call(await tokenOf(laptop))).toMatchObject({ user: { roles: ['support'] } })
+  })
+
   it("check a token in the store with check 'database' or for a role databaseRoles lists", async () => {
     for (const tokens of [{ check: 'database' as const }, { databaseRoles: ['sales'] }]) {
       const { signIn, tokenOf, call, sent, forget, request } = await serve({ tokens })
@@ -111,8 +130,8 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     }
   })
 
-  it("end a member's tokens when their membership changes or ends, and keep the entries only for a day", async () => {
-    const { store, auth, signIn, tokenOf, call, refusedSoon } = await serve({ organizations: { create: 'everyone', default: { id: 'main', name: 'Main', slug: 'main' } } })
+  it("follow a member's changed membership, and keep the entries only for a day", async () => {
+    const { store, auth, signIn, tokenOf, call } = await serve({ organizations: { create: 'everyone', default: { id: 'main', name: 'Main', slug: 'main' } } })
     await createOrganization(auth, { name: 'Acme', slug: 'acme', owner: 'bob@example.com' })
     const token = await tokenOf(await signIn('bob@example.com'))
     await call(token)
@@ -121,7 +140,8 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     const unchanged = await count()
     await store.exec(`update member set role = 'admin' where user_id = (select id from "user" where email = 'bob@example.com')`)
     expect(await count()).toBe(unchanged + 1)
-    await refusedSoon(token)
+    // The token then gets the store check, which answers the organization role as it is now.
+    await vi.waitFor(() => expect(call(token)).resolves.toMatchObject({ organization: { role: 'admin' } }), { timeout: 5000, interval: 200 })
     const before = await count()
     await store.exec(`update token_revocation set revoked_at = revoked_at - interval '2 days'`)
     await store.exec(`delete from member`)

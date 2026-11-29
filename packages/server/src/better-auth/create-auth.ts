@@ -74,7 +74,6 @@ import { setPasswordPath, setPasswordPlugin } from './set-password'
 import { rolesPlugin } from './roles/roles-plugin'
 import { versionedSecrets } from './secret-versions'
 import { signingKeyRotation, signingKeys } from './signing-keys'
-import type { RoleSession, RoleUser } from './roles/session-role'
 import type { Session } from '../types'
 import { platformSignInFor, platformSignInProvider, providerPagesOffPlugin, resolvePlatformSignIns, type PlatformSignIn, type ResolvedPlatformSignIn } from './platform-sign-in'
 import { readPlatformSignIns } from './platform-sign-in-env'
@@ -544,12 +543,13 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // The token carries the session's active role alone; see `narrowClaims`. `sid` names the session, so the
       // authenticator refuses the token once it is signed out, against the revocations (`revocationClaims`) or the
       // store (`checkTokenStanding`).
-      definePayload: async ({ user, session }) => {
-        const { activeRole, activeOrganizationId } = session as RoleSession
-        const wanted = [activeRole, (user as RoleUser).lastRole]
+      // The claims come from the session and the user as `revocationClaims` reads them after `rev`, not as given here.
+      definePayload: async ({ session: given }) => {
         const store = await context()
-        const claims = await tokenClaims(user, { wanted, organizationId: activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
-        return { ...claims, sid: session.id, ...(await revocationClaims(storeSqlOf(store), session, tokenLifetimeSeconds)) }
+        const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given.id, tokenLifetimeSeconds)
+        const wanted = [session.activeRole, user.lastRole]
+        const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
+        return { ...claims, sid: session.id, ...revocation }
       },
     },
     // Tokens come from `/token` only, which the sign-in policy holds back until required methods are set up.

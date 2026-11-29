@@ -26,10 +26,10 @@ const usersOnce = (users: ReturnType<typeof ddl>) => ddl`select once.id, null::t
 
 /**
  * The token revocations: one entry for a session that ended, and one for a user whose roles, ban or memberships changed
- * or who was deleted, which refuses their tokens issued before it (a token's `rev` claim is the user's latest entry
- * then, `revocations/revocation-reads.ts`). Triggers write them whatever made the change: a sign-out of one or every
+ * or who was deleted, which refuses their tokens issued before it commits (`txid`, the transaction that wrote it, against
+ * a token's `rev` claim, `revocations/revocation-reads.ts`). Triggers write them whatever made the change: a sign-out of one or every
  * device, a password change, a stopped staff session, a ban, an admin or SQL. `revoked_at` is the time of the change
- * itself, which the reads also go by for entries a slower transaction commits after later ones. The user table's triggers
+ * itself, by which the entry goes a day later. The user table's triggers
  * are left out when it is one Protobase did not make, which `revocations/revocation-reads.ts` reads as no triggers.
  */
 export const tokenRevocations: Step = {
@@ -49,9 +49,10 @@ export const tokenRevocations: Step = {
   id bigint generated always as identity primary key,
   ${r.user_id} text not null,
   ${r.session_id} text,
-  ${r.revoked_at} timestamptz not null
+  ${r.revoked_at} timestamptz not null,
+  ${r.txid} xid8 not null default pg_catalog.pg_current_xact_id()
 )`,
-      ddl`create index ${revocation.index('token_revocation_user_id_idx')} on ${revocation} (${r.user_id}, id)`,
+      ddl`create index ${revocation.index('token_revocation_txid_idx')} on ${revocation} (${r.txid})`,
       ddl`create index ${revocation.index('token_revocation_revoked_at_idx')} on ${revocation} (${r.revoked_at})`,
       // Sessions are deleted rather than marked, so the delete stands for the end.
       ddl`create function ${fn('session_ended')}() returns trigger language plpgsql as $$
