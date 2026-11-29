@@ -1,20 +1,26 @@
 import { describe, expect, it, vi } from 'vitest'
 import { revocationList } from './revocation-list'
 import { revocationKeptSeconds } from './revocation-names'
-import type { Revocation, RevocationsRead } from './revocation-reads'
+import { lateCommitSeconds, type Revocation, type RevocationsCursor, type RevocationsRead } from './revocation-reads'
 
 const at = new Date('2026-08-01T12:00:00Z')
 
-// A table of revocations the list reads, on a clock the test moves. `commit` adds an entry at the user's revision, its
-// id the next one, as entries take their ids as they commit.
+// A table of revocations the list reads, on a clock the test moves, which the database's clock follows. `commit` adds
+// an entry at the user's revision, its id the next one unless given, as entries take their ids and times as their
+// transactions commit.
 const setup = (userTrigger = true) => {
   const entries: Revocation[] = []
+  let clock = at.getTime()
   const table = {
     userTrigger,
-    commit: (userId: string, rev: number, sessionId: string | null = null) => entries.push({ id: entries.length + 1, userId, sessionId, rev, revokedAt: at }),
+    commit: (userId: string, rev: number, sessionId: string | null = null, id = entries.length + 1, revokedAt = new Date(clock)) => entries.push({ id, userId, sessionId, rev, revokedAt }),
   }
-  let clock = at.getTime()
-  const read = vi.fn(async (after: number): Promise<RevocationsRead> => ({ userTrigger: table.userTrigger, entries: entries.filter((one) => one.id > after) }))
+  const late = ({ at: before }: RevocationsCursor, entry: Revocation) => before !== undefined && entry.revokedAt.getTime() > Date.parse(before) - lateCommitSeconds * 1000
+  const read = vi.fn(async (cursor: RevocationsCursor): Promise<RevocationsRead> => ({
+    userTrigger: table.userTrigger,
+    at: new Date(clock).toISOString(),
+    entries: entries.filter((one) => one.id > cursor.after || late(cursor, one)),
+  }))
   const report = vi.fn()
   const list = revocationList({ read, report, now: () => clock })
   return { table, read, report, list, tick: (ms: number) => (clock += ms) }
@@ -42,18 +48,28 @@ describe('revocationList', () => {
     expect(await list.standing({ userId: 'ana', rev: 7 })).toBe('standing')
   })
 
+  it('reads an entry with a lower id that commits after a read saw a higher one, however long the list waited', async () => {
+    const { table, list, tick } = setup()
+    // Ana's entry took id 1 as its commit began, Bob's id 2 committed first, and a read took Bob's.
+    table.commit('bob', 1, null, 2)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
+    table.commit('ana', 1, null, 1, new Date(at.getTime() - 10))
+    tick(10 * 60 * 1000)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+  })
+
   it('reads once before the first check, then again in the background after a second, from the last id it read', async () => {
     const { table, read, list, tick } = setup()
     table.commit('ana', 1)
     await list.standing({ userId: 'ana', rev: 1 })
     await list.standing({ userId: 'ana', rev: 1 })
-    expect(read.mock.calls).toEqual([[0]])
+    expect(read.mock.calls).toEqual([[{ after: 0 }]])
     table.commit('ana', 2)
     tick(1001)
     // The check that starts the read answers from the copy it has; the next one sees the new entry.
     expect(await list.standing({ userId: 'ana', rev: 1 })).toBe('standing')
     expect(await list.standing({ userId: 'ana', rev: 1 })).toBe('revoked')
-    expect(read.mock.calls).toEqual([[0], [1]])
+    expect(read.mock.calls).toEqual([[{ after: 0 }], [{ after: 1, at: at.toISOString() }]])
   })
 
   it('waits for a read when its copy is older than two seconds, as after a quiet spell', async () => {
