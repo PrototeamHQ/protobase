@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { CompiledQuery, type DatabaseConnection } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { sendBatch } from './pipelined-batch'
@@ -102,6 +103,12 @@ describe('sendBatch', () => {
       expect(Object.hasOwn(one, 'getTime')).toBe(false)
     }
     expect([number, none]).toEqual(['1.5', null])
+
+    const otherRealm = heldConnection()
+    const sentOtherRealm = sendBatch(otherRealm.connection, { readOnly: false }, [CompiledQuery.raw('insert $1', [runInNewContext('new Date(0)')])])
+    otherRealm.answer()
+    await sentOtherRealm
+    expect(otherRealm.sent[1]?.parameters[0]).toBeInstanceOf(Date)
 
     const failing = {
       toJSON: () => {

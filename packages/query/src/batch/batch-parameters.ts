@@ -1,4 +1,5 @@
 import type { CompiledQuery } from 'kysely'
+import { isDate } from 'node:util/types'
 
 // A value with its own encoding (`toPostgres`), which node-postgres runs only as it sends the statement.
 const hasOwnEncoding = (value: object) => typeof (value as { toPostgres?: unknown }).toPostgres === 'function'
@@ -11,7 +12,7 @@ const encoded = (value: unknown): unknown => {
   if (value === null || value === undefined) return value
   if (typeof value !== 'object') return String(value)
   if (ArrayBuffer.isView(value)) return Buffer.from(value.buffer, value.byteOffset, value.byteLength)
-  if (value instanceof Date) return new Date(Date.prototype.getTime.call(value))
+  if (isDate(value)) return new Date(Date.prototype.getTime.call(value))
   if (Array.isArray(value)) return Array.from(value, encoded)
   if (hasOwnEncoding(value)) throw new TypeError('A batch refuses a parameter with its own toPostgres encoding: pass the value it encodes to instead')
   return JSON.stringify(value)
