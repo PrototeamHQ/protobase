@@ -1,38 +1,60 @@
 import { describe, expect, it } from 'vitest'
 import type { AssistantMessage } from '@protobase/schema'
 import type { ChatMessage } from './chat-completions'
-import type { ConversationRecord, ConversationStore } from './conversation-store'
+import type { ConversationStore } from './conversation-store'
 import { createConversations } from './conversations'
-
-// A store in memory that records every append.
-const memoryStore = () => {
-  const files = new Map<string, ConversationRecord[]>()
-  const appends: ConversationRecord[][] = []
-  const store: ConversationStore = {
-    load: async (owner, id) => files.get(`${owner}/${id}`) ?? [],
-    append: async (owner, id, records) => {
-      appends.push(records)
-      files.set(`${owner}/${id}`, [...(files.get(`${owner}/${id}`) ?? []), ...records])
-    },
-    list: async () => [],
-  }
-  return { store, appends }
-}
+import { memoryConversationStore } from './testing/memory-conversation-store'
 
 const said = (id: string, from: 'user' | 'assistant', text: string): AssistantMessage => ({ id, from, parts: [{ type: 'text', id: `${id}-text`, text }] })
 const user = (content: string): ChatMessage => ({ role: 'user', content })
 const assistant = (content: string): ChatMessage => ({ role: 'assistant', content })
 
 describe('createConversations', () => {
-  it('gives each owner one conversation, the same one to every request', async () => {
-    const conversations = createConversations()
+  it('gives each owner one conversation, the same one to every request while a tab streams it', async () => {
+    const conversations = createConversations(memoryConversationStore())
     const [first, again] = await Promise.all([conversations('ann'), conversations('ann')])
     expect(first).toBe(again)
     expect(await conversations('bob')).not.toBe(first)
+    const stop = first.subscribe(() => {})
+    expect(await conversations('ann')).toBe(first)
+    stop()
+    expect(await conversations('ann')).not.toBe(first)
+  })
+
+  it('keeps a conversation only while a tab streams it or a turn runs, so memory does not grow with the users', async () => {
+    const conversations = createConversations(memoryConversationStore())
+    const first = await conversations('ann')
+    first.apply({ type: 'patch', replying: true })
+    expect(await conversations('ann')).toBe(first)
+    first.apply({ type: 'patch', replying: false })
+    expect(await conversations('ann')).not.toBe(first)
+  })
+
+  it('reads the store again at every request while no turn runs here, and shows it to the open tabs', async () => {
+    const { store } = memoryConversationStore()
+    const [here, elsewhere] = [createConversations({ store }), createConversations({ store })]
+    const tab = await here('ann')
+    const events: string[] = []
+    tab.subscribe((event) => events.push(event.type))
+    const other = await elsewhere('ann')
+    other.apply({ type: 'message', message: said('m1', 'user', 'Hi') })
+    other.remember(user('Hi'))
+    await other.save()
+
+    expect(await here('ann')).toBe(tab)
+    expect(tab.state().messages).toEqual([said('m1', 'user', 'Hi')])
+    expect(tab.transcript()).toEqual([user('Hi')])
+    expect(events).toEqual(['state'])
+
+    tab.apply({ type: 'patch', replying: true })
+    other.apply({ type: 'message', message: said('m2', 'user', 'Again') })
+    await other.save()
+    await here('ann')
+    expect(tab.state().messages).toHaveLength(1)
   })
 
   it('saves the changed messages and the new transcript, and loads them back after a restart', async () => {
-    const { store, appends } = memoryStore()
+    const { store, appends } = memoryConversationStore()
     const conversation = await createConversations({ store })('ann')
     conversation.apply({ type: 'message', message: said('m1', 'user', 'How many orders?') })
     conversation.apply({ type: 'patch', replying: true })
@@ -56,7 +78,7 @@ describe('createConversations', () => {
   })
 
   it('saves a replaced state whole', async () => {
-    const { store, appends } = memoryStore()
+    const { store, appends } = memoryConversationStore()
     const conversation = await createConversations({ store })('ann')
     conversation.apply({ type: 'message', message: said('m1', 'user', 'Hi') })
     conversation.apply({ type: 'state', state: { messages: [said('m2', 'assistant', 'Fresh start')], replying: true } })
@@ -66,13 +88,13 @@ describe('createConversations', () => {
   })
 
   it('keeps the last messages of the chat', async () => {
-    const conversation = await createConversations({ keepMessages: 2 })('ann')
+    const conversation = await createConversations({ store: memoryConversationStore().store, keepMessages: 2 })('ann')
     for (const id of ['m1', 'm2', 'm3']) conversation.apply({ type: 'message', message: said(id, 'user', id) })
     expect(conversation.state().messages.map((message) => message.id)).toEqual(['m2', 'm3'])
   })
 
   it('drops the older half of a long transcript at a user message, so its start stays the same for several turns', async () => {
-    const conversation = await createConversations({ keepTranscript: 6 })('ann')
+    const conversation = await createConversations({ store: memoryConversationStore().store, keepTranscript: 6 })('ann')
     const turn = (n: number) => conversation.remember(user(`q${n}`), { role: 'assistant', content: null, tool_calls: [{ id: `c${n}`, type: 'function', function: { name: 'run', arguments: '{}' } }] }, { role: 'tool', tool_call_id: `c${n}`, content: 'rows' }, assistant(`a${n}`))
     turn(1)
     turn(2)

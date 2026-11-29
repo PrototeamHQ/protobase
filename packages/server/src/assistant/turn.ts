@@ -1,12 +1,12 @@
-import type { AssistantPart } from '@protobase/schema'
-import { isReadOnly } from '../error-handler'
 import type { Session } from '../types'
-import { requestApproval } from './approval'
-import { withCacheBreakpoints } from './cache-breakpoints'
-import { ModelError, streamChatCompletion, type ChatMessage, type ModelSettings, type ReasoningEffort, type ToolCall } from './chat-completions'
+import { endedCard, type ApprovalAnswer } from './approval'
+import type { ModelSettings, ReasoningEffort } from './chat-completions'
+import type { PausedTurn } from './conversation-store'
 import type { Conversation } from './conversations'
-import { noRecords, type ToolRecords } from './records'
-import type { AssistantTool, ReadableResources, ToolContext } from './tools'
+import { closedTurn, waitingCalls } from './paused-turn'
+import type { ToolRecords } from './records'
+import type { AssistantTool, ReadableResources } from './tools'
+import { carryOn } from './turn-steps'
 
 export type TurnOptions = {
   model: ModelSettings
@@ -33,68 +33,40 @@ export type TurnOptions = {
    * Off by default: an endpoint that does not know the field may refuse it.
    */
   cache?: boolean
+  /** The clock a card's expiry is set by. */
+  now?: () => Date
 }
-
-const noResources = async (): Promise<ReadableResources> => ({ models: [], views: [] })
-
-const toolResult = async (call: ToolCall, tools: AssistantTool[], context: ToolContext) => {
-  const tool = tools.find((entry) => entry.name === call.function.name)
-  if (!tool) return `There is no tool named "${call.function.name}".`
-  const args: unknown = call.function.arguments ? JSON.parse(call.function.arguments) : {}
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) return 'The arguments must be a JSON object.'
-  return tool.run(args as Record<string, unknown>, context)
-}
-
-const failure = (error: unknown, report?: (error: unknown) => void) => {
-  if (error instanceof ModelError) return error.message
-  if (error instanceof SyntaxError) return 'The model answered with JSON that could not be read.'
-  // A write during a deploy's write freeze fails as expected: nothing to report.
-  if (!isReadOnly(error)) report?.(error)
-  return 'The server failed to answer.'
-}
-
-// The request with breakpoints after the system prompt, after the transcript of earlier turns and after its last message.
-const marked = (messages: ChatMessage[], before: number, cache: boolean) => (cache ? withCacheBreakpoints(messages, [0, before, messages.length - 1]) : messages)
 
 /**
  * One turn of the chat: adds the user's message, then calls the model with the transcript and the tools, runs the
  * tools it calls and calls it again with their results, until it answers without a tool call. Its text streams into
- * one assistant message, beside the parts tools show; a failure ends the turn with a danger card. The transcript keeps
- * every message as the model read it, so the next turn's request starts with the same prefix; the turn ends by saving
- * the conversation.
+ * one assistant message, beside the parts tools show; a failure ends the turn with a danger card. A tool that asks for
+ * approval (`ToolContext.approve`) shows a card and pauses the turn, which `resumeTurn` goes on with once the user
+ * answers; a message sent instead declines the card. The transcript keeps every message as the model read it, so the
+ * next turn's request starts with the same prefix; the turn ends by saving the conversation.
  */
 export const runTurn = async (options: TurnOptions, text: string) => {
-  const { model, conversation, session, system, tools = [], maxSteps = 8, reasoning, cache = false } = options
-  const messageId = crypto.randomUUID()
-  const show = (part: AssistantPart) => conversation.apply({ type: 'part', messageId, part })
-  const context: ToolContext = { session, conversation, show, approve: (request) => requestApproval(conversation, messageId, request), records: options.records ?? noRecords, resources: options.resources ?? noResources }
-  const specs = tools.map((tool) => ({ type: 'function' as const, function: { name: tool.name, description: tool.description, parameters: tool.parameters } }))
-
+  const { conversation } = options
+  const waiting = conversation.paused()
+  if (waiting) {
+    const { event, messages } = closedTurn(waiting, 'declined')
+    conversation.apply(event)
+    conversation.remember(...messages)
+    conversation.settle()
+  }
   conversation.apply({ type: 'message', message: { id: crypto.randomUUID(), from: 'user', parts: [{ type: 'text', id: crypto.randomUUID(), text }] } })
   conversation.apply({ type: 'patch', replying: true })
   conversation.remember({ role: 'user', content: options.context ? `${options.context}\n\n${text}` : text })
-  const earlier = [{ role: 'system' as const, content: system }, ...conversation.transcript()]
-  // The turn's messages join the transcript only when it ends well, so a failed turn leaves a valid one.
-  const added: ChatMessage[] = []
+  await carryOn(options, { messageId: crypto.randomUUID(), added: [], step: 0 })
+}
 
-  const steps = async () => {
-    for (let step = 0; step < maxSteps; step++) {
-      const part = { type: 'text' as const, id: `${messageId}-${step}`, text: '' }
-      const { content, toolCalls, reasoningDetails } = await streamChatCompletion(model, marked([...earlier, ...added], earlier.length - 2, cache), (piece) => {
-        part.text += piece
-        show({ ...part })
-      }, { tools: specs, reasoning })
-      added.push({ role: 'assistant', content: content || null, ...(toolCalls.length > 0 && { tool_calls: toolCalls }), ...(reasoningDetails.length > 0 && { reasoning_details: reasoningDetails }) })
-      if (toolCalls.length === 0) return
-      for (const call of toolCalls) added.push({ role: 'tool', tool_call_id: call.id, content: await toolResult(call, tools, context) })
-    }
-    show({ type: 'text', id: `${messageId}-stopped`, text: `Stopped after ${maxSteps} steps.` })
-  }
-
-  await steps().then(
-    () => conversation.remember(...added),
-    (error: unknown) => show({ type: 'card', id: `${messageId}-error`, title: 'The assistant could not answer', tone: 'danger', body: failure(error, options.report) }),
-  )
-  // Saved before the user may send the next message.
-  await conversation.save().finally(() => conversation.apply({ type: 'patch', replying: false }))
+/**
+ * Goes on with the turn that paused for `turn`'s card, once `answer` was claimed (`Conversation.claim`): runs the call
+ * that asked again, its `approve` giving the answer, then the calls after it, and calls the model on as `runTurn` does.
+ */
+export const resumeTurn = async (options: TurnOptions, { turn, answer }: { turn: PausedTurn; answer: ApprovalAnswer }) => {
+  const { conversation } = options
+  conversation.apply({ type: 'patch', replying: true })
+  conversation.apply({ type: 'part', messageId: turn.messageId, part: endedCard(turn.card, answer) })
+  await carryOn(options, { messageId: turn.messageId, added: turn.added, step: turn.step, resumed: { calls: waitingCalls(turn), answer } })
 }

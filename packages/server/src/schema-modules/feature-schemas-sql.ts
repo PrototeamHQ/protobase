@@ -67,3 +67,6 @@ export const querySchemaSql = (models: readonly ResourceModel[], auth?: StoreNam
 
 /** The `limits` schema of the rate limits every process serving the app shares. */
 export const limitsSchemaSql = () => modulesSql({ limits: noInput })
+
+/** The `assistant` schema of the built-in assistant's conversations. */
+export const assistantSchemaSql = () => modulesSql({ assistant: noInput })

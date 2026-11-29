@@ -1,4 +1,5 @@
 import type { Db } from '@protobase/query'
+import { withoutAppPlugins } from '../better-auth/store/store-db'
 import type { Meta } from '../meta'
 import type { Authenticator, Session } from '../types'
 import { appContext } from './app-context'
@@ -6,18 +7,17 @@ import { checkedTools } from './checked-tools'
 import { seesAssistant } from './assistant-settings'
 import { openRouterUrl } from './model-settings'
 import type { ModelSettings } from './chat-completions'
-import { conversationKey, createConversations } from './conversations'
-import { fileConversationStore } from './file-conversation-store'
+import { databaseConversationStore } from './conversation-table/database-conversation-store'
+import { conversationKey, createConversations, type Conversation } from './conversations'
 import { assistantProtocolRoutes } from './protocol-routes'
 import { readOnlyQueryTool, readWriteQueryTool } from './query-tools'
 import { readableResources } from './readable-resources'
 import type { ToolRecords } from './records'
 import type { AssistantTool } from './tools'
-import { runTurn } from './turn'
+import { resumeTurn, runTurn, type TurnOptions } from './turn'
 
 export type BuiltInAssistantInput = {
   model: ModelSettings
-  chats: string
   db: Db
   meta: Meta
   authenticate: Authenticator
@@ -34,31 +34,38 @@ const pageContext = (page: string | undefined) => page && `The user is on the pa
  * Protobase's own assistant: answers questions about the app, reads its data with read-only queries and proposes
  * changes the user approves, with the app's own tools besides, for callers with the `admin` or `ai` role. Made only of
  * the exported building blocks and its prompt, which describes what the caller may see of the app. Conversations are
- * files in the `chats` directory. On OpenRouter it caches the prompt and asks for little reasoning.
+ * kept in the assistant schema of the app's database, which every process serving the app shares. On OpenRouter it
+ * caches the prompt and asks for little reasoning.
  */
-export const builtInAssistant = ({ model, chats, db, meta, authenticate, tools: appTools = [], records, report }: BuiltInAssistantInput) => {
-  const conversations = createConversations({ store: fileConversationStore(chats) })
+export const builtInAssistant = ({ model, db, meta, authenticate, tools: appTools = [], records, report }: BuiltInAssistantInput) => {
+  const conversations = createConversations({ store: databaseConversationStore(withoutAppPlugins(db, 'the conversations of every organization are in one table')) })
   const tools = checkedTools([readOnlyQueryTool(db), readWriteQueryTool(db), ...appTools])
   const onOpenRouter = model.baseUrl === openRouterUrl
+  const turnOptions = async (session: Session, conversation: Conversation, page?: string): Promise<TurnOptions> => {
+    const { body } = await meta.forCaller(session)
+    return {
+      model,
+      conversation,
+      session,
+      system: appContext(body.resources, body.views),
+      tools,
+      ...(records && { records: records(session) }),
+      resources: () => readableResources(meta, session),
+      report,
+      ...(page && { context: pageContext(page) }),
+      ...(onOpenRouter && { cache: true, reasoning: 'low' as const }),
+    }
+  }
   return assistantProtocolRoutes({
     authenticate,
     allows: (session) => seesAssistant(session.user.roles),
     conversationOf: (session) => conversations(conversationKey(session)),
     report,
     onMessage: async ({ text, page }, session, conversation) => {
-      const { body } = await meta.forCaller(session)
-      await runTurn({
-        model,
-        conversation,
-        session,
-        system: appContext(body.resources, body.views),
-        tools,
-        ...(records && { records: records(session) }),
-        resources: () => readableResources(meta, session),
-        report,
-        ...(page && { context: pageContext(page) }),
-        ...(onOpenRouter && { cache: true, reasoning: 'low' as const }),
-      }, text)
+      await runTurn(await turnOptions(session, conversation, page), text)
+    },
+    onAnswer: async (answered, session, conversation) => {
+      await resumeTurn(await turnOptions(session, conversation), answered)
     },
   })
 }

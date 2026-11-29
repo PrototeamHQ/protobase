@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
-import { authSchemaMigration, jobsSchemaSql, limitsSchemaSql } from '@protobase/server'
+import { assistantSchemaSql, authSchemaMigration, jobsSchemaSql, limitsSchemaSql } from '@protobase/server'
 import { buildAuth } from '@protobase/server/internal'
 import { queryDdl } from '../../test-support/fixtures/query-ddl'
 import { restDdl } from '../../test-support/fixtures/rest-ddl'
@@ -37,10 +37,11 @@ export const snapshotTemplates = {
     await exec(db, queryDdl)
     await exec(db, 'vacuum analyze')
   }),
-  /** The server tests' fixture (test-support/server.ts), with the limits schema its sign-ins count in. */
-  fixture: snapshot('snapshot_fixture_test_template', ['test-support/fixtures/server-ddl.ts', 'packages/server/src/limits'], async (db) => {
+  /** The server tests' fixture (test-support/server.ts), with the limits schema its sign-ins count in and the assistant schema its built-in assistant keeps conversations in. */
+  fixture: snapshot('snapshot_fixture_test_template', ['test-support/fixtures/server-ddl.ts', 'packages/server/src/limits', 'packages/server/src/assistant/conversation-table'], async (db) => {
     await exec(db, serverDdl)
     await exec(db, limitsSchemaSql())
+    await exec(db, assistantSchemaSql())
     await exec(db, 'vacuum analyze')
   }),
   /** An app moved from Supabase, for `/api/sb/rest/v1`: Supabase's roles and `auth` functions, tables under RLS, functions to call. */

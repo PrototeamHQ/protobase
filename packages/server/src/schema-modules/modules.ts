@@ -23,6 +23,7 @@ import { workflowStorageModule } from '../workflows/storage/storage-module'
 import { workflowsSchemaModule } from '../workflows/workflows-schema-module'
 import { userTablesModule } from '../user-tables/user-tables-module'
 import { queryModule } from '../assistant/query-runner/query-module'
+import { assistantModule } from '../assistant/conversation-table/assistant-module'
 import type { ModuleInput, ModuleModel, SchemaModule } from './schema-module'
 import { latestModel } from './module-difference'
 
@@ -57,6 +58,7 @@ export const schemaModules = {
   unsubscribes: unsubscribesModule,
   query: queryModule,
   limits: limitsModule,
+  assistant: assistantModule,
 } satisfies Record<string, SchemaModule>
 
 export type SchemaModuleId = keyof typeof schemaModules
