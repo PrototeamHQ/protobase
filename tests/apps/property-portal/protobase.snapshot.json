@@ -3,9 +3,9 @@
   "protobaseVersion": "0.14.2",
   "endsAt": {
     "file": "035_auth.sql",
-    "id": "b2ad2172-0801-493b-8bb5-ca4b1233d2c8"
+    "id": "3d8d0d8e-5c80-4f0f-87ee-d55424b03ecf"
   },
-  "modelHash": "81508143bea2d9d5a35e066bfbf3644cbc0bc7499c5c357bf58620a23c0bed59",
+  "modelHash": "24118ad8a396830f05a1181a3a6a308ababcc2cf74ecafc5794654a89352091d",
   "model": {
     "auth": {
       "schema": "auth",
@@ -119,12 +119,19 @@
                 "user_id": "user_id",
                 "session_id": "session_id",
                 "revoked_at": "revoked_at",
-                "txid": "txid"
+                "rev": "rev"
               },
               "indexes": {
-                "token_revocation_txid_idx": "token_revocation_txid_idx",
                 "token_revocation_revoked_at_idx": "token_revocation_revoked_at_idx"
               }
+            },
+            "token_revision": {
+              "name": "token_revision",
+              "scope": "global",
+              "columns": {
+                "rev": "rev"
+              },
+              "indexes": {}
             },
             "auth_steps": {
               "name": "auth_steps",
@@ -680,14 +687,16 @@
       "auth.staff_sign_in.user_id",
       "auth.staff_sign_in_session_id_idx",
       "auth.staff_sign_in_started_at_idx",
+      "auth.token_revision",
+      "auth.token_revision.id",
+      "auth.token_revision.rev",
       "auth.token_revocation",
       "auth.token_revocation.id",
+      "auth.token_revocation.rev",
       "auth.token_revocation.revoked_at",
       "auth.token_revocation.session_id",
-      "auth.token_revocation.txid",
       "auth.token_revocation.user_id",
       "auth.token_revocation_revoked_at_idx",
-      "auth.token_revocation_txid_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",
       "auth.two_factor.failed_verification_count",
