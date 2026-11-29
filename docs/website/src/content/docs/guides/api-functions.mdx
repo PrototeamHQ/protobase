@@ -106,6 +106,8 @@ The queries are built up front: the callback gets a database that only builds th
 - **A stored procedure or a trigger**, when the decision needs data the queries read: Postgres makes it next to the data.
 - **A write that checks an ETag**, such as `records.update(resource, key, data, { etag })`, which fails with `412` when the record changed after it was read.
 
+<gap>Kysely's interactive `db.transaction().execute(...)` cannot be refused yet because moving Protobase's own interactive transactions to batches is not implemented.</gap>
+
 ## Reading and writing records as the caller
 
 <Code code={readyForPickup} lang="ts" title="functions/ready-for-pickup.ts" />
