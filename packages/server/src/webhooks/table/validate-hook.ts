@@ -3,6 +3,7 @@ import { badRequest } from '../../problem'
 import type { PipelineHook, WriteCheck } from '../../types'
 import { subscriptionProblems } from '../route-events'
 import { parseEvents } from './options'
+import { forResources } from '../../hook-scope'
 
 const isHeaders = (value: unknown) =>
   value === null || value === undefined || (typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((item) => typeof item === 'string'))
@@ -11,7 +12,7 @@ const isHeaders = (value: unknown) =>
  * Checks a webhook subscription as it is written: events that are declared, a filter that checks against every resource
  * it covers, and headers of text. A refusal is a 400 problem, and the write rolls back.
  */
-export const subscriptionWriteCheck = (models: readonly ResourceModel[]): PipelineHook => async (event) => {
+export const subscriptionWriteCheck = (models: readonly ResourceModel[]): PipelineHook => forResources(['webhook_subscriptions'], async (event) => {
   if (event.resource.name !== 'webhook_subscriptions' || !event.after) return
   const { events, url, filter, headers } = event.after as { events: string; url: string; filter?: string | null; headers?: unknown }
   const candidate = { kind: 'subscription', name: 'it', options: { events: parseEvents(events), url, ...(filter && { when: filter }) } } as const
@@ -21,7 +22,7 @@ export const subscriptionWriteCheck = (models: readonly ResourceModel[]): Pipeli
     ...(isHeaders(headers) ? [] : ['headers must be an object of text values']),
   ]
   if (problems.length > 0) throw badRequest('invalid-webhook-subscription', `The webhook subscription cannot be saved: ${problems.join('; ')}`)
-}
+})
 
 /**
  * Checks the URL a webhook subscription is given before its write's transaction opens, since that resolves its host:

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { inject } from 'vitest'
 import { testClock } from './clock'
 
@@ -21,6 +22,13 @@ const fakeBase = testClock.getTime() - 86_400_000
 const timestamp = /(\d{4})-(\d{2})-(\d{2})([ T])(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}(?::\d{2})?)?/g
 const token = /\{\{now:(\d+):([ T]):(-|\d):([^}]*)\}\}/g
 
+// The hash an ETag takes of a time's text (`textHash`, `etagOf`): a param carrying the hash of a fake time, such as an
+// If-Match the database checks, goes to Postgres as the hash of the real time, as a fake time itself does.
+const hex32 = /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/g
+const hashToken = /\{\{nowhash:(\d+):([ T]):([^}]*)\}\}/g
+const textHash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 32)
+const fakeText = (n: number, sep: string, zone: string) => format(fakeServerTime(n), { sep, digits: '-', zone })
+
 type Parts = { sep: string; digits: string; zone: string; utc: boolean; micros: number }
 
 const parse = (match: RegExpExecArray): Parts => {
@@ -42,12 +50,16 @@ export const fakeServerTime = (n: number) => (fakeBase + n) * 1000
 
 /** Replaces each token in `text` with the fake time it stands for. */
 export const decodeTimes = (text: string) =>
-  text.replace(token, (_, n: string, sep: string, digits: string, zone: string) => format(fakeServerTime(Number(n)), { sep, digits, zone }))
+  text
+    .replace(token, (_, n: string, sep: string, digits: string, zone: string) => format(fakeServerTime(Number(n)), { sep, digits, zone }))
+    .replace(hashToken, (_, n: string, sep: string, zone: string) => textHash(fakeText(Number(n), sep, zone)))
 
 /** The Postgres clock's times of one recording, real on the way in and tokens in the file. */
 export const createServerTimes = () => {
   const numbers = new Map<string, number>()
   const reals = new Map<number, { micros: number; n: number }>()
+  // By the hash of a fake time's text, the hash of the real one's and the file's token.
+  const hashes = new Map<string, { real: string; kept: string }>()
   const key = (micros: number, { sep, zone }: Pick<Parts, 'sep' | 'zone'>) => `${micros}${sep}${zone}`
   // By the real clock, as the tests' Date is fake: from a minute before the run, for a server clock that is a little off,
   // to 30 days after now, for what Postgres sets ahead, such as a job's keep_until. The tests' clock and what they
@@ -57,17 +69,18 @@ export const createServerTimes = () => {
 
   /** Postgres's text with its clock's times as tokens; new times are numbered in time order. */
   const encodeResult = (texts: string[]) => {
-    const fresh = new Map<string, Parts>()
+    const fresh = new Map<string, Parts & { text: string }>()
     for (const text of texts) for (const match of text.matchAll(timestamp)) {
       const parts = parse(match)
       if (!isServerTime(parts.micros) || numbers.has(key(parts.micros, parts))) continue
       if (!parts.utc) throw new Error(`Postgres returned a time in zone ${parts.zone}; the snapshot tests need its TimeZone to be UTC`)
-      fresh.set(key(parts.micros, parts), parts)
+      fresh.set(key(parts.micros, parts), { ...parts, text: match[0] })
     }
-    for (const [k, { micros }] of [...fresh].sort(([, a], [, b]) => a.micros - b.micros)) {
+    for (const [k, { micros, sep, zone, text }] of [...fresh].sort(([, a], [, b]) => a.micros - b.micros)) {
       const n = numbers.size + 1
       numbers.set(k, n)
       reals.set(fakeServerTime(n), { micros, n })
+      hashes.set(textHash(fakeText(n, sep, zone)), { real: textHash(text), kept: `{{nowhash:${n}:${sep}:${zone}}}` })
     }
     return (text: string) => text.replace(timestamp, (...match) => {
       const parts = parse(match as unknown as RegExpExecArray)
@@ -84,8 +97,9 @@ export const createServerTimes = () => {
       const real = reals.get(parts.micros)
       return real === undefined ? match[0] : by(real, parts)
     })
-  const toReal = (text: string) => replaceFakes(text, ({ micros }, parts) => format(micros, { ...parts, digits: '6' }))
-  const toKept = (text: string) => replaceFakes(text, ({ n }, parts) => `{{now:${n}:${parts.sep}:${parts.digits}:${parts.zone}}}`)
+  const replaceHashes = (text: string, by: 'real' | 'kept') => text.replace(hex32, (hash) => hashes.get(hash)?.[by] ?? hash)
+  const toReal = (text: string) => replaceHashes(replaceFakes(text, ({ micros }, parts) => format(micros, { ...parts, digits: '6' })), 'real')
+  const toKept = (text: string) => replaceHashes(replaceFakes(text, ({ n }, parts) => `{{now:${n}:${parts.sep}:${parts.digits}:${parts.zone}}}`), 'kept')
 
   return { encodeResult, toReal, toKept }
 }
