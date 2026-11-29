@@ -16,7 +16,7 @@ export const runTurn = async (options: TurnOptions, text: string) => {
   const { conversation } = options
   const waiting = conversation.paused()
   if (waiting) {
-    const { event, messages } = closedTurn(waiting, 'declined')
+    const { event, messages } = closedTurn(waiting, 'declined', options.locale)
     conversation.apply(event)
     conversation.remember(...messages)
     conversation.settle()
@@ -34,6 +34,6 @@ export const runTurn = async (options: TurnOptions, text: string) => {
 export const resumeTurn = async (options: TurnOptions, { turn, answer }: { turn: PausedTurn; answer: ApprovalAnswer }) => {
   const { conversation } = options
   conversation.apply({ type: 'patch', replying: true })
-  conversation.apply({ type: 'part', messageId: turn.messageId, part: endedCard(turn.card, answer) })
+  conversation.apply({ type: 'part', messageId: turn.messageId, part: endedCard(turn.card, answer, options.locale) })
   await carryOn(options, { messageId: turn.messageId, added: turn.added, step: turn.step, resumed: { calls: waitingCalls(turn), answer } })
 }

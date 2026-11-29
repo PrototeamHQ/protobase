@@ -1,3 +1,4 @@
+import type { Locale } from '@protobase/schema/internal'
 import type { Session } from '../types'
 import type { ModelSettings, ReasoningEffort } from './chat-completions'
 import type { Conversation } from './conversations'
@@ -29,6 +30,8 @@ export type TurnOptions = {
    * Off by default: an endpoint that does not know the field may refuse it.
    */
   cache?: boolean
+  /** The language of the texts the user sees, such as cards; English by default, as the dock sends none. */
+  locale?: Locale
   /** The clock a card's expiry is set by. */
   now?: () => Date
 }

@@ -1,4 +1,6 @@
 import type { AssistantCardPart, AssistantTone } from '@protobase/schema'
+import type { Locale } from '@protobase/schema/internal'
+import { messages } from '../locale/messages'
 
 export type ApprovalRequest = {
   title: string
@@ -30,16 +32,10 @@ export class ApprovalNeeded extends Error {
 /** How a card ended: answered, or closed without an answer by a new message or a server that stopped mid-call. */
 export type CardEnd = ApprovalAnswer | 'declined' | 'interrupted'
 
-const notes: Record<CardEnd, string> = {
-  approved: 'Approved.',
-  rejected: 'Rejected. Nothing ran.',
-  expired: 'Not answered in time. Nothing ran.',
-  declined: 'Not answered before the next message. Nothing ran.',
-  interrupted: 'Answered, but the server stopped before the result was saved.',
-}
+const text = messages('assistant/approval')
 
-/** The card of `request`, with Approve and Reject buttons. */
-export const approvalCard = (request: ApprovalRequest): AssistantCardPart => ({
+/** The card of `request`, with Approve and Reject buttons; English unless `locale` names the user's language. */
+export const approvalCard = (request: ApprovalRequest, locale: Locale = 'en'): AssistantCardPart => ({
   type: 'card',
   id: crypto.randomUUID(),
   title: request.title,
@@ -48,11 +44,11 @@ export const approvalCard = (request: ApprovalRequest): AssistantCardPart => ({
   ...(request.body && { body: request.body }),
   ...(request.code && { code: request.code }),
   ...(request.fields && { fields: request.fields }),
-  actions: [{ id: 'approve', label: request.approveLabel ?? 'Approve', style: 'primary' }, { id: 'reject', label: request.rejectLabel ?? 'Reject' }],
+  actions: [{ id: 'approve', label: request.approveLabel ?? text(locale)('approve'), style: 'primary' }, { id: 'reject', label: request.rejectLabel ?? text(locale)('reject') }],
 })
 
 /** The card once it ended: without its buttons, saying how it ended. */
-export const endedCard = ({ actions: _actions, ...card }: AssistantCardPart, end: CardEnd): AssistantCardPart => ({ ...card, note: notes[end] })
+export const endedCard = ({ actions: _actions, ...card }: AssistantCardPart, end: CardEnd, locale: Locale = 'en'): AssistantCardPart => ({ ...card, note: text(locale)(end) })
 
 /** The answer a click on button `actionId` gives at `now`: `expired` past `expiresAt`, none for a button the card lacks. */
 export const clickedAnswer = (actionId: string, expiresAt: string, now: Date): ApprovalAnswer | undefined => {
