@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import type { StoreSql } from '../store/store-sql'
-import { revocationTriggers } from './revocation-names'
+import { revocationRoutine, revocationTriggers } from './revocation-names'
 
 /** One token revocation: of one session, or with `sessionId` null of every token of the user issued before it. */
 export type Revocation = { id: number; userId: string; sessionId: string | null; revokedAt: Date }
@@ -29,7 +29,7 @@ export const readRevocations = async (store: StoreSql, after: number): Promise<R
   const revocation = store.table('token_revocation')
   const r = revocation.columns
   const user = store.table('user')
-  const trigger = `${revocation.name}_${revocationTriggers.user}`
+  const trigger = revocationRoutine(revocation.name, revocationTriggers.user)
   const late = sql.raw(`interval '${lateCommitSeconds} seconds'`)
   const { rows } = await sql<{ userTrigger: boolean; entries: { id: number; userId: string; sessionId: string | null; revokedAt: string }[] }>`select
       exists (select from pg_catalog.pg_trigger where tgrelid = pg_catalog.to_regclass(${String(user)}) and tgname = ${trigger} and tgenabled in ('O', 'A')) as "userTrigger",

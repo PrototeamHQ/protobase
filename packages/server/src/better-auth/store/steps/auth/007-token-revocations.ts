@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import { tableId } from '../../../names/identifiers'
-import { revocationKeptSeconds, revocationTriggers } from '../../../revocations/revocation-names'
+import { revocationKeptSeconds, revocationRoutine, revocationTriggers } from '../../../revocations/revocation-names'
 import { ddl } from '../../ddl'
 import type { MigrationNames, Step } from '../step'
 
@@ -14,8 +14,8 @@ const parts = ({ table }: MigrationNames) => {
     revocation,
     insert: ddl`insert into ${revocation} (${r.user_id}, ${r.session_id}, ${r.revoked_at})`,
     purge: ddl`delete from ${revocation} where ${r.revoked_at} < pg_catalog.clock_timestamp() - ${kept}`,
-    fn: (name: string) => tableId(revocation.schema, `${revocation.name}_${name}`),
-    trigger: (name: string) => `${revocation.name}_${name}`,
+    fn: (name: string) => tableId(revocation.schema, revocationRoutine(revocation.name, name)),
+    trigger: (name: string) => revocationRoutine(revocation.name, name),
   }
 }
 
