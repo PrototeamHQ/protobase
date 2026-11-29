@@ -876,7 +876,7 @@ auth: {
 - `'database'`: every request reads the session by `sid`, the user by `sub`, and with organizations the membership, two or three lookups by key, so a change ends a token on the next request, on every process at once.
 - `databaseRoles`: the roles whose tokens get the database check whatever `check` says, such as an admin role whose powers should end at once.
 
-Both share sign-in, the session rows, the refresh at `/api/auth/token` and the triggers; switching takes no migration. A token from before the switch to `revocations`, without `rev`, gets the database check until it expires.
+Both share sign-in, the session rows, the refresh at `/api/auth/token` and the triggers; switching takes no migration. A token from before the switch to `revocations`, without `rev`, gets the database check until it expires. So does a token issued within six minutes after a revocation of its session or person: an entry its `rev` counts may have committed after the refresh read the session and the user, as entry ids are taken before commit.
 
 What `revocations` gives up, and where the database check stays:
 
