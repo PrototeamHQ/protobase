@@ -1,12 +1,13 @@
-import { revocationKeptSeconds } from './revocation-names'
-import type { Revocation, RevocationsRead } from './revocation-reads'
+import { clockMarginSeconds, revocationKeptSeconds } from './revocation-names'
+import { lateCommitSeconds, type Revocation, type RevocationsRead } from './revocation-reads'
 
-/** A token as the revocations see it: its user, its session (`sid`) and its `rev` claim. */
-export type RevocableToken = { userId: string; sessionId?: string; rev: number }
+/** A token as the revocations see it: its user, its session (`sid`), its `rev` claim and when it was issued (`iat`, in seconds). */
+export type RevocableToken = { userId: string; sessionId?: string; rev: number; issuedAt: number }
 
 /**
  * Whether a token stands against the revocations: `untracked` while the user table has no trigger that writes them,
- * so a role change or a ban would go unseen and the token must be checked in the store instead.
+ * so a role change or a ban would go unseen, or while an entry its `rev` counts may have committed after its issue read
+ * the session and the user; the token must then be checked in the store instead.
  */
 export type RevocationStanding = 'standing' | 'revoked' | 'untracked'
 
@@ -70,13 +71,17 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
   }
 
   return {
-    standing: async ({ userId, sessionId, rev }) => {
+    standing: async ({ userId, sessionId, rev, issuedAt }) => {
       const age = readAt === undefined ? Infinity : now() - readAt
       if (age > staleMs) await refresh().catch((error: unknown) => (readAt === undefined ? Promise.reject(error) : report(error)))
       else if (age > refreshMs) refresh().catch(report)
       if (!userTrigger) return 'untracked'
-      const latest = Math.max(users.get(userId)?.id ?? 0, sessionId === undefined ? 0 : (sessions.get(sessionId)?.id ?? 0))
-      return latest > rev ? 'revoked' : 'standing'
+      const entries = [users.get(userId), sessionId === undefined ? undefined : sessions.get(sessionId)].filter((entry) => entry !== undefined)
+      if (entries.some((entry) => entry.id > rev)) return 'revoked'
+      // An entry `rev` counts that was written shortly before the token may have committed after the issue read the
+      // session and the user, or after a later entry gave the token its `rev`, as ids are taken before commit.
+      const settled = (issuedAt - lateCommitSeconds - clockMarginSeconds) * 1000
+      return entries.some((entry) => entry.revokedAt.getTime() > settled) ? 'untracked' : 'standing'
     },
   }
 }
