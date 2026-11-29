@@ -126,20 +126,24 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     const pool = store.pool()
     const holder = await pool.connect()
     const batch = await pool.connect()
-    await holder.query('begin')
-    await holder.query('delete from session where id = $1', [of(second!)[0]])
-    // The batch raises both revisions in the order of the user ids: it takes the first and waits for the second.
-    await batch.query('begin')
-    const waiting = batch.query('delete from session where id in ($1, $2)', [of(first!)[1], of(second!)[1]])
-    await vi.waitFor(async () => expect((await store.db.selectFrom('pg_stat_activity' as never).select(sql<number>`count(*)::int`.as('n')).where(sql`wait_event_type = 'Lock' and datname = current_database()` as never).executeTakeFirstOrThrow()) as { n: number }).toEqual({ n: 1 }))
-    // The holder now waits for the first, which the batch holds: Postgres rolls back the batch's raise, which tries
-    // again once the holder is through.
-    await holder.query('delete from session where id = $1', [of(first!)[0]])
-    await holder.query('commit')
-    await waiting
-    await batch.query('commit')
-    holder.release()
-    batch.release()
+    // Destroyed rather than returned, so a failure here leaves no open transaction to hold up the clone's cleanup.
+    try {
+      await holder.query('begin')
+      await holder.query('delete from session where id = $1', [of(second!)[0]])
+      // The batch raises both revisions in the order of the user ids: it takes the first and waits for the second.
+      await batch.query('begin')
+      const waiting = batch.query('delete from session where id in ($1, $2)', [of(first!)[1], of(second!)[1]])
+      await vi.waitFor(async () => expect((await holder.query(`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).rows[0].n).toBe(1))
+      // The holder now waits for the first, which the batch holds: Postgres rolls back the batch's raise, which tries
+      // again once the holder is through.
+      await holder.query('delete from session where id = $1', [of(first!)[0]])
+      await holder.query('commit')
+      await waiting
+      await batch.query('commit')
+    } finally {
+      holder.release(true)
+      batch.release(true)
+    }
     const revisions = (await sql<{ rev: string }>`select rev from token_revision order by id`.execute(store.db)).rows.map(({ rev }) => Number(rev))
     expect(revisions).toEqual([2, 2])
     expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(4)
