@@ -16,7 +16,8 @@ const defaultLimit = 100
 const maxLimit = 1000
 
 export type GroupTotalsOptions = {
-  statementTimeoutMs: number
+  /** Bounds the totals in a transaction of their own; left out when `db` already bounds its statements. */
+  statementTimeoutMs?: number
   filter?: CheckedFilter
   measure?: Measure
   limit?: number

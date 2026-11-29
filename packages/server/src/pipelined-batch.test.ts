@@ -1,0 +1,60 @@
+import { CompiledQuery, type DatabaseConnection } from 'kysely'
+import { describe, expect, it } from 'vitest'
+import { sendBatch } from './pipelined-batch'
+
+// A connection that records what it was sent and answers only when `answer` is called, with `failing` failing.
+const heldConnection = (failing: (text: string) => Error | undefined = () => undefined) => {
+  const sent: { sql: string; parameters: readonly unknown[] }[] = []
+  const pending: (() => void)[] = []
+  const connection: DatabaseConnection = {
+    executeQuery: (query) => {
+      sent.push({ sql: query.sql, parameters: query.parameters })
+      return new Promise((resolve, reject) =>
+        pending.push(() => {
+          const error = failing(query.sql)
+          if (error) reject(error)
+          else resolve({ rows: [{ sql: query.sql }] as never[] })
+        }),
+      )
+    },
+    streamQuery: () => {
+      throw new Error('not used')
+    },
+  }
+  const answer = () => pending.splice(0).forEach((reply) => reply())
+  return { connection, sent, answer }
+}
+
+const aborted = Object.assign(new Error('current transaction is aborted, commands ignored until end of transaction block'), { code: '25P02' })
+
+describe('sendBatch', () => {
+  it('sends the begin, the settings, every query and the commit before any answer comes back', async () => {
+    const { connection, sent, answer } = heldConnection()
+    const done = sendBatch(connection, { readOnly: true, timeoutMs: 1500, settings: { role: 'authenticated' } }, [CompiledQuery.raw('select 1'), CompiledQuery.raw('select 2')])
+    expect(sent).toEqual([
+      { sql: 'start transaction read only', parameters: [] },
+      { sql: 'select set_config($1, $2, true), set_config($3, $4, true)', parameters: ['statement_timeout', '1500', 'role', 'authenticated'] },
+      { sql: 'select 1', parameters: [] },
+      { sql: 'select 2', parameters: [] },
+      { sql: 'commit', parameters: [] },
+    ])
+    answer()
+    expect((await done).map((result) => result.rows)).toEqual([[{ sql: 'select 1' }], [{ sql: 'select 2' }]])
+  })
+
+  it('opens a writing transaction with plain begin, and sends no settings when it has none', async () => {
+    const { connection, sent, answer } = heldConnection()
+    const done = sendBatch(connection, { readOnly: false }, [CompiledQuery.raw('delete from t')])
+    answer()
+    await done
+    expect(sent.map((one) => one.sql)).toEqual(['begin', 'delete from t', 'commit'])
+  })
+
+  it('fails with the error that aborted the transaction, not the refusals behind it', async () => {
+    const unique = Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' })
+    const { connection, answer } = heldConnection((text) => (text === 'insert' ? unique : text === 'select 2' ? aborted : undefined))
+    const done = sendBatch(connection, { readOnly: false }, [CompiledQuery.raw('insert'), CompiledQuery.raw('select 2')])
+    answer()
+    await expect(done).rejects.toBe(unique)
+  })
+})

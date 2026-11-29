@@ -7,9 +7,11 @@ const setTimeout = (db: Db, value: string) => sql`select set_config('statement_t
 /**
  * Runs `run` with Postgres cancelling statements after `timeoutMs`. On a plain connection it opens its own
  * transaction. Given a transaction (for example a read-only one) it sets the timeout locally inside it and
- * restores the previous value afterwards, so the caller's other statements are unaffected.
+ * restores the previous value afterwards, so the caller's other statements are unaffected. Without `timeoutMs` it runs
+ * `run` on `db` as it is, for a database that already bounds its statements.
  */
-export const withStatementTimeout = async <T>(db: Db, timeoutMs: number, run: (trx: Db) => Promise<T>) => {
+export const withStatementTimeout = async <T>(db: Db, timeoutMs: number | undefined, run: (trx: Db) => Promise<T>) => {
+  if (timeoutMs === undefined) return run(db)
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
     throw new QueryError('invalid_option', 'statementTimeoutMs must be a positive integer')
   }
