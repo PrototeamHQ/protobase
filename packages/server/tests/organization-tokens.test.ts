@@ -41,7 +41,8 @@ describe('the token of a signed-in person', () => {
 
 // A token's claims apart from those of the moment it was made and the session it came from.
 const lastingClaims = (token: string) => {
-  const { iat, exp, sid, jti, ...claims } = decodeJwt(token)
+  const { iat, exp, sid, jti, rev, ...claims } = decodeJwt(token)
+  expect(rev).toEqual(expect.any(Number))
   return claims
 }
 
