@@ -1,4 +1,5 @@
-import { ConnectionBuilder, ControlledTransactionBuilder, Kysely, QueryCreator, TransactionBuilder, WithSchemaPlugin, type KyselyPlugin } from 'kysely'
+import { ConnectionBuilder, ControlledTransactionBuilder, Kysely, QueryCreator, TransactionBuilder, WithSchemaPlugin, type Compilable, type KyselyPlugin } from 'kysely'
+import { batchTransaction, type BatchBuild, type BatchResults } from '../batch/batch-transaction'
 import type { Db } from '../db'
 import { currentOrganization, type EveryOrganization, type ScopeOrganization } from './organization-source'
 import type { Organization } from './scope-condition'
@@ -10,12 +11,14 @@ import type { ScopedTables } from './scoped-tables'
  * organization's rows only. `unscoped(reason)` is the same database without the scope, its schema and other plugins
  * kept, for work that means every organization's rows, saying why; `withoutPlugins()` is refused, as it would drop the
  * scope without a reason. What it makes keeps the scope and the refusal: `withSchema`, `withPlugin`, `withTables`,
- * `with`, and the database a transaction or connection gives its callback.
+ * `with`, and the database a transaction or connection gives its callback. `transaction(queries)` sends the queries
+ * as one transaction in one round trip (`batchTransaction`), with a result per query.
  */
 export type ScopedDb = {
   withSchema(schema: string): ScopedDb
   withPlugin(plugin: KyselyPlugin): ScopedDb
   withTables<T extends Record<string, Record<string, any>>>(): ScopedDb
+  transaction<const Queries extends readonly Compilable<unknown>[]>(build: BatchBuild<Queries>): Promise<BatchResults<Queries>>
 } & Kysely<any> & {
     /** The organization it works in now; undefined for none, `{ unscoped }` while its source gives every organization. */
     readonly organization: Organization | EveryOrganization
@@ -76,9 +79,16 @@ export const scopedDb = (db: Db, scope: ScopedTables, organization: ScopeOrganiz
       },
     })
 
+  // Kysely's transaction builder without queries; with them, one batch, whose callback builds on the scoped database.
+  const transactionOf = (instance: Kysely<any>) => (build?: BatchBuild<readonly Compilable<unknown>[]>) => {
+    if (build === undefined) return guard(instance.transaction())
+    return batchTransaction(instance, typeof build === 'function' ? (db) => build(guard(db) as Db) : build, { readOnly: false })
+  }
+
   const guardDb = (instance: Kysely<any>) =>
     guarded(instance, {
       unscoped: unscopedOf(instance),
+      transaction: transactionOf(instance),
       get organization() {
         return currentOrganization(organization)
       },

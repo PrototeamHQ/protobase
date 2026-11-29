@@ -203,6 +203,18 @@ describe('scopedDb', () => {
     expect(seen).toEqual(['select "id" from "auth"."member" where "auth"."member"."organization_id" = $1'])
   })
 
+  it('sends a batch of queries as one transaction, built on the scoped database', async () => {
+    const seen: string[] = []
+    const results = await db.transaction((q) => {
+      expect(() => q.withoutPlugins()).toThrow("db.unscoped('<reason>')")
+      const read = q.selectFrom('auth.member').select('id')
+      seen.push(read.compile().sql)
+      return [read, q.deleteFrom('auth.invitation')]
+    })
+    expect(results).toHaveLength(2)
+    expect(seen).toEqual(['select "id" from "auth"."member" where "auth"."member"."organization_id" = $1'])
+  })
+
   it("scopes the names a query writes before the database's own plugins rename them, and renames the condition with them", () => {
     class Renames extends OperationNodeTransformer {
       protected override transformTable(node: TableNode): TableNode {

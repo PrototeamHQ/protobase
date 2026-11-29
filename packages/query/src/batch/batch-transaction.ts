@@ -1,5 +1,5 @@
 import { isCompilable, type Compilable, type QueryExecutor, type QueryId, type QueryResult } from 'kysely'
-import type { Db } from '@protobase/query'
+import type { Db } from '../db'
 import { compileOnly, interactiveRefusal, overProvider, sendingConnection } from './batch-db'
 import { sendBatch, type Framing } from './pipelined-batch'
 

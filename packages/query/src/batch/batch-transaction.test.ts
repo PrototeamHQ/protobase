@@ -1,11 +1,10 @@
 import { EventEmitter } from 'node:events'
-import { Kysely, sql } from 'kysely'
+import { Kysely, PostgresDialect, sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
-import { appDialect } from './app-dialect'
 import { interactiveRefusal } from './batch-db'
 import { batchPerQuery, batchTransaction } from './batch-transaction'
 
-// The app's driver over one pg client that records what it is sent and answers each statement with its text.
+// Kysely's Postgres driver over one pg client that records what it is sent and answers each statement with its text.
 const recordingDb = () => {
   const sent: string[] = []
   const client = Object.assign(new EventEmitter(), {
@@ -15,7 +14,7 @@ const recordingDb = () => {
     }),
     release: vi.fn(),
   })
-  const db = new Kysely<any>({ dialect: appDialect({ options: {}, connect: async () => client as any, end: async () => {} }) })
+  const db = new Kysely<any>({ dialect: new PostgresDialect({ pool: { options: {}, connect: async () => client as any, end: async () => {} } }) })
   return { db, sent, client }
 }
 
@@ -35,20 +34,20 @@ describe('batchTransaction', () => {
     expect(sent).toEqual(['begin', 'update "a" set "x" = $1', 'commit'])
   })
 
+  // Its type refuses an async callback already; these are the refusals of code that gets past it.
   it('refuses an interactive transaction: a callback that awaits a query', async () => {
     const { db, sent } = recordingDb()
-    await expect(
-      batchTransaction(db, async (q) => {
-        await q.selectFrom('a').selectAll().execute()
-        return [q.deleteFrom('a')]
-      }, { readOnly: false }),
-    ).rejects.toThrow(interactiveRefusal)
+    const interactive = async (q: Kysely<any>) => {
+      await q.selectFrom('a').selectAll().execute()
+      return [q.deleteFrom('a')]
+    }
+    await expect(batchTransaction(db, interactive as never, { readOnly: false })).rejects.toThrow(interactiveRefusal)
     expect(sent).toEqual([])
   })
 
   it('refuses an async callback that awaited nothing of the database', async () => {
     const { db } = recordingDb()
-    await expect(batchTransaction(db, async (q) => [q.deleteFrom('a')], { readOnly: false })).rejects.toThrow(interactiveRefusal)
+    await expect(batchTransaction(db, (async (q: Kysely<any>) => [q.deleteFrom('a')]) as never, { readOnly: false })).rejects.toThrow(interactiveRefusal)
   })
 
   it('refuses a query executed rather than built, and a transaction opened inside the callback', async () => {

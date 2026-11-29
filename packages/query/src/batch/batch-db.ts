@@ -1,5 +1,5 @@
 import { Kysely, type ConnectionProvider, type DatabaseConnection, type Dialect, type Driver } from 'kysely'
-import type { Db } from '@protobase/query'
+import type { Db } from '../db'
 
 /** What refusing an interactive transaction says: what to use instead. */
 export const interactiveRefusal =

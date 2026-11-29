@@ -1,6 +1,5 @@
 import { sql } from 'kysely'
-import type { Db } from '@protobase/query'
-import { batchPerQuery } from './batch-transaction'
+import { batchPerQuery, type Db } from '@protobase/query'
 
 /**
  * One transaction whose statements Postgres cancels after `timeoutMs` (SET LOCAL statement_timeout), with `settings`
