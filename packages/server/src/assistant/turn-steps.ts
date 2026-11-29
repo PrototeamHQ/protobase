@@ -1,5 +1,6 @@
 import type { AssistantPart } from '@protobase/schema'
 import { isReadOnly } from '../error-handler'
+import { messages } from '../locale/messages'
 import { ApprovalNeeded, approvalCard, type ApprovalAnswer } from './approval'
 import { withCacheBreakpoints } from './cache-breakpoints'
 import { ModelError, streamChatCompletion, type ChatMessage, type ToolCall } from './chat-completions'
@@ -18,12 +19,14 @@ const toolResult = async (call: ToolCall, tools: AssistantTool[], context: ToolC
   return tool.run(args as Record<string, unknown>, context)
 }
 
-const failure = (error: unknown, report?: (error: unknown) => void) => {
+const turnText = messages('assistant/turn')
+
+const failure = (error: unknown, text: ReturnType<typeof turnText>, report?: (error: unknown) => void) => {
   if (error instanceof ModelError) return error.message
-  if (error instanceof SyntaxError) return 'The model answered with JSON that could not be read.'
+  if (error instanceof SyntaxError) return text('unreadableJson')
   // A write during a deploy's write freeze fails as expected: nothing to report.
   if (!isReadOnly(error)) report?.(error)
-  return 'The server failed to answer.'
+  return text('serverFailed')
 }
 
 // The request with breakpoints after the system prompt, after the transcript of earlier turns and after its last message.
@@ -36,10 +39,21 @@ export type TurnStart = { messageId: string; added: ChatMessage[]; step: number;
 
 // Runs the turn from `start` until the model answers without a tool call, or a call asks for approval, which pauses it.
 export const carryOn = async (options: TurnOptions, start: TurnStart) => {
-  const { model, conversation, session, system, tools = [], maxSteps = 8, reasoning, cache = false, now = () => new Date() } = options
+  const { model, conversation, session, system, tools = [], maxSteps = 8, reasoning, cache = false, locale = 'en', now = () => new Date() } = options
   const { messageId } = start
+  const text = turnText(locale)
   const show = (part: AssistantPart) => conversation.apply({ type: 'part', messageId, part })
-  // The answer the resumed call gets, once: any later call that asks pauses the turn again.
+  // Another request that saved first wins: this turn's records are dropped whole, and the user is asked to send again.
+  const saved = () =>
+    conversation.save().then(
+      () => true,
+      (error: unknown) => {
+        if (!(error instanceof ConversationMoved)) throw error
+        show({ type: 'card', id: `${messageId}-moved`, title: text('movedTitle'), tone: 'danger', body: text('movedBody') })
+        return false
+      },
+    )
+  // The answer the resumed call, the first one run, gets: any later call that asks pauses the turn again.
   let answer = start.resumed?.answer
   const approve = async (request: Parameters<ToolContext['approve']>[0]) => {
     if (answer === undefined) throw new ApprovalNeeded(request)
@@ -60,8 +74,10 @@ export const carryOn = async (options: TurnOptions, start: TurnStart) => {
         if (!(error instanceof ApprovalNeeded)) throw error
         return error
       })
+      // Spent on the first call even when it did not ask, such as one refused before asking.
+      answer = undefined
       if (result instanceof ApprovalNeeded) {
-        const card = approvalCard(result.request)
+        const card = approvalCard(result.request, locale)
         show(card)
         const expiresAt = new Date(now().getTime() + (result.request.timeoutMs ?? defaultTimeoutMs)).toISOString()
         // The call's place among the model's tool calls: one result follows the model's message for each call before it.
@@ -76,6 +92,9 @@ export const carryOn = async (options: TurnOptions, start: TurnStart) => {
 
   const steps = async () => {
     const resumed = start.resumed
+    // A new turn claims its place in the store before any tool runs, so a turn another request started meanwhile wins
+    // before anything changed; a resumed one claimed it with its answer.
+    if (!resumed && !(await saved())) return 'moved'
     if (resumed && (await run(resumed.calls, start.step))) return 'paused'
     for (let step = resumed ? start.step + 1 : start.step; step < maxSteps; step++) {
       const part = { type: 'text' as const, id: `${messageId}-${step}`, text: '' }
@@ -87,28 +106,22 @@ export const carryOn = async (options: TurnOptions, start: TurnStart) => {
       if (toolCalls.length === 0) return 'answered'
       if (await run(toolCalls, step)) return 'paused'
     }
-    show({ type: 'text', id: `${messageId}-stopped`, text: `Stopped after ${maxSteps} steps.` })
+    show({ type: 'text', id: `${messageId}-stopped`, text: text('stopped', { steps: maxSteps }) })
     return 'answered'
   }
 
   await steps().then(
     (end) => {
-      if (end === 'paused') return
+      if (end === 'paused' || end === 'moved') return
       conversation.remember(...added)
       if (start.resumed) conversation.settle()
     },
     (error: unknown) => {
-      show({ type: 'card', id: `${messageId}-error`, title: 'The assistant could not answer', tone: 'danger', body: failure(error, options.report) })
+      show({ type: 'card', id: `${messageId}-error`, title: text('failedTitle'), tone: 'danger', body: failure(error, text, options.report) })
       if (start.resumed) conversation.settle()
     },
   )
-  // Saved before the user may send the next message. Another request that saved first wins: this turn is dropped whole.
-  await conversation
-    .save()
-    .catch((error: unknown) => {
-      if (!(error instanceof ConversationMoved)) throw error
-      show({ type: 'card', id: `${messageId}-moved`, title: 'The conversation went on elsewhere', tone: 'danger', body: 'Another tab or device changed this conversation first, so this answer was not kept. Send the message again.' })
-    })
-    .finally(() => conversation.apply({ type: 'patch', replying: false }))
+  // Saved before the user may send the next message.
+  await saved().finally(() => conversation.apply({ type: 'patch', replying: false }))
 }
 

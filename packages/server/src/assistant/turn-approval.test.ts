@@ -72,7 +72,8 @@ describe('a tool call that asks for approval', () => {
     expect(cardOf(conversation)).toMatchObject({ title: 'Write it?', actions: [{ id: 'approve' }, { id: 'reject' }] })
     expect(conversation.transcript()).toEqual([{ role: 'user', content: 'Write it' }])
     expect(conversation.paused()).toMatchObject({ call: 1, step: 0, expiresAt: '2026-11-29T12:10:00.000Z', added: [{ role: 'assistant' }, { role: 'tool', tool_call_id: 'call-count', content: '42' }] })
-    expect(appends.flat().map((record) => record.type)).toEqual(['message', 'message', 'transcript', 'paused'])
+    // The user's message claims the turn's place first; the card and the paused turn follow when it pauses.
+    expect(appends.map((records) => records.map((record) => record.type))).toEqual([['message', 'transcript'], ['message', 'paused']])
   })
 
   it('goes on in another process once the user approves there, running the call again with the answer', async () => {
@@ -109,6 +110,17 @@ describe('a tool call that asks for approval', () => {
     expect(await a.claim(id, 'approve')).toBeUndefined()
     await expect(b.claim(id, 'reject')).rejects.toBeInstanceOf(ConversationMoved)
     expect(await (await processes[1]!('ann')).claim(id, 'reject')).toBeUndefined()
+  })
+
+  it('spends the answer on the call that asked, so a later call in the turn asks for its own', async () => {
+    const { model, write, processes, options } = setup([calls('write', 'write')])
+    const conversation = await processes[0]!('ann')
+    await runTurn(options(conversation), 'Write twice')
+    const answered = await conversation.claim(cardOf(conversation)!.id, 'approve')
+    await resumeTurn(options(conversation), answered!)
+    expect(write.runs).toEqual(['asked', 'asked', 'approved', 'asked'])
+    expect(conversation.paused()).toMatchObject({ call: 1 })
+    expect(model.bodies).toHaveLength(1)
   })
 
   it('answers expired past the timeout, and finds no card for another part or button', async () => {
@@ -162,6 +174,16 @@ describe('a tool call that asks for approval', () => {
 })
 
 describe('a turn saved after another process moved the conversation on', () => {
+  it('runs no tool when another request took its place first', async () => {
+    const { model, write, processes, options } = setup([calls('write')])
+    const [a, b] = [await processes[0]!('ann'), await processes[1]!('ann')]
+    await runTurn(options(b), 'Write it')
+    await runTurn(options(a), 'Write it too')
+    expect(model.bodies).toHaveLength(1)
+    expect(write.runs).toEqual(['asked'])
+    expect(a.state().messages.at(-1)?.parts.at(-1)).toMatchObject({ type: 'card', title: 'The conversation went on elsewhere' })
+  })
+
   it('keeps nothing of the turn and says so', async () => {
     const { processes, options } = setup([says('First.'), says('Second.')])
     const [a, b] = [await processes[0]!('ann'), await processes[1]!('ann')]
