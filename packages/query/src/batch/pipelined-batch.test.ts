@@ -72,6 +72,20 @@ describe('sendBatch', () => {
     expect(refused.sent).toEqual([])
   })
 
+  it('sends a typed array as a buffer over its bytes, and nothing when its bytes are gone', async () => {
+    const { connection, sent, answer } = heldConnection()
+    const done = sendBatch(connection, { readOnly: false }, [CompiledQuery.raw('insert $1, $2', [new Uint8Array([1, 2]), [new Uint16Array([3])]])])
+    answer()
+    await done
+    expect(sent[1]?.parameters).toEqual([Buffer.from([1, 2]), [Buffer.from(new Uint16Array([3]).buffer)]])
+
+    const transferred = new Uint8Array([1, 2])
+    structuredClone(transferred, { transfer: [transferred.buffer] })
+    const refused = heldConnection()
+    await expect(sendBatch(refused.connection, { readOnly: false }, [CompiledQuery.raw('insert 1'), CompiledQuery.raw('insert $1', [transferred])])).rejects.toThrow(TypeError)
+    expect(refused.sent).toEqual([])
+  })
+
   it('refuses a parameter with its own toPostgres encoding, sending nothing', async () => {
     const own = { toPostgres: () => 'encoded' }
     for (const parameter of [own, [own]]) {
