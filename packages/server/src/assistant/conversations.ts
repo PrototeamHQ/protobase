@@ -78,6 +78,8 @@ const createHub = (records: ConversationRecord[], { load, append, onIdle, keepMe
   const changed = new Set<string>()
   let unsaved: ConversationRecord[] = []
   let writing = Promise.resolve()
+  // How many replies started here, so a reload that read the store before one started keeps nothing it read.
+  let replies = 0
 
   const fold = (event: AssistantEvent) => {
     const next = applyAssistantEvent(state, event)
@@ -90,6 +92,7 @@ const createHub = (records: ConversationRecord[], { load, append, onIdle, keepMe
     for (const listener of listeners) listener(event)
   }
   const apply = (event: AssistantEvent) => {
+    if (event.type === 'patch' && event.replying === true && !state.replying) replies++
     fold(event)
     if (event.type === 'state') replaced = true
     if (event.type === 'message') changed.add(event.message.id)
@@ -116,7 +119,9 @@ const createHub = (records: ConversationRecord[], { load, append, onIdle, keepMe
     }
     state = { ...state, replying: false }
     position = stored.length
-    // An answer claimed whose turn never settled: the process running it stopped. Its calls are not run again.
+    // An answer claimed whose turn never settled: the process running it stopped, or another process still runs it,
+    // which this one cannot tell apart. Either way its calls are not run again here, and the model is told it is not
+    // known whether they ran. Should the other process still finish, its save then loses to anything saved here first.
     if (paused && claimed) {
       const { event, messages } = closedTurn(paused, 'interrupted')
       fold(event)
@@ -192,7 +197,11 @@ const createHub = (records: ConversationRecord[], { load, append, onIdle, keepMe
     },
     save: () => write(pending()),
     reload: async () => {
-      read(await load())
+      const before = replies
+      const stored = await load()
+      // A reply that started while the store was read owns the conversation and its position.
+      if (replies !== before || state.replying) return
+      read(stored)
       emit({ type: 'state', state })
     },
     idle,
