@@ -27,7 +27,9 @@ const transformed = async (executor: QueryExecutor, result: QueryResult<unknown>
 /**
  * Runs `build`'s queries as one transaction in one round trip (`sendBatch`): all of them or none. A callback gets a
  * database that only builds queries, and must return them without awaiting: an interactive transaction, which reads,
- * decides in code, then writes, is refused (`interactiveRefusal`).
+ * decides in code, then writes, is refused (`interactiveRefusal`). Each result comes back through `db`'s plugins, as
+ * Kysely's `db.executeQuery(query)` gives it: a builder keeps its own executor private, so a plugin only it carries,
+ * such as one added with its `withPlugin`, shapes its SQL but not its result.
  */
 export const batchTransaction = async <const Queries extends readonly Compilable<unknown>[]>(db: Db, build: BatchBuild<Queries>, framing: Framing): Promise<BatchResults<Queries>> => {
   ownDatabase(db)
