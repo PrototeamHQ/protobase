@@ -60,16 +60,19 @@ end
 $$`,
       ddl`create trigger ${trigger(revocationTriggers.session)} after delete on ${session} referencing old table as ended for each statement execute function ${fn('session_ended')}()`,
       ...names.userDdl([
+        // For each statement, as an update of many users, such as a role given to everyone, writes one batch.
         ddl`create function ${fn('user_changed')}() returns trigger language plpgsql as $$
 begin
-  ${insert} values (new.id::text, null, ${now});
+  ${insert} select changed.id::text, null, ${now} from was join changed on changed.id = was.id
+    where ${sql.join(
+      [u.role, u.banned, u.ban_expires].map((column) => ddl`was.${column} is distinct from changed.${column}`),
+      sql` or `,
+    )};
   ${purge};
   return null;
 end
 $$`,
-        ddl`create trigger ${trigger(revocationTriggers.user)} after update of ${u.role}, ${u.banned}, ${u.ban_expires} on ${user} for each row
-  when (old.${u.role} is distinct from new.${u.role} or old.${u.banned} is distinct from new.${u.banned} or old.${u.ban_expires} is distinct from new.${u.ban_expires})
-  execute function ${fn('user_changed')}()`,
+        ddl`create trigger ${trigger(revocationTriggers.user)} after update on ${user} referencing old table as was new table as changed for each statement execute function ${fn('user_changed')}()`,
         ddl`create function ${fn('users_deleted')}() returns trigger language plpgsql as $$
 begin
   ${insert} select gone.id::text, null, ${now} from gone;
@@ -82,34 +85,37 @@ $$`,
     ]
   },
   adds: {
-    // A membership added, changed or ended changes the roles and organizations of its user's tokens.
+    // A membership added, changed or ended changes the roles and organizations of its user's tokens. Written again when
+    // organizations come back on after their tables were archived: the functions stayed, the member table is new.
     organizations: (names) => {
       const { insert, purge, fn, trigger } = parts(names)
       const member = names.table('member')
       const m = member.columns
-      const moved = [m.organization_id, m.user_id, m.role, m.app_roles].map((column) => ddl`old.${column} is distinct from new.${column}`)
+      const changed = sql.join(
+        [m.organization_id, m.user_id, m.role, m.app_roles].map((column) => ddl`removed.${column} is distinct from added.${column}`),
+        sql` or `,
+      )
       return [
-        ddl`create function ${fn('members_moved')}() returns trigger language plpgsql as $$
+        // For each statement, as an organization deleted with its members or an app role given to many, one batch.
+        ddl`create or replace function ${fn('members_moved')}() returns trigger language plpgsql as $$
 begin
   if tg_op = 'INSERT' then
     ${insert} select distinct added.${m.user_id}::text, null::text, ${now} from added;
-  else
+  elsif tg_op = 'DELETE' then
     ${insert} select distinct removed.${m.user_id}::text, null::text, ${now} from removed;
+  else
+    ${insert} select distinct moved.id, null::text, ${now} from removed join added on added.id = removed.id
+      cross join lateral (values (removed.${m.user_id}::text), (added.${m.user_id}::text)) as moved (id)
+      where ${changed};
   end if;
   ${purge};
   return null;
 end
 $$`,
+        ...(['members_added', 'members_removed', 'members_changed'] as const).map((name) => ddl`drop trigger if exists ${trigger(name)} on ${member}`),
         ddl`create trigger ${trigger('members_added')} after insert on ${member} referencing new table as added for each statement execute function ${fn('members_moved')}()`,
         ddl`create trigger ${trigger('members_removed')} after delete on ${member} referencing old table as removed for each statement execute function ${fn('members_moved')}()`,
-        ddl`create function ${fn('member_changed')}() returns trigger language plpgsql as $$
-begin
-  ${insert} select distinct moved.id, null::text, ${now} from (values (old.${m.user_id}::text), (new.${m.user_id}::text)) as moved (id);
-  ${purge};
-  return null;
-end
-$$`,
-        ddl`create trigger ${trigger('member_changed')} after update on ${member} for each row when (${sql.join(moved, sql` or `)}) execute function ${fn('member_changed')}()`,
+        ddl`create trigger ${trigger('members_changed')} after update on ${member} referencing old table as removed new table as added for each statement execute function ${fn('members_moved')}()`,
       ]
     },
   },

@@ -18,7 +18,7 @@ const statementsOf = (options: UserTableOptions) => {
 const userDdl = (statement: string) =>
   /^(create table if not exists|alter table|create index if not exists "\w+" on) "app_auth"\."users"/.test(statement) || statement === pgTrgm || userRevocations.test(statement)
 // The triggers that revoke a changed or deleted user's tokens, and their functions.
-const userRevocations = /^create (function "app_auth"\."token_revocation_(user_changed|users_deleted)"|trigger "\w+" after (update of [^\n]*|delete) on "app_auth"\."users")/
+const userRevocations = /^create (function "app_auth"\."token_revocation_(user_changed|users_deleted)"|trigger "\w+" after (update|delete) on "app_auth"\."users")/
 // Only the index of the users' names needs pg_trgm, so a store over a view makes neither.
 const pgTrgm = 'create extension if not exists pg_trgm'
 // What each column holding a user's id references.
