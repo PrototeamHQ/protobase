@@ -23,6 +23,14 @@ const refusingDriver: Driver = {
 
 const refusingDialect: Dialect = { createDriver: refuse, createQueryCompiler: refuse, createAdapter: refuse, createIntrospector: refuse }
 
+/**
+ * What a database that guards what it makes, such as the scoped database, gives to guard a database made from its
+ * executor over another provider (`overProvider`) as well.
+ */
+export const guardOf = Symbol('protobase.guardOf')
+
+type Guarding = { [guardOf]?: (db: Db) => Db }
+
 // A batch's database, and every database it makes (`withSchema` and the like), which Kysely would make plain: each is
 // a transaction already, so a batch of its own is refused, and so is opening a transaction or connection on it.
 class BatchDb extends Kysely<any> {
@@ -75,8 +83,12 @@ class BatchDb extends Kysely<any> {
   }
 }
 
-/** `db`'s compiler and plugins over `provider`: its queries reach the database only as `provider` sends them. */
-export const overProvider = (db: Db, provider: ConnectionProvider): Db => new BatchDb(db.getExecutor().withConnectionProvider(provider))
+/** `db`'s compiler and plugins over `provider`, guarded as `db` guards what it makes: its queries reach the database only as `provider` sends them. */
+export const overProvider = (db: Db, provider: ConnectionProvider): Db => {
+  const made = new BatchDb(db.getExecutor().withConnectionProvider(provider))
+  const guard = (db as Guarding)[guardOf]
+  return guard ? guard(made) : made
+}
 
 const refusingProvider: ConnectionProvider = { provideConnection: refuse }
 

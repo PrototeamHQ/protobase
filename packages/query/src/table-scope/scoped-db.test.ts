@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { scoped, unscoped } from './raw-tables'
 import { everyOrganization, type EveryOrganization } from './organization-source'
 import { ScopeRefused, type Organization } from './scope-condition'
-import { scopedDb } from './scoped-db'
+import { batchEachQuery, batchTransaction } from '../batch/batch-transaction'
+import { scopedDb, type ScopedDb } from './scoped-db'
 import type { ScopedTables } from './scoped-tables'
 
 const base = new Kysely<any>({
@@ -213,6 +214,18 @@ describe('scopedDb', () => {
     })
     expect(results).toHaveLength(2)
     expect(seen).toEqual(['select "id" from "auth"."member" where "auth"."member"."organization_id" = $1'])
+  })
+
+  it('keeps the scope and its refusal in the databases a batch gives its callback', async () => {
+    await batchEachQuery(db, { readOnly: true }, async (each) => {
+      expect(() => each.withoutPlugins()).toThrow("db.unscoped('<reason>')")
+      expect(() => each.withSchema('auth').withoutPlugins()).toThrow("db.unscoped('<reason>')")
+      expect((each as ScopedDb).unscoped('lists every membership for the host').selectFrom('auth.member').select('id').compile().sql).toBe('select "id" from "auth"."member"')
+    })
+    await batchTransaction(db, (q) => {
+      expect(() => q.withoutPlugins()).toThrow("db.unscoped('<reason>')")
+      return [q.deleteFrom('auth.member')]
+    }, { readOnly: false })
   })
 
   it("scopes the names a query writes before the database's own plugins rename them, and renames the condition with them", () => {

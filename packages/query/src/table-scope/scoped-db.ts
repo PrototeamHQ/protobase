@@ -1,4 +1,5 @@
 import { ConnectionBuilder, ControlledTransactionBuilder, Kysely, QueryCreator, TransactionBuilder, WithSchemaPlugin, type Compilable, type KyselyPlugin } from 'kysely'
+import { guardOf } from '../batch/batch-db'
 import { batchTransaction, type BatchBuild, type BatchResults } from '../batch/batch-transaction'
 import type { Db } from '../db'
 import { currentOrganization, type EveryOrganization, type ScopeOrganization } from './organization-source'
@@ -11,8 +12,8 @@ import type { ScopedTables } from './scoped-tables'
  * organization's rows only. `unscoped(reason)` is the same database without the scope, its schema and other plugins
  * kept, for work that means every organization's rows, saying why; `withoutPlugins()` is refused, as it would drop the
  * scope without a reason. What it makes keeps the scope and the refusal: `withSchema`, `withPlugin`, `withTables`,
- * `with`, and the database a transaction or connection gives its callback. `transaction(queries)` sends the queries
- * as one transaction in one round trip (`batchTransaction`), with a result per query.
+ * `with`, and the database a transaction, a connection or a batch gives its callback. `transaction(queries)` sends the
+ * queries as one transaction in one round trip (`batchTransaction`), with a result per query.
  */
 export type ScopedDb = {
   withSchema(schema: string): ScopedDb
@@ -89,6 +90,7 @@ export const scopedDb = (db: Db, scope: ScopedTables, organization: ScopeOrganiz
     guarded(instance, {
       unscoped: unscopedOf(instance),
       transaction: transactionOf(instance),
+      [guardOf]: guardDb,
       get organization() {
         return currentOrganization(organization)
       },
