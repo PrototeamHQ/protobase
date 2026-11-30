@@ -16,6 +16,11 @@ const ids = counterIds()
 const migrate = (projectDir: string, run: Partial<MigrationRun>) =>
   runMigration({ projectDir, dir: migrationsOf(projectDir), auth: tokensOn, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: ids, off: 'keep', ...run })
 
+// Whether migration SQL fills rows: an update anywhere in a statement, once the functions and triggers it makes are
+// left out, as their bodies and events name updates they only follow.
+const routines = [/create (?:or replace )?function[\s\S]*?\$\$[\s\S]*?\$\$/g, /create (?:constraint )?trigger[^;]*/g]
+const fillsRows = (text: string) => routines.reduce((rest, routine) => rest.replace(routine, ''), text).includes('update ')
+
 describe('the default organization', () => {
   it('is required to turn organizations on, and the role of the users there already with it', async () => {
     const dir = await newProject()
@@ -52,10 +57,17 @@ describe('the default organization', () => {
     const off = (await migrate(dir, { auth: { ...tokensOn, organizations: testOrganizations } }))!
     expect(await readFile(off, 'utf8')).not.toContain('"personal_access_token" alter column')
     const on = (await migrate(dir, { auth: organizationsOn, force: true }))!
-    // No statement that fills rows; the token revocations' trigger on the member table names updates, as it follows them.
-    expect(await readFile(on, 'utf8')).not.toMatch(/(^|;)\s*update /m)
+    // No statement that fills rows, whatever it starts with.
+    expect(fillsRows(await readFile(on, 'utf8'))).toBe(false)
     expect(await readFile(on, 'utf8')).not.toContain('insert into "auth"."organization"')
-    expect(await readFile(on.replace(/\.sql$/, '.after.sql'), 'utf8')).not.toMatch(/(^|;)\s*update /m)
+    expect(fillsRows(await readFile(on.replace(/\.sql$/, '.after.sql'), 'utf8'))).toBe(false)
+  })
+
+  it('takes an update anywhere in a statement for one that fills rows, but not in a function or trigger it makes', () => {
+    expect(fillsRows('select 1; update "auth"."member" set role = \'member\';')).toBe(true)
+    expect(fillsRows('with chosen as (select 1) update "auth"."member" set role = \'member\';')).toBe(true)
+    expect(fillsRows('create trigger "t" after update on "auth"."member" for each statement execute function "f"();')).toBe(false)
+    expect(fillsRows('create or replace function "f"() returns trigger language plpgsql as $$ begin update "auth"."x" set a = 1; end $$;')).toBe(false)
   })
 })
 
