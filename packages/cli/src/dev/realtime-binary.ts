@@ -35,7 +35,9 @@ const readCached = async (file: string) => {
 }
 
 // One attempt at the asset's bytes: the bytes, or why the attempt failed.
-const attempt = async (url: string, fetchAsset: typeof fetch) => {
+type Attempt = { bytes: Uint8Array; failure?: undefined } | { bytes?: undefined; failure: string }
+
+const attempt = async (url: string, fetchAsset: typeof fetch): Promise<Attempt> => {
   let response: Response
   try {
     response = await fetchAsset(url)
