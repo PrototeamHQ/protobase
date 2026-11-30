@@ -44,4 +44,11 @@ describe('revocationClaims', () => {
     await expect(setup({ session: { id: 's1', userId: 'ana', expiresAt: new Date(now) }, user: ana }).issue()).rejects.toMatchObject({ statusCode: 401 })
     await expect(setup({ session: { id: 's1', userId: 'ana', expiresAt: new Date(now + 60_000) }, user: null }).issue()).rejects.toMatchObject({ statusCode: 401 })
   })
+
+  it('issues nothing for a user banned now, and a token again once a timed ban has ended', async () => {
+    const session = { id: 's1', userId: 'ana', expiresAt: new Date(now + 60_000) }
+    await expect(setup({ session, user: { ...ana, banned: true, banExpires: null } }).issue()).rejects.toMatchObject({ statusCode: 401 })
+    await expect(setup({ session, user: { ...ana, banned: true, banExpires: new Date(now + 1000) } }).issue()).rejects.toMatchObject({ statusCode: 401 })
+    expect((await setup({ session, user: { ...ana, banned: true, banExpires: new Date(now - 1000) } }).issue()).claims.rev).toBe(7)
+  })
 })
