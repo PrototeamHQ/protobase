@@ -1,7 +1,11 @@
+import { organizationRevoked } from './organization-revocations'
 import type { RevocationsRead, RevokedAt } from './revocation-reads'
 
-/** A token as the revocations see it: its user, its session (`sid`) and its `rev` claim, the user's revision then (`userRevision`). */
-export type RevocableToken = { userId: string; sessionId?: string; rev: number }
+/**
+ * A token as the revocations see it: its user, its session (`sid`), its `rev` claim, the user's revision then
+ * (`userRevision`), and its organization (`org`) with when it was issued (`iat`).
+ */
+export type RevocableToken = { userId: string; sessionId?: string; rev: number; organizationId?: string; issuedAt?: number }
 
 /**
  * Whether a token stands against the revocations: `untracked` while the user table has no trigger that writes them,
@@ -21,7 +25,10 @@ export type RevocationListOptions = {
   staleMs?: number
 }
 
-/** The revocations of this instance: the highest revision of each user's entries and of each session's, as last read. */
+/**
+ * The revocations of this instance: the highest revision of each user's entries and of each session's, and when each
+ * deleted organization went, as last read.
+ */
 export type RevocationList = { standing: (token: RevocableToken) => Promise<RevocationStanding> }
 
 /**
@@ -33,6 +40,7 @@ export type RevocationList = { standing: (token: RevocableToken) => Promise<Revo
 export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000, staleMs = 2000 }: RevocationListOptions): RevocationList => {
   let users = new Map<string, number>()
   let sessions = new Map<string, number>()
+  let organizations = new Map<string, number>()
   let userTrigger = false
   let readAt: number | undefined
   let reading: Promise<void> | undefined
@@ -43,6 +51,7 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
   const apply = (result: RevocationsRead, at: number) => {
     users = byKey(result.users)
     sessions = byKey(result.sessions)
+    organizations = new Map(result.organizations.map(({ key, deletedAt }) => [key, deletedAt]))
     userTrigger = result.userTrigger
     readAt = at
   }
@@ -58,13 +67,13 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
   }
 
   return {
-    standing: async ({ userId, sessionId, rev }) => {
+    standing: async ({ userId, sessionId, rev, organizationId, issuedAt }) => {
       const age = readAt === undefined ? Infinity : now() - readAt
       if (age > staleMs) await refresh().catch((error: unknown) => (readAt === undefined ? Promise.reject(error) : report(error)))
       else if (age > refreshMs) refresh().catch(report)
       if (!userTrigger) return 'untracked'
       const latest = Math.max(users.get(userId) ?? 0, sessionId === undefined ? 0 : (sessions.get(sessionId) ?? 0))
-      return latest > rev ? 'revoked' : 'standing'
+      return latest > rev || organizationRevoked(organizations, organizationId, issuedAt) ? 'revoked' : 'standing'
     },
   }
 }

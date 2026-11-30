@@ -22,7 +22,7 @@ const liveStore = (last: number, userKind = 'r'): LiveStore => ({
 
 describe('recordedSteps', () => {
   it('refuses a step this Protobase does not ship, rather than stopping before it', () => {
-    expect(() => recordedSteps([...stepsTo(17), { module: 'auth', step: 8, target: 'auth' }])).toThrow('The auth store records step 8 of auth, which this version of Protobase does not ship; upgrade Protobase')
+    expect(() => recordedSteps([...stepsTo(17), { module: 'auth', step: 9, target: 'auth' }])).toThrow('The auth store records step 9 of auth, which this version of Protobase does not ship; upgrade Protobase')
   })
 
   it("maps the former chain's versions 1 to 8 onto each module's first steps", () => {

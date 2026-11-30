@@ -3021,6 +3021,16 @@
                     }
                   ]
                 },
+                "organization_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
                 "revoked_at": {
                   "anyOf": [
                     {

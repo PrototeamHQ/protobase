@@ -24,6 +24,7 @@ export const legacyVersions = [
   { version: 18, name: 'default_organization' },
   { version: 19, name: 'drop_version_record' },
   { version: 20, name: 'token_revocations' },
+  { version: 21, name: 'organization_revocations' },
 ]
 
 export type LegacyVersion = (typeof legacyVersions)[number]

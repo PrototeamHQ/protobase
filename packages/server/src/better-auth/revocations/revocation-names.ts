@@ -17,7 +17,7 @@ export const keptMarginSeconds = 5 * 60
 export const revocationKeptSeconds = maxTokenTtlSeconds + keptMarginSeconds
 
 /** The triggers on the session and user tables, after the revocation table's name and `_`: the reads look for the user's. */
-export const revocationTriggers = { session: 'session_ended', user: 'user_changed' } as const
+export const revocationTriggers = { session: 'session_ended', user: 'user_changed', organization: 'organizations_deleted' } as const
 
 /** A function or trigger of the revocation table `table`: its name and `_` and `name`, shortened past 63 bytes. */
 export const revocationRoutine = (table: string, name: string) => generatedName(`${table}_${name}`)

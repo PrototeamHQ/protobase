@@ -8,7 +8,7 @@ describe('the store model', () => {
   it('holds every module at its last step, with each table, column and index as the config names them', () => {
     const model = storeModel(names, latestSteps(names.names.modules))
     expect(model).toMatchObject({ schema: 'auth', ids: 'text', userKeyTable: null, userMetadata: null, scopedTablesCarryOrganization: true })
-    expect(model.modules.auth?.lastStep).toBe(7)
+    expect(model.modules.auth?.lastStep).toBe(8)
     expect(model.modules.auth?.tables.user).toMatchObject({ name: 'users', scope: 'global' })
     expect(model.modules.auth?.tables.user?.columns.role).toBe('app_role')
     expect(model.modules.passkeys?.tables.passkey?.indexes).toEqual({ passkey_user_id_idx: 'passkey_user_id_idx', passkey_credential_id_idx: 'passkey_credential_id_idx', passkey_rp_id_idx: 'passkey_rp_id_idx' })

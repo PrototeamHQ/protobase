@@ -7,13 +7,16 @@ const at = new Date('2026-08-01T12:00:00Z')
 type Entry = { userId: string; sessionId: string | null; rev: number }
 
 // A table of revocations the list reads whole, grouped as the database groups it, on a clock the test moves. `commit`
-// adds an entry at the user's revision; `clean` deletes them, as the cleanup does.
+// adds an entry at the user's revision; `deleteOrganization` one for an organization, deleted at that second; `clean`
+// deletes the users' and sessions' entries, as the cleanup does.
 const setup = (userTrigger = true) => {
   let entries: Entry[] = []
+  const organizations: { key: string; deletedAt: number }[] = []
   let clock = at.getTime()
   const table = {
     userTrigger,
     commit: (userId: string, rev: number, sessionId: string | null = null) => entries.push({ userId, sessionId, rev }),
+    deleteOrganization: (key: string, deletedAt: number) => organizations.push({ key, deletedAt }),
     clean: (keep: (entry: Entry) => boolean = () => false) => (entries = entries.filter(keep)),
   }
   const highest = (key: (entry: Entry) => string | null) => {
@@ -29,6 +32,7 @@ const setup = (userTrigger = true) => {
       userTrigger: table.userTrigger,
       users: highest((entry) => (entry.sessionId === null ? entry.userId : null)),
       sessions: highest((entry) => entry.sessionId),
+      organizations,
     }),
   )
   const report = vi.fn()
@@ -117,5 +121,16 @@ describe('revocationList', () => {
     expect(await list.standing({ userId: 'bob', rev: 0 })).toBe('standing')
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
     expect(report).toHaveBeenCalledWith(new Error('database down'))
+  })
+
+  it("refuses a token naming a deleted organization, and leaves another organization's and the holder's other tokens working", async () => {
+    const { table, list } = setup()
+    const deletedAt = at.getTime() / 1000
+    table.deleteOrganization('acme', deletedAt)
+    // Ana holds a global role and entered Acme without being a member: her token naming it ends, her others do not.
+    expect(await list.standing({ userId: 'ana', rev: 0, organizationId: 'acme', issuedAt: deletedAt - 60 })).toBe('revoked')
+    expect(await list.standing({ userId: 'ana', rev: 0, organizationId: 'globex', issuedAt: deletedAt - 60 })).toBe('standing')
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
+    expect(await list.standing({ userId: 'bob', rev: 0, organizationId: 'globex', issuedAt: deletedAt - 60 })).toBe('standing')
   })
 })
