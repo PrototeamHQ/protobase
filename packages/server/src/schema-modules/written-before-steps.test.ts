@@ -21,6 +21,11 @@ const before = (path: string) => readFileSync(new URL(`../${path}/written-before
 // A resource with one derived value.
 const notes = resource('notes').table('notes').fields({ id: f.integer(), summary: f.text().optional().readOnly() }).primaryKey((r) => r.id).derived('summary', { into: (r) => r.summary, reads: [] })
 
+// The statements of a replaceable at a later version than it had then, by feature, left out of both sides: the relay's
+// sessions function, which also ends the session's live tokens since version 2.
+const replacedSince: Record<string, RegExp> = { relay: /^(create or replace|comment on) function relay\.session_ended\(\)/ }
+const without = (statements: Set<string>, replaced: RegExp | undefined) => new Set([...statements].filter((statement) => !replaced?.test(statement)))
+
 describe('the schema modules that had a migration of their own before', () => {
   it.each([
     ['webhooks/table', () => webhooksSchemaSql({ deliveryLog: true })],
@@ -38,6 +43,6 @@ describe('the schema modules that had a migration of their own before', () => {
     ['mail/unsubscribe', () => unsubscribesSchemaSql()],
     ['assistant/query-runner', () => querySchemaSql([])],
   ])('write on an empty database the statements %s wrote before it had steps', (path, now) => {
-    expect(sqlStatements(now())).toEqual(sqlStatements(before(path)))
+    expect(without(sqlStatements(now()), replacedSince[path])).toEqual(without(sqlStatements(before(path)), replacedSince[path]))
   })
 })

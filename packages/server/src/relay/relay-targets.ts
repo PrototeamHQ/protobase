@@ -16,7 +16,7 @@ const memberInput = (table: ResolvedTable) => {
 
 /**
  * What the relay module takes from the app for its channels (`appRelayChannels`): the sessions table of the auth store
- * `store` names, as SQL names it, each channel resource whose records list their members, by its table, and the store's
+ * `store` names and its end column, as SQL names them, each channel resource whose records list their members, by its table, and the store's
  * member table under `member` when a channel's records reach their whole organization. Refuses an app without its own
  * sign-in, whose sessions the relay's tickets name and end, and organization-wide channels without organizations.
  */
@@ -31,5 +31,6 @@ export const relayInput = (channels: RealtimeRelaySettings['channels'], models: 
     }),
   )
   const organization = organizationMembersOf(relay, store.names) && { organization: { member: memberInput(store.names.table('member')) } }
-  return { names: { sessions: String(store.names.table('session')) }, resources: { members, ...organization } }
+  const session = store.names.table('session')
+  return { names: { sessions: String(session), session_expires_at: String(session.columns.expires_at) }, resources: { members, ...organization } }
 }

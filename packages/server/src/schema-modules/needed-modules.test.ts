@@ -83,7 +83,7 @@ describe('neededModules', () => {
     const store = settingsStoreNames({})
     const relay = neededModules(app([live], { views: [view], signIn: true, authStore: store }))
     expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay', 'limits'])
-    expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"' })
+    expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"', session_expires_at: '"expires_at"' })
     expect(relay.relay!.resources.members!.tickets).toMatchObject({ table: { name: 'tickets' }, input: { resource: 'tickets', table: '"tickets"', key: 'id', members: 'members', deleted: '' } })
     expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'notices'])
     expect(ids(app([tickets.fields({ id: f.integer(), members: f.json() }).toModel()], { views: [view], signIn: true, authStore: store }))).toEqual(['limits'])
