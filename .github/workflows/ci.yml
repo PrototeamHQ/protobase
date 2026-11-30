@@ -173,17 +173,6 @@ jobs:
       - run: bun run test:db
       # In the image, Chromium is already installed when its Playwright version matches the lockfile's.
       - run: bun x --bun playwright install chromium
-      # The tests against a real relay run the pinned Protobase Realtime binary. It is fetched here, from a cache keyed on
-      # the pin, so a test never downloads it and a download that fails fails this step.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/protobase/realtime
-          key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/cli/src/dev/realtime-release.json') }}
-          restore-keys: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-
-      - name: Fetch the pinned Protobase Realtime binary
-        run: |
-          file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime")
-          echo "PROTOBASE_REALTIME_BINARY=$file" >> "$GITHUB_ENV"
       - *check-base
       # `bun run check:integration`, each command on this leg's shard.
       - run: bun scripts/affected-tests.mjs --project 'integration*' --shard ${{ matrix.shard }}/2
@@ -364,20 +353,6 @@ jobs:
             sh -c "sed -i '/^track_extra_parameters/d; /^\[pgbouncer\]/a track_extra_parameters = statement_timeout' /etc/pgbouncer/pgbouncer.ini && exec pgbouncer /etc/pgbouncer/pgbouncer.ini"
           port=$(docker port "$PGBOUNCER" 5432/tcp | head -n1 | sed 's/.*://')
           echo "TEST_PGBOUNCER_URL=postgres://protobase:protobase@localhost:$port/postgres" >> "$GITHUB_ENV"
-      # As in integration: the relay binary fetched before the suite, from a cache keyed on the pin.
-      - &realtime-cache
-        if: steps.postgres.outputs.run == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/protobase/realtime
-          key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/cli/src/dev/realtime-release.json') }}
-          restore-keys: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-
-      - &realtime-binary
-        if: steps.postgres.outputs.run == 'true'
-        name: Fetch the pinned Protobase Realtime binary
-        run: |
-          file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime")
-          echo "PROTOBASE_REALTIME_BINARY=$file" >> "$GITHUB_ENV"
       - &postgres-templates
         if: steps.postgres.outputs.run == 'true'
         run: bun run test:db postgres
@@ -416,8 +391,6 @@ jobs:
       - *postgres-url
       - *postgres-durability
       - *pgbouncer
-      - *realtime-cache
-      - *realtime-binary
       - *postgres-templates
       - *postgres-suite
       - *pgbouncer-remove
@@ -478,18 +451,6 @@ jobs:
       # The release's own scripts/test-db hashes its own sources, so it would refuse templates built from this checkout's.
       - if: steps.older.outputs.run == 'true'
         run: bun scripts/older-code/stamp-templates.ts "$RUNNER_TEMP/release"
-      # As in integration, the relay binary fetched before the tests, here the one the release pins, cached under its tag.
-      - if: steps.older.outputs.run == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/protobase/realtime
-          key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ steps.older.outputs.release }}
-          restore-keys: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-
-      - if: steps.older.outputs.run == 'true'
-        name: Fetch the Protobase Realtime binary the release pins
-        run: |
-          file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime" "$RUNNER_TEMP/release/packages/cli/src/dev/realtime-release.json")
-          echo "PROTOBASE_REALTIME_BINARY=$file" >> "$GITHUB_ENV"
       - if: steps.older.outputs.run == 'true'
         name: Run the release's tests of the sign-in store, the migrations and the parts
         working-directory: ${{ runner.temp }}/release
