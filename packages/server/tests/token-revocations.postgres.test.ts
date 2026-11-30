@@ -149,6 +149,15 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(4)
   })
 
+  it('revoke when the revision column has the name of a variable of the revoking function', async () => {
+    const { store, signIn, tokenOf, refusedSoon, request } = await serve({ tables: { token_revision: { columns: { rev: 'attempt' } } } })
+    const cookie = await signIn('bob@example.com')
+    const token = await tokenOf(cookie)
+    expect((await request('/api/auth/sign-out', { cookie, body: {} })).status).toBe(200)
+    await refusedSoon(token)
+    expect((await sql<{ attempt: string }>`select attempt from token_revision`.execute(store.db)).rows.map(({ attempt }) => Number(attempt))).toEqual([1])
+  })
+
   it("check a token in the store with check 'database' or for a role databaseRoles lists", async () => {
     for (const tokens of [{ check: 'database' as const }, { databaseRoles: ['sales'] }]) {
       const { signIn, tokenOf, call, sent, forget, request } = await serve({ tokens })

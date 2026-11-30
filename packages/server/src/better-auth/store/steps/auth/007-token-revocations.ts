@@ -45,7 +45,8 @@ begin
         insert into ${revision} (id, ${revision.columns.rev})
           select raising.id, 1 from (select distinct one.user_id as id from unnest(users) as one (user_id)) as raising order by raising.id
         on conflict (id) do update set ${revision.columns.rev} = ${revision}.${revision.columns.rev} + 1
-        returning id, ${revision.columns.rev} as rev
+        -- Named with the table, as a column may have the name of one of this function's variables.
+        returning ${revision}.id, ${revision}.${revision.columns.rev} as rev
       )
       insert into ${revocation} (${r.user_id}, ${r.session_id}, ${r.rev}, ${r.revoked_at})
         select one.user_id, one.session_id, raised.rev, ${now} from unnest(users, sessions) as one (user_id, session_id) join raised on raised.id = one.user_id;
