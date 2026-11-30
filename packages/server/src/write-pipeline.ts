@@ -25,6 +25,7 @@ import { withDeclaredChecks } from './declared-checks'
 import { prepareValues } from './prepare-values'
 import { createInput } from './create-input'
 import { batchable, oneBatchWrite } from './one-batch-write'
+import { readsFirst, readThenWrite } from './read-then-write'
 
 export type { WriteRequest, WriteResult }
 
@@ -130,7 +131,8 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
 
 /**
  * The path every single write takes: resolve access once, the checks that come before the transaction, then the write
- * as one batch when nothing needs its stored record (`oneBatchWrite`), otherwise `writeIn` in its own transaction;
+ * as one batch when nothing needs its stored record (`oneBatchWrite`), as a read, then a write batch when what it
+ * decides rests on that record alone (`readThenWrite`), otherwise `writeIn` in its own transaction;
  * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
  * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
@@ -140,12 +142,15 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
   if (request.operation === 'create' || request.operation === 'update') await checkBeforeWrite(deps, { resource: entry.name, operation: request.operation, body: request.body })
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
-  const result = await withDeclaredChecks(deps.registry, () => batchable(deps, access, request)
-    ? oneBatchWrite(deps, access, request, locks)
-    : writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const send = () => {
+    if (batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
+    if (readsFirst(deps, access, request)) return readThenWrite(deps, access, request, locks)
+    return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)
       return writeIn(trx, deps, access, request, removed)
-    }, actorSettings(deps, session), sessionActor(session)))
+    }, actorSettings(deps, session), sessionActor(session))
+  }
+  const result = await withDeclaredChecks(deps.registry, send)
   await scheduleRemovedFiles(deps, removed)
   wakeDispatch(deps)
   return result
