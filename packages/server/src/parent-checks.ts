@@ -1,0 +1,84 @@
+import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely'
+import { parentCondition } from '@protobase/query'
+import type { CheckedFilter } from '@protobase/schema'
+import { ifMatchCondition } from './etag'
+import { parentTargets } from './parent-access'
+import type { ParentNode } from './parent-chain'
+import type { Entry } from './registry'
+import { targetFilter, type RequestAccess } from './request-access'
+import { columnId, filterCondition, scopeConditions, tableId, whereClause } from './sql-parts'
+import { tenantScope } from './tenant'
+import type { Row } from './types'
+import { check, isWritten, parentChanged, refusedByParent } from './write-checks'
+
+/**
+ * A parent a record-level rule decided on in code, from the read before the write: its key, its ETag as read, which the
+ * write requires unchanged, and the filter the rules returned, which the write checks on it.
+ */
+export type DecidedParent = { field: string; value: string | number; etag: string; filter?: CheckedFilter }
+
+const keyColumn = (entry: Entry) => columnId(entry.model.fields[entry.model.primaryKey[0]!]!)
+
+/**
+ * What the caller's access asks of the parent row aliased `t`, as `parentGuard` reads it: the read row filter, tenant,
+ * soft delete and the parents they read, and for `update` the update row filter; `filter` is what a record-level rule
+ * returned. An access that does not allow the need at all keeps no row.
+ */
+export const parentConditions = (node: ParentNode, filter?: CheckedFilter): Expression<SqlBool>[] => {
+  const { entry, access } = node
+  if (!node.allowed) return [sql<SqlBool>`false`]
+  return [
+    ...scopeConditions(entry.model, tenantScope(entry, access.session)?.tenantValue),
+    ...filterCondition(entry.model, targetFilter(access, 'read')),
+    ...access.parents.map(parentCondition),
+    ...(node.need === 'update' ? filterCondition(entry.model, access.resolved.rowFilter.update) : []),
+    ...filterCondition(entry.model, filter),
+  ]
+}
+
+/** The condition `key` is a parent row that meets `conditions`, which it locks FOR NO KEY UPDATE until the batch commits. */
+export const lockedParent = (entry: Entry, key: Expression<unknown>, conditions: Expression<SqlBool>[]) =>
+  sql<SqlBool>`exists (select from ${tableId(entry.model)} as t${whereClause([sql<SqlBool>`${keyColumn(entry)} = ${key}`, ...conditions])} for no key update)`
+
+// The key of the record `entry`'s row with key `key` names through `field`.
+const named = (node: ParentNode, field: string, key: Expression<unknown>) =>
+  sql<unknown>`(select t.${columnId(node.access.full.fields[field]!)} from ${tableId(node.entry.model)} as t where ${keyColumn(node.entry)} = ${key})`
+
+/**
+ * The checks on the parent with key `key`, then on its own parents, each locked in that order. `key` is a value, or a
+ * subquery that gives null for a record that names no parent, which passes.
+ */
+const nodeChecks = (node: ParentNode, key: Expression<unknown>, nullable: boolean, decided?: DecidedParent): RawBuilder<unknown>[] => {
+  const passes = lockedParent(node.entry, key, parentConditions(node, decided?.filter))
+  return [
+    ...(decided ? check(parentChanged, lockedParent(node.entry, key, ifMatchCondition(node.entry, decided.etag))) : []),
+    ...check(refusedByParent, nullable ? sql<SqlBool>`${key} is null or ${passes}` : passes),
+    ...node.parents.flatMap((parent) => nodeChecks(parent, named(node, parent.field, key), true)),
+  ]
+}
+
+/**
+ * The checks the write batch makes, before it writes, on the parents `records` name, in `parentTargets`' order; a parent
+ * decided in code (`decided`, by `parentTargets`' key) must still have its ETag as read.
+ */
+export const parentsBefore = (chain: ParentNode[], access: RequestAccess, records: Row[], decided: ReadonlyMap<string, DecidedParent>) =>
+  parentTargets(access.full, records).flatMap((target) => {
+    const node = chain.find((candidate) => candidate.field === target.field && candidate.need === target.access)!
+    const read = decided.get(target.key)
+    if (node.inCode && !read) throw new Error(`Parent "${target.field}" of "${access.entry.name}" is decided in code but was not read`)
+    return nodeChecks(node, sql`${target.value}`, false, read)
+  })
+
+/**
+ * The checks on the parents of the row as written (`noteWrittenKey`), as a default, trigger or moving update leaves
+ * them: a parent decided in code must be one decided before the write, as only those were read.
+ */
+export const parentsWritten = (chain: ParentNode[], access: RequestAccess, decided: ReadonlyMap<string, DecidedParent>) =>
+  chain.flatMap((node) => {
+    const { entry, full } = access
+    const key = sql<unknown>`(select t.${columnId(full.fields[node.field]!)} from ${tableId(entry.model)} as t where ${isWritten(entry.model)})`
+    if (!node.inCode) return nodeChecks(node, key, true)
+    const values = [...decided.values()].filter((read) => read.field === node.field).map((read) => read.value)
+    const known = values.length === 0 ? sql<SqlBool>`false` : sql<SqlBool>`${key} in (${sql.join(values)})`
+    return check(refusedByParent, sql<SqlBool>`${key} is null or ${known}`)
+  })

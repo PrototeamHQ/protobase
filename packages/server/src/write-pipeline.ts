@@ -26,6 +26,7 @@ import { prepareValues } from './prepare-values'
 import { createInput } from './create-input'
 import { batchable, oneBatchWrite } from './one-batch-write'
 import { readsFirst, readThenWrite } from './read-then-write'
+import { parentChain } from './parent-chain'
 
 export type { WriteRequest, WriteResult }
 
@@ -142,9 +143,12 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
   if (request.operation === 'create' || request.operation === 'update') await checkBeforeWrite(deps, { resource: entry.name, operation: request.operation, body: request.body })
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
-  const send = () => {
+  const send = async () => {
     if (batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
-    if (readsFirst(deps, access, request)) return readThenWrite(deps, access, request, locks)
+    if (readsFirst(deps, access, request)) {
+      const chain = await parentChain(access, request)
+      if (chain) return readThenWrite(deps, access, request, locks, chain)
+    }
     return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)
       return writeIn(trx, deps, access, request, removed)

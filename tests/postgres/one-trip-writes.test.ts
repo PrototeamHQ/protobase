@@ -1,13 +1,8 @@
-import { Kysely, sql } from 'kysely'
-import pg from 'pg'
 import { afterEach, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { createAdmin } from '@protobase/server'
-import { appDialect, appPool } from '@protobase/server/internal'
-import { databaseUrl, poolerReachable, poolerUrl, serverUrl } from '../../scripts/test-db/templates'
-import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
-import { openRoundTripProxy } from '../../test-support/round-trip-proxy'
-import { signTestToken, testAuthenticator } from '../../test-support/server'
+import { poolerReachable, poolerUrl, serverUrl } from '../../scripts/test-db/templates'
+import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { openRoundTripApi } from './round-trip-api'
 
 const opened: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -46,41 +41,22 @@ const cards = resource('cards')
     },
   })
 
-// The API over a fresh database, reached at `server` through a proxy that counts round trips from after the app started.
+const schema = `
+  create table memos (id integer generated always as identity primary key, title text not null, updated_at timestamptz not null default now(), parent_id integer references memos);
+  insert into memos (title) values ('first');
+  update memos set parent_id = 1;
+  create table notes (id integer generated always as identity primary key, title text not null);
+  create table cards (id integer generated always as identity primary key, title text not null, updated_at timestamptz not null default now());
+  insert into cards (title) values ('first'), ('sealed');
+`
+
+// The API over a fresh database, with the ETag of the first memo, read before the round trips count.
 const openApi = async (server: string) => {
-  const database = await openPostgresDatabase('empty')
-  opened.push(database.close)
-  await database.exec(`
-    create table memos (id integer generated always as identity primary key, title text not null, updated_at timestamptz not null default now(), parent_id integer references memos);
-    insert into memos (title) values ('first');
-    update memos set parent_id = 1;
-    create table notes (id integer generated always as identity primary key, title text not null);
-    create table cards (id integer generated always as identity primary key, title text not null, updated_at timestamptz not null default now());
-    insert into cards (title) values ('first'), ('sealed');
-  `)
-  const proxy = await openRoundTripProxy(databaseUrl(new URL(database.url).pathname.slice(1), server))
-  opened.push(proxy.close)
-  const db = new Kysely<any>({ dialect: appDialect(appPool(pg, proxy.url, 1)) })
-  opened.push(() => db.destroy())
-  const app = createAdmin({ resources: [memos, notes, cards], db, authenticate: testAuthenticator })
-  await sql`select 1`.execute(db)
-  const call = (path: string, init: { method: string; headers?: Record<string, string>; body?: unknown }) =>
-    app.request(`/api/v1/${path}`, {
-      method: init.method,
-      headers: { authorization: `Bearer ${signTestToken({ roles: ['admin'] })}`, 'content-type': 'application/json', ...init.headers },
-      ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
-    })
-  const { headers } = await call('memos/1', { method: 'GET' })
-  proxy.reset()
+  const api = await openRoundTripApi(server, [memos, notes, cards], schema, opened)
+  const { headers } = await api.call('memos/1', { method: 'GET' })
+  api.proxy.reset()
   meanwhile = async () => {}
-  // Another writer, straight to the server
-  const other = async (statement: string) => {
-    const client = new pg.Client({ connectionString: database.url })
-    await client.connect()
-    await client.query(statement)
-    await client.end()
-  }
-  return { call, proxy, other, etag: headers.get('etag')! }
+  return { ...api, etag: headers.get('etag')! }
 }
 
 const scenarios = (server: () => string) => {

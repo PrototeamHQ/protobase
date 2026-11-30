@@ -48,9 +48,9 @@ describe('a write that reads, then writes in a batch', () => {
     expect(readsFirst(deps, await accessTo(deps, 'tags'), update('*'))).toBe(false)
   })
 
-  it('is no write that decides on other rows or runs a hook in its transaction', async () => {
+  it('is a write under a parent, which `parentChain` checks further, but none that runs a hook in its transaction', async () => {
     const deps = depsWith()
-    expect(readsFirst(deps, await accessTo(deps, 'files'), update('*'))).toBe(false)
+    expect(readsFirst(deps, await accessTo(deps, 'files'), update('*'))).toBe(true)
     const hooked = depsWith([forResources(['validated'], async () => {})])
     expect(readsFirst(hooked, await accessTo(hooked, 'validated'), update('*'))).toBe(false)
   })

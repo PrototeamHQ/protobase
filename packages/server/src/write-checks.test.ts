@@ -3,7 +3,7 @@ import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQue
 import { f, resource } from '@protobase/schema'
 import { checkedFilter } from './filter-input'
 import { buildRegistry } from './registry'
-import { checkBefore, checkWritten, noteWrittenKey, refusedAsWritten, refusedBefore, refusedCheck } from './write-checks'
+import { checkBefore, checkWritten, noteWrittenKey, parentChanged, refusedAsWritten, refusedBefore, refusedByParent, refusedCheck } from './write-checks'
 
 const db = new Kysely<never>({ dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (k) => new PostgresIntrospector(k), createQueryCompiler: () => new PostgresQueryCompiler() } })
 
@@ -36,6 +36,7 @@ describe('write checks', () => {
   it('tell their own refusals from other database errors', () => {
     expect(refusedCheck(databaseError(refusedBefore))).toBe(refusedBefore)
     expect(refusedCheck(databaseError(refusedAsWritten))).toBe(refusedAsWritten)
+    for (const code of [refusedByParent, parentChanged]) expect(refusedCheck(databaseError(code))).toBe(code)
     expect(refusedCheck(databaseError('23505'))).toBeUndefined()
     expect(refusedCheck(new Error('other'))).toBeUndefined()
   })
