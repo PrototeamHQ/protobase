@@ -42,18 +42,34 @@ const docs = resource('docs')
   .primaryKey((r) => r.id)
   .parent((r) => r.folder_id, 'update')
 
+// A task never ranks above an open task it is blocked by
+const tasks = resource('tasks')
+  .table('tasks')
+  .fields({ ...timestamps, status: f.text().filterable(), position: f.integer().sortable() })
+  .primaryKey((r) => r.id)
+  .position((r) => r.position, { after: { resource: 'task_dependencies', field: 'task_id', key: 'depends_on_id', filter: 'type = "blocked-by"', while: 'status != "done"' } })
+const taskDependencies = resource('task_dependencies')
+  .table('task_dependencies')
+  .fields({ task_id: f.relation('tasks').filterable(), type: f.text().filterable(), depends_on_id: f.relation('tasks').filterable() })
+  .primaryKey((r) => [r.task_id, r.type, r.depends_on_id])
+
 const table = (name: string, columns = '') =>
   `create table ${name} (id integer generated always as identity primary key, title text not null, updated_at timestamptz not null default now()${columns});`
 
+// d waits for b, and for c, which is done; a already ranks above b, which it waits for
 const schema = `
   ${table('shelves')} insert into shelves (title) values ('open'), ('locked');
   ${table('books', ', shelf_id integer references shelves')} insert into books (title, shelf_id) values ('first', 1);
   ${table('folders')} insert into folders (title) values ('open'), ('sealed'), ('spare');
   ${table('docs', ', folder_id integer references folders')} insert into docs (title, folder_id) values ('first', 1);
+  ${table('tasks', ', status text not null, position integer not null')}
+  insert into tasks (title, status, position) values ('a', 'open', 1), ('b', 'open', 2), ('c', 'done', 3), ('d', 'open', 4);
+  create table task_dependencies (task_id integer not null references tasks (id), type text not null, depends_on_id integer not null references tasks (id), primary key (task_id, type, depends_on_id));
+  insert into task_dependencies values (4, 'blocked-by', 2), (4, 'blocked-by', 3), (1, 'blocked-by', 2);
 `
 
 const openApi = async (server: string) => {
-  const api = await openRoundTripApi(server, [shelves, books, folders, docs], schema, opened)
+  const api = await openRoundTripApi(server, [shelves, books, folders, docs, tasks, taskDependencies], schema, opened)
   api.proxy.reset()
   meanwhile = async () => {}
   const rows = async (statement: string) => {
@@ -135,12 +151,31 @@ const scenarios = (server: () => string) => {
     expect((await doc).status).toBe(409)
     expect(await rows(`select title from books union all select title from docs`)).toEqual([{ title: 'first' }, { title: 'first' }])
   })
+
+  it('refuses an update that ranks a task above an open task it waits for, as before, in two round trips', async () => {
+    const { call, proxy, rows } = await openApi(server())
+    const above = await call('tasks/4', { method: 'PATCH', headers: { 'if-match': '*' }, body: { position: 1 } })
+    expect(above.status).toBe(409)
+    expect(await above.json()).toMatchObject({ type: 'urn:protobase:problem:ranks-above-dependency', detail: 'tasks 4 cannot rank above 2, which it depends on', record: 4, dependsOn: 2 })
+    expect(proxy.trips()).toBe(2)
+    expect(await (await call('tasks/2', { method: 'PATCH', headers: { 'if-match': '*' }, body: { position: 5 } })).json()).toMatchObject({ record: 4, dependsOn: 2 })
+    proxy.reset()
+    // An order it did not break stays, and nothing depends on a new task yet
+    expect((await call('tasks/1', { method: 'PATCH', headers: { 'if-match': '*' }, body: { position: 0 } })).status).toBe(200)
+    expect(proxy.trips()).toBe(2)
+    proxy.reset()
+    expect((await call('tasks', { method: 'POST', body: { title: 'e', status: 'open', position: 0 } })).status).toBe(201)
+    expect(proxy.trips()).toBe(1)
+    expect(await rows('select title, position from tasks order by id')).toEqual([
+      { title: 'a', position: 0 }, { title: 'b', position: 2 }, { title: 'c', position: 3 }, { title: 'd', position: 4 }, { title: 'e', position: 0 },
+    ])
+  })
 }
 
-describe.skipIf(!(await postgresTemplateReady('empty')))('API writes under parents in two round trips on Postgres', () => {
+describe.skipIf(!(await postgresTemplateReady('empty')))('API writes under parents and ranks in two round trips on Postgres', () => {
   scenarios(() => serverUrl)
 })
 
-describe.skipIf(!(await postgresTemplateReady('empty')) || !(await poolerReachable()))('API writes under parents in two round trips through PgBouncer', () => {
+describe.skipIf(!(await postgresTemplateReady('empty')) || !(await poolerReachable()))('API writes under parents and ranks in two round trips through PgBouncer', () => {
   scenarios(() => poolerUrl)
 })

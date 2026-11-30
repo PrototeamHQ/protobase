@@ -19,6 +19,7 @@ import { checkBefore, checkWritten } from './write-checks'
 import type { ParentNode } from './parent-chain'
 import { parentsBefore, parentsWritten } from './parent-checks'
 import { decidedTargets, decideParents, parentOfStored, readParent, readTargets } from './parent-decisions'
+import { rankCheck } from './rank-check'
 import { lookupFields, lookupsAfter, readBack, sendPlanned, type Planned } from './one-batch-write'
 import { changedSinceRead, changedWhileWriting, checkPrecondition, decide, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
 
@@ -26,14 +27,14 @@ import { changedSinceRead, changedWhileWriting, checkPrecondition, decide, missi
  * Whether a write `batchable` refuses can still go to the database as at most one read and one write batch
  * (`readThenWrite`): what it decides in code rests on the stored record, its parents as read and the input alone, and
  * an update or delete can guard its write with the ETag column as read. Hooks, `.prepare()`, encrypted fields and files
- * in a file store work in the write's transaction, and a position with `after` decides on other rows, so those keep it, and so do undelete, `.openExisting()` and a create
+ * in a file store work in the write's transaction, so those keep it, and so do undelete, `.openExisting()` and a create
  * with lookup fields; `parentChain` tells which parent rules keep it too.
  */
 export const readsFirst = (deps: Deps, access: RequestAccess, request: WriteRequest) => {
   const { entry, full } = access
   const fields = Object.values(full.fields)
   if (request.operation === 'undelete') return false
-  if (anyHookApplies(deps.hooks, full) || full.position?.after || entry.source.preparers?.length) return false
+  if (anyHookApplies(deps.hooks, full) || entry.source.preparers?.length) return false
   if (fields.some((field) => field.encrypted) || (deps.files && fields.some((field) => field.file))) return false
   if (request.operation === 'create') return !full.openExisting && lookupFields(access).length === 0
   return entry.etag !== undefined
@@ -45,7 +46,7 @@ const readOnly = (deps: Deps) => ({ readOnly: true, timeoutMs: deps.statementTim
 
 /**
  * A create reads only the parents a record-level rule decides on in code: its own rules decide on the input, and the
- * filters they give and its parents are checked on the row as written.
+ * filters they give, its parents and its rank are checked on the row as written.
  */
 const planCreate = async (deps: Deps, access: RequestAccess, body: unknown, chain: ParentNode[]): Promise<Planned> => {
   const tenant = tenantKey(access)
@@ -58,6 +59,7 @@ const planCreate = async (deps: Deps, access: RequestAccess, body: unknown, chai
   const after = [
     ...checkWritten(access.entry, tenant, andFilters([access.resolved.rowFilter.create, filter])),
     ...parentsWritten(chain, access, decided),
+    ...rankCheck(deps, access, null),
   ]
   return { before: parentsBefore(chain, access, [row], decided), write: readBack(access, insertStatement(access.entry, row, sql`*`), after.length > 0), after }
 }
@@ -119,10 +121,12 @@ const planUpdate = async (deps: Deps, access: RequestAccess, request: Extract<Wr
   const decided = await storedParents(chain, access, 'update', stored)
   // An update that changes the key leaves the record at its new one
   const key = full.primaryKey.map((name, i) => (Object.hasOwn(values, name) ? values[name] : request.key[i]) as string | number)
+  const rank = full.position?.field
   const after = [
     ...checkWritten(entry, tenant, andFilters([access.resolved.rowFilter.update, filter])),
     // The parent it moves to, as written
     ...parentsWritten(chain, access, decided),
+    ...(rank && Object.hasOwn(values, rank) ? rankCheck(deps, access, stored.current[rank]) : []),
   ]
   const lookups = lookupsAfter(access, key, tenant)
   return {
@@ -139,7 +143,7 @@ const planUpdate = async (deps: Deps, access: RequestAccess, request: Extract<Wr
  * the caller may target and the parents a record-level rule decides on, the code checks them as `writeIn` would
  * (`If-Match`, `.validate()` rules, mail senders, the record-level rules), then one batch writes it, guarded by its
  * ETag column as read, its parents checked and locked before it (`parent-checks.ts`) and the checks on the row as
- * written after it (`write-checks.ts`), so no row is locked between the two. A record or parent
+ * written after it (`write-checks.ts`, `rank-check.ts`), so no row is locked between the two. A record or parent
  * another write changed in between answers 412 when the caller sent a version for the record, otherwise 409
  * (`changedWhileWriting`). A create reads only parents decided in code, and otherwise takes one batch.
  */

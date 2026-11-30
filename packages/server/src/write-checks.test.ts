@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
+import { DummyDriver, Kysely, sql, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { f, resource } from '@protobase/schema'
 import { checkedFilter } from './filter-input'
 import { buildRegistry } from './registry'
-import { checkBefore, checkWritten, noteWrittenKey, parentChanged, refusedAsWritten, refusedBefore, refusedByParent, refusedCheck } from './write-checks'
+import { checkBefore, checkNone, checkWritten, noteWrittenKey, parentChanged, ranksAbove, refusedAsWritten, refusedBefore, refusedByParent, refusedCheck } from './write-checks'
 
 const db = new Kysely<never>({ dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (k) => new PostgresIntrospector(k), createQueryCompiler: () => new PostgresQueryCompiler() } })
 
@@ -33,10 +33,16 @@ describe('write checks', () => {
     expect(raise!.sql).toContain(`errcode = '${refusedAsWritten}'`)
   })
 
+  it('store what a check found, and raise with it as the detail unless it found nothing', () => {
+    const [outcome, raise] = checkNone(ranksAbove, sql<string | null>`null`).map((statement) => statement.compile(db))
+    expect(outcome!.sql).toBe(`select set_config($1, coalesce(null, 'pass'), true)`)
+    expect(raise!.sql).toContain(`raise exception using errcode = '${ranksAbove}', message = 'A write check refused the write', detail = current_setting('protobase.write_check', true)`)
+  })
+
   it('tell their own refusals from other database errors', () => {
     expect(refusedCheck(databaseError(refusedBefore))).toBe(refusedBefore)
     expect(refusedCheck(databaseError(refusedAsWritten))).toBe(refusedAsWritten)
-    for (const code of [refusedByParent, parentChanged]) expect(refusedCheck(databaseError(code))).toBe(code)
+    for (const code of [refusedByParent, parentChanged, ranksAbove]) expect(refusedCheck(databaseError(code))).toBe(code)
     expect(refusedCheck(databaseError('23505'))).toBeUndefined()
     expect(refusedCheck(new Error('other'))).toBeUndefined()
   })

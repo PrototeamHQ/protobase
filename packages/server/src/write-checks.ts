@@ -23,8 +23,10 @@ export const refusedAsWritten = 'PW002'
 export const refusedByParent = 'PW003'
 /** A parent whose record-level rule decided in code changed after the read it decided on. */
 export const parentChanged = 'PW004'
+/** The write ranks a record above one it depends on (`rank-check.ts`); the pair is the error's detail. */
+export const ranksAbove = 'PW005'
 
-const codes = [refusedBefore, refusedAsWritten, refusedByParent, parentChanged]
+const codes = [refusedBefore, refusedAsWritten, refusedByParent, parentChanged, ranksAbove]
 
 // Constant: values reach it only through the setting the statement before it sets.
 const raiseUnlessPassed = (code: string) =>
@@ -34,6 +36,15 @@ const raiseUnlessPassed = (code: string) =>
 export const check = (code: string, passes: Expression<SqlBool>): RawBuilder<unknown>[] => [
   sql`select set_config(${outcome}, case when ${passes} then 'pass' else 'fail' end, true)`,
   raiseUnlessPassed(code),
+]
+
+/**
+ * Fails the batch with `code` when `found`, a text, is not null, and gives that text as the error's detail; the block
+ * stays constant, as the text reaches it through the setting.
+ */
+export const checkNone = (code: string, found: Expression<string | null>): RawBuilder<unknown>[] => [
+  sql`select set_config(${outcome}, coalesce(${found}, 'pass'), true)`,
+  sql`do $$ begin if current_setting(${sql.lit(outcome)}, true) is distinct from 'pass' then raise exception using errcode = ${sql.lit(code)}, message = 'A write check refused the write', detail = current_setting(${sql.lit(outcome)}, true); end if; end $$`,
 ]
 
 /** Fails the batch with `refusedBefore` unless the live record with this key meets `filter`; none for no filter. */
@@ -67,6 +78,13 @@ export const checkWritten = (entry: Entry, tenant: TenantValue | undefined, filt
   const visible = sql<SqlBool>`exists (select from ${tableId(model)} as t${whereClause([isWritten(model), ...scopeConditions(model, tenant), ...filterCondition(model, filter)])})`
   return check(refusedAsWritten, sql<SqlBool>`${noted} is null or ${visible}`)
 }
+
+/**
+ * The written row's key column `column` (`noteWrittenKey`), typed as the table's columns are, in a subquery of its own,
+ * so a filter's columns name the table's alone; null when the write found no row.
+ */
+export const writtenColumn = (model: ResourceModel, column: Expression<unknown>) =>
+  sql<unknown>`(select w.${column} from json_populate_record(null::${tableId(model)}, ${noted}::json) as w)`
 
 /**
  * Whether the row aliased `t` is the one the write left (`noteWrittenKey`): its key, typed as the table's columns are,
