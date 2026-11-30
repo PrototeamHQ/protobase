@@ -173,6 +173,16 @@ jobs:
       - run: bun run test:db
       # In the image, Chromium is already installed when its Playwright version matches the lockfile's.
       - run: bun x --bun playwright install chromium
+      # The tests against a real relay run the pinned Protobase Realtime binary. It is fetched here, from a cache keyed on
+      # the pin, so a test never downloads it and a download that fails fails this step.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/protobase/realtime
+          key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/cli/src/dev/realtime-release.json') }}
+      - name: Fetch the pinned Protobase Realtime binary
+        run: |
+          file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime")
+          echo "PROTOBASE_REALTIME_BINARY=$file" >> "$GITHUB_ENV"
       - *check-base
       # `bun run check:integration`, each command on this leg's shard.
       - run: bun scripts/affected-tests.mjs --project 'integration*' --shard ${{ matrix.shard }}/2
@@ -353,6 +363,19 @@ jobs:
             sh -c "sed -i '/^track_extra_parameters/d; /^\[pgbouncer\]/a track_extra_parameters = statement_timeout' /etc/pgbouncer/pgbouncer.ini && exec pgbouncer /etc/pgbouncer/pgbouncer.ini"
           port=$(docker port "$PGBOUNCER" 5432/tcp | head -n1 | sed 's/.*://')
           echo "TEST_PGBOUNCER_URL=postgres://protobase:protobase@localhost:$port/postgres" >> "$GITHUB_ENV"
+      # As in integration: the relay binary fetched before the suite, from a cache keyed on the pin.
+      - &realtime-cache
+        if: steps.postgres.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/protobase/realtime
+          key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/cli/src/dev/realtime-release.json') }}
+      - &realtime-binary
+        if: steps.postgres.outputs.run == 'true'
+        name: Fetch the pinned Protobase Realtime binary
+        run: |
+          file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime")
+          echo "PROTOBASE_REALTIME_BINARY=$file" >> "$GITHUB_ENV"
       - &postgres-templates
         if: steps.postgres.outputs.run == 'true'
         run: bun run test:db postgres
@@ -391,6 +414,8 @@ jobs:
       - *postgres-url
       - *postgres-durability
       - *pgbouncer
+      - *realtime-cache
+      - *realtime-binary
       - *postgres-templates
       - *postgres-suite
       - *pgbouncer-remove
