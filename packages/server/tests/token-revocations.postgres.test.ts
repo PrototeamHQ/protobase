@@ -5,6 +5,8 @@ import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, loadAuthPlugins, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { createOrganization } from '../src/better-auth/organizations/host'
+import { cleanRevocations } from '../src/better-auth/revocations/revocation-cleanup'
+import { storeSqlOf } from '../src/better-auth/store/store-sql'
 import { createUser } from '../src/better-auth/users'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
 import { watchStatements } from '../../../test-support/query-plans'
@@ -162,7 +164,7 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     }
   })
 
-  it("end a member's tokens when their membership changes, and keep the entries only for a day", async () => {
+  it("end a member's tokens when their membership changes", async () => {
     const { store, auth, signIn, tokenOf, call, refusedSoon } = await serve({ organizations: { create: 'everyone', default: { id: 'main', name: 'Main', slug: 'main' } } })
     await createOrganization(auth, { name: 'Acme', slug: 'acme', owner: 'bob@example.com' })
     const token = await tokenOf(await signIn('bob@example.com'))
@@ -173,9 +175,46 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     await store.exec(`update member set role = 'admin' where user_id = (select id from "user" where email = 'bob@example.com')`)
     expect(await count()).toBe(unchanged + 1)
     await refusedSoon(token)
-    const before = await count()
+  })
+
+  it('keep an entry a day from when the cleanup first saw it committed, and then delete it', async () => {
+    const { store, auth, signIn } = await serve()
+    expect(auth.tokenRevocationJobs.map(({ name }) => name)).toEqual(['auth.token-revocations-cleanup'])
+    const clean = async () => cleanRevocations(storeSqlOf((await auth.$context) as never))
+    const entries = async () => (await sql<{ visible: boolean }>`select visible_since is not null as visible from token_revocation`.execute(store.db)).rows.map(({ visible }) => visible)
+    expect((await auth.handler(new Request('http://localhost:5173/api/auth/sign-out', { method: 'POST', headers: { origin: 'http://localhost:5173', cookie: await signIn('bob@example.com') } }))).status).toBe(200)
+    // Written long ago, by its own time, but seen committed only now: kept.
     await store.exec(`update token_revocation set revoked_at = revoked_at - interval '2 days'`)
-    await store.exec(`delete from member`)
-    expect(await count()).toBeLessThan(before)
+    await clean()
+    expect(await entries()).toEqual([true])
+    await clean()
+    expect(await entries()).toEqual([true])
+    await store.exec(`update token_revocation set visible_since = visible_since - interval '1 day 6 minutes'`)
+    await clean()
+    expect(await entries()).toEqual([])
+  })
+
+  it('end a token issued while a revoking transaction stayed open past the cleanups, once it commits', async () => {
+    const { store, auth, signIn, tokenOf, call, refusedSoon } = await serve()
+    const clean = async () => cleanRevocations(storeSqlOf((await auth.$context) as never))
+    const cookie = await signIn('bob@example.com')
+    const pool = store.pool()
+    const open = await pool.connect()
+    try {
+      await open.query('begin')
+      await open.query(`update "user" set role = 'support' where email = 'bob@example.com'`)
+      // The entry is a day old by its own time, as if the transaction had stayed open that long; the cleanups meanwhile
+      // see nothing of it.
+      await open.query(`update token_revocation set revoked_at = revoked_at - interval '2 days'`)
+      await clean()
+      const token = await tokenOf(cookie)
+      expect(await call(token)).toMatchObject({ user: { roles: ['sales'] } })
+      await open.query('commit')
+      await clean()
+      await refusedSoon(token)
+    } finally {
+      open.release(true)
+    }
+    expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(1)
   })
 })

@@ -3040,6 +3040,16 @@
                       "$ref": "#/definitions/EnvValue"
                     }
                   ]
+                },
+                "visible_since": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
                 }
               },
               "additionalProperties": false

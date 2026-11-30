@@ -1,5 +1,4 @@
-import { revocationKeptSeconds } from './revocation-names'
-import type { Revocation, RevocationsCursor, RevocationsRead } from './revocation-reads'
+import type { RevocationsRead, RevokedAt } from './revocation-reads'
 
 /** A token as the revocations see it: its user, its session (`sid`) and its `rev` claim, the user's revision then (`userRevision`). */
 export type RevocableToken = { userId: string; sessionId?: string; rev: number }
@@ -11,8 +10,8 @@ export type RevocableToken = { userId: string; sessionId?: string; rev: number }
 export type RevocationStanding = 'standing' | 'revoked' | 'untracked'
 
 export type RevocationListOptions = {
-  /** Reads the entries since the read before, every one at first (`readRevocations`). */
-  read: (cursor: RevocationsCursor) => Promise<RevocationsRead>
+  /** Reads the highest revision of every user and session the table keeps (`readRevocations`). */
+  read: () => Promise<RevocationsRead>
   /** Where a failed read in the background goes. */
   report: (error: unknown) => void
   now?: () => number
@@ -22,7 +21,7 @@ export type RevocationListOptions = {
   staleMs?: number
 }
 
-/** The revocations of this instance: entries kept by user and by session, each its latest revision's, for `revocationKeptSeconds`. */
+/** The revocations of this instance: the highest revision of each user's entries and of each session's, as last read. */
 export type RevocationList = { standing: (token: RevocableToken) => Promise<RevocationStanding> }
 
 /**
@@ -32,36 +31,25 @@ export type RevocationList = { standing: (token: RevocableToken) => Promise<Revo
  * expires; a check that waits for a read that fails goes on with the copy it has, and fails only before the first read.
  */
 export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000, staleMs = 2000 }: RevocationListOptions): RevocationList => {
-  const users = new Map<string, Revocation>()
-  const sessions = new Map<string, Revocation>()
-  let cursor: RevocationsCursor = { after: 0 }
+  let users = new Map<string, number>()
+  let sessions = new Map<string, number>()
   let userTrigger = false
   let readAt: number | undefined
   let reading: Promise<void> | undefined
 
-  const keep = (byKey: Map<string, Revocation>, key: string, entry: Revocation) => {
-    if ((byKey.get(key)?.rev ?? 0) < entry.rev) byKey.set(key, entry)
-  }
-  // The entries no token outlives go, as they go from the table.
-  const prune = (byKey: Map<string, Revocation>, before: number) => {
-    for (const [key, entry] of byKey) if (entry.revokedAt.getTime() < before) byKey.delete(key)
-  }
+  // Each read replaces the copy whole, so reading the same table twice changes nothing, and an entry the cleanup
+  // deleted leaves it.
+  const byKey = (list: RevokedAt[]) => new Map(list.map(({ key, rev }) => [key, rev]))
   const apply = (result: RevocationsRead, at: number) => {
-    for (const entry of result.entries) {
-      if (entry.sessionId === null) keep(users, entry.userId, entry)
-      else keep(sessions, entry.sessionId, entry)
-    }
-    cursor = { after: result.entries.reduce((highest, entry) => Math.max(highest, entry.id), cursor.after), at: result.at }
+    users = byKey(result.users)
+    sessions = byKey(result.sessions)
     userTrigger = result.userTrigger
     readAt = at
-    const before = at - revocationKeptSeconds * 1000
-    prune(users, before)
-    prune(sessions, before)
   }
   // Concurrent checks share one read.
   const refresh = () => {
     const at = now()
-    reading ??= read(cursor)
+    reading ??= read()
       .then((result) => apply(result, at))
       .finally(() => {
         reading = undefined
@@ -75,7 +63,7 @@ export const revocationList = ({ read, report, now = Date.now, refreshMs = 1000,
       if (age > staleMs) await refresh().catch((error: unknown) => (readAt === undefined ? Promise.reject(error) : report(error)))
       else if (age > refreshMs) refresh().catch(report)
       if (!userTrigger) return 'untracked'
-      const latest = Math.max(users.get(userId)?.rev ?? 0, sessionId === undefined ? 0 : (sessions.get(sessionId)?.rev ?? 0))
+      const latest = Math.max(users.get(userId) ?? 0, sessionId === undefined ? 0 : (sessions.get(sessionId) ?? 0))
       return latest > rev ? 'revoked' : 'standing'
     },
   }

@@ -21,8 +21,8 @@ describe('the token revocations step', () => {
     const text = statements(name)
     const created = [...text.matchAll(/create (?:or replace |constraint )?(function|trigger) (?:"public"\.)?"([^"]+)"/g)].map((match) => ({ kind: match[1]!, name: match[2]! }))
     const named = (kind: string) => created.filter((one) => one.kind === kind).map((one) => one.name)
-    expect(new Set(named('function')).size).toBe(6)
-    expect(new Set(named('trigger')).size).toBe(7)
+    expect(new Set(named('function')).size).toBe(5)
+    expect(new Set(named('trigger')).size).toBe(6)
     for (const { name } of created) expect(Buffer.byteLength(name)).toBeLessThanOrEqual(maxIdentifierBytes)
     // The reads look for the user table's trigger by the name it was made with.
     expect(named('trigger')).toContain(revocationRoutine(name, revocationTriggers.user))

@@ -1,33 +1,43 @@
 import { describe, expect, it, vi } from 'vitest'
 import { revocationList } from './revocation-list'
-import { revocationKeptSeconds } from './revocation-names'
-import { lateCommitSeconds, type Revocation, type RevocationsCursor, type RevocationsRead } from './revocation-reads'
+import type { RevocationsRead } from './revocation-reads'
 
 const at = new Date('2026-08-01T12:00:00Z')
 
-// A table of revocations the list reads, on a clock the test moves, which the database's clock follows. `commit` adds
-// an entry at the user's revision, its id the next one unless given, as entries take their ids and times as their
-// transactions commit.
+type Entry = { userId: string; sessionId: string | null; rev: number }
+
+// A table of revocations the list reads whole, grouped as the database groups it, on a clock the test moves. `commit`
+// adds an entry at the user's revision; `clean` deletes them, as the cleanup does.
 const setup = (userTrigger = true) => {
-  const entries: Revocation[] = []
+  let entries: Entry[] = []
   let clock = at.getTime()
   const table = {
     userTrigger,
-    commit: (userId: string, rev: number, sessionId: string | null = null, id = entries.length + 1, revokedAt = new Date(clock)) => entries.push({ id, userId, sessionId, rev, revokedAt }),
+    commit: (userId: string, rev: number, sessionId: string | null = null) => entries.push({ userId, sessionId, rev }),
+    clean: (keep: (entry: Entry) => boolean = () => false) => (entries = entries.filter(keep)),
   }
-  const late = ({ at: before }: RevocationsCursor, entry: Revocation) => before !== undefined && entry.revokedAt.getTime() > Date.parse(before) - lateCommitSeconds * 1000
-  const read = vi.fn(async (cursor: RevocationsCursor): Promise<RevocationsRead> => ({
-    userTrigger: table.userTrigger,
-    at: new Date(clock).toISOString(),
-    entries: entries.filter((one) => one.id > cursor.after || late(cursor, one)),
-  }))
+  const highest = (key: (entry: Entry) => string | null) => {
+    const byKey = new Map<string, number>()
+    for (const entry of entries) {
+      const k = key(entry)
+      if (k !== null) byKey.set(k, Math.max(byKey.get(k) ?? 0, entry.rev))
+    }
+    return [...byKey].map(([k, rev]) => ({ key: k, rev }))
+  }
+  const read = vi.fn(
+    async (): Promise<RevocationsRead> => ({
+      userTrigger: table.userTrigger,
+      users: highest((entry) => (entry.sessionId === null ? entry.userId : null)),
+      sessions: highest((entry) => entry.sessionId),
+    }),
+  )
   const report = vi.fn()
   const list = revocationList({ read, report, now: () => clock })
   return { table, read, report, list, tick: (ms: number) => (clock += ms) }
 }
 
 describe('revocationList', () => {
-  it("refuses a token issued at a revision below its session's or its user's latest entry, and only those", async () => {
+  it("refuses a token issued at a revision below its session's or its user's highest entry, and only those", async () => {
     const { table, list } = setup()
     table.commit('ana', 3, 's1')
     table.commit('bob', 5)
@@ -40,36 +50,38 @@ describe('revocationList', () => {
     expect(await list.standing({ userId: 'bob', rev: 5 })).toBe('standing')
   })
 
-  it('keeps the highest revision of a user, whatever order the entries come in', async () => {
-    const { table, list } = setup()
-    table.commit('ana', 7)
-    table.commit('ana', 6)
-    expect(await list.standing({ userId: 'ana', rev: 6 })).toBe('revoked')
-    expect(await list.standing({ userId: 'ana', rev: 7 })).toBe('standing')
-  })
-
-  it('reads an entry with a lower id that commits after a read saw a higher one, however long the list waited', async () => {
+  it('reads an entry that commits after later ones were read, however long after', async () => {
     const { table, list, tick } = setup()
-    // Ana's entry took id 1 as its commit began, Bob's id 2 committed first, and a read took Bob's.
-    table.commit('bob', 1, null, 2)
+    table.commit('bob', 1)
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
-    table.commit('ana', 1, null, 1, new Date(at.getTime() - 10))
     tick(10 * 60 * 1000)
+    table.commit('ana', 1)
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
   })
 
-  it('reads once before the first check, then again in the background after a second, from the last id it read', async () => {
+  it('takes each read whole, so a read twice changes nothing and an entry the cleanup deleted leaves the copy', async () => {
+    const { table, list, tick } = setup()
+    table.commit('ana', 1)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+    tick(2001)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+    table.clean()
+    tick(2001)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
+  })
+
+  it('reads once before the first check, then again in the background after a second', async () => {
     const { table, read, list, tick } = setup()
     table.commit('ana', 1)
     await list.standing({ userId: 'ana', rev: 1 })
     await list.standing({ userId: 'ana', rev: 1 })
-    expect(read.mock.calls).toEqual([[{ after: 0 }]])
+    expect(read).toHaveBeenCalledTimes(1)
     table.commit('ana', 2)
     tick(1001)
     // The check that starts the read answers from the copy it has; the next one sees the new entry.
     expect(await list.standing({ userId: 'ana', rev: 1 })).toBe('standing')
     expect(await list.standing({ userId: 'ana', rev: 1 })).toBe('revoked')
-    expect(read.mock.calls).toEqual([[{ after: 0 }], [{ after: 1, at: at.toISOString() }]])
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
   it('waits for a read when its copy is older than two seconds, as after a quiet spell', async () => {
@@ -103,14 +115,7 @@ describe('revocationList', () => {
     read.mockRejectedValueOnce(new Error('database down'))
     tick(2001)
     expect(await list.standing({ userId: 'bob', rev: 0 })).toBe('standing')
-    expect(report).toHaveBeenCalledWith(new Error('database down'))
-  })
-
-  it('forgets an entry once every token it refuses has expired', async () => {
-    const { table, list, tick } = setup()
-    table.commit('ana', 1)
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
-    tick(revocationKeptSeconds * 1000 + 1)
-    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
+    expect(report).toHaveBeenCalledWith(new Error('database down'))
   })
 })
