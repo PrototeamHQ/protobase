@@ -1,5 +1,4 @@
 import { sql } from 'kysely'
-import { defineJob } from '../../jobs/define-job'
 import type { StoreSql } from '../store/store-sql'
 import { revocationKeptSeconds } from './revocation-names'
 
@@ -17,7 +16,3 @@ export const cleanRevocations = async (store: StoreSql) => {
   await sql`update ${revocation} set ${r.visible_since} = pg_catalog.clock_timestamp() where ${r.visible_since} is null`.execute(store.db)
   await sql`delete from ${revocation} where ${r.visible_since} < pg_catalog.clock_timestamp() - ${kept}`.execute(store.db)
 }
-
-/** The cleanup, each minute, on the app's jobs. */
-export const revocationCleanupJob = (store: () => Promise<StoreSql>) =>
-  defineJob({ name: 'auth.token-revocations-cleanup', schedule: '* * * * *', timeout: '5 minutes', maxAttempts: 1, run: async () => cleanRevocations(await store()) })

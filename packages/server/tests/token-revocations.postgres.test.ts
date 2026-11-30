@@ -5,8 +5,6 @@ import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, loadAuthPlugins, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { createOrganization } from '../src/better-auth/organizations/host'
-import { cleanRevocations } from '../src/better-auth/revocations/revocation-cleanup'
-import { storeSqlOf } from '../src/better-auth/store/store-sql'
 import { createUser } from '../src/better-auth/users'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
 import { watchStatements } from '../../../test-support/query-plans'
@@ -179,8 +177,7 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
 
   it('keep an entry a day from when the cleanup first saw it committed, and then delete it', async () => {
     const { store, auth, signIn } = await serve()
-    expect(auth.tokenRevocationJobs.map(({ name }) => name)).toEqual(['auth.token-revocations-cleanup'])
-    const clean = async () => cleanRevocations(storeSqlOf((await auth.$context) as never))
+    const clean = auth.cleanTokenRevocations
     const entries = async () => (await sql<{ visible: boolean }>`select visible_since is not null as visible from token_revocation`.execute(store.db)).rows.map(({ visible }) => visible)
     expect((await auth.handler(new Request('http://localhost:5173/api/auth/sign-out', { method: 'POST', headers: { origin: 'http://localhost:5173', cookie: await signIn('bob@example.com') } }))).status).toBe(200)
     // Written long ago, by its own time, but seen committed only now: kept.
@@ -196,7 +193,7 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
 
   it('end a token issued while a revoking transaction stayed open past the cleanups, once it commits', async () => {
     const { store, auth, signIn, tokenOf, call, refusedSoon } = await serve()
-    const clean = async () => cleanRevocations(storeSqlOf((await auth.$context) as never))
+    const clean = auth.cleanTokenRevocations
     const cookie = await signIn('bob@example.com')
     const pool = store.pool()
     const open = await pool.connect()

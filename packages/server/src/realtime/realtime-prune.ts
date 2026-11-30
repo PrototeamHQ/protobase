@@ -11,6 +11,8 @@ export type RealtimePruneOptions = {
   relayed: boolean
   /** Whether SQL sends to the record channels through `channels.sends`, whose old rows are pruned too. */
   sqlSends: boolean
+  /** The other tables the serving process prunes on the same schedule, such as the auth store's token revocations. */
+  others?: readonly (() => Promise<void>)[]
   /** Where a failed prune goes; the next one tries again. */
   report: (error: unknown) => void
 }
@@ -18,9 +20,9 @@ export type RealtimePruneOptions = {
 /**
  * Prunes what the realtime tables keep whether or not a socket is open, as on an app that never opens one: the old
  * broadcast rows of `realtime.messages`, relayed, the relay's old frames and counts and, with `sqlSends`, the old
- * rows of `channels.sends`, on `pruneSchedule`. It runs only while the process does, so it never wakes a sleeping app.
+ * rows of `channels.sends`, and `others`, on `pruneSchedule`. It runs only while the process does, so it never wakes a sleeping app.
  */
-export const startRealtimePrune = ({ db, statementTimeoutMs, relayed, sqlSends, report }: RealtimePruneOptions) =>
-  pruneSchedule([() => pruneBroadcasts(db, statementTimeoutMs), ...(relayed ? [() => pruneFrames(db)] : []), ...(sqlSends ? [() => pruneSends(db, statementTimeoutMs)] : [])], report)
+export const startRealtimePrune = ({ db, statementTimeoutMs, relayed, sqlSends, others = [], report }: RealtimePruneOptions) =>
+  pruneSchedule([() => pruneBroadcasts(db, statementTimeoutMs), ...(relayed ? [() => pruneFrames(db)] : []), ...(sqlSends ? [() => pruneSends(db, statementTimeoutMs)] : []), ...others], report)
 
 export type RealtimePrune = ReturnType<typeof startRealtimePrune>

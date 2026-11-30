@@ -18,7 +18,7 @@ import { sqlSenderStore, type MailSenderStore } from '../personal-mail/sender-st
 import { sharedSenderReader, type SharedSenderReader } from '../personal-mail/shared-sender-store'
 import { storeSqlOf } from './store/store-sql'
 import { revocationClaims } from './revocations/revocation-claims'
-import { revocationCleanupJob } from './revocations/revocation-cleanup'
+import { cleanRevocations } from './revocations/revocation-cleanup'
 import { tokenChecks, type TokenCheckOptions } from './revocations/token-checks'
 import { bothAccountHooks, connectionAccountHooks } from './connections/connection-account-hooks'
 import { connectionEvents, type ConnectionEvents } from './connections/connection-events'
@@ -921,8 +921,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     personalAccessTokens,
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
-    /** The cleanup of the token revocations no token outlives, which nothing else deletes. */
-    tokenRevocationJobs: [revocationCleanupJob(async () => storeSqlOf(await context()))],
+    /** Deletes the token revocations no token outlives, which nothing else deletes: a step of the serving process's prune. */
+    cleanTokenRevocations: async () => cleanRevocations(storeSqlOf(await context())),
   })
 }
 
