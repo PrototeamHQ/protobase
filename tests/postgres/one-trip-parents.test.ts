@@ -87,10 +87,11 @@ const openApi = async (server: string) => {
   return { ...api, rows }
 }
 
-// Waits until a statement of the database waits on a lock another connection holds.
-const blocked = async (holder: pg.Client) => {
+// Waits until a statement of the database waits on a lock another connection holds. `watcher` is outside a transaction:
+// within one, Postgres shows the same snapshot of pg_stat_activity until it ends.
+const blocked = async (watcher: pg.Client) => {
   for (let tries = 0; tries < 80; tries += 1) {
-    const { rows } = await holder.query(`select exists (select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock') as waiting`)
+    const { rows } = await watcher.query(`select exists (select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock') as waiting`)
     if (rows[0].waiting) return
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
@@ -172,15 +173,15 @@ const scenarios = (server: () => string) => {
 
   it('refuses a child write a parent change it waited on refuses, never committing against the parent as it was', async () => {
     const { call, client, rows } = await openApi(server())
-    const holder = await client()
+    const [holder, watcher] = [await client(), await client()]
     await holder.query(`begin; update shelves set title = 'locked', updated_at = clock_timestamp() where id = 1`)
     const book = call('books', { method: 'POST', body: { title: 'late', shelf_id: 1 } })
-    await blocked(holder)
+    await blocked(watcher)
     await holder.query('commit')
     expect((await book).status).toBe(403)
     await holder.query(`begin; update folders set title = 'sealed', updated_at = clock_timestamp() where id = 1`)
     const doc = call('docs', { method: 'POST', body: { title: 'late', folder_id: 1 } })
-    await blocked(holder)
+    await blocked(watcher)
     await holder.query('commit')
     expect((await doc).status).toBe(409)
     expect(await rows(`select title from books union all select title from docs`)).toEqual([{ title: 'first' }, { title: 'first' }])

@@ -49,11 +49,18 @@ export const checkNone = (code: string, found: Expression<string | null>): RawBu
   sql`do $$ begin if current_setting(${sql.lit(outcome)}, true) is distinct from 'pass' then raise exception using errcode = ${sql.lit(code)}, message = 'A write check refused the write', detail = current_setting(${sql.lit(outcome)}, true); end if; end $$`,
 ]
 
-/** Fails the batch with `refusedBefore` unless the live record with this key meets `filter`; none for no filter. */
-export const checkBefore = (entry: Entry, key: readonly (string | number)[], tenant: TenantValue | undefined, filter?: CheckedFilter) => {
+/**
+ * Fails the batch with `refusedBefore` unless the live record with this key meets `filter`; none for no filter. A record
+ * that no longer meets `asRead`, the conditions the write's read left it under, passes: gone or changed, the write then
+ * finds no row, and its probe answers 404 or 409/412.
+ */
+export const checkBefore = (entry: Entry, key: readonly (string | number)[], tenant: TenantValue | undefined, asRead: Expression<SqlBool>[], filter?: CheckedFilter) => {
   if (!filter) return []
   const { model } = entry
-  return check(refusedBefore, sql<SqlBool>`exists (select from ${tableId(model)} as t${whereClause([...scopeConditions(model, tenant), ...keyConditions(model, key), ...filterCondition(model, filter)])})`)
+  const target = [...scopeConditions(model, tenant), ...keyConditions(model, key)]
+  const meets = sql<SqlBool>`exists (select from ${tableId(model)} as t${whereClause([...target, ...filterCondition(model, filter)])})`
+  const unchanged = sql<SqlBool>`exists (select from ${tableId(model)} as t${whereClause([...target, ...asRead])})`
+  return check(refusedBefore, sql<SqlBool>`${meets} or not ${unchanged}`)
 }
 
 /**

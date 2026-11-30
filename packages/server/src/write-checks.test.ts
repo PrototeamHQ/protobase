@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DummyDriver, Kysely, sql, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
+import { DummyDriver, Kysely, sql, type SqlBool, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { f, resource } from '@protobase/schema'
 import { checkedFilter } from './filter-input'
 import { buildRegistry } from './registry'
@@ -14,16 +14,21 @@ const databaseError = (code: string) => Object.assign(new Error('refused'), { co
 
 describe('write checks', () => {
   it('add nothing without a filter', () => {
-    expect(checkBefore(entry, [1], undefined)).toEqual([])
+    expect(checkBefore(entry, [1], undefined, [])).toEqual([])
     expect(checkWritten(entry, undefined)).toEqual([])
   })
 
   it('store a check’s outcome, then raise its own code from a constant block unless it passed', () => {
-    const [outcome, raise] = checkBefore(entry, [1], undefined, notFrozen).map((statement) => statement.compile(db))
-    expect(outcome!.sql).toMatch(/^select set_config\(\$1, case when exists \(select from "cards" as t where "id" = \$2 and .+\) then 'pass' else 'fail' end, true\)$/)
+    const [outcome, raise] = checkBefore(entry, [1], undefined, [], notFrozen).map((statement) => statement.compile(db))
+    expect(outcome!.sql).toMatch(/^select set_config\(\$1, case when exists \(select from "cards" as t where "id" = \$2 and .+\) or not exists \(select from "cards" as t where "id" = \$\d+\) then 'pass' else 'fail' end, true\)$/)
     expect(outcome!.parameters.slice(0, 2)).toEqual(['protobase.write_check', 1])
     expect(raise!.sql).toBe(`do $$ begin if current_setting('protobase.write_check', true) is distinct from 'pass' then raise exception using errcode = 'PW001', message = 'A write check refused the write'; end if; end $$`)
     expect(raise!.parameters).toEqual([])
+  })
+
+  it('pass a record before the write that is gone or no longer as read, so the write answers 404, 409 or 412', () => {
+    const [outcome] = checkBefore(entry, [1], undefined, [sql<SqlBool>`t.version = 3`], notFrozen).map((statement) => statement.compile(db))
+    expect(outcome!.sql).toMatch(/ or not exists \(select from "cards" as t where "id" = \$\d+ and t\.version = 3\) then 'pass'/)
   })
 
   it('check the row as written by the key its write left, and pass when it wrote none', () => {

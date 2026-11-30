@@ -22,7 +22,7 @@ const memos = resource('memos')
 
 const notes = resource('notes').table('notes').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id)
 
-// What `cards`' update rule does once it has the stored record, before the write: the race tests change the row here.
+// What `cards`' update and delete rules do once it has the stored record, before the write: the race tests change the row here.
 let meanwhile = async () => {}
 
 // A `.validate()` rule, a row filter on update and create, and a record-level update rule: each decided from the
@@ -35,6 +35,11 @@ const cards = resource('cards')
   .access({
     create: () => 'title != "frozen"',
     update: async (_, card) => {
+      if (card!.title === 'sealed') return false
+      await meanwhile()
+      return 'title != "frozen"'
+    },
+    delete: async (_, card) => {
       if (card!.title === 'sealed') return false
       await meanwhile()
       return 'title != "frozen"'
@@ -167,6 +172,24 @@ const scenarios = (server: () => string) => {
     expect((await call('cards/1', { method: 'PATCH', headers: { 'if-match': headers.get('etag')! }, body: { title: 'late' } })).status).toBe(412)
     meanwhile = async () => {}
     expect(await (await call('cards/1', { method: 'GET' })).json()).toMatchObject({ title: 'moved again' })
+  })
+
+  it('answers 404 to an update or delete whose record is deleted after its read, and 403 to an unchanged record the rule refuses', async () => {
+    const { call, other } = await openApi(server())
+    const create = async () => (await (await call('cards', { method: 'POST', body: { title: 'fresh' } })).json()).id as number
+    const [gone, kept] = [await create(), await create()]
+    meanwhile = () => other(`delete from cards where id = 1`)
+    expect((await call('cards/1', { method: 'PATCH', headers: { 'if-match': '*' }, body: { title: 'late' } })).status).toBe(404)
+    meanwhile = () => other(`delete from cards where id = ${gone}`)
+    expect((await call(`cards/${gone}`, { method: 'DELETE' })).status).toBe(404)
+    meanwhile = async () => {}
+    await other(`update cards set title = 'frozen' where id = ${kept}`)
+    expect((await call(`cards/${kept}`, { method: 'PATCH', headers: { 'if-match': '*' }, body: { title: 'thawed' } })).status).toBe(403)
+    expect((await call(`cards/${kept}`, { method: 'DELETE' })).status).toBe(403)
+    // Changed after its read into a record the rule refuses: the write finds it no longer as read
+    await other(`update cards set title = 'fresh' where id = ${kept}`)
+    meanwhile = () => other(`update cards set title = 'frozen', updated_at = clock_timestamp() where id = ${kept}`)
+    expect((await call(`cards/${kept}`, { method: 'DELETE' })).status).toBe(409)
   })
 }
 

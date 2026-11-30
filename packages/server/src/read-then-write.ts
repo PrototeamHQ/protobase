@@ -106,7 +106,7 @@ const planDelete = async (access: RequestAccess, key: (string | number)[], store
   const filter = await decide(access, 'delete', stored.current)
   const decided = await storedParents(chain, access, 'delete', stored)
   const lookups = full.softDelete ? lookupsAfter(access, key, tenant) : undefined
-  return { before: [...checkBefore(entry, key, tenant, filter), ...parentsBefore(chain, access, [stored.current], decided)], write: readBack(access, deleteStatement(entry, key, tenant, sql`t.*`, stored.guarded)), probe: stored.probe, ...(lookups && { lookups }) }
+  return { before: [...checkBefore(entry, key, tenant, stored.guarded, filter), ...parentsBefore(chain, access, [stored.current], decided)], write: readBack(access, deleteStatement(entry, key, tenant, sql`t.*`, stored.guarded)), probe: stored.probe, ...(lookups && { lookups }) }
 }
 
 // Undefined for an update that changes nothing.
@@ -133,7 +133,7 @@ const planUpdate = async (deps: Deps, access: RequestAccess, request: Extract<Wr
   ]
   const lookups = lookupsAfter(access, key, tenant)
   return {
-    before: [...checkBefore(entry, request.key, tenant, filter), ...parentsBefore(chain, access, [stored.current, { ...stored.current, ...values }], decided)],
+    before: [...checkBefore(entry, request.key, tenant, stored.guarded, filter), ...parentsBefore(chain, access, [stored.current, { ...stored.current, ...values }], decided)],
     write: readBack(access, updateStatement(entry, request.key, tenant, values, sql`t.*`, stored.guarded), after.length > 0),
     after,
     probe: stored.probe,
