@@ -21,7 +21,8 @@ describe('managing members', () => {
   })
 
   it('takes a removed member out of the organization on their other sessions, and ends the token they hold', async () => {
-    const app = await serve({}, { people: true })
+    // Checked in the store, which ends the token at once rather than at the next read of the revocations.
+    const app = await serve({ tokens: { check: 'database' } }, { people: true })
     const sanne = await app.signIn('sanne@example.com')
     expect(await claimsOf(app, sanne)).toMatchObject({ org: '1' })
     const token = await app.tokenOf(sanne)

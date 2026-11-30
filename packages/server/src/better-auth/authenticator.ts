@@ -14,6 +14,8 @@ import { sessionMemberships } from './organizations/session-memberships'
 import type { AuthContext, OrganizationRole } from './organizations/store'
 import { personalAccessTokenOf, personalAccessTokenSessions } from './personal-access-tokens/token-sessions'
 import { checkTokenStanding, checkUserStanding, tokenClaims } from './token-standing'
+import { revocationStanding } from './revocations/revocation-standing'
+import { checksDatabase } from './revocations/token-checks'
 import { keptNames } from './organizations/kept-organizations'
 import { tokenOrganization } from './personal-access-tokens/pinned-tokens'
 import { storeSqlOf } from './store/store-sql'
@@ -78,8 +80,10 @@ export const betterAuthTokens = (options: Pick<BetterAuthAuthenticatorOptions, '
  * Verifies the bearer JWT that Better Auth's jwt plugin issues. `sub` is the user id, the `role` claim (a comma
  * separated string from the admin plugin) becomes `roles`. With organizations, the `org` claim is the tenant and the
  * organization, and the membership's `app_roles` are added to the global roles; `user`, which stands for no global
- * role, is left out. With `auth`, every request also reads the store to check that the token still stands
- * (`checkTokenStanding`), so a ban, a lowered role, a deleted user or a sign-out ends it at once; with `jwksUrl` alone
+ * role, is left out. With `auth`, every request also checks that the token still stands: by default against the
+ * instance's copy of the token revocations (`revocationStanding`), reading nothing of the store, so a ban, a lowered
+ * role, a deleted user or a sign-out ends it within about a second; with `auth.tokens` set to `'database'`, or for one
+ * of its `databaseRoles`, by reading the store (`checkTokenStanding`), which ends it at once. With `jwksUrl` alone
  * a token works until it expires. With organizations and `auth`, the session's `memberships` reads the person's
  * organizations from the store when a list across them asks (`sessionMemberships`). With `apps`, the tokens of those apps are admitted too, with the roles each gives
  * its users here. With `auth.personalAccessTokens`, a bearer token with its prefix is a personal access token, looked up
@@ -149,8 +153,16 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
   }
   let dpopReplayStore: (() => Promise<DpopReplayStore>) | undefined
 
-  const ownStanding: Standing = async (context, payload, session) =>
-    checkTokenStanding(context, tokenClaims(payload, session.user.roles, organizations ? session.tenant : undefined), organizations, undefined, await pinOf())
+  // Against the revocations, unless `auth.tokens` asks the store for the token's roles, or the token or the store
+  // leaves the revocations unable to tell (`revocationStanding`); the store also while organizations are off after
+  // being on, as the pinned organization's members are not followed by them.
+  const ownStanding: Standing = async (context, payload, session) => {
+    const claims = tokenClaims(payload, session.user.roles, organizations ? session.tenant : undefined)
+    const pin = await pinOf()
+    const tokens = auth?.tokens
+    const trusted = tokens && pin === undefined && !checksDatabase(tokens, session.user.roles) ? await revocationStanding(tokens.revocations, context, payload, claims, organizations) : undefined
+    return trusted ?? checkTokenStanding(context, claims, organizations, undefined, pin)
+  }
   // An access token's `sid` names the browser session that allowed the client, which may end long before the grant
   // does; revoking the grant ends its tokens instead (`revokeMcpGrants`), which the grant check sees. Its user and the
   // roles it carries are checked as the app's own tokens' are, so a ban, a lowered role or a deletion ends it at once.

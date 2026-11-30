@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "034_limits.sql",
-    "id": "ff511331-487d-43e7-b9d9-e37b8a064de3"
+    "file": "035_auth.sql",
+    "id": "a8667275-0024-4abe-b800-51c6208f276e"
   },
-  "modelHash": "1f7d490c57ff54115d75f1b0dbb1c4fa0328037e1782ef28b8a1962ae171b6de",
+  "modelHash": "1d453a40b6d5d156cfd2dbfd25f9b219c4014b3019cdf24dc2db06b34d7dd166",
   "model": {
     "auth": {
       "schema": "auth",
@@ -15,7 +15,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 6,
+          "lastStep": 7,
           "tables": {
             "user": {
               "name": "user",
@@ -109,6 +109,28 @@
                 "expires_at": "expires_at",
                 "alg": "alg",
                 "crv": "crv"
+              },
+              "indexes": {}
+            },
+            "token_revocation": {
+              "name": "token_revocation",
+              "scope": "global",
+              "columns": {
+                "user_id": "user_id",
+                "session_id": "session_id",
+                "revoked_at": "revoked_at",
+                "rev": "rev",
+                "visible_since": "visible_since"
+              },
+              "indexes": {
+                "token_revocation_visible_since_idx": "token_revocation_visible_since_idx"
+              }
+            },
+            "token_revision": {
+              "name": "token_revision",
+              "scope": "global",
+              "columns": {
+                "rev": "rev"
               },
               "indexes": {}
             },
@@ -666,6 +688,17 @@
       "auth.staff_sign_in.user_id",
       "auth.staff_sign_in_session_id_idx",
       "auth.staff_sign_in_started_at_idx",
+      "auth.token_revision",
+      "auth.token_revision.id",
+      "auth.token_revision.rev",
+      "auth.token_revocation",
+      "auth.token_revocation.id",
+      "auth.token_revocation.rev",
+      "auth.token_revocation.revoked_at",
+      "auth.token_revocation.session_id",
+      "auth.token_revocation.user_id",
+      "auth.token_revocation.visible_since",
+      "auth.token_revocation_visible_since_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",
       "auth.two_factor.failed_verification_count",

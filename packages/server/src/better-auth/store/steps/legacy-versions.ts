@@ -23,6 +23,7 @@ export const legacyVersions = [
   { version: 17, name: 'sender_sharing' },
   { version: 18, name: 'default_organization' },
   { version: 19, name: 'drop_version_record' },
+  { version: 20, name: 'token_revocations' },
 ]
 
 export type LegacyVersion = (typeof legacyVersions)[number]

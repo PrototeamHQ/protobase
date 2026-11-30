@@ -15,7 +15,8 @@ describe.each([
   { name: 'a renamed users table', tables: { user: { name: 'people', columns: { email: 'address' } } }, table: '"people"' },
 ])('the devices table with $name', ({ tables, table }) => {
   it("points at the users table, so deleting a user deletes their devices and no one else's", async () => {
-    const { pg, alice, bob, tokenOf, register, devicesOf, auth } = await serve({ ...(tables && { tables }) })
+    // Checked in the store, so Alice's token ends with her at once rather than at the next read of the revocations.
+    const { pg, alice, bob, tokenOf, register, devicesOf, auth } = await serve({ ...(tables && { tables }), tokens: { check: 'database' } })
     expect(notificationsSchemaSql({ schema: 'other' }, auth)).toContain(`"user_id" text not null references ${table} (id) on delete cascade`)
     expect(await notificationDevicesModule.read(pg.db, notificationsTargets({}, storeNames(auth)).notification_devices!)).toMatchObject({ lastStep: 1 })
     const aliceToken = await tokenOf('alice@example.com')

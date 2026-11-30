@@ -17,6 +17,9 @@ import { mailSenderUseCheck, type MailSenderUseCheck } from '../personal-mail/ma
 import { sqlSenderStore, type MailSenderStore } from '../personal-mail/sender-store'
 import { sharedSenderReader, type SharedSenderReader } from '../personal-mail/shared-sender-store'
 import { storeSqlOf } from './store/store-sql'
+import { revocationClaims } from './revocations/revocation-claims'
+import { cleanRevocations } from './revocations/revocation-cleanup'
+import { tokenChecks, type TokenCheckOptions } from './revocations/token-checks'
 import { bothAccountHooks, connectionAccountHooks } from './connections/connection-account-hooks'
 import { connectionEvents, type ConnectionEvents } from './connections/connection-events'
 import { listConnections } from './connections/list-connections'
@@ -72,7 +75,6 @@ import { setPasswordPath, setPasswordPlugin } from './set-password'
 import { rolesPlugin } from './roles/roles-plugin'
 import { versionedSecrets } from './secret-versions'
 import { signingKeyRotation, signingKeys } from './signing-keys'
-import type { RoleSession, RoleUser } from './roles/session-role'
 import type { Session } from '../types'
 import { platformSignInFor, platformSignInProvider, providerPagesOffPlugin, resolvePlatformSignIns, type PlatformSignIn, type ResolvedPlatformSignIn } from './platform-sign-in'
 import { readPlatformSignIns } from './platform-sign-in-env'
@@ -325,6 +327,8 @@ export type CreateAuthOptions = {
    * digits and underscores ending in `_`, such as `invoices_`; it has no default. Off by default.
    */
   personalAccessTokens?: PersonalAccessTokensOptions
+  /** How a request's token is checked: against the token revocations by default, or in the database (`TokenCheckOptions`). */
+  tokens?: TokenCheckOptions
   /**
    * The ways the app proves that mail from a From address goes out from it, which its trusted code adds with
    * `add_verifier` (`auth/hooks.ts` `senderVerifiers`), or a host's runtime passes; needs `personalMail`. Default none.
@@ -369,7 +373,8 @@ const platformPasskeyDomain = () => readPasskeyDomain(globalThis.process?.env ??
 
 const platformLockedAccounts = () => readLockedAccounts(globalThis.process?.env ?? {})
 
-const tokenLifetime = '15m'
+const tokenLifetimeSeconds = 15 * 60
+const tokenLifetime = `${tokenLifetimeSeconds}s`
 
 // The store's names the options give.
 const optionsNames = (options: CreateAuthOptions) => resolveNames({ schema: storeSchema({ options }), tables: options.tables, modules: modulesOf(options) })
@@ -537,12 +542,15 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       issuer: options.baseURL,
       audience: options.baseURL,
       // The token carries the session's active role alone; see `narrowClaims`. `sid` names the session, so the
-      // authenticator refuses the token once it is signed out (`checkTokenStanding`).
-      definePayload: async ({ user, session }) => {
-        const { activeRole, activeOrganizationId } = session as RoleSession
-        const wanted = [activeRole, (user as RoleUser).lastRole]
-        const claims = await tokenClaims(user, { wanted, organizationId: activeOrganizationId, ...(organizations && { organizations: (await context()).adapter }) })
-        return { ...claims, sid: session.id }
+      // authenticator refuses the token once it is signed out, against the revocations (`revocationClaims`) or the
+      // store (`checkTokenStanding`).
+      // The claims come from the session and the user as `revocationClaims` reads them after `rev`, not as given here.
+      definePayload: async ({ session: given }) => {
+        const store = await context()
+        const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given, tokenLifetimeSeconds)
+        const wanted = [session.activeRole, user.lastRole]
+        const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
+        return { ...claims, sid: session.id, ...revocation }
       },
     },
     // Tokens come from `/token` only, which the sign-in policy holds back until required methods are set up.
@@ -809,6 +817,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   assertNoEndpointKeyClashes(authOptions.plugins)
   const auth = betterAuth(authOptions)
   instance = auth as unknown as { $context: Promise<AuthContext> }
+  const tokens = tokenChecks(options.tokens, async () => storeSqlOf(await context()))
   const senderStore: MailSenderStore = { ...sqlSenderStore(async () => storeSqlOf(await context())), ...(verifications && { proofsOf: verifications.proofsOf }), sharedWith: sharedSenders }
   return Object.assign(auth, {
     /**
@@ -829,6 +838,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     mailSenderUse: { set: senderUse.set },
     /** Issuer and audience of the tokens: `baseURL`, on every origin. */
     issuer: options.baseURL,
+    /** How a request's token is checked (`auth.tokens`), with this instance's copy of the revocations. */
+    tokens,
     /** Every origin the app is served on, `baseURL`'s first. */
     origins: appOrigins(options.baseURL, origins),
     /** The RP ID of new passkeys. */
@@ -910,6 +921,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     personalAccessTokens,
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
+    /** Deletes the token revocations no token outlives, which nothing else deletes: a step of the serving process's prune. */
+    cleanTokenRevocations: async () => cleanRevocations(storeSqlOf(await context())),
   })
 }
 

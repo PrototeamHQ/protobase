@@ -30,11 +30,11 @@ describe('startupRefusal', () => {
   })
 
   it('starts on a database ahead only by additive migrations', () => {
-    expect(startupRefusal(runtime, state(at({ auth: 6 } as never), { matched: true }), '0.14.2')).toBeUndefined()
+    expect(startupRefusal(runtime, state(at({ auth: 7 } as never), { matched: true }), '0.14.2')).toBeUndefined()
   })
 
   it('refuses a database ahead by a migration that is not additive, naming it and the versions', () => {
-    expect(startupRefusal(runtime, state(at({ auth: 6 } as never), { matched: true, notAdditiveSince: ['005_rename'] }), '0.14.2')).toBe(
+    expect(startupRefusal(runtime, state(at({ auth: 7 } as never), { matched: true, notAdditiveSince: ['005_rename'] }), '0.14.2')).toBe(
       'The database is ahead of Protobase 0.14.2, so the server will not start: it has migrations that break older code since the one this version reads: 005_rename. Rolling back to this version is blocked once they are applied: run Protobase 0.14.1, the version the database matches, or a later one.',
     )
   })

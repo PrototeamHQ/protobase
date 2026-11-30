@@ -271,6 +271,15 @@ describe('managing users on the host', () => {
 })
 
 describe('revoking tokens before they expire', () => {
+  // The same store checked on every request (`auth.tokens.check: 'database'`), which ends a token at once; the copy of
+  // the revocations, read again on real time, is tested on Postgres (token-revocations.postgres.test.ts).
+  let checked: ReturnType<typeof createAdmin>
+  beforeAll(() => {
+    const checking = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret, signInPerMinute: 100, tokens: { check: 'database' } })
+    checked = createAdmin({ resources: allResources, db: fixture.db, authenticate: betterAuthAuthenticator({ auth: checking, tenant: 1 }), auth: checking })
+  })
+  const api = (path: string, token?: string, init: RequestInit = {}) =>
+    checked.request(`${origin}/api/v1${path}`, { ...init, headers: { ...(token && { authorization: `Bearer ${token}` }), ...(init.headers as Record<string, string>) } })
   const signIn = async (email: string) => {
     const response = await post('/api/auth/sign-in/email', { email, password })
     expect(response.status).toBe(200)

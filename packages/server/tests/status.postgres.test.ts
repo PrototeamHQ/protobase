@@ -42,8 +42,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
   let auth: ReturnType<typeof createAuth>
   let app: ReturnType<typeof createAdmin>
   let runtime: JobsRuntime | undefined
-  // Each person's bearer token and user id: Alice and Bob are in Acme, Carol only in Globex.
-  const people: Record<'alice' | 'bob' | 'carol', { token: string; id: string }> = {} as never
+  // Each person's bearer token, session cookie and user id: Alice and Bob are in Acme, Carol only in Globex.
+  const people: Record<'alice' | 'bob' | 'carol', { token: string; cookie: string; id: string }> = {} as never
 
   const request = (path: string, init: { method?: string; body?: unknown; token?: string; cookie?: string } = {}, target = app) =>
     target.request(`${origin}${path}`, {
@@ -54,6 +54,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
   const as = (who: keyof typeof people) => ({ token: people[who].token })
   const statusesOf = async (who: keyof typeof people) => ((await (await request('/api/status/people', as(who))).json()) as { statuses: { userId: string; text: string | null }[] }).statuses
   const setStatus = (who: keyof typeof people, body: unknown) => request('/api/status', { ...as(who), method: 'PUT', body })
+  // A new token from the person's session, as their client asks once a change of their memberships revokes the old one.
+  const newToken = async (who: keyof typeof people) => {
+    people[who].token = ((await (await request('/api/auth/token', { cookie: people[who].cookie })).json()) as { token: string }).token
+  }
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
@@ -73,7 +77,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
       const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
       const { token } = (await (await request('/api/auth/token', { cookie })).json()) as { token: string }
       const { user } = (await signedIn.clone().json()) as { user: { id: string } }
-      people[name] = { token, id: user.id }
+      people[name] = { token, cookie, id: user.id }
       // A phone of each, registered in the session it signed in with, so the device gets push while that session stands.
       expect((await request('/api/notifications/devices', { token, body: { kind: 'fcm', token: `${name}-phone` } })).status).toBe(200)
     }
@@ -110,6 +114,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
 
   it("shows a person's one status in every organization they are in", async () => {
     await addMember(auth, { organization: 'globex', email: 'bob@example.com' })
+    await newToken('bob')
     await setStatus('bob', { availability: 'automatic', text: 'On vacation 🌴', clearsAt: null })
     expect((await statusesOf('carol')).map((status) => status.text)).toEqual(['On vacation 🌴'])
     expect((await statusesOf('alice')).map((status) => status.text)).toEqual(['On vacation 🌴'])
