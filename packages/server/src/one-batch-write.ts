@@ -15,8 +15,9 @@ import { validateFields } from './validate-body'
 import { withAuthor } from './author'
 import { orderLockQueries } from './batch/order-lock'
 import { insertStatement, updateStatement, deleteStatement } from './write-statements'
-import { changedSinceRead, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
+import { changedSinceRead, denied, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
 import { createInput } from './create-input'
+import { noteWrittenKey, refusedBefore, refusedCheck } from './write-checks'
 
 /**
  * Whether a write can go to the database as one batch (`oneBatchWrite`): nothing it checks in code needs the stored
@@ -36,19 +37,22 @@ export const batchable = (deps: Deps, access: RequestAccess, request: WriteReque
     && !resolved.rowFilter.update && !files && !fields.some((field) => field.type === 'mail_sender')
 }
 
-// What the batch writes, as one statement that gives the written row; the read of its lookup fields after it, which
-// then see everything the write changed, its own table and what its triggers wrote included; and, for a write
-// `If-Match` limits, the probe that tells a record that changed from one that is missing.
-type Planned = { write: RawBuilder<unknown>; lookups?: RawBuilder<unknown>; probe?: RawBuilder<{ found: boolean }> }
+/**
+ * What a batch writes, as one statement that gives the written row; the checks before and after it (`write-checks.ts`);
+ * the read of its lookup fields after it, which then see everything the write changed, its own table and what its
+ * triggers wrote included; and, for a write a version limits, the probe that tells a record that changed from one that
+ * is missing.
+ */
+export type Planned = { before?: RawBuilder<unknown>[]; write: RawBuilder<unknown>; after?: RawBuilder<unknown>[]; lookups?: RawBuilder<unknown>; probe?: RawBuilder<{ found: boolean }> }
 
-const lookupFields = (access: RequestAccess) => Object.values(access.model.fields).filter((field) => field.lookup)
+export const lookupFields = (access: RequestAccess) => Object.values(access.model.fields).filter((field) => field.lookup)
 
-// The written row, with its ETag column's text.
-const readBack = (access: RequestAccess, statement: RawBuilder<unknown>) =>
-  sql`with written as (${statement}) select ${returningList(access.entry)} from written as t`
+/** The written row, with its ETag column's text; with `noted`, its key is left for `checkWritten`. */
+export const readBack = (access: RequestAccess, statement: RawBuilder<unknown>, noted = false) =>
+  sql`with written as (${statement}) select ${returningList(access.entry)} from written as t${noted ? sql` where ${noteWrittenKey(access.entry)}` : sql``}`
 
-// The lookup fields of the record `key` addresses once the write is done, soft deleted or not, as a read of it gives them.
-const lookupsAfter = (access: RequestAccess, key: readonly (string | number)[], tenant: TenantValue | undefined) => {
+/** The lookup fields of the record `key` addresses once the write is done, soft deleted or not, as a read of it gives them. */
+export const lookupsAfter = (access: RequestAccess, key: readonly (string | number)[], tenant: TenantValue | undefined) => {
   const lookups = lookupFields(access)
   if (lookups.length === 0) return
   const { full } = access
@@ -89,20 +93,31 @@ const plan = async (access: RequestAccess, request: WriteRequest): Promise<Plann
  * write itself, its tenant scope, row filter and `If-Match` in its `where`, read back, then its lookup fields. A write
  * that finds no row answers 412 when the record is there but changed, 404 otherwise.
  */
-export const oneBatchWrite = async (deps: Deps, access: RequestAccess, request: WriteRequest, locks: string[]): Promise<WriteResult> => {
-  const planned = await plan(access, request)
+export const oneBatchWrite = async (deps: Deps, access: RequestAccess, request: WriteRequest, locks: string[]): Promise<WriteResult> =>
+  sendPlanned(deps, access, request, await plan(access, request), locks, changedSinceRead)
+
+/**
+ * Sends `planned` as one batch after the writer's settings and message and the order locks `locks`, and gives the
+ * record as written. A write that finds no row answers `changed()` when the probe finds the record, 404 otherwise; a
+ * check that fails answers as the same check did in code.
+ */
+export const sendPlanned = async (deps: Deps, access: RequestAccess, request: WriteRequest, planned: Planned, locks: string[], changed: () => Error): Promise<WriteResult> => {
   const lockQueries = orderLockQueries(locks)
-  const statements = [actorMessage(sessionActor(access.session)), ...lockQueries, planned.write, ...(planned.lookups ? [planned.lookups] : []), ...(planned.probe ? [planned.probe] : [])]
+  const before = [actorMessage(sessionActor(access.session)), ...lockQueries, ...(planned.before ?? [])]
+  const after = [...(planned.after ?? []), ...(planned.lookups ? [planned.lookups] : [])]
+  const statements = [...before, planned.write, ...after, ...(planned.probe ? [planned.probe] : [])]
   const results = await writeBatch(deps.db, deps.statementTimeoutMs, statements, actorSettings(deps, access.session)).catch(async (error: unknown) => {
+    const refused = refusedCheck(error)
+    if (refused) throw denied(access.entry, refused === refusedBefore ? request.operation : `leave in that state (${request.operation})`)
     // Other records still point at it: say which, as far as the caller may know
     if (request.operation === 'delete' && isDatabaseError(error) && error.code === '23503') throw await blockedDelete(deps, access, error)
     throw error
   })
-  const written = 1 + lockQueries.length
+  const written = before.length
   const raw = results[written]!.rows[0] as Record<string, unknown> | undefined
   const probed = results[statements.length - 1]!.rows[0] as { found?: boolean } | undefined
-  if (!raw) throw planned.probe && probed?.found ? changedSinceRead() : missing(access.entry)
+  if (!raw) throw planned.probe && probed?.found ? changed() : missing(access.entry)
   const record = (await stored(access.entry, raw, { etagFields: Object.keys(access.model.fields) }))!
-  const looked = planned.lookups && (await stored(access.entry, results[written + 1]!.rows[0] as Record<string, unknown> | undefined, { fields: lookupFields(access) }))
+  const looked = planned.lookups && (await stored(access.entry, results[statements.length - 1 - (planned.probe ? 1 : 0)]!.rows[0] as Record<string, unknown> | undefined, { fields: lookupFields(access) }))
   return presented(access, { ...record, record: { ...record.record, ...looked?.record } })
 }

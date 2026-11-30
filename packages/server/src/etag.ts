@@ -28,8 +28,11 @@ const etagPrefix = (etag: EtagSource) => (etag.kind === 'version' ? 'v' : 't')
 
 const tags = (header: string) => header.split(',').map((tag) => tag.trim().replace(/^W\//, ''))
 
+/** Whether `ifMatch` names any version (`*`) rather than one the caller read. */
+export const anyVersion = (ifMatch: string) => tags(ifMatch).includes('*')
+
 /** Whether a statement can check `ifMatch` itself (`ifMatchCondition`): `*`, or a table with an ETag column. */
-export const ifMatchCheckable = (entry: Entry, ifMatch: string) => tags(ifMatch).includes('*') || entry.etag !== undefined
+export const ifMatchCheckable = (entry: Entry, ifMatch: string) => anyVersion(ifMatch) || entry.etag !== undefined
 
 /**
  * `ifMatch` as conditions of a statement on the row: none for `*`, otherwise its ETag column hashing (`textHash`) to
