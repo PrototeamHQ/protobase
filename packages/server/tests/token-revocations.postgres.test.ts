@@ -184,6 +184,27 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     await refusedSoon(token)
   })
 
+  it('end the token of someone who entered a deleted organization through a global role, and leave other organizations’ tokens working', async () => {
+    const { auth, store, signIn, tokenOf, call, refusedSoon } = await serve({ organizations: { create: 'everyone', default: { id: 'main', name: 'Main', slug: 'main' } } })
+    await createUser(auth, { email: 'cleo@example.com', password, name: 'Cleo', role: 'support' })
+    await createOrganization(auth, { id: 'acme', name: 'Acme', slug: 'acme', owner: 'cleo@example.com' })
+    await createOrganization(auth, { id: 'globex', name: 'Globex', slug: 'globex', owner: 'bob@example.com' })
+    // Ana, an admin, is a member of neither: she enters each through her global role, in a session of its own, as the
+    // server's switch route does.
+    const entered = async (organizationId: string) => {
+      const cookie = await signIn('ana@example.com')
+      await sql`update session set active_organization_id = ${organizationId} where id = (select id from session order by created_at desc, id desc limit 1)`.execute(store.db)
+      return tokenOf(cookie)
+    }
+    const [inAcme, inGlobex] = [await entered('acme'), await entered('globex')]
+    const bob = await tokenOf(await signIn('bob@example.com'))
+    expect(await call(inAcme)).toMatchObject({ tenant: 'acme' })
+    await store.exec(`delete from organization where id = 'acme'`)
+    await refusedSoon(inAcme)
+    expect(await call(inGlobex)).toMatchObject({ tenant: 'globex' })
+    expect(await call(bob)).toMatchObject({ tenant: 'globex' })
+  })
+
   it('keep an entry a day from when the cleanup first saw it committed, and then delete it', async () => {
     const { store, auth, signIn } = await serve()
     const clean = auth.cleanTokenRevocations

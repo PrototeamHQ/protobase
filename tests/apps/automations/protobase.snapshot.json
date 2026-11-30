@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "031_auth.sql",
-    "id": "cb1305ca-b366-4226-9a4e-635310207933"
+    "file": "032_auth.sql",
+    "id": "fb61ce08-88a8-407b-a54a-d55cdb03a162"
   },
-  "modelHash": "ef7ca5e02ff5ee43dc063f3bda89329955ef3bf45a1de78bae2895fffaba48b1",
+  "modelHash": "b482510863ee2ad5bd13d2929b88a441472155b8bc0ad7ee5fc831860f64e779",
   "model": {
     "auth": {
       "schema": "auth",
@@ -15,7 +15,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 7,
+          "lastStep": 8,
           "tables": {
             "user": {
               "name": "user",
@@ -118,6 +118,7 @@
               "columns": {
                 "user_id": "user_id",
                 "session_id": "session_id",
+                "organization_id": "organization_id",
                 "revoked_at": "revoked_at",
                 "rev": "rev",
                 "visible_since": "visible_since"
@@ -702,6 +703,7 @@
       "auth.token_revision.rev",
       "auth.token_revocation",
       "auth.token_revocation.id",
+      "auth.token_revocation.organization_id",
       "auth.token_revocation.rev",
       "auth.token_revocation.revoked_at",
       "auth.token_revocation.session_id",

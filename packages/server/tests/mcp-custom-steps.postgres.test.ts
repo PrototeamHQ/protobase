@@ -125,10 +125,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('custom steps over MCP',
   it('saves a custom step, which the runner that builds is sent to build, and the save waits for it to be ready', async () => {
     expect(await ana('save_custom_step', { ...shout, wait_seconds: 0 })).toMatchObject({ name: 'shout', version: 1, build: { status: 'no_runner' } })
     // A version that does not change saves no new one; the claim of a runner that builds is answered to build it
-    const claimed = machine.raw('/claim', building).then((response) => response.json() as Promise<Record<string, unknown>>)
+    // before the save, so the save finds its build under way rather than no runner yet
+    const claimed = await (await machine.raw('/claim', building)).json()
+    expect(claimed).toEqual({ order: 'prepare', step, build: { dockerfile: shout.container.dockerfile, files: shout.container.files, command: shout.container.command } })
     const { id } = await ana('get_custom_step', { name: 'shout' })
     const saving = ana('save_custom_step', { id, label: 'Shout', wait_seconds: 30 })
-    expect(await claimed).toEqual({ order: 'prepare', step, build: { dockerfile: shout.container.dockerfile, files: shout.container.files, command: shout.container.command } })
     expect((await machine.raw('/builds', { step, status: 'building' })).status).toBe(200)
     expect((await machine.raw('/builds', { step, status: 'ready', digest: 'sha256:5a1e', log: '#1 FROM alpine:3.20\n#2 COPY shout.sh\nwriting image sha256:5a1e' })).status).toBe(200)
     expect(await saving).toEqual({ id, name: 'shout', version: 1, build: { runner: machine.id, status: 'ready', digest: 'sha256:5a1e', seconds: expect.any(Number), log_tail: '#1 FROM alpine:3.20\n#2 COPY shout.sh\nwriting image sha256:5a1e' } })

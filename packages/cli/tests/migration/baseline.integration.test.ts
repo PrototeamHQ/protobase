@@ -111,7 +111,7 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     })
 
     const next = (await migrate(projectDir, dir))!
-    expect((await readFile(next, 'utf8')).match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- organizations 3 default_organization', '-- organizations 3 default_organization'])
+    expect((await readFile(next, 'utf8')).match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- organizations 3 default_organization', '-- organizations 3 default_organization'])
     await query(databaseUrl, await readFile(next, 'utf8'))
     await applyAfter(databaseUrl, next)
     expect(await steps(databaseUrl)).toEqual(everyStep)
