@@ -3,9 +3,9 @@
   "protobaseVersion": "0.14.2",
   "endsAt": {
     "file": "023_auth.sql",
-    "id": "67a8f3d2-f35b-4047-90db-af34303face9"
+    "id": "435474bf-30f0-42fe-9d37-6c18710a54cf"
   },
-  "modelHash": "67c7940a305fe36f515c7579f09664716bd317bbd3cc7d9d04176dc3bb85390c",
+  "modelHash": "10d25c6e233e7ecad85039a7067e265f40b8599e9a11b81be52d4727481d5524",
   "model": {
     "auth": {
       "schema": "auth",
@@ -119,10 +119,11 @@
                 "user_id": "user_id",
                 "session_id": "session_id",
                 "revoked_at": "revoked_at",
-                "rev": "rev"
+                "rev": "rev",
+                "visible_since": "visible_since"
               },
               "indexes": {
-                "token_revocation_revoked_at_idx": "token_revocation_revoked_at_idx"
+                "token_revocation_visible_since_idx": "token_revocation_visible_since_idx"
               }
             },
             "token_revision": {
@@ -690,7 +691,8 @@
       "auth.token_revocation.revoked_at",
       "auth.token_revocation.session_id",
       "auth.token_revocation.user_id",
-      "auth.token_revocation_revoked_at_idx",
+      "auth.token_revocation.visible_since",
+      "auth.token_revocation_visible_since_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",
       "auth.two_factor.failed_verification_count",
