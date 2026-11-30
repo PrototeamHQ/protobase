@@ -135,6 +135,13 @@ const scenarios = (server: () => string) => {
     expect(proxy.trips()).toBe(1)
   })
 
+  it('does nothing at all for an update that changes nothing, under a parent that refuses updates too', async () => {
+    const { call, other, rows } = await openApi(server())
+    await other(`update shelves set title = 'locked' where id = 1`)
+    expect((await call('books/1', { method: 'PATCH', headers: { 'if-match': '*' }, body: {} })).status).toBe(200)
+    expect(await rows('select title, shelf_id from books')).toEqual([{ title: 'first', shelf_id: 1 }])
+  })
+
   it('writes a record whose two relations name one parent decided in code in two round trips', async () => {
     const { call, proxy } = await openApi(server())
     expect((await call('clips', { method: 'POST', body: { title: 'both', folder_id: 1, archive_id: 1 } })).status).toBe(201)

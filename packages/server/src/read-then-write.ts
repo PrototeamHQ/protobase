@@ -116,8 +116,9 @@ const planUpdate = async (deps: Deps, access: RequestAccess, request: Extract<Wr
   // The rules see the mail senders as they are stored.
   const checked = checkRules(access, 'update', await checkMailSenders(access, validateFields(access, 'update', request.body), stored.current), stored.current)
   const values = await attachFiles(access, checked, stored.current)
-  // Nothing to write, so no parent to check, as `planUpdate` in `write-update.ts` checks them only for a write: the
-  // caller gets the record as its stored read, under their tenant and row filters, gave it
+  // Nothing to write, so no parent to check, as `planUpdate` in `write-update.ts` checks them only for a write: an update
+  // that changes nothing does nothing at all, and answers the record its stored read, under the caller's tenant and row
+  // filters, gave (`tests/parent-access.test.ts`, "does nothing at all for an update that changes nothing")
   if (Object.keys(values).length === 0) return
   const filter = await decide(access, 'update', stored.current, values)
   const decided = await storedParents(chain, access, 'update', stored)
