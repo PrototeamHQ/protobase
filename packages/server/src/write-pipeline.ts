@@ -16,7 +16,7 @@ import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
 import type { Row, Session, WriteCheck } from './types'
 import { applyUpdate, planUpdate } from './write-update'
-import { assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteRequest, type WriteResult } from './write-shared'
+import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteRequest, type WriteResult } from './write-shared'
 import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
@@ -26,6 +26,7 @@ import { prepareValues } from './prepare-values'
 import { createInput } from './create-input'
 import { batchable, oneBatchWrite } from './one-batch-write'
 import { readsFirst, readThenWrite } from './read-then-write'
+import { parentChain } from './parent-chain'
 
 export type { WriteRequest, WriteResult }
 
@@ -142,9 +143,17 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
   if (request.operation === 'create' || request.operation === 'update') await checkBeforeWrite(deps, { resource: entry.name, operation: request.operation, body: request.body })
   const removed: ScheduledDelete[] = []
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
-  const send = () => {
+  const send = async () => {
     if (batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
-    if (readsFirst(deps, access, request)) return readThenWrite(deps, access, request, locks)
+    if (readsFirst(deps, access, request)) {
+      const chain = await parentChain(access, request)
+      // A parent its own triggers changed is decided again in the transaction, on the parent as written
+      const result = chain && (await readThenWrite(deps, access, request, locks, chain).catch((error: unknown) => {
+        if (error instanceof NeedsTransaction) return undefined
+        throw error
+      }))
+      if (result) return result
+    }
     return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)
       return writeIn(trx, deps, access, request, removed)
