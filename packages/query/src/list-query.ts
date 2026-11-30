@@ -1,5 +1,5 @@
-import { sql } from 'kysely'
-import type { ListQuery, ResourceModel } from '@protobase/schema'
+import { sql, type QueryResult } from 'kysely'
+import type { CheckedFilter, ListQuery, ResourceModel } from '@protobase/schema'
 import { baseQuery } from './base-query'
 import { columnRef, findField } from './columns'
 import { decodeCursor, encodeCursor } from './cursor'
@@ -68,10 +68,9 @@ const selectPage = (db: Db, model: ResourceModel, query: ListQuery, scope: Scope
   return select.limit(clampLimit(query.limit) + 1)
 }
 
-/** Validates the request and builds, without executing, the query listQuery would run. */
-export const buildListQuery = async (db: Db, model: ResourceModel, query: ListQuery, scope?: Scope, options: ListOptions = {}): Promise<ListPlan> => {
+/** Validates the request and builds, without executing, the query listQuery runs; `listPage` reads its answer. */
+export const listPlan = (db: Db, model: ResourceModel, query: ListQuery, scope?: Scope, options: ListOptions = {}): ListPlan => {
   const limit = clampLimit(query.limit)
-  await assertFilterRequirements(db, query.filter, scope)
   const keys = effectiveSort(model, query.sort)
   const cursorValues = query.cursor === undefined ? undefined : decodeCursor(query.cursor, keys, query.filter, scope)
   return {
@@ -83,14 +82,21 @@ export const buildListQuery = async (db: Db, model: ResourceModel, query: ListQu
   }
 }
 
-export const listQuery = async (db: Db, model: ResourceModel, query: ListQuery, scope?: Scope, options: ListOptions = {}): Promise<ListResult> => {
-  const { query: select, limit, keys, reverse, hasCursor } = await buildListQuery(db, model, query, scope, options)
-  const fetched = await select.execute() as Array<Record<string, unknown>>
+/** `listPlan`, once the filter's requirements are checked (`assertFilterRequirements`). */
+export const buildListQuery = async (db: Db, model: ResourceModel, query: ListQuery, scope?: Scope, options: ListOptions = {}): Promise<ListPlan> => {
+  await assertFilterRequirements(db, query.filter, scope)
+  return listPlan(db, model, query, scope, options)
+}
+
+/** The page the answer to `plan`'s query gives, with its page tokens for `filter` and `scope`. */
+export const listPage = (plan: ListPlan, result: QueryResult<unknown>, filter?: CheckedFilter, scope?: Scope): ListResult => {
+  const { limit, keys, reverse, hasCursor } = plan
+  const fetched = result.rows as Array<Record<string, unknown>>
   const more = fetched.length > limit
-  const page = more ? fetched.slice(0, limit) : fetched
+  const page = more ? fetched.slice(0, limit) : [...fetched]
   if (reverse) page.reverse()
 
-  const cursorOf = (row: Record<string, unknown>) => encodeCursor(keys, keys.map((_, i) => (row[keyAlias(i)] === null ? null : String(row[keyAlias(i)]))), query.filter, scope)
+  const cursorOf = (row: Record<string, unknown>) => encodeCursor(keys, keys.map((_, i) => (row[keyAlias(i)] === null ? null : String(row[keyAlias(i)]))), filter, scope)
   const first = page[0]
   const last = page.at(-1)
 
@@ -99,4 +105,9 @@ export const listQuery = async (db: Db, model: ResourceModel, query: ListQuery, 
     nextCursor: last && (reverse ? hasCursor : more) ? cursorOf(last) : null,
     prevCursor: first && (reverse ? more : hasCursor) ? cursorOf(first) : null,
   }
+}
+
+export const listQuery = async (db: Db, model: ResourceModel, query: ListQuery, scope?: Scope, options: ListOptions = {}): Promise<ListResult> => {
+  const plan = await buildListQuery(db, model, query, scope, options)
+  return listPage(plan, await db.executeQuery(plan.query), query.filter, scope)
 }

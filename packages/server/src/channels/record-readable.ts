@@ -1,8 +1,8 @@
+import { batchEachQuery } from '@protobase/query'
 import type { Deps } from '../deps'
 import { fetchReadable } from '../fetch-readable'
 import { HttpProblem } from '../problem'
 import { requestAccess } from '../request-access'
-import { readTransaction } from '../transactions'
 import type { Session } from '../types'
 import type { ChannelRecord } from './channel-name'
 
@@ -18,7 +18,7 @@ export const recordReadable = async (deps: Deps, session: Session, { entry, key 
     const access = await requestAccess(deps, entry, session)
     if (!access.resolved.operations.read) return false
     const primary = access.full.fields[access.full.primaryKey[0]!]!
-    const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => fetchReadable(trx, access, key, 'hide', { fields: [primary] }))
+    const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => fetchReadable(trx, access, key, 'hide', { fields: [primary] }))
     return found !== undefined
   }
   return read().catch((error: unknown) => {

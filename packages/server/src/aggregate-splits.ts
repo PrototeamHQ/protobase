@@ -1,8 +1,7 @@
-import { series, splitSeries, type Measure, type SeriesOptions } from '@protobase/query'
+import { series, splitSeries, type Measure, type SeriesOptions, batchEachQuery } from '@protobase/query'
 import type { ResourceModel } from '@protobase/schema'
 import type { Deps } from './deps'
 import { labelRequests, relatedLabels } from './related-labels'
-import { readTransaction } from './transactions'
 import type { Session } from './types'
 
 type SplitOptions = SeriesOptions & { measure?: Measure }
@@ -21,7 +20,7 @@ export const splitGroups = async (
   options: SplitOptions,
 ) => {
   const labels = split.label === undefined ? [] : await labelRequests(deps, session, model, [split.by], `${split.by}.${split.label}`)
-  return readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  return batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     const buckets = await series(trx, model, field, options)
     const { splits, points } = await splitSeries(trx, model, field, split.by, { ...options, ...(split.limit !== undefined && { limit: split.limit }) })
     const names = (await relatedLabels(trx, labels, splits.map((value) => ({ [split.by]: value }))))[split.by] ?? {}

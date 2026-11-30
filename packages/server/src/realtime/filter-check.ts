@@ -1,3 +1,4 @@
+import { batchEachQuery } from '@protobase/query'
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import type { Caller } from '../api-keys/resolve-caller'
@@ -5,7 +6,6 @@ import { tableSql } from '../changes/capture-sql'
 import { isDatabaseError } from '../error-handler'
 import type { Entry } from '../registry'
 import { callerSettings } from '../rest/caller-settings'
-import { readTransaction } from '../transactions'
 import { boundedRunner } from './bounded-runner'
 import { filterSql } from './change-filter'
 import { fitsOneQuery } from './filter-chunks'
@@ -64,15 +64,10 @@ export const filterCheck = ({ db, statementTimeoutMs }: FilterCheckOptions) => {
     const entries = [...new Set(filtered.flatMap((binding) => binding.entries))]
     const checked = await runner
       .run(() =>
-        readTransaction(
-          db,
-          statementTimeoutMs,
-          async (trx) => {
-            for (const entry of entries) await validate(trx, entry, filtered.filter((binding) => binding.entries.includes(entry)))
-            return true
-          },
-          settings,
-        ),
+        batchEachQuery(db, { readOnly: true, timeoutMs: statementTimeoutMs, settings }, async (trx) => {
+          for (const entry of entries) await validate(trx, entry, filtered.filter((binding) => binding.entries.includes(entry)))
+          return true
+        }),
       )
       .catch((error: unknown) => {
         // A filter Postgres refuses, or one it could not check within the statement timeout.

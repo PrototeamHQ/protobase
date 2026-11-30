@@ -1,3 +1,4 @@
+import { batchEachQuery } from '@protobase/query'
 import type { Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { encodeKey } from '@protobase/schema/internal'
@@ -7,7 +8,6 @@ import type { Deps } from '../deps'
 import { forbidden, HttpProblem, notFound } from '../problem'
 import type { Entry } from '../registry'
 import { requestAccess, requireOperation } from '../request-access'
-import { readTransaction } from '../transactions'
 import type { AdminEnv, Session } from '../types'
 import type { CallItem } from './call-reads'
 
@@ -23,7 +23,7 @@ const requireReader = async (deps: Deps, entry: Entry, session: Session, key: (s
   if (session.anonymous || session.user.id === anonymousUserId) throw forbidden('calls-need-user', 'Sign in to see the calls')
   const access = await requestAccess(deps, entry, session)
   requireOperation(access, 'read')
-  const found = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) => readableRecord(trx, access, key, 'hide'))
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) => readableRecord(trx, access, key, 'hide'))
   if (!found) throw notFound(`No ${entry.name} with this key`)
 }
 

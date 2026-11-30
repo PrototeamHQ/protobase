@@ -30,17 +30,11 @@
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":1},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":0},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":1},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -56,17 +50,11 @@
         ["4","8","1","7","note","f","2026-01-07 00:00:00+00","2","1"],
         ["4","7","1","7","note","f","2026-01-06 00:00:00+00","1","2"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"comments\" as \"t\" where \"t\".\"org\" = $1 and \"t\".\"hidden\" = $2","params":["1","false"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Bitmap Heap Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"comments\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 4.19,\n      \"Total Cost\": 12.66,\n      \"Plan Rows\": 2,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Recheck Cond\": \"(t.org = 1)\",\n      \"Filter\": \"(NOT t.hidden)\",\n      \"Plans\": [\n        {\n          \"Node Type\": \"Bitmap Index Scan\",\n          \"Parent Relationship\": \"Outer\",\n          \"Parallel Aware\": false,\n          \"Async Capable\": false,\n          \"Index Name\": \"comments_org_created_at_idx\",\n          \"Startup Cost\": 0.00,\n          \"Total Cost\": 4.19,\n          \"Plan Rows\": 5,\n          \"Plan Width\": 0,\n          \"Disabled\": false,\n          \"Index Cond\": \"(t.org = 1)\"\n        }\n      ]\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"r\".* from (select distinct \"t\".\"task_id\" as \"__pb_owner\" from \"comments\" as \"t\" where \"t\".\"org\" = $1 and \"t\".\"hidden\" = $2) as \"k\" inner join lateral (select \"t\".\"task_id\" as \"task_id\", \"t\".\"id\" as \"id\", \"t\".\"org\" as \"org\", \"t\".\"author_id\" as \"author_id\", \"t\".\"kind\" as \"kind\", \"t\".\"hidden\" as \"hidden\", \"t\".\"created_at\" as \"created_at\", \"t\".\"position\" as \"position\", row_number() over (order by \"t\".\"created_at\" desc, \"t\".\"id\" desc) as \"__pb_rank\" from \"comments\" as \"t\" where \"t\".\"org\" = $3 and \"t\".\"hidden\" = $4 and \"t\".\"task_id\" = \"k\".\"__pb_owner\" order by \"t\".\"created_at\" desc, \"t\".\"id\" desc limit $5) as \"r\" on true order by \"k\".\"__pb_owner\", \"r\".\"__pb_rank\" limit $6","params":["2","false","2","false","2","50"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23],["id",23],["org",23],["author_id",23],["kind",25],["hidden",16],["created_at",1184],["position",23],["__pb_rank",20]],"rows":[["5","10","2","7","note","f","2026-01-09 00:00:00+00","1","1"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"comments\" as \"t\" where \"t\".\"org\" = $1 and \"t\".\"hidden\" = $2","params":["2","false"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Bitmap Heap Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"comments\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 4.19,\n      \"Total Cost\": 12.66,\n      \"Plan Rows\": 2,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Recheck Cond\": \"(t.org = 2)\",\n      \"Filter\": \"(NOT t.hidden)\",\n      \"Plans\": [\n        {\n          \"Node Type\": \"Bitmap Index Scan\",\n          \"Parent Relationship\": \"Outer\",\n          \"Parallel Aware\": false,\n          \"Async Capable\": false,\n          \"Index Name\": \"comments_org_created_at_idx\",\n          \"Startup Cost\": 0.00,\n          \"Total Cost\": 4.19,\n          \"Plan Rows\": 5,\n          \"Plan Width\": 0,\n          \"Disabled\": false,\n          \"Index Cond\": \"(t.org = 2)\"\n        }\n      ]\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
@@ -76,9 +64,6 @@
         ["1","4","1","8","note","f","2026-01-04 00:00:00+00","4","2"],
         ["2","6","1","7","question","f","2026-01-02 00:00:00+00","1","1"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":1},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -97,9 +82,6 @@
         ["1","4","1","8","note","f","2026-01-04 00:00:00+00","4","2"],
         ["2","6","1","7","question","f","2026-01-02 00:00:00+00","1","1"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"comments\" as \"t\" where \"t\".\"org\" = $1 and \"t\".\"task_id\" in (select \"t\".\"id\" from \"tasks\" as \"t\" where \"t\".\"org\" = $2 and \"t\".\"state\" = $3)","params":["1","1","open"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Nested Loop\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Join Type\": \"Inner\",\n      \"Startup Cost\": 8.39,\n      \"Total Cost\": 26.41,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Inner Unique\": false,\n      \"Join Filter\": \"(t.task_id = t_1.id)\",\n      \"Plans\": [\n        {\n          \"Node Type\": \"Bitmap Heap Scan\",\n          \"Parent Relationship\": \"Outer\",\n          \"Parallel Aware\": false,\n          \"Async Capable\": false,\n          \"Relation Name\": \"tasks\",\n          \"Schema\": \"public\",\n          \"Alias\": \"t_1\",\n          \"Startup Cost\": 4.20,\n          \"Total Cost\": 13.68,\n          \"Plan Rows\": 1,\n          \"Plan Width\": 4,\n          \"Disabled\": false,\n          \"Output\": [\"t_1.id\", \"t_1.org\", \"t_1.state\"],\n          \"Recheck Cond\": \"(t_1.state = 'open'::text)\",\n          \"Filter\": \"(t_1.org = 1)\",\n          \"Plans\": [\n            {\n              \"Node Type\": \"Bitmap Index Scan\",\n              \"Parent Relationship\": \"Outer\",\n              \"Parallel Aware\": false,\n              \"Async Capable\": false,\n              \"Index Name\": \"tasks_state_idx\",\n              \"Startup Cost\": 0.00,\n              \"Total Cost\": 4.20,\n              \"Plan Rows\": 6,\n              \"Plan Width\": 0,\n              \"Disabled\": false,\n              \"Index Cond\": \"(t_1.state = 'open'::text)\"\n            }\n          ]\n        },\n        {\n          \"Node Type\": \"Bitmap Heap Scan\",\n          \"Parent Relationship\": \"Inner\",\n          \"Parallel Aware\": false,\n          \"Async Capable\": false,\n          \"Relation Name\": \"comments\",\n          \"Schema\": \"public\",\n          \"Alias\": \"t\",\n          \"Startup Cost\": 4.19,\n          \"Total Cost\": 12.66,\n          \"Plan Rows\": 5,\n          \"Plan Width\": 4,\n          \"Disabled\": false,\n          \"Output\": [\"t.id\", \"t.org\", \"t.task_id\", \"t.author_id\", \"t.kind\", \"t.hidden\", \"t.created_at\", \"t.\\\"position\\\"\"],\n          \"Recheck Cond\": \"(t.org = 1)\",\n          \"Plans\": [\n            {\n              \"Node Type\": \"Bitmap Index Scan\",\n              \"Parent Relationship\": \"Outer\",\n              \"Parallel Aware\": false,\n              \"Async Capable\": false,\n              \"Index Name\": \"comments_org_created_at_idx\",\n              \"Startup Cost\": 0.00,\n              \"Total Cost\": 4.19,\n              \"Plan Rows\": 5,\n              \"Plan Width\": 0,\n              \"Disabled\": false,\n              \"Index Cond\": \"(t.org = 1)\"\n            }\n          ]\n        }\n      ]\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
@@ -108,9 +90,6 @@
         ["1","3","1","8","question","f","2026-01-03 00:00:00+00","3","1"],
         ["2","6","1","7","question","f","2026-01-02 00:00:00+00","1","1"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"comments\" as \"t\" where \"t\".\"org\" = $1 and \"t\".\"kind\" = $2","params":["1","question"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Bitmap Heap Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"comments\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 8.63,\n      \"Total Cost\": 12.64,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Recheck Cond\": \"((t.org = 1) AND (t.kind = 'question'::text))\",\n      \"Plans\": [\n        {\n          \"Node Type\": \"BitmapAnd\",\n          \"Parent Relationship\": \"Outer\",\n          \"Parallel Aware\": false,\n          \"Async Capable\": false,\n          \"Startup Cost\": 8.63,\n          \"Total Cost\": 8.63,\n          \"Plan Rows\": 1,\n          \"Plan Width\": 0,\n          \"Disabled\": false,\n          \"Plans\": [\n            {\n              \"Node Type\": \"Bitmap Index Scan\",\n              \"Parent Relationship\": \"Member\",\n              \"Parallel Aware\": false,\n              \"Async Capable\": false,\n              \"Index Name\": \"comments_org_created_at_idx\",\n              \"Startup Cost\": 0.00,\n              \"Total Cost\": 4.19,\n              \"Plan Rows\": 5,\n              \"Plan Width\": 0,\n              \"Disabled\": false,\n              \"Index Cond\": \"(t.org = 1)\"\n            },\n            {\n              \"Node Type\": \"Bitmap Index Scan\",\n              \"Parent Relationship\": \"Member\",\n              \"Parallel Aware\": false,\n              \"Async Capable\": false,\n              \"Index Name\": \"comments_kind_idx\",\n              \"Startup Cost\": 0.00,\n              \"Total Cost\": 4.19,\n              \"Plan Rows\": 5,\n              \"Plan Width\": 0,\n              \"Disabled\": false,\n              \"Index Cond\": \"(t.kind = 'question'::text)\"\n            }\n          ]\n        }\n      ]\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
@@ -135,9 +114,6 @@
         ["1","1","1","7","note","f","2026-01-01 00:00:00+00","1","1"],
         ["2","1","1","7","note","f","2026-01-02 00:00:00+00","2","2"]
       ]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"repeated":1},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
