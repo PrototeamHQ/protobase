@@ -179,6 +179,7 @@ jobs:
         with:
           path: ~/.cache/protobase/realtime
           key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/cli/src/dev/realtime-release.json') }}
+          restore-keys: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-
       - name: Fetch the pinned Protobase Realtime binary
         run: |
           file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime")
@@ -370,6 +371,7 @@ jobs:
         with:
           path: ~/.cache/protobase/realtime
           key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/cli/src/dev/realtime-release.json') }}
+          restore-keys: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-
       - &realtime-binary
         if: steps.postgres.outputs.run == 'true'
         name: Fetch the pinned Protobase Realtime binary
@@ -476,6 +478,18 @@ jobs:
       # The release's own scripts/test-db hashes its own sources, so it would refuse templates built from this checkout's.
       - if: steps.older.outputs.run == 'true'
         run: bun scripts/older-code/stamp-templates.ts "$RUNNER_TEMP/release"
+      # As in integration, the relay binary fetched before the tests, here the one the release pins, cached under its tag.
+      - if: steps.older.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/protobase/realtime
+          key: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-${{ steps.older.outputs.release }}
+          restore-keys: protobase-realtime-${{ runner.os }}-${{ runner.arch }}-
+      - if: steps.older.outputs.run == 'true'
+        name: Fetch the Protobase Realtime binary the release pins
+        run: |
+          file=$(bun scripts/realtime-binary.mjs "$HOME/.cache/protobase/realtime" "$RUNNER_TEMP/release/packages/cli/src/dev/realtime-release.json")
+          echo "PROTOBASE_REALTIME_BINARY=$file" >> "$GITHUB_ENV"
       - if: steps.older.outputs.run == 'true'
         name: Run the release's tests of the sign-in store, the migrations and the parts
         working-directory: ${{ runner.temp }}/release
