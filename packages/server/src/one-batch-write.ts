@@ -15,9 +15,9 @@ import { validateFields } from './validate-body'
 import { withAuthor } from './author'
 import { orderLockQueries } from './batch/order-lock'
 import { insertStatement, updateStatement, deleteStatement } from './write-statements'
-import { changedSinceRead, changedWhileWriting, denied, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
+import { changedSinceRead, changedWhileWriting, denied, NeedsTransaction, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
 import { createInput } from './create-input'
-import { noteWrittenKey, parentChanged, ranksAbove, refusedAsWritten, refusedCheck } from './write-checks'
+import { noteWrittenKey, parentChanged, parentRewritten, ranksAbove, refusedAsWritten, refusedCheck } from './write-checks'
 import { rankRefusal } from './rank-check'
 
 /**
@@ -111,6 +111,7 @@ export const sendPlanned = async (deps: Deps, access: RequestAccess, request: Wr
     const refused = refusedCheck(error)
     if (refused === ranksAbove) throw rankRefusal(access, error)
     if (refused === parentChanged) throw changedWhileWriting()
+    if (refused === parentRewritten) throw new NeedsTransaction()
     if (refused) throw denied(access.entry, refused === refusedAsWritten ? `leave in that state (${request.operation})` : request.operation)
     // Other records still point at it: say which, as far as the caller may know
     if (request.operation === 'delete' && isDatabaseError(error) && error.code === '23503') throw await blockedDelete(deps, access, error)

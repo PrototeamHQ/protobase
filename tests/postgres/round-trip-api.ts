@@ -37,8 +37,11 @@ export const openRoundTripApi = async (server: string, resources: Parameters<typ
   const other = async (statement: string) => {
     const connection = new pg.Client({ connectionString: database.url })
     await connection.connect()
-    await connection.query(statement)
-    await connection.end()
+    try {
+      await connection.query(statement)
+    } finally {
+      await connection.end()
+    }
   }
   return { call, proxy, other, client }
 }

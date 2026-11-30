@@ -3,11 +3,11 @@ import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQue
 import { f, resource } from '@protobase/schema'
 import type { Deps } from './deps'
 import { parentChain } from './parent-chain'
-import { parentsBefore, parentsWritten } from './parent-checks'
+import { decidedKey, parentsBefore, parentsWritten } from './parent-checks'
 import { pathKey } from './parent-access'
 import { buildRegistry } from './registry'
 import { requestAccess } from './request-access'
-import { parentChanged, refusedByParent } from './write-checks'
+import { parentChanged, parentRewritten, refusedByParent } from './write-checks'
 
 const db = new Kysely<never>({ dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (k) => new PostgresIntrospector(k), createQueryCompiler: () => new PostgresQueryCompiler() } })
 
@@ -34,8 +34,8 @@ const setup = async () => {
 describe('parent checks in a write batch', () => {
   it('lock each parent with the conditions its rules give, then its own parents through it, in path key order', async () => {
     const { access, chain } = await setup()
-    const vault = { field: 'vault_id', value: 7, etag: '"v0123"' }
-    const [teamOutcome, teamRaise, orgOutcome, , vaultChanged, vaultRaise, vaultOutcome] = compiled(parentsBefore(chain, access, [{ team_id: 3, vault_id: 7 }], new Map([[pathKey('vaults', [7]), vault]])))
+    const vault = { resource: 'vaults', need: 'update' as const, value: 7, etag: '"v0123"' }
+    const [teamOutcome, teamRaise, orgOutcome, , vaultChanged, vaultRaise, vaultOutcome] = compiled(parentsBefore(chain, access, [{ team_id: 3, vault_id: 7 }], new Map([[decidedKey({ key: pathKey('vaults', [7]), access: 'update' }), vault]])))
     expect(teamOutcome!.sql).toBe(`select set_config($1, case when exists (select from "teams" as t where "id" = $2 for no key update) then 'pass' else 'fail' end, true)`)
     expect(teamRaise!.sql).toContain(`errcode = '${refusedByParent}'`)
     expect(orgOutcome!.sql).toContain(`(select t."org_id" from "teams" as t where "id" = $2) is null or exists (select from "orgs" as t where "id" = (select t."org_id" from "teams" as t where "id" = $3) and `)
@@ -46,10 +46,11 @@ describe('parent checks in a write batch', () => {
     expect(vaultOutcome!.sql).toContain(`exists (select from "vaults" as t where "id" = $2 for no key update)`)
   })
 
-  it('check the parents of the row as written, one decided in code only among those decided', async () => {
+  it('check the parents of the row as written, one decided in code only as decided, its ETag unchanged', async () => {
     const { access, chain } = await setup()
-    const [team, , , , vault] = compiled(parentsWritten(chain, access, new Map([[pathKey('vaults', [7]), { field: 'vault_id', value: 7, etag: '"v1"' }]])))
+    const [team, , , , vault, vaultRaise] = compiled(parentsWritten(chain, access, new Map([[decidedKey({ key: pathKey('vaults', [7]), access: 'update' }), { resource: 'vaults', need: 'update' as const, value: 7, etag: '"v1"' }]])))
     expect(team!.sql).toContain(`case when (select t."team_id" from "people" as t where (t."id") = (select w."id" from json_populate_record(null::"people", `)
-    expect(vault!.sql).toMatch(/case when \(select t\."vault_id" from "people" as t where .+\) is null or \(select t\."vault_id" .+\) in \(\$\d+\) then/)
+    expect(vault!.sql).toMatch(/case when \(select t\."vault_id" from "people" as t where .+\) is null or \(\(select t\."vault_id" .+\) = \$\d+ and exists \(select from "vaults" as t where "id" = \$\d+ and left\(encode\(sha256.+ in \(\$\d+\) for no key update\)\) then/)
+    expect(vaultRaise!.sql).toContain(`errcode = '${parentRewritten}'`)
   })
 })

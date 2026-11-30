@@ -1,21 +1,25 @@
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely'
 import { parentCondition } from '@protobase/query'
-import type { CheckedFilter } from '@protobase/schema'
+import type { CheckedFilter, ParentAccess } from '@protobase/schema'
 import { ifMatchCondition } from './etag'
-import { parentTargets } from './parent-access'
+import { parentTargets, type ParentTarget } from './parent-access'
 import type { ParentNode } from './parent-chain'
 import type { Entry } from './registry'
 import { targetFilter, type RequestAccess } from './request-access'
 import { columnId, filterCondition, scopeConditions, tableId, whereClause } from './sql-parts'
 import { tenantScope } from './tenant'
 import type { Row } from './types'
-import { check, isWritten, parentChanged, refusedByParent } from './write-checks'
+import { check, isWritten, parentChanged, parentRewritten, refusedByParent } from './write-checks'
 
 /**
- * A parent a record-level rule decided on in code, from the read before the write: its key, its ETag as read, which the
- * write requires unchanged, and the filter the rules returned, which the write checks on it.
+ * A parent a record-level rule decided on in code, from the read before the write: its resource, the access decided on,
+ * its key, its ETag as read, which the write requires unchanged, and the filter the rules returned, which the write
+ * checks on it.
  */
-export type DecidedParent = { field: string; value: string | number; etag: string; filter?: CheckedFilter }
+export type DecidedParent = { resource: string; need: ParentAccess; value: string | number; etag: string; filter?: CheckedFilter }
+
+/** A decision's key: the parent and the access decided on, as two relations may name one parent with either need. */
+export const decidedKey = (target: Pick<ParentTarget, 'key' | 'access'>) => JSON.stringify([target.key, target.access])
 
 const keyColumn = (entry: Entry) => columnId(entry.model.fields[entry.model.primaryKey[0]!]!)
 
@@ -59,26 +63,28 @@ const nodeChecks = (node: ParentNode, key: Expression<unknown>, nullable: boolea
 
 /**
  * The checks the write batch makes, before it writes, on the parents `records` name, in `parentTargets`' order; a parent
- * decided in code (`decided`, by `parentTargets`' key) must still have its ETag as read.
+ * decided in code (`decided`, by `decidedKey`) must still have its ETag as read.
  */
 export const parentsBefore = (chain: ParentNode[], access: RequestAccess, records: Row[], decided: ReadonlyMap<string, DecidedParent>) =>
   parentTargets(access.full, records).flatMap((target) => {
     const node = chain.find((candidate) => candidate.field === target.field && candidate.need === target.access)!
-    const read = decided.get(target.key)
+    const read = decided.get(decidedKey(target))
     if (node.inCode && !read) throw new Error(`Parent "${target.field}" of "${access.entry.name}" is decided in code but was not read`)
     return nodeChecks(node, sql`${target.value}`, false, read)
   })
 
 /**
  * The checks on the parents of the row as written (`noteWrittenKey`), as a default, trigger or moving update leaves
- * them: a parent decided in code must be one decided before the write, as only those were read.
+ * them. A parent decided in code must be one decided before the write, with its ETag as read: one the write's own
+ * triggers changed, or a parent only the row as written names, fails with `parentRewritten`, and the write runs again
+ * in its transaction, where the rules decide on the parent as written.
  */
 export const parentsWritten = (chain: ParentNode[], access: RequestAccess, decided: ReadonlyMap<string, DecidedParent>) =>
   chain.flatMap((node) => {
     const { entry, full } = access
     const key = sql<unknown>`(select t.${columnId(full.fields[node.field]!)} from ${tableId(entry.model)} as t where ${isWritten(entry.model)})`
     if (!node.inCode) return nodeChecks(node, key, true)
-    const values = [...decided.values()].filter((read) => read.field === node.field).map((read) => read.value)
-    const known = values.length === 0 ? sql<SqlBool>`false` : sql<SqlBool>`${key} in (${sql.join(values)})`
-    return check(refusedByParent, sql<SqlBool>`${key} is null or ${known}`)
+    const reads = [...decided.values()].filter((read) => read.resource === node.entry.name && read.need === node.need)
+    const unchanged = reads.map((read) => sql<SqlBool>`(${key} = ${read.value} and ${lockedParent(node.entry, sql`${read.value}`, ifMatchCondition(node.entry, read.etag))})`)
+    return check(parentRewritten, sql<SqlBool>`${key} is null${unchanged.length === 0 ? sql`` : sql` or ${sql.join(unchanged, sql` or `)}`}`)
   })

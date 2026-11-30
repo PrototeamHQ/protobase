@@ -34,6 +34,13 @@ export const checkPrecondition = (current: StoredRecord, ifMatch: string | null,
 
 export const changedSinceRead = () => preconditionFailed('The record changed since it was read; fetch it again')
 
+/** A write the batch path cannot decide, which runs again in its own transaction (`writeIn`). */
+export class NeedsTransaction extends Error {
+  constructor() {
+    super('This write needs its own transaction')
+  }
+}
+
 /** The answer to a write without a version of its own (none, or `*`) whose record changed between its read and write. */
 export const changedWhileWriting = () =>
   new HttpProblem(409, 'changed-while-writing', 'Conflict', 'The record changed while this write was being checked; read it again and retry')

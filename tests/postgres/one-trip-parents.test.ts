@@ -41,6 +41,13 @@ const docs = resource('docs')
   .fields({ ...timestamps, folder_id: f.relation('folders').optional() })
   .primaryKey((r) => r.id)
   .parent((r) => r.folder_id, 'update')
+// Two relations that may name one folder
+const clips = resource('clips')
+  .table('clips')
+  .fields({ ...timestamps, folder_id: f.relation('folders'), archive_id: f.relation('folders') })
+  .primaryKey((r) => r.id)
+  .parent((r) => r.folder_id, 'update')
+  .parent((r) => r.archive_id, 'update')
 
 // A task never ranks above an open task it is blocked by
 const tasks = resource('tasks')
@@ -62,6 +69,7 @@ const schema = `
   ${table('books', ', shelf_id integer references shelves')} insert into books (title, shelf_id) values ('first', 1);
   ${table('folders')} insert into folders (title) values ('open'), ('sealed'), ('spare');
   ${table('docs', ', folder_id integer references folders')} insert into docs (title, folder_id) values ('first', 1);
+  ${table('clips', ', folder_id integer not null references folders, archive_id integer not null references folders')}
   ${table('tasks', ', status text not null, position integer not null')}
   insert into tasks (title, status, position) values ('a', 'open', 1), ('b', 'open', 2), ('c', 'done', 3), ('d', 'open', 4);
   create table task_dependencies (task_id integer not null references tasks (id), type text not null, depends_on_id integer not null references tasks (id), primary key (task_id, type, depends_on_id));
@@ -69,7 +77,7 @@ const schema = `
 `
 
 const openApi = async (server: string) => {
-  const api = await openRoundTripApi(server, [shelves, books, folders, docs, tasks, taskDependencies], schema, opened)
+  const api = await openRoundTripApi(server, [shelves, books, folders, docs, clips, tasks, taskDependencies], schema, opened)
   api.proxy.reset()
   meanwhile = async () => {}
   const rows = async (statement: string) => {
@@ -125,6 +133,25 @@ const scenarios = (server: () => string) => {
     proxy.reset()
     expect((await call('docs', { method: 'POST', body: { title: 'third', folder_id: 2 } })).status).toBe(403)
     expect(proxy.trips()).toBe(1)
+  })
+
+  it('writes a record whose two relations name one parent decided in code in two round trips', async () => {
+    const { call, proxy } = await openApi(server())
+    expect((await call('clips', { method: 'POST', body: { title: 'both', folder_id: 1, archive_id: 1 } })).status).toBe(201)
+    expect(proxy.trips()).toBe(2)
+  })
+
+  it("decides again in a transaction on a parent decided in code that the write's own trigger changed", async () => {
+    const { call, other, proxy, rows } = await openApi(server())
+    await other(`create function touch_folder() returns trigger language plpgsql as $$ begin
+        update folders set updated_at = clock_timestamp(), title = case when new.title = 'seal' then 'sealed' else title end where id = new.folder_id;
+        return new; end $$;
+      create trigger touch_folder after insert on docs for each row execute function touch_folder()`)
+    proxy.reset()
+    expect((await call('docs', { method: 'POST', body: { title: 'touch', folder_id: 1 } })).status).toBe(201)
+    expect(proxy.trips()).toBeGreaterThan(2)
+    expect((await call('docs', { method: 'POST', body: { title: 'seal', folder_id: 1 } })).status).toBe(403)
+    expect(await rows('select title from docs order by id')).toEqual([{ title: 'first' }, { title: 'touch' }])
   })
 
   it('refuses a create under a parent another write deleted between the read and the write, and writes nothing', async () => {

@@ -16,7 +16,7 @@ import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
 import type { Row, Session, WriteCheck } from './types'
 import { applyUpdate, planUpdate } from './write-update'
-import { assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteRequest, type WriteResult } from './write-shared'
+import { NeedsTransaction, assertWritten, checkParents, checkPrecondition, decide, denied, firstKeyField, keyOf, missing, notifier, shown, type WriteRequest, type WriteResult } from './write-shared'
 import { checkRankAfter } from './rank-after'
 import { withAuthor } from './author'
 import type { Entry } from './registry'
@@ -147,7 +147,12 @@ export const runWrite = async (deps: Deps, entry: Entry, session: Session, reque
     if (batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
     if (readsFirst(deps, access, request)) {
       const chain = await parentChain(access, request)
-      if (chain) return readThenWrite(deps, access, request, locks, chain)
+      // A parent its own triggers changed is decided again in the transaction, on the parent as written
+      const result = chain && (await readThenWrite(deps, access, request, locks, chain).catch((error: unknown) => {
+        if (error instanceof NeedsTransaction) return undefined
+        throw error
+      }))
+      if (result) return result
     }
     return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)

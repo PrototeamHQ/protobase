@@ -3,7 +3,7 @@ import type { Db } from '@protobase/query'
 import type { CheckedFilter } from '@protobase/schema'
 import { parentTargets, type ParentTarget } from './parent-access'
 import type { ParentNode } from './parent-chain'
-import { parentConditions, type DecidedParent } from './parent-checks'
+import { decidedKey, parentConditions, type DecidedParent } from './parent-checks'
 import { stored, type StoredRecord } from './records'
 import { andFilters, recordDecision, type RequestAccess } from './request-access'
 import { columnId, keyConditions, returningList, scopeConditions, tableId, whereClause } from './sql-parts'
@@ -65,7 +65,7 @@ export const decideParents = async (chain: ParentNode[], access: RequestAccess, 
     if (String(read.record[node.entry.model.primaryKey[0]!]) !== String(target.value)) throw changedWhileWriting()
     const filter = await decideOn(node, read.record)
     if (filter === false) throw denied(access.entry, operation)
-    decided.set(target.key, { field: target.field, value: target.value, etag: read.etag, ...(filter && { filter }) })
+    decided.set(decidedKey(target), { resource: target.resource, need: target.access, value: target.value, etag: read.etag, ...(filter && { filter }) })
   }
   return decided
 }

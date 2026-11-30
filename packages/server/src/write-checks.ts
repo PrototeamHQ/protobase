@@ -23,10 +23,12 @@ export const refusedAsWritten = 'PW002'
 export const refusedByParent = 'PW003'
 /** A parent whose record-level rule decided in code changed after the read it decided on. */
 export const parentChanged = 'PW004'
+/** A parent decided in code is not as decided once the row is written: the write runs again in its transaction. */
+export const parentRewritten = 'PW006'
 /** The write ranks a record above one it depends on (`rank-check.ts`); the pair is the error's detail. */
 export const ranksAbove = 'PW005'
 
-const codes = [refusedBefore, refusedAsWritten, refusedByParent, parentChanged, ranksAbove]
+const codes = [refusedBefore, refusedAsWritten, refusedByParent, parentChanged, parentRewritten, ranksAbove]
 
 // Constant: values reach it only through the setting the statement before it sets.
 const raiseUnlessPassed = (code: string) =>
