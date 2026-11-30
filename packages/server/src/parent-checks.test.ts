@@ -56,4 +56,16 @@ describe('parent checks in a write batch', () => {
     expect(vaultAllowed!.sql).toMatch(/is null or \(\(select t\."vault_id" .+\) = \$\d+ and exists \(select from "vaults" as t where "id" = \$\d+ for no key update\)\) then/)
     expect(vaultRefused!.sql).toContain(`errcode = '${refusedByParent}'`)
   })
+
+  it('keep no row of a tenant-scoped parent for a session without a tenant, and still pass a record that names none', async () => {
+    const spaces = resource('spaces').table('spaces').fields({ id, org: f.text(), version }).primaryKey((r) => r.id).tenant((r) => r.org)
+    const notes = resource('notes').table('notes').fields({ id, space_id: f.relation('spaces').optional(), version }).primaryKey((r) => r.id).parent((r) => r.space_id, 'read')
+    const scoped = buildRegistry([spaces, notes])
+    const access = await requestAccess({ ...deps, registry: scoped } as Deps, scoped.find('notes')!, ann)
+    const chain = (await parentChain(access, { operation: 'create', body: { space_id: 5 } }))!
+    const [named] = compiled(parentsBefore(chain, access, [{ space_id: 5 }], new Map()))
+    expect(named!.sql).toContain(`exists (select from "spaces" as t where "id" = $2 and false for no key update)`)
+    const [written] = compiled(parentsWritten(chain, access, new Map()))
+    expect(written!.sql).toMatch(/case when \(select t\."space_id" from "notes" as t where .+\) is null or exists \(select from "spaces" as t where .+ and false for no key update\) then/)
+  })
 })

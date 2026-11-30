@@ -26,11 +26,13 @@ const keyColumn = (entry: Entry) => columnId(entry.model.fields[entry.model.prim
 /**
  * What the caller's access asks of the parent row aliased `t`, as `parentGuard` reads it: the read row filter, tenant,
  * soft delete and the parents they read, and for `update` the update row filter; `filter` is what a record-level rule
- * returned. An access that does not allow the need at all keeps no row.
+ * returned. An access that does not allow the need at all, or a tenant-scoped parent for a session without a tenant,
+ * keeps no row; the condition stays false rather than throwing, so a record that names no parent still passes.
  */
 export const parentConditions = (node: ParentNode, filter?: CheckedFilter): Expression<SqlBool>[] => {
   const { entry, access } = node
   if (!node.allowed) return [sql<SqlBool>`false`]
+  if (entry.model.tenant && access.session.tenant === undefined) return [sql<SqlBool>`false`]
   return [
     ...scopeConditions(entry.model, tenantScope(entry, access.session)?.tenantValue),
     ...filterCondition(entry.model, targetFilter(access, 'read')),
