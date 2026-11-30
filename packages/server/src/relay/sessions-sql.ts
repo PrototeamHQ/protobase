@@ -30,7 +30,6 @@ export const sessionsSql = (sessions: string, expiresAt: string) => [
 language plpgsql as $$
 declare
   ids jsonb;
-  ended_at numeric;
 begin
   select jsonb_agg(id::text) into ids from ended;
   if ids is not null then

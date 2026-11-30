@@ -13,6 +13,7 @@ import { createAdmin } from '../src/create-admin'
 import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { liveTokenSeconds } from '../src/live/token/live-subject'
+import { sessionsSql } from '../src/relay/sessions-sql'
 import { relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 import { databaseUrl } from '../../../scripts/test-db/templates'
@@ -143,11 +144,14 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('session revocations', (
   it('writes nothing for a session end that rolls back', async () => {
     const { id } = await signIn('alice@example.com')
     const client = await db.pool().connect()
-    await client.query('begin')
-    await client.query('delete from session where id = $1', [id])
-    expect((await client.query('select sid from changes.revocations where sid = $1', [id])).rows).toHaveLength(1)
-    await client.query('rollback')
-    client.release()
+    try {
+      await client.query('begin')
+      await client.query('delete from session where id = $1', [id])
+      expect((await client.query('select sid from changes.revocations where sid = $1', [id])).rows).toHaveLength(1)
+    } finally {
+      await client.query('rollback')
+      client.release()
+    }
     expect((await revocations()).filter((row) => row.sid === id)).toEqual([])
     expect(await sessionCount(id)).toBe(1)
   })
@@ -164,5 +168,15 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('session revocations', (
     expect((await post('/api/auth/sign-out', cookie, {}, limitedApp)).status).toBeGreaterThanOrEqual(500)
     expect(await sessionCount(id)).toBe(1)
     expect((await revocations()).filter((row) => row.sid === id)).toEqual([])
+  })
+
+  // Last: it writes the shared trigger function again, for this table.
+  it('records the end of a sessions table whose end column has the name of its own variable', async () => {
+    await db.exec(`create table other_sessions (id text primary key, ended_at timestamptz not null);
+      ${sessionsSql('other_sessions', '"ended_at"').join(';\n')};
+      insert into other_sessions values ('other', now() + interval '10 minutes')`)
+    const end = Math.ceil(Number((await sql<{ end: string }>`select extract(epoch from ended_at) as end from other_sessions`.execute(db.db)).rows[0]!.end))
+    await sql`delete from other_sessions`.execute(db.db)
+    expect((await revocations()).filter((row) => row.sid === 'other').map((row) => row.exp)).toEqual([String(end)])
   })
 })

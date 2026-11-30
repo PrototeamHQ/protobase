@@ -12,15 +12,20 @@ export const revocationsTableExists = `exists (select from pg_class c join pg_na
  * that session's live tokens. Its `exp` is the latest expiry a live token of the session can have: `liveTokenSeconds`
  * after this moment, at most the session's own end `expiresAt` (as SQL names the column), both in whole seconds rounded
  * up. A session past that has no token left and writes no row; the revocations already past it are deleted. It reads
- * the clock, not the transaction's start, so a token issued while the transaction runs is still covered. Takes the
- * variable `ended_at numeric` from the function's declarations.
+ * the clock, not the transaction's start, so a token issued while the transaction runs is still covered. A block of its
+ * own, its variable named through the block's label and the session's columns through their table, so a session
+ * column may have any name.
  */
 export const sessionRevocationsSql = (expiresAt: string) => `  if ${revocationsTableExists} then
-    ended_at := extract(epoch from clock_timestamp());
-    delete from changes.revocations where exp <= ended_at;
-    insert into changes.revocations (sid, exp)
-    select sid, exp from (
-      select id::text as sid, least(ceil(ended_at)::bigint + ${liveTokenSeconds}, ceil(extract(epoch from ${expiresAt}))::bigint) as exp from ended
-    ) revoked
-    where exp > ended_at;
+    <<revocation>>
+    declare
+      ended_at numeric := extract(epoch from clock_timestamp());
+    begin
+      delete from changes.revocations r where r.exp <= revocation.ended_at;
+      insert into changes.revocations (sid, exp)
+      select revoked.sid, revoked.exp from (
+        select e.id::text as sid, least(ceil(revocation.ended_at)::bigint + ${liveTokenSeconds}, ceil(extract(epoch from e.${expiresAt}))::bigint) as exp from ended e
+      ) revoked
+      where revoked.exp > revocation.ended_at;
+    end;
   end if;`
