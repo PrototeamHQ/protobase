@@ -1,5 +1,5 @@
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely'
-import { batchEachQuery } from '@protobase/query'
+import { batchEachQuery, parentCondition } from '@protobase/query'
 import type { Deps } from './deps'
 import type { Row } from './types'
 import { anyVersion, ifMatchCondition } from './etag'
@@ -21,6 +21,7 @@ import { parentsBefore, parentsWritten } from './parent-checks'
 import { decidedTargets, decideParents, parentOfStored, readParent, readTargets } from './parent-decisions'
 import { rankCheck } from './rank-check'
 import { lookupFields, lookupsAfter, readBack, sendPlanned, type Planned } from './one-batch-write'
+import { storedReadable } from './stored-readable'
 import { changedSinceRead, changedWhileWriting, checkPrecondition, decide, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
 
 /**
@@ -64,13 +65,14 @@ const planCreate = async (deps: Deps, access: RequestAccess, body: unknown, chai
   return { before: parentsBefore(chain, access, [row], decided), write: readBack(access, insertStatement(access.entry, row, sql`*`), after.length > 0), after }
 }
 
-type Stored = { read: StoredRecord; current: Row; parents: Map<string, StoredRecord | undefined>; guarded: Expression<SqlBool>[]; probe: RawBuilder<{ found: boolean }> }
+type Stored = { read: StoredRecord; readable: boolean; current: Row; parents: Map<string, StoredRecord | undefined>; guarded: Expression<SqlBool>[]; probe: RawBuilder<{ found: boolean }> }
 
 /**
  * The record an update or delete targets, in one read-only batch, under the caller's tenant and row filters, with its
  * lookup fields for an update that changes nothing (`current` leaves them out, for the checks), and in the same round
- * trip the parents it names that a record-level rule decides on in code, by field; the conditions that guard its
- * write, the ETag column as read among them; and the probe that tells a record that changed from one gone.
+ * trip the parents it names that a record-level rule decides on in code, by field, and whether the caller reads the
+ * parents every read keeps to (`access.parents`), which an update that changes nothing answers by; the conditions that
+ * guard its write, the ETag column as read among them; and the probe that tells a record that changed from one gone.
  */
 const readStored = async (deps: Deps, access: RequestAccess, chain: ParentNode[], request: { operation: 'update' | 'delete'; key: (string | number)[]; ifMatch: string | null }): Promise<Stored> => {
   const { entry, full } = access
@@ -79,14 +81,17 @@ const readStored = async (deps: Deps, access: RequestAccess, chain: ParentNode[]
   const allowed = filterCondition(full, target)
   const own = Object.values(entry.model.fields)
   const inCode = chain.filter((node) => node.inCode)
-  const [read, ...parents] = await batchEachQuery(deps.db, readOnly(deps), (each) => Promise.all([
+  const visible = access.parents.length === 0 ? undefined : sql<{ found: boolean }>`select exists (select from ${tableId(full)} as t${whereClause([...scopeConditions(full, tenant), ...keyConditions(full, request.key), ...access.parents.map(parentCondition)])}) as found`
+  const [read, readable, ...parents] = await batchEachQuery(deps.db, readOnly(deps), (each) => Promise.all([
     fetchRecord(each, entry, request.key, tenant, { deleted: 'hide', ...(target && { filter: target }), fields: [...own, ...lookupFields(access)], etagFields: Object.keys(access.model.fields) }),
+    visible ? visible.execute(each).then((result) => result.rows[0]!.found) : true,
     ...inCode.map((node) => readParent(each, node, parentOfStored(access, node.field, request.key))),
   ]))
   if (!read) throw missing(entry)
   checkPrecondition(read, request.ifMatch, request.operation === 'update')
   return {
     read,
+    readable: readable as boolean,
     current: pickFields(read.record, own.map((field) => field.name)),
     parents: new Map(inCode.map((node, i) => [node.field, parents[i]])),
     guarded: [...allowed, ...ifMatchCondition(entry, read.etag)],
@@ -155,8 +160,11 @@ export const readThenWrite = async (deps: Deps, access: RequestAccess, request: 
   if (request.operation === 'undelete') throw new Error('An undelete is never read, then written in two batches')
   const stored = await readStored(deps, access, chain, { ...request, operation: request.operation })
   const planned = request.operation === 'update' ? await planUpdate(deps, access, request, stored, chain) : await planDelete(access, request.key, stored, chain)
-  // Nothing to change: the record as read
-  if (!planned) return presented(access, stored.read)
+  // Nothing to change: the record as read, when a GET of it would answer it
+  if (!planned) {
+    if (!(await storedReadable(deps, access, request.key, stored))) throw missing(access.entry)
+    return presented(access, stored.read)
+  }
   const changed = request.ifMatch === null || anyVersion(request.ifMatch) ? changedWhileWriting : changedSinceRead
   return sendPlanned(deps, access, request, planned, locks, changed)
 }

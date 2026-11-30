@@ -27,6 +27,7 @@ import { createInput } from './create-input'
 import { batchable, oneBatchWrite } from './one-batch-write'
 import { readsFirst, readThenWrite } from './read-then-write'
 import { parentChain } from './parent-chain'
+import { fetchReadable } from './fetch-readable'
 
 export type { WriteRequest, WriteResult }
 
@@ -67,7 +68,13 @@ const create = async (trx: Db, deps: Deps, access: RequestAccess, body: unknown,
 
 const update = async (trx: Db, deps: Deps, access: RequestAccess, request: Extract<WriteRequest, { operation: 'update' }>, removed: ScheduledDelete[]): Promise<WriteResult> => {
   const plan = await planUpdate(trx, access, request.key, request.body, request.ifMatch)
-  if (Object.keys(plan.values).length === 0) return shown(trx, access, plan.current)
+  // Nothing to write: the record as a GET would answer it. The read above kept to the tenant and the read row filter, so
+  // read parents or a record-level read rule are what a record the caller may update but not read answers 404 by
+  if (Object.keys(plan.values).length === 0) {
+    const narrower = access.parents.length > 0 || access.resolved.recordChecks.includes('read')
+    if (narrower && !(await fetchReadable(trx, access, request.key, 'hide', { fields: [firstKeyField(access)] }))) throw missing(access.entry)
+    return shown(trx, access, plan.current)
+  }
   const updated = await applyUpdate(trx, deps, access, request.key, plan, removed)
   const rank = access.full.position?.field
   if (rank && rank in plan.values) await checkRankAfter(trx, deps, access, rank, [{ key: keyOf(access, updated.record), before: plan.current.record[rank] }])

@@ -22,6 +22,22 @@ const books = resource('books')
   .fields({ ...timestamps, shelf_id: f.relation('shelves').optional() })
   .primaryKey((r) => r.id)
   .parent((r) => r.shelf_id, 'update')
+// Seen only through a shelf the caller reads
+const notes = resource('notes')
+  .table('notes')
+  .fields({ ...timestamps, shelf_id: f.relation('shelves') })
+  .primaryKey((r) => r.id)
+  .parent((r) => r.shelf_id, 'read')
+
+// A record-level read rule that gives a filter, and an update rule, so an update reads first
+const memos = resource('memos')
+  .table('memos')
+  .fields(timestamps)
+  .primaryKey((r) => r.id)
+  .access({
+    read: async (_, memo) => ((memo as { title: string }).title === 'secret' ? false : 'title != "hidden"'),
+    update: async (_, memo) => (memo as { title: string }).title !== 'sealed',
+  })
 
 // A record-level update rule: decided in code on the row as read, which its updated_at column guards
 const folders = resource('folders')
@@ -70,6 +86,8 @@ const schema = `
   ${table('folders')} insert into folders (title) values ('open'), ('sealed'), ('spare');
   ${table('docs', ', folder_id integer references folders')} insert into docs (title, folder_id) values ('first', 1);
   ${table('clips', ', folder_id integer not null references folders, archive_id integer not null references folders')}
+  ${table('notes', ', shelf_id integer not null references shelves')} insert into notes (title, shelf_id) values ('first', 1);
+  ${table('memos')} insert into memos (title) values ('first');
   ${table('tasks', ', status text not null, position integer not null')}
   insert into tasks (title, status, position) values ('a', 'open', 1), ('b', 'open', 2), ('c', 'done', 3), ('d', 'open', 4);
   create table task_dependencies (task_id integer not null references tasks (id), type text not null, depends_on_id integer not null references tasks (id), primary key (task_id, type, depends_on_id));
@@ -77,7 +95,7 @@ const schema = `
 `
 
 const openApi = async (server: string) => {
-  const api = await openRoundTripApi(server, [shelves, books, folders, docs, clips, tasks, taskDependencies], schema, opened)
+  const api = await openRoundTripApi(server, [shelves, books, notes, folders, docs, memos, clips, tasks, taskDependencies], schema, opened)
   api.proxy.reset()
   meanwhile = async () => {}
   const rows = async (statement: string) => {
@@ -141,6 +159,19 @@ const scenarios = (server: () => string) => {
     await other(`update shelves set title = 'locked' where id = 1`)
     expect((await call('books/1', { method: 'PATCH', headers: { 'if-match': '*' }, body: {} })).status).toBe(200)
     expect(await rows('select title, shelf_id from books')).toEqual([{ title: 'first', shelf_id: 1 }])
+  })
+
+  it('answers an update that changes nothing under a read parent in one round trip, and one a read rule gives a filter in two', async () => {
+    const { call, proxy } = await openApi(server())
+    for (const [path, trips] of [['notes/1', 1], ['memos/1', 2]] as const) {
+      proxy.reset()
+      expect((await call(path, { method: 'PATCH', headers: { 'if-match': '*' }, body: {} })).status).toBe(200)
+      expect(proxy.trips()).toBe(trips)
+      // A change keeps its read and its write
+      proxy.reset()
+      expect((await call(path, { method: 'PATCH', headers: { 'if-match': '*' }, body: { title: 'renamed' } })).status).toBe(200)
+      expect(proxy.trips()).toBe(2)
+    }
   })
 
   it('writes a record whose two relations name one parent decided in code in two round trips', async () => {

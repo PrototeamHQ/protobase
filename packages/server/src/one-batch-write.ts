@@ -1,10 +1,12 @@
 import { sql, type RawBuilder } from 'kysely'
+import { batchEachQuery } from '@protobase/query'
 import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
 import { isDatabaseError } from './error-handler'
 import { ifMatchCheckable, ifMatchCondition } from './etag'
 import { anyHookApplies } from './hook-scope'
 import { stored } from './records'
+import { fetchReadable } from './fetch-readable'
 import { targetFilter, type RequestAccess } from './request-access'
 import { actorSettings, sessionActor } from './changes/actor'
 import { filterCondition, keyConditions, returningList, scopeConditions, tableId, whereClause } from './sql-parts'
@@ -15,7 +17,7 @@ import { validateFields } from './validate-body'
 import { withAuthor } from './author'
 import { orderLockQueries } from './batch/order-lock'
 import { insertStatement, updateStatement, deleteStatement } from './write-statements'
-import { changedSinceRead, changedWhileWriting, denied, NeedsTransaction, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
+import { changedSinceRead, changedWhileWriting, denied, firstKeyField, NeedsTransaction, missing, presented, type WriteRequest, type WriteResult } from './write-shared'
 import { createInput } from './create-input'
 import { noteWrittenKey, parentChanged, parentRewritten, ranksAbove, refusedAsWritten, refusedCheck } from './write-checks'
 import { rankRefusal } from './rank-check'
@@ -60,7 +62,7 @@ export const lookupsAfter = (access: RequestAccess, key: readonly (string | numb
   return sql`select ${returningList(access.entry, lookups)} from ${tableId(full)} as t${whereClause([...scopeConditions(full, tenant, 'show'), ...keyConditions(full, key)])}`
 }
 
-const plan = async (access: RequestAccess, request: WriteRequest): Promise<Planned> => {
+const plan = async (deps: Deps, access: RequestAccess, request: WriteRequest): Promise<Planned> => {
   const { entry, full } = access
   const tenant = tenantScope(entry, access.session)?.tenantValue
   if (request.operation === 'create') {
@@ -75,6 +77,11 @@ const plan = async (access: RequestAccess, request: WriteRequest): Promise<Plann
   const probe = precondition.length === 0 ? undefined : sql<{ found: boolean }>`select exists (select from ${tableId(full)} as t${whereClause([...scopeConditions(full, tenant), ...keyConditions(full, request.key), ...allowed])}) as found`
   if (request.operation === 'update') {
     const values = validateFields(access, 'update', request.body)
+    // Nothing to change answers the record as a GET would, so a record-level read rule decides on it first, in its own read
+    if (Object.keys(values).length === 0 && access.resolved.recordChecks.includes('read')) {
+      const readable = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (each) => fetchReadable(each, access, request.key, 'hide', { fields: [firstKeyField(access)] }))
+      if (!readable) throw missing(entry)
+    }
     // Nothing to change: the record as it is, under the same conditions
     const statement = Object.keys(values).length === 0
       ? sql`select t.* from ${tableId(full)} as t${whereClause([...scopeConditions(full, tenant), ...keyConditions(full, request.key), ...target])}`
@@ -95,7 +102,7 @@ const plan = async (access: RequestAccess, request: WriteRequest): Promise<Plann
  * that finds no row answers 412 when the record is there but changed, 404 otherwise.
  */
 export const oneBatchWrite = async (deps: Deps, access: RequestAccess, request: WriteRequest, locks: string[]): Promise<WriteResult> =>
-  sendPlanned(deps, access, request, await plan(access, request), locks, changedSinceRead)
+  sendPlanned(deps, access, request, await plan(deps, access, request), locks, changedSinceRead)
 
 /**
  * Sends `planned` as one batch after the writer's settings and message and the order locks `locks`, and gives the
