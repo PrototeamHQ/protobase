@@ -176,6 +176,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(resources.map((entry) => entry.toModel())))
     await pg.exec(relaySchemaSql(auth, channels, resources.map((entry) => entry.toModel())))
+    // The changes service's table of ended sessions, without which reads give no live token.
+    await pg.exec('create table changes.revocations (sid text not null, exp bigint not null)')
 
     const port = await freePort()
     const appPort = await freePort()

@@ -2,6 +2,7 @@ import { sql } from 'kysely'
 import { sameRowFilter, type Db, type Scope } from '@protobase/query'
 import type { CheckedFilter, ResourceModel } from '@protobase/schema'
 import type { Session } from '../../types'
+import { revocationsTableExists } from '../../relay/session-revocations-sql'
 import { changeCondition, type KeyTypesOf } from './change-condition'
 import { liveTokenKey } from './live-key'
 import { liveSubject } from './live-subject'
@@ -20,7 +21,10 @@ export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: Check
 export type LiveTokens = {
   /** Whom a token would be for, before the read's transaction opens; undefined when the caller gets none. */
   subject: (session: Session) => Promise<LiveSubject | undefined>
-  /** The token for the read, in its REPEATABLE READ transaction; undefined when it cannot be made or is too long. */
+  /**
+   * The token for the read, in its REPEATABLE READ transaction; undefined when it cannot be made or is too long, and
+   * while `changes.revocations` is missing, where no sign-out would be recorded to end it.
+   */
   seal: (trx: Db, subject: LiveSubject, read: LiveTokenRead) => Promise<string | undefined>
 }
 
@@ -39,7 +43,8 @@ export const liveTokens = (options: { app: string; ticketKey: string; sessionEnd
       if (filter === false) return
       const where = filter && changeCondition(filter, options.keyTypesOf)
       if (filter && !where) return
-      const { rows } = await sql<{ snapshot: string }>`select pg_current_snapshot()::text as snapshot`.execute(trx)
+      const { rows } = await sql<{ snapshot: string; revocable: boolean }>`select pg_current_snapshot()::text as snapshot, ${sql.raw(revocationsTableExists)} as revocable`.execute(trx)
+      if (!rows[0]!.revocable) return
       const claims = { subs: [{ resource, ...(where && { where }) }], fields: read.fields, snapshot: rows[0]!.snapshot }
       return sealLiveToken(await key, options.app, claims, subject)
     },

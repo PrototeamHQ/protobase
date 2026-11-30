@@ -33,16 +33,16 @@ describe('liveTokens', () => {
     const queries: CompiledQuery[] = []
     const subject = (await tokens.subject({ user: { id: 'u1', roles: [] }, signIn: { session: 's1', staff: false } }))!
     const scope = { parents: [{ field: messages.fields.channel_id!, parent: { model: channels, key: channels.fields.id!, scope: {} } }] }
-    const token = await tokens.seal(answering({ s0: ['4', '9'], snapshot: '812:815:813' }, queries), subject, { model: messages, scope, fields: ['id', 'body'] })
+    const token = await tokens.seal(answering({ s0: ['4', '9'], snapshot: '812:815:813', revocable: true }, queries), subject, { model: messages, scope, fields: ['id', 'body'] })
     const { payload } = await jwtDecrypt(token!, await liveTokenKey(ticketKey))
     expect(payload).toMatchObject({ subs: [{ resource: 'messages', where: { in: ['channel_id', [4, 9]] } }], fields: ['id', 'body'], snapshot: '812:815:813', sub: 'u1', sid: 's1', iss: 'chat' })
-    expect(queries.map((query) => query.sql)).toEqual([expect.stringMatching(/^select array\(/), 'select pg_current_snapshot()::text as snapshot'])
+    expect(queries.map((query) => query.sql)).toEqual([expect.stringMatching(/^select array\(/), expect.stringMatching(/^select pg_current_snapshot\(\)::text as snapshot, exists \(select from pg_class/)])
   })
 
   it("keeps the access rule in the conditions, narrowing the caller's filter", async () => {
     const subject = (await tokens.subject({ user: { id: 'u1', roles: [] }, signIn: { session: 's1', staff: false } }))!
     const scope = { rowFilter: checked(messages, 'channel_id = 3') }
-    const token = await tokens.seal(answering({ snapshot: '1:1:' }, []), subject, { model: messages, scope, filter: checked(messages, 'id > 10'), fields: ['id'] })
+    const token = await tokens.seal(answering({ snapshot: '1:1:', revocable: true }, []), subject, { model: messages, scope, filter: checked(messages, 'id > 10'), fields: ['id'] })
     const { payload } = await jwtDecrypt(token!, await liveTokenKey(ticketKey))
     expect(payload.subs).toEqual([{ resource: 'messages', where: { and: [{ eq: ['channel_id', 3] }, { gt: ['id', 10] }] } }])
   })
@@ -50,9 +50,14 @@ describe('liveTokens', () => {
   it('names a table outside the public schema with its schema', async () => {
     const subject = (await tokens.subject({ user: { id: '', roles: [] }, anonymous: true }))!
     const model = { ...channels, table: { schema: 'chat', name: 'channels' } }
-    const token = await tokens.seal(answering({ snapshot: '1:1:' }, []), subject, { model, scope: {}, fields: ['id'] })
+    const token = await tokens.seal(answering({ snapshot: '1:1:', revocable: true }, []), subject, { model, scope: {}, fields: ['id'] })
     const { payload } = await jwtDecrypt(token!, await liveTokenKey(ticketKey))
     expect(payload.subs).toEqual([{ resource: 'chat.channels' }])
+  })
+
+  it('gives no token while the database has no changes.revocations to end it with its session', async () => {
+    const subject = (await tokens.subject({ user: { id: 'u1', roles: [] }, signIn: { session: 's1', staff: false } }))!
+    expect(await tokens.seal(answering({ snapshot: '1:1:', revocable: false }, []), subject, { model: channels, scope: {}, fields: ['id'] })).toBeUndefined()
   })
 
   it('gives no token for a filter the change stream cannot match as Postgres does', async () => {

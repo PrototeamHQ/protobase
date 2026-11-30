@@ -33,19 +33,20 @@ const organization: ResourceReplaceable = {
 }
 
 /**
- * What the realtime relay needs of the app's database: the trigger that closes a deleted sign-in session's sockets, on
- * the sessions table the auth store names (`names.sessions`, as SQL names it), which queues a job, so it is written
+ * What the realtime relay needs of the app's database: the trigger that ends a deleted sign-in session's sockets and
+ * live tokens, on the sessions table the auth store names (`names.sessions`, as SQL names it, with its end column
+ * `names.session_expires_at`), which queues a job, so it is written
  * after the auth store's steps and the jobs schema; and `realtime.members` with the triggers that keep it from the
  * channel records that list their members, and with organization-wide channels the trigger that follows the auth
  * store's member table. Its table is never dropped.
  */
 export const relayModule: SchemaModule = {
   label: 'the realtime relay',
-  title: "The trigger that closes a deleted sign-in session's sockets on the realtime relay, and realtime.members with the triggers that keep it from the channel records that list their members",
+  title: "The trigger that ends a deleted sign-in session's sockets and live tokens on the realtime relay, and realtime.members with the triggers that keep it from the channel records that list their members",
   steps: [{ step: 1, name: 'members', title: 'The realtime.members table', additive: true, sql: () => statements(membersTableSql) }],
   replaceables: [
-    // Not marked compatible with an earlier version: the code of one before it is not known to run on it.
-    { name: 'sessions', title: "The trigger that closes a deleted session's sockets", version: sessionsVersion, compatibleFrom: sessionsVersion, sql: (names) => statements(sessionsSql(names.sessions!)) },
+    // Version 2 only adds the revocations, which the code of version 1 does not read.
+    { name: 'sessions', title: "The trigger that ends a deleted session's sockets and live tokens", version: sessionsVersion, compatibleFrom: 1, sql: (names) => statements(sessionsSql(names.sessions!, names.session_expires_at!)) },
     { name: 'members', title: 'The functions that keep realtime.members', version: membersVersion, compatibleFrom: membersVersion, sql: () => statements(membersFunctionsSql) },
   ],
   resourceReplaceables: [members, organization],

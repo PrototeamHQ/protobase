@@ -25,7 +25,7 @@ const names: Record<SchemaModuleId, ModuleNames> = {
   notification_history: notifications.notification_history!.names,
   status: { schema: 'status', table: 'statuses', users: '"auth"."user"', user_id_type: 'text' },
   calls: {},
-  relay: { sessions: '"auth"."session"' },
+  relay: { sessions: '"auth"."session"', session_expires_at: '"expires_at"' },
   realtime_relay: {},
   channel_sends: {},
   user_tables: {},
