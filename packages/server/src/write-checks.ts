@@ -55,9 +55,11 @@ export const noteWrittenKey = (entry: Entry) => {
 export const checkWritten = (entry: Entry, tenant: TenantValue | undefined, filter?: CheckedFilter) => {
   if (!filter) return []
   const { model } = entry
-  const key = model.primaryKey.map((name) => sql<SqlBool>`t.${columnId(model.fields[name]!)} = w.${columnId(model.fields[name]!)}`)
+  const columns = model.primaryKey.map((name) => columnId(model.fields[name]!))
   const noted = sql`nullif(current_setting(${writtenKey}, true), '')`
-  const visible = sql<SqlBool>`exists (select from ${tableId(model)} as t, json_populate_record(null::${tableId(model)}, ${noted}::json) as w${whereClause([...key, ...scopeConditions(model, tenant), ...filterCondition(model, filter)])})`
+  // The key, typed as the table's columns are, in a subquery of its own, so a filter's columns name the table's alone
+  const key = sql<SqlBool>`(${sql.join(columns.map((column) => sql`t.${column}`))}) = (select ${sql.join(columns.map((column) => sql`w.${column}`))} from json_populate_record(null::${tableId(model)}, ${noted}::json) as w)`
+  const visible = sql<SqlBool>`exists (select from ${tableId(model)} as t${whereClause([key, ...scopeConditions(model, tenant), ...filterCondition(model, filter)])})`
   return check(refusedAsWritten, sql<SqlBool>`${noted} is null or ${visible}`)
 }
 

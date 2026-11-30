@@ -29,7 +29,7 @@ describe('write checks', () => {
   it('check the row as written by the key its write left, and pass when it wrote none', () => {
     expect(noteWrittenKey(entry).compile(db).sql).toBe(`set_config($1, json_build_object($2::text, t."id")::text, true) is not null`)
     const [outcome, raise] = checkWritten(entry, undefined, notFrozen).map((statement) => statement.compile(db))
-    expect(outcome!.sql).toContain(`case when nullif(current_setting($2, true), '') is null or exists (select from "cards" as t, json_populate_record(null::"cards", nullif(current_setting($3, true), '')::json) as w where t."id" = w."id" and `)
+    expect(outcome!.sql).toContain(`case when nullif(current_setting($2, true), '') is null or exists (select from "cards" as t where (t."id") = (select w."id" from json_populate_record(null::"cards", nullif(current_setting($3, true), '')::json) as w) and `)
     expect(raise!.sql).toContain(`errcode = '${refusedAsWritten}'`)
   })
 
