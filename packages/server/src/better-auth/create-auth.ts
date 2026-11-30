@@ -88,6 +88,7 @@ import { idTokenSignInPlugin } from './id-token-sign-in'
 import type { samlPlugin } from './saml-plugin'
 import { emailInDomains, resolveSamlProviders, samlDisabledPaths, samlGuardPlugin, type ResolvedSamlProvider, type SsoOptions } from './saml-sign-in'
 import { noAccountMailPlugin } from './no-account-mail'
+import { signOutEndsSessionPlugin } from './sign-out-ends-session'
 import { emailCodeOptions, twoFactorCodeOptions, unusedEmailCodePaths } from './sign-in-mail'
 import { resolveSignUpDomains, signUpTakes } from './sign-up/sign-up-domains'
 import { signUpPaths, signUpPlugin } from './sign-up/sign-up-plugin'
@@ -633,6 +634,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       staffSignInPlugin({ ...(operator && { operator }), ...(mail && { mail }), defaultPolicy: signInPolicy, names: named }),
       rolesPlugin({ definitions, names: named }),
       lastAdminGuardPlugin(),
+      signOutEndsSessionPlugin(),
       // After the last-admin guard, so a refused removal deletes nothing of the user.
       ...(deletion ? [deletion.plugin] : []),
       ...(organizations
