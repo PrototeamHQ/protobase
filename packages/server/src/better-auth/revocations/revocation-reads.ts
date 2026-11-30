@@ -3,42 +3,54 @@ import type { StoreSql } from '../store/store-sql'
 import { revocationRoutine, revocationTriggers } from './revocation-names'
 
 /**
- * One token revocation: of one session, or with `sessionId` null of every token of the user issued before it commits.
- * Ids commit in order, as one writer at a time takes them (`store/steps/auth/007-token-revocations.ts`), so an id
- * tells an entry apart from the tokens issued while it had not committed.
+ * One token revocation: of one session, or with `sessionId` null of every token of the user, at `rev`, the user's
+ * revision it raised; a token issued at a lower one is refused.
  */
-export type Revocation = { id: number; userId: string; sessionId: string | null; revokedAt: Date }
+export type Revocation = { id: number; userId: string; sessionId: string | null; rev: number; revokedAt: Date }
 
 /**
- * What one read of the revocations gives: the entries after the id asked for, and whether the user table's trigger
- * stands, without which a role change or a ban writes no entry.
+ * What one read of the revocations gives: the entries since the read before, its time by the database's clock for the
+ * next one (`at`), and whether the user table's trigger stands, without which a role change or a ban writes no entry.
  */
-export type RevocationsRead = { userTrigger: boolean; entries: Revocation[] }
+export type RevocationsRead = { userTrigger: boolean; at: string; entries: Revocation[] }
+
+/** Where a read goes on from: the highest id read, and the time of the read before, which `at` gave. */
+export type RevocationsCursor = { after: number; at?: string }
 
 /**
- * A token's `rev` claim: the user's latest committed revocation, or 0, read before the session and the user are. Every
- * entry up to it had committed, so what it changed was there to read; a later one may have committed after those
- * reads, which only the store can tell.
+ * How far before the read before a read also takes entries by their time, whatever their id. An entry takes both as its
+ * transaction commits, so one with a lower id that commits after a read that saw a higher one is read the next time,
+ * however long the reader waited, as long as its commit takes no longer than this after its trigger ran.
  */
-export const revocationHorizon = async (store: StoreSql, userId: string) => {
-  const revocation = store.table('token_revocation')
-  const { rows } = await sql<{ rev: string }>`select coalesce(max(id), 0) as rev from ${revocation} where ${revocation.columns.user_id} = ${userId}`.execute(store.db)
+export const lateCommitSeconds = 60
+
+/**
+ * The user's revision, 0 before their first revocation: a token's `rev` claim, read before the rows it is made of. A
+ * revocation raises it under a row lock it keeps until it commits, so it reads the last one committed: one still open
+ * then raises it past the token's, which its entry then refuses.
+ */
+export const userRevision = async (store: StoreSql, userId: string) => {
+  const revision = store.table('token_revision')
+  const { rows } = await sql<{ rev: string }>`select coalesce((select ${revision.columns.rev} from ${revision} where id = ${userId}), 0) as rev`.execute(store.db)
   return Number(rows[0]!.rev)
 }
 
 /**
- * Reads the revocations after the id `after`, 0 for every one, in one round trip. As ids commit in order, an entry
- * past the latest a read saw is one that committed after it.
+ * Reads the revocations after the id `after`, 0 for every one, and those written from `lateCommitSeconds` before the
+ * read at `at`, in one round trip.
  */
-export const readRevocations = async (store: StoreSql, after: number): Promise<RevocationsRead> => {
+export const readRevocations = async (store: StoreSql, { after, at }: RevocationsCursor): Promise<RevocationsRead> => {
   const revocation = store.table('token_revocation')
   const r = revocation.columns
   const user = store.table('user')
   const trigger = revocationRoutine(revocation.name, revocationTriggers.user)
-  const { rows } = await sql<{ userTrigger: boolean; entries: { id: number; userId: string; sessionId: string | null; revokedAt: string }[] }>`select
+  const interval = sql.raw(`interval '${lateCommitSeconds} seconds'`)
+  const late = at === undefined ? sql`false` : sql`${r.revoked_at} > ${at}::timestamptz - ${interval}`
+  const { rows } = await sql<{ userTrigger: boolean; at: string; entries: { id: number; userId: string; sessionId: string | null; rev: number; revokedAt: string }[] }>`select
+      pg_catalog.statement_timestamp()::text as at,
       exists (select from pg_catalog.pg_trigger where tgrelid = pg_catalog.to_regclass(${String(user)}) and tgname = ${trigger} and tgenabled in ('O', 'A')) as "userTrigger",
-      coalesce((select jsonb_agg(jsonb_build_object('id', id, 'userId', ${r.user_id}, 'sessionId', ${r.session_id}, 'revokedAt', ${r.revoked_at}) order by id)
-        from ${revocation} where id > ${after}), '[]'::jsonb) as entries`.execute(store.db)
+      coalesce((select jsonb_agg(jsonb_build_object('id', id, 'userId', ${r.user_id}, 'sessionId', ${r.session_id}, 'rev', ${r.rev}, 'revokedAt', ${r.revoked_at}) order by id)
+        from ${revocation} where id > ${after} or ${late}), '[]'::jsonb) as entries`.execute(store.db)
   const row = rows[0]!
-  return { userTrigger: row.userTrigger, entries: row.entries.map((entry) => ({ ...entry, revokedAt: new Date(entry.revokedAt) })) }
+  return { userTrigger: row.userTrigger, at: row.at, entries: row.entries.map((entry) => ({ ...entry, revokedAt: new Date(entry.revokedAt) })) }
 }

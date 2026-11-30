@@ -21,6 +21,10 @@ describe('revocationStanding', () => {
     expect(await revocationStanding(listOf('standing'), context, { rev: 1 }, { userId: 'ana', roles: [] }, false)).toEqual({ signIn: undefined })
   })
 
+  it('refuses a revoked token with a 401', async () => {
+    await expect(revocationStanding(listOf('revoked'), context, { rev: 1 }, claims, false)).rejects.toMatchObject({ status: 401 })
+  })
+
   it('leaves the store to tell for a token without rev, or while the revocations are untracked', async () => {
     expect(await revocationStanding(listOf('standing'), context, {}, claims, false)).toBeUndefined()
     expect(await revocationStanding(listOf('untracked'), context, { rev: 1 }, claims, false)).toBeUndefined()

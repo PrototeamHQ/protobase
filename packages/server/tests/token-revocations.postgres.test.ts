@@ -98,25 +98,55 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     await refusedSoon(ana)
   })
 
-  it('end a token issued while a role change was open once it commits, and write the next entry only after it', async () => {
-    const { store, signIn, tokenOf, call, refusedSoon, request } = await serve()
-    const laptop = await signIn('bob@example.com')
-    const phone = await signIn('bob@example.com')
+  it('end a token issued while a role change was open once it commits, and accept one issued after', async () => {
+    const { store, signIn, tokenOf, call, refusedSoon } = await serve()
+    const cookie = await signIn('bob@example.com')
     const pool = store.pool()
     const open = await pool.connect()
     await open.query('begin')
     await open.query(`update "user" set role = 'support' where email = 'bob@example.com'`)
-    // The phone's sign-out waits for the role change to commit before it writes its entry, so ids commit in order;
-    // the laptop's token, issued meanwhile, reads the old role.
-    const signedOut = request('/api/auth/sign-out', { cookie: phone, body: {} })
-    const token = await tokenOf(laptop)
+    // A token issued now reads Bob's revision without waiting for the open change, and his old role.
+    const token = await tokenOf(cookie)
     expect(await call(token)).toMatchObject({ user: { roles: ['sales'] } })
-    expect(await Promise.race([signedOut.then(() => 'signed out'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 300))])).toBe('waiting')
     await open.query('commit')
     open.release()
-    expect((await signedOut).status).toBe(200)
     await refusedSoon(token)
-    expect(await call(await tokenOf(laptop))).toMatchObject({ user: { roles: ['support'] } })
+    const fresh = await tokenOf(cookie)
+    await new Promise((resolve) => setTimeout(resolve, 2100))
+    expect(await call(fresh)).toMatchObject({ user: { roles: ['support'] } })
+  })
+
+  it('apply a revocation that a deadlock rolled back, by trying it again', async () => {
+    const { store, signIn } = await serve()
+    for (const email of ['ana@example.com', 'ana@example.com', 'bob@example.com', 'bob@example.com']) await signIn(email)
+    // Two sessions of each, by user id, so `first` is whose revision a batch raises first.
+    const sessions = (await sql<{ id: string; user_id: string }>`select id, user_id from session order by user_id, id`.execute(store.db)).rows
+    const [first, second] = [...new Set(sessions.map(({ user_id }) => user_id))]
+    const of = (user: string) => sessions.filter(({ user_id }) => user_id === user).map(({ id }) => id)
+    const pool = store.pool()
+    const holder = await pool.connect()
+    const batch = await pool.connect()
+    // Destroyed rather than returned, so a failure here leaves no open transaction to hold up the clone's cleanup.
+    try {
+      await holder.query('begin')
+      await holder.query('delete from session where id = $1', [of(second!)[0]])
+      // The batch raises both revisions in the order of the user ids: it takes the first and waits for the second.
+      await batch.query('begin')
+      const waiting = batch.query('delete from session where id in ($1, $2)', [of(first!)[1], of(second!)[1]])
+      await vi.waitFor(async () => expect((await holder.query(`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).rows[0].n).toBe(1))
+      // The holder now waits for the first, which the batch holds: Postgres rolls back the batch's raise, which tries
+      // again once the holder is through.
+      await holder.query('delete from session where id = $1', [of(first!)[0]])
+      await holder.query('commit')
+      await waiting
+      await batch.query('commit')
+    } finally {
+      holder.release(true)
+      batch.release(true)
+    }
+    const revisions = (await sql<{ rev: string }>`select rev from token_revision order by id`.execute(store.db)).rows.map(({ rev }) => Number(rev))
+    expect(revisions).toEqual([2, 2])
+    expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(4)
   })
 
   it("check a token in the store with check 'database' or for a role databaseRoles lists", async () => {
@@ -132,8 +162,8 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     }
   })
 
-  it("follow a member's changed membership, and keep the entries only for a day", async () => {
-    const { store, auth, signIn, tokenOf, call } = await serve({ organizations: { create: 'everyone', default: { id: 'main', name: 'Main', slug: 'main' } } })
+  it("end a member's tokens when their membership changes, and keep the entries only for a day", async () => {
+    const { store, auth, signIn, tokenOf, call, refusedSoon } = await serve({ organizations: { create: 'everyone', default: { id: 'main', name: 'Main', slug: 'main' } } })
     await createOrganization(auth, { name: 'Acme', slug: 'acme', owner: 'bob@example.com' })
     const token = await tokenOf(await signIn('bob@example.com'))
     await call(token)
@@ -142,8 +172,7 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
     const unchanged = await count()
     await store.exec(`update member set role = 'admin' where user_id = (select id from "user" where email = 'bob@example.com')`)
     expect(await count()).toBe(unchanged + 1)
-    // The token then gets the store check, which answers the organization role as it is now.
-    await vi.waitFor(() => expect(call(token)).resolves.toMatchObject({ organization: { role: 'admin' } }), { timeout: 5000, interval: 200 })
+    await refusedSoon(token)
     const before = await count()
     await store.exec(`update token_revocation set revoked_at = revoked_at - interval '2 days'`)
     await store.exec(`delete from member`)
