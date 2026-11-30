@@ -48,9 +48,12 @@ describe('parent checks in a write batch', () => {
 
   it('check the parents of the row as written, one decided in code only as decided, its ETag unchanged', async () => {
     const { access, chain } = await setup()
-    const [team, , , , vault, vaultRaise] = compiled(parentsWritten(chain, access, new Map([[decidedKey({ key: pathKey('vaults', [7]), access: 'update' }), { resource: 'vaults', need: 'update' as const, value: 7, etag: '"v1"' }]])))
+    const [team, , , , vault, vaultRaise, vaultAllowed, vaultRefused] = compiled(parentsWritten(chain, access, new Map([[decidedKey({ key: pathKey('vaults', [7]), access: 'update' }), { resource: 'vaults', need: 'update' as const, value: 7, etag: '"v1"' }]])))
     expect(team!.sql).toContain(`case when (select t."team_id" from "people" as t where (t."id") = (select w."id" from json_populate_record(null::"people", `)
     expect(vault!.sql).toMatch(/case when \(select t\."vault_id" from "people" as t where .+\) is null or \(\(select t\."vault_id" .+\) = \$\d+ and exists \(select from "vaults" as t where "id" = \$\d+ and left\(encode\(sha256.+ in \(\$\d+\) for no key update\)\) then/)
     expect(vaultRaise!.sql).toContain(`errcode = '${parentRewritten}'`)
+    // and, unchanged, its conditions are checked again on the parent as the write left it
+    expect(vaultAllowed!.sql).toMatch(/is null or \(\(select t\."vault_id" .+\) = \$\d+ and exists \(select from "vaults" as t where "id" = \$\d+ for no key update\)\) then/)
+    expect(vaultRefused!.sql).toContain(`errcode = '${refusedByParent}'`)
   })
 })

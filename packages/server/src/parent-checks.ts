@@ -77,7 +77,8 @@ export const parentsBefore = (chain: ParentNode[], access: RequestAccess, record
  * The checks on the parents of the row as written (`noteWrittenKey`), as a default, trigger or moving update leaves
  * them. A parent decided in code must be one decided before the write, with its ETag as read: one the write's own
  * triggers changed, or a parent only the row as written names, fails with `parentRewritten`, and the write runs again
- * in its transaction, where the rules decide on the parent as written.
+ * in its transaction, where the rules decide on the parent as written. Its conditions and its own parents are checked
+ * again too, as the write's triggers may have changed them.
  */
 export const parentsWritten = (chain: ParentNode[], access: RequestAccess, decided: ReadonlyMap<string, DecidedParent>) =>
   chain.flatMap((node) => {
@@ -86,5 +87,12 @@ export const parentsWritten = (chain: ParentNode[], access: RequestAccess, decid
     if (!node.inCode) return nodeChecks(node, key, true)
     const reads = [...decided.values()].filter((read) => read.resource === node.entry.name && read.need === node.need)
     const unchanged = reads.map((read) => sql<SqlBool>`(${key} = ${read.value} and ${lockedParent(node.entry, sql`${read.value}`, ifMatchCondition(node.entry, read.etag))})`)
-    return check(parentRewritten, sql<SqlBool>`${key} is null${unchanged.length === 0 ? sql`` : sql` or ${sql.join(unchanged, sql` or `)}`}`)
+    const either = (conditions: Expression<SqlBool>[]) => sql<SqlBool>`${key} is null${conditions.length === 0 ? sql`` : sql` or ${sql.join(conditions, sql` or `)}`}`
+    // Unchanged, the rule's decision holds; its filter, the caller's rules on it and its own parents are checked again
+    const allowed = reads.map((read) => sql<SqlBool>`(${key} = ${read.value} and ${lockedParent(node.entry, sql`${read.value}`, parentConditions(node, read.filter))})`)
+    return [
+      ...check(parentRewritten, either(unchanged)),
+      ...check(refusedByParent, either(allowed)),
+      ...node.parents.flatMap((parent) => nodeChecks(parent, named(node, parent.field, key), true)),
+    ]
   })
