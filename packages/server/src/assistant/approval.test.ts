@@ -1,31 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
-import { requestApproval } from './approval'
-import { createConversations, type Conversation } from './conversations'
+import { describe, expect, it } from 'vitest'
+import { approvalCard, clickedAnswer, endedCard } from './approval'
 
-const cardOf = (conversation: Conversation) => conversation.state().messages[0]?.parts[0]
-
-describe('requestApproval', () => {
-  it('shows a card with the labels given and resolves with the clicked answer', async () => {
-    const conversation = await createConversations()('user')
-    const answer = requestApproval(conversation, 'm1', { title: 'Apply the plan?', badge: '3 credits', approveLabel: 'Approve · 3 credits', rejectLabel: 'Cancel', tone: 'info' })
-    const card = cardOf(conversation)
+describe('approvalCard', () => {
+  it('shows the request with the labels given, and loses its buttons once it ended', () => {
+    const card = approvalCard({ title: 'Apply the plan?', badge: '3 credits', approveLabel: 'Approve · 3 credits', rejectLabel: 'Cancel', tone: 'info' })
     expect(card).toMatchObject({ type: 'card', title: 'Apply the plan?', badge: '3 credits', tone: 'info', actions: [{ id: 'approve', label: 'Approve · 3 credits', style: 'primary' }, { id: 'reject', label: 'Cancel' }] })
-    expect(conversation.act(card!.id, 'something-else')).toBe(true)
-    expect(conversation.act(card!.id, 'approve')).toBe(true)
-    await expect(answer).resolves.toBe('approved')
-    expect(cardOf(conversation)).toMatchObject({ note: 'Approved.' })
-    expect(cardOf(conversation)).not.toHaveProperty('actions')
-    expect(conversation.act(card!.id, 'approve')).toBe(false)
+    const ended = endedCard(card, 'approved')
+    expect(ended).toMatchObject({ id: card.id, note: 'Approved.' })
+    expect(ended).not.toHaveProperty('actions')
   })
+})
 
-  it('expires without an answer', async () => {
-    vi.useFakeTimers()
-    const conversation = await createConversations()('user')
-    const answer = requestApproval(conversation, 'm1', { title: 'Run this change?', timeoutMs: 1000 })
-    vi.advanceTimersByTime(1000)
-    vi.useRealTimers()
-    await expect(answer).resolves.toBe('expired')
-    expect(cardOf(conversation)).toMatchObject({ note: 'Not answered in time. Nothing ran.' })
-    expect(conversation.act(cardOf(conversation)!.id, 'approve')).toBe(false)
+describe('clickedAnswer', () => {
+  const expiresAt = '2026-11-29T12:10:00.000Z'
+  it('answers the button clicked before the expiry, expired from then, and nothing for another button', () => {
+    expect(clickedAnswer('approve', expiresAt, new Date('2026-11-29T12:09:59Z'))).toBe('approved')
+    expect(clickedAnswer('reject', expiresAt, new Date('2026-11-29T12:09:59Z'))).toBe('rejected')
+    expect(clickedAnswer('approve', expiresAt, new Date('2026-11-29T12:10:00Z'))).toBe('expired')
+    expect(clickedAnswer('something-else', expiresAt, new Date('2026-11-29T12:00:00Z'))).toBeUndefined()
   })
 })

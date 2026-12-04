@@ -44,7 +44,7 @@ export const registerMigration = (program: Command) => {
       .option('--custom <name>', 'write an empty numbered migration to fill by hand, and make the snapshot end at it')
       .option('--record-config', "with --custom: record the config's auth store names in the snapshot, which the file makes the store match")
       .option('--after', 'with --custom: write an empty .after.sql beside it too, for statements that cannot run in a transaction, such as create index concurrently')
-      .option('--off <choice>', 'what becomes of the tables of a sign-in module the config turns off, without asking: keep')
+      .option('--off <choice>', 'what becomes of the tables of a sign-in module the config turns off, without asking: keep, archive or delete')
       .option('--force', 'write the migration that turns a kept sign-in module on again even while its tables hold rows'),
   ).action(async (opts: FolderOptions & { custom?: string; recordConfig?: boolean; after?: boolean; off?: string; force?: boolean }) => {
     if (opts.recordConfig && !opts.custom) throw new Error('--record-config goes with --custom <name>')
@@ -57,12 +57,15 @@ export const registerMigration = (program: Command) => {
       out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''} and protobase.snapshot.json: write its statements\n`)
       return
     }
-    const [{ migrationProject }, { migrationParts }, { runMigration }, { migrationSummary }, { offChoice }, prompts] = await Promise.all([
+    const [{ migrationProject }, { configModules }, { schemaModules }, { migrationParts }, { runMigration }, { migrationSummary }, { offChoice }, { trialContractions }, prompts] = await Promise.all([
       import('./migration-project'),
+      import('../config/project-modules'),
+      import('@protobase/server/internal'),
       import('./parts'),
       import('./snapshot/run-migration'),
       import('./summary'),
       import('./snapshot/off-choice'),
+      import('./older-code/trial'),
       import('./snapshot/terminal-prompts'),
     ])
     const off = offChoice(opts.off)
@@ -70,7 +73,9 @@ export const registerMigration = (program: Command) => {
     const project = url ? await migrationProject(config, url) : undefined
     try {
       const asks = process.stdin.isTTY ? prompts.terminalPrompts() : undefined
-      const file = await runMigration({ projectDir: process.cwd(), dir, auth, database: project && url ? { url, parts: migrationParts(project) } : undefined, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
+      const database = project && url ? { url, parts: migrationParts(project), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped), readModule: (id: keyof typeof schemaModules, input: Parameters<(typeof schemaModules)[typeof id]['read']>[1]) => schemaModules[id].read(project.db, input) } : undefined
+      const modules = project ? project.modules : await configModules(config)
+      const file = await runMigration({ projectDir: process.cwd(), dir, auth, modules, database, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
       out(migrationSummary(file, process.cwd(), { hasAuth: Boolean(auth), compared: Boolean(project) }))
     } finally {
       await project?.close()
@@ -79,10 +84,12 @@ export const registerMigration = (program: Command) => {
     process.exit(0)
   })
 
-  folderOptions(migration.command('check').description('Report, writing nothing, what keeps the migrations and protobase.snapshot.json from matching the config; exit code 1 when anything does, for CI')).action(async (opts: FolderOptions) => {
-    const { auth } = await loadAuthTarget(opts)
-    const { checkMigrations } = await import('./snapshot/check')
-    const found = await checkMigrations(process.cwd(), path.resolve(opts.dir), auth)
+  folderOptions(migration.command('check').description('Report, writing nothing, what keeps the migrations and protobase.snapshot.json from matching the config, and warn of statements that lock reads or take from older code unmarked; exit code 1 when anything but a warning is found, for CI')).action(async (opts: FolderOptions) => {
+    const { config, auth } = await loadAuthTarget(opts)
+    const [{ checkMigrations }, { fileWarnings }, { readMigrationFiles }, { configModules }] = await Promise.all([import('./snapshot/check'), import('./older-code/lint-files'), import('./snapshot/migration-files'), import('../config/project-modules')])
+    const dir = path.resolve(opts.dir)
+    const found = await checkMigrations(process.cwd(), dir, auth, await configModules(config))
+    out(fileWarnings(await readMigrationFiles(dir)).map((line) => `warning: ${line}\n`).join(''))
     if (found.length === 0) {
       out('the migrations and protobase.snapshot.json match the config\n')
       return
@@ -94,14 +101,13 @@ export const registerMigration = (program: Command) => {
   folderOptions(
     migration
       .command('baseline')
-      .description("Start protobase.snapshot.json of a project whose auth migrations came before it from DATABASE_URL, read once, with a numbered migration that changes nothing"),
+      .description("Describe in protobase.snapshot.json, from DATABASE_URL read once, the auth store of a project whose auth migrations came before it, and the schema modules it does not record yet, with a numbered migration that changes nothing"),
   ).action(async (opts: FolderOptions) => {
-    const { auth } = await loadAuthTarget(opts)
-    if (!auth) throw new Error("sign-in is off in the project's config, so there is no auth store to describe")
+    const { config, auth } = await loadAuthTarget(opts)
     const url = process.env.DATABASE_URL
     if (!url) throw new Error("No database: set DATABASE_URL to the project's database with its migrations applied")
-    const { writeBaseline } = await import('./baseline/write-baseline')
-    const file = await writeBaseline({ projectDir: process.cwd(), dir: path.resolve(opts.dir), auth, url, protobaseVersion, newId: randomUUID })
+    const [{ writeBaseline }, { configModules }] = await Promise.all([import('./baseline/write-baseline'), import('../config/project-modules')])
+    const file = await writeBaseline({ projectDir: process.cwd(), dir: path.resolve(opts.dir), auth, modules: await configModules(config), url, protobaseVersion, newId: randomUUID })
     out(`wrote ${path.relative(process.cwd(), file)} and protobase.snapshot.json: apply it with the project's migrations, then run \`protobase migration\`\n`)
   })
 
@@ -112,6 +118,29 @@ export const registerMigration = (program: Command) => {
     .action(async (opts: { dir: string }) => {
       const { dropMigration } = await import('./snapshot/drop')
       out(`deleted ${await dropMigration(process.cwd(), path.resolve(opts.dir))} and took protobase.snapshot.json back\n`)
+    })
+
+  migration
+    .command('contract')
+    .description('Sign off the update that turned a sign-in module off with --off archive or delete: write the next migration, which archives what it retired once that update served long enough')
+    .option('--dir <dir>', 'migrations folder', 'db/migrations')
+    .option('--hours <hours>', 'the hours the file that turned it off must have been applied for, before the migration applies', '24')
+    .action(async (opts: { dir: string; hours: string }) => {
+      const [{ writeContract }, { signOffHours }] = await Promise.all([import('./sign-off/contract'), import('./sign-off/signed-off-file')])
+      const file = await writeContract({ projectDir: process.cwd(), dir: path.resolve(opts.dir), hours: signOffHours(opts.hours), protobaseVersion, newId: randomUUID })
+      out(`wrote ${path.relative(process.cwd(), file)} and protobase.snapshot.json: apply it with the project's migrations once the update has served for ${opts.hours} hours\n`)
+    })
+
+  migration
+    .command('delete')
+    .description('Write the next migration, which drops for good what `contract` archived of a sign-in module, once nothing wrote it for a period')
+    .argument('<module>', 'the archived module, such as organizations')
+    .option('--dir <dir>', 'migrations folder', 'db/migrations')
+    .option('--hours <hours>', 'the hours since the archive was applied, through which retired.writes must count no write of it', '168')
+    .action(async (module: string, opts: { dir: string; hours: string }) => {
+      const [{ writeDelete }, { signOffHours }] = await Promise.all([import('./sign-off/delete'), import('./sign-off/signed-off-file')])
+      const file = await writeDelete({ projectDir: process.cwd(), dir: path.resolve(opts.dir), module, hours: signOffHours(opts.hours), protobaseVersion, newId: randomUUID })
+      out(`wrote ${path.relative(process.cwd(), file)} and protobase.snapshot.json: apply it with the project's migrations\n`)
     })
 
   migration

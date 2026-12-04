@@ -30,7 +30,7 @@ Or, with no media server, `backend: { kind: 'peer' }`: see [Peer to peer](#peer-
 - `maxMinutes`: how long a call lasts at most, 240 by default. Then it ends, whoever is still in it.
 - `processes`: `'many'` when several processes serve the app behind one address, so members that different processes serve meet in one call; `'one'`, the default, otherwise.
 
-Without `calls`, an app has none of it: the server loads no calls code, and only a page that imports `@protobase/client/calls` bundles the browser side. With `calls`, [`protobase migration`](/reference/cli/#migration) adds the `calls` schema, where calls and their members are kept; apply it with the project's other migrations. `protobase dev` and `protobase serve` do not start while it is missing.
+Without `calls`, an app has none of it: the server loads no calls code, and only a page that imports `@protobase/client/calls` bundles the browser side. With `calls`, [`protobase migration`](/reference/cli/#migration) adds the `calls` schema, where calls and their members are kept, and the notices table rings reach open pages through; apply it with the project's other migrations. `protobase dev` and `protobase serve` do not start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks them.
 
 Running LiveKit on your own machine: `bun run calls:up` in the Protobase repository starts one from `docker-compose.yml`, at `ws://127.0.0.1:7880` with the key `devkey` and the secret `secretsecretsecretsecretsecretsecret`.
 
@@ -243,7 +243,7 @@ In an app with [organizations](/reference/auth/#organizations), a link is for th
 
 ### Safety
 
-The lobby is rate limited like the sign-in routes, by the address the sign-in routes use: 5 lobby entries a minute per address, and an address that sends 10 unknown or refused tokens in a minute is refused for the rest of that minute. <gap>The lobby's limits cannot hold across several processes because they are counted in each process's memory, as the sign-in routes' are.</gap>
+The lobby is rate limited like the sign-in routes, by the address the sign-in routes use: 5 lobby entries a minute per address, and an address that sends 10 unknown or refused tokens in a minute is refused for the rest of that minute. Every process serving the app counts the same entries and refusals, in the app's database.
 
 In a peer-to-peer call, a guest and the members can see each other's network addresses, as their browsers connect to each other. A guest who waits, or was turned away, gets nothing of the call: no members, no tracks and no addresses. Protobase refuses what a guest may not send, but in a peer-to-peer call the media goes between the browsers, so a guest's browser that was changed to send more is only held back by the members' own browsers.
 

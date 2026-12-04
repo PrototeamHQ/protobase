@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { facetCounts, histogram, series, withoutField, type Db, type FacetCount } from '@protobase/query'
+import { facetCounts, histogram, series, withoutField, type Db, type FacetCount, batchEachQuery } from '@protobase/query'
 import { parentCondition, tenantCondition, type Granularity, type Scope } from '@protobase/query'
 import type { Deps } from './deps'
 import type { FilterExpr, ResourceModel } from '@protobase/schema'
@@ -12,7 +12,6 @@ import { rangeEnd, rangeStart } from './range-ends'
 import { readFilter } from './related-filter'
 import { requestAccess, requireOperation, type RequestAccess } from './request-access'
 import { columnId, filterCondition, scopeConditions, tableId, whereClause } from './sql-parts'
-import { readTransaction } from './transactions'
 import type { Session } from './types'
 
 const field = z.string().min(1)
@@ -51,9 +50,8 @@ export const facets = async (deps: Deps, entry: Entry, session: Session, input: 
   const labels = params.label === undefined ? [] : await labelRequests(deps, session, model, [params.field], `${params.field}.${params.label}`)
   const others = withoutField(checked, params.field)
   const warning = await deps.guard(entry, { ...(others && { filter: others }), groupBy: params.field }, { model, scope })
-  const body = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const body = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     const counts = await facetCounts(trx, model, params.field, checked, {
-      statementTimeoutMs: deps.statementTimeoutMs,
       ...(params.limit !== undefined && { limit: params.limit }),
       scope,
     })
@@ -76,7 +74,7 @@ const earliest = async (deps: Deps, access: RequestAccess, fieldName: string, sc
   // A list across tenants names them all, as the query layer reads them
   const across = scope.tenantValues ? [tenantCondition(access.full, scope)!] : []
   const conditions = [...scopeConditions(access.full, scope.tenantValue), ...across, ...filterCondition(access.full, scope.rowFilter), ...(scope.parents ?? []).map(parentCondition), ...filterCondition(access.full, scope.within)]
-  const result = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) =>
+  const result = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     sql<{ lowest: string | null }>`select min(${columnId(target)})::text as lowest from ${tableId(access.full)} as t${whereClause(conditions)}`.execute(trx))
   return result.rows[0]?.lowest ?? undefined
 }
@@ -111,7 +109,7 @@ export const timeSeries = async (deps: Deps, entry: Entry, session: Session, inp
   const timeZone = params.time_zone ?? 'UTC'
   const range = await seriesRange(deps, access, params.field, params, timeZone, scope)
   const points = range
-    ? await readTransaction(deps.db, deps.statementTimeoutMs, (trx) =>
+    ? await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
         series(trx, model, params.field, { range, granularity: params.granularity as Granularity, timeZone, ...(checked && { filter: checked }), scope }))
     : []
   return { field: params.field, granularity: params.granularity, time_zone: timeZone, points }
@@ -121,7 +119,7 @@ export const timeSeries = async (deps: Deps, entry: Entry, session: Session, inp
 export const numericHistogram = async (deps: Deps, entry: Entry, session: Session, input: unknown, within?: FilterExpr) => {
   const params = parseParams(histogramParams, input)
   const { model, filter: checked, scope } = await scoped(deps, entry, session, params.filter, within)
-  const result = await readTransaction(deps.db, deps.statementTimeoutMs, (trx) =>
+  const result = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     histogram(trx, model, params.field, checked, params.buckets, scope))
   return { field: params.field, ...result }
 }

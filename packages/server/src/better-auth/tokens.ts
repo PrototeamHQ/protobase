@@ -2,7 +2,12 @@ import type { AdminAuth } from './create-auth'
 import { findOrganizationByKey } from './organizations/host'
 import { mayEnter, startingOrganization } from './organizations/session-organization'
 import type { AuthContext } from './organizations/store'
+import { maxTokenTtlSeconds } from './revocations/revocation-names'
+import { userRevision } from './revocations/revocation-reads'
+import { storeSqlOf } from './store/store-sql'
 import { tokenClaims } from './token-claims'
+
+export { maxTokenTtlSeconds }
 
 export type IssueTokenOptions = {
   email: string
@@ -16,7 +21,6 @@ export type IssueTokenOptions = {
 }
 
 const defaultTtlSeconds = 15 * 60
-export const maxTokenTtlSeconds = 24 * 60 * 60
 
 type TokenUser = { id: string; email: string; role?: string | null; lastRole?: string | null; lastOrganizationId?: string | null; banned?: boolean }
 
@@ -33,8 +37,8 @@ const organizationOf = async (auth: AdminAuth, adapter: AuthContext['adapter'], 
  * Mints a bearer token for an existing user: signed with the JWT plugin's keys, same issuer, audience and claims as
  * `/api/auth/token` for a new session of theirs (see `tokenClaims`), so the API accepts it like a token from a browser
  * session. It carries the role the user last chose, else their first; with organizations, the claims of
- * `options.organization`, else of the organization a new session would start in.
- * Host side only: there is no HTTP route for this.
+ * `options.organization`, else of the organization a new session would start in, and `rev`, the user's revision, so a
+ * revocation that commits after the claims were read refuses it. Host side only: there is no HTTP route for this.
  */
 export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) => {
   const ttl = options.ttlSeconds ?? defaultTtlSeconds
@@ -42,8 +46,13 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
     throw new Error(`Token lifetime must be between 1 second and ${maxTokenTtlSeconds} seconds (24 hours)`)
   }
   if (options.organization !== undefined && !auth.organizations) throw new Error('Organizations are off: a token cannot name an organization')
-  const { adapter } = (await auth.$context) as unknown as AuthContext
-  const user = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: options.email.toLowerCase() }] })
+  const context = (await auth.$context) as unknown as AuthContext
+  const { adapter } = context
+  const found = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'email', value: options.email.toLowerCase() }] })
+  if (!found) throw new Error(`No user with email ${options.email}`)
+  // `rev` before the user and their memberships are read for the claims (`userRevision`).
+  const rev = await userRevision(storeSqlOf(context), found.id)
+  const user = await adapter.findOne<TokenUser>({ model: 'user', where: [{ field: 'id', value: found.id }] })
   if (!user) throw new Error(`No user with email ${options.email}`)
   if (user.banned) throw new Error(`${options.email} is banned`)
   const organizationId = auth.organizations ? await organizationOf(auth, adapter, user, options.organization) : undefined
@@ -51,7 +60,7 @@ export const issueToken = async (auth: AdminAuth, options: IssueTokenOptions) =>
   const issuedAt = Math.floor(Date.now() / 1000)
   await auth.api.ensureSigningKey()
   const { token } = await auth.api.signJWT({
-    body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, ...claims } },
+    body: { payload: { iat: issuedAt, exp: issuedAt + ttl, sub: user.id, rev, ...claims } },
   })
   return { token, expiresAt: new Date((issuedAt + ttl) * 1000).toISOString() }
 }

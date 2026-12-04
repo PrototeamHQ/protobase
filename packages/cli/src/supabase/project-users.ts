@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
+import { noInput } from '@protobase/server/internal'
 import { loadConfigOrganizations } from '../auth/config-organizations'
 import { writeAuthMigration } from '../auth/write-migration'
+import { loadMigrationConfig } from '../migration/load-project'
+import { authTarget } from '../migration/snapshot/auth-target'
+import { runMigration } from '../migration/snapshot/run-migration'
 import { loadProjectAuth } from '../users/load-auth'
+import { protobaseVersion } from '../version/version'
 import { planAuthConfig, sharedUsersConfig, sharedUsersSchema } from './auth-config'
 import { writeMigration } from './migration-files'
 import { sharedUsersMigration } from './shared-users-migration'
@@ -32,4 +38,8 @@ export const useSupabaseUsers = async (projectDir: string, out: (text: string) =
   if (authFile) out(`wrote ${relative(authFile)}, Better Auth's tables in ${sharedUsersSchema}, pointing at auth.users\n`)
   const usersFile = await writeMigration(migrationsDir, 'supabase_users', sharedUsersMigration())
   out(`wrote ${relative(path.join(migrationsDir, usersFile))}, the view over auth.users and the users' accounts with their Supabase passwords and social providers\n`)
+
+  // The limits schema sign-in counts its tries in, which went with the snapshot: written from it again as `protobase migration` does.
+  const limitsFile = await runMigration({ projectDir, dir: migrationsDir, auth: await authTarget(await loadMigrationConfig(projectDir)), modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+  if (limitsFile) out(`wrote ${relative(limitsFile)}, the limits schema the sign-in limits count in\n`)
 }

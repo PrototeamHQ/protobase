@@ -20,7 +20,8 @@ export const writeOrderLocks = (access: RequestAccess, body: unknown) => {
  * writes anything: two batches then never hold one lock or row each while waiting on the other's.
  */
 export const lockOrders = async (trx: Db, names: string[]) => {
-  for (const name of [...new Set(names)].sort()) {
-    await sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`.execute(trx)
-  }
+  for (const lock of orderLockQueries(names)) await lock.execute(trx)
 }
+
+/** The statements that take the order locks of `names`, as `lockOrders` takes them, for a batch to send first. */
+export const orderLockQueries = (names: string[]) => [...new Set(names)].sort().map((name) => sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`)

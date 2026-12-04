@@ -4,11 +4,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineTool, type AssistantTool, type BaseToolContext } from '../assistant/tools'
 import { badRequest, forbidden, HttpProblem, notFound, preconditionFailed } from '../problem'
 import type { Session } from '../types'
-import { mcpApprovals } from './mcp-approval-store'
+import { testApprovals } from './testing/test-approvals'
 import { mcpServer } from './mcp-server'
 
 const session: Session = { user: { id: 1, roles: [] } }
-const approvals = mcpApprovals()
+const approvals = testApprovals()
 
 // A tool on a host's server, with no app records: it throws what `thrown` gives it, or asks before it writes.
 const throwing = (thrown: () => unknown) => defineTool<BaseToolContext>({ name: 'throwing', description: 'Throws.', parameters: { type: 'object', properties: {} }, run: async () => { throw thrown() } })

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Db } from '@protobase/query'
+import { db } from '../../../../test-support/compile-sql'
 import { createErrorHandler } from '../error-handler'
 import type { MailMessage } from '../mail/smtp-mailer'
 import { MailSenderRefusedError } from '../personal-mail/mail-sender-refused'
@@ -10,6 +10,7 @@ import type { Session } from '../types'
 import { defineFunction, type ApiFunction } from './define-function'
 import type { FunctionRecords } from './records'
 import { functionRoutes, type FunctionRoutesInput } from './routes'
+import { appScope } from '../organization-scope/app-scope'
 
 const own = { staff: false }
 const sessions: Record<string, Session> = {
@@ -32,7 +33,8 @@ const serve = (functions: Record<string, ApiFunction>, personalMailer?: Function
     functions,
     authenticate,
     access: {},
-    db: {} as Db,
+    db,
+    scope: appScope({ organizations: false, names: undefined }),
     records: () => ({}) as FunctionRecords,
     channels: { broadcast: async () => {} },
     decryptField: () => async () => null,

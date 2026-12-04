@@ -4,7 +4,7 @@ import { HttpProblem } from '../problem'
 import type { BroadcastHub, Publication } from '../realtime/broadcast-hub'
 import { followedPoll } from '../realtime/followed-poll'
 import type { Registry } from '../registry'
-import { writeTransaction } from '../transactions'
+import { writeBatch } from '../transactions'
 import { broadcastRecord, publicationTo } from './channel-sender'
 import { sendsSchema } from './sends-schema-sql'
 
@@ -42,16 +42,15 @@ export const publicationOfSend = (registry: Pick<Registry, 'find'>, row: SendRow
 
 // The oldest committed sends, taken out of the table in the order they were sent; rows another reader holds are left
 // to it.
-const takeSends = (db: Db, statementTimeoutMs: number) =>
-  writeTransaction(db, statementTimeoutMs, async (trx) => {
-    const { rows } = await sql<SendRow>`with taken as (
-        delete from ${sql.id(sendsSchema, 'sends')} where id in (
-          select id from ${sql.id(sendsSchema, 'sends')} order by id limit ${batchSize} for update skip locked
-        ) returning id, resource, key, event, payload
-      )
-      select id::text as id, resource, key, event, payload from taken order by id`.execute(trx)
-    return rows
-  })
+const takeSends = async (db: Db, statementTimeoutMs: number) => {
+  const [taken] = await writeBatch(db, statementTimeoutMs, [sql`with taken as (
+      delete from ${sql.id(sendsSchema, 'sends')} where id in (
+        select id from ${sql.id(sendsSchema, 'sends')} order by id limit ${batchSize} for update skip locked
+      ) returning id, resource, key, event, payload
+    )
+    select id::text as id, resource, key, event, payload from taken order by id`])
+  return taken!.rows as SendRow[]
+}
 
 /**
  * SQL's broadcasts to the record channels: `channels.send()` inserts a row in the caller's transaction, so only a

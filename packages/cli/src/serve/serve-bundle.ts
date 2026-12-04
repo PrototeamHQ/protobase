@@ -21,7 +21,7 @@ export const serveBundle = async (file: string, env: Record<string, string | und
   const config = await loadBundle(file)
   const reporter = await projectErrorReporter(config, env)
   if (reporter) reportCrashes(reporter)
-  const server = await startServe({ config, env: serveEnv, site, ui: bundleUi(manifest), ...(reporter && { reporter }) })
+  const server = await startServe({ config, env: serveEnv, site, ui: bundleUi(manifest), ...(manifest.builtAt !== undefined && { builtAt: manifest.builtAt }), ...(reporter && { reporter }) })
   closeOnSignals(server.close)
   out(`protobase serve listening on port ${server.port}\n`)
   return server

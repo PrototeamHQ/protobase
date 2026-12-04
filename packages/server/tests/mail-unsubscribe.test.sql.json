@@ -1,8 +1,7 @@
 {
   "(hooks)": {
     "(hooks)#0": [
-      {"sql":"select to_regclass($1) is not null as found","params":["mail.unsubscribes"],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["f"]]}},
-      {"sql":"create schema if not exists \"mail\";\n\ncreate table if not exists mail.unsubscribes (\n  \"id\" bigint generated always as identity primary key,\n  \"recipient\" text not null check (\"recipient\" = lower(\"recipient\")),\n  \"topic\" text not null,\n  \"created_at\" timestamptz not null\n);\n\ncreate unique index if not exists \"unsubscribes_recipient_topic\" on mail.unsubscribes (\"recipient\", \"topic\");\ncreate index if not exists \"unsubscribes_topic\" on mail.unsubscribes (\"topic\");\ncreate index if not exists \"unsubscribes_created_at\" on mail.unsubscribes (\"created_at\");","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
+      {"sql":"-- The opt-outs table and its indexes.\ncreate schema if not exists \"mail\";\n\ncreate table if not exists mail.unsubscribes (\n  \"id\" bigint generated always as identity primary key,\n  \"recipient\" text not null check (\"recipient\" = lower(\"recipient\")),\n  \"topic\" text not null,\n  \"created_at\" timestamptz not null\n);\n\ncreate unique index if not exists \"unsubscribes_recipient_topic\" on mail.unsubscribes (\"recipient\", \"topic\");\ncreate index if not exists \"unsubscribes_topic\" on mail.unsubscribes (\"topic\");\ncreate index if not exists \"unsubscribes_created_at\" on mail.unsubscribes (\"created_at\");","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
     ]
   },
   "one-click unsubscribe > records the opt-out once, skips that topic to that recipient, and still sends another topic": {
@@ -32,15 +31,14 @@
         ["unsubscribes_recipient_topic","btree","f","topic","topic","text_ops"],
         ["unsubscribes_topic","btree","f","topic","topic","text_ops"]
       ]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"recipient\" as \"recipient\", \"t\".\"topic\" as \"topic\", \"t\".\"created_at\" as \"created_at\", \"t\".\"id\"::text as \"__pb_key0\" from \"mail\".\"unsubscribes\" as \"t\" where \"t\".\"topic\" = $1 order by \"t\".\"id\" asc limit $2","params":["digest","51"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",20],["recipient",25],["topic",25],["created_at",1184],["__pb_key0",25]],"rows":[["3","cy@example.com","digest","{{now:1: :-:+00}}","3"]]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"mail\".\"unsubscribes\" as \"t\" where \"t\".\"topic\" = $1","params":["digest"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Bitmap Heap Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"unsubscribes\",\n      \"Schema\": \"mail\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 4.18,\n      \"Total Cost\": 12.64,\n      \"Plan Rows\": 4,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Recheck Cond\": \"(t.topic = 'digest'::text)\",\n      \"Plans\": [\n        {\n          \"Node Type\": \"Bitmap Index Scan\",\n          \"Parent Relationship\": \"Outer\",\n          \"Parallel Aware\": false,\n          \"Async Capable\": false,\n          \"Index Name\": \"unsubscribes_topic\",\n          \"Startup Cost\": 0.00,\n          \"Total Cost\": 4.18,\n          \"Plan Rows\": 4,\n          \"Plan Width\": 0,\n          \"Disabled\": false,\n          \"Index Cond\": \"(t.topic = 'digest'::text)\"\n        }\n      ]\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
-  "one-click unsubscribe > refuses to start without the unique index an opt-out is recorded on": {
+  "one-click unsubscribe > is read by the baseline at its last step, and refused without the unique index an opt-out is recorded on": {
     "(hooks)#0": [
       {"sql":"select to_regclass($1) is not null as found","params":["mail.unsubscribes"],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
       {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["mail","unsubscribes"],"result":{"command":"SELECT","rowCount":4,"columns":[["name",19]],"rows":[

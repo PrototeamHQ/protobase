@@ -1,6 +1,6 @@
 import { field, own, type ModuleDeclaration } from '../declaration'
 
-/** Sign-in itself: users, with their roles and bans, sessions, accounts, codes, the token signing keys and the record of migrations. */
+/** Sign-in itself: users, with their roles and bans, sessions, accounts, codes, the token signing keys, the token revocations and the record of its steps. */
 export const auth = {
   id: 'auth',
   requires: [],
@@ -71,9 +71,16 @@ export const auth = {
       scope: 'global',
       columns: { public_key: field('publicKey'), private_key: field('privateKey'), created_at: field('createdAt'), expires_at: field('expiresAt'), alg: field('alg'), crv: field('crv') },
     },
-    auth_migrations: {
+    // Written by the triggers of `store/steps/auth/007-token-revocations.ts` and `008-organization-revocations.ts` alone; read by `revocations/`.
+    token_revocation: {
       scope: 'global',
-      columns: { version: field('version'), name: field('name'), applied_at: field('appliedAt') },
+      columns: { user_id: field('userId'), session_id: field('sessionId'), organization_id: field('organizationId'), revoked_at: field('revokedAt'), rev: field('rev'), visible_since: field('visibleSince') },
+      indexes: ['token_revocation_visible_since_idx'],
+    },
+    // Each user's revision, by their id, which each revocation of theirs raises: a token's `rev` claim.
+    token_revision: {
+      scope: 'global',
+      columns: { rev: field('rev') },
     },
     auth_steps: {
       scope: 'global',

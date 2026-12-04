@@ -1,10 +1,11 @@
 import { sql, type Kysely } from 'kysely'
+import { scopedDb } from '@protobase/query'
 // Where runs keep their traces.
 const trace = await traceFiles()
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defineRoles } from '@protobase/schema'
-import { authSchemaMigration, configExports, createAdmin, createUser, deleteUser, startJobs, workflowsMigration, type AdminAuth, type JobsRuntime, type Session, type WorkflowsOptions } from '@protobase/server'
+import { authSchemaMigration, configExports, createAdmin, createUser, deleteUser, startJobs, workflowsSchemaSql, type AdminAuth, type JobsRuntime, type Session, type WorkflowsOptions } from '@protobase/server'
 import { createAuth, workflowsModule } from '@protobase/server/internal'
 import { ConnectionError, definePlugin } from '@protobase/workflows/plugin'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -127,7 +128,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("workflows signing in th
       workflowConnections: { declared: [{ plugin: 'acme', name: 'account', declaration: plugin.connections.account }], allowPrivateAddresses: true },
     })
     await pg.exec((await authSchemaMigration(auth))!)
-    await pg.exec((await workflowsMigration(db, workflows))!)
+    await pg.exec(workflowsSchemaSql(workflows))
     ada = String((await createUser(auth, { email: 'ada@example.com', password, role: 'admin' })).id)
     grace = String((await createUser(auth, { email: 'grace@example.com', password, role: 'admin' })).id)
     held.set(ada, ['builder']).set(grace, ['builder'])
@@ -375,7 +376,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("workflows signing in th
     const revokeJob = () => app.jobs.find((job) => job.name === 'workflows.connection-revoke')!
     // One try of the job, as the worker runs it, the `attempt`-th of `maxAttempts`.
     const attempt = async (id: string, attempt: number, maxAttempts = 10) =>
-      await revokeJob().options.run({ revocation: id }, { db, job: { id: 'job', name: 'workflows.connection-revoke', attempt, maxAttempts, startedOn: new Date() }, signal: new AbortController().signal, decryptField: async () => null })
+      await revokeJob().options.run({ revocation: id }, { db: scopedDb(db, { tables: [] }, undefined), job: { id: 'job', name: 'workflows.connection-revoke', attempt, maxAttempts, startedOn: new Date() }, signal: new AbortController().signal, decryptField: async () => null })
     const queued = async (token: string) =>
       (await sql<{ id: string }>`insert into workflows.connection_revocations (provider, hint, token) values (${provider}, 'refresh_token', ${token}) returning id`.execute(db)).rows[0]!.id
     const jobRows = async () => JSON.stringify((await sql`select data, output from jobs.job where name = 'workflows.connection-revoke'`.execute(db)).rows)

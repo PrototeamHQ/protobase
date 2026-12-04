@@ -71,6 +71,8 @@ export const edges = [
   { from: ['packages/cli/src/project/examples-admin.test.ts'], loads: ['tests/apps/*/protobase.config.ts'] },
   // Every example served on its own migrations, with the resources its config/ holds.
   { from: ['packages/cli/tests/project/examples-schema.integration.test.ts'], loads: ['tests/apps/*/protobase.config.ts'], reads: ['tests/apps/*/config/**', 'tests/apps/*/db/migrations/**'] },
+  // The migration runner's test checks that every example's db/migrate.ts takes the runner's lock, reading them by path.
+  { from: ['packages/cli/tests/migration/apply-migrations.integration.test.ts'], reads: ['tests/apps/*/db/migrate.ts'] },
   // The admin app, found by @protobase/ui's path, which a build bundles and checks a theme against.
   { from: ['packages/cli/src/project/admin-app.ts'], loads: ['packages/ui/src/app/main.tsx'], reads: ['packages/ui/**'] },
   // Modules the CLI loads by path (module-file.ts).
@@ -84,6 +86,7 @@ export const edges = [
   // The UI's tests of its stylesheet and page.
   { from: ['packages/ui/src/tokens.test.ts'], reads: ['packages/ui/src/tokens.css'] },
   { from: ['scripts/plugin-network/find-network.test.ts'], reads: ['scripts/plugin-network/fixtures/**'] },
+  { from: ['scripts/org-scope-lint/find-raw-tables.test.ts', 'scripts/org-scope-lint/count-opt-outs.test.ts'], reads: ['scripts/org-scope-lint/fixtures/**'] },
   { from: ['packages/ui/src/app/index-html.test.ts'], reads: ['packages/ui/src/app/index.html', 'packages/ui/src/tokens.css'] },
   { from: ['packages/ui/src/theme/theme-preference.test.ts'], reads: ['packages/ui/src/app/index.html'] },
   { from: ['packages/ui/src/app/start-screen-watch.test.ts'], reads: ['packages/ui/src/app/index.html'] },
@@ -97,6 +100,10 @@ export const edges = [
   { from: ['packages/server/src/notifications/testing/apns-service.ts'], reads: ['packages/server/src/notifications/testing/self-signed.*'] },
   // The FCM sender's tests answer from the recorded token endpoint and FCM answers, read by path.
   { from: ['packages/server/src/notifications/fcm/testing/recordings.ts'], reads: ['packages/server/src/notifications/fcm/testing/recordings/**'] },
+  // The change capture's frozen steps are compared with what it wrote before it had them.
+  { from: ['packages/server/src/changes/changes-module.test.ts'], reads: ['packages/server/src/changes/steps/written-before-steps.sql'] },
+  // The other schema modules' steps are compared with what their migrations wrote before they had them.
+  { from: ['packages/server/src/schema-modules/written-before-steps.test.ts'], reads: ['packages/server/src/**/written-before-steps.sql'] },
   // The check that @protobase/ui's stable entry exports its building blocks reads every module of its source.
   { from: ['scripts/ui-exports/building-blocks.test.ts'], reads: ['packages/ui/src/**'] },
   // The examples' tests run on a clone of a template database, migrated and seeded from the example.
@@ -152,6 +159,17 @@ export const postgresSuite = [
   'tests/changes/{delivery-*,capture-scenarios}.ts',
   'tests/changes/receiver.ts',
   'tests/examples/erp/{erp-models,kysely-postgres-js,reachable}.ts',
+]
+
+// What the older-code job (scripts/affected-older-code.mjs) checks against the previous release's tests: the sign-in
+// store's and the schema modules' steps, the parts `protobase migration` writes from them, and the migration files, a
+// hand-written one that retires a column among them, with the scripts that run it.
+export const olderCode = [
+  'packages/server/src/{better-auth/store,jobs/steps,changes/steps}/**',
+  'packages/server/src/better-auth/auth-schema.ts',
+  'packages/cli/src/migration/**',
+  '**/db/migrations/**',
+  'scripts/older-code/**',
 ]
 
 // What the snapshot tests' recordings (`bun run test:record`, `*.sql.json`) are made from, which CI records again when a

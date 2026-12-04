@@ -2,18 +2,20 @@ import { Kysely } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { createAdmin, type PipelineHook } from '../src/index'
+import { forResources } from '../src/hook-scope'
 import { signTestToken, testAuthenticator } from '../../../test-support/server'
 import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snapshot'
 
-const roles = defineRoles<'vms' | 'operations' | 'op_logs' | 'vm_notes' | 'transfers' | 'folders'>({
+const roles = defineRoles<'vms' | 'operations' | 'op_logs' | 'vm_notes' | 'transfers' | 'folders' | 'vm_files' | 'vm_drives' | 'memos' | 'stamped_memos' | 'quick_memos'>({
   admin: ['*'],
   member: [
     'vms.read', 'vms.update.own', 'operations.read', 'operations.create', 'operations.update', 'operations.delete',
     'op_logs.read', 'op_logs.create', 'vm_notes.read', 'vm_notes.create', 'transfers.read', 'transfers.create', 'transfers.update',
-    'folders.read', 'folders.create', 'folders.update.own',
+    'folders.read', 'folders.create', 'folders.update.own', 'memos.update', 'stamped_memos.update', 'quick_memos.update',
   ],
   // Reads only its own VMs, and no operation field but the kind: the VM an operation points at is hidden from it
-  narrow: ['vms.read.own', 'vm_notes.read', 'vm_notes.create', { 'operations.read': ['id', 'kind'] }, { 'operations.update': ['kind'] }, 'operations.delete'],
+  narrow: ['vms.read.own', 'vm_notes.read', 'vm_notes.create', { 'operations.read': ['id', 'kind'] }, { 'operations.update': ['kind'] }, 'operations.delete',
+    'vm_files.read', 'vm_files.update', 'vm_drives.read', 'vm_drives.update'],
   // Has no permission on VMs at all
   stranger: ['operations.read', 'operations.create', 'operations.update'],
 })
@@ -79,8 +81,31 @@ const folders = resource('folders')
   .owner((r) => r.owner_id)
   .parent((r) => r.parent_id, 'update')
 
+// Read through their VM: one without an ETag column, which an update reads in its transaction, and one with `updated_at`,
+// which an update reads, then writes in a batch
+const attached = { id: f.integer().readOnly(), vm_id: f.relation('vms'), name: f.text() }
+const vmFiles = resource('vm_files').table('vm_files').fields(attached).primaryKey((r) => r.id).parent((r) => r.vm_id, 'read')
+const vmDrives = resource('vm_drives')
+  .table('vm_drives')
+  .fields({ ...attached, updated_at: f.timestamp().readOnly() })
+  .primaryKey((r) => r.id)
+  .parent((r) => r.vm_id, 'read')
+
+// A record-level read rule: a secret memo is hidden, and a memo titled "hidden" fails the filter the rule gives. With a
+// record-level update rule as well, an update reads first: in its transaction without an ETag column, otherwise in a
+// batch before its write; with the read rule alone, an update with If-Match is one batch
+type Memo = { title?: string; secret?: boolean | null }
+const memoFields = { id: f.integer().readOnly(), title: f.text(), secret: f.boolean().optional() }
+const stamped = { ...memoFields, updated_at: f.timestamp().readOnly() }
+const memoRead = { read: async (_: unknown, record?: unknown) => ((record as Memo).secret ? false : 'title != "hidden"') }
+const memoRules = { ...memoRead, update: async (_: unknown, record?: unknown) => (record as Memo).title !== 'frozen' }
+const memos = resource('memos').table('memos').fields(memoFields).primaryKey((r) => r.id).access(memoRules)
+const stampedMemos = resource('stamped_memos').table('stamped_memos').fields(stamped).primaryKey((r) => r.id).access(memoRules)
+const quickMemos = resource('quick_memos').table('quick_memos').fields(stamped).primaryKey((r) => r.id).access(memoRead)
+
 const written: string[] = []
-const hook: PipelineHook = async (event) => { written.push(`${event.resource.name}.${event.operation}`) }
+// The resources above go without it, so their writes may take the batch paths
+const hook: PipelineHook = forResources(['vms', 'operations', 'op_logs', 'vm_notes', 'transfers', 'folders'], async (event) => { written.push(`${event.resource.name}.${event.operation}`) })
 
 let pg: SnapshotDb
 let db: Kysely<any>
@@ -106,9 +131,19 @@ beforeAll(async () => {
     update folders set parent_id = 2 where id = 1;
     insert into folders (id, owner_id, parent_id, name) values (3, 'alice', null, 'three'), (4, 'alice', 3, 'four'), (5, 'alice', null, 'five'), (6, 'alice', 5, 'six');
     update folders set parent_id = 4 where id = 3;
+    create table vm_files (id integer primary key, vm_id integer not null references vms, name text not null);
+    create table vm_drives (id integer primary key, vm_id integer not null references vms, name text not null, updated_at timestamptz not null default '2026-07-01');
+    insert into vm_files (id, vm_id, name) values (1, 1, 'mine'), (2, 2, 'bobs'), (3, 3, 'gone');
+    insert into vm_drives (id, vm_id, name) values (1, 1, 'mine'), (2, 2, 'bobs'), (3, 3, 'gone');
+    create table memos (id integer primary key, title text not null, secret boolean);
+    create table stamped_memos (id integer primary key, title text not null, secret boolean, updated_at timestamptz not null default '2026-07-01');
+    insert into memos (id, title, secret) values (1, 'plain', null), (2, 'plain', true), (3, 'hidden', null);
+    insert into stamped_memos (id, title, secret) values (1, 'plain', null), (2, 'plain', true), (3, 'hidden', null);
+    create table quick_memos (like stamped_memos including all);
+    insert into quick_memos select * from stamped_memos;
   `)
   db = new Kysely({ dialect: pg.dialect })
-  app = createAdmin({ resources: [vms, operations, opLogs, vmNotes, transfers, folders], db, authenticate: testAuthenticator, options: { roles, writeHooks: [hook] } })
+  app = createAdmin({ resources: [vms, operations, opLogs, vmNotes, transfers, folders, vmFiles, vmDrives, memos, stampedMemos, quickMemos], db, authenticate: testAuthenticator, options: { roles, writeHooks: [hook] } })
 })
 afterAll(async () => { await db.destroy() })
 beforeEach(() => { written.length = 0 })
@@ -208,6 +243,42 @@ describe('changing and deleting a record under a parent', () => {
   it('refuses to restore a record whose VM the caller may not update, or whose VM is deleted', async () => {
     for (const id of [4, 5]) await expectRefused(await send('POST', `/operations/${id}:undelete`, 'alice'), 'update')
     expect(await rows('select id from operations where id in (4, 5) and deleted_at is not null order by id')).toEqual([{ id: 4 }, { id: 5 }])
+  })
+})
+
+describe('an update that changes nothing', () => {
+  // Alice, narrow, reads only her own VMs: VM 1 is hers, VM 2 is bob's and VM 3 is hers but deleted
+  const answer = async (response: Response) => ({ status: response.status, body: await response.json() })
+
+  it('answers 404, as a GET does, for a record under a VM the caller cannot read, and the record under one it reads', async () => {
+    for (const name of ['vm_files', 'vm_drives']) {
+      for (const id of [2, 3]) {
+        const got = await answer(await send('GET', `/${name}/${id}`, 'alice', undefined, 'narrow'))
+        expect(got.status).toBe(404)
+        expect(await answer(await send('PATCH', `/${name}/${id}`, 'alice', {}, 'narrow'))).toEqual(got)
+      }
+      const own = await send('PATCH', `/${name}/1`, 'alice', {}, 'narrow')
+      expect(own.status).toBe(200)
+      expect(await own.json()).toMatchObject({ id: 1, vm_id: 1, name: 'mine' })
+      // A change by the same caller is refused, as before
+      await expectRefused(await send('PATCH', `/${name}/2`, 'alice', { name: 'renamed' }, 'narrow'), 'update', name)
+      expect(await rows(`select name from ${name} order by id`)).toEqual([{ name: 'mine' }, { name: 'bobs' }, { name: 'gone' }])
+    }
+  })
+
+  it('answers 404, as a GET does, for a record a record-level read rule hides, and the record it shows', async () => {
+    for (const name of ['memos', 'stamped_memos', 'quick_memos']) {
+      // Memo 2 is secret, memo 3 fails the filter the rule gives
+      for (const id of [2, 3]) {
+        const got = await answer(await send('GET', `/${name}/${id}`, 'bob'))
+        expect(got.status).toBe(404)
+        expect(await answer(await send('PATCH', `/${name}/${id}`, 'bob', {}))).toEqual(got)
+      }
+      const shown = await send('PATCH', `/${name}/1`, 'bob', {})
+      expect(shown.status).toBe(200)
+      expect(await shown.json()).toMatchObject({ id: 1, title: 'plain' })
+      expect(await rows(`select title from ${name} order by id`)).toEqual([{ title: 'plain' }, { title: 'plain' }, { title: 'hidden' }])
+    }
   })
 })
 

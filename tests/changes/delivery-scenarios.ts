@@ -2,10 +2,10 @@ import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import {
-  changesMigration,
+  captureSchemaSql,
   createAdmin,
   defineFunction,
-  jobsSchemaMigration,
+  jobsSchemaSql,
   newWebhookSecret,
   startJobs,
   subscription,
@@ -58,10 +58,9 @@ export const deliveryScenarios = (connect: () => Promise<TestDatabase>) => {
   beforeAll(async () => {
     database = await connect()
     db = database.db
-    const jobs = await jobsSchemaMigration(db)
-    if (jobs) await database.exec(jobs)
+    await database.exec(jobsSchemaSql())
     await database.exec(ddl)
-    await database.exec((await changesMigration(db, [orders.toModel()]))!)
+    await database.exec(captureSchemaSql([orders.toModel()]))
     receiver = await startReceiver()
     const log = vi.spyOn(console, 'log').mockImplementation((line: string) => void logged.push(line))
     admin = createAdmin({

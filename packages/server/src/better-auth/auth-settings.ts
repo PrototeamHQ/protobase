@@ -1,15 +1,38 @@
 import type { OrganizationOptions } from 'better-auth/plugins/organization'
-import type { Db } from '@protobase/query'
+import { scopedDb, type Db, type Organization, type ScopedDb } from '@protobase/query'
 import type { Mailer } from '../mail/smtp-mailer'
-import { buildAuth, type CreateAuthOptions, type UserCreatedHook } from './create-auth'
+import { buildAuth, type AdminAuth, type CreateAuthOptions, type UserCreatedHook } from './create-auth'
 import type { McpAuthOptions } from './mcp/mcp-plugins'
 import { organizationsEnabled, type OrganizationsOptions } from './organizations/options'
 import type { StoredMember, StoredOrganization } from './organizations/store'
+import type { OrganizationsOff, PinRead } from './organizations/kept-organizations'
+import type { TenantValue } from '../types'
 import type { AddVerifier } from '../personal-mail/verifiers/sender-address-verifier'
 import { senderVerifierList } from '../personal-mail/verifiers/verifier-list'
+import { appScope } from '../organization-scope/app-scope'
+import { noOrganizationTables, organizationTables } from '../organization-scope/organization-tables'
+import { signInOrganization } from '../organization-scope/sign-in-organization'
+import { modulesOf } from './names/modules-on'
+import { resolveNames } from './names/resolve-names'
 
-/** What every hook of the project's own gets as its last argument: the app's database, the one jobs get. */
-export type HookContext = { db: Db }
+/**
+ * What every hook of the project's own gets as its last argument: the app's database, kept to the organization the
+ * hook is about on the tables whose rows belong to one (`ScopedDb`), such as the new organization in
+ * `onOrganizationCreated`; a hook about no organization, such as `onUserCreated`, sees none of their rows, and while
+ * organizations are off after being on, the pinned organization's.
+ */
+export type HookContext = { db: ScopedDb }
+
+/** The context of a hook about `organization`. */
+type HookContexts = (organization: Organization) => HookContext
+
+// The organization a Better Auth organization hook is about: its input's organization, else the member's or the
+// invitation's, and none before an organization is made.
+const organizationOfHook = (input: unknown): Organization => {
+  const { organization, member, invitation } = (input ?? {}) as { organization?: { id?: unknown } | null; member?: { organizationId?: unknown }; invitation?: { organizationId?: unknown } }
+  const id = organization?.id ?? member?.organizationId ?? invitation?.organizationId
+  return typeof id === 'string' ? id : undefined
+}
 
 type OrganizationHooks = NonNullable<OrganizationOptions['organizationHooks']>
 
@@ -41,7 +64,7 @@ export type AuthHooks = {
  * `auth` in `protobase.config.ts`: the sign-in settings as data. The store is the app's own database, in `schema`;
  * the hooks and a mailer of the project's own are found in auth/hooks.ts and auth/mailer.ts.
  */
-export type AuthSettings = Omit<CreateAuthOptions, 'database' | 'secret' | 'generateUserId' | 'onUserCreated' | 'mailer' | 'organizations' | 'mcp' | 'workflowConnections' | 'senderVerifiers'> & {
+export type AuthSettings = Omit<CreateAuthOptions, 'database' | 'secret' | 'generateUserId' | 'onUserCreated' | 'mailer' | 'organizations' | 'organizationsOff' | 'mcp' | 'workflowConnections' | 'senderVerifiers'> & {
   /** Signs cookies and encrypts the JWT private keys, such as `PROTOBASE_SECRET`. Generate with `openssl rand -base64 32`. */
   secret?: string
   /** The schema of the auth store in the app's database; default `auth`. */
@@ -60,48 +83,73 @@ export type AuthSettings = Omit<CreateAuthOptions, 'database' | 'secret' | 'gene
 }
 
 export type AppAuthInput = {
-  /** The app's database: sign-in queries run through it, its plugins included, and the hooks get it. */
+  /**
+   * The app's database: sign-in queries run through it, its plugins included, kept with organizations on to the
+   * organization the request works in (`signInOrganization`); each hook gets it kept to the organization it is about.
+   */
   db: Db
   hooks?: AuthHooks
   /** A mailer of the project's own, in place of the default. */
   mailer?: Mailer
   /** The connections the app's workflow plugins declare, which people connect accounts through. */
   workflowConnections?: CreateAuthOptions['workflowConnections']
+  /** `authenticate.tenant`, which pins the default organization while organizations are off after being on. */
+  tenant?: TenantValue
+  /** The organization pinned while organizations are off after being on (`pinnedOrganization`), which hooks about none work in. */
+  pinned?: PinRead
 }
 
-const organizationOptions = (organizations: AuthSettings['organizations'], hooks: AuthHooks, app: HookContext): OrganizationsOptions | undefined => {
+const organizationOptions = (organizations: AuthSettings['organizations'], hooks: AuthHooks, app: HookContexts): OrganizationsOptions | undefined => {
   if (!organizationsEnabled(organizations)) return undefined
   const { enabled: _, ...options } = organizations!
   const own = hooks.organizationHooks ?? {}
-  const betterAuthHooks = Object.fromEntries(Object.entries(own).map(([name, hook]) => [name, (input: unknown) => (hook as (input: unknown, app: HookContext) => unknown)(input, app)]))
+  const betterAuthHooks = Object.fromEntries(Object.entries(own).map(([name, hook]) => [name, (input: unknown) => (hook as (input: unknown, app: HookContext) => unknown)(input, app(organizationOfHook(input)))]))
   return {
     ...options,
-    ...(hooks.generateOrganizationId && { generateId: () => hooks.generateOrganizationId!(app) }),
-    ...(hooks.onOrganizationCreated && { onCreated: (input) => hooks.onOrganizationCreated!(input, app) }),
-    ...(hooks.beforeOrganizationDeleted && { beforeDelete: (organization) => hooks.beforeOrganizationDeleted!(organization, app) }),
+    ...(hooks.generateOrganizationId && { generateId: () => hooks.generateOrganizationId!(app(undefined)) }),
+    ...(hooks.onOrganizationCreated && { onCreated: (input) => hooks.onOrganizationCreated!(input, app(input.organization.id)) }),
+    ...(hooks.beforeOrganizationDeleted && { beforeDelete: (organization) => hooks.beforeOrganizationDeleted!(organization, app(organization.id)) }),
     ...(Object.keys(betterAuthHooks).length > 0 && { hooks: betterAuthHooks as OrganizationHooks }),
   }
 }
 
+// What the settings say of organizations while they are off, which the auth instance pins the default organization
+// from while the store still holds organizations (`pinnedOrganization`).
+const organizationsOffOf = (organizations: AuthSettings['organizations'], tenant: TenantValue | undefined): OrganizationsOff => ({
+  ...(organizations?.default && { default: organizations.default }),
+  ...(organizations?.existingUsersRole !== undefined && { existingUsersRole: organizations.existingUsersRole }),
+  ...(tenant !== undefined && { tenant }),
+})
+
 /** createAuth's options for the `auth` settings, the store in the app's own database. */
-export const appAuthOptions = (settings: AuthSettings, { db, hooks = {}, mailer, workflowConnections }: AppAuthInput): CreateAuthOptions => {
+export const appAuthOptions = (settings: AuthSettings, { db, hooks = {}, mailer, workflowConnections, tenant, pinned }: AppAuthInput): CreateAuthOptions => {
   const { schema = 'auth', secret, generateUserId, mailer: mail, organizations, mcp, ...rest } = settings
   if (!secret) throw new Error("the auth secret is not set: give it the app's secret, PROTOBASE_SECRET, made with `openssl rand -base64 32`")
-  const app = { db }
+  // The store's tables as the hooks and sign-in see them.
+  const on = organizationsEnabled(organizations)
+  const names = resolveNames({ schema, tables: rest.tables, modules: modulesOf({ ...rest, mcp, organizations: on }) })
+  const scope = on ? organizationTables(names) : noOrganizationTables
+  const app: HookContexts = (organization) => ({ db: scopedDb(db, scope, organization) })
+  // A hook about no organization: in none with organizations on, in the pinned one while they are off after being on.
+  const hookScope = appScope({ organizations: on, names, pinned })
+  const outside = async (): Promise<HookContext> => {
+    const { tables, pinned: organization } = await hookScope()
+    return { db: scopedDb(db, tables, organization) }
+  }
   const organizationsOptions = organizationOptions(organizations, hooks, app)
-  const userId = hooks.generateUserId ? () => hooks.generateUserId!(app) : generateUserId
-  const onUserCreated: UserCreatedHook | undefined = hooks.onUserCreated && ((user, context) => hooks.onUserCreated!(user, context, app))
+  const userId = hooks.generateUserId ? async () => hooks.generateUserId!(await outside()) : generateUserId
+  const onUserCreated: UserCreatedHook | undefined = hooks.onUserCreated && (async (user, context) => hooks.onUserCreated!(user, context, await outside()))
   const verifiers = senderVerifierList()
   hooks.senderVerifiers?.(verifiers.add_verifier)
   const senderVerifiers = verifiers.freeze()
   return {
     ...rest,
-    database: { db, type: 'postgres', schemaName: schema, transaction: true },
+    database: { db: on ? scopedDb(db, scope, signInOrganization) : db, type: 'postgres', schemaName: schema, transaction: true },
     secret,
     ...(userId && { generateUserId: userId }),
     ...(onUserCreated && { onUserCreated }),
     ...(mail === false ? { mailer: false as const } : mailer && { mailer }),
-    ...(organizationsOptions && { organizations: organizationsOptions }),
+    ...(organizationsOptions ? { organizations: organizationsOptions } : { organizationsOff: organizationsOffOf(organizations, tenant) }),
     ...(mcp && { mcp }),
     ...(workflowConnections && { workflowConnections }),
     ...(senderVerifiers.length > 0 && { senderVerifiers }),
@@ -109,4 +157,8 @@ export const appAuthOptions = (settings: AuthSettings, { db, hooks = {}, mailer,
 }
 
 /** The app's Better Auth from its `auth` settings, built at serve time with only the plugins they turn on. */
-export const buildAppAuth = (settings: AuthSettings, input: AppAuthInput) => buildAuth(appAuthOptions(settings, input))
+export const buildAppAuth = (settings: AuthSettings, input: AppAuthInput) => {
+  // The hooks read the pinned organization from the instance they run in, once it is built.
+  const auth: Promise<AdminAuth> = buildAuth(appAuthOptions(settings, { ...input, pinned: async () => (await auth).pinnedOrganization() }))
+  return auth
+}

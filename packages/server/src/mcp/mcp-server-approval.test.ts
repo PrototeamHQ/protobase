@@ -7,7 +7,8 @@ import { writeRecordTools } from '../assistant/write-record-tools'
 import { requestLocale } from '../locale/request-locale'
 import { forbidden } from '../problem'
 import type { Session } from '../types'
-import { approvalLifetime, mcpApprovals, type McpApprovals } from './mcp-approval-store'
+import { approvalLifetime, type McpApprovals } from './mcp-approval-store'
+import { testApprovals } from './testing/test-approvals'
 import { mcpServer } from './mcp-server'
 
 const resource = new URL('http://localhost/api/mcp')
@@ -29,7 +30,7 @@ type Round = { requestState?: unknown; inputResponses?: object }
 
 let approvals: McpApprovals
 beforeEach(() => {
-  approvals = mcpApprovals()
+  approvals = testApprovals()
   vi.clearAllMocks()
 })
 afterEach(() => vi.useRealTimers())

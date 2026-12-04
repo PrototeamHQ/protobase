@@ -8,7 +8,7 @@ const runId = randomBytes(4).toString('hex')
 const testDatabase = 'scripts/test-db/global-setup.ts'
 // Unit tests sit next to the code; tests that start a database, a subprocess or the network live in each package's
 // tests/, and the examples' in tests/examples.
-const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/ui-exports/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
+const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/older-code/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/ui-exports/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/org-scope-lint/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
 // Unit tests share one module registry per worker (`isolate: false`), which saves most of their time. These replace a
 // module with `vi.mock`, change a global, the environment or the console without always putting it back, or send the
 // process signals that a handler another file loaded would act on, so each runs in a registry of its own (project
@@ -19,6 +19,8 @@ const mocking = [
   'docs-examples/forms/forms.test.ts',
   'docs-examples/functions.test.ts',
   'packages/cli/src/build/bun-build.test.ts',
+  'packages/cli/src/dev/dev-relay.test.ts',
+  'packages/cli/src/dev/realtime-binary.test.ts',
   'packages/cli/src/doctor/run-without-database.test.ts',
   'packages/cli/src/main-doctor.test.ts',
   'packages/cli/src/migration/migrate-command.test.ts',
@@ -33,6 +35,7 @@ const mocking = [
   'packages/cli/src/supabase/register.test.ts',
   'packages/cli/src/supabase/functions/samples.test.ts',
   'packages/client/src/sign-in-flows.test.ts',
+  'packages/server/src/better-auth/authenticator.test.ts',
   'packages/server/src/bridges/tcp-bridge.test.ts',
   'packages/server/src/dropped-connections.test.ts',
   'packages/server/src/files/providers.test.ts',
@@ -121,6 +124,14 @@ const snapshotIsolated = [
   'packages/server/tests/notifications-session-revoke.test.ts',
   'packages/server/tests/notifications-session-revoke-others.test.ts',
   'packages/server/tests/notifications-session-shared-token.test.ts',
+  'packages/server/tests/organization-invitations.test.ts',
+  'packages/server/tests/organization-members-leaving.test.ts',
+  'packages/server/tests/organization-members.test.ts',
+  'packages/server/tests/organization-own-invitations.test.ts',
+  'packages/server/tests/organization-switch.test.ts',
+  'packages/server/tests/organization-tokens.test.ts',
+  'packages/server/tests/organization-tables-rest.test.ts',
+  'packages/server/tests/organizations-off-after-on.test.ts',
   'packages/server/tests/organizations.test.ts',
   'packages/server/tests/origins.test.ts',
   'packages/server/tests/passkey-domains.test.ts',

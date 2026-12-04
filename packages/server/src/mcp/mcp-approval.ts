@@ -1,15 +1,8 @@
 import { inputRequired, inputResponse, type CallToolResult, type ClientCapabilities, type InputRequiredResult } from '@modelcontextprotocol/server'
 import type { Locale } from '@protobase/schema/internal'
-import type { ApprovalAnswer, ApprovalRequest } from '../assistant/approval'
+import { ApprovalNeeded, type ApprovalAnswer, type ApprovalRequest } from '../assistant/approval'
 import { messages } from '../locale/messages'
 import type { AskedApproval } from './mcp-approval-store'
-
-/** Thrown by `approve` over MCP when the request carries no answer yet: the server then asks the client for one. */
-export class ApprovalNeeded extends Error {
-  constructor(readonly request: ApprovalRequest) {
-    super('The user has not answered the approval yet')
-  }
-}
 
 /** The key of the answer to the approval asked with `nonce`: an answer filed under any other counts for nothing. */
 export const approvalKey = (nonce: string) => `approve-${nonce}`

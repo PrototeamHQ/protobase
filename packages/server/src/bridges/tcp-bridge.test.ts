@@ -10,8 +10,10 @@ import type { FunctionRecords } from '../functions/records'
 import { functionRoutes } from '../functions/routes'
 import { bridgeClosings } from './bridge-closings'
 import type { BridgeTarget } from './bridge-target'
-import { tcpBridge } from './tcp-bridge'
+import { memorySingleUse } from '../limits/testing/memory-single-use'
+import { tcpBridgeOver } from './tcp-bridge'
 import { connectTcp } from './tcp-connect'
+import { appScope } from '../organization-scope/app-scope'
 
 vi.mock('./tcp-connect', async (original) => {
   const actual = await original<typeof import('./tcp-connect')>()
@@ -54,13 +56,16 @@ const echoServer = async () => {
 }
 
 // The app's function routes on a server of npm ws, with a bridge whose rule reads `allowed`; callers are `Bearer <user>`.
-const serveBridge = async (allowed: Map<string, BridgeTarget>, now?: () => number) => {
-  const bridge = tcpBridge({ target: (name, { session }) => (session.user.id === 'ann' ? allowed.get(name) : undefined), ...(now && { now }) })
+const serveBridge = async (allowed: Map<string, BridgeTarget>, now?: () => number, beforeTake?: () => Promise<void>) => {
+  const kept = memorySingleUse(now)
+  const used = beforeTake ? { ...kept, take: async (key: string) => (await beforeTake(), kept.take(key)) } : kept
+  const bridge = tcpBridgeOver({ target: (name, { session }) => (session.user.id === 'ann' ? allowed.get(name) : undefined), ...(now && { now }) }, () => used)
   const app = functionRoutes({
     basePath: '/api/functions',
     functions: { console: defineFunction(bridge) },
     authenticate: (request) => ({ user: { id: request.headers.get('authorization')!.slice('Bearer '.length), roles: ['*'] } }),
     access: {},
+    scope: appScope({ organizations: false, names: undefined }),
     db: {} as Db,
     records: () => ({}) as FunctionRecords,
     channels: { broadcast: async () => {} },
@@ -177,6 +182,21 @@ describe('tcpBridge', () => {
     const late = await held.connect()
     expect(await opened).toBe(404)
     await vi.waitFor(() => expect(late.destroyed).toBe(true))
+  })
+
+  it('refuses a bridge whose target is withdrawn while its token is read, and connects nowhere', async () => {
+    const echo = await echoServer()
+    let reading = () => {}
+    let release = () => {}
+    const read = new Promise<void>((resolve) => (reading = resolve))
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const { bridge, askToken, openSocket } = await serveBridge(new Map([['db', { host: '127.0.0.1', port: echo.port }]]), undefined, async () => (reading(), gate))
+    const { opened } = openSocket('ann', (await askToken('ann', 'db')).body.token)
+    await read
+    bridge.withdraw('db')
+    release()
+    expect(await opened).toBe(403)
+    expect(echo.connections).toHaveLength(0)
   })
 
   it('refuses a bridge whose target is withdrawn while it connects, and passes no bytes', async () => {

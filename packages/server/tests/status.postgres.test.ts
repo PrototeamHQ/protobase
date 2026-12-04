@@ -5,14 +5,16 @@ import { createAuth } from '../src/better-auth/create-auth'
 import { addMember, createOrganization } from '../src/better-auth/organizations/host'
 import { createUser } from '../src/better-auth/users'
 import { createAdmin } from '../src/create-admin'
-import { jobsSchemaMigration } from '../src/jobs/schema'
+import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
-import { notificationsMigration } from '../src/notifications/schema'
+import { notificationsSchemaSql, statusSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { sendNotification } from '../src/notifications/send-notification'
 import type { PushSender } from '../src/notifications/sender'
 import { onDoNotDisturb } from '../src/status/do-not-disturb'
 import { statusNames } from '../src/status/options'
-import { statusMigration } from '../src/status/schema'
+import { statusModule } from '../src/status/status-module'
+import { statusTargets } from '../src/status/status-targets'
+import { storeNames } from '../src/better-auth/store/store-names'
 import type { Authenticator } from '../src/types'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -40,8 +42,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
   let auth: ReturnType<typeof createAuth>
   let app: ReturnType<typeof createAdmin>
   let runtime: JobsRuntime | undefined
-  // Each person's bearer token and user id: Alice and Bob are in Acme, Carol only in Globex.
-  const people: Record<'alice' | 'bob' | 'carol', { token: string; id: string }> = {} as never
+  // Each person's bearer token, session cookie and user id: Alice and Bob are in Acme, Carol only in Globex.
+  const people: Record<'alice' | 'bob' | 'carol', { token: string; cookie: string; id: string }> = {} as never
 
   const request = (path: string, init: { method?: string; body?: unknown; token?: string; cookie?: string } = {}, target = app) =>
     target.request(`${origin}${path}`, {
@@ -52,6 +54,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
   const as = (who: keyof typeof people) => ({ token: people[who].token })
   const statusesOf = async (who: keyof typeof people) => ((await (await request('/api/status/people', as(who))).json()) as { statuses: { userId: string; text: string | null }[] }).statuses
   const setStatus = (who: keyof typeof people, body: unknown) => request('/api/status', { ...as(who), method: 'PUT', body })
+  // A new token from the person's session, as their client asks once a change of their memberships revokes the old one.
+  const newToken = async (who: keyof typeof people) => {
+    people[who].token = ((await (await request('/api/auth/token', { cookie: people[who].cookie })).json()) as { token: string }).token
+  }
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
@@ -61,9 +67,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
     await createOrganization(auth, { name: 'Acme', slug: 'acme', owner: 'alice@example.com' })
     await addMember(auth, { organization: 'acme', email: 'bob@example.com' })
     await createOrganization(auth, { name: 'Globex', slug: 'globex', owner: 'carol@example.com' })
-    await pg.exec((await jobsSchemaMigration(pg.db))!)
-    await pg.exec((await notificationsMigration(pg.db, {}, auth))!)
-    await pg.exec((await statusMigration(pg.db, {}, auth))!)
+    await pg.exec(jobsSchemaSql())
+    await pg.exec(notificationsSchemaSql({}, auth))
+    await pg.exec(statusSchemaSql({}, auth))
     app = createAdmin({ resources: [], db: pg.db, authenticate: betterAuthAuthenticator({ auth }), auth, notifications: { senders: [recordingSender] }, status: {} })
     for (const name of ['alice', 'bob', 'carol'] as const) {
       const signedIn = await request('/api/auth/sign-in/email', { body: { email: `${name}@example.com`, password } })
@@ -71,7 +77,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
       const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
       const { token } = (await (await request('/api/auth/token', { cookie })).json()) as { token: string }
       const { user } = (await signedIn.clone().json()) as { user: { id: string } }
-      people[name] = { token, id: user.id }
+      people[name] = { token, cookie, id: user.id }
       // A phone of each, registered in the session it signed in with, so the device gets push while that session stands.
       expect((await request('/api/notifications/devices', { token, body: { kind: 'fcm', token: `${name}-phone` } })).status).toBe(200)
     }
@@ -86,6 +92,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
 
   afterAll(async () => {
     await pg?.close()
+  })
+
+  it('reads the statuses table its step wrote, with the foreign key to the users, as step 1', async () => {
+    const { status } = statusTargets({}, storeNames(auth))
+    expect(await statusModule.read(pg.db, status)).toEqual({ lastStep: 1, replaceables: {}, names: status.names })
   })
 
   it('shows a status to the members of an organization the person is in, and to no one else', async () => {
@@ -103,6 +114,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('status on real Postgres
 
   it("shows a person's one status in every organization they are in", async () => {
     await addMember(auth, { organization: 'globex', email: 'bob@example.com' })
+    await newToken('bob')
     await setStatus('bob', { availability: 'automatic', text: 'On vacation 🌴', clearsAt: null })
     expect((await statusesOf('carol')).map((status) => status.text)).toEqual(['On vacation 🌴'])
     expect((await statusesOf('alice')).map((status) => status.text)).toEqual(['On vacation 🌴'])

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { PgBoss, type Db as BossDb } from 'pg-boss'
-import type { Db } from '@protobase/query'
+import { scopedDb, type Db, type Organization, type ScopedTables } from '@protobase/query'
 import { runInBackground } from '../background-work'
 import { afterCommit } from '../commit-hooks'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
@@ -11,9 +11,11 @@ import { appBulkMailer } from '../mail/unsubscribe/bulk-mailer'
 import type { UnsubscribeLinks } from '../mail/unsubscribe/unsubscribe-links'
 import { pushJobName } from '../notifications/push-job-name'
 import { sendNotification } from '../notifications/send-notification'
+import { noOrganizationTables } from '../organization-scope/organization-tables'
 import { busyDatabase } from './busy-database'
 import { clearCurrentJobs, setCurrentJobs, type JobsEnqueuer } from './current'
 import { jobsDatabase } from './database'
+import { jobData, organizationOf } from './job-data'
 import type { EnqueuedJob, EnqueueOptions, JobDefinition } from './job-types'
 import { queueOptions, queueSettingsDiffer, sendOptions, workOptions } from './options'
 import { runJob, validatePayload } from './run-job'
@@ -23,6 +25,11 @@ import { jobsSchema } from './schema'
 
 export type StartJobsOptions = {
   db: Db
+  /**
+   * The tables whose rows belong to one organization, `createAdmin(...).organizationScope`: a job's `db` sees the rows
+   * of the organization it was enqueued in, and none in a job enqueued in none. Default none, for an app without organizations.
+   */
+  scope?: ScopedTables
   jobs: JobDefinition[]
   /** Runs the jobs in this process; `false` only enqueues them, for a process whose jobs another one runs. Default true. */
   work?: boolean
@@ -37,6 +44,11 @@ export type StartJobsOptions = {
   onError: (error: unknown) => void
   /** The time recurring jobs are scheduled from; tests pass their own. */
   now?: () => Date
+  /**
+   * When the app's bundle was built (ms), its version: while several versions serve one database, recurring jobs run on
+   * the schedules of the newest. Default the time the jobs take their definitions, for an app built at start.
+   */
+  builtAt?: number
   /**
    * What jobs send mail with (`context.mail`): by default the platform's SMTP server from `PROTOBASE_SMTP_URL` and
    * `PROTOBASE_MAIL_FROM`, when set; `false` turns mail off whatever the environment says.
@@ -73,6 +85,9 @@ export type JobsRuntime = JobsEnqueuer & {
 // pg-boss with what a Protobase host needs off: it never creates or migrates its schema (the project's migrations do),
 // keeps no instance registry, runs no scheduler (Protobase's own recurring jobs do), rebuilds no index and takes no
 // session state, so it works through a pooler in transaction mode. LISTEN/NOTIFY stays off for the same reason.
+/** A `jsonb` parameter of `jobs.enqueue`: the value as JSON, or SQL null for none. */
+const asJson = (value: unknown) => (value === undefined || value === null ? null : JSON.stringify(value))
+
 const createBoss = (db: BossDb, work: boolean) =>
   new PgBoss({
     db,
@@ -89,10 +104,10 @@ const createBoss = (db: BossDb, work: boolean) =>
 
 /**
  * Starts the app's jobs in this process: their queues, a worker per job unless `work` is false, and the maintenance
- * that retries jobs whose worker died. It reads the jobs schema, never changes it: check it first with
- * `checkJobsSchema`. Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
+ * that retries jobs whose worker died. It reads the jobs schema, never changes it: the startup checks the
+ * record of migrations for it first (`checkMigrationRecord`). Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
  */
-export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
+export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
   const base = mailer === undefined ? platformMailer() : mailer || undefined
   const mail = base && appBulkMailer(base, db, unsubscribe)
   let decrypter = decryptField
@@ -100,7 +115,9 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
   const boss = createBoss(database.db, work)
   boss.on('error', onError)
   await boss.start()
-  const schedules = createSchedules(boss, db, now)
+  const schedules = createSchedules(boss, db, now, () => builtAt ?? now().getTime())
+  // A job works in the organization it was enqueued in, if any.
+  const jobDb = (organization: Organization) => scopedDb(db, scope, organization)
 
   const definitions = new Map<string, JobDefinition>()
   const workers = new Map<string, { id: string; concurrency: number }>()
@@ -134,9 +151,12 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
       async ([job]) => {
         const current = definitions.get(definition.name) ?? definition
         return runInBackground(async () => {
-          if (current.options.schedule !== undefined && job!.singletonKey === scheduleKey) await schedules.following(current, job!.startAfter)
+          // A recurring run left from a schedule that no longer holds completes without running. Only its first try is
+          // checked: a retry waits for its retry time, which is none of the schedule's, and only makes sure a next run waits.
+          if (job!.singletonKey === scheduleKey && job!.retryCount > 0) await schedules.follow(current.name)
+          if (job!.singletonKey === scheduleKey && job!.retryCount === 0 && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
           // A job may send notifications when the app's jobs deliver them.
-          return [await runJob(current, job!, db, { mail, ...(decrypter && { decryptField: decrypter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
+          return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
         }, { longQueries: current.options.longQueries })
       },
     )
@@ -152,6 +172,8 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
       if (workers.delete(name)) await boss.offWork(name)
     }
     for (const definition of next) definitions.set(definition.name, definition)
+    // A process that only enqueues writes no schedules, as it may serve with a role that changes nothing: the processes
+    // of its version that run the jobs store them.
     if (!work) return
     for (const definition of next) await startWorker(definition)
     await schedules.sync(next)
@@ -162,7 +184,8 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
     if (!definitions.has(name)) throw new Error(`Job "${name}" is not among the app's jobs; export it from the module protobase.config.ts passes as \`jobs\``)
     const checked = await validatePayload(definition, payload)
     if ('invalid' in checked) throw new Error(checked.invalid)
-    const data = checked.value ?? null
+    const organization = organizationOf(target)
+    const data = jobData(checked.value, organization)
     // pg-boss runs a group's jobs by their transaction's start, then by id: an ordered job takes its id from the
     // database's uuidv7(), which rises within a session, so the jobs one transaction enqueues run in that order, those
     // of jobs.enqueue() among them.
@@ -175,7 +198,7 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
     const keyed = async (key: string) => {
       if (options.mode === 'replace') return (await boss.upsert(name, data as object, send)).jobs[0]
       const runAt = send.startAfter === undefined ? sql`null` : send.startAfter instanceof Date ? sql`${send.startAfter}::timestamptz` : sql`${sql.id(jobsSchema, 'job_now')}() + ${send.startAfter} * interval '1 second'`
-      const { rows } = await sql<{ id: string | null }>`select ${sql.id(jobsSchema, 'enqueue')}(${name}, ${data === null ? null : JSON.stringify(data)}::jsonb, ${runAt}, ${key}, null, ${send.priority ?? 0}) as id`.execute(target)
+      const { rows } = await sql<{ id: string | null }>`select ${sql.id(jobsSchema, 'enqueue')}(${name}, ${asJson(checked.value)}::jsonb, ${runAt}, ${key}, null, ${send.priority ?? 0}, ${asJson(organization)}::jsonb) as id`.execute(target)
       return rows[0]!.id
     }
     const id = options.key === undefined ? await boss.send(name, data as object, send) : await keyed(options.key)
@@ -190,12 +213,13 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
   const enqueueMany = async (definition: JobDefinition, target: Db, jobs: readonly EnqueuedJob[]) => {
     const { name } = definition
     if (!definitions.has(name)) throw new Error(`Job "${name}" is not among the app's jobs; export it from the module protobase.config.ts passes as \`jobs\``)
+    const organization = organizationOf(target)
     const sends = await Promise.all(
       jobs.map(async ({ payload, options = {} }) => {
         if (options.mode === 'replace') throw new Error(`Job "${name}": enqueueMany keeps a waiting job of a key; replace one with enqueue`)
         const checked = await validatePayload(definition, payload)
         if ('invalid' in checked) throw new Error(checked.invalid)
-        return { data: checked.value ?? null, send: sendOptions(definition.options, options), key: options.key }
+        return { payload: checked.value, data: jobData(checked.value, organization), send: sendOptions(definition.options, options), key: options.key }
       }),
     )
     const ids: string[] = []
@@ -210,10 +234,10 @@ export const startJobs = async ({ db, jobs, work = true, pollSeconds = 2, shutdo
     const keyed = sends.flatMap((job, place) => (job.key === undefined ? [] : [{ ...job, place }]))
     if (keyed.length > 0) {
       const at = (job: (typeof keyed)[number]) => job.send.startAfter
-      const { rows } = await sql<{ id: string | null }>`select ${sql.id(jobsSchema, 'enqueue')}(${name}, j.data, coalesce(j.run_at, ${sql.id(jobsSchema, 'job_now')}() + j.delay * interval '1 second'), j.key, null, j.priority) as id
-        from unnest(${keyed.map((job) => (job.data === null ? null : JSON.stringify(job.data)))}::jsonb[], ${keyed.map((job) => (at(job) instanceof Date ? at(job) : null))}::timestamptz[],
+      const { rows } = await sql<{ id: string | null }>`select ${sql.id(jobsSchema, 'enqueue')}(${name}, j.payload, coalesce(j.run_at, ${sql.id(jobsSchema, 'job_now')}() + j.delay * interval '1 second'), j.key, null, j.priority, ${asJson(organization)}::jsonb) as id
+        from unnest(${keyed.map((job) => asJson(job.payload))}::jsonb[], ${keyed.map((job) => (at(job) instanceof Date ? at(job) : null))}::timestamptz[],
           ${keyed.map((job) => (typeof at(job) === 'number' ? at(job) : null))}::float8[], ${keyed.map((job) => job.key!)}::text[], ${keyed.map((job) => job.send.priority ?? 0)}::integer[])
-          with ordinality as j(data, run_at, delay, key, priority, place)
+          with ordinality as j(payload, run_at, delay, key, priority, place)
         order by j.place`.execute(target)
       rows.forEach((row, n) => {
         if (!row.id) throw new Error(`Job "${name}" was not enqueued`)

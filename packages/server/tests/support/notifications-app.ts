@@ -13,9 +13,10 @@ import type { HistoryStore } from '../../src/notifications/history-store'
 import { devicesPath } from '../../src/notifications/paths'
 import { postgresDeviceStore } from '../../src/notifications/postgres-store'
 import { noProgress } from '../../src/notifications/push-payload'
-import { checkNotificationsSchema, notificationsMigration } from '../../src/notifications/schema'
 import type { PushSender } from '../../src/notifications/sender'
 import { checkedSend } from '../../src/notifications/send-input'
+import { limitsSchemaSql, notificationsSchemaSql } from '../../src/schema-modules/feature-schemas-sql'
+import type { TokenCheckOptions } from '../../src/better-auth/revocations/token-checks'
 import { openSnapshotDb, settled } from '../../../../test-support/sql-snapshot'
 
 export const origin = 'http://localhost:5173'
@@ -24,24 +25,24 @@ export const password = 'correct horse battery'
 export const fcm = (token: string) => ({ kind: 'fcm', token })
 export const browser = (name: string) => ({ kind: 'web', endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') } })
 
-type Served = { notifications?: boolean; store?: DeviceStore; historyStore?: HistoryStore; tables?: TableNames; mailer?: Mailer }
+type Served = { notifications?: boolean; store?: DeviceStore; historyStore?: HistoryStore; tables?: TableNames; mailer?: Mailer; tokens?: TokenCheckOptions }
 
 // An app with auth on a fresh store, an admin, Alice and Bob, and notifications in the devices table or `store`; with
-// `mailer`, auth sends its mail through it.
-export const serve = async ({ notifications = true, store, historyStore, tables, mailer }: Served = {}) => {
+// `mailer`, auth sends its mail through it; with `tokens`, its tokens are checked so (`auth.tokens`).
+export const serve = async ({ notifications = true, store, historyStore, tables, mailer, tokens }: Served = {}) => {
   const pg = await openSnapshotDb('empty')
   // Better Auth checks its schema once per instance: one writes the store, a new one serves it, as after a deploy.
   const authOn = async () => {
-    const made = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: mailer ?? false, operator: false, signInProviders: [], signInPerMinute: 100, ...(tables && { tables }) })
+    const made = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: mailer ?? false, operator: false, signInProviders: [], signInPerMinute: 100, ...(tables && { tables }), ...(tokens && { tokens }) })
     await made.$context
     await settled()
     return made
   }
   await pg.exec((await authSchemaMigration(await authOn()))!)
+  await pg.exec(limitsSchemaSql())
   const auth = await authOn()
   const options = { ...(store && { store }), ...(historyStore && { historyStore }) }
-  if (notifications && !(store && historyStore)) await pg.exec((await notificationsMigration(pg.db, options, auth))!)
-  if (notifications) await checkNotificationsSchema(pg.db, options, auth)
+  if (notifications && !(store && historyStore)) await pg.exec(notificationsSchemaSql(options, auth))
   const app = createAdmin({ resources: [], db: pg.db, authenticate: betterAuthAuthenticator({ auth }), auth, ...(notifications && { notifications: options }) })
   await createUser(auth, { email: 'root@example.com', password, role: 'admin' })
   const alice = await createUser(auth, { email: 'alice@example.com', password, role: 'user' })

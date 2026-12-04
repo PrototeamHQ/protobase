@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { groupTotals, series, type Measure } from '@protobase/query'
+import { groupTotals, series, type Measure, batchEachQuery } from '@protobase/query'
 import type { FilterExpr, ResourceModel } from '@protobase/schema'
 import { splitGroups } from './aggregate-splits'
 import { scoped, seriesRange } from './aggregate-service'
@@ -9,7 +9,6 @@ import { badRequest } from './problem'
 import { parseParams } from './params'
 import { labelRequests, relatedLabels } from './related-labels'
 import type { Entry } from './registry'
-import { readTransaction } from './transactions'
 import type { Session } from './types'
 
 const name = z.string().min(1)
@@ -95,7 +94,7 @@ export const aggregate = async (deps: Deps, entry: Entry, session: Session, inpu
       return { body: { group_by: params.group_by, split_by: params.split_by, granularity, time_zone: timeZone, ...parts }, warning: warning ?? splitWarning }
     }
     const points = range
-      ? await readTransaction(deps.db, deps.statementTimeoutMs, (trx) =>
+      ? await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
           series(trx, model, params.group_by, { range, granularity, timeZone, ...(filter && { filter }), ...(measure && { measure }), scope }))
       : []
     const groups = points.map(({ bucket, ...totals }) => ({ value: bucket, ...totals }))
@@ -103,9 +102,8 @@ export const aggregate = async (deps: Deps, entry: Entry, session: Session, inpu
   }
 
   const labels = params.label === undefined ? [] : await labelRequests(deps, session, model, [params.group_by], `${params.group_by}.${params.label}`)
-  const body = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const body = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     const totals = await groupTotals(trx, model, params.group_by, {
-      statementTimeoutMs: deps.statementTimeoutMs,
       ...(filter && { filter }),
       ...(measure && { measure }),
       ...(params.limit !== undefined && { limit: params.limit }),

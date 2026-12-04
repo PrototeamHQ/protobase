@@ -1,24 +1,31 @@
+import { batchEachQuery } from '@protobase/query'
 import type { Context } from 'hono'
 import type { Db } from '@protobase/query'
+import { callerActor } from '../api-keys/caller-settings'
 import type { Caller } from '../api-keys/resolve-caller'
+import type { AuthStoreTables } from '../better-auth/auth-tables'
 import { wakeDispatch } from '../changes/actor'
 import type { Deps } from '../deps'
-import { readTransaction, writeTransaction } from '../transactions'
+import { writeTransaction } from '../transactions'
 import { callerSettings } from './caller-settings'
 import { restError } from './rest-error'
 
 export type RestEnv = { Variables: { caller: Caller } }
 
-export type RestDeps = Pick<Deps, 'db' | 'registry' | 'statementTimeoutMs' | 'guard' | 'actorSetting'>
+export type RestDeps = Pick<Deps, 'db' | 'registry' | 'statementTimeoutMs' | 'guard' | 'actorSetting'> & {
+  /** The auth store's tables under the names the app gives them, which no request reaches, whatever resource is over them. */
+  storeTables?: AuthStoreTables
+}
 
 /**
  * Runs `work` in one transaction as the request's caller (see `callerSettings`), under the statement timeout;
  * read-only for a read, so a function that writes fails as on PostgREST.
  */
 export const asCaller = async <T>(deps: RestDeps, c: Context<RestEnv>, readOnly: boolean, work: (trx: Db) => Promise<T>) => {
-  const settings = callerSettings(c.get('caller'), deps.actorSetting)
-  if (readOnly) return readTransaction(deps.db, deps.statementTimeoutMs, work, settings)
-  const result = await writeTransaction(deps.db, deps.statementTimeoutMs, work, settings)
+  const caller = c.get('caller')
+  const settings = callerSettings(caller, deps.actorSetting)
+  if (readOnly) return batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs, settings }, work)
+  const result = await writeTransaction(deps.db, deps.statementTimeoutMs, work, settings, callerActor(caller))
   wakeDispatch(deps)
   return result
 }

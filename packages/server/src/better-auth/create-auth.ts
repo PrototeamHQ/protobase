@@ -17,6 +17,9 @@ import { mailSenderUseCheck, type MailSenderUseCheck } from '../personal-mail/ma
 import { sqlSenderStore, type MailSenderStore } from '../personal-mail/sender-store'
 import { sharedSenderReader, type SharedSenderReader } from '../personal-mail/shared-sender-store'
 import { storeSqlOf } from './store/store-sql'
+import { revocationClaims } from './revocations/revocation-claims'
+import { cleanRevocations } from './revocations/revocation-cleanup'
+import { tokenChecks, type TokenCheckOptions } from './revocations/token-checks'
 import { bothAccountHooks, connectionAccountHooks } from './connections/connection-account-hooks'
 import { connectionEvents, type ConnectionEvents } from './connections/connection-events'
 import { listConnections } from './connections/list-connections'
@@ -49,7 +52,11 @@ import { resolveOAuthApi, type OAuthApiOptions, type OAuthApiResource } from './
 import { mcpScope, mcpUnusedPaths, resolveMcp, type McpAuthOptions, type ResolvedMcp } from './mcp/mcp-plugins'
 import { lastOrganizationField, sessionOrganizationHooks } from './organizations/session-organization'
 import { resolvePersonalAccessTokens, type PersonalAccessTokensOptions } from './personal-access-tokens/options'
-import { personalAccessTokensPlugin } from './personal-access-tokens/token-plugin'
+import { personalAccessTokenPaths, personalAccessTokensPlugin } from './personal-access-tokens/token-plugin'
+import { keptNamesOf, pinOnce, type OrganizationsOff, type PinRead } from './organizations/kept-organizations'
+import { pinnedMembershipPlugin } from './organizations/pinned-membership'
+import { pinnedSessionHooks } from './organizations/pinned-sessions'
+import { plainStoreDb } from './store/store-db'
 import { organizationPlugin } from './organizations/organization-plugin'
 import { derivedSlugPlugin } from './organizations/derived-slug'
 import { protobaseOrganizationPlugin } from './organizations/protobase-plugin'
@@ -62,17 +69,19 @@ import { passkeyPlugin } from './passkey-plugin'
 import { passwordResetOptions } from './password-reset'
 import { mailPasswordChanged, passwordChangePlugin } from './password-change'
 import { passwordChecksPlugin } from './password-checks'
+import { createLimiter, type Limiter } from '../limits/limiter'
+import { authRateLimitStorage } from './auth-rate-limit-storage'
 import { setPasswordPath, setPasswordPlugin } from './set-password'
 import { rolesPlugin } from './roles/roles-plugin'
 import { versionedSecrets } from './secret-versions'
 import { signingKeyRotation, signingKeys } from './signing-keys'
-import type { RoleSession, RoleUser } from './roles/session-role'
 import type { Session } from '../types'
 import { platformSignInFor, platformSignInProvider, providerPagesOffPlugin, resolvePlatformSignIns, type PlatformSignIn, type ResolvedPlatformSignIn } from './platform-sign-in'
 import { readPlatformSignIns } from './platform-sign-in-env'
 import { hiddenAccountsPlugin, oneAccountPerProvider, singleSubjectField } from './platform-accounts'
 import { fixedAuthorizationParamsPlugin } from './platform-authorization-params'
 import { deviceLinksPlugin } from './platform-devices'
+import { checkDeviceSignIn } from './device-sign-in-check'
 import { appSignInPolicy } from './app-sign-in-policy'
 import { signInPolicyPlugin } from './policy-plugin'
 import { defaultSignInPolicy, type SignInPolicy } from './sign-in-policy'
@@ -81,6 +90,7 @@ import { idTokenSignInPlugin } from './id-token-sign-in'
 import type { samlPlugin } from './saml-plugin'
 import { emailInDomains, resolveSamlProviders, samlDisabledPaths, samlGuardPlugin, type ResolvedSamlProvider, type SsoOptions } from './saml-sign-in'
 import { noAccountMailPlugin } from './no-account-mail'
+import { signOutEndsSessionPlugin } from './sign-out-ends-session'
 import { emailCodeOptions, twoFactorCodeOptions, unusedEmailCodePaths } from './sign-in-mail'
 import { resolveSignUpDomains, signUpTakes } from './sign-up/sign-up-domains'
 import { signUpPaths, signUpPlugin } from './sign-up/sign-up-plugin'
@@ -268,6 +278,13 @@ export type CreateAuthOptions = {
    */
   signInProviders?: readonly PlatformSignIn[]
   /**
+   * Lets the platform's sign-in providers from the environment sign in devices (`PROTOBASE_SIGN_IN_DEVICES=true`, or
+   * `..._DEVICES` of a provider named by its id), which keep their tables in the store: a migration makes them, as it is
+   * written from the config alone. A provider of `signInProviders` with `devices: true` needs no switch. Without it, an
+   * environment provider that signs in devices stops the server at startup. Default off.
+   */
+  signInDevices?: boolean
+  /**
    * Single sign-on with the app's SAML 2.0 identity providers, for example `{ saml: [{ id: 'okta', name: 'Okta',
    * domains: ['example.com'], idp: { metadata } }] }` (see `SamlProvider`). Like `socialProviders`, a provider signs up
    * people without an account, with the default role, but only at its `domains`, where it also links to the account
@@ -279,6 +296,13 @@ export type CreateAuthOptions = {
    * are held globally (on the user) or per membership. Off by default: the app works as one organization.
    */
   organizations?: OrganizationsOptions
+  /**
+   * What the config says of organizations while they are off: their default organization and `authenticate.tenant`.
+   * The instance reads once whether the store still holds organizations, so they were on (`pinnedOrganization`), and
+   * then pins the default organization, refusing a tenant other than its id: only its members sign in and use their
+   * tokens, people who join become its members, and personal access tokens are made in it.
+   */
+  organizationsOff?: OrganizationsOff
   /**
    * Turns on an OAuth provider for MCP clients: a client such as an AI assistant or code editor that speaks MCP registers
    * itself, the person signs in on the app's own pages and allows it on the connect page, and the client gets tokens
@@ -304,6 +328,8 @@ export type CreateAuthOptions = {
    * digits and underscores ending in `_`, such as `invoices_`; it has no default. Off by default.
    */
   personalAccessTokens?: PersonalAccessTokensOptions
+  /** How a request's token is checked: against the token revocations by default, or in the database (`TokenCheckOptions`). */
+  tokens?: TokenCheckOptions
   /**
    * The ways the app proves that mail from a From address goes out from it, which its trusted code adds with
    * `add_verifier` (`auth/hooks.ts` `senderVerifiers`), or a host's runtime passes; needs `personalMail`. Default none.
@@ -317,7 +343,7 @@ const withEndedReplaced = <H extends { create?: object }>(hooks: H) => ({ ...hoo
 type SessionHooks = NonNullable<NonNullable<BetterAuthOptions['databaseHooks']>['session']>
 type SessionCreateBefore = NonNullable<NonNullable<SessionHooks['create']>['before']>
 
-// A session the connections refuse, as one a connection's own provider would start, is refused before any other hook.
+// A session `refuse` refuses, such as one a connection's own provider would start, is refused before the other hooks.
 const refusingConnectionSessions = (hooks: SessionHooks, refuse: SessionCreateBefore | undefined): SessionHooks => {
   if (!refuse) return hooks
   const before = hooks.create?.before
@@ -348,7 +374,11 @@ const platformPasskeyDomain = () => readPasskeyDomain(globalThis.process?.env ??
 
 const platformLockedAccounts = () => readLockedAccounts(globalThis.process?.env ?? {})
 
-const tokenLifetime = '15m'
+const tokenLifetimeSeconds = 15 * 60
+const tokenLifetime = `${tokenLifetimeSeconds}s`
+
+// The store's names the options give.
+const optionsNames = (options: CreateAuthOptions) => resolveNames({ schema: storeSchema({ options }), tables: options.tables, modules: modulesOf(options) })
 
 export { authBasePath }
 
@@ -369,8 +399,15 @@ const adminImpersonationPaths = ['/admin/impersonate-user', '/admin/stop-imperso
 export const providerTokenPaths = ['/get-access-token', '/refresh-token']
 
 type Resolved = {
+  /** The rate limits every process serving the app shares (`createLimiter`), which Better Auth's limits and the current-password checks count in. */
+  limiter: Limiter
   /** The store's names, from `resolveNames`; default those of `tables`. */
   names?: ResolvedNames
+  /**
+   * While organizations are off, maybe after being on: the store's names with them on (`keptNamesOf`), and the
+   * organization pinned, read from the store (`pinOnce`).
+   */
+  pinned?: { kept: ResolvedNames; pin: PinRead }
   /** The origins besides `baseURL`, from `resolveOrigins`. */
   origins?: string[]
   /** The RP ID of new passkeys, from `resolvePasskeyDomain`; default the host of `baseURL`. */
@@ -452,6 +489,13 @@ const noMailer = (): PersonalMail => ({ send: mailboxOff, sender: mailboxOff, se
 // organization plugin's own active-organization and accept endpoints are replaced by Protobase's.
 const organizationPaths = ['/organization/set-active', '/organization/accept-invitation']
 
+/**
+ * What a session whose user is no member of the pinned organization, such as one from before organizations were turned
+ * off, may not do: get an API token or a personal access token, or use an admin's powers over people, the sign-in
+ * policy and the registered clients, as creating or inviting someone who would then work in the default organization.
+ */
+const pinnedGuards = (path: string) => path === '/token' || path === personalAccessTokenPaths.create || ['/admin/', '/users/', '/policy/', '/openid-provider/'].some((prefix) => path.startsWith(prefix))
+
 /** The reads every page load makes, which the rate limit leaves out: they check a session, never a credential. */
 const pageLoadReads = ['/get-session', '/role/current', '/token']
 
@@ -459,8 +503,12 @@ const pageLoadReads = ['/get-session', '/role/current', '/token']
  * The options `createAuth` gives Better Auth, with the roles, default role, mailer, operator provider and platform
  * sign-in provider already resolved.
  */
-export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = resolveNames({ schema: storeSchema({ options }), tables: options.tables, modules: modulesOf(options) }), ...plugins }: Resolved) => {
+export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], passkeyDomain, roles, definitions, defaultRole, appName = defaultAppName, mailer, signUpRole, signUpDomains, signUpFields = resolveSignUpFields(undefined), operator, platformSignIn = [], saml = [], organizations, mcp, api, openId, personalAccessTokens, context = noContext, signInPolicy = defaultSignInPolicy, mobile, deletion, mailSenderUse, senderVerifications: verifications, personalMailer: mailOf = noMailer, sharedSenders, lockedAccounts = [], connections, names = optionsNames(options), pinned: off, limiter, ...plugins }: Resolved) => {
   const named = betterAuthNames(names)
+  // Organizations off, maybe after being on: the tables they keep, under their kept names, read while the pin holds.
+  const kept = off?.kept
+  const pin = off?.pin
+  const pinned = pin && pinnedSessionHooks(pin, context)
   const mailProviders = resolvePersonalMail(options.personalMail ?? [], Object.keys(options.socialProviders ?? {}), options.encryptOAuthTokens === true)
   const connectionHooks = connections && connections.resolved.length > 0 ? connectionAccountHooks(connections.resolved, connections.events) : undefined
   const ownProviders = (connections?.resolved ?? []).filter(({ declaration }) => 'oauth' in declaration).map(({ providerId }) => providerId)
@@ -495,12 +543,15 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       issuer: options.baseURL,
       audience: options.baseURL,
       // The token carries the session's active role alone; see `narrowClaims`. `sid` names the session, so the
-      // authenticator refuses the token once it is signed out (`checkTokenStanding`).
-      definePayload: async ({ user, session }) => {
-        const { activeRole, activeOrganizationId } = session as RoleSession
-        const wanted = [activeRole, (user as RoleUser).lastRole]
-        const claims = await tokenClaims(user, { wanted, organizationId: activeOrganizationId, ...(organizations && { organizations: (await context()).adapter }) })
-        return { ...claims, sid: session.id }
+      // authenticator refuses the token once it is signed out, against the revocations (`revocationClaims`) or the
+      // store (`checkTokenStanding`).
+      // The claims come from the session and the user as `revocationClaims` reads them after `rev`, not as given here.
+      definePayload: async ({ session: given }) => {
+        const store = await context()
+        const { session, user, claims: revocation } = await revocationClaims({ store: storeSqlOf(store), adapter: store.adapter }, given, tokenLifetimeSeconds)
+        const wanted = [session.activeRole, user.lastRole]
+        const claims = await tokenClaims(user, { wanted, organizationId: session.activeOrganizationId, ...(organizations && { organizations: store.adapter }) })
+        return { ...claims, sid: session.id, ...revocation }
       },
     },
     // Tokens come from `/token` only, which the sign-in policy holds back until required methods are set up.
@@ -583,7 +634,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       // After the policy's plugin, so an emailed code it refuses makes no account.
       ...(mail && codeSignUp ? [codeSignUpPlugin({ role: codeSignUp, ...(signUpDomains && { domains: signUpDomains }), mail })] : []),
       idTokenSignInPlugin({ tokenSignIn: signIns.filter(({ tokenSignIn }) => tokenSignIn).map(({ provider, clientId, devices }) => ({ provider, clientId, devices })) }),
-      passwordChecksPlugin(),
+      passwordChecksPlugin(limiter),
       setPasswordPlugin(),
       passwordChangePlugin(mail),
       ...(options.leakedPasswords ? [leakedPasswordsPlugin()] : []),
@@ -591,6 +642,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       staffSignInPlugin({ ...(operator && { operator }), ...(mail && { mail }), defaultPolicy: signInPolicy, names: named }),
       rolesPlugin({ definitions, names: named }),
       lastAdminGuardPlugin(),
+      signOutEndsSessionPlugin(),
       // After the last-admin guard, so a refused removal deletes nothing of the user.
       ...(deletion ? [deletion.plugin] : []),
       ...(organizations
@@ -605,7 +657,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         ...(organizations && { organizations }),
       }),
       ...(passwordHashes.length > 0 ? [rehashPasswordsPlugin(passwordHashes)] : []),
-      ...(personalAccessTokens ? [personalAccessTokensPlugin({ options: personalAccessTokens, definitions, names: named, organizations: Boolean(organizations) })] : []),
+      ...(off ? [pinnedMembershipPlugin(off.kept, off.pin, pinnedGuards)] : []),
+      ...(personalAccessTokens ? [personalAccessTokensPlugin({ options: personalAccessTokens, definitions, names: named, organizations: Boolean(organizations), ...(off && { pinned: off }) })] : []),
       ...(mailProviders.length > 0 ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
       ...(mcp ? loaded(plugins.mcpAuthPlugins, 'mcp')({ mcp, ...(api && { api }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
@@ -618,6 +671,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       user: {
         create: {
           before: async (user, context) => {
+            await pinned?.user.before(user, context)
             const given = String((user as { role?: unknown }).role ?? '').split(',').map((name) => name.trim()).filter(Boolean)
             const unknown = given.find((name) => !roles.includes(name))
             if (given.length === 0 || unknown !== undefined) {
@@ -632,11 +686,18 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
             // An admin, or the host, creates the account for an address they vouch for; so does a SAML provider, at its domains.
             return { data: confirmedOnCreate(context?.path === '/admin/create-user' || samlProvider ? { ...withId, emailVerified: true } : withId, new Date()) }
           },
-          ...(options.onUserCreated && { after: options.onUserCreated }),
+          ...(pinned
+            ? {
+                after: async (user, context) => {
+                  await pinned.user.after(user)
+                  await options.onUserCreated?.(user, context)
+                },
+              }
+            : options.onUserCreated && { after: options.onUserCreated }),
         },
         update: { before: async (user) => ({ data: confirmedOnUpdate(user, new Date()) }) },
       },
-      session: refusingConnectionSessions(withEndedReplaced(organizations ? sessionOrganizationHooks(context) : {}) as SessionHooks, connectionHooks?.session.create?.before),
+      session: refusingConnectionSessions(refusingConnectionSessions(withEndedReplaced(organizations ? sessionOrganizationHooks(context) : {}) as SessionHooks, connectionHooks?.session.create?.before), pinned?.session),
       // Linking a mailbox makes that account the one mail goes through; linking a connection's account resumes its
       // triggers; a person holds one account of each platform provider, but for one of devices.
       account: ((mail) => (connectionHooks ? bothAccountHooks(mail, connectionHooks.account) : mail))(bothAccountHooks(oneAccountPerProvider(singleSubject), mailLinkHooks(mailProviders))),
@@ -645,6 +706,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       enabled: true,
       window: 60,
       max: 100,
+      // Counted in the limits schema, so every process serving the app counts the same takes.
+      customStorage: authRateLimitStorage(limiter),
       customRules: {
         // Every page load reads the session, the role it acts with and its token: limiting them would refuse browsing.
         ...Object.fromEntries(pageLoadReads.map((path) => [path, false as const])),
@@ -714,6 +777,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const signInSettings = options.signInProviders ?? platformSignInSettings()
   const socialProviders = Object.keys(options.socialProviders ?? {})
   const platformSignIn = platformSignInFor(resolvePlatformSignIns(signInSettings, options.baseURL), socialProviders)
+  checkDeviceSignIn(platformSignIn, modulesOf(options))
   const saml = resolveSamlProviders(options.sso?.saml ?? [], [...socialProviders, ...platformSignIn.map(({ provider }) => provider)])
   const personalMail = resolvePersonalMail(options.personalMail ?? [], socialProviders, options.encryptOAuthTokens === true)
   if (Object.keys(options.connections ?? {}).length > 0 && options.encryptOAuthTokens !== true) throw new Error("auth.connections: the connected accounts' tokens would be stored in plain text; turn on auth.encryptOAuthTokens")
@@ -745,12 +809,17 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   // Deleting a user revokes their connected accounts and parks the triggers on them, as disconnecting each would.
   if (resolvedConnections.length > 0) deletion.set('connections', releaseUserConnections({ connections: resolvedConnections, events, allowPrivateAddresses, context }))
   const lockedAccounts = platformLockedAccounts()
-  const names = resolveNames({ schema: storeSchema({ options }), tables: options.tables, modules: modulesOf(options) })
-  const authOptions = betterAuthOptions(options, { ...plugins, names, mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
+  const names = optionsNames(options)
+  // Every app the config serves passes `organizationsOff` (`appAuthOptions`); `createAuth` itself is internal, and its
+  // callers without the option, such as tests over a store with every module's tables, keep organizations out of sign-in.
+  const kept = options.organizationsOff && !options.organizations ? keptNamesOf(names) : undefined
+  const pin = kept && pinOnce(plainStoreDb({ options }), kept, options.organizationsOff!)
+  const authOptions = betterAuthOptions(options, { ...plugins, limiter: createLimiter(() => plainStoreDb({ options })), names, ...(kept && pin && { pinned: { kept, pin } }), mobile, deletion, mailSenderUse: senderUse, ...(verifications && { senderVerifications: verifications }), personalMailer: mailboxOf, sharedSenders, lockedAccounts, origins, passkeyDomain, roles, definitions, defaultRole, ...(appName && { appName }), mailer, signUpRole, ...(signUpDomains && { signUpDomains }), signUpFields, operator, platformSignIn, saml, signInPolicy, ...(organizations && { organizations }), ...(mcp && { mcp }), ...(api && { api }), ...(openId && { openId }), ...(personalAccessTokens && { personalAccessTokens }), context, connections: { resolved: resolvedConnections, events, allowPrivateAddresses } })
   // Better Auth merges the plugins' endpoints by key, so a clash would hide one of them without a word.
   assertNoEndpointKeyClashes(authOptions.plugins)
   const auth = betterAuth(authOptions)
   instance = auth as unknown as { $context: Promise<AuthContext> }
+  const tokens = tokenChecks(options.tokens, async () => storeSqlOf(await context()))
   const senderStore: MailSenderStore = { ...sqlSenderStore(async () => storeSqlOf(await context())), ...(verifications && { proofsOf: verifications.proofsOf }), sharedWith: sharedSenders }
   return Object.assign(auth, {
     /**
@@ -771,6 +840,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     mailSenderUse: { set: senderUse.set },
     /** Issuer and audience of the tokens: `baseURL`, on every origin. */
     issuer: options.baseURL,
+    /** How a request's token is checked (`auth.tokens`), with this instance's copy of the revocations. */
+    tokens,
     /** Every origin the app is served on, `baseURL`'s first. */
     origins: appOrigins(options.baseURL, origins),
     /** The RP ID of new passkeys. */
@@ -778,6 +849,14 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     roles,
     roleDefinitions: definitions,
     organizations,
+    /**
+     * The organization everyone works in while organizations are off after being on, `undefined` while they are on or
+     * were never on; read from the store once (`pinOnce`), and refused with a tenant other than its id, which the
+     * server's startup checks ask first.
+     */
+    pinnedOrganization: pin ?? (async () => undefined),
+    /** The tables of organizations that sign-in reads while they are off, when the store holds them only after they were on. */
+    keptTables: kept ? [kept.table('member').name] : [],
     defaultRole,
     /** New users get their ids from `generateUserId` instead of Better Auth's random text. */
     generatesUserIds: Boolean(options.generateUserId),
@@ -844,6 +923,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     personalAccessTokens,
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
+    /** Deletes the token revocations no token outlives, which nothing else deletes: a step of the serving process's prune. */
+    cleanTokenRevocations: async () => cleanRevocations(storeSqlOf(await context())),
   })
 }
 

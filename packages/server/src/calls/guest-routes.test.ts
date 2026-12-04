@@ -6,6 +6,7 @@ import { entriesPerMinute, refusalsPerMinute } from './guest-limits'
 import { guestRoutes } from './guest-routes'
 import type { GuestStore } from './guest-store'
 import { guestTokenPrefix, linkTokenPrefix, newToken, tokenHash } from './guest-tokens'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const link = newToken(linkTokenPrefix)
 
@@ -23,7 +24,7 @@ const lobby = () => {
   }
   const runtime = { guests: () => guests } as unknown as CallsRuntime
   const calls = { runtime: async () => runtime } as unknown as CallsService
-  const app = guestRoutes({ calls, addressOf: (request) => request.headers.get('x-test-address'), onError: createErrorHandler(vi.fn()), report: vi.fn() })
+  const app = guestRoutes({ calls, limiter: countingLimiter().limiter, addressOf: (request) => request.headers.get('x-test-address'), onError: createErrorHandler(vi.fn()), report: vi.fn() })
   const request = (method: string, init: { from?: string; token?: string; body?: object } = {}) =>
     app.request('/lobby', {
       method,

@@ -4,9 +4,10 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { changesMigration, createUser, jobsSchemaMigration, relayMigration } from '@protobase/server'
-import { createAuth } from '@protobase/server/internal'
+import { captureSchemaSql, createUser, jobsSchemaSql, neededModules, relaySchemaSql } from '@protobase/server'
+import { createAuth, settingsStoreNames } from '@protobase/server/internal'
 import { run } from '../../packages/cli/tests/support/auth-project'
+import { recordModules } from '../../packages/cli/tests/support/recorded-modules'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import * as resources from './app/config'
@@ -38,6 +39,39 @@ const freePort = () =>
     })
   })
 
+// Resolves with whether protobase dev is ready, or exited because another socket held its port.
+const readyOrPortTaken = (dev: ChildProcess) =>
+  new Promise<'ready' | 'port taken'>((resolve, reject) => {
+    let output = ''
+    const collect = (chunk: Buffer) => {
+      output += chunk
+      if (output.includes('protobase dev ready')) resolve('ready')
+    }
+    dev.stdout?.on('data', collect)
+    dev.stderr?.on('data', collect)
+    // `close`, not `exit`: the output is whole only once its streams close
+    dev.once('close', (code) => {
+      if (/Port \d+ is in use by another server/.test(output)) resolve('port taken')
+      else reject(new Error(`protobase dev exited with ${code}:\n${output}`))
+    })
+  })
+
+// Starts protobase dev on a port `freePort` found, and on another one when a socket took that port between `freePort`
+// releasing it and dev binding it, as any client socket of a parallel test may. `started` gets each process as it starts,
+// so a start that never gets ready is stopped too.
+const devOnFreePort = async (projectDir: string, env: Record<string, string>, started: (dev: ChildProcess) => void) => {
+  for (let tries = 0; tries < 5; tries++) {
+    const port = await freePort()
+    const dev = spawn(process.execPath, [bin, 'dev', '--port', String(port), '--cache-dir', path.join(projectDir, '.vite-cache')], {
+      cwd: projectDir,
+      env: { ...process.env, ...env },
+    })
+    started(dev)
+    if ((await readyOrPortTaken(dev)) === 'ready') return port
+  }
+  throw new Error('protobase dev found its port taken 5 times in a row')
+}
+
 describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a relay of its own', () => {
   let database: PostgresDatabase
   let projectDir: string
@@ -47,13 +81,16 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
 
   beforeAll(async () => {
     database = await openPostgresDatabase('auth')
+    // The app has organizations off, so its store holds none, as one where they were never on: the template's default
+    // organization would pin it to one (`pinnedOrganization`).
+    await database.exec('delete from organization')
     const auth = createAuth({ database: { dialect: database.dialect, type: 'postgres' }, baseURL: 'http://localhost', secret, mailer: false })
     user = String((await createUser(auth, { email: 'dev@example.com', name: 'dev', password, role: 'admin' })).id)
     const models = Object.values(resources).map((entry) => entry.toModel())
-    await database.exec((await jobsSchemaMigration(database.db))!)
+    await database.exec(jobsSchemaSql())
     await database.exec(tables)
-    await database.exec((await changesMigration(database.db, models))!)
-    await database.exec((await relayMigration(database.db, auth, false, channels, models))!)
+    await database.exec(captureSchemaSql(models))
+    await database.exec(relaySchemaSql(auth, channels, models))
     await database.exec(`insert into conversations (title) values ('general'); insert into conversation_members (conversation_id, user_id) values (1, '${user}');`)
 
     // A copy of the app, since protobase dev writes its snapshot and state into the project.
@@ -65,22 +102,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     if (recorded.status !== 0) throw new Error(`protobase auth migration failed:\n${recorded.stderr}`)
     const migrations = path.join(projectDir, 'db/migrations')
     for (const file of await readdir(migrations)) await database.exec(await readFile(path.join(migrations, file), 'utf8'))
-    const port = await freePort()
+    // The jobs schema, change capture and relay made above, as a migration of the app would record them, with the
+    // store's names its config's auth gives.
+    await recordModules(database.db, neededModules({ models, views: [], jobs: [], signIn: true, authStore: settingsStoreNames({ schema: 'public' }), realtime: { relay: { channels } } }))
+    const port = await devOnFreePort(projectDir, env, (started) => (dev = started))
     base = `http://localhost:${port}`
-    dev = spawn(process.execPath, [bin, 'dev', '--port', String(port), '--cache-dir', path.join(projectDir, '.vite-cache')], {
-      cwd: projectDir,
-      env: { ...process.env, ...env },
-    })
-    await new Promise<void>((resolve, reject) => {
-      let output = ''
-      const collect = (chunk: Buffer) => {
-        output += chunk
-        if (output.includes('protobase dev ready')) resolve()
-      }
-      dev.stdout?.on('data', collect)
-      dev.stderr?.on('data', collect)
-      dev.once('exit', (code) => reject(new Error(`protobase dev exited with ${code}:\n${output}`)))
-    })
   })
 
   afterAll(async () => {

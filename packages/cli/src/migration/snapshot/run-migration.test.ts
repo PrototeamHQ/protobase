@@ -1,7 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { MigrationPart } from '../parts'
+import { f, resource } from '@protobase/schema'
+import { neededModules } from '@protobase/server'
+import { noInput, schemaModules } from '@protobase/server/internal'
 import { runMigration } from './run-migration'
 import { authOf, cleanProjects, counterIds, migrate, migrationsOf, newProject, olderProject, projectFiles } from './project-fixture'
 import { readSnapshot } from './snapshot-file'
@@ -17,7 +19,7 @@ describe('protobase migration', () => {
     expect(text.split('\n').slice(0, 4)).toEqual([
       '-- protobase:id 00000000-0000-4000-8000-000000000001',
       '-- protobase:version 1.0.0',
-      '-- protobase:steps auth=5 two_factor=1 passkeys=2 sign_in_policy=1 staff_sign_in=2 platform_devices=1',
+      '-- protobase:steps auth=8 two_factor=1 passkeys=2 sign_in_policy=1 staff_sign_in=2',
       `-- protobase:model ${(await readSnapshot(dir))!.modelHash}`,
     ])
     expect(text).toContain('\n-- The auth schema changes this version of Protobase needs.\n')
@@ -57,9 +59,11 @@ describe('protobase migration', () => {
     const text = await readFile(file!, 'utf8')
     expect(text).toContain('-- auth 4 verification_pattern_index:')
     expect(text).toContain('-- auth 5 user_name_search:')
+    expect(text).toContain('-- auth 6 drop_version_record:')
+    expect(text).toContain('-- auth 7 token_revocations:')
     expect(text).not.toContain('-- auth 3 ')
-    expect(text).not.toContain('auth_migrations" (\n')
-    expect((await readSnapshot(dir))!.model.auth!.modules.auth!.lastStep).toBe(5)
+    expect(text).not.toMatch(/create table[^(]*auth_migrations/)
+    expect((await readSnapshot(dir))!.model.auth!.modules.auth!.lastStep).toBe(8)
   })
 
   it('records that organizations were on', async () => {
@@ -90,31 +94,27 @@ describe('protobase migration', () => {
     expect(path.basename((await migrate(dir, authOf()))!)).toBe('008_auth.sql')
   })
 
-  describe("the relay's part, on a database without the sessions table", () => {
-    // As the relay's part compares there: the trigger is missing, and only the auth store's steps create the table.
-    const relay: MigrationPart = {
-      name: 'relay',
-      title: 'The relay trigger',
-      sql: async ({ authWritten }) => {
-        if (!authWritten) throw new Error('no sessions table')
-        return 'create trigger relay_session_ended;'
-      },
-    }
-    const withRelay = (dir: string) => runMigration({ projectDir: dir, dir: migrationsOf(dir), auth: authOf(), database: { url: 'postgres://unused', parts: [relay] }, protobaseVersion: '1.0.0', newId: counterIds() })
+  it("writes the relay module, whose trigger is on the sessions table, after the auth store's steps the same file writes", async () => {
+    const dir = await newProject()
+    const modules = { jobs: noInput, relay: { names: { sessions: '"session"' }, resources: { members: {} } } }
+    const file = await runMigration({ projectDir: dir, dir: migrationsOf(dir), auth: authOf(), modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    expect(path.basename(file!)).toBe('001_auth_jobs_relay.sql')
+    const text = await readFile(file!, 'utf8')
+    expect(text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(text.indexOf(`-- ${schemaModules.relay.title}.`))
+    expect(text.indexOf('create trigger relay_session_ended after delete on "session"')).toBeGreaterThan(text.indexOf('-- The auth schema changes this version of Protobase needs.'))
+  })
 
-    it("is written after the auth store's steps the same file writes", async () => {
-      const dir = await newProject()
-      const file = await withRelay(dir)
-      expect(path.basename(file!)).toBe('001_auth_relay.sql')
-      const text = await readFile(file!, 'utf8')
-      expect(text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(text.indexOf('-- The relay trigger.'))
-    })
-
-    it("is compared without the auth store's steps once the file writes none", async () => {
-      const dir = await newProject()
-      await migrate(dir, authOf())
-      await expect(withRelay(dir)).rejects.toThrow('no sessions table')
-    })
+  it("writes what the rollups set from the records in the file's .after.sql, which the file then waits on", async () => {
+    const dir = await newProject()
+    const lines = resource('lines').table('lines').fields({ id: f.integer(), order_id: f.relation('orders') }).primaryKey((r) => r.id)
+    const orders = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
+    const modules = neededModules({ models: [orders.toModel(), lines.toModel()], views: [], jobs: [], signIn: false })
+    const file = await runMigration({ projectDir: dir, dir: migrationsOf(dir), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    expect(path.basename(file!)).toBe('001_computed.sql')
+    expect(await readFile(file!, 'utf8')).toContain('create trigger "orders_count_rollup"')
+    expect(await readFile(file!.replace(/\.sql$/, '.after.sql'), 'utf8')).toBe(
+      `-- ${schemaModules.computed.title}.\n-- The function and trigger that keep a rollup of orders.count.\nupdate "public"."orders" as p set "count" = (select count(*) from "public"."lines" as c where c."order_id" = p."id") where true;\n`,
+    )
   })
 
   it("records the user view of users.keyTable as external, and a snapshot's external user table stays untouched", async () => {

@@ -1,5 +1,6 @@
 import type { AssistantCardPart, AssistantTone } from '@protobase/schema'
-import type { Conversation } from './conversations'
+import type { Locale } from '@protobase/schema/internal'
+import { messages } from '../locale/messages'
 
 export type ApprovalRequest = {
   title: string
@@ -11,44 +12,47 @@ export type ApprovalRequest = {
   badge?: string
   approveLabel?: string
   rejectLabel?: string
-  /** Without an answer by then, the request is `expired`. Default 10 minutes. */
+  /** An answer after it counts as `expired`. Default 10 minutes. */
   timeoutMs?: number
 }
 
 export type ApprovalAnswer = 'approved' | 'rejected' | 'expired'
 
-const notes = { approved: 'Approved.', rejected: 'Rejected. Nothing ran.', expired: 'Not answered in time. Nothing ran.' }
-
 /**
- * Shows a card with Approve and Reject buttons in the assistant message `messageId` and resolves with the user's
- * answer, or `expired` after the timeout. The card then loses its buttons and says what was answered.
+ * Thrown by `ToolContext.approve` while the user has not answered: the dock shows the request as a card and the turn
+ * stops, MCP asks the client. Either way the tool runs again from the start once the user answered, and `approve` then
+ * returns the answer, so a tool calls it once, before it changes anything.
  */
-export const requestApproval = (conversation: Conversation, messageId: string, request: ApprovalRequest) => {
-  const card: AssistantCardPart = {
-    type: 'card',
-    id: crypto.randomUUID(),
-    title: request.title,
-    tone: request.tone ?? 'warning',
-    ...(request.badge && { badge: request.badge }),
-    ...(request.body && { body: request.body }),
-    ...(request.code && { code: request.code }),
-    ...(request.fields && { fields: request.fields }),
+export class ApprovalNeeded extends Error {
+  constructor(readonly request: ApprovalRequest) {
+    super('The user has not answered the approval yet')
   }
-  conversation.apply({
-    type: 'part',
-    messageId,
-    part: { ...card, actions: [{ id: 'approve', label: request.approveLabel ?? 'Approve', style: 'primary' }, { id: 'reject', label: request.rejectLabel ?? 'Reject' }] },
-  })
-  return new Promise<ApprovalAnswer>((resolve) => {
-    const answer = (value: ApprovalAnswer) => {
-      clearTimeout(timer)
-      stop()
-      conversation.apply({ type: 'part', messageId, part: { ...card, note: notes[value] } })
-      resolve(value)
-    }
-    const timer = setTimeout(() => answer('expired'), request.timeoutMs ?? 600_000)
-    const stop = conversation.onAction(card.id, (actionId) => {
-      if (actionId === 'approve' || actionId === 'reject') answer(actionId === 'approve' ? 'approved' : 'rejected')
-    })
-  })
+}
+
+/** How a card ended: answered, or closed without an answer by a new message or a server that stopped mid-call. */
+export type CardEnd = ApprovalAnswer | 'declined' | 'interrupted'
+
+const text = messages('assistant/approval')
+
+/** The card of `request`, with Approve and Reject buttons; English unless `locale` names the user's language. */
+export const approvalCard = (request: ApprovalRequest, locale: Locale = 'en'): AssistantCardPart => ({
+  type: 'card',
+  id: crypto.randomUUID(),
+  title: request.title,
+  tone: request.tone ?? 'warning',
+  ...(request.badge && { badge: request.badge }),
+  ...(request.body && { body: request.body }),
+  ...(request.code && { code: request.code }),
+  ...(request.fields && { fields: request.fields }),
+  actions: [{ id: 'approve', label: request.approveLabel ?? text(locale)('approve'), style: 'primary' }, { id: 'reject', label: request.rejectLabel ?? text(locale)('reject') }],
+})
+
+/** The card once it ended: without its buttons, saying how it ended. */
+export const endedCard = ({ actions: _actions, ...card }: AssistantCardPart, end: CardEnd, locale: Locale = 'en'): AssistantCardPart => ({ ...card, note: text(locale)(end) })
+
+/** The answer a click on button `actionId` gives at `now`: `expired` past `expiresAt`, none for a button the card lacks. */
+export const clickedAnswer = (actionId: string, expiresAt: string, now: Date): ApprovalAnswer | undefined => {
+  if (actionId !== 'approve' && actionId !== 'reject') return
+  if (now.getTime() >= Date.parse(expiresAt)) return 'expired'
+  return actionId === 'approve' ? 'approved' : 'rejected'
 }

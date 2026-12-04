@@ -1,9 +1,13 @@
-import { Kysely, sql } from 'kysely'
+import { Kysely, sql, type RawBuilder } from 'kysely'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineJob } from '../src/jobs/define-job'
 import type { JobDefinition } from '../src/jobs/job-types'
 import { startJobs, type JobsRuntime, type StartJobsOptions } from '../src/jobs/runtime'
-import { checkJobsSchema, jobsSchemaMigration } from '../src/jobs/schema'
+import { functionsVersion } from '../src/jobs/functions-sql'
+import { readJobData } from '../src/jobs/job-data'
+import { jobsModule, jobsSchemaSql } from '../src/jobs/jobs-module'
+import { latestModel } from '../src/schema-modules/module-difference'
+import { noInput } from '../src/schema-modules/schema-module'
 import { openSnapshotDb } from '../../../test-support/sql-snapshot'
 
 // The jobs schema and enqueueing from SQL, with no worker running: what the runtime does with the jobs is in
@@ -26,28 +30,30 @@ type Row = { state: string; data: unknown; singleton_key: string | null }
 const row = async (db: Kysely<any>, id: string) => (await sql<Row>`select * from jobs.job where id = ${id}`.execute(db)).rows[0]
 
 describe('the jobs schema', () => {
-  it('is checked at startup, written by the migration and never changed by the server', async () => {
+  it('is read as the step and functions version the database has, once a migration made it', async () => {
     const pg = await openSnapshotDb('empty')
     const db = pg.db
-    await expect(checkJobsSchema(db)).rejects.toThrow('The jobs schema is missing. Write it as a migration with `protobase migration`')
-    const migration = await jobsSchemaMigration(db)
-    expect(migration).toContain('CREATE SCHEMA IF NOT EXISTS jobs;')
-    await expect(checkJobsSchema(db)).rejects.toThrow('missing')
+    expect(await jobsModule.read(db, noInput)).toBeUndefined()
     // In one transaction, as a project's db:migrate applies its files.
-    await db.transaction().execute((trx) => sql.raw(migration!).execute(trx))
-    await checkJobsSchema(db)
-    expect(await jobsSchemaMigration(db)).toBeUndefined()
+    await db.transaction().execute((trx) => sql.raw(jobsSchemaSql()).execute(trx))
+    expect(await jobsModule.read(db, noInput)).toEqual(latestModel(jobsModule))
   })
 
-  it("writes Protobase's functions again when they are missing, and refuses a pg-boss schema of another version", async () => {
+  it('reads functions that are missing as absent unless one is older, and refuses a pg-boss schema newer than or of a version no step records', async () => {
     const db = await jobsDb()
-    await sql`drop function jobs.enqueue`.execute(db)
-    await expect(checkJobsSchema(db)).rejects.toThrow('The jobs schema is behind this version of Protobase')
-    const migration = await jobsSchemaMigration(db)
-    expect(migration).toMatch(/^create or replace function jobs\.enqueue/)
-    expect(migration).not.toContain('CREATE TABLE')
-    await sql`update jobs.version set version = 99`.execute(db)
-    await expect(checkJobsSchema(db)).rejects.toThrow('pg-boss schema version 99, newer than the 45 this version of Protobase runs')
+    await sql.raw(`comment on function jobs.next_due() is 'Protobase jobs ${functionsVersion - 1}'`).execute(db)
+    expect(await jobsModule.read(db, noInput)).toEqual({ lastStep: 1, replaceables: { functions: functionsVersion - 1 } })
+    await sql`drop function jobs.enqueue(text, jsonb, timestamptz, text, text, integer, jsonb)`.execute(db)
+    expect(await jobsModule.read(db, noInput)).toEqual({ lastStep: 1, replaceables: { functions: functionsVersion - 1 } })
+    await sql.raw(`comment on function jobs.next_due() is 'Protobase jobs ${functionsVersion}'`).execute(db)
+    expect(await jobsModule.read(db, noInput)).toEqual({ lastStep: 1, replaceables: {} })
+    // An overload by the same name is not the function the functions' SQL makes.
+    await sql.raw(`create function jobs.enqueue(job_name text) returns uuid language sql as 'select null::uuid'; comment on function jobs.enqueue(text) is 'Protobase jobs ${functionsVersion}'`).execute(db)
+    expect(await jobsModule.read(db, noInput)).toEqual({ lastStep: 1, replaceables: {} })
+    await sql`update jobs.version set version = 46`.execute(db)
+    await expect(jobsModule.read(db, noInput)).rejects.toThrow('The jobs schema is at pg-boss schema version 46, newer than the 45 this version of Protobase records: upgrade Protobase')
+    await sql`update jobs.version set version = 44`.execute(db)
+    await expect(jobsModule.read(db, noInput)).rejects.toThrow('The jobs schema is at pg-boss schema version 44, which no step of this version of Protobase records')
   })
 })
 
@@ -72,6 +78,30 @@ describe('jobs from SQL', () => {
     await expect(sql`select jobs.enqueue('ordered')`.execute(db)).rejects.toThrow('Job "ordered" is ordered: pass its group_key')
     const grouped = await sql<{ id: string }>`select jobs.enqueue('ordered', group_key => 'g1') as id`.execute(db)
     expect((await row(db, grouped.rows[0]!.id))!.singleton_key).toBe('g1')
+  })
+
+  it('keeps a payload that holds ~organization as payload, so it never names the organization', async () => {
+    const db = await jobsDb()
+    const read = async (id: string) => readJobData((await row(db, id))!.data)
+    const enqueued = async (query: RawBuilder<unknown>) => ((await query.execute(db)).rows[0] as { id: string }).id
+    expect(await read(await enqueued(sql`select jobs.enqueue('x', '{"~organization":"org_b","payload":1}') as id`))).toEqual({ payload: { '~organization': 'org_b', payload: 1 }, organization: undefined })
+    expect(await read(await enqueued(sql`select jobs.enqueue('x', '{"~organization":"org_b"}', key => 'k') as id`))).toEqual({ payload: { '~organization': 'org_b' }, organization: undefined })
+    // Any other payload is stored as given.
+    expect((await row(db, await enqueued(sql`select jobs.enqueue('x', '{"organization":"org_b"}') as id`)))!.data).toEqual({ organization: 'org_b' })
+    expect((await row(db, await enqueued(sql`select jobs.enqueue('x', '[1]') as id`)))!.data).toEqual([1])
+    expect((await row(db, await enqueued(sql`select jobs.enqueue('x') as id`)))!.data).toBeNull()
+  })
+
+  it("stores the runtime's organization beside the payload, and takes only a string or a number as one", async () => {
+    const db = await jobsDb()
+    const enqueue = async (payload: string | null, organization: string | null) =>
+      (await sql<{ id: string }>`select jobs.enqueue('x', ${payload}::jsonb, null, null, null, 0, ${organization}::jsonb) as id`.execute(db)).rows[0]!.id
+    expect((await row(db, await enqueue('{"n":1}', '"org_a"')))!.data).toEqual({ '~organization': 'org_a', payload: { n: 1 } })
+    expect((await row(db, await enqueue(null, '7')))!.data).toEqual({ '~organization': 7, payload: null })
+    expect((await row(db, await enqueue('{"n":1}', 'null')))!.data).toEqual({ n: 1 })
+    for (const organization of ['{"id":"org_a"}', '["org_a"]', 'true']) {
+      await expect(enqueue('{"n":1}', organization)).rejects.toThrow('Job "x": an organization is a string or a number')
+    }
   })
 })
 

@@ -3,6 +3,7 @@ import { memoryAdapter } from 'better-auth/adapters/memory'
 import { describe, expect, it } from 'vitest'
 import { betterAuthOptions, type CreateAuthOptions } from './create-auth'
 import { roleDefinitions } from './organizations/role-definitions'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const options = (baseURL: string): CreateAuthOptions => ({
   database: undefined,
@@ -10,7 +11,7 @@ const options = (baseURL: string): CreateAuthOptions => ({
   secret: 'test-secret-test-secret-test-secret-1234',
   socialProviders: { github: { clientId: 'Iv1.client', clientSecret: 'client-secret' } },
 })
-const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user' }
+const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter }
 
 const authOn = (baseURL: string) => betterAuth({ ...betterAuthOptions(options(baseURL), resolved), database: memoryAdapter({ verification: [], sign_in_policy: [], session: [], user: [], passkey: [] }) })
 

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -9,8 +9,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Kysely, PostgresDialect } from 'kysely'
 import { f, resource } from '@protobase/schema'
 import { authSchemaDrift, authSchemaMigration, checkMigrationRecord, checkResourcesOutsideAuthStore, createOrganization, createUser, unauthorized, type AdminAuth } from '@protobase/server'
-import { buildAuth, createAuth, legacyVersions, organizationsInput, stepsOfVersions, storeNames } from '@protobase/server/internal'
+import { buildAuth, createAuth, legacyVersions, noInput, organizationsInput, plainStoreDb, runtimeModel, stepsOfVersions, storeNames } from '@protobase/server/internal'
 import { checkMigrations } from '../../src/migration/snapshot/check'
+import { runMigration } from '../../src/migration/snapshot/run-migration'
 import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
 import { migrationText } from '../../src/auth/migration-file'
 import { textBeforeRecord } from '../../src/migration/record/record-block'
@@ -88,7 +89,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
   // The file without its header and its record block, whose id is its own.
   const withoutHeader = (text: string) => textBeforeRecord(text).replace(/^(-- protobase:.*\n)+/, '')
   // The server's startup check of the record of migrations.
-  const checkRecord = (auth: AdminAuth) => checkMigrationRecord(auth, protobaseVersion)
+  const checkRecord = (auth: AdminAuth) => checkMigrationRecord(plainStoreDb(auth), runtimeModel(auth, {}), protobaseVersion)
   const query = async <Row extends object>(databaseUrl: string, text: string) => {
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
     const rows = await sql.unsafe<Row[]>(text)
@@ -106,10 +107,10 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
       .map(label)
       .sort()
   }
-  // Every feature that keeps something in the store: organizations, the OAuth provider for MCP, personal access tokens
-  // and the From addresses of personal mail.
+  // Every feature that keeps something in the store: organizations, the OAuth provider for MCP, personal access tokens,
+  // the From addresses of personal mail and device sign-in.
   const personalMail = { personalMail: ['gmail' as const], encryptOAuthTokens: true, socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } } }
-  const allOn = { organizations: { default: { id: 'default', name: 'Default', slug: 'default' }, create: 'everyone' as const }, mcp: true as const, personalAccessTokens: { prefix: 'test_' }, ...personalMail }
+  const allOn = { organizations: { default: { id: 'default', name: 'Default', slug: 'default' }, create: 'everyone' as const }, mcp: true as const, personalAccessTokens: { prefix: 'test_' }, signInDevices: true as const, ...personalMail }
   // An auth with `features` on, over a database of its own.
   const authWith = async (databaseUrl: string, features: Partial<typeof allOn>) => {
     const auth = await buildAuth({ database: new pg.Pool({ connectionString: databaseUrl, max: 2 }), baseURL: 'http://localhost:1', secret, mailer: false, operator: false, signInProviders: [], ...features })
@@ -127,7 +128,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
     expect(path.basename(file!)).toBe('001_auth.sql')
     const text = await readFile(file!, 'utf8')
     expect(text).toContain('create table if not exists "auth_steps"')
-    expect(textBeforeRecord(text)).not.toContain('auth_migrations')
+    expect(textBeforeRecord(text)).toContain('drop table if exists "auth_migrations"')
     expect(text).toContain('create table if not exists "user"')
     expect(text).toContain('"platform_sign_in" text not null')
     expect(text).toContain('-- mcp 1 mcp: ')
@@ -139,7 +140,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
     expect(await readdir(folder)).toEqual(['001_auth.sql'])
     // The file starts the project's snapshot, at every step, so `protobase migration` goes on from it.
     expect(await readSnapshot(projectOf(folder))).toMatchObject({ endsAt: { file: '001_auth.sql' } })
-    expect(await checkMigrations(projectOf(folder), folder, { names: storeNames(auth), organizationsOn: true, organizations: organizationsInput(auth.organizations?.options) })).toEqual([])
+    expect(await checkMigrations(projectOf(folder), folder, { names: storeNames(auth), organizationsOn: true, organizations: organizationsInput(auth.organizations?.options) }, {})).toEqual([])
   })
 
   it('starts the snapshot of a project whose auth migrations came before it with a file without statements', async () => {
@@ -149,7 +150,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
     // The project's auth migration as an earlier Protobase wrote it, without Protobase's lines or a snapshot.
     await writeFile(path.join(folder, '001_auth.sql'), migrationText((await authSchemaMigration(auth))!))
     await applyAll(databaseUrl, folder)
-    expect(await checkMigrations(projectOf(folder), folder, { names: storeNames(auth), organizationsOn: false, organizations: undefined })).toEqual([
+    expect(await checkMigrations(projectOf(folder), folder, { names: storeNames(auth), organizationsOn: false, organizations: undefined }, {})).toEqual([
       "the project has auth migrations from before protobase.snapshot.json: start it with `protobase migration baseline`, against the database with the project's migrations applied",
     ])
 
@@ -160,7 +161,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
     await query(databaseUrl, text)
     expect(await versions(databaseUrl)).toEqual(everyOf(auth))
     expect(await readSnapshot(projectOf(folder))).toMatchObject({ endsAt: { file: '002_auth.sql' } })
-    expect(await checkMigrations(projectOf(folder), folder, { names: storeNames(auth), organizationsOn: false, organizations: undefined })).toEqual([])
+    expect(await checkMigrations(projectOf(folder), folder, { names: storeNames(auth), organizationsOn: false, organizations: undefined }, {})).toEqual([])
     expect(await writeAuthMigration({ auth, projectDir: projectOf(folder), dir: folder, name: 'auth' })).toBeUndefined()
   })
 
@@ -287,7 +288,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
     // The store before the step that makes one account per provider and account id, with one such account twice.
     await query(
       databaseUrl,
-      `drop table refused_account, device_session; drop index account_provider_id_account_id_uidx, account_provider_id_single_subject_user_id_uidx; alter table account drop column single_subject_user_id; delete from auth_steps where module = 'auth' and step = 2 or module = 'platform_devices'`,
+      `drop index account_provider_id_account_id_uidx, account_provider_id_single_subject_user_id_uidx; alter table account drop column single_subject_user_id; delete from auth_steps where module = 'auth' and step = 2`,
     )
     await query(databaseUrl, `insert into "user" (id, name, email, email_verified) values ('u1', 'Root', 'root@example.com', true)`)
     await query(databaseUrl, `insert into account (id, account_id, provider_id, user_id, updated_at) values ('a1', 's1', 'idp', 'u1', now()), ('a2', 's1', 'idp', 'u1', now())`)
@@ -297,7 +298,7 @@ describe.skipIf(!reachable)('auth schema changes as migrations of the project', 
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
     await expect(sql.begin((tx) => tx.unsafe(text))).rejects.toThrow(/more than one account for a provider and account id: idp s1 \(accounts a1, a2\)\. Keep one of each in a migration of the project's own written before this one/)
     await sql.end()
-    expect(await versions(databaseUrl)).toEqual(everyOf(auth).filter((part) => part !== 'auth 2' && !part.startsWith('platform_devices')))
+    expect(await versions(databaseUrl)).toEqual(everyOf(auth).filter((part) => part !== 'auth 2'))
   })
 
   it("puts each From address entered before on its owner's one Gmail connection, and on none when they have none or several", async () => {
@@ -375,9 +376,9 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     const text = await readFile((await writeAuthMigration({ auth, projectDir: projectOf(folder), dir: folder, name: 'auth' }))!, 'utf8')
     expect(text).toContain('adopted: 1 core, 2 two_factor, 3 passkeys, 4 sign_in_policy, 5 staff_sign_in, 6 organizations')
     expect(text).not.toContain('create table if not exists "user"')
-    // MCP is off, so its tables stay out.
+    // MCP and device sign-in are off, so their tables stay out.
     expect(text).not.toContain('-- mcp 1 mcp: ')
-    expect(text).toContain('-- platform_devices 1 platform_devices: ')
+    expect(text).not.toContain('-- platform_devices 1 platform_devices: ')
 
     await applyAll(databaseUrl, folder)
     await expect(checkRecord(auth)).resolves.toBeUndefined()
@@ -397,10 +398,34 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     await query(databaseUrl, 'alter table passkey drop column rp_id; alter table jwks alter column alg type integer using null')
     const folder = await migrationsDir()
     await expect(writeAuthMigration({ auth, projectDir: projectOf(folder), dir: folder, name: 'auth' })).rejects.toThrow(
-      /matches none of its migrations' versions: 1 core has jwks\.alg as int4, not text; 3 passkeys lacks passkey\.rp_id\. Bring it to the schema of Protobase 0\.47 first/,
+      /^The auth store an earlier Protobase made matches none of its migrations' versions: 1 core has jwks\.alg as int4, not text; 3 passkeys lacks passkey\.rp_id\.$/,
     )
     expect(await readdir(folder)).toEqual([])
     expect(await query(databaseUrl, "select nspname from pg_namespace where nspname = 'protobase_auth_adoption'")).toEqual([])
+  })
+
+  it('drops the former record of versions of a store Protobase 0.130 left, once, and refuses a store that records versions alone', async () => {
+    const databaseUrl = await createDatabase()
+    const auth = authOn(databaseUrl)
+    const folder = await migrationsDir()
+    await writeAuthMigration({ auth, projectDir: projectOf(folder), dir: folder, name: 'auth' })
+    await applyAll(databaseUrl, folder)
+    const versionRecord = 'create table auth_migrations (version integer primary key, name text not null, applied_at timestamptz default current_timestamp not null)'
+    await query(databaseUrl, `delete from auth_steps where module = 'auth' and step = 6; ${versionRecord}`)
+
+    const file = await writeAuthMigration({ auth, projectDir: projectOf(folder), dir: folder, name: 'auth' })
+    const text = await readFile(file!, 'utf8')
+    expect(text.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record'])
+    await query(databaseUrl, text)
+    expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
+    await expect(checkRecord(auth)).resolves.toBeUndefined()
+    expect(await versions(databaseUrl)).toEqual(everyOf(auth))
+
+    const older = await createDatabase()
+    await query(older, versionRecord)
+    await expect(authSchemaMigration(authOn(older))).rejects.toThrow(
+      /^The auth store records its migrations by version in auth_migrations, without auth_steps, as a Protobase before 0\.130 left it, which no step of this version of Protobase reads$/,
+    )
   })
 
   it('refuses a store a newer Protobase migrated', async () => {
@@ -454,8 +479,12 @@ describe.skipIf(!reachable)('the auth store and the app\'s resources', () => {
     const auth = createAuth({ database, baseURL: 'http://localhost:1', secret, mailer: false, operator: false, signInProviders: [], ...(userTable && { tables: { user: { name: userTable } } }) })
     // Written as `protobase auth migration` writes it, so the record of migrations has the store too.
     const project = await mkdtemp(path.join(tmpdir(), 'protobase-auth-store-'))
-    const file = await writeAuthMigration({ auth, projectDir: project, dir: path.join(project, 'db/migrations'), name: 'auth' })
+    const dir = path.join(project, 'db/migrations')
+    const file = await writeAuthMigration({ auth, projectDir: project, dir, name: 'auth' })
     await pool.query(await readFile(file!, 'utf8'))
+    // The limits schema sign-in counts its tries in, as `protobase migration` writes it next, so the record has it too.
+    const limits = await runMigration({ projectDir: project, dir, auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+    await pool.query(await readFile(limits!, 'utf8'))
     await rm(project, { recursive: true, force: true })
     await pool.query('create table orders (id text primary key)')
     const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })

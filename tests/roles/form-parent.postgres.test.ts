@@ -3,7 +3,7 @@ import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { createAdmin } from '@protobase/server'
+import { createAdmin, limitsSchemaSql } from '@protobase/server'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 import { testAuthenticator } from '../../test-support/server'
 
@@ -35,6 +35,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a public form creating
       create table product_reviews (id integer generated always as identity primary key, product_id integer not null default 1 references products, body text not null);
       create table product_suggestions (id integer generated always as identity primary key, product_id integer not null default 1 references products, body text not null);
       insert into products (id, name) values (1, 'lamp');`)
+    await database.exec(limitsSchemaSql())
     app = createAdmin({
       resources: [products, reviews, suggestions],
       views: [formOf('product_reviews', 'review'), formOf('product_suggestions', 'suggest')],

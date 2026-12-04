@@ -1,12 +1,12 @@
-import { sql, type Expression, type SqlBool } from 'kysely'
+import { sql, type SqlBool } from 'kysely'
 import { parentCondition, type Db, type ParentRead } from '@protobase/query'
 import type { CheckedFilter, FieldModel } from '@protobase/schema'
-import { storedValue } from './encryption/stored-value'
 import { etagOf } from './etag'
 import type { Entry } from './registry'
 import { exposeRow, pickFields } from './rows'
 import { type DeletedRows, filterCondition, keyConditions, returningList, scopeConditions, tableId, whereClause, columnId } from './sql-parts'
 import type { Row, TenantValue } from './types'
+import { deleteStatement, etagBump, insertBody, insertStatement, updateStatement } from './write-statements'
 
 export type StoredRecord = { record: Row; etag: string }
 
@@ -19,7 +19,8 @@ const exposedModel = (entry: Entry, fields: FieldModel[] = []) => {
   return lookups.length === 0 ? entry.model : { ...entry.model, fields: { ...entry.model.fields, ...Object.fromEntries(lookups.map((field) => [field.name, field])) } }
 }
 
-const stored = async (entry: Entry, raw: Row | undefined, shape: Shape = {}): Promise<StoredRecord | undefined> => {
+/** A row as a statement returned it, its fields as the API exposes them and its ETag, for the fields `shape` reads. */
+export const stored = async (entry: Entry, raw: Row | undefined, shape: Shape = {}): Promise<StoredRecord | undefined> => {
   if (!raw) return undefined
   const record = exposeRow(exposedModel(entry, shape.fields), raw)
   return { record, etag: await etagOf(entry, raw, shape.etagFields ? pickFields(record, shape.etagFields) : record) }
@@ -70,17 +71,8 @@ export const fetchRecords = async (db: Db, entry: Entry, keys: readonly (readonl
   return found
 }
 
-const insertBody = (entry: Entry, values: Row) => {
-  const fields = Object.keys(values).map((name) => entry.model.fields[name]!)
-  return fields.length === 0
-    ? sql`default values`
-    : sql`(${sql.join(fields.map(columnId))}) values (${sql.join(fields.map((field) => storedValue(field, values[field.name])))})`
-}
-
-export const insertRecord = async (db: Db, entry: Entry, values: Row, shape: Shape = {}) => {
-  const query = sql`insert into ${tableId(entry.model)} ${insertBody(entry, values)} returning ${returningList(entry, shape.fields)}`
-  return (await stored(entry, (await rowsOf(db, query))[0], shape))!
-}
+export const insertRecord = async (db: Db, entry: Entry, values: Row, shape: Shape = {}) =>
+  (await stored(entry, (await rowsOf(db, insertStatement(entry, values, returningList(entry, shape.fields))))[0], shape))!
 
 /** The setting `insertUnlessTaken` leaves the taken row's key in, as a JSON array of text, for the rest of the transaction. */
 export const takenKeySetting = 'protobase.taken_key'
@@ -104,36 +96,11 @@ export const insertUnlessTaken = async (db: Db, entry: Entry, values: Row, uniqu
   return stored(entry, (await rowsOf(db, query))[0], shape)
 }
 
-// A version or updated_at column that the table maintains itself is bumped here too, so ETags change even without a trigger.
-const etagBump = (entry: Entry): Expression<unknown>[] => {
-  if (!entry.etag) return []
-  const column = columnId(entry.etag.field)
-  return [entry.etag.kind === 'version' ? sql`${column} = ${column} + 1` : sql`${column} = clock_timestamp()`]
-}
+export const updateRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant: TenantValue | undefined, values: Row, shape: Shape = {}) =>
+  (await stored(entry, (await rowsOf(db, updateStatement(entry, key, tenant, values, returningList(entry, shape.fields))))[0], shape))!
 
-export const updateRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant: TenantValue | undefined, values: Row, shape: Shape = {}) => {
-  const assignments = [
-    ...Object.entries(values).map(([name, value]) => {
-      const field = entry.model.fields[name]!
-      return sql`${columnId(field)} = ${storedValue(field, value)}`
-    }),
-    ...etagBump(entry),
-  ]
-  const conditions = [...scopeConditions(entry.model, tenant), ...keyConditions(entry.model, key)]
-  const query = sql`update ${tableId(entry.model)} as t set ${sql.join(assignments)}${whereClause(conditions)} returning ${returningList(entry, shape.fields)}`
-  return (await stored(entry, (await rowsOf(db, query))[0], shape))!
-}
-
-export const deleteRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant?: TenantValue, shape: Shape = {}) => {
-  const { model } = entry
-  const conditions = [...scopeConditions(model, tenant), ...keyConditions(model, key)]
-  const softField = model.softDelete ? model.fields[model.softDelete] : undefined
-  if (model.softDelete && !softField) throw new Error(`Soft delete field "${model.softDelete}" is not a field of "${model.name}"`)
-  const query = softField
-    ? sql`update ${tableId(model)} as t set ${columnId(softField)} = clock_timestamp()${whereClause(conditions)} returning ${returningList(entry, shape.fields)}`
-    : sql`delete from ${tableId(model)} as t${whereClause(conditions)} returning ${returningList(entry, shape.fields)}`
-  return (await stored(entry, (await rowsOf(db, query))[0], shape))!
-}
+export const deleteRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant?: TenantValue, shape: Shape = {}) =>
+  (await stored(entry, (await rowsOf(db, deleteStatement(entry, key, tenant, returningList(entry, shape.fields))))[0], shape))!
 
 /** Clears the soft delete column of a deleted row. */
 export const restoreRecord = async (db: Db, entry: Entry, key: readonly (string | number)[], tenant?: TenantValue, shape: Shape = {}) => {

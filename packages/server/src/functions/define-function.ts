@@ -1,9 +1,10 @@
-import type { Db } from '@protobase/query'
+import type { ScopedDb } from '@protobase/query'
 import type { Capability } from '@protobase/schema'
 import type { Caller } from '../api-keys/resolve-caller'
 import type { CallsAccess } from '../calls/calls-access'
 import type { DecryptField } from '../encryption/decrypt-field-types'
 import type { ChannelSender } from '../channels/channel-sender'
+import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
@@ -13,8 +14,13 @@ import type { FunctionRecords } from './records'
 export type PublicFunctionContext = {
   /** The function's name, as in `/api/functions/<name>`. */
   name: string
-  /** The database itself, with no access rules, row filters or tenant scope: privileged work only. */
-  db: Db
+  /**
+   * The database, with no access rules or row filters, and the tenant scope of `.tenant()` resources neither: privileged
+   * work only. The tables whose rows belong to one organization, `member`, `invitation` and `personal_access_token`, it
+   * keeps to the caller's (`ScopedDb`); a public function's to none, so it reads none of their rows and writes none.
+   * `db.unscoped('<reason>')` reads them all.
+   */
+  db: ScopedDb
   /** Broadcasts to the channel of a record, as the server, to whoever is on it (see `/api/channels`). */
   channels: ChannelSender
   /** The caller, through the app's own `authenticate`: rejects with a 401 problem when the request carries no valid token. */
@@ -29,6 +35,8 @@ export type PublicFunctionContext = {
   acceptWebSocket: (events: SocketEvents) => Response
   /** Admits a member to a call's media, over the socket the function accepts: see `CallsAccess`. */
   calls: CallsAccess
+  /** Tells a person's open pages to read again once their access changed: `live.refresh({ user })`, see `LiveRefresh`. */
+  live: LiveRefresh
 }
 
 /** Who called a function, and the app's resources as them. */
@@ -66,9 +74,12 @@ export type FunctionContext = PublicFunctionContext & FunctionCaller & {
 /** What a function gets at `/api/sb/functions/v1/<name>`, where supabase-js calls it: the caller its keys and token make. */
 export type KeyFunctionContext = {
   name: string
-  db: Db
+  /** The database as a public function's: no organization's rows of the tables that hold them. */
+  db: ScopedDb
   /** The caller of the `apikey` header and bearer token: rejects with a 401 problem when they admit nobody. */
   caller: () => Promise<Caller>
+  /** Tells a person's open pages to read again once their access changed: `live.refresh({ user })`, see `LiveRefresh`. */
+  live: LiveRefresh
 }
 
 /** A Web-standard handler. Its request's path is the part after `/api/functions/<name>`: `/` or `/more/parts`. */

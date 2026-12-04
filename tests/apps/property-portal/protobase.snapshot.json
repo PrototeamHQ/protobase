@@ -2,10 +2,10 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "file": "027_auth.sql",
-    "id": "8bfc9cf6-e5e7-4ad3-bc2c-9efae0e41849"
+    "file": "036_auth.sql",
+    "id": "ba426963-851f-4488-8215-c838b2995127"
   },
-  "modelHash": "7cb3dbee1b3124049cf072754e0107cc726d7326ea08c5539b0f7f79c2468faa",
+  "modelHash": "ab9d65d77532a49a1913e50c7ba114b30a9cb1ac79d1de05a7eeaad24b707f83",
   "model": {
     "auth": {
       "schema": "auth",
@@ -15,7 +15,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 5,
+          "lastStep": 8,
           "tables": {
             "user": {
               "name": "user",
@@ -112,13 +112,26 @@
               },
               "indexes": {}
             },
-            "auth_migrations": {
-              "name": "auth_migrations",
+            "token_revocation": {
+              "name": "token_revocation",
               "scope": "global",
               "columns": {
-                "version": "version",
-                "name": "name",
-                "applied_at": "applied_at"
+                "user_id": "user_id",
+                "session_id": "session_id",
+                "organization_id": "organization_id",
+                "revoked_at": "revoked_at",
+                "rev": "rev",
+                "visible_since": "visible_since"
+              },
+              "indexes": {
+                "token_revocation_visible_since_idx": "token_revocation_visible_since_idx"
+              }
+            },
+            "token_revision": {
+              "name": "token_revision",
+              "scope": "global",
+              "columns": {
+                "rev": "rev"
               },
               "indexes": {}
             },
@@ -228,37 +241,19 @@
               }
             }
           }
-        },
-        "platform_devices": {
-          "lastStep": 1,
-          "tables": {
-            "refused_account": {
-              "name": "refused_account",
-              "scope": "global",
-              "columns": {
-                "provider_id": "provider_id",
-                "account_id": "account_id",
-                "user_id": "user_id",
-                "created_at": "created_at"
-              },
-              "indexes": {
-                "refused_account_user_id_idx": "refused_account_user_id_idx"
-              }
-            },
-            "device_session": {
-              "name": "device_session",
-              "scope": "global",
-              "columns": {
-                "session_id": "session_id",
-                "account_id": "account_id",
-                "created_at": "created_at"
-              },
-              "indexes": {
-                "device_session_account_id_idx": "device_session_account_id_idx"
-              }
-            }
-          }
         }
+      }
+    },
+    "modules": {
+      "jobs": {
+        "lastStep": 1,
+        "replaceables": {
+          "functions": 5
+        }
+      },
+      "limits": {
+        "lastStep": 2,
+        "replaceables": {}
       }
     }
   },
@@ -566,6 +561,37 @@
               }
             }
           }
+        },
+        {
+          "module": "platform_devices",
+          "step": 1,
+          "tables": {
+            "refused_account": {
+              "name": "refused_account",
+              "scope": "global",
+              "columns": {
+                "provider_id": "provider_id",
+                "account_id": "account_id",
+                "user_id": "user_id",
+                "created_at": "created_at"
+              },
+              "indexes": {
+                "refused_account_user_id_idx": "refused_account_user_id_idx"
+              }
+            },
+            "device_session": {
+              "name": "device_session",
+              "scope": "global",
+              "columns": {
+                "session_id": "session_id",
+                "account_id": "account_id",
+                "created_at": "created_at"
+              },
+              "indexes": {
+                "device_session_account_id_idx": "device_session_account_id_idx"
+              }
+            }
+          }
         }
       ],
       "archived": []
@@ -596,23 +622,12 @@
       "auth.account_provider_id_account_id_uidx",
       "auth.account_provider_id_single_subject_user_id_uidx",
       "auth.account_user_id_idx",
-      "auth.auth_migrations",
-      "auth.auth_migrations.applied_at",
-      "auth.auth_migrations.id",
-      "auth.auth_migrations.name",
-      "auth.auth_migrations.version",
       "auth.auth_steps",
       "auth.auth_steps.applied_at",
       "auth.auth_steps.id",
       "auth.auth_steps.module",
       "auth.auth_steps.step",
       "auth.auth_steps.target",
-      "auth.device_session",
-      "auth.device_session.account_id",
-      "auth.device_session.created_at",
-      "auth.device_session.id",
-      "auth.device_session.session_id",
-      "auth.device_session_account_id_idx",
       "auth.jwks",
       "auth.jwks.alg",
       "auth.jwks.created_at",
@@ -637,13 +652,6 @@
       "auth.passkey_credential_id_idx",
       "auth.passkey_rp_id_idx",
       "auth.passkey_user_id_idx",
-      "auth.refused_account",
-      "auth.refused_account.account_id",
-      "auth.refused_account.created_at",
-      "auth.refused_account.id",
-      "auth.refused_account.provider_id",
-      "auth.refused_account.user_id",
-      "auth.refused_account_user_id_idx",
       "auth.session",
       "auth.session.active_role",
       "auth.session.created_at",
@@ -681,6 +689,18 @@
       "auth.staff_sign_in.user_id",
       "auth.staff_sign_in_session_id_idx",
       "auth.staff_sign_in_started_at_idx",
+      "auth.token_revision",
+      "auth.token_revision.id",
+      "auth.token_revision.rev",
+      "auth.token_revocation",
+      "auth.token_revocation.id",
+      "auth.token_revocation.organization_id",
+      "auth.token_revocation.rev",
+      "auth.token_revocation.revoked_at",
+      "auth.token_revocation.session_id",
+      "auth.token_revocation.user_id",
+      "auth.token_revocation.visible_since",
+      "auth.token_revocation_visible_since_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",
       "auth.two_factor.failed_verification_count",

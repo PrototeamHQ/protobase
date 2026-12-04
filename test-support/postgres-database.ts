@@ -57,7 +57,8 @@ export const openPostgresDatabase = async (key: SnapshotTemplateKey): Promise<Po
   const open = new Set<pg.PoolClient>()
   const waiting: (() => void)[] = []
   const openPool = (config: Omit<pg.PoolConfig, 'connectionString'> = {}) => {
-    const pool = new pg.Pool({ ...config, connectionString: url })
+    // Pipelined as the app's pool is (`appPool`), so a batch takes one round trip here too.
+    const pool = new pg.Pool({ pipeline: true, ...config, connectionString: url })
     pool.on('connect', (client) => open.add(client))
     pool.on('remove', (client) => {
       open.delete(client)

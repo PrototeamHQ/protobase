@@ -1,4 +1,5 @@
-import { countUpTo, estimateCount, listPerValue, listQuery, seekToPosition } from '@protobase/query'
+import type { QueryResult } from 'kysely'
+import { assertFilterRequirements, countOf, countUpToQuery, estimateOf, estimateQueries, listPage, listPerValueQuery, listPlan, perValuePage, seekToPosition } from '@protobase/query'
 import type { FilterExpr } from '@protobase/schema'
 import { checkedSort } from './filter-input'
 import type { Deps } from './deps'
@@ -15,7 +16,8 @@ import { etagAlias } from './sql-parts'
 import { labelRequests, relatedLabels } from './related-labels'
 import { photosRequest, recordPhotos } from './list-photos'
 import { exposeRow, pickFields } from './rows'
-import { readTransaction } from './transactions'
+import { batchReader, transactionReader, type ListReader } from './list-reader'
+import { snapshotReadTransaction } from './transactions'
 import type { Session } from './types'
 
 // `count=exact` counts no further than this, so a broad filter never reads every match to count it: above it the total
@@ -28,9 +30,10 @@ export const exactCountLimit = 10_000
  * so a hidden field is refused exactly like an unknown one; the access row filter is applied by the query layer.
  * `labels` names the records the returned relations point at, each read under the related resource's own access, and
  * `photos` brings each record's first photos, read under the photos' resource's own access. `limit_per` keeps the first
- * rows per value of a field, by value and in the list's order within each, with no further page.
+ * rows per value of a field, by value and in the list's order within each, with no further page. `live` asks for a live
+ * token of the read (`token`), for a live resource when the app has one to give: the read then runs in one snapshot.
  */
-export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr) => {
+export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr, live = false) => {
   const params = jump ? parseParams(seekParams, input) : parseParams(listParams, input)
   const access = await requestAccess(deps, entry, session)
   requireOperation(access, 'list')
@@ -70,30 +73,55 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
   const warning = await deps.guard(entry, { ...shape, ...(per && { per: per.field }) }, { model: queryModel, scope })
   // `:seek` resolves a row position to a page on the server, so no anchor value ever reaches the caller
   const position = jump ? (params as { position: number }).position : undefined
-  const result = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
-    const extraColumns = entry.etag && etags ? [{ field: entry.etag.field.name, as: 'text' as const, alias: etagAlias }] : []
-    const readPage = () => {
-      if (per) return listPerValue(trx, queryModel, { ...shape, columns: read }, per, scope, { extraColumns })
-      if (position === undefined) return listQuery(trx, queryModel, { ...shape, columns: read, ...(params.page_token && { cursor: params.page_token }) }, scope, { extraColumns })
-      return seekToPosition(trx, queryModel, { position, orderBy: sort ?? [[entry.model.primaryKey[0]!, 'asc']], ...(filter && { filter }), columns: read, limit }, scope, { extraColumns })
-    }
-    const page = await readPage()
+  const subject = live && entry.model.live && deps.liveTokens ? await deps.liveTokens.subject(session) : undefined
+  await assertFilterRequirements(deps.db, filter, scope)
+  const extraColumns = entry.etag && etags ? [{ field: entry.etag.field.name, as: 'text' as const, alias: etagAlias }] : []
+  const listed = { ...shape, columns: read }
+  // The page's query and how its answer reads; `:seek` has none, as its page needs its anchors read first
+  const pageRead = () => {
+    if (per) return { query: listPerValueQuery(deps.db, queryModel, listed, per, scope, { extraColumns }), parse: perValuePage }
+    if (position !== undefined) return
+    const plan = listPlan(deps.db, queryModel, { ...listed, ...(params.page_token && { cursor: params.page_token }) }, scope, { extraColumns })
+    return { query: plan.query, parse: (answer: QueryResult<unknown>) => listPage(plan, answer, filter, scope) }
+  }
+  // The page, its estimate and its count need nothing of each other, so they go out together; what reads the rows follows
+  const readList = async (reader: ListReader) => {
+    const paged = pageRead()
+    const estimates = estimateQueries(deps.db, queryModel, filter, scope)
+    const exact = params.count === 'exact' ? [countUpToQuery(deps.db, queryModel, exactCountLimit + 1, filter, scope)] : []
+    const answers = await reader.send([...(paged ? [paged.query] : []), ...estimates, ...exact])
+    const counts = paged ? answers.slice(1) : answers
+    const page = paged
+      ? paged.parse(answers[0]!)
+      : await reader.each((trx) => seekToPosition(trx, queryModel, { position: position!, orderBy: sort ?? [[entry.model.primaryKey[0]!, 'asc']], ...(filter && { filter }), columns: read, limit }, scope, { extraColumns }))
     const rows = page.rows.map((row) => exposeRow(model, row))
+    const [permissions, related, token] = await reader.each((trx) =>
+      Promise.all([
+        permitted ? rowPermissions(trx, access, rows) : undefined,
+        params.labels !== undefined ? relatedLabels(trx, labels, rows) : undefined,
+        subject && deps.liveTokens!.seal(trx, subject, { model: queryModel, scope, ...(filter && { filter }), fields: columns ?? Object.keys(model.fields) }),
+      ]),
+    )
     return {
       page,
       rows,
       etags: etags ? await Promise.all(rows.map((row, i) => etagOf(entry, page.rows[i]!, row))) : undefined,
-      permissions: permitted ? await rowPermissions(trx, access, rows) : undefined,
-      estimate: await estimateCount(trx, queryModel, filter, scope),
-      ...(params.count === 'exact' && { counted: await countUpTo(trx, queryModel, exactCountLimit + 1, filter, scope) }),
-      ...(params.labels !== undefined && { labels: await relatedLabels(trx, labels, rows) }),
+      permissions,
+      estimate: estimateOf(counts.slice(0, estimates.length)),
+      counted: exact.length > 0 ? countOf(counts[estimates.length]!) : undefined,
+      labels: related,
+      token,
     }
-  })
+  }
+  const result = subject
+    ? await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => readList(transactionReader(trx)))
+    : await readList(batchReader(deps.db, deps.statementTimeoutMs))
 
   const shown = await presentFiles(access, result.rows)
   const included = photos && (await recordPhotos(deps, photos, model, result.rows))
   return {
     warning: warning ?? included?.warning,
+    token: result.token,
     body: {
       items: shown.map((row, i) => ({
         ...pickFields(row, columns),

@@ -8,6 +8,7 @@ import { mobileRequests } from './mobile-requests'
 import { roleDefinitions } from './organizations/role-definitions'
 import { senderVerifications as senderVerificationsOf } from '../personal-mail/verifiers/sender-verifications'
 import type { VerificationStore } from '../personal-mail/verifiers/verification-store'
+import { countingLimiter } from '../limits/testing/counting-limiter'
 
 const base: CreateAuthOptions = {
   database: undefined,
@@ -15,7 +16,7 @@ const base: CreateAuthOptions = {
   secret: 'test-secret-test-secret-test-secret-1234',
   socialProviders: { github: { clientId: 'Iv1.client', clientSecret: 'client-secret' } },
 }
-const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user' }
+const resolved = { roles: ['admin', 'user'], definitions: roleDefinitions(), defaultRole: 'user', limiter: countingLimiter().limiter }
 
 // Asks Better Auth, set up with Protobase's options, for a GitHub sign-in that returns to `callbackURL`. Better Auth
 // skips its origin check under a test runner, so it is turned back on here.

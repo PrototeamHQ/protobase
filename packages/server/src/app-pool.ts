@@ -26,7 +26,7 @@ const textDates = (pg: { types: { getTypeParser: TypeParser } }) => ({
 })
 
 /** The settings `appPool` and `longQueryPool` open node-postgres's pool with. */
-export type AppPoolConfig = { connectionString: string; max: number; connectionTimeoutMillis: number; allowExitOnIdle: true; statement_timeout?: number; types: { getTypeParser: TypeParser } }
+export type AppPoolConfig = { connectionString: string; max: number; connectionTimeoutMillis: number; allowExitOnIdle: true; pipeline: true; statement_timeout?: number; types: { getTypeParser: TypeParser } }
 
 type PgPool = {
   readonly ending: boolean
@@ -44,8 +44,9 @@ const store = globalThis as { __protobaseAppPools?: Map<string, { pool: PgPool; 
  * runtime's, which `protobase dev` and `serve` open, and the one the app's own code uses, such as its Better Auth store.
  * Whoever asks first opens it, and everyone in the process shares it, across a dev server's reloads too, until it ends;
  * so the app never opens more connections than it may. Date and timestamp (without zone) come back as text, which the
- * API formats itself, a dropped connection is printed rather than fatal, and a new connection may take `connectTimeoutMs`
- * to open, as long as a database takes to wake. A query that finds every connection in use waits at most `poolWaitMs`
+ * API formats itself, a client sends the statements it is given without waiting for each answer (`pipeline`), so a
+ * batch takes one round trip, a dropped connection is printed rather than fatal, and a new connection may take
+ * `connectTimeoutMs` to open, as long as a database takes to wake. A query that finds every connection in use waits at most `poolWaitMs`
  * for one where the runtime connects (`connectOrBusy`), and `connectTimeoutMs` elsewhere. Idle connections keep no
  * process alive, so a command exits when its work is done even while nobody ends the pool, such as one that sent no
  * query of its own after Better Auth's schema check.
@@ -59,7 +60,7 @@ export const appPool = <P extends PgPool>(pg: PgModule<P>, url: string, max = re
     if (known.max !== max) throw new Error(`The app's pool on this database is open with ${known.max} connections, so it cannot open with ${max}: give both the same PROTOBASE_DB_CONNECTIONS`)
     return known.pool as P
   }
-  const pool = handleDroppedConnections(new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: connectTimeoutMs, allowExitOnIdle: true, types: textDates(pg) }))
+  const pool = handleDroppedConnections(new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: connectTimeoutMs, allowExitOnIdle: true, pipeline: true, types: textDates(pg) }))
   pools.set(url, { pool, max })
   return pool
 }
@@ -71,4 +72,4 @@ export const appPool = <P extends PgPool>(pg: PgModule<P>, url: string, max = re
  * It opens its connection on first use, and nobody else shares it.
  */
 export const longQueryPool = <P extends PgPool>(pg: PgModule<P>, url: string): P =>
-  handleDroppedConnections(new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: longQueryTimeoutMs, allowExitOnIdle: true, statement_timeout: longQueryTimeoutMs, types: textDates(pg) }))
+  handleDroppedConnections(new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: longQueryTimeoutMs, allowExitOnIdle: true, pipeline: true, statement_timeout: longQueryTimeoutMs, types: textDates(pg) }))

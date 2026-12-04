@@ -89,8 +89,8 @@ describe('open sign-up that asks for the address only', () => {
   })
 
   it('makes no account while the emailed sign-in code is off in the policy', async () => {
-    const { request, rootCookie, signInWithCode, userOf } = await serve({ signUp: emailOnly })
-    expect((await request('/policy/sign-in', { cookie: await rootCookie(), body: { ...defaultSignInPolicy, emailCode: 'forbidden' } })).status).toBe(200)
+    const { request, savePolicy, signInWithCode, userOf } = await serve({ signUp: emailOnly })
+    await savePolicy({ ...defaultSignInPolicy, emailCode: 'forbidden' })
     expect((await request('/email-otp/send-verification-otp', { body: { email: 'new@example.com', type: 'sign-in' } })).status).toBe(403)
     expect((await signInWithCode('new@example.com', '123456')).status).toBe(403)
     expect(await userOf('new@example.com')).toBeUndefined()

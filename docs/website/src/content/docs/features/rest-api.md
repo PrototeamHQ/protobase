@@ -19,6 +19,8 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [Record permissions](/reference/api/#record-permissions): Responses say which records and fields the caller may change.
 - [Scan guard](/reference/api/#safety): Lists, searches and facets on a column no index serves are refused, at any table size, with the index to create.
 - [Statement timeouts](/reference/api/#safety): Every request's queries stop after 1 second by default, with an error that names the request, and reads run read-only.
+- [One round trip per read](/reference/api/#safety): Each query of a read reaches the database in one round trip, with its timeout and the caller's claims, and a list sends its page, its estimate and its exact count together, in one round trip, so pages stay fast when the database is far away.
+- [One round trip per write](/reference/api/#safety): A create, an update with `If-Match` and a delete reach the database in one round trip when their rules need nothing of the stored record. A write whose rules do, such as a `.validate()` rule, a row filter or a parent rule, takes two: a read, then the write guarded by the version it read; the [safety notes](/reference/api/#safety) list the writes that take more.
 - [Errors](/reference/api/#errors): Every error is a problem document with a stable type and per-field details.
 - [Audit events](/reference/api/#audit-events): Reveals of sensitive values and organization changes are published as audit events.
 - [Error reporting](/reference/api/#error-reporting) (beta): Server and admin app errors go to a Sentry-compatible error tracker when a DSN is set.

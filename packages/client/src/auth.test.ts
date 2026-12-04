@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthError, createAuthSession, tokenExpiry } from './auth'
 import { createClient } from './client'
 import { ApiError } from './problem'
@@ -50,6 +50,16 @@ describe('auth session tokens', () => {
     return { calls, session: createAuthSession({ origin: 'http://localhost', fetch, onSignedOut: vi.fn() }) }
   }
 
+  // A token inside the margin sets a refresh timer of one second, which reloads it again and again: on the fake clock it
+  // ends with the test instead of running on in this worker, where another file's fake clock would take it over.
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('keeps the token in memory and reuses it until it is about to expire', async () => {
     const token = jwt(15 * 60_000)
     const { calls, session } = setup(() => json({ token }))
@@ -71,6 +81,17 @@ describe('auth session tokens', () => {
     expect(calls.filter((path) => path.endsWith('/token'))).toHaveLength(1)
     await session.token({ refresh: true })
     expect(calls.filter((path) => path.endsWith('/token'))).toHaveLength(2)
+  })
+
+  it('stops refreshing once signed out', async () => {
+    const { calls, session } = setup((path) => (path.endsWith('/token') ? json({ token: jwt(30_000) }) : json({ success: true })))
+    const tokenCalls = () => calls.filter((path) => path.endsWith('/token')).length
+    await session.token()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(tokenCalls()).toBe(2)
+    await session.signOut()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(tokenCalls()).toBe(2)
   })
 
   it('has no token when the session is gone', async () => {

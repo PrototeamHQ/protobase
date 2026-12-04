@@ -1,3 +1,4 @@
+import { batchEachQuery } from '@protobase/query'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import type { ResourceModel } from '@protobase/schema'
@@ -11,7 +12,6 @@ import { fetchReadable } from '../fetch-readable'
 import type { Entry } from '../registry'
 import { requestAccess, requireOperation } from '../request-access'
 import { tenantScope } from '../tenant'
-import { readTransaction } from '../transactions'
 import type { Row, Session } from '../types'
 
 /** One change of a record as its reader may see it. */
@@ -79,7 +79,7 @@ export const readHistory = async (deps: Deps, entry: Entry, session: Session, ke
   const tenant = tenantScope(entry, session)?.tenantValue
   const table = sql.raw(`${quoteIdent(schema)}."history"`)
 
-  const rows = await readTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
+  const rows = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
     if (!(await fetchReadable(trx, access, key, entry.model.softDelete ? 'show' : 'hide', { fields: keyFields }))) return undefined
     const { rows } = await sql<HistoryRow>`select "id"::text as id, to_char("at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, "operation", "changed", "before", "after", "actor_id", "database_role"
       from ${table} where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}

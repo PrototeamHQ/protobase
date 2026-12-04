@@ -183,6 +183,17 @@ The OpenID Connect providers the platform adds for people who already have an ac
 export default defineConfig({ auth: { signInProviders: [] } })
 ```
 
+## auth.signInDevices
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+Lets the platform's sign-in providers from the environment sign in [devices](/reference/auth/#device-accounts) (`PROTOBASE_SIGN_IN_DEVICES=true`), and makes their tables with the next `protobase migration`. Without it, such a provider stops the server at startup. A provider of `auth.signInProviders` with `devices: true` needs no switch.
+
+```ts
+export default defineConfig({ auth: { signInDevices: true } })
+```
+
 ## auth.operator
 
 - **Type:** `{ issuer: string; clientId: string; clientSecret: string; name?: string; group?: string; scopes?: string[]; acrValues?: string[]; sessionMinutes?: number } | false`
@@ -357,6 +368,17 @@ Turns on personal access tokens: a signed-in person makes long-lived tokens on t
 
 ```ts
 export default defineConfig({ auth: { personalAccessTokens: { prefix: 'invoices_' } } })
+```
+
+## auth.tokens
+
+- **Type:** `{ check?: 'revocations' | 'database'; databaseRoles?: string[] }`
+- **Default:** `{ check: 'revocations' }`
+
+How a request's token from the app's own sign-in is checked. `'revocations'` checks it against each process's copy of the token revocations, read about every second, so a request reads nothing of the database for its sign-in and a sign-out, a ban or a changed role ends the token within about a second. `'database'` reads the session, the user and the membership on every request, which ends it at once. `databaseRoles` are the roles whose tokens get the database check either way. See [When a token stops working](/reference/auth/#when-a-token-stops-working).
+
+```ts
+export default defineConfig({ auth: { tokens: { databaseRoles: ['admin'] } } })
 ```
 
 ## authenticate

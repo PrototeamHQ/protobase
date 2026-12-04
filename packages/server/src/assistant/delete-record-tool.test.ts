@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ApprovalNeeded } from '../mcp/mcp-approval'
+import { ApprovalNeeded } from './approval'
 import { forbidden, notFound, preconditionFailed } from '../problem'
 import type { ApprovalAnswer, ApprovalRequest } from './approval'
 import { deleteRecordTool } from './delete-record-tool'

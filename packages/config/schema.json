@@ -368,10 +368,10 @@
                 }
               ]
             },
-            "chats": {
+            "checkEveryMs": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "number"
                 },
                 {
                   "$ref": "#/definitions/EnvValue"
@@ -2032,6 +2032,10 @@
             }
           ]
         },
+        "signInDevices": {
+          "description": "Lets the platform's sign-in providers from the environment sign in devices (`PROTOBASE_SIGN_IN_DEVICES=true`, or\n`..._DEVICES` of a provider named by its id), which keep their tables in the store: a migration makes them, as it is\nwritten from the config alone. A provider of `signInProviders` with `devices: true` needs no switch. Without it, an\nenvironment provider that signs in devices stops the server at startup. Default off.",
+          "type": "boolean"
+        },
         "sso": {
           "description": "Single sign-on with the app's SAML 2.0 identity providers, for example `{ saml: [{ id: 'okta', name: 'Okta',\ndomains: ['example.com'], idp: { metadata } }] }` (see `SamlProvider`). Like `socialProviders`, a provider signs up\npeople without an account, with the default role, but only at its `domains`, where it also links to the account\nwith the same address. Default none.",
           "$ref": "#/definitions/SsoOptions"
@@ -2054,6 +2058,10 @@
         "personalAccessTokens": {
           "description": "Turns on personal access tokens: a signed-in person makes long-lived tokens on their account page, for a script to\ncall the app's API as them with `Authorization: Bearer <token>`. `prefix` starts every token, lowercase letters,\ndigits and underscores ending in `_`, such as `invoices_`; it has no default. Off by default.",
           "$ref": "#/definitions/PersonalAccessTokensOptions"
+        },
+        "tokens": {
+          "description": "How a request's token is checked: against the token revocations by default, or in the database (`TokenCheckOptions`).",
+          "$ref": "#/definitions/TokenCheckOptions"
         },
         "schema": {
           "description": "The schema of the auth store in the app's database; default `auth`.",
@@ -2977,7 +2985,7 @@
           },
           "additionalProperties": false
         },
-        "auth_migrations": {
+        "token_revocation": {
           "type": "object",
           "properties": {
             "name": {
@@ -2993,7 +3001,7 @@
             "columns": {
               "type": "object",
               "properties": {
-                "name": {
+                "user_id": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -3003,7 +3011,7 @@
                     }
                   ]
                 },
-                "version": {
+                "session_id": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -3013,7 +3021,69 @@
                     }
                   ]
                 },
-                "applied_at": {
+                "organization_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "revoked_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "rev": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "visible_since": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "token_revision": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            },
+            "columns": {
+              "type": "object",
+              "properties": {
+                "rev": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -3045,16 +3115,6 @@
             "columns": {
               "type": "object",
               "properties": {
-                "applied_at": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
-                },
                 "module": {
                   "anyOf": [
                     {
@@ -3076,6 +3136,16 @@
                   ]
                 },
                 "target": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "applied_at": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -3311,6 +3381,16 @@
                     }
                   ]
                 },
+                "session_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
                 "user_email": {
                   "anyOf": [
                     {
@@ -3362,16 +3442,6 @@
                   ]
                 },
                 "reason": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
-                },
-                "session_id": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -5855,6 +5925,47 @@
       ],
       "additionalProperties": false
     },
+    "TokenCheckOptions": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "description": "`'revocations'`, the default: the token is trusted with its claims, checked against this instance's copy of the\ntoken revocations, read about every second, so a request reads nothing of the store for its sign-in and a\nsign-out, a ban or a changed role ends the token within about a second. `'database'`: every request reads the\nsession, the user and their membership, so a change ends the token at once.",
+          "anyOf": [
+            {
+              "enum": [
+                "database",
+                "revocations"
+              ]
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "databaseRoles": {
+          "description": "Roles whose tokens are checked in the database whatever `check` says, such as `['admin']`. Default none.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "AuthenticateSettings": {
       "type": "object",
       "properties": {
@@ -6644,6 +6755,10 @@
               "$ref": "#/definitions/EnvValue"
             }
           ]
+        },
+        "stream": {
+          "description": "Whether `protobase migration` writes the event triggers that put schema changes into the WAL as logical messages,\nwhich the change stream reads in order with the rows. Creating them takes a superuser.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -6841,6 +6956,17 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "organization": {
+          "description": "`'when-null'`: a record whose field is null reaches every member of its tenant's organization, such as a public\nchannel beside private ones that list their members; an empty list still reaches nobody. Needs a `.tenant` resource\nand organizations.",
+          "anyOf": [
+            {
+              "const": "when-null"
             },
             {
               "$ref": "#/definitions/EnvValue"

@@ -3,8 +3,10 @@
     "(hooks)#0": [
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"insert into \"labels\" (\"name\", \"organization_id\") values ($1, $2) returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\"","params":["ok-1","1"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["4","1","ok-1",null,"a87ff679a2f3e71d9181a67b7542122c"]]}},
-      {"sql":"select \"id\" as \"id\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1","params":["1","4","^ok-"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23]],"rows":[["4"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"restricted\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"labels\" (\"name\", \"organization_id\") values ($1, $2) returning *) select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from written as t where set_config($3, json_build_object($4::text, t.\"id\")::text, true) is not null","params":["ok-1","1","protobase.written_key","id"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["4","1","ok-1",null,"a87ff679a2f3e71d9181a67b7542122c"]]}},
+      {"sql":"select set_config($1, case when nullif(current_setting($2, true), '') is null or exists (select from \"labels\" as t where (t.\"id\") = (select w.\"id\" from json_populate_record(null::\"labels\", nullif(current_setting($3, true), '')::json) as w) and \"organization_id\" = $4 and \"t\".\"name\" ~* $5) then 'pass' else 'fail' end, true)","params":["protobase.write_check","protobase.written_key","protobase.written_key","1","^ok-"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["pass"]]}},
+      {"sql":"do $$ begin if current_setting('protobase.write_check', true) is distinct from 'pass' then raise exception using errcode = 'PW002', message = 'A write check refused the write'; end if; end $$","result":{"command":"DO","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
@@ -12,9 +14,11 @@
     "(hooks)#0": [
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"insert into \"labels\" (\"name\", \"organization_id\") values ($1, $2) returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\"","params":["bad","1"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["5","1","bad",null,"e4da3b7fbbce2345d7772b0674a318d5"]]}},
-      {"sql":"select \"id\" as \"id\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1","params":["1","5","^ok-"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",23]],"rows":[]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"restricted\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"labels\" (\"name\", \"organization_id\") values ($1, $2) returning *) select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from written as t where set_config($3, json_build_object($4::text, t.\"id\")::text, true) is not null","params":["bad","1","protobase.written_key","id"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["5","1","bad",null,"e4da3b7fbbce2345d7772b0674a318d5"]]}},
+      {"sql":"select set_config($1, case when nullif(current_setting($2, true), '') is null or exists (select from \"labels\" as t where (t.\"id\") = (select w.\"id\" from json_populate_record(null::\"labels\", nullif(current_setting($3, true), '')::json) as w) and \"organization_id\" = $4 and \"t\".\"name\" ~* $5) then 'pass' else 'fail' end, true)","params":["protobase.write_check","protobase.written_key","protobase.written_key","1","^ok-"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["fail"]]}},
+      {"sql":"do $$ begin if current_setting('protobase.write_check', true) is distinct from 'pass' then raise exception using errcode = 'PW002', message = 'A write check refused the write'; end if; end $$","error":{"message":"A write check refused the write","severity":"ERROR","code":"PW002","where":"PL/pgSQL function inline_code_block line 1 at RAISE"}},
+      {"sql":"commit","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select name from labels order by id","result":{"command":"SELECT","rowCount":4,"columns":[["name",25]],"rows":[
         ["urgent"],
         ["later"],
@@ -27,15 +31,15 @@
     "(hooks)#0": [
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"insert into \"labels\" (\"name\", \"organization_id\") values ($1, $2) returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\"","params":["ok-2","1"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","ok-2",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"admin\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"labels\" (\"name\", \"organization_id\") values ($1, $2) returning *) select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from written as t","params":["ok-2","1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","ok-2",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 limit 1","params":["1","6"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","ok-2",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"tester\",\"roles\":[\"restricted\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1 for update","params":["1","6","^ok-"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","ok-2",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
       {"sql":"update \"labels\" as t set \"name\" = $1 where \"organization_id\" = $2 and \"id\" = $3 returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\"","params":["bad-name","1","6"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","bad-name",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
       {"sql":"select \"id\" as \"id\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1","params":["1","6","^ok-"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",23]],"rows":[]}},
@@ -48,7 +52,7 @@
         ["ok-2"]
       ]}},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"tester\",\"roles\":[\"restricted\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1 for update","params":["1","6","^ok-"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","ok-2",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
       {"sql":"update \"labels\" as t set \"name\" = $1 where \"organization_id\" = $2 and \"id\" = $3 returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\"","params":["ok-3","1","6"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["6","1","ok-3",null,"1679091c5a880faf6fb5e6087eb1b2dc"]]}},
       {"sql":"select \"id\" as \"id\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1","params":["1","6","^ok-"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23]],"rows":[["6"]]}},
@@ -57,13 +61,12 @@
   },
   "filter-returning access rules on writes (a regex rule, checked in the database) > treats a row that does not match before the update as missing": {
     "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"set transaction read only","result":{"command":"SET","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 limit 1","params":["1","1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[["1","1","urgent","red","c4ca4238a0b923820dcc509a6f75849b"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"tester\",\"roles\":[\"restricted\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
       {"sql":"select \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"name\" as \"name\", \"color\" as \"color\", \"code\" as \"code\" from \"labels\" as t where \"organization_id\" = $1 and \"id\" = $2 and \"t\".\"name\" ~* $3 limit 1 for update","params":["1","1","^ok-"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",23],["organizationId",23],["name",25],["color",25],["code",25]],"rows":[]}},
       {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}}
     ]
