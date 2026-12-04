@@ -89,7 +89,7 @@ Every option returns a new [field](/api/schema/interfaces/field/), so they chain
 | `.ai({ prompt })` | A job fills the field from `prompt`, `{{field}}` replaced by the record's values, after a create and after an update of a field the prompt reads, as the user who wrote. Text or enum, optional. See [AI fields and actions](/reference/ai/). |
 | `.rollup({ from, via, fn, field })` | The database keeps the field from the records of another resource: their count, sum, average, least or greatest value. Read-only. See [Rollups and formulas](#rollups-and-formulas). |
 | `.formula(expression)` | The database computes the field from the record's other number fields, as a generated column. Read-only. See [Rollups and formulas](#rollups-and-formulas). |
-| `.lookup({ via, field, from? })` | Shows a field of the record this one is linked to, read with the record. Read-only. See [Lookups](#lookups). |
+| `.lookup({ via, field, from? })` | Shows a field of the record this one is linked to, read with the record. Read-only. With `filter`, `prefer` or `sort` it picks one of many linked records. See [Lookups](#lookups). |
 
 The ERP's products show most of them, together with soft delete and a tenant:
 
@@ -130,7 +130,9 @@ Neither field can be written through the API, have a default, or be sensitive, a
 Not yet:
 
 - <gap>Sorting by a lookup field reads every record the list keeps before it returns a page, because no index orders one table by another table's column.</gap>
-- <gap>A lookup field cannot show a relation or a file because reading the linked record's key or stored file for it is not implemented.</gap>
+- <gap>A lookup field cannot show a file because reading the linked record's stored file for it is not implemented.</gap>
+- <gap>A lookup that picks one of many records cannot be filterable or sortable because filtering on its picked value is not implemented.</gap>
+- <gap>`protobase doctor` cannot check the indexes a lookup that picks one of many records reads because planning its grouped query is not implemented.</gap>
 - <gap>A lookup through a relation of several columns, or to a resource with a key of several fields, is not supported yet.</gap>
 - <gap>A list across organizations (`across: 'memberships'`) cannot show lookup fields of another organization's records because reading their linked records under that organization's access is not implemented.</gap> They are empty there.
 - <gap>An open page of a [live](/reference/live/) resource cannot refresh when only a linked record changes because capturing those changes for the lookup fields that read them is not implemented.</gap>
@@ -147,7 +149,38 @@ A **lookup field** shows a field of the record its record is linked to, such as 
 - It shows in lists, record pages, `/meta` and the API as any read-only field does, and the response of a write has it too.
 - `.filterable()` and `.sortable()` take it when the linked field takes them. A filter on it keeps the records whose link is among the keys of the linked records that match, so it needs an index on the linked field in the linked table and one on `via` in this one; the [scan guard](/reference/api/#safety) and doctor ask for both, as for any other read. A sort by it needs them too. <gap>Sorting by a lookup field reads every record the list keeps before it returns a page, because no index orders one table by another table's column.</gap>
 - It reads the linked records as the caller would: in their tenant, without soft-deleted ones, inside their row filter and the parents they read. A caller who may not read the linked resource, whose read rule there needs the record, or who may not read the linked field or the relation it goes through, does not have the lookup field at all: responses, `/meta`, filters and sorts leave it out, as they leave out any field the caller may not read. Its own `.access({ read })` narrows that further.
+- A lookup can show a relation, such as the step a step waits for, and a [Table](/reference/blocks/#rows-as-a-tree) can nest its rows by it.
 - It is not stored with the record, so the record's ETag, events, history and the filters of access rules do not see it, and it cannot be a key, tenant, owner, author, soft delete, position, parent, link or search field, or have a column, a default, a rollup, a formula or an AI prompt.
+
+### Picking one of many
+
+:::caution[Beta]
+Not yet:
+
+- <gap>A lookup that picks one of many records cannot be filterable or sortable because filtering on its picked value is not implemented.</gap>
+- <gap>`protobase doctor` cannot check the indexes a lookup that picks one of many records reads because planning its grouped query is not implemented.</gap>
+:::
+
+`.lookup({ from, via, field, filter, prefer, sort, through })` reads `field` of one of the many records of `from` whose relation `via` points at the record, such as the step a plan step waits for among all the links of its step:
+
+```ts
+first_blocker: f.relation('steps').lookup({
+  from: 'step_links',
+  via: 'step_id',
+  through: 'step_id',
+  field: 'blocked_by_id',
+  filter: "kind = 'blocks'",
+  prefer: ['related(blocked_by_id, plan_steps.step_id, (plan_id = {{plan_id}}))'],
+  sort: ['linked_at asc'],
+}),
+```
+
+- `through` is the field of the record that `via` matches; default its key.
+- `filter` keeps only the linked records that match it.
+- `prefer` puts first a record that matches an earlier entry, then `sort` orders the rest, and the key of `from` breaks ties.
+- `filter`, `prefer` and `sort` are written in the [filter](/reference/api/#filters) and order language, may use `related()`, and are checked when the server starts. In them `{{name}}` is the record's own field `name`, compared as a column, not as text.
+- A list reads it in one grouped query over the records of its page, after the page; a record reads it the same way for its one record. No query runs per record.
+- It is read when the record is read; nothing is stored. A caller who may not read the linked records, a field `{{name}}` names, or the resource a `related()` term reads, does not have the field.
 
 ## Time rollups
 

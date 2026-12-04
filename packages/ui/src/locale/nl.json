@@ -886,7 +886,9 @@
     "edit": "{singular} bewerken",
     "viewAll": "Alles bekijken",
     "couldNotLoad": "Kon niet laden",
-    "nothingYet": "Hier staat nog niets."
+    "nothingYet": "Hier staat nog niets.",
+    "expandRow": "Rijen onder {title} tonen",
+    "collapseRow": "Rijen onder {title} verbergen"
   },
   "app/export": {
     "excel": "Excel (.xlsx)",

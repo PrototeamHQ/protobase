@@ -36,7 +36,7 @@ const specs: Record<string, BlockSpec> = {
   Field: { children: false, props: { source: required('text'), label: optional('label'), format: optional('format') } },
   Diff: { children: false, props: inlineField },
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
-  Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text') } },
+  Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
   CardRow: { children: true, props: { ...data, ...heading, limit: optional('integer'), empty: optional('shown'), span: optional('span') }, reads },
   RecordRow: { children: false, props: { ...data, ...heading, limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span') }, reads },

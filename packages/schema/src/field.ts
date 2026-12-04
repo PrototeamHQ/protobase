@@ -254,14 +254,23 @@ export class Field<V> {
   /**
    * Shows a field of the record this one is linked to, read with the record in the same query. Without `from` that
    * record is the one this record's relation `via` points at; with `from` it is the one record of `from` whose relation
-   * `via` points at this record. The field's type is the linked field's. It is read-only and empty when there is no
-   * linked record or the caller may not read it; a caller who may not read the linked field does not see it at all. See
+   * `via` points at this record. With `through`, `filter`, `prefer` or `sort` it picks one of the records of `from` whose
+   * `via` holds this record's `through` (its key without one): those that hold `filter`, the first that holds an earlier
+   * `prefer`, then by `sort`, all read in one grouped query per page of records. The field's type is the linked field's,
+   * a relation too. It is read-only and empty when there is no linked record or the caller may not read it; a caller who
+   * may not read the linked field does not see it at all. See
    * [Lookups](docs/website/src/content/docs/reference/data-config.mdx#lookups).
    *
    * @example
    * ```ts
    * customer_name: f.text().lookup({ via: 'customer_id', field: 'name' }).filterable(),
    * release: f.text().lookup({ from: 'app_runtimes', via: 'app_id', field: 'release' }),
+   * // The step this one waits for: a blocking one of the same plan first, then an open one, then the earliest linked
+   * first_blocker: f.relation('steps').lookup({
+   *   from: 'step_links', via: 'step_id', through: 'step_id', field: 'blocked_by_id', filter: "kind = 'blocks'",
+   *   prefer: ['related(blocked_by_id, plan_steps.step_id, (plan_id = {{plan_id}}))', "blocked_by_state != 'done'"],
+   *   sort: ['linked_at asc'],
+   * }),
    * ```
    */
   lookup(o: Lookup) {

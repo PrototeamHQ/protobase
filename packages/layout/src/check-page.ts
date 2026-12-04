@@ -17,6 +17,7 @@ import { sampledFilterErrors } from './sampled-filter'
 import { resolveScopePath } from './scope-lookup'
 import { settingsProblems } from './settings'
 import { columnName, type TableColumn } from './table-columns'
+import { treeProblems } from './table-tree'
 import { inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
@@ -133,6 +134,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       for (const column of ((node.props.columns as TableColumn[] | undefined) ?? []).map(columnName)) {
         if (model && !Object.hasOwn(model.fields, column)) problems.push(`unknown column "${column}" on ${model.name}`)
       }
+      if (model) problems.push(...treeProblems(node.props, model))
       if (model && node.props.button !== undefined) problems.push(...rowButtonErrors(node.props.button, model, { models, pages, createPages }).map((error) => `button: ${error}`))
       break
     case 'RecordCards':

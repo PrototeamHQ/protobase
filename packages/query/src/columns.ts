@@ -1,7 +1,8 @@
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely'
 import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { QueryError } from './errors'
-import { lookupReadOf, type LookupRead } from './lookup-read'
+import { pickedAlias, rowsAlias } from './internal-aliases'
+import { lookupReadOf, type CompiledPick, type LookupRead } from './lookup-read'
 
 export const tableAlias = 't'
 
@@ -22,10 +23,33 @@ const lookupValue = (read: LookupRead) => {
   return sql<unknown>`(select l.v from (${linked}) as l where l.k = ${columnRef(read.link)})`
 }
 
-/** The column of a field of the table aliased `t`, or a lookup field's value. */
+/**
+ * The picked value of each row of `rows`, a query selecting the pick's fields (`pick.rows`) under their names: one row
+ * per distinct value of them, with those fields and the linked field as `pickedAlias`. The rows stand in a derived table aliased
+ * `__pb_rows`, which `{{name}}` in the pick's filters reads, and `distinct on` their fields keeps the first linked
+ * record of each in the pick's order: one grouped query for all of them.
+ */
+export const pickedValues = (read: LookupRead & { pick: CompiledPick }, rows: RawBuilder<unknown>) => {
+  const keys = read.pick.rows.map((field) => sql.id(rowsAlias, field.name))
+  const matched = sql`${columnRef(read.match)} = ${sql.id(rowsAlias, read.link.name)}`
+  const linked = sql`from (${rows}) as ${sql.id(rowsAlias)} join ${tableSource(read.model)} on ${matched}${whereAll(read.pick.where)}`
+  return sql`select distinct on (${sql.join(keys)}) ${sql.join(keys)}, ${columnRef(read.value)} as ${sql.id(pickedAlias)} ${linked} order by ${sql.join([...keys, ...read.pick.order])}`
+}
+
+// A picking lookup's value for the one row of the table aliased `t`, such as a record's read
+const pickedValue = (read: LookupRead & { pick: CompiledPick }) => {
+  const row = sql`select ${sql.join(read.pick.rows.map((field) => sql`${columnRef(field)} as ${sql.id(field.name)}`))}`
+  return sql<unknown>`(select ${sql.id('p', pickedAlias)} from (${pickedValues(read, row)}) as p)`
+}
+
+/**
+ * The column of a field of the table aliased `t`, or a lookup field's value. A picking lookup's is its grouped query
+ * for this one row; a list reads it for its whole page at once (`withPicks`).
+ */
 export const columnRef = (field: FieldModel): RawBuilder<unknown> => {
   const read = lookupReadOf(field)
-  return read ? lookupValue(read) : sql<unknown>`${sql.id(tableAlias, field.column)}`
+  if (!read) return sql<unknown>`${sql.id(tableAlias, field.column)}`
+  return read.pick ? pickedValue({ ...read, pick: read.pick }) : lookupValue(read)
 }
 
 export const findField = (model: ResourceModel, name: string) => {

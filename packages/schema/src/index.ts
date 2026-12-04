@@ -112,6 +112,7 @@ export type {
   DurationLiteral,
   Literal,
   NowValue,
+  RowValue,
   FilterValue,
   CompareOp,
   FilterOf,
@@ -173,7 +174,7 @@ export {
   createWhere,
   evaluateFilter,
 } from './filter'
-export type { EvaluateOptions, FilterLimits, FilterParse, CheckResult, OrderByParse, OrderByCheck } from './filter'
+export type { CheckOptions, EvaluateOptions, FilterLimits, FilterParse, CheckResult, OrderByParse, OrderByCheck } from './filter'
 export {
   defineRoles,
   anonymousRole,

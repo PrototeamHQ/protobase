@@ -1,5 +1,5 @@
 import type { LayoutNode, PlanRead, RecordCardsProps, TableProps, ThreadProps } from '@protobase/layout'
-import { columnName } from '@protobase/layout'
+import { columnName, treeFields } from '@protobase/layout'
 import { listLabels } from '../../live/relation-labels'
 import { listPhotos } from '../../live/row-photos'
 import { seedTitleRows } from '../../live/title-rows'
@@ -24,11 +24,11 @@ export const orderOf = (read: PlanRead, own: string | undefined) => read.orderBy
 const withFields = (planned: string[] | undefined, own: string[] | undefined) => (planned && own ? [...new Set([...planned, ...own])].sort() : undefined)
 
 const tableRead = (node: LayoutNode, read: PlanRead, reader: PlanReader): NestedRead | undefined => {
-  const { resource, columns, button, bulk = false } = propsOf<TableProps>(node)
+  const { resource, columns, button, bulk = false, parent, parentKey } = propsOf<TableProps>(node)
   const model = resource === undefined ? undefined : reader.resources[resource]
   if (!model) return
   const view = reader.views[model.name]
-  const { fields, read: own } = embeddedFields({ ...reader, model, view, columns: columns?.map(columnName), button, bulk, phoneColumns: phoneSpecs(columns) })
+  const { fields, read: own } = embeddedFields({ ...reader, model, view, columns: columns?.map(columnName), button, bulk, phoneColumns: phoneSpecs(columns), tree: treeFields({ parent, parentKey }, model) })
   const photos = listPhotos(view)
   return {
     read: { ...read, orderBy: orderOf(read, defaultOrderBy(model, view)), fields: withFields(read.fields, own) },

@@ -140,6 +140,7 @@ export { renderText } from './text/render-text'
 export { pageText, type PageTextOptions } from './text/page-text'
 export { tableMarkdown, type TableText, type TableTextColumn } from './text/table-text'
 export { columnName, columnsByPriority, phoneColumnCount, phoneColumns, type ColumnTraits, type TableColumn } from './table-columns'
+export { expandedRows, treeFields, treeKey, treeRows, type TreeRow } from './table-tree'
 export { textForms } from './text/forms'
 export { childrenText, type TextContext, type TextFieldLabels, type TextForm, type TextOptions } from './text/text-form'
 /** The Markdown primitives the blocks' text forms are made of, for forms of one's own. */

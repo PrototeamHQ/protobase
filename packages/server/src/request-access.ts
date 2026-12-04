@@ -2,7 +2,7 @@ import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, ty
 import type { Deps } from './deps'
 import { maskEncrypted } from './encryption/mask-stored'
 import { checkedFilter } from './filter-input'
-import { lookupFields } from './lookup-fields'
+import { lookupFields, type LookupsToRead } from './lookup-fields'
 import { checkOwnerId } from './owner-id'
 import { parentReads } from './parent-reads'
 import type { ParentRead, Scope } from '@protobase/query'
@@ -84,9 +84,10 @@ const withFields = (model: ResourceModel, fields: Record<string, FieldModel>): R
 /**
  * `form` is the public form a visitor sends, the only way a caller without a token creates. `chain` holds the resources
  * whose parents led to this one (see `parentReads`). `lookups: false` leaves the lookup fields out, for the access on a
- * parent or a linked resource, whose own lookup fields a read of this one never reads.
+ * parent or a linked resource, whose own lookup fields a read of this one never reads; `lookups: 'plain'` reads those
+ * reading the one record there is, for a linked resource a picking lookup's filters read.
  */
-export const requestAccess = async (deps: Deps, entry: Entry, session: Session, form?: FormModel, chain: readonly string[] = [], options: { lookups?: boolean } = {}): Promise<RequestAccess> => {
+export const requestAccess = async (deps: Deps, entry: Entry, session: Session, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead } = {}): Promise<RequestAccess> => {
   const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...organizationOf(session) }, deps.accessOptions)
   const allowed = form ? throughForm(all, form) : withoutAnonymousCreate(all, session)
   const resolved = deps.settingsResources.has(entry.name) ? ownOnly(allowed, entry, session) : allowed
@@ -96,12 +97,12 @@ export const requestAccess = async (deps: Deps, entry: Entry, session: Session, 
     const access = await requestAccess(deps, parent, session, undefined, along, { lookups: false })
     return { resolved: access.resolved, full: access.full, scope: ownScope(access) }
   }
-  const linkedAccess = async (linked: Entry) => {
-    const access = await requestAccess(deps, linked, session, undefined, [], { lookups: false })
+  const linkedAccess = async (linked: Entry, { lookups = false }: { lookups?: boolean } = {}) => {
+    const access = await requestAccess(deps, linked, session, undefined, [], { lookups: lookups && 'plain' })
     return { resolved: access.resolved, full: access.full, model: access.model, scope: ownScope(access) }
   }
   const parents = await parentReads(entry, session, chain, parentAccess, deps.registry.find)
-  const lookups = options.lookups === false ? { shown: {}, read: {} } : await lookupFields(entry, session, restricted, linkedAccess, deps.registry.find)
+  const lookups = options.lookups === false ? { shown: {}, read: {} } : await lookupFields(entry, session, restricted, linkedAccess, deps.registry.find, options.lookups ?? true)
   const readable = withFields(restricted, lookups.shown)
   return { entry, session, resolved, full: entry.model, readable, model: withFields(withoutSensitive(restricted), lookups.read), parents, deps }
 }

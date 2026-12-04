@@ -30,6 +30,7 @@ import { useListActions } from '../list-actions/use-list-actions'
 import { useEmbeddedRows } from './use-embedded-rows'
 import { plannedEmbeddedRows, type PlannedList } from './planned-embedded-rows'
 import { text } from './messages'
+import { useTreeGrid, type TreeFieldNames } from './tree-grid'
 
 export type EmbeddedListProps = {
   model: ResourceModel
@@ -66,6 +67,8 @@ export type EmbeddedListProps = {
   chosenKey?: string
   /** Its rows and total from the page's planned reads, drawn until a header sorts it another way, which it reads itself. */
   planned?: PlannedList
+  /** The table nests each row under its parent row, by these fields; other displays show the rows as they are. */
+  tree?: TreeFieldNames
 }
 
 /** The switch between the table and the view's displays, for an embedded list's heading; nothing with only a table. */
@@ -80,7 +83,7 @@ const Loading = () => <div className="flex flex-col gap-2">{Array.from({ length:
  * to the whole list with the same filter, order and display, beside a note such as "The first 10 of 37." when there are
  * more. On a phone a cards display is one row that scrolls sideways.
  */
-export const EmbeddedList = ({ model, view, filter, sort, columns, limit, display, empty, row = false, viewAll, link = true, opens, button, bulk = false, phoneColumns, rowTo, chosenKey, planned }: EmbeddedListProps) => {
+export const EmbeddedList = ({ model, view, filter, sort, columns, limit, display, empty, row = false, viewAll, link = true, opens, button, bulk = false, phoneColumns, rowTo, chosenKey, planned, tree }: EmbeddedListProps) => {
   const { resources, views } = useAdminMeta()
   const canUpdate = can(usePermissions(model.name), 'update')
   const { fields: fieldTypes } = useProjectUi()
@@ -90,18 +93,20 @@ export const EmbeddedList = ({ model, view, filter, sort, columns, limit, displa
   const initialOrder = sort || defaultOrderBy(model, view)
   const [orderBy, setOrderBy] = useState(initialOrder)
   const { specs, fields, read } = useMemo(
-    () => embeddedFields({ model, view, resources, views, fieldTypes, columns, button, opens, bulk, phoneColumns, xs }),
-    [model, view, resources, views, fieldTypes, columns?.join(','), button, opens, bulk, phoneColumns, xs],
+    () => embeddedFields({ model, view, resources, views, fieldTypes, columns, button, opens, bulk, phoneColumns, xs, tree }),
+    [model, view, resources, views, fieldTypes, columns?.join(','), button, opens, bulk, phoneColumns, xs, tree],
   )
-  const gridColumns = useMemo(() => (button ? withRowButton(specs, model, view, button, resources, narrow) : specs), [specs, model, view, button, resources, narrow])
+  const buttoned = useMemo(() => (button ? withRowButton(specs, model, view, button, resources, narrow) : specs), [specs, model, view, button, resources, narrow])
   const fromPlan = planned !== undefined && orderBy === initialOrder
   const own = useEmbeddedRows({ model, filter, orderBy, limit, fields, read }, !fromPlan)
   const plannedRows = useMemo(() => planned && plannedEmbeddedRows(resources, model, fields, planned), [planned, resources, model, fields])
   const rows = fromPlan ? plannedRows! : own
   const named = useListActions(model)
-  const loaded = rows.data?.rows
-  const source = useMemo(() => loaded && { total: loaded.length, rowAt: (index: number) => loaded[index]! }, [loaded])
   const shown = shownDisplay(view, display)
+  const nested = useTreeGrid(rows.data?.rows, buttoned, shown ? undefined : tree, xs)
+  const loaded = nested.rows
+  const gridColumns = nested.columns
+  const source = useMemo(() => loaded && { total: loaded.length, rowAt: (index: number) => loaded[index]! }, [loaded])
 
   const plural = view?.names?.plural ?? humanize(model.name)
   const allLink = link && (
@@ -140,7 +145,7 @@ export const EmbeddedList = ({ model, view, filter, sort, columns, limit, displa
   const keyOf = (row: GridRow) => encodeKey(recordKey(model, row))
   const rowTarget = (row: GridRow) => (rowTo ? rowTo(keyOf(row)) : linkTo(targets.address(row)))
   const chosenRow = chosenKey === undefined ? undefined : data.rows.find((row) => keyOf(row) === chosenKey)?.id
-  const note = cutOffNote(source.total, data.total, data.estimated)
+  const note = cutOffNote(data.rows.length, data.total, data.estimated)
   return (
     <div className="flex flex-col gap-3">
       {!shown ? (

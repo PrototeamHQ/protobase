@@ -1,10 +1,11 @@
 import type { AnyField } from '../field'
-import type { FieldModel, ResourceModel } from '../model'
+import type { FieldModel, FilterExpr, ResourceModel } from '../model'
 import type { FieldsInput } from '../refs'
+import { picksOne } from './lookup'
+import { parsePick } from './lookup-pick'
 
-// A relation's value is the other record's key and a file's a stored file of the linked record, which a lookup does
-// not read for it yet.
-const unsupportedTypes = ['relation', 'file']
+// A file's value is a stored file of the linked record, which a lookup does not read for it yet.
+const unsupportedTypes = ['file']
 
 // The parts of a resource that read and write a column of its own table, which a lookup field does not have.
 const roles = (model: ResourceModel): Array<[string, readonly (string | undefined)[]]> => [
@@ -30,6 +31,43 @@ const viaProblems = (model: ResourceModel, field: FieldModel) => {
   return relation.relation.columns.length === 1 ? [] : [`goes through "${via}", a relation of several columns (not implemented)`]
 }
 
+// Every `{{name}}` of a filter, those of its `related()` subfilters too
+const rowNames = (node: FilterExpr): string[] => {
+  switch (node.kind) {
+    case 'and':
+    case 'or':
+      return node.args.flatMap(rowNames)
+    case 'not':
+      return rowNames(node.arg)
+    case 'related':
+      return node.filter ? rowNames(node.filter) : []
+    case 'compare':
+      return node.value.kind === 'row' ? [node.value.field] : []
+    default:
+      return []
+  }
+}
+
+// `{{name}}` and `through` read a column of this resource's own table
+const ownColumn = (model: ResourceModel, name: string) => Object.hasOwn(model.fields, name) && (model.fields[name]!.relation?.columns.length ?? 1) === 1
+
+// What picks one of many records: the parts only `from` has, its filters and order, and what it cannot do yet
+const pickProblems = (model: ResourceModel, field: FieldModel) => {
+  const lookup = field.lookup!
+  const named = (['through', 'filter', 'prefer', 'sort'] as const).filter((part) => lookup[part] !== undefined)
+  if (lookup.from === undefined) return named.map((part) => `has ${part} without from, which only a lookup of another resource's records has`)
+  if (!picksOne(lookup)) return []
+  const { pick, problems } = parsePick(lookup)
+  const rows = [...(pick.filter ? [pick.filter] : []), ...pick.prefer].flatMap(rowNames)
+  return [
+    ...problems,
+    ...(lookup.through !== undefined && !ownColumn(model, lookup.through) ? [`goes through "${lookup.through}", which is not a field of one column of ${model.name}`] : []),
+    ...[...new Set(rows)].filter((name) => !ownColumn(model, name)).map((name) => `reads {{${name}}}, which is not a field of one column of ${model.name}`),
+    ...(field.filterable ? ['picks one of many records, so it cannot be filterable yet (not implemented)'] : []),
+    ...(field.sortable ? ['picks one of many records, so it cannot be sortable yet (not implemented)'] : []),
+  ]
+}
+
 const fieldProblems = (model: ResourceModel, field: FieldModel, meta: AnyField['meta']) => [
   ...(meta.column !== undefined ? ['cannot have a column(), as it has no column of its own'] : []),
   ...(field.default ? ['cannot have a default'] : []),
@@ -40,6 +78,8 @@ const fieldProblems = (model: ResourceModel, field: FieldModel, meta: AnyField['
   ...(field.lookup!.field === '' ? ['names no field'] : []),
   ...roles(model).filter(([, names]) => names.includes(field.name)).map(([role]) => `cannot be ${role}, as it has no column of its own`),
   ...viaProblems(model, field),
+  ...pickProblems(model, field),
+  ...(field.lookup!.store !== undefined && field.lookup!.store !== 'read' ? [`has store "${String(field.lookup!.store)}"; only "read" is implemented`] : []),
 ]
 
 /** What is wrong with a resource's lookup fields, as far as the resource alone tells. */

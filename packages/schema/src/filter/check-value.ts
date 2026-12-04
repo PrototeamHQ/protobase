@@ -38,7 +38,8 @@ const checkDecimal = (value: FilterValue) => {
   }
 }
 
-export const checkValue = (field: FieldModel, value: FilterValue): Problem | undefined => {
+/** What is wrong with comparing the field with a written value or `now()`; a lookup's `{{name}}` is checked with its resource. */
+export const checkValue = (field: FieldModel, value: Exclude<FilterValue, { kind: 'row' }>): Problem | undefined => {
   if (value.kind === 'now') {
     if (field.type === 'date' || field.type === 'timestamp') return undefined
     return problem('now() only works with date and timestamp fields', `Field "${field.name}" is ${field.type}`)

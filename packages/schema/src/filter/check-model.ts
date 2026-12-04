@@ -7,8 +7,17 @@ import { filterError } from './errors'
 import { compareOps, isOpaque } from './operators'
 import { relatedRefused } from './related'
 
+// The record's field is compared as a column, so it must hold values of the same type
+const rowProblem = (ctx: CheckContext, field: FieldModel, name: string) => {
+  if (!ctx.row) return { message: `{{${name}}} only stands for a field in a lookup's filter`, hint: 'Write the value itself' }
+  const own = Object.hasOwn(ctx.row.fields, name) ? ctx.row.fields[name]! : undefined
+  if (!own) return { message: `Unknown field "${name}" of ${ctx.row.name} in {{${name}}}`, hint: `Name a field of ${ctx.row.name}` }
+  if (own.lookup) return { message: `{{${name}}} is a lookup field, which has no column to compare with`, hint: `Name a field of ${ctx.row.name}'s own table` }
+  return own.type === field.type ? undefined : { message: `Field "${field.name}" is ${field.type}, but {{${name}}} is ${own.type}`, hint: 'Compare fields of the same type' }
+}
+
 const value = (ctx: CheckContext, field: FieldModel, node: FilterValue) => {
-  const problem = checkValue(field, node)
+  const problem = node.kind === 'row' ? rowProblem(ctx, field, node.field) : checkValue(field, node)
   if (problem) ctx.errors.push(filterError('invalid-value', problem.message, problem.hint, node.span))
   return !problem
 }
@@ -110,8 +119,8 @@ const checkNode = (ctx: CheckContext, node: FilterExpr): CheckedFilter | undefin
   }
 }
 
-export const checkAgainstModel = (model: ResourceModel, ast: FilterExpr) => {
-  const ctx: CheckContext = { model, errors: [] }
+export const checkAgainstModel = (model: ResourceModel, ast: FilterExpr, row?: ResourceModel) => {
+  const ctx: CheckContext = { model, errors: [], ...(row && { row }) }
   const filter = checkNode(ctx, ast)
   if (!filter || ctx.errors.length > 0) {
     return { ok: false, errors: [...ctx.errors].sort((a, b) => a.span.start - b.span.start) } as const

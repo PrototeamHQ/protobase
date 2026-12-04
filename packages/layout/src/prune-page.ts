@@ -18,6 +18,7 @@ import { resolveScopePath } from './scope-lookup'
 import { dataProps, type LayoutNode, type LayoutValue } from './node'
 import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
+import { treeFieldNames } from './table-tree'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 
@@ -126,14 +127,16 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     }
     case 'Progress':
       return [node.props.value, node.props.max].every((name) => typeof name !== 'string' || readable(name)) ? node : null
-    // Columns narrow to what the caller can read; a row button's choice goes when it reads what they cannot or leads where they cannot go.
+    // Columns narrow to what the caller can read, and the tree goes with its parent field; a row button's choice goes when it reads what they cannot or leads where they cannot go.
     case 'Table': {
       if (!model) return node
-      const { columns, button, ...props } = node.props
+      const { columns, button, parent, parentKey, ...props } = node.props
       const visible = (columns as TableColumn[] | undefined)?.filter((column) => Object.hasOwn(model.fields, columnName(column))) ?? []
+      // A tree whose parent the caller cannot read is a flat table
+      const tree = treeFieldNames({ props: { parent, parentKey } }).every((name) => Object.hasOwn(model.fields, name)) ? { ...(parent !== undefined && { parent }), ...(parentKey !== undefined && { parentKey }) } : {}
       // The button was checked when the config loaded, so it is a row button's shape
       const followable = button === undefined ? undefined : followableRowButton(button as RowButtonModel, model, { models, createPages: access.createPages })
-      return { ...node, props: { ...props, ...(visible.length > 0 && { columns: visible as LayoutValue }), ...(followable !== undefined && { button: followable as LayoutValue }) } }
+      return { ...node, props: { ...props, ...tree, ...(visible.length > 0 && { columns: visible as LayoutValue }), ...(followable !== undefined && { button: followable as LayoutValue }) } }
     }
     case 'RecordCards': {
       if (!model || own === undefined) return node

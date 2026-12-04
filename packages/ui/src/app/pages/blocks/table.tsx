@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { columnName, type Styled, type TableProps } from '@protobase/layout'
+import { columnName, treeFields, type Styled, type TableProps } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { EmbeddedDisplaySwitch, EmbeddedList } from '../../embedded-list/embedded-list'
 import { useEmbeddedDisplay } from '../../embedded-list/use-embedded-display'
@@ -28,12 +28,13 @@ type LoadedProps = Omit<TableProps, 'resource' | 'actions' | 'children' | 'selec
   planned?: PlannedList
 }
 
-const LoadedTable = ({ model, view, filter = '', sort = '', columns, button, bulk, limit = 10, display: picked, title, description, empty, actions, className, chosen, planned }: LoadedProps) => {
+const LoadedTable = ({ model, view, filter = '', sort = '', columns, button, bulk, limit = 10, display: picked, title, description, empty, actions, className, chosen, planned, parent, parentKey }: LoadedProps) => {
   const [shown, pick] = useEmbeddedDisplay(view, `page:${model.name}:${title ?? ''}:${filter}`, picked)
   // A row is chosen in the table, so a table with `select` shows no other display
   const display = chosen ? tableDisplay : shown
   const names = useMemo(() => columns?.map(columnName), [columns])
   const phoneColumns = useMemo(() => phoneSpecs(columns), [columns])
+  const tree = useMemo(() => treeFields({ parent, parentKey }, model), [parent, parentKey, model])
   return (
     <CardFrame
       title={title}
@@ -46,7 +47,7 @@ const LoadedTable = ({ model, view, filter = '', sort = '', columns, button, bul
       }
       className={cn('h-full', className)}
     >
-      <EmbeddedList model={model} view={view} filter={filter} sort={sort} columns={names} button={button} bulk={bulk} limit={limit} display={display} empty={empty} phoneColumns={phoneColumns} {...(chosen && { rowTo: chosen.rowTo, chosenKey: chosen.key })} {...(planned && { planned })} />
+      <EmbeddedList model={model} view={view} filter={filter} sort={sort} columns={names} button={button} bulk={bulk} limit={limit} display={display} empty={empty} phoneColumns={phoneColumns} tree={tree} {...(chosen && { rowTo: chosen.rowTo, chosenKey: chosen.key })} {...(planned && { planned })} />
       {chosen?.details}
     </CardFrame>
   )
@@ -57,7 +58,7 @@ const LoadedTable = ({ model, view, filter = '', sort = '', columns, button, bul
  * bulk actions for the rows selected, or display, with a link to the whole list. A phone shows the columns `phoneSpecs`
  * picks. Without `resource`, the records of the list around it. With `select`, a row leads to the page with it chosen,
  * and the chosen row's children follow the table. Inside the records of another block, its rows and total per record
- * come from the page's planned reads.
+ * come from the page's planned reads. With `parent`, the table nests each row under its parent row.
  */
 export const TableBlock = ({ node, at, slots, children, className }: BlockProps) => {
   const { className: _className, resource, select, children: _children, ...props } = propsOf<TableProps & Styled>(node)
