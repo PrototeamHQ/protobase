@@ -188,7 +188,7 @@ export default defineConfig({ auth: { signInProviders: [] } })
 - **Type:** `boolean`
 - **Default:** `false`
 
-Lets the platform's sign-in providers from the environment sign in [devices](/reference/auth/#device-accounts) (`PROTOBASE_SIGN_IN_DEVICES=true`), and makes their tables with the next `protobase migration`. Without it, such a provider stops the server at startup. A provider of `auth.signInProviders` with `devices: true` needs no switch.
+Lets the platform's sign-in providers from the environment sign in [devices](/reference/auth/#device-accounts) (`PROTOBASE_SIGN_IN_DEVICES=true`), and makes their tables with the next `protobase migration`. Without it, the app does not offer such a provider, its tokens are refused, and the server at startup and `protobase doctor` print a warning saying how to turn it on; every other way to sign in works as before. A provider of `auth.signInProviders` with `devices: true` needs no switch.
 
 ```ts
 export default defineConfig({ auth: { signInDevices: true } })

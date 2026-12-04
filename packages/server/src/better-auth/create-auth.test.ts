@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuthOptions, buildAuth, createAuth, type CreateAuthOptions } from './create-auth'
 import { roleDefinitions } from './organizations/role-definitions'
 import { resolvePlatformSignIns } from './platform-sign-in'
@@ -168,5 +168,37 @@ describe('createAuth', () => {
     expect(auth.socialProviders).toEqual(['github'])
     expect(auth.samlProviders).toEqual([expect.objectContaining({ id: 'okta' })])
     expect(auth.platformSignIn).toMatchObject([{ provider: 'platform' }])
+  })
+})
+
+describe('a provider of the environment that signs in devices', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  const withDevices = () => {
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_ISSUER', 'https://id.example.com')
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_TOKENS', 'true')
+    vi.stubEnv('PROTOBASE_SIGN_IN_PHONE_DEVICES', 'true')
+    return vi.spyOn(console, 'warn').mockImplementation(() => {})
+  }
+  const options = { ...base, mailer: false as const, operator: false as const, socialProviders: github }
+
+  it('is left out while auth.signInDevices is off: the app starts, says so once, and takes no tokens of it', async () => {
+    const warn = withDevices()
+    const auth = createAuth(options)
+    expect(auth.platformSignIn).toEqual([])
+    expect(warn.mock.calls).toEqual([[expect.stringContaining('The platform sign-in provider "phone" signs in devices, which auth.signInDevices turns on')]])
+    // Without a provider of token sign-in, the token sign-in plugin refuses its tokens with TOKEN_SIGN_IN_OFF.
+    expect(auth.options.plugins.map((plugin) => plugin.id)).not.toContain('generic-oauth')
+  })
+
+  it('signs in devices with auth.signInDevices on, without a word', () => {
+    const warn = withDevices()
+    const auth = createAuth({ ...options, signInDevices: true })
+    expect(auth.platformSignIn).toMatchObject([{ provider: 'phone', devices: true }])
+    expect(auth.options.plugins.map((plugin) => plugin.id)).toContain('generic-oauth')
+    expect(warn).not.toHaveBeenCalled()
   })
 })

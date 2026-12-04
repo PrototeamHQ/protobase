@@ -2033,7 +2033,7 @@
           ]
         },
         "signInDevices": {
-          "description": "Lets the platform's sign-in providers from the environment sign in devices (`PROTOBASE_SIGN_IN_DEVICES=true`, or\n`..._DEVICES` of a provider named by its id), which keep their tables in the store: a migration makes them, as it is\nwritten from the config alone. A provider of `signInProviders` with `devices: true` needs no switch. Without it, an\nenvironment provider that signs in devices stops the server at startup. Default off.",
+          "description": "Lets the platform's sign-in providers from the environment sign in devices (`PROTOBASE_SIGN_IN_DEVICES=true`, or\n`..._DEVICES` of a provider named by its id), which keep their tables in the store: a migration makes them, as it is\nwritten from the config alone. A provider of `signInProviders` with `devices: true` needs no switch. Without it, the\napp does not offer an environment provider that signs in devices, and says so at startup. Default off.",
           "type": "boolean"
         },
         "sso": {
