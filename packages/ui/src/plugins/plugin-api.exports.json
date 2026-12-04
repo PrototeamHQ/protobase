@@ -22,6 +22,7 @@
     "CompactTable",
     "Composer",
     "Dialog",
+    "DiffNoteView",
     "DiffView",
     "Field",
     "FieldBadge",

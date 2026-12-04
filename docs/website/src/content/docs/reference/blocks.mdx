@@ -403,6 +403,7 @@ A unified patch the record holds in a text field, as `diff -u` and `git diff` wr
 | --- | --- |
 | `source` | The text field holding the patch, a [path](/reference/layouts/#paths-and-scopes) as a [field component](#field-components)'s `source` is. Required. |
 | `emptyText` | Shown when the field is empty; nothing is shown without it. |
+| `notes` | Notes at lines of the patch, such as review comments: the records of the list around it, read by the fields this names. Inside a `ReferenceManyField` or `ReferenceArrayField`. |
 
 ```tsx
 <RecordCard resource="changes" recordKey="42" title="Proposed change">
@@ -410,7 +411,29 @@ A unified patch the record holds in a text field, as `diff -u` and `git diff` wr
 </RecordCard>
 ```
 
-In the [text form](/reference/layouts/#text-form) it reads as the patch in a fenced `diff` code block, its fence longer than any run of backticks the patch holds, so a patch of a Markdown file cannot end it early.
+#### Notes at lines
+
+With `notes`, each record of the list around the `Diff` is a note drawn under the line of the patch it names, in both the side-by-side and the one-column view. `notes` names the fields each note reads:
+
+| Field | |
+| --- | --- |
+| `path` | The file's path as the patch names it, without `a/` or `b/`. Required. |
+| `line` | The line's number in that file, a whole number field. Required. |
+| `side` | `old` for a line of the old file, such as a removed line, `new` for a line of the new file. Without it, every note is on the new file's line. |
+| `author` | Who wrote the note, shown above its text. |
+| `text` | What the note says. Required. |
+
+A note at a line the patch does not show, without a line or with a side other than `old` or `new`, is drawn after its file's lines, and one of a file the patch does not hold after the files, each with its path and line. A field that is unknown, sensitive, or for `line` not a whole number fails the check; when the caller cannot read one of them, the notes are left out and the patch stays.
+
+```tsx
+<RecordCard resource="pull_requests" recordKey="42" title="Review">
+  <ReferenceManyField reference="review_comments" target="pull_request_id">
+    <Diff source="patch" notes={{ path: 'file_path', line: 'line', side: 'side', author: 'author', text: 'body' }} />
+  </ReferenceManyField>
+</RecordCard>
+```
+
+In the [text form](/reference/layouts/#text-form) it reads as the patch in a fenced `diff` code block, its fence longer than any run of backticks the patch holds, so a patch of a Markdown file cannot end it early. Its notes follow as a list, each as its `path:line`, `(old)` for the old side, its author in bold and its text.
 
 <gap>A Diff block cannot compare two versions of a field because computing a diff is not implemented; it shows a patch the record already holds.</gap>
 

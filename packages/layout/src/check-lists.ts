@@ -1,9 +1,10 @@
 import { parseTemplatePath } from '@protobase/schema/internal'
+import { diffNotesPlaceProblems } from './diff-notes'
 import type { LayoutNode } from './node'
 import { innermost, type Scope } from './walk'
 
 // Where the list blocks may sit, checked without the models: a list context reads from the record around it, and a
-// RecordsIterator or a Table without `resource` draws the list around it.
+// RecordsIterator, a Table without `resource` or a Diff's notes draw the list around it.
 
 const name = /^[A-Za-z_][A-Za-z0-9_]*$/
 
@@ -42,6 +43,8 @@ export const listProblems = (node: LayoutNode, scope: Scope): string[] => {
       return scope.list ? [] : [`draws the list around it: put it inside ${contexts}`]
     case 'Table':
       return tableProblems(node, scope)
+    case 'Diff':
+      return diffNotesPlaceProblems(node, scope)
     default:
       return []
   }
