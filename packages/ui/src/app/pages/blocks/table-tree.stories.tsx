@@ -62,7 +62,8 @@ export const Folding: StoryObj = {
     await waitFor(() =>
       expect(titles()).toEqual(['A step waiting on one outside the list', 'Measure the write load', 'Record each change once', 'Batch the change writes', 'Drop the old change table', 'Index the change log by record']),
     )
-    await userEvent.click(canvas.getByRole('button', { name: 'Hide the rows under Record each change once' }))
+    // The page draws out of sight until its data has come, so the button is waited for until it can be seen
+    await userEvent.click(await canvas.findByRole('button', { name: 'Hide the rows under Record each change once' }))
     await waitFor(() => expect(titles()).toEqual(['A step waiting on one outside the list', 'Measure the write load', 'Record each change once']))
   },
 }
