@@ -506,7 +506,7 @@ A named action declared with `a.action(name, ...)` in a view has no built-in beh
 | `navigate(to)` | Moves the app to an [address](/reference/layouts/#addresses), such as `{ kind: 'record', resource: 'orders', key: 42 }`. |
 | `values` | The answers to the action's [inputs](/reference/ui-config/#actions-that-ask-for-input), by input name, when it has some. |
 
-When the handler resolves, everything shown of the resource reloads and a toast says it is done; when it throws, the toast shows the error, or for an action with inputs its dialog does, under the inputs an `ActionInputError` names. Without a handler the button is disabled. Actions with built-in behaviour (`a.update`, `a.remove`, `a.link`) do not need one.
+When the handler resolves, everything shown of the resource reloads, with the lists its record page shows, and a toast says it is done; when it throws, the toast shows the error, or for an action with inputs its dialog does, under the inputs an `ActionInputError` names. Without a handler the button is disabled. Actions with built-in behaviour (`a.update`, `a.remove`, `a.link`) do not need one.
 
 ## Shell slots
 
