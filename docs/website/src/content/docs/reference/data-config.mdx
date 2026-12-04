@@ -154,6 +154,13 @@ A **lookup field** shows a field of the record its record is linked to, such as 
 
 ### Picking one of many
 
+:::caution[Beta]
+Not yet:
+
+- <gap>A lookup that picks one of many records cannot be filterable or sortable because filtering on its picked value is not implemented.</gap>
+- <gap>`protobase doctor` cannot check the indexes a lookup that picks one of many records reads because planning its grouped query is not implemented.</gap>
+:::
+
 `.lookup({ from, via, field, filter, prefer, sort, through })` reads `field` of one of the many records of `from` whose relation `via` points at the record, such as the step a plan step waits for among all the links of its step:
 
 ```ts
