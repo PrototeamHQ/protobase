@@ -1,10 +1,11 @@
 import type { BlockReads, ComponentReads, LayoutValue } from './node'
 import { isLayoutNode } from './node'
+import { isDiffNotes } from './diff-notes'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'graphLayout' | 'graphDirection'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -34,7 +35,7 @@ const specs: Record<string, BlockSpec> = {
   },
   RecordCard: { children: true, props: { ...data, ...heading, recordKey: optional('text'), empty: optional('shown'), span: optional('span') }, reads },
   Field: { children: false, props: { source: required('text'), label: optional('label'), format: optional('format') } },
-  Diff: { children: false, props: inlineField },
+  Diff: { children: false, props: { ...inlineField, notes: optional('diffNotes') } },
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
@@ -274,6 +275,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   dateFormat: oneOf(['relative']),
   graphLayout: oneOf(['layered', 'force']),
   graphDirection: oneOf(['down', 'right']),
+  diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   tableColumns: [(value) => Array.isArray(value) && value.every(isTableColumn), "a list of field names or { name, priority }, such as ['title', { name: 'status', priority: 1 }]"],
   rowButton: [
     (value) => (Array.isArray(value) ? value.length > 0 && value.every(isRowButtonChoice) : isRowButtonChoice(value)),

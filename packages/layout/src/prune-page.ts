@@ -19,6 +19,7 @@ import { dataProps, type LayoutNode, type LayoutValue } from './node'
 import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
+import { pruneDiffNotes } from './diff-notes'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 
@@ -100,8 +101,10 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'ReferenceField':
       return listModelProblems(node, scope, { models, params }).length > 0 ? null : node
     case 'Field':
-    case 'Diff':
       return readable(String(node.props.source)) ? node : null
+    // Its notes go when the caller cannot read every field they name, and the patch stays
+    case 'Diff':
+      return readable(String(node.props.source)) ? pruneDiffNotes(node, scope.list?.resource === undefined ? undefined : models[scope.list.resource]) : null
     case 'Stat':
       return text(node.props.field) === undefined || readable(String(node.props.field)) ? node : null
     case 'Chart':

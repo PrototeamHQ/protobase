@@ -18,6 +18,7 @@ import { resolveScopePath } from './scope-lookup'
 import { settingsProblems } from './settings'
 import { columnName, type TableColumn } from './table-columns'
 import { treeProblems } from './table-tree'
+import { diffNotesOf, diffNotesProblems } from './diff-notes'
 import { inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
@@ -112,9 +113,15 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
   if (inlineFieldTypes.has(node.type)) path(String(node.props.source))
   switch (node.type) {
     case 'Field':
-    case 'Diff':
       path(String(node.props.source))
       break
+    case 'Diff': {
+      path(String(node.props.source))
+      const notes = diffNotesOf(node)
+      const list = scope.list?.resource === undefined ? undefined : models[scope.list.resource]
+      if (notes && list) problems.push(...diffNotesProblems(notes, list))
+      break
+    }
     case 'Stat':
       if (text(node.props.field) !== undefined) path(String(node.props.field))
       break

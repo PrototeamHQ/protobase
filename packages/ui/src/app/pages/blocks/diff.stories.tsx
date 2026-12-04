@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Diff, Page, RecordCard, page } from '@protobase/layout'
+import { Diff, Page, RecordCard, ReferenceManyField, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
@@ -25,6 +25,14 @@ const changes = resource('changes')
   .primaryKey((r) => r.id)
 
 const changesView = view<typeof changes>('changes').title((r) => r.title).names({ singular: 'Change', plural: 'Changes' })
+
+// Review comments on a change, each at a line of its patch
+const comments = resource('comments')
+  .table('comments')
+  .fields({ id: f.integer().readOnly().filterable().sortable(), change_id: f.integer().filterable(), file: f.text(), at_line: f.integer(), side: f.text(), author: f.text(), body: f.text() })
+  .primaryKey((r) => r.id)
+
+const commentsView = view<typeof comments>('comments').title((r) => r.body).names({ singular: 'Comment', plural: 'Comments' })
 
 const patch = `diff --git a/src/total.ts b/src/total.ts
 index 3b18e51..a1f2c3d 100644
@@ -60,18 +68,37 @@ const change = page(
   }),
 )
 
-const Change = () => {
+const review = page(
+  'review',
+  Page({
+    title: 'Review',
+    children: RecordCard({
+      resource: 'changes',
+      recordKey: '1',
+      title: 'Proposed change',
+      children: ReferenceManyField({ reference: 'comments', target: 'change_id', children: Diff({ source: 'patch', notes: { path: 'file', line: 'at_line', side: 'side', author: 'author', text: 'body' } }) }),
+    }),
+  }),
+)
+
+const commentRows = [
+  { id: 1, change_id: 1, file: 'src/total.ts', at_line: 11, side: 'new', author: 'Ada', body: 'Does a missing quantity count as one?' },
+  { id: 2, change_id: 1, file: 'src/total.ts', at_line: 11, side: 'old', author: 'Bo', body: 'This ignored the quantity.' },
+  { id: 3, change_id: 1, file: 'README.md', at_line: 40, side: 'new', author: 'Cy', body: 'Mention discounts further down.' },
+]
+
+const Change = ({ url = '/change' }: { url?: string }) => {
   const [api] = useState(() =>
     fakeApi({
-      resources: [changes.toModel()],
-      views: [changesView.toModel()],
-      pages: [change.toModel()],
-      rows: { changes: [{ id: 1, title: 'Count quantities in totals', patch, note: 'Reviewed with the finance team.\nShip it.' }] },
+      resources: [changes.toModel(), comments.toModel()],
+      views: [changesView.toModel(), commentsView.toModel()],
+      pages: [change.toModel(), review.toModel()],
+      rows: { changes: [{ id: 1, title: 'Count quantities in totals', patch, note: 'Reviewed with the finance team.\nShip it.' }], comments: commentRows },
     }),
   )
   return (
     <div className="min-h-screen">
-      <App client={api.client} auth={session} initialUrl="/change" />
+      <App client={api.client} auth={session} initialUrl={url} />
     </div>
   )
 }
@@ -96,3 +123,23 @@ const playAt =
 export const DesktopChecks: StoryObj = { ...Desktop, name: 'A two-file patch, side by side (checks)', tags: ['play', '!dev'], play: playAt('grid') }
 
 export const PhoneChecks: StoryObj = { ...Phone, name: 'A two-file patch, on a phone (checks)', tags: ['play', '!dev', 'touch'], play: playAt('block') }
+
+export const Notes: StoryObj = { name: 'Review comments at their lines', globals: { viewport: { value: 'desktop1280' } }, render: () => <Change url="/review" /> }
+
+export const NotesPhone: StoryObj = { ...Notes, name: 'Review comments at their lines, on a phone', globals: { viewport: { value: 'phone390' } } }
+
+// Each comment right under its line, the old side's under the removed line, and one at a line the patch leaves out after its file
+const playNotes: StoryObj['play'] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getAllByText('Does a missing quantity count as one?').find((note) => note.checkVisibility())).toBeDefined())
+  const shown = [...canvasElement.querySelectorAll('pre')].find((pre) => pre.checkVisibility())!.textContent!
+  const after = (line: string, note: string) => shown.indexOf(note) > shown.indexOf(line) && shown.indexOf(line) !== -1
+  expect(after('line.price * line.quantity', 'Does a missing quantity count as one?')).toBe(true)
+  expect(after('.map((line) => line.price)', 'This ignored the quantity.')).toBe(true)
+  expect(shown.indexOf('Does a missing quantity count as one?')).toBeLessThan(shown.indexOf('.reduce(sum, 0)'))
+  expect(within(canvasElement).getAllByText('README.md:40').find((at) => at.checkVisibility())).toBeVisible()
+}
+
+export const NotesChecks: StoryObj = { ...Notes, name: 'Review comments at their lines (checks)', tags: ['play', '!dev'], play: playNotes }
+
+export const NotesPhoneChecks: StoryObj = { ...NotesPhone, name: 'Review comments at their lines, on a phone (checks)', tags: ['play', '!dev', 'touch'], play: playNotes }

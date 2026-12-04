@@ -10,6 +10,7 @@ import { newSlots } from './plan-slots'
 import type { ReadPlan, UnplannedBlock } from './read-plan'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
+import { diffNoteFields, diffNotesOf } from './diff-notes'
 import { actsOnList, childScope, label, propScope, type Scope } from './walk'
 
 export type ReadPlanInput = {
@@ -37,6 +38,12 @@ const drawList = (node: LayoutNode, list: Draft | undefined) => {
   for (const column of columns ?? []) reads(list, columnName(column).split('.')[0]!)
   if (columns) for (const name of treeFieldNames(node)) reads(list, name)
   if (node.props.bulk === true) list.etag = true
+}
+
+// A `Diff`'s notes are the records of the list around it
+const drawNotes = (node: LayoutNode, list: Draft | undefined) => {
+  const notes = diffNotesOf(node)
+  if (notes && list) for (const name of diffNoteFields(notes)) reads(list, name)
 }
 
 /**
@@ -69,6 +76,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root }: ReadPlanInpu
     readScopeFields(node, scope, rows, context)
     countsOf(node, scope, pointer)
     drawList(node, list)
+    drawNotes(node, list)
     const nearest = rows.at(-1)
     // An Action in a list runs on each of its records, so the list's read asks for their ETags
     if (actsOnList(node, scope)) {
