@@ -26,7 +26,10 @@ export type FilterParse =
  * Bounds on filter text: its length in characters and how deeply its expressions nest. `rowFields` reads `{{name}}` as
  * the field `name` of the record a lookup is read for (`RowValue`), as only a lookup's filter may hold one.
  */
-export type FilterLimits = Pick<ParseOptions, 'maxLength' | 'maxDepth'> & { rowFields?: boolean }
+export type FilterLimits = Pick<ParseOptions, 'maxLength' | 'maxDepth'> & {
+  /** Read `{{name}}` as the field `name` of the record a lookup is read for. */
+  rowFields?: boolean
+}
 
 const rowTemplate = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g
 

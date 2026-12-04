@@ -19,8 +19,11 @@ export type CheckResult =
       errors: FilterError[]
     }
 
-/** `row`: the resource whose record a lookup's filter reads `{{name}}` of (`RowValue`). */
-export type CheckOptions = { row?: ResourceModel }
+/** How `checkFilter` checks a lookup's filter. */
+export type CheckOptions = {
+  /** The resource whose record a lookup's filter reads `{{name}}` of (`RowValue`). */
+  row?: ResourceModel
+}
 
 // The library compares fields with written values only; a comparison with `{{name}}` is checked by the model pass, so the
 // library sees its field alone
