@@ -38,6 +38,8 @@ const valueProblems = (field: FieldModel, linked: ResourceModel) => {
     ...(value.type !== field.type ? [`is ${field.type}, but ${linked.name}.${name} is ${value.type}`] : []),
     ...(value.type === field.type && field.type === 'enum' && !sameValues(field.enumValues, value.enumValues) ? [`has other enum values than ${linked.name}.${name}`] : []),
     ...(value.type === field.type && field.type === 'relation' && value.relation?.resource !== field.relation?.resource ? [`points at ${field.relation?.resource}, but ${linked.name}.${name} points at ${value.relation?.resource}`] : []),
+    // A lookup reads one column of the linked record, so a relation of several would show part of its key
+    ...(value.relation && value.relation.columns.length !== 1 ? [`shows "${name}", a relation of several columns (not implemented)`] : []),
     ...(field.filterable && !value.filterable ? [`is filterable, but ${linked.name}.${name} is not`] : []),
     ...(field.sortable && !value.sortable ? [`is sortable, but ${linked.name}.${name} is not`] : []),
   ]

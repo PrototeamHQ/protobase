@@ -42,6 +42,12 @@ describe('checkLookups', () => {
     expect(check(customers, owned, shown('customers'))).not.toThrow()
     expect(check(customers, owned, shown('accounts'))).toThrow('points at accounts, but accounts.owner_id points at customers')
   })
+
+  it('refuses a linked relation of several columns, which it would show only part of', () => {
+    const paired = resource('accounts').table('accounts').fields({ id: f.integer(), pair_id: f.relation('pairs').columns(['pair_a', 'pair_b']) }).primaryKey((r) => r.id)
+    const shown = resource('orders').table('orders').fields({ id: f.integer(), account_id: f.relation('accounts'), pair: f.relation('pairs').lookup({ via: 'account_id', field: 'pair_id' }) }).primaryKey((r) => r.id)
+    expect(check(pairs, paired, shown)).toThrow('orders lookup field "pair" shows "pair_id", a relation of several columns (not implemented)')
+  })
 })
 
 describe('checkLookups on a lookup that picks one of many records', () => {
