@@ -679,7 +679,7 @@ Device sign-in keeps its own tables, `refused_account` and `device_session`, whi
 auth: { signInDevices: true }
 ```
 
-Without it, a provider of the environment with `PROTOBASE_SIGN_IN_DEVICES=true`, or `PROTOBASE_SIGN_IN_<ID>_DEVICES=true`, stops the server at startup with an error naming `auth.signInDevices`.
+Without it, the app does not offer a provider of the environment with `PROTOBASE_SIGN_IN_DEVICES=true`, or `PROTOBASE_SIGN_IN_<ID>_DEVICES=true`: its tokens answer `403 TOKEN_SIGN_IN_OFF`, every other way to sign in works as before, and the server at startup and `protobase doctor` print a warning naming `auth.signInDevices` and how to turn it on.
 
 - **Linked by address:** a device's first sign-in links it to the account with the address the provider vouches for, as for any provider, both addresses verified. A person holds as many of the provider's accounts as they have devices.
 - **Its sessions:** each session a device's token sign-in starts is kept as the device's in the store's `device_session` table (the `platform_devices` module's step 1), which goes with the session, so it lasts as long as the session however often it is renewed. A sign-in that waits for the [second step](#two-factor-authentication) is the device's once the step is taken.
