@@ -85,7 +85,9 @@ export const buildRelatedRows = (db: Db, model: ResourceModel, query: RelatedRow
   }).selectAll('r')
   const limited = query.total === undefined ? built : built.limit(query.total)
   if (picks.length === 0) return limited
-  return withPicks(db, limited, picks, [sql`${sql.id(pageAlias, query.field)}`, sql`${sql.id(pageAlias, rankAlias)}`])
+  // A picking owner is not on the page but in the result, under its own name
+  const owner = picks.some(pick => pick.name === query.field) ? sql`${sql.id(query.field)}` : sql`${sql.id(pageAlias, query.field)}`
+  return withPicks(db, limited, picks, [owner, sql`${sql.id(pageAlias, rankAlias)}`])
 }
 
 /**

@@ -78,6 +78,12 @@ describe('a lookup that picks one of many records', () => {
     expect(text).toMatch(/ order by "__pb_page"\."plan_id", "__pb_page"\."__pb_rank"$/)
   })
 
+  it('is read per value of its own, ordered by the value it picked', () => {
+    const { sql: text } = buildRelatedRows(db, model, { field: 'first_blocker', columns: ['step_id'], limit: 10 }).compile()
+    expect(text).toMatch(/ select "__pb_page"\.\*, "__pb_pick0"\."__pb_picked" as "first_blocker" from "__pb_page" /)
+    expect(text).toMatch(/ order by "first_blocker", "__pb_page"\."__pb_rank"$/)
+  })
+
   it('names its value apart from a field it groups by, even one named v', () => {
     const v = { ...planSteps.fields.plan_id!, name: 'v' }
     const byV = lookupRead({ model: links, scope: { tenantValue: 7 }, value: link.value, match: link.match, link: link.link, pick: { filter: { parents: [] }, prefer: [], sort: [], rows: [v] } })
