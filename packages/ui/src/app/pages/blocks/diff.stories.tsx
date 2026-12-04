@@ -131,13 +131,12 @@ export const NotesPhone: StoryObj = { ...Notes, name: 'Review comments at their 
 // Each comment right under its line, the old side's under the removed line, and one at a line the patch leaves out after its file
 const playNotes: StoryObj['play'] = async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await waitFor(() => expect(canvas.getAllByText('Does a missing quantity count as one?').find((note) => note.checkVisibility())).toBeDefined())
+  await waitFor(() => expect(canvas.getAllByText('README.md:40').find((at) => at.checkVisibility())).toBeVisible())
   const shown = [...canvasElement.querySelectorAll('pre')].find((pre) => pre.checkVisibility())!.textContent!
   const after = (line: string, note: string) => shown.indexOf(note) > shown.indexOf(line) && shown.indexOf(line) !== -1
   expect(after('line.price * line.quantity', 'Does a missing quantity count as one?')).toBe(true)
   expect(after('.map((line) => line.price)', 'This ignored the quantity.')).toBe(true)
   expect(shown.indexOf('Does a missing quantity count as one?')).toBeLessThan(shown.indexOf('.reduce(sum, 0)'))
-  expect(within(canvasElement).getAllByText('README.md:40').find((at) => at.checkVisibility())).toBeVisible()
 }
 
 export const NotesChecks: StoryObj = { ...Notes, name: 'Review comments at their lines (checks)', tags: ['play', '!dev'], play: playNotes }
