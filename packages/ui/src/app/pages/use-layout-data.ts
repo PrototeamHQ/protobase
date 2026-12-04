@@ -66,8 +66,8 @@ export const plannedRecord = (model: ResourceModel, planned: Planned): { isPendi
   data: planned.rows[0] ? { ...scopeOf(model, planned.rows[0]), planned: true } : planned.isPending ? undefined : null,
 })
 
-/** Refetches everything shown of a resource after a write: lists, counts, records, labels and the page's planned reads. */
+/** Refetches everything shown of the resources after a write: lists, counts, records, labels and the page's planned reads. */
 export const useRefreshResource = () => {
   const queryClient = useQueryClient()
-  return useCallback((resource: string) => queryClient.invalidateQueries({ predicate: (query) => readsResource(query.queryKey, new Set([resource])) }), [queryClient])
+  return useCallback((...resources: string[]) => queryClient.invalidateQueries({ predicate: (query) => readsResource(query.queryKey, new Set(resources)) }), [queryClient])
 }

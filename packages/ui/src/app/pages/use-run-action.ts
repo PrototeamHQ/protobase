@@ -17,6 +17,7 @@ import { answersFor } from './action-inputs/checklist-boxes'
 import { maskSecrets, secretAnswers } from './action-inputs/secret-mask'
 import { useRecordTitle } from '../titles/record-titles'
 import { useRefreshResource } from './use-layout-data'
+import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
 
 /** A record's title, quoted, to name it inside a sentence. */
@@ -29,7 +30,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : te
  * (`update`, `delete`, `link`, and `ai`, which the server runs), else the handler the project registered under the
  * action's name. One whose `when` does not hold for the record is left out, or blocked with its `reason`; an update
  * whose values the record holds already is left out, and so is a link to a URL the record holds while it holds none.
- * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded.
+ * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded. One that ran reloads the resource
+ * and the lists its record page shows, such as a `ReferenceManyField` of the records the action wrote.
  * `submit` runs one with the answers to its inputs (a handler gets them, an update writes them) and throws its failure, for the dialog to show.
  * `runEach` runs one on each of several records it applies to, as a list's selection does, with the answers to its inputs
  * as each record gets them, and says how that went, naming the records the person may not change; it resolves to its outcome.
@@ -43,7 +45,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const handlerClient = useResourceClient(resource)
   const toast = useToast()
   const mailboxAction = useMailboxToastAction()
-  const refresh = useRefreshResource()
+  const refreshResources = useRefreshResource()
+  const refresh = () => refreshResources(resource, ...recordPageResources(views[resource]?.layout ?? []))
   const { go } = useAppAddress()
   const titleOf = useRecordTitle()
   const [running, setRunning] = useState<string>()
@@ -91,7 +94,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const perform = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
     await execute(action, on, values)
     if (action.run?.kind === 'link') return
-    await refresh(resource)
+    await refresh()
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
   }
@@ -133,7 +136,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     const refusal = (error: unknown) => error instanceof ApiError && error.status === 403
     const outcome = await runEach(records, (on) => verdictOn(action, on), (on) => execute(action, on, answers(on)), refusal)
     setRunning(undefined)
-    await refresh(resource)
+    await refresh()
     const refused = outcome.refused.map((on) => quoted(titleOf(on.model, views[resource], on.record, on.key)))
     const title = text('doneOn', { label: action.label, done: outcome.done, skipped: outcome.skipped + skipped, failed: outcome.failed, refused: refused.length })
     const description = [refused.length > 0 && text('refusedOn', { records: refused.join(', '), count: refused.length }), outcome.failed > 0 && maskSecrets(message(outcome.error), secretAnswers(action.inputs ?? [], values ?? {}))].filter(Boolean).join(' ')
