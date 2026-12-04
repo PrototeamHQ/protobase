@@ -44,7 +44,7 @@ const read = lookupRead({
 })
 const model: ResourceModel = { ...planSteps, fields: { ...planSteps.fields, first_blocker: withLookupRead(field, read) } }
 
-const picked = 'select distinct on ("__pb_rows"."step_id", "__pb_rows"."plan_id") "__pb_rows"."step_id", "__pb_rows"."plan_id", "t"."blocked_by" as v'
+const picked = 'select distinct on ("__pb_rows"."step_id", "__pb_rows"."plan_id") "__pb_rows"."step_id", "__pb_rows"."plan_id", "t"."blocked_by" as "__pb_picked"'
   + ' from (ROWS) as "__pb_rows" join "step_links" as "t" on "t"."step_id" = "__pb_rows"."step_id"'
   + ' where "t"."tenant_id" = $1 and "t"."kind" = $2'
   + ' order by "__pb_rows"."step_id", "__pb_rows"."plan_id", ("t"."blocked_by" in (select "t"."step_id" from "plan_steps" as "t" where "t"."plan_id" = "__pb_rows"."plan_id")) is true desc, "t"."linked_at" asc nulls last, "t"."id" asc'
@@ -52,7 +52,7 @@ const picked = 'select distinct on ("__pb_rows"."step_id", "__pb_rows"."plan_id"
 describe('a lookup that picks one of many records', () => {
   it("is one grouped query for a record's read", () => {
     const { sql: text, parameters } = compiled(sql`${columnRef(model.fields.first_blocker!)}`)
-    expect(text).toBe(`(select p.v from (${picked.replace('ROWS', 'select "t"."step_id" as "step_id", "t"."plan_id" as "plan_id"')}) as p)`)
+    expect(text).toBe(`(select "p"."__pb_picked" from (${picked.replace('ROWS', 'select "t"."step_id" as "step_id", "t"."plan_id" as "plan_id"')}) as p)`)
     expect(parameters).toEqual([7, 'blocks'])
   })
 
@@ -64,7 +64,7 @@ describe('a lookup that picks one of many records', () => {
     const rows = 'select distinct "__pb_page"."__pb_row_step_id" as "step_id", "__pb_page"."__pb_row_plan_id" as "plan_id" from "__pb_page"'
     expect(text).toBe(
       `with "__pb_page" as (${page.replace(' from', ', "t"."position" as "__pb_sort0", "t"."plan_id" as "__pb_sort1", "t"."step_id" as "__pb_sort2", "t"."step_id" as "__pb_row_step_id", "t"."plan_id" as "__pb_row_plan_id" from')})`
-      + ` select "__pb_page".*, "__pb_pick0"."v" as "first_blocker" from "__pb_page"`
+      + ` select "__pb_page".*, "__pb_pick0"."__pb_picked" as "first_blocker" from "__pb_page"`
       + ` left join (${picked.replace('ROWS', rows).replace('$1', '$2').replace('$2 order', '$3 order')}) as "__pb_pick0"`
       + ' on "__pb_pick0"."step_id" = "__pb_page"."__pb_row_step_id" and "__pb_pick0"."plan_id" is not distinct from "__pb_page"."__pb_row_plan_id"'
       + ' order by "__pb_page"."__pb_sort0" asc, "__pb_page"."__pb_sort1" asc, "__pb_page"."__pb_sort2" asc',
@@ -76,5 +76,12 @@ describe('a lookup that picks one of many records', () => {
     const { sql: text } = buildRelatedRows(db, model, { field: 'plan_id', values: [1], columns: ['first_blocker'], limit: 10 }).compile()
     expect(text).toMatch(/^with "__pb_page" as \(select "r"\.\* from \(select distinct "t"\."plan_id" as "__pb_owner" from "plan_steps" as "t" where "t"\."plan_id" in \(\$1\)\) as "k" inner join lateral \(select "t"\."plan_id" as "plan_id", "t"\."step_id" as "__pb_row_step_id", "t"\."plan_id" as "__pb_row_plan_id", row_number\(\)/)
     expect(text).toMatch(/ order by "__pb_page"\."plan_id", "__pb_page"\."__pb_rank"$/)
+  })
+
+  it('names its value apart from a field it groups by, even one named v', () => {
+    const v = { ...planSteps.fields.plan_id!, name: 'v' }
+    const byV = lookupRead({ model: links, scope: { tenantValue: 7 }, value: link.value, match: link.match, link: link.link, pick: { filter: { parents: [] }, prefer: [], sort: [], rows: [v] } })
+    const { sql: text } = compiled(sql`${columnRef(withLookupRead(field, byV))}`)
+    expect(text).toMatch(/^\(select "p"\."__pb_picked" from \(select distinct on \("__pb_rows"\."step_id", "__pb_rows"\."v"\) "__pb_rows"\."step_id", "__pb_rows"\."v", "t"\."blocked_by" as "__pb_picked" from \(select "t"\."step_id" as "step_id", "t"\."plan_id" as "v"\)/)
   })
 })

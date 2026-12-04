@@ -45,6 +45,25 @@ const planSteps = resource('plan_steps')
   })
   .primaryKey((r) => [r.plan_id, r.step_id])
 
+// The same plan steps with the plan's field named `v`, which the pick reads as `{{v}}`
+const planRows = resource('plan_rows')
+  .table('plan_steps')
+  .fields({
+    v: f.integer().column('plan_id').filterable().sortable(),
+    step_id: f.relation('steps').filterable(),
+    position: f.integer().sortable(),
+    first_blocker: f.relation('steps').lookup({
+      from: 'step_links',
+      via: 'step_id',
+      through: 'step_id',
+      field: 'blocked_by_id',
+      filter: "kind = 'blocks'",
+      prefer: ['related(blocked_by_id, plan_steps.step_id, (plan_id = {{v}}))', "blocked_by_state != 'done'"],
+      sort: ['linked_at asc'],
+    }),
+  })
+  .primaryKey((r) => [r.v, r.step_id])
+
 let database: PostgresDatabase
 let app: ReturnType<typeof createAdmin>
 const ready = await postgresTemplateReady('empty')
@@ -68,7 +87,7 @@ beforeAll(async () => {
       (17, 4, 6, 'relates', '2026-01-01'),
       (21, 5, 6, 'blocks', null), (20, 5, 8, 'blocks', null);
   `)
-  app = createAdmin({ resources: [steps, stepLinks, planSteps], db: database.db, authenticate: testAuthenticator })
+  app = createAdmin({ resources: [steps, stepLinks, planSteps, planRows], db: database.db, authenticate: testAuthenticator })
 })
 afterAll(async () => { await database?.close() })
 
@@ -94,6 +113,11 @@ describe.skipIf(!ready)('a lookup that picks one of many records', () => {
     expect((await (await get('/plan_steps/2,3')).json()).first_blocker).toBe(5)
     const named = await list('/plan_steps?filter=plan_id = 1&order_by=position&fields=step_id,first_blocker&labels=first_blocker.title')
     expect(named.labels?.first_blocker).toEqual({ 1: 'One', 4: 'Four', 6: 'Six' })
+  })
+
+  it('reads a field named v of the rows it picks for', async () => {
+    const items = (await list('/plan_rows?filter=v = 1&order_by=position&fields=step_id,first_blocker')).items
+    expect(items.map((item) => [item.step_id, item.first_blocker])).toEqual([[1, 6], [2, 1], [3, 4], [4, null]])
   })
 
   it('is not there for a caller who does not read the records it picks from', async () => {

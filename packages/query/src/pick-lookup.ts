@@ -3,7 +3,7 @@ import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { columnRef, pickedValues } from './columns'
 import { compileFilter } from './compile-filter'
 import type { Db } from './db'
-import { pageAlias } from './internal-aliases'
+import { pageAlias, pickedAlias } from './internal-aliases'
 import { lookupReadOf, type CompiledPick, type LookupPick, type LookupRead, type PickFilter } from './lookup-read'
 import { orderTerm } from './order'
 import { parentCondition } from './read-conditions'
@@ -62,7 +62,7 @@ export const withPicks = (db: Db, page: AnySelect, picks: PagePick[], order: Raw
       sql<SqlBool>`${sql.id(alias, link!.name)} = ${sql.id(pageAlias, pageRowAlias(link!))}`,
       ...rest.map((field) => sql<SqlBool>`${sql.id(alias, field.name)} is not distinct from ${sql.id(pageAlias, pageRowAlias(field))}`),
     ]
-    query = query.leftJoin(sql`(${pickedValues(read, rows)})`.as(alias), (join) => join.on(all(same))).select(sql`${sql.id(alias, 'v')}`.as(name))
+    query = query.leftJoin(sql`(${pickedValues(read, rows)})`.as(alias), (join) => join.on(all(same))).select(sql`${sql.id(alias, pickedAlias)}`.as(name))
   })
   for (const term of order) query = query.orderBy(term)
   return query

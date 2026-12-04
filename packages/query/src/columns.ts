@@ -1,7 +1,7 @@
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely'
 import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { QueryError } from './errors'
-import { rowsAlias } from './internal-aliases'
+import { pickedAlias, rowsAlias } from './internal-aliases'
 import { lookupReadOf, type CompiledPick, type LookupRead } from './lookup-read'
 
 export const tableAlias = 't'
@@ -25,7 +25,7 @@ const lookupValue = (read: LookupRead) => {
 
 /**
  * The picked value of each row of `rows`, a query selecting the pick's fields (`pick.rows`) under their names: one row
- * per distinct value of them, with those fields and the linked field as `v`. The rows stand in a derived table aliased
+ * per distinct value of them, with those fields and the linked field as `pickedAlias`. The rows stand in a derived table aliased
  * `__pb_rows`, which `{{name}}` in the pick's filters reads, and `distinct on` their fields keeps the first linked
  * record of each in the pick's order: one grouped query for all of them.
  */
@@ -33,13 +33,13 @@ export const pickedValues = (read: LookupRead & { pick: CompiledPick }, rows: Ra
   const keys = read.pick.rows.map((field) => sql.id(rowsAlias, field.name))
   const matched = sql`${columnRef(read.match)} = ${sql.id(rowsAlias, read.link.name)}`
   const linked = sql`from (${rows}) as ${sql.id(rowsAlias)} join ${tableSource(read.model)} on ${matched}${whereAll(read.pick.where)}`
-  return sql`select distinct on (${sql.join(keys)}) ${sql.join(keys)}, ${columnRef(read.value)} as v ${linked} order by ${sql.join([...keys, ...read.pick.order])}`
+  return sql`select distinct on (${sql.join(keys)}) ${sql.join(keys)}, ${columnRef(read.value)} as ${sql.id(pickedAlias)} ${linked} order by ${sql.join([...keys, ...read.pick.order])}`
 }
 
 // A picking lookup's value for the one row of the table aliased `t`, such as a record's read
 const pickedValue = (read: LookupRead & { pick: CompiledPick }) => {
   const row = sql`select ${sql.join(read.pick.rows.map((field) => sql`${columnRef(field)} as ${sql.id(field.name)}`))}`
-  return sql<unknown>`(select p.v from (${pickedValues(read, row)}) as p)`
+  return sql<unknown>`(select ${sql.id('p', pickedAlias)} from (${pickedValues(read, row)}) as p)`
 }
 
 /**
