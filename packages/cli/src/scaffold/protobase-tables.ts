@@ -37,7 +37,7 @@ const authStore = (schema: string, tables: DbTable[]) => {
 const jobQueue = (schema: string, tables: DbTable[]) =>
   schema === 'jobs' && ['job', 'version'].every((name) => tables.some((table) => table.name === name)) ? tables : []
 
-// The table `protobase migrate` and the presets' db/migrate.ts record their applied migrations in.
+// The table `protobase migrate`, and the db/migrate.ts of apps from older presets, record their applied migrations in.
 const migrationRecord = (schema: string, tables: DbTable[]) =>
   schema === 'migrations' && tables.some((table) => table.name === 'applied') ? tables : []
 

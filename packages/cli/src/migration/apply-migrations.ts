@@ -6,7 +6,8 @@ import { readMigrationDir, type DirMigration } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
 import { runAfter } from './record/run-after'
 
-// The key of the presets' db/migrate.ts scripts too, so this runner and theirs refuse to run while the other does.
+// The key the presets' db/migrate.ts scripts took too, which older apps may still run, so this runner and theirs refuse
+// to run while the other does.
 export const lockKey = 7_311_946_202
 
 // Each file runs as the text of a PL/pgSQL EXECUTE, passed as a setting so it needs no quoting: Postgres refuses

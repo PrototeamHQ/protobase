@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { archiveSchema, archiveStatements, archivedModule, markedSql, revokeStatements, signOffGate, type DeferredOff, type KeptModule } from '@protobase/server/internal'
 import { nextMigrationName } from '../../auth/migration-file'
@@ -27,7 +28,7 @@ export const writeContract = async ({ projectDir, dir, hours, protobaseVersion, 
   const deferred = (snapshot?.decisions.modules.kept ?? []).filter((kept): kept is Deferred => kept.off !== undefined)
   if (!snapshot?.model.auth || deferred.length === 0) throw new Error(`Nothing awaits a sign-off: ${snapshotFile} has no sign-in module turned off with \`--off archive\` or \`--off delete\``)
   const store = snapshot.model.auth.schema
-  const schema = archiveSchema(Number(nextMigrationName(await readdir(dir), 'contract').split('_')[0]))
+  const schema = archiveSchema(Number(nextMigrationName(existsSync(dir) ? await readdir(dir) : [], 'contract').split('_')[0]))
   const signedOff = [...new Set(deferred.map(({ off }) => off.file))].map((id) => signedOffFile(files, id))
   const id = newId()
   const body = [

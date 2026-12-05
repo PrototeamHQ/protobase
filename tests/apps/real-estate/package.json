@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:migrate": "protobase run db/migrate.ts",
+    "db:migrate": "protobase migrate",
     "db:seed:base": "protobase run seed/base.ts",
     "db:seed": "protobase run seed/cli.ts",
-    "db:reset": "protobase run db/drop.ts && protobase run db/migrate.ts && protobase run seed/cli.ts --scale small",
+    "db:reset": "protobase run db/drop.ts && protobase migrate && protobase run seed/cli.ts --scale small",
     "typecheck": "protobase types && tsc --noEmit",
     "test": "protobase types && vitest run",
     "protobase": "protobase",

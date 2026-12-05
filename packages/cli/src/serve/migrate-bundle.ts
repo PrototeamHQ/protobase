@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import postgres from 'postgres'
 import { readManifest } from '../bundle/manifest'
@@ -20,8 +21,10 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
     return
   }
   if (!env.DATABASE_URL) throw new Error('No database: set DATABASE_URL')
+  const migrations = path.join(dir, manifest.migrations)
+  if (!existsSync(migrations)) throw new Error(`The bundle's manifest names ${manifest.migrations}, which the bundle lacks: build it again`)
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
-  await applyMigrations(sql, path.join(dir, manifest.migrations), out)
+  await applyMigrations(sql, migrations, out)
   await sql.end()
 }

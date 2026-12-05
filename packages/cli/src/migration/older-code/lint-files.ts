@@ -22,7 +22,7 @@ const handWritten = async (file: string, text: string, header: NonNullable<Migra
 /**
  * The problems of the files, one line each: a hand-written one that says neither that it is additive nor that it
  * breaks older code, or says both, or has a statement marked as a contract, or is marked additive while a statement
- * does not only add; and a file Protobase wrote whose contract names no migration before it.
+ * does not only add; and a file Protobase wrote whose contract names itself or a migration after it.
  */
 export const lintFiles = async (files: readonly MigrationFile[]) => {
   const problems: string[] = []
@@ -32,8 +32,9 @@ export const lintFiles = async (files: readonly MigrationFile[]) => {
       problems.push(...(await handWritten(file, text, header)))
       continue
     }
-    const earlier = new Set(files.slice(0, index).flatMap((before) => (before.header ? [before.header.id] : [])))
-    problems.push(...contractIds(text).filter((id) => !earlier.has(id)).map((id) => `${file} has \`-- protobase:contract ${id}\`, which names no migration before it`))
+    // An id no file has names the framework's steps `migrate` applied, which no file holds.
+    const later = new Set(files.slice(index).flatMap((after) => (after.header ? [after.header.id] : [])))
+    problems.push(...contractIds(text).filter((id) => later.has(id)).map((id) => `${file} has \`-- protobase:contract ${id}\`, which names no migration before it`))
   }
   return problems
 }

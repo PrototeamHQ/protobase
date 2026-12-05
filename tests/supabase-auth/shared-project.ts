@@ -25,8 +25,8 @@ export const createSharedProject = async (databaseUrl: string) => {
   const migrationsDir = path.join(projectDir, 'db/migrations')
   const migrations = Object.fromEntries(await Promise.all((await readdir(migrationsDir)).filter((file) => file.endsWith('.sql')).sort().map(async (file) => [file, await readFile(path.join(migrationsDir, file), 'utf8')] as const)))
 
-  /** `bun run db:migrate`: the project's db/migrate.ts, as the role DATABASE_URL names. */
-  const migrate = () => run([bin, 'run', 'db/migrate.ts'], projectDir, settings)
+  /** `bun run db:migrate`: `protobase migrate`, as the role DATABASE_URL names. */
+  const migrate = () => run([bin, 'migrate'], projectDir, settings)
   const auth = () => loadProjectAuth(projectDir)
   const dispose = () => rm(projectDir, { recursive: true, force: true })
   return { projectDir, printed, migrations, config: () => readFile(path.join(projectDir, 'protobase.config.ts'), 'utf8'), migrate, auth, dispose }

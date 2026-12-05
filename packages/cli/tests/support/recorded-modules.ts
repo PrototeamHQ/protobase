@@ -13,6 +13,6 @@ export const recordModules = async (db: Kysely<any>, targets: ModuleTargets = { 
   const model: RecordModel = { ...(newest?.model.auth && { auth: newest.model.auth }), modules: latestModules(targets) }
   // Named by its model, so a test can record several.
   const name = `modules_${modelHash(model).slice(0, 8)}`
-  const row = { id: name, number: null, name, protobaseVersion: '1.0.0', model, modelHash: modelHash(model), physical: {}, additive: true, completed: true }
+  const row = { id: name, number: null, name, protobaseVersion: '1.0.0', model: { model, modelHash: modelHash(model), physical: {} }, additive: true, completed: true }
   await sql.raw(recordBlock(row, null)).execute(db)
 }

@@ -26,7 +26,17 @@ describe('copyMigrations', () => {
     expect(await readFile(path.join(outDir, 'migrations/001_things.sql'), 'utf8')).toBe('create table things ();\n')
   })
 
-  it('copies nothing for a project without db/migrations', async () => {
+  it("carries the project's protobase.snapshot.json beside them, which records the framework's steps, with or without a migration", async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrations-'))
+    await writeFile(path.join(dir, 'protobase.snapshot.json'), '{"format":1}\n')
+    const outDir = path.join(dir, 'dist')
+
+    expect(await copyMigrations({ projectDir: dir, outDir })).toBe('migrations')
+    expect(await readdir(path.join(outDir, 'migrations'))).toEqual(['protobase.snapshot.json'])
+    expect(await readFile(path.join(outDir, 'migrations/protobase.snapshot.json'), 'utf8')).toBe('{"format":1}\n')
+  })
+
+  it('copies nothing for a project without db/migrations or a snapshot', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrations-'))
     expect(await copyMigrations({ projectDir: dir, outDir: path.join(dir, 'dist') })).toBeUndefined()
     expect(await readdir(dir)).toEqual([])

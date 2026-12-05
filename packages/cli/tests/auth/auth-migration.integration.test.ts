@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { getMigrations } from 'better-auth/db/migration'
@@ -17,9 +17,10 @@ import { migrationText } from '../../src/auth/migration-file'
 import { textBeforeRecord } from '../../src/migration/record/record-block'
 import { protobaseVersion } from '../../src/version/version'
 import { writeAuthMigration } from '../../src/auth/write-migration'
+import { lockTaken } from '../../src/migration/apply-migrations'
 import { startServe } from '../../src/serve/lifecycle'
 import { servedConfig } from '../support/served-config'
-import { root, run, typescriptArgs } from '../support/auth-project'
+import { bin, root, run } from '../support/auth-project'
 import { databaseReachable, testDatabaseUrl } from '../support/database'
 import { withDatabase } from '../support/serve-process'
 
@@ -532,16 +533,16 @@ describe.skipIf(!reachable)('the auth store and the app\'s resources', () => {
   })
 })
 
-// The migrate step of the examples and presets, copied into a project of its own with migrations the test writes.
+// The migrate step of the examples and presets, `protobase migrate`, in a project of its own with migrations the test writes.
 describe.skipIf(!reachable)("a project's migrate step", () => {
   const scratchDir = path.join(root, 'tests/apps/scratch')
   let projectDir: string
 
   beforeAll(async () => {
-    // Inside the scratch example, so the script resolves the same packages.
+    // Inside the scratch example, so the command resolves the same packages.
     projectDir = path.join(scratchDir, `.migrate-test-${randomBytes(4).toString('hex')}`)
     await mkdir(path.join(projectDir, 'db/migrations'), { recursive: true })
-    for (const file of ['migrate.ts', 'connection.ts']) await cp(path.join(scratchDir, 'db', file), path.join(projectDir, 'db', file))
+    await writeFile(path.join(projectDir, 'protobase.config.ts'), "export default { url: 'http://localhost:1', auth: false }\n")
   })
   afterAll(() => rm(projectDir, { recursive: true, force: true }))
 
@@ -551,7 +552,7 @@ describe.skipIf(!reachable)("a project's migrate step", () => {
     await mkdir(dir)
     for (const [name, text] of Object.entries(files)) await writeFile(path.join(dir, name), text)
   }
-  const migrate = (databaseUrl: string) => run(typescriptArgs(path.join(projectDir, 'db/migrate.ts')), projectDir, { DATABASE_URL: databaseUrl })
+  const migrate = (databaseUrl: string) => run([bin, 'migrate'], projectDir, { DATABASE_URL: databaseUrl })
   const state = async (databaseUrl: string) => {
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
     // A failed first run rolls back the bookkeeping table too.
@@ -572,9 +573,9 @@ describe.skipIf(!reachable)("a project's migrate step", () => {
     await migrations({ '001_shop.sql': 'create table shop_items (id int primary key);', '002_auth.sql': 'create table shop_orders (id int primary key);' })
     const applied = await migrate(databaseUrl)
     expect(applied.stderr).toBe('')
-    expect(applied.stdout).toBe('applied 001_shop.sql\napplied 002_auth.sql\n')
+    expect(applied.stdout).toBe('applying 001_shop.sql\napplying 002_auth.sql\napplied 2 migrations\n')
     expect(await state(databaseUrl)).toEqual({ applied: ['001_shop.sql', '002_auth.sql'], tables: ['shop_items', 'shop_orders'] })
-    expect((await migrate(databaseUrl)).stdout).toBe('')
+    expect((await migrate(databaseUrl)).stdout).toBe('the database is up to date\n')
   }, 120_000)
 
   it('refuses a second run while one runs, so each migration is applied once', async () => {
@@ -582,8 +583,8 @@ describe.skipIf(!reachable)("a project's migrate step", () => {
     await migrations({ '001_shop.sql': 'create table shop_items (id int primary key); select pg_sleep(3);' })
     const [first, second] = await Promise.all([migrate(databaseUrl), migrate(databaseUrl)])
     expect([first.status, second.status].sort()).toEqual([0, 1])
-    expect(first.stdout + second.stdout).toBe('applied 001_shop.sql\n')
-    expect(first.stderr + second.stderr).toContain('Another run of the migrations is applying them to this database')
+    expect(first.stdout + second.stdout).toBe('applying 001_shop.sql\napplied 1 migrations\n')
+    expect(first.stderr + second.stderr).toContain(lockTaken)
     expect(await state(databaseUrl)).toEqual({ applied: ['001_shop.sql'], tables: ['shop_items'] })
   }, 120_000)
 })

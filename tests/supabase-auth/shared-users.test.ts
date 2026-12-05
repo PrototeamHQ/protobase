@@ -11,7 +11,7 @@ import { authOn, importedUsers, kyselyOn, over, publicKeyTable } from './guard-l
 import { createSharedProject } from './shared-project'
 import { supabaseBan, supabaseCodeSignIn, supabasePasswordSignIn, supabaseSignUp, supabaseUpdateOwnUser } from './supabase-auth'
 
-// A project `npm create protobase` made on a Supabase database, migrated as `postgres` with its own db/migrate.ts, and
+// A project `npm create protobase` made on a Supabase database, migrated as `postgres` with `protobase migrate`, and
 // Supabase Auth beside it on the same users: Supabase's Postgres image with its own init and Supabase Auth's own
 // migrations (tests/supabase-auth/stack.sh). The test changes the database for good, so it needs a fresh stack.
 

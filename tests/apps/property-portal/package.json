@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:migrate": "bun db/migrate.ts",
+    "db:migrate": "protobase migrate",
     "db:seed": "bun seed/cli.ts",
-    "db:reset": "bun db/drop.ts && bun db/migrate.ts && bun seed/cli.ts --scale small",
+    "db:reset": "bun db/drop.ts && protobase migrate && bun seed/cli.ts --scale small",
     "map:tiles": "bun map/tiles.ts",
     "typecheck": "protobase types && tsc --noEmit",
     "test": "protobase types && vitest run",

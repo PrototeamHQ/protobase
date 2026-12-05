@@ -88,7 +88,7 @@ export const createErpDatabase = async ({ url, erpDir, base, email, password }: 
     PROTOBASE_SECRET: randomBytes(32).toString('base64'),
     PROTOBASE_URL: base,
   }
-  const migrated = await run(typescriptArgs('db/migrate.ts'), erpDir, env)
+  const migrated = await run([bin, 'migrate'], erpDir, env)
   if (migrated.status !== 0) throw new Error(`migrations failed:\n${migrated.stderr}`)
   // As a new app starts: its organization 1, the config's default, which the first user is made owner of.
   const seeded = await run(typescriptArgs('seed/base.ts'), erpDir, env)

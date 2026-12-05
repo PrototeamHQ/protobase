@@ -32,18 +32,10 @@ const withSteps = (model: RecordModel, steps: Record<string, number>): RecordMod
   return { auth }
 }
 
-const row = (name: string, model: RecordModel, rest: Partial<RecordRow> = {}): RecordRow => ({
-  id: name,
-  number: Number(name.split('_')[0]),
-  name,
-  protobaseVersion: '1.1.0',
-  model,
-  modelHash: modelHash(model),
-  physical: { auth: storeNamesList(model.auth!) },
-  additive: true,
-  completed: true,
-  ...rest,
-})
+const row = (name: string, model: RecordModel, rest: Partial<RecordRow> & { physical?: Record<string, unknown> } = {}): RecordRow => {
+  const { physical = { auth: storeNamesList(model.auth!) }, ...other } = rest
+  return { id: name, number: Number(name.split('_')[0]), name, protobaseVersion: '1.1.0', model: { model, modelHash: modelHash(model), physical }, additive: true, completed: true, ...other }
+}
 
 // The store as this version's `protobase auth migration` writes it, applied, in a project of its own, which the test
 // removes unless it goes on writing migrations there.
