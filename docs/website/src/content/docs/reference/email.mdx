@@ -207,7 +207,7 @@ Mail you mark as bulk carries a one-click unsubscribe, as large mailbox provider
 
 **Bulk** is mail the recipient did not ask for by an action of their own: newsletters, digests, announcements and marketing. **Transactional** mail answers something the recipient did or needs to act on, such as a password reset, a sign-in code, a receipt or an invoice: it is not marked bulk and carries no unsubscribe. Protobase's own mail is transactional.
 
-Turn it on in the config, then run `protobase migration`, which writes its table, `mail.unsubscribes`, as a migration of the project's own, and apply it with the project's migrations: `protobase serve` refuses to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks the table, and names the migration to write. Its links are on the app's [`url`](/reference/config/app/#url), which must be `https://` but on `localhost`, and signed with its [`secret`](/reference/config/app/#secret):
+Turn it on in the config, then run `protobase migration`, which records its table, `mail.unsubscribes`, in the project's snapshot, and `protobase migrate`, which makes it: `protobase serve` refuses to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks the table. Its links are on the app's [`url`](/reference/config/app/#url), which must be `https://` but on `localhost`, and signed with its [`secret`](/reference/config/app/#secret):
 
 ```ts
 export default defineConfig({ unsubscribe: true })
