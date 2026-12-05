@@ -1,15 +1,21 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { loadConfigOrganizations } from '../auth/config-organizations'
 import { writeAuthMigration } from '../auth/write-migration'
+import { configModules } from '../config/project-modules'
 import { connect } from '../db/connect'
 import { runDoctor } from '../doctor/run'
+import { loadMigrationConfig } from '../migration/load-project'
+import { authTarget } from '../migration/snapshot/auth-target'
 import { refuseInconsistent } from '../migration/snapshot/consistency'
 import { readMigrationFiles } from '../migration/snapshot/migration-files'
+import { runMigration } from '../migration/snapshot/run-migration'
 import { readSnapshot } from '../migration/snapshot/snapshot-file'
 import { runScaffold } from '../scaffold/run'
 import { loadProjectAuth } from '../users/load-auth'
+import { protobaseVersion } from '../version/version'
 import { cronJobFilesInTheWay, writeCronJobs } from './cron-jobs-write'
 import { convertedCronJobs } from './cron-plan'
 import { providerCounts } from './identity-providers'
@@ -95,6 +101,11 @@ export const runLoadPhase = async (options: LoadOptions, out: (text: string) => 
 
   const authFile = await writeAuthMigration({ auth, projectDir: options.projectDir, dir: options.migrationsDir, name: 'auth', organizations: await loadConfigOrganizations(options.projectDir) })
   if (authFile) out(`wrote ${path.relative(options.projectDir, authFile)}, Better Auth's tables next to auth.users\n`)
+  // The rest of the framework's schema the config needs, such as the limits schema sign-in counts its tries in, recorded
+  // in the snapshot as `protobase migration` records it, for `protobase migrate` to apply with the migrations.
+  const config = await loadMigrationConfig(options.projectDir)
+  const recorded = await runMigration({ projectDir: options.projectDir, dir: options.migrationsDir, auth: await authTarget(config), modules: await configModules(config), database: undefined, protobaseVersion, newId: randomUUID })
+  if (recorded.snapshot) out(`recorded in ${path.relative(options.projectDir, recorded.snapshot)} the rest of the framework's schema the config needs, which \`protobase migrate\` applies\n`)
   const accountsFile = await writeMigration(options.migrationsDir, 'supabase_accounts', accountsMigration())
   out(`wrote ${path.relative(options.projectDir, path.join(options.migrationsDir, accountsFile))}, the users' accounts with their Supabase passwords and social providers\n`)
 

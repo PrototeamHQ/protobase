@@ -2,8 +2,9 @@ name: check action
 
 # The check action (actions/check) as an app's workflow uses it, on the property-portal preset written out as an app has
 # it, with its @protobase packages packed from this checkout (scripts/check-action/write-app.ts): it passes on the
-# preset, and fails at Doctor, naming it, once a resource has events whose triggers no migration made; without the
-# app's migrations it checks without a database, which leaves those triggers to the app's own database, and passes.
+# preset, and fails at Migrations, naming it, once a resource has events whose triggers protobase.snapshot.json does
+# not record; without the app's migrations it checks without a database, which leaves those triggers to the app's own
+# database, and passes.
 on:
   pull_request:
     paths:
@@ -39,7 +40,7 @@ jobs:
         with:
           working-directory: ${{ runner.temp }}/app
           bun-version: 1.4.4
-      - name: Give the notes events that no migration captures
+      - name: Give the notes events that the snapshot does not record
         working-directory: ${{ runner.temp }}/app
         run: |
           sed -i 's/^  \.primaryKey((r) => r\.id)$/&\n  .events((e) => e.crud())/' config/notes/data.ts
@@ -50,10 +51,10 @@ jobs:
         with:
           working-directory: ${{ runner.temp }}/app
           bun-version: 1.4.4
-      - name: The check failed at Doctor
+      - name: The check failed at Migrations
         env:
           FAILED: ${{ steps.broken.outputs.failed }}
-        run: test "$FAILED" = Doctor
+        run: test "$FAILED" = Migrations
       - name: Take the app's migrations away
         working-directory: ${{ runner.temp }}/app
         run: |

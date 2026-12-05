@@ -47,6 +47,9 @@ const chosenOff = (committed: Snapshot | undefined, before: Snapshot | undefined
   return kept.off?.choice ?? 'keep'
 }
 
+/** What `migrate` says when the project has no snapshot to apply the framework's steps from. */
+export const noSnapshot = `${snapshotFile} is missing, so none of the framework's steps were applied: run \`protobase migration\`, then migrate again`
+
 /** Why `migrate` does not apply the framework's steps when the snapshot does not record what the config needs. */
 export const snapshotBehind = `${snapshotFile} does not record the framework's schema the config and this version of Protobase need: run \`protobase migration\`, commit ${snapshotFile}, and migrate again`
 
@@ -57,16 +60,18 @@ export type FrameworkSteps = FrameworkChange & { record: RecordRow }
  * The framework's steps that bring the database from what its record holds (`recordedSnapshot`) to the project's
  * snapshot, read in `tx`: the same steps `protobase migration` compared, from the models alone. Refuses when they
  * would bring it anywhere else, such as when the config or the version of Protobase changed since the snapshot was
- * written. `undefined` when the database has the snapshot's schema already.
+ * written. `undefined` when the database has the snapshot's schema already; `unrecorded` when the config needs some of
+ * it and the project has no snapshot yet, as between the two runs of an import, which leaves the steps for later.
  */
-export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobaseVersion: string): Promise<FrameworkSteps | undefined> => {
+export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobaseVersion: string): Promise<FrameworkSteps | 'unrecorded' | undefined> => {
   const committed = target.snapshot
   const before = await recordedSnapshot(tx, committed)
   const off = chosenOff(committed, before, target.auth)
   const change = frameworkChange({ before, auth: target.auth, modules: target.modules, off, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion })
   if (!change) return
   const { next } = change
-  if (!committed || !sameJson(next.model, committed.model) || !sameJson(next.decisions, committed.decisions)) throw new Error(snapshotBehind)
+  if (!committed) return 'unrecorded'
+  if (!sameJson(next.model, committed.model) || !sameJson(next.decisions, committed.decisions)) throw new Error(snapshotBehind)
   const taken = target.contractions ? await target.contractions(change.tables, target.auth ? droppedTableIds(target.auth.names) : []) : []
   const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   // The snapshot's own model, which the server's startup compares as written.

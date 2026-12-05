@@ -1,7 +1,7 @@
 import type { Sql } from 'postgres'
 import { unfinishedAfter, type FrameworkRun } from './apply-migrations'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
-import { frameworkSteps } from './framework/framework-steps'
+import { frameworkSteps, noSnapshot } from './framework/framework-steps'
 import type { DirMigration } from './record/migration-dir'
 import { readMigrationDir } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
@@ -15,8 +15,8 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
     const pending = await pendingIn(tx, migrations)
     const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
     const split = frameworkSplit(pending)
-    const steps = framework && split === 0 ? await frameworkSteps(tx, framework.target, framework.protobaseVersion) : undefined
-    return { pending, unfinished, split, steps }
+    const found = framework && split === 0 ? await frameworkSteps(tx, framework.target, framework.protobaseVersion) : undefined
+    return { pending, unfinished, split, steps: found === 'unrecorded' ? undefined : found, unrecorded: found === 'unrecorded' }
   })
 }
 
@@ -29,7 +29,7 @@ const printed = ({ file, text, after }: DirMigration) => `-- ${file}\n${text.tri
  * model are found once it is applied, so the plan says so instead. Returns the names it would apply.
  */
 export const planMigrations = async (sql: Sql, dir: string, out: (text: string) => void, framework?: FrameworkRun) => {
-  const { pending, unfinished, split, steps } = await pendingMigrations(sql, dir, framework)
+  const { pending, unfinished, split, steps, unrecorded } = await pendingMigrations(sql, dir, framework)
   for (const { id, after } of unfinished) out(after ? `-- ${after.file}, to finish\n${after.text.trimEnd()}\n\n` : `-- ${id} is unfinished, and no migration of the folder finishes it\n\n`)
   const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
   for (const migration of pending.slice(0, split)) out(printed(migration))
@@ -38,5 +38,6 @@ export const planMigrations = async (sql: Sql, dir: string, out: (text: string) 
   const finishing = unfinished.length > 0 ? `${unfinished.length} to finish; ` : ''
   const framed = steps ? " and the framework's steps" : ''
   out(pending.length > 0 || unfinished.length > 0 || steps ? `${finishing}${pending.length} migrations${framed} to apply; nothing was applied\n` : 'the database is up to date\n')
+  if (unrecorded) out(`-- ${noSnapshot}\n`)
   return pending.map(({ file }) => file)
 }

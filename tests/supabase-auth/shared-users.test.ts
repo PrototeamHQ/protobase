@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { Kysely, PostgresDialect } from 'kysely'
 import pg from 'pg'
 import postgres from 'postgres'
@@ -100,7 +102,9 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
   it('writes the config and migrations under create protobase, and the migrations apply as postgres', async () => {
     expect(await project.config()).toContain("tables: { user: { name: 'users', columns: { role: 'app_role' } } },")
     expect(await project.config()).toContain("users: { metadata: 'raw_user_meta_data', guardedSchemas: ['auth'], keyTable: { schema: 'auth', table: 'users' } }")
-    expect(Object.keys(project.migrations)).toEqual(['001_auth.sql', '002_supabase_users.sql', '003_limits.sql'])
+    expect(Object.keys(project.migrations)).toEqual(['001_auth.sql', '002_supabase_users.sql'])
+    // The limits schema its rate limits count in is the framework's, which the snapshot records and migrate applies.
+    expect(JSON.parse(await readFile(path.join(project.projectDir, 'protobase.snapshot.json'), 'utf8')).model.modules).toHaveProperty('limits')
     expect(project.migrations['001_auth.sql']).toMatch(/^-- protobase:id [0-9a-f-]{36}\n(-- protobase:.*\n)*-- .*, written by `create protobase`\./)
     expect(project.migrations['002_supabase_users.sql']).toMatch(/^-- .*, written by `create protobase`:/)
     expect(Object.values(project.migrations).join('\n')).not.toContain('protobase import supabase')

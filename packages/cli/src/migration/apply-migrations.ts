@@ -2,7 +2,7 @@ import type { ISql, ReservedSql, Sql } from 'postgres'
 import { forceSetting, recordTable } from '@protobase/server/internal'
 import { adoptPublicRecord } from './adopt-public-record'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
-import { frameworkSteps, type FrameworkTarget } from './framework/framework-steps'
+import { frameworkSteps, noSnapshot, type FrameworkTarget } from './framework/framework-steps'
 import { fillRow } from './record/fill-row'
 import { readMigrationDir, type DirMigration } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
@@ -104,11 +104,13 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
   await finishUnfinished(session, unfinished, migrations, out)
   const split = frameworkSplit(pending)
   await applyAll(session, pending.slice(0, split), out, force)
-  const steps = framework && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
+  const found = framework && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
+  const steps = found === 'unrecorded' ? undefined : found
   const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
   await applyAll(session, [...first, ...pending.slice(split), ...last], out, force)
   const framed = steps ? `${pending.length > 0 ? ' and' : 'applied'} the framework's steps` : ''
   out(pending.length > 0 || steps ? `${pending.length > 0 ? `applied ${pending.length} migrations` : ''}${framed}\n` : 'the database is up to date\n')
+  if (found === 'unrecorded') out(`${noSnapshot}\n`)
   return pending.map(({ file }) => file)
 }
 
