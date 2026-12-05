@@ -391,7 +391,7 @@ export default defineConfig({ status: { schema: 'presence' } })
 - **Type:** `boolean`
 - **Default:** `false`
 
-Gives bulk mail a one-click unsubscribe: mail a job sends with `bulk: true` and a `topic` carries the recipient's own unsubscribe link, and is not sent to whoever unsubscribed from its topic. The links are on [`url`](/reference/config/app/#url) and signed with [`secret`](/reference/config/app/#secret), and the table of who unsubscribed, `mail.unsubscribes`, is recorded in the project's snapshot by `protobase migration` and made by `protobase migrate`, as `protobase serve` refuses to start while the table is missing. See [Unsubscribe](/reference/email/#unsubscribe).
+Gives bulk mail a one-click unsubscribe: mail a job sends with `bulk: true` and a `topic` carries the recipient's own unsubscribe link, and is not sent to whoever unsubscribed from its topic. The links are on [`url`](/reference/config/app/#url) and signed with [`secret`](/reference/config/app/#secret), and the table of who unsubscribed, `mail.unsubscribes`, is written by `protobase migration` as a migration of the project's own: apply it with the project's migrations, as `protobase serve` refuses to start while the table is missing. See [Unsubscribe](/reference/email/#unsubscribe).
 
 ```ts
 export default defineConfig({ unsubscribe: true })
@@ -402,7 +402,7 @@ export default defineConfig({ unsubscribe: true })
 - **Type:** `boolean`
 - **Default:** `false`
 
-Takes the bounces and spam complaints of the mail the app sends as `mail_feedback` records, with the events `mail_feedback.bounced` and `mail_feedback.complained`, at `POST /api/mail/feedback/<provider>` for each provider whose variable is set. The table, `mail.feedback`, and the capture of its events are recorded in the project's snapshot by `protobase migration` and made by `protobase migrate`, as `protobase serve` refuses to start while the table is missing. See [Bounces and complaints](/reference/email/#bounces-and-complaints).
+Takes the bounces and spam complaints of the mail the app sends as `mail_feedback` records, with the events `mail_feedback.bounced` and `mail_feedback.complained`, at `POST /api/mail/feedback/<provider>` for each provider whose variable is set. The table, `mail.feedback`, and the capture of its events are written by `protobase migration` as migrations of the project's own: apply them with the project's migrations, as `protobase serve` refuses to start while the table is missing. See [Bounces and complaints](/reference/email/#bounces-and-complaints).
 
 ```ts
 export default defineConfig({ mailFeedback: true })

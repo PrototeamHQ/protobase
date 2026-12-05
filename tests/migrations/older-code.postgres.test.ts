@@ -85,7 +85,7 @@ insert into sales.daily select current_date, 1;`
     const changed = { name: 'computed', title: 'A changed time rollup', sql: async () => `drop table sales.daily;\n${rollup('v2', 'orders')}\nalter table sales.daily add column total bigint` }
     const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-older-code-'))
     const dir = path.join(projectDir, 'db/migrations')
-    const { file } = await runMigration({ projectDir, dir, auth: undefined, modules: {}, database: { url: database.url, parts: [changed], contractions: (sections) => trialContractions(database.url, sections), readModule: async () => undefined }, protobaseVersion: '1.0.0', newId: () => 'id' })
+    const file = await runMigration({ projectDir, dir, auth: undefined, modules: {}, database: { url: database.url, parts: [changed], contractions: (sections) => trialContractions(database.url, sections), readModule: async () => undefined }, protobaseVersion: '1.0.0', newId: () => 'id' })
     expect(await readFile(file!, 'utf8')).not.toContain('breaks-older-code')
     expect(await trialContractions(database.url, [section('computed', `drop table sales.daily;\n${rollup('v2', 'count')}`)])).toEqual([{ name: 'computed', found: ['drops or renames column sales.daily.orders'] }])
     await rm(projectDir, { recursive: true, force: true })

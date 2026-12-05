@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
-import { authOf, cleanProjects, counterIds, migrationsOf, newProject, stepsText, testOrganizations } from './project-fixture'
+import { authOf, cleanProjects, counterIds, migrationsOf, newProject, testOrganizations } from './project-fixture'
 import { runMigration, type MigrationRun } from './run-migration'
 import { readSnapshot } from './snapshot-file'
 import { checkMigrations } from './check'
@@ -23,16 +24,17 @@ describe('turning a module off', () => {
     expect(await checkMigrations(dir, migrationsOf(dir), tokensOff, {})).toEqual(['the config turns personal_access_tokens off, which the migrations lack: run `protobase migration`'])
   })
 
-  it('keeps its tables at its step with --off keep, in steps that drop nothing', async () => {
+  it('keeps its tables at its step with --off keep, in a file that drops nothing', async () => {
     const dir = await newProject()
     await migrate(dir, { auth: tokensOn })
-    const text = stepsText(await migrate(dir, { off: 'keep' }))!
+    const file = await migrate(dir, { off: 'keep' })
+    const text = await readFile(file!, 'utf8')
     expect(text).toContain('-- personal_access_tokens off: its tables and rows are kept as they are.')
     expect(text).not.toMatch(/\bdrop (table|column)/)
     const snapshot = (await readSnapshot(dir))!
     expect(snapshot.decisions.modules.kept).toMatchObject([{ module: 'personal_access_tokens', step: 1, tables: { personal_access_token: { name: 'personal_access_token' } } }])
     expect(snapshot.model.auth!.modules.personal_access_tokens).toBeUndefined()
-    expect((await migrate(dir, {})).change).toBeUndefined()
+    expect(await migrate(dir, {})).toBeUndefined()
     expect(await checkMigrations(dir, migrationsOf(dir), tokensOff, {})).toEqual([])
   })
 
@@ -40,7 +42,7 @@ describe('turning a module off', () => {
     const dir = await newProject()
     const organizations = authOf({ organizations: { enabled: true }, personalAccessTokens: { prefix: 'app_' } }, true)
     await migrate(dir, { auth: organizations })
-    const text = stepsText(await migrate(dir, { auth: tokensOnAfterOrganizations, off: 'keep' }))!
+    const text = await readFile((await migrate(dir, { auth: tokensOnAfterOrganizations, off: 'keep' }))!, 'utf8')
     expect(text).toContain('alter table "auth"."user" alter column "last_organization_id" drop not null;')
     expect(text).toContain('alter table "auth"."session" alter column "active_organization_id" drop not null;')
     expect(text).not.toContain('alter table "auth"."personal_access_token" alter column')
@@ -49,7 +51,7 @@ describe('turning a module off', () => {
   it('relaxes only the tables there before the migration, not one of a module turned on with it', async () => {
     const dir = await newProject()
     await migrate(dir, { auth: authOf({ organizations: { enabled: true } }, true) })
-    const text = stepsText(await migrate(dir, { auth: tokensOnAfterOrganizations, off: 'keep' }))!
+    const text = await readFile((await migrate(dir, { auth: tokensOnAfterOrganizations, off: 'keep' }))!, 'utf8')
     expect(text).toContain('alter table "auth"."session" alter column "active_organization_id" drop not null;')
     expect(text).not.toContain('alter table "auth"."personal_access_token" alter column')
     expect(text).toContain('-- personal_access_tokens 1 ')
@@ -63,15 +65,15 @@ describe('turning a module off', () => {
     expect(asked).toEqual(['personal_access_tokens'])
   })
 
-  it('keeps its tables with archive or delete as with keep, and records the choice, the change and the columns it retires for the sign-off', async () => {
+  it('keeps its tables with archive or delete as with keep, and records the choice, the file and the columns it retires for the sign-off', async () => {
     for (const choice of ['archive', 'delete'] as const) {
       const dir = await newProject()
       await migrate(dir, { auth: authOf({ organizations: { enabled: true } }, true) })
-      const written = await migrate(dir, { auth: { ...authOf(), organizations: testOrganizations }, off: choice })
-      const text = stepsText(written)!
+      const file = (await migrate(dir, { auth: { ...authOf(), organizations: testOrganizations }, off: choice }))!
+      const text = await readFile(file, 'utf8')
       expect(text).toContain('alter table "auth"."session" alter column "active_organization_id" drop not null;')
       expect(text).not.toMatch(/\bdrop (table|column)|set schema|protobase:contract/)
-      const id = written.change!.next.endsAt.id
+      const id = /^-- protobase:id (\S+)$/m.exec(text)![1]
       const [kept] = (await readSnapshot(dir))!.decisions.modules.kept
       expect(kept).toMatchObject({ module: 'organizations', off: { choice, file: id } })
       expect(kept!.off!.columns).toContainEqual({ table: 'session', column: 'active_organization_id' })
@@ -85,7 +87,7 @@ describe('turning a kept module on again', () => {
     const dir = await newProject()
     await migrate(dir, { auth: tokensOn })
     await migrate(dir, { off: 'keep' })
-    const text = stepsText(await migrate(dir, { auth: tokensOn }))!
+    const text = await readFile((await migrate(dir, { auth: tokensOn }))!, 'utf8')
     expect(text).toContain('-- personal_access_tokens on again: its kept tables must be empty, or the migration applied with `protobase migrate --force`.')
     expect(text).toContain(`if coalesce(current_setting('protobase.force', true), '') <> 'true' then`)
     expect(text).toContain(`select 'personal_access_token' as name, (select count(*) from "auth"."personal_access_token") as rows`)
@@ -110,7 +112,7 @@ describe('turning a kept module on again', () => {
     const both = authOf({ organizations: { enabled: true }, personalAccessTokens: { prefix: 'app_' } }, true)
     await migrate(dir, { auth: both })
     await migrate(dir, { auth: authOf({ organizations: { enabled: true } }, true), off: 'keep' })
-    const text = stepsText(await migrate(dir, { auth: both }))!
+    const text = await readFile((await migrate(dir, { auth: both }))!, 'utf8')
     expect(text).toContain('-- organizations 1 organizations, on the tables of personal_access_tokens:')
     expect(text).toContain(`if not exists (select from "auth"."auth_steps" where "module" = 'organizations' and "step" = 1 and "target" = 'personal_access_tokens') then`)
   })

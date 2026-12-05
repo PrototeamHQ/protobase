@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-      # This branch's migrations and the framework's steps its snapshot records, on an empty database.
+      # This branch's migrations, the app's and the auth schema's, on an empty database.
       - run: bun install --frozen-lockfile
       - run: bun run db:migrate
       # The version that serves now, with its own packages, and its tests on that database.

@@ -19,7 +19,7 @@ describe('the questions about modules turned off and on again', () => {
     expect(await confirmRevival(answering('y'))(rows)).toBe(true)
     expect(await confirmRevival(answering(''))(rows)).toBe(false)
     expect(revivalRefused(rows)).toBe(
-      'personal_access_tokens is on again while its kept tables hold rows: personal_access_token 3. Delete them in a migration of the project\'s own first, or bring them back: pass --force to record it, and apply it with `protobase migrate --force`',
+      'personal_access_tokens is on again while its kept tables hold rows: personal_access_token 3. Delete them in a migration of the project\'s own first, or bring them back: pass --force to write the migration, and apply it with `protobase migrate --force`',
     )
   })
 })

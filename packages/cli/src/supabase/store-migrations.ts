@@ -3,8 +3,8 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
 import { readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
-import { earlierIntro } from '../migration/snapshot/run-migration'
-import { readSnapshotJson, removeSnapshot, snapshotFile, type Snapshot } from '../migration/snapshot/snapshot-file'
+import { intro } from '../migration/snapshot/run-migration'
+import { removeSnapshot, snapshotFile } from '../migration/snapshot/snapshot-file'
 
 // A new project's migrations make Protobase's own user table, `auth.user`, and the tables pointing at it. An import
 // makes Supabase's auth.users the user table instead, with Better Auth's other tables planned next to it once its
@@ -14,12 +14,12 @@ const headerLine = /^-- protobase:[a-z-]+(?: .*)?$/
 
 /**
  * Whether `text` opens with the auth migration's title, after what Protobase starts a file with: the `-- protobase:`
- * lines and the intro an earlier `protobase migration` wrote.
+ * lines and `protobase migration`'s intro.
  */
 const isAuthMigration = (text: string) => {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   const body = lines.slice(lines.findIndex((row) => !headerLine.test(row))).join('\n')
-  const rest = body.startsWith(earlierIntro) ? body.slice(earlierIntro.length).trimStart() : body
+  const rest = body.startsWith(intro) ? body.slice(intro.length).trimStart() : body
   return rest.startsWith(`-- ${authMigrationTitle}`)
 }
 
@@ -60,19 +60,18 @@ export const refuseStoreRemoval = async (dir: string, files: string[]) => {
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
   const limits = limitsMigrations(migrations, files)
   const kept = migrations.filter(({ file, header }) => header && !files.includes(file) && !limits.includes(file)).map(({ file }) => file)
-  if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; delete ${kept.length === 1 ? 'it' : 'them'} first, with what ${kept.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
+  if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; drop ${kept.length === 1 ? 'it' : 'them'} with \`protobase migration drop\` first`)
 }
 
 /**
- * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them or the project's
- * snapshot records the store, the snapshot, with the rate limits' migrations; the auth migration written next starts
- * it again. Refuses first, as `refuseStoreRemoval` does, deleting nothing.
+ * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them, the project's
+ * snapshot, which describes the store they made, with the rate limits' migrations; the auth migration written next
+ * starts it again. Refuses first, as `refuseStoreRemoval` does, deleting nothing.
  */
 export const removeStoreMigrations = async (projectDir: string, dir: string, files: string[]) => {
   await refuseStoreRemoval(dir, files)
   const migrations = await readMigrationFiles(dir)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
   for (const file of [...files, ...limitsMigrations(migrations, files)]) await rm(path.join(dir, file))
-  const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
-  if (headed || snapshot?.model.auth) await removeSnapshot(projectDir)
+  if (headed && existsSync(path.join(projectDir, snapshotFile))) await removeSnapshot(projectDir)
 }

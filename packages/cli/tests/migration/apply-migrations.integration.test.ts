@@ -284,7 +284,7 @@ describe.skipIf(!reachable)('planMigrations', () => {
     const printed: string[] = []
 
     expect(await planMigrations(sql, dir, (text) => printed.push(text))).toEqual(['002_two.sql'])
-    expect(printed.join('')).toBe('-- 002_two.sql\ncreate table two ();\n\n1 migrations to apply; nothing was applied\n')
+    expect(printed).toEqual(['-- 002_two.sql\ncreate table two ();\n\n', '1 migrations to apply; nothing was applied\n'])
     expect(await tables(sql)).toEqual(['one'])
     expect((await sql`select name from migrations.applied`).map((row) => row.name)).toEqual(['001_one.sql'])
   })

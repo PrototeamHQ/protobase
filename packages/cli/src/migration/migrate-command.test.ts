@@ -30,7 +30,7 @@ const project = async (kind: keyof typeof packageFiles, migrations?: Record<stri
 describe('protobase migrate', { timeout: 60_000 }, () => {
   it.each(Object.keys(packageFiles) as (keyof typeof packageFiles)[])('runs in a %s project, and without db/migrations applies nothing and says so', async (kind) => {
     const result = await runCommand(['migrate'], { cwd: await project(kind), env: {} })
-    expect(result).toEqual({ exitCode: 0, stdout: 'the project has no db/migrations or protobase.snapshot.json\n', stderr: '' })
+    expect(result).toEqual({ exitCode: 0, stdout: 'the project has no db/migrations\n', stderr: '' })
   })
 
   it('asks for a connection when there are migrations and none is given', async () => {
@@ -46,8 +46,8 @@ describe('protobase migrate', { timeout: 60_000 }, () => {
   it('leaves `migration` the command that writes migrations', async () => {
     const result = await runCommand(['migration', '--help'])
     expect(result.exitCode).toBe(0)
-    expect(result.stdout).toContain("Rewrite protobase.snapshot.json to the framework's schema")
-    for (const command of ['check', 'contract', 'up']) expect(result.stdout).toContain(command)
+    expect(result.stdout).toContain("as the project's next numbered SQL migration")
+    for (const command of ['check', 'drop', 'up']) expect(result.stdout).toContain(command)
     expect(result.stdout).toContain('--custom <name>')
   })
 })

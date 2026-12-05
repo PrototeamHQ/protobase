@@ -8,6 +8,6 @@ import type { ModuleId } from './names/modules'
  */
 export const withoutDeviceSignIn = <Provider extends { provider: string; devices: boolean }>(providers: Provider[], modules: readonly ModuleId[]) => {
   if (modules.includes('platform_devices')) return { offered: providers, notes: [] }
-  const notes = providers.filter(({ devices }) => devices).map(({ provider }) => `The platform sign-in provider "${provider}" signs in devices, which auth.signInDevices turns on, so the app does not offer it: to offer it, turn on auth.signInDevices in protobase.config.ts, then record its steps with \`protobase migration\` and apply them with \`protobase migrate\``)
+  const notes = providers.filter(({ devices }) => devices).map(({ provider }) => `The platform sign-in provider "${provider}" signs in devices, which auth.signInDevices turns on, so the app does not offer it: to offer it, turn on auth.signInDevices in protobase.config.ts, then write its migration with \`protobase migration\` and apply it`)
   return { offered: providers.filter(({ devices }) => !devices), notes }
 }

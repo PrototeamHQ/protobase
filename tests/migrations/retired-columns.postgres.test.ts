@@ -1,11 +1,10 @@
+import { readFile } from 'node:fs/promises'
 import postgres from 'postgres'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { trialContractions } from '../../packages/cli/src/migration/older-code/trial'
-import type { AuthTarget } from '../../packages/cli/src/migration/snapshot/auth-target'
-import { authOf, cleanProjects, counterIds, migrationsOf, newProject, stepsText, testOrganizations } from '../../packages/cli/src/migration/snapshot/project-fixture'
+import { authOf, cleanProjects, counterIds, migrationsOf, newProject, testOrganizations } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { runMigration, type MigrationRun } from '../../packages/cli/src/migration/snapshot/run-migration'
-import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import { columnId, tableId } from '../../packages/server/src/better-auth/names/identifiers'
 import { ddlText } from '../../packages/server/src/better-auth/store/ddl'
 import { watchBaseStatements, watchTrigger } from '../../packages/server/src/better-auth/store/offline/retired-watch'
@@ -25,14 +24,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a retired column, on r
     const projectDir = await newProject()
     const dir = migrationsOf(projectDir)
     const sql = postgres(database.url, { max: 1, onnotice: () => {} })
-    // The config the last `protobase migration` ran with, which `migrate` reads its names from.
-    let auth: AuthTarget = organizationsOn
-    const migrate = async (force = false) => applyMigrations(sql, dir, () => {}, { force, framework: { target: { snapshot: await readSnapshot(projectDir), auth, modules: {} }, protobaseVersion: '1.0.0' } })
+    const migrate = async (force = false) => applyMigrations(sql, dir, () => {}, { force })
     const ids = counterIds()
-    const migration = (run: Partial<MigrationRun>) => {
-      auth = run.auth ?? organizationsOn
-      return runMigration({ projectDir, dir, auth, modules: {}, protobaseVersion: '1.0.0', newId: ids, database: { url: database.url, parts: [], contractions: (sections) => trialContractions(database.url, sections), readModule: async () => undefined }, ...run })
-    }
+    const migration = (run: Partial<MigrationRun>) =>
+      runMigration({ projectDir, dir, auth: organizationsOn, modules: {}, protobaseVersion: '1.0.0', newId: ids, database: { url: database.url, parts: [], contractions: (sections) => trialContractions(database.url, sections), readModule: async () => undefined }, ...run })
     const attnum = async () => (await sql`select attnum from pg_attribute where attrelid = 'auth.session'::regclass and attname = 'active_organization_id'`)[0]!.attnum as number
     // Each bucket starts an hour from the one before the watched writes to the one of the read, both included: these
     // writes may cross an hour; the next test pins the exact hour of a write.
@@ -49,8 +44,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a retired column, on r
       const before = await attnum()
 
       // Off: the file takes nothing from older code, which still sets the column, and each write it makes is counted.
-      const off = await migration({ auth: organizationsOff, off: 'keep' })
-      const text = stepsText(off)!
+      const off = (await migration({ auth: organizationsOff, off: 'keep' }))!
+      const text = await readFile(off, 'utf8')
+      expect(text).not.toContain('breaks-older-code')
       expect(text).toContain('create trigger "active_organization_id_retired_writes"')
       expect(await trialContractions(database.url, [{ name: 'auth', text }])).toEqual([])
       await migrate()
@@ -66,8 +62,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a retired column, on r
       expect((await sql`select (select count(*) from auth.session where user_id = 'bo')::int as sessions, (select count(*) from auth.member where user_id = 'bo')::int as members`)[0]).toEqual({ sessions: 0, members: 0 })
 
       // On again: the same column, with the values it kept, no longer watched.
-      const on = await migration({ force: true })
-      expect(stepsText(on)).toContain('-- organizations on again: the columns it adds are in use again')
+      const on = (await migration({ force: true }))!
+      expect(await readFile(on, 'utf8')).toContain('-- organizations on again: the columns it adds are in use again')
+      expect(await readFile(on, 'utf8')).not.toContain('breaks-older-code')
       await migrate(true)
       expect(await attnum()).toBe(before)
       expect((await sql`select id, active_organization_id from auth.session order by id`).map((row) => ({ ...row }))).toEqual([

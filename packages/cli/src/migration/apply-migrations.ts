@@ -1,8 +1,6 @@
-import type { ISql, ReservedSql, Sql } from 'postgres'
-import { forceSetting, recordTable } from '@protobase/server/internal'
+import type { ReservedSql, Sql } from 'postgres'
+import { forceSetting } from '@protobase/server/internal'
 import { adoptPublicRecord } from './adopt-public-record'
-import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
-import { frameworkSteps, noSnapshot, type FrameworkTarget } from './framework/framework-steps'
 import { fillRow } from './record/fill-row'
 import { readMigrationDir, type DirMigration } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
@@ -53,47 +51,23 @@ const applyBatch = (tx: ReservedSql, batch: DirMigration[], out: (text: string) 
       out(`applying ${migration.file}\n`)
       await tx`select set_config('migrations.file', ${migration.text}, true)`
       await tx.unsafe(executeFile)
-      if (migration.framework) continue
       await tx`insert into migrations.applied (name) values (${migration.file}) on conflict (name) do nothing`
       await fillRow(tx, migration)
     }
   })
 
-/** What finishes the row `id` a stopped run left unfinished: a migration's `.after.sql`, or the framework's statements its row holds. */
-export const unfinishedAfter = async (sql: ISql, id: string, migrations: DirMigration[]) => {
-  const after = migrations.find((candidate) => candidate.id === id)?.after
-  if (after) return after
-  const [row] = await sql.unsafe<{ after: string | null }[]>(`select to_jsonb(h) ->> 'after_sql' as after from ${recordTable} h where id = $1`, [id])
-  return row?.after ? { file: "the framework's statements after its transaction", text: row.after } : undefined
-}
-
 // Finishes the `.after.sql` of each migration a stopped run left unfinished, in the order they were applied.
 const finishUnfinished = async (sql: ReservedSql, ids: string[], migrations: DirMigration[], out: (text: string) => void) => {
   for (const id of ids) {
-    const after = await unfinishedAfter(sql, id, migrations)
-    if (!after) throw new Error(`The record of migrations has ${id} unfinished, and no migration of the folder with that id has an .after.sql to finish it`)
-    out(`finishing ${after.file}\n`)
-    await runAfter(sql, id, after.text)
+    const migration = migrations.find((candidate) => candidate.id === id)
+    if (!migration?.after) throw new Error(`The record of migrations has ${id} unfinished, and no migration of the folder with that id has an .after.sql to finish it`)
+    out(`finishing ${migration.after.file}\n`)
+    await runAfter(sql, id, migration.after.text)
   }
 }
 
-// Applies `migrations` in their batches, each `.after.sql` once its batch commits.
-const applyAll = async (session: ReservedSql, migrations: DirMigration[], out: (text: string) => void, force: boolean) => {
-  for (const batch of batches(migrations)) {
-    await applyBatch(session, batch, out, force)
-    const last = batch.at(-1)!
-    if (!last.after) continue
-    out(`running ${last.after.file}\n`)
-    await runAfter(session, last.id!, last.after.text)
-  }
-}
-
-/** The framework's schema `migrate` brings the database to, with the version of Protobase that runs it. */
-export type FrameworkRun = { target: FrameworkTarget; protobaseVersion: string }
-
-// Under the lock: the record made and read in a transaction, the unfinished migrations finished, then the pending ones
-// with the framework's steps (`frameworkSteps`) after the last that states the framework's model (`frameworkSplit`).
-const apply = async (session: ReservedSql, migrations: DirMigration[], out: (text: string) => void, force: boolean, framework: FrameworkRun | undefined) => {
+// Under the lock: the record made and read in a transaction, the unfinished migrations finished, then each batch.
+const apply = async (session: ReservedSql, migrations: DirMigration[], out: (text: string) => void, force: boolean) => {
   const { pending, unfinished } = await transaction(session, async () => {
     const [record] = await session<{ fresh: boolean }[]>`select to_regclass('migrations.applied') is null as fresh`
     await session`create schema if not exists migrations`
@@ -102,15 +76,14 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
     return { pending: await pendingIn(session, migrations), unfinished: await unfinishedIds(session) }
   })
   await finishUnfinished(session, unfinished, migrations, out)
-  const split = frameworkSplit(pending)
-  await applyAll(session, pending.slice(0, split), out, force)
-  const found = framework && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
-  const steps = found === 'unrecorded' ? undefined : found
-  const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
-  await applyAll(session, [...first, ...pending.slice(split), ...last], out, force)
-  const framed = steps ? `${pending.length > 0 ? ' and' : 'applied'} the framework's steps` : ''
-  out(pending.length > 0 || steps ? `${pending.length > 0 ? `applied ${pending.length} migrations` : ''}${framed}\n` : 'the database is up to date\n')
-  if (found === 'unrecorded') out(`${noSnapshot}\n`)
+  for (const batch of batches(pending)) {
+    await applyBatch(session, batch, out, force)
+    const last = batch.at(-1)!
+    if (!last.after) continue
+    out(`running ${last.after.file}\n`)
+    await runAfter(session, last.id!, last.after.text)
+  }
+  out(pending.length > 0 ? `applied ${pending.length} migrations\n` : 'the database is up to date\n')
   return pending.map(({ file }) => file)
 }
 
@@ -121,18 +94,16 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
  * run outside a transaction before the next batch, and set its row's `completed_at`. A migration a stopped run left
  * unfinished is finished first. The lock is released at the end, or with the connection when that is lost. Run it
  * before a new version serves, while nothing else writes. With `force`, each transaction sets `protobase.force`, which
- * lets a sign-in module turned on again bring back the rows its kept tables hold. With `framework`, the framework's own
- * steps the project's snapshot records go with them (see frameworkSteps and frameworkEntries). Returns the names of the
- * files it applied.
+ * lets a sign-in module turned on again bring back the rows its kept tables hold. Returns the names it applied.
  */
-export const applyMigrations = async (sql: Sql, dir: string, out: (text: string) => void, { force = false, framework }: { force?: boolean; framework?: FrameworkRun } = {}) => {
+export const applyMigrations = async (sql: Sql, dir: string, out: (text: string) => void, { force = false } = {}) => {
   const migrations = await readMigrationDir(dir)
   const session = await sql.reserve()
   try {
     const [lock] = await session<{ locked: boolean }[]>`select pg_try_advisory_lock(${lockKey}) as locked`
     if (!lock!.locked) throw new Error(lockTaken)
     const unlock = () => session`select pg_advisory_unlock(${lockKey})`
-    const applied = await apply(session, migrations, out, force, framework).catch(async (error: unknown) => {
+    const applied = await apply(session, migrations, out, force).catch(async (error: unknown) => {
       if (!connectionLost(error)) await unlock()
       throw error
     })

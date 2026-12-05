@@ -5,9 +5,7 @@ import { applyMigrations } from '../../packages/cli/src/migration/apply-migratio
 import { writeContract } from '../../packages/cli/src/migration/sign-off/contract'
 import { writeDelete } from '../../packages/cli/src/migration/sign-off/delete'
 import { authOf, cleanProjects, counterIds, migrationsOf, newProject, testOrganizations } from '../../packages/cli/src/migration/snapshot/project-fixture'
-import type { AuthTarget } from '../../packages/cli/src/migration/snapshot/auth-target'
-import { runMigration, type MigrationRun, type MigrationWritten } from '../../packages/cli/src/migration/snapshot/run-migration'
-import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import { runMigration, type MigrationRun } from '../../packages/cli/src/migration/snapshot/run-migration'
 import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 
 // The sign-off of an update that turned a sign-in module off with archive, and the delete after it, on real Postgres:
@@ -26,17 +24,10 @@ const project = async (on = organizationsOn) => {
   const dir = migrationsOf(projectDir)
   const sql = postgres(database.url, { max: 1, onnotice: () => {} })
   const ids = counterIds()
-  // The config the last `protobase migration` ran with, which `migrate` reads its names from.
-  let auth: AuthTarget = on
-  const migration = (run: Partial<MigrationRun>) => {
-    auth = run.auth ?? on
-    return runMigration({ projectDir, dir, auth, modules: {}, protobaseVersion: '1.0.0', newId: ids, database: undefined, ...run })
-  }
-  const migrate = async () => applyMigrations(sql, dir, () => {}, { framework: { target: { snapshot: await readSnapshot(projectDir), auth, modules: {} }, protobaseVersion: '1.0.0' } })
+  const migration = (run: Partial<MigrationRun>) => runMigration({ projectDir, dir, auth: on, modules: {}, protobaseVersion: '1.0.0', newId: ids, database: undefined, ...run })
+  const migrate = () => applyMigrations(sql, dir, () => {})
   const run = { projectDir, dir, protobaseVersion: '1.0.0', newId: ids }
   const idOf = async (file: string) => /^-- protobase:id (\S+)$/m.exec(await readFile(file, 'utf8'))![1]!
-  // The id of the framework's steps a `protobase migration` recorded, which `migrate` records them under.
-  const changeOf = ({ change }: MigrationWritten) => change!.next.endsAt.id
   // What `migrations.history` says once the file `id` was applied `hours` ago and another an hour after it.
   const appliedAgo = async (id: string, hours: number, followed = true) => {
     await sql`update migrations.history set applied_at = now() - make_interval(hours => ${hours}) where id = ${id}`
@@ -59,7 +50,7 @@ const project = async (on = organizationsOn) => {
   await sql`insert into auth."user" (id, name, email, email_verified) values ('ana', 'Ana', 'ana@example.com', true)`
   await sql`insert into auth.member (id, organization_id, user_id, role, created_at) values ('m1', 'main', 'ana', 'sales', now())`
   await sql`insert into auth.session (id, expires_at, token, updated_at, user_id, active_organization_id) values ('s1', now() + interval '1 day', 't1', now(), 'ana', 'main')`
-  return { sql, migration, migrate, run, idOf, changeOf, appliedAgo, asApp, app }
+  return { sql, migration, migrate, run, idOf, appliedAgo, asApp, app }
 }
 
 const schemaOf = async (sql: postgres.Sql, table: string) => (await sql`select table_schema from information_schema.tables where table_name = ${table}`).map((row) => row.table_schema as string)
@@ -70,10 +61,10 @@ const keysInto = async (sql: postgres.Sql, schema: string) =>
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleting a module turned off, on real Postgres', () => {
   it('archives only once signed off, away from the app, and deletes only once nothing wrote it for the period', async () => {
-    const { sql, migration, migrate, run, idOf, changeOf, appliedAgo, asApp, app } = await project()
+    const { sql, migration, migrate, run, idOf, appliedAgo, asApp, app } = await project()
     try {
       // Off with archive: kept at once, as keep is.
-      const offId = changeOf(await migration({ auth: organizationsOff, off: 'archive' }))
+      const offId = await idOf((await migration({ auth: organizationsOff, off: 'archive' }))!)
       await migrate()
       expect(await schemaOf(sql, 'member')).toEqual(['auth'])
       expect((await sql`select is_nullable from information_schema.columns where table_name = 'session' and column_name = 'active_organization_id'`)[0]!.is_nullable).toBe('YES')
@@ -92,17 +83,17 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
       await migrate()
 
       // Archived: the tables moved with their rows, no foreign key from the tables still on into them, the column renamed.
-      expect(await schemaOf(sql, 'member')).toEqual(['protobase_archive_1'])
-      expect(await sql`select id from protobase_archive_1.member`).toEqual([{ id: 'm1' }])
-      expect(await keysInto(sql, 'protobase_archive_1')).toEqual([])
+      expect(await schemaOf(sql, 'member')).toEqual(['protobase_archive_3'])
+      expect(await sql`select id from protobase_archive_3.member`).toEqual([{ id: 'm1' }])
+      expect(await keysInto(sql, 'protobase_archive_3')).toEqual([])
       expect(await sql`select active_organization_id_archive as kept from auth.session`).toEqual([{ kept: 'main' }])
 
       // The app's role is refused the schema, and its tables even with the schema granted again.
-      await expect(asApp((tx) => tx`select from protobase_archive_1.member`)).rejects.toThrow('permission denied for schema protobase_archive_1')
-      await sql.unsafe(`grant usage on schema protobase_archive_1 to ${app}`)
-      await expect(asApp((tx) => tx`select from protobase_archive_1.member`)).rejects.toThrow('permission denied for table member')
-      await expect(asApp((tx) => tx`select id from protobase_archive_1.member`)).rejects.toThrow('permission denied for table member')
-      await sql.unsafe(`revoke usage on schema protobase_archive_1 from ${app}`)
+      await expect(asApp((tx) => tx`select from protobase_archive_3.member`)).rejects.toThrow('permission denied for schema protobase_archive_3')
+      await sql.unsafe(`grant usage on schema protobase_archive_3 to ${app}`)
+      await expect(asApp((tx) => tx`select from protobase_archive_3.member`)).rejects.toThrow('permission denied for table member')
+      await expect(asApp((tx) => tx`select id from protobase_archive_3.member`)).rejects.toThrow('permission denied for table member')
+      await sql.unsafe(`revoke usage on schema protobase_archive_3 from ${app}`)
       expect(await asApp((tx) => tx`select id from auth.session`)).toEqual([{ id: 's1' }])
 
       // Delete refuses while the watch counted a write of the column's archive within its period.
@@ -111,13 +102,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
       await sql`update auth.session set active_organization_id_archive = 'other'`
       await appliedAgo(contractId, 200, false)
       await expect(migrate()).rejects.toThrow('organizations was written within the last 168 hours, which retired.writes counts: auth.session.active_organization_id 1')
-      expect(await schemaOf(sql, 'member')).toEqual(['protobase_archive_1'])
+      expect(await schemaOf(sql, 'member')).toEqual(['protobase_archive_3'])
 
       // Once the write is older than the period, it drops the archive, the column's archive and the module's steps.
       await sql`update retired.writes set hour = hour - interval '200 hours'`
       await migrate()
       expect(await schemaOf(sql, 'member')).toEqual([])
-      expect(await sql`select from pg_namespace where nspname = 'protobase_archive_1'`).toHaveLength(0)
+      expect(await sql`select from pg_namespace where nspname = 'protobase_archive_3'`).toHaveLength(0)
       expect(await sql`select from information_schema.columns where table_name = 'session' and column_name like 'active_organization_id%'`).toHaveLength(0)
       expect(await sql`select from auth.auth_steps where module = 'organizations' or target = 'organizations'`).toHaveLength(0)
     } finally {
@@ -126,9 +117,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
   })
 
   it('turns an archived module on again as fresh empty tables, the archive still there and still refused', async () => {
-    const { sql, migration, migrate, run, changeOf, appliedAgo, asApp } = await project()
+    const { sql, migration, migrate, run, idOf, appliedAgo, asApp } = await project()
     try {
-      const offId = changeOf(await migration({ auth: organizationsOff, off: 'archive' }))
+      const offId = await idOf((await migration({ auth: organizationsOff, off: 'archive' }))!)
       await migrate()
       await writeContract({ ...run, hours: 24 })
       await appliedAgo(offId, 25)
@@ -137,14 +128,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
 
       await migration({})
       await migrate()
-      expect((await schemaOf(sql, 'member')).sort()).toEqual(['auth', 'protobase_archive_1'])
+      expect((await schemaOf(sql, 'member')).sort()).toEqual(['auth', 'protobase_archive_3'])
       expect(await sql`select from auth.member`).toHaveLength(0)
-      expect(await sql`select id from protobase_archive_1.member`).toEqual([{ id: 'm1' }])
+      expect(await sql`select id from protobase_archive_3.member`).toEqual([{ id: 'm1' }])
       expect(await sql`select column_name from information_schema.columns where table_name = 'session' and column_name like 'active_organization_id%' order by 1`).toEqual([
         { column_name: 'active_organization_id' },
         { column_name: 'active_organization_id_archive' },
       ])
-      await expect(asApp((tx) => tx`select from protobase_archive_1.member`)).rejects.toThrow('permission denied for schema protobase_archive_1')
+      await expect(asApp((tx) => tx`select from protobase_archive_3.member`)).rejects.toThrow('permission denied for schema protobase_archive_3')
     } finally {
       await sql.end()
     }
@@ -152,10 +143,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
 
   it("keeps a token's organization through the archive, and points it at the new organizations once on again", async () => {
     const both = authOf({ organizations: { enabled: true }, personalAccessTokens: { prefix: 'app_' } }, true)
-    const { sql, migration, migrate, run, changeOf, appliedAgo } = await project(both)
+    const { sql, migration, migrate, run, idOf, appliedAgo } = await project(both)
     const tokenKeys = () => sql`select confrelid::regclass::text as target from pg_constraint where conrelid = 'auth.personal_access_token'::regclass and contype = 'f' and conkey = array[(select attnum from pg_attribute where attrelid = 'auth.personal_access_token'::regclass and attname = 'organization_id')]`
     try {
-      const offId = changeOf(await migration({ auth: { ...authOf({ personalAccessTokens: { prefix: 'app_' } }), organizations: testOrganizations }, off: 'archive' }))
+      const offId = await idOf((await migration({ auth: { ...authOf({ personalAccessTokens: { prefix: 'app_' } }), organizations: testOrganizations }, off: 'archive' }))!)
       await migrate()
       await writeContract({ ...run, hours: 24 })
       await appliedAgo(offId, 25)
@@ -166,7 +157,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
       await migration({})
       await migrate()
       expect(await tokenKeys()).toEqual([{ target: 'auth.organization' }])
-      expect(await schemaOf(sql, 'organization')).toEqual(expect.arrayContaining(['auth', 'protobase_archive_1']))
+      expect(await schemaOf(sql, 'organization')).toEqual(expect.arrayContaining(['auth', 'protobase_archive_3']))
     } finally {
       await sql.end()
     }

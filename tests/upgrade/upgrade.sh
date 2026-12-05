@@ -17,16 +17,10 @@ export DATABASE_URL PROTOBASE_SECRET
 app=$(mktemp -d)
 trap 'rm -rf "$app"' EXIT
 
-# A Protobase that applies its own steps records them in protobase.snapshot.json, and `migrate` applies them with the
-# app's migrations. One before it wrote them as the app's migrations: the app's own first, then the auth schema, which
-# the other features' tables point at, then every feature's, each applied before the next is written, since each is
-# written compared with the database.
+# The app's own migrations first, then the auth schema, which the other features' tables point at, then every feature's,
+# each applied before the next is written, since each is written compared with the database.
 upgrade() {
   local cli=$1/packages/cli/bin/protobase-source.mjs
-  if [ -f "$1/packages/cli/src/migration/framework/framework-steps.ts" ]; then
-    (cd "$app" && bun "$cli" migration && bun "$cli" migrate)
-    return
-  fi
   (
     cd "$app"
     bun "$cli" migrate
@@ -43,7 +37,7 @@ cp -R "$seed/." "$app"
 echo "Seeding the app with the Protobase of $(git -C "$from" rev-parse --short HEAD)"
 upgrade "$from"
 
-# The migrations and the snapshot the seeding wrote stay, as an app keeps those it committed.
+# The migrations the seeding wrote stay, as an app keeps those it committed.
 cp -R "$to/tests/upgrade/app/." "$app"
 echo "Upgrading the app to the Protobase of $(git -C "$to" rev-parse --short HEAD)"
 upgrade "$to"

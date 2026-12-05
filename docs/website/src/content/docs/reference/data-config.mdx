@@ -105,7 +105,7 @@ Not yet:
 - <gap>A rollup through a relation of several columns is not supported yet.</gap>
 :::
 
-A **rollup** is a value of the other records that point at a record, such as an order's total of its lines. A **formula** is a value computed from the record's own fields, such as a line's amount. Neither needs SQL: you declare the field, and [`protobase migration`](/reference/cli/#migration) records its column in the project's snapshot, without a database, and [`protobase migrate`](/reference/cli/#migrate) adds it once the app's migrations made the table. A resource's table without a schema in `.table()` is taken to be in `public`; name the schema of one elsewhere, such as `.table('sales.orders')`. Both are real columns, kept by the database in the transaction that writes, so they are right for writes from psql or other services too, and they filter and sort like any column once they have an index.
+A **rollup** is a value of the other records that point at a record, such as an order's total of its lines. A **formula** is a value computed from the record's own fields, such as a line's amount. Neither needs SQL: you declare the field, and [`protobase migration`](/reference/cli/#migration) writes its column into the project's next migration (`NNN_computed.sql`), from the project's snapshot, without a database. A resource's table without a schema in `.table()` is taken to be in `public`; name the schema of one elsewhere, such as `.table('sales.orders')`. Both are real columns, kept by the database in the transaction that writes, so they are right for writes from psql or other services too, and they filter and sort like any column once they have an index.
 
 <Code code={rollups} lang="ts" title="docs-examples/reference/rollups.ts" />
 
@@ -188,7 +188,7 @@ first_blocker: f.relation('steps').lookup({
 A rollup cannot yet group by an optional field or roll up a source with some access rules, as the marked limits below say.
 :::
 
-A large events table, such as millions of meter readings, gets a **time rollup**: a table with one row per hour or day and per group, holding how many records fell in it and the sums and greatest values of their numbers. A chart over months then reads a few thousand rows instead of millions. You declare the rollup as a resource over the events resource, and [`protobase migration`](/reference/cli/#migration) records its table, indexes and refresh function in the project's snapshot, and [`protobase migrate`](/reference/cli/#migrate) makes them, with the rollup filled once after their transaction commits. From then on the app keeps it up to date by itself, at most a minute behind. It is plain Postgres: no extension.
+A large events table, such as millions of meter readings, gets a **time rollup**: a table with one row per hour or day and per group, holding how many records fell in it and the sums and greatest values of their numbers. A chart over months then reads a few thousand rows instead of millions. You declare the rollup as a resource over the events resource, and [`protobase migration`](/reference/cli/#migration) writes its table, indexes and refresh function into the project's next migration (`NNN_computed.sql`), with the rollup filled once in the migration's `.after.sql`, after its transaction commits. From then on the app keeps it up to date by itself, at most a minute behind. It is plain Postgres: no extension.
 
 <Code code={timeRollups} lang="ts" title="docs-examples/reference/time-rollups.ts" />
 
@@ -353,7 +353,7 @@ A value opens only where it was sealed: its table as `.table()` names it (with o
 
 ### Encrypting an existing column
 
-1. With [events](/reference/events/), [history](/reference/history/) or live updates on the resource, [`protobase migration`](/reference/cli/#migration) records the change of its capture trigger in the project's snapshot, and `protobase migrate` applies it.
+1. With [events](/reference/events/), [history](/reference/history/) or live updates on the resource, [`protobase migration`](/reference/cli/#migration) writes the change of its capture trigger; apply it with your other migrations.
 2. At update time, before the new version serves, run `protobase encryption apply`. It encrypts every plaintext value and removes the field's old values from the history and from the changes not yet dispatched.
 3. With a rolling deploy, the old version writes plaintext until it stops: run `apply` again once the new version serves alone, and gate on `protobase encryption status`, which exits with 1 while anything is left. Until then, reveals of plaintext values fail.
 

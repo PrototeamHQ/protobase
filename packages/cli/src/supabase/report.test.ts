@@ -70,7 +70,7 @@ describe('importReport', () => {
     const realtime = { ...manifest, realtimeTables: [{ schema: 'public', table: 'logs' }, { schema: 'public', table: 'todos' }] }
     const report = importReport(realtime, undefined, true, ['public.todos'], [])
     expect(report).toContain("## Live tables\n\nThe `supabase_realtime` publication sent these tables' changes")
-    expect(report).toContain('run `protobase migration`, then `protobase migrate`.\n\n- public.todos\n')
+    expect(report).toContain('run `protobase migration` and apply it.\n\n- public.todos\n')
     expect(report).toMatch(/## Realtime tables\n\n[^\n]+\n\n- public\.logs\n\n/)
     expect(importReport(manifest, undefined, true, [], [])).not.toContain('## Live tables')
     expect(importReport(manifest, undefined, true, ['public.todos'], [])).toContain('## Realtime tables\n\nNone.')

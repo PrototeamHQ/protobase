@@ -83,7 +83,7 @@ describe('startupRefusal', () => {
 
     it('refuses a database without a record, naming what writes it without sign-in too', () => {
       expect(startupRefusal({ modules: { jobs } }, state(undefined), '0.15.0')).toBe(
-        'The database has no migration recorded in migrations.history, so the server will not start: this version of Protobase needs the jobs schema. Record it in protobase.snapshot.json with `protobase migration`, or with `protobase migration baseline` for a schema a migration of an earlier version made, run `protobase migrate --plan` to see it, then `protobase migrate`.',
+        'The database has no migration recorded in migrations.history, so the server will not start: this version of Protobase needs the jobs schema. Write the migration that makes and records it with `protobase migration`, or with `protobase migration baseline` for a schema a migration of an earlier version made, run `protobase migrate --plan` to see it, then `protobase migrate`.',
       )
     })
 

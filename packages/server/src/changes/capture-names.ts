@@ -14,4 +14,4 @@ export const captureNames = (models: readonly ResourceModel[], options?: EventsO
 
 /** What `protobase doctor` reports while the changes of the `missing` resources are not captured. */
 export const uncapturedMessage = (missing: readonly string[]) =>
-  `The changes of ${missing.join(', ')} are not captured as their events, history or live updates need: their triggers, the history or notices table or the changes schema are missing or out of date. Record the change with \`${migrationCommand}\`, apply it with \`protobase migrate\`, then start again.`
+  `The changes of ${missing.join(', ')} are not captured as their events, history or live updates need: their triggers, the history or notices table or the changes schema are missing or out of date. Write the change as a migration with \`${migrationCommand}\`, apply it with the project's migrations, then start again.`
