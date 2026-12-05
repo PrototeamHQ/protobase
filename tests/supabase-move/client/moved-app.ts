@@ -59,12 +59,12 @@ export const moveApp = async ({ sourceUrl, storageUrl, storageKey }: { sourceUrl
     steps.push(title)
   }
   await step('protobase import supabase <source>', ['import', 'supabase', sourceUrl])
-  await step('bun run db:migrate', ['run', 'db/migrate.ts'])
+  await step('bun run db:migrate', ['migrate'])
   await step('protobase import supabase --storage-url <project>', ['import', 'supabase', '--storage-url', storageUrl], { SUPABASE_SERVICE_ROLE_KEY: storageKey })
-  await step('bun run db:migrate', ['run', 'db/migrate.ts'])
+  await step('bun run db:migrate', ['migrate'])
   // The report's "Live tables": the capture triggers of the tables the publication held.
   await step('protobase migration', ['migration'])
-  await step('bun run db:migrate', ['run', 'db/migrate.ts'])
+  await step('bun run db:migrate', ['migrate'])
   const report = await readFile(path.join(projectDir, 'supabase-import/report.md'), 'utf8')
 
   const cacheDir = await mkdtemp(path.join(tmpdir(), 'protobase-supabase-move-'))

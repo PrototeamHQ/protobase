@@ -36,7 +36,8 @@ const createDatabase = async () => {
   return next.toString()
 }
 
-// A bundle as `protobase build` lays it out, whose config module throws when anything imports it: `migrate` must not.
+// A bundle as `protobase build` lays it out, whose config turns on nothing of the framework's schema, which `migrate`
+// loads for the names of the framework's steps.
 const folders: string[] = []
 const createBundle = async (migrations: Record<string, string> | undefined) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-bundle-'))
@@ -44,7 +45,7 @@ const createBundle = async (migrations: Record<string, string> | undefined) => {
   const shell = { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html'] }
   const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell }
   await writeFile(path.join(dir, manifestFile), JSON.stringify(migrations ? { ...manifest, migrations: 'migrations' } : manifest))
-  await writeFile(path.join(dir, 'protobase.config.js'), "throw new Error('the config module ran')\n")
+  await writeFile(path.join(dir, 'protobase.config.js'), "export const own = { config: { url: 'http://localhost:1', auth: false }, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n")
   if (!migrations) return dir
   await mkdir(path.join(dir, 'migrations'))
   for (const [name, sql] of Object.entries(migrations)) await writeFile(path.join(dir, 'migrations', name), sql)
@@ -81,7 +82,7 @@ afterAll(async () => {
 })
 
 describe.skipIf(!reachable)('protobase-serve migrate', () => {
-  it("applies the bundle's migrations with DATABASE_URL alone, never running the app's code", async () => {
+  it("applies the bundle's migrations with DATABASE_URL alone", async () => {
     const databaseUrl = await createDatabase()
     const bundle = await createBundle({ '001_one.sql': 'create table one ();\n' })
 

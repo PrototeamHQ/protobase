@@ -6,8 +6,8 @@ import { afterEach, expect, it } from 'vitest'
 import { migrationText } from '../auth/migration-file'
 import { noInput } from '@protobase/server/internal'
 import { writeCustomMigration } from '../migration/snapshot/custom'
+import { earlierMigrate } from '../migration/snapshot/earlier-fixture'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from '../migration/snapshot/project-fixture'
-import { runMigration } from '../migration/snapshot/run-migration'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
 import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
 
@@ -27,13 +27,13 @@ it('finds the migrations either command wrote for the auth schema, and none in a
 
 it('finds an auth migration under Protobase\'s header lines', async () => {
   const projectDir = await newProject()
-  await migrate(projectDir, authOf())
+  await earlierMigrate(projectDir, authOf())
   expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual(['001_auth.sql'])
 })
 
 it('refuses, deleting nothing, when Protobase wrote a migration that stays after the auth store\'s', async () => {
   const projectDir = await newProject()
-  await migrate(projectDir, authOf())
+  await earlierMigrate(projectDir, authOf())
   await writeCustomMigration({ projectDir, dir: migrationsOf(projectDir), name: 'own', recordConfig: false, auth: authOf(), protobaseVersion: '1.0.0', newId: () => 'custom-id' })
   const dir = migrationsOf(projectDir)
   const before = (await readdir(dir)).sort()
@@ -45,9 +45,9 @@ it('refuses, deleting nothing, when Protobase wrote a migration that stays after
 
 it('removes the rate limits\' migration Protobase wrote with the auth store\'s, which the next migration writes again', async () => {
   const projectDir = await newProject()
-  await migrate(projectDir, authOf())
+  await earlierMigrate(projectDir, authOf())
   const dir = migrationsOf(projectDir)
-  await runMigration({ projectDir, dir, auth: authOf(), modules: { limits: noInput }, database: undefined, protobaseVersion: '1.0.0', newId: () => 'limits-id' })
+  await earlierMigrate(projectDir, authOf(), { modules: { limits: noInput }, newId: () => 'limits-id' })
   expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
   await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
   expect(await readdir(dir)).toEqual([])
@@ -56,7 +56,7 @@ it('removes the rate limits\' migration Protobase wrote with the auth store\'s, 
 
 it('refuses, deleting nothing, when a custom migration is named limits', async () => {
   const projectDir = await newProject()
-  await migrate(projectDir, authOf())
+  await earlierMigrate(projectDir, authOf())
   const dir = migrationsOf(projectDir)
   await writeCustomMigration({ projectDir, dir, name: 'limits', recordConfig: false, auth: authOf(), protobaseVersion: '1.0.0', newId: () => 'limits-id' })
   expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
@@ -67,7 +67,7 @@ it('refuses, deleting nothing, when a custom migration is named limits', async (
 
 it('finds an auth migration with Windows line endings', async () => {
   const projectDir = await newProject()
-  await migrate(projectDir, authOf())
+  await earlierMigrate(projectDir, authOf())
   const file = path.join(migrationsOf(projectDir), '001_auth.sql')
   await writeFile(file, (await readFile(file, 'utf8')).replaceAll('\n', '\r\n'))
   expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual(['001_auth.sql'])
@@ -75,7 +75,7 @@ it('finds an auth migration with Windows line endings', async () => {
 
 it('refuses, deleting nothing, when the auth migration Protobase wrote holds other features\' statements too', async () => {
   const projectDir = await newProject()
-  await migrate(projectDir, authOf())
+  await earlierMigrate(projectDir, authOf())
   const dir = migrationsOf(projectDir)
   const mixed = path.join(dir, '001_auth_jobs.sql')
   await rename(path.join(dir, '001_auth.sql'), mixed)
@@ -84,4 +84,12 @@ it('refuses, deleting nothing, when the auth migration Protobase wrote holds oth
   await expect(removeStoreMigrations(projectDir, dir, ['001_auth_jobs.sql'])).rejects.toThrow("001_auth_jobs.sql holds other features' statements")
   expect(await readdir(dir)).toEqual(['001_auth_jobs.sql'])
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
+})
+
+it("removes the snapshot of a project whose auth store only it records, which the auth migration written next starts again", async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual([])
+  await removeStoreMigrations(projectDir, migrationsOf(projectDir), [])
+  expect(existsSync(path.join(projectDir, snapshotFile))).toBe(false)
 })

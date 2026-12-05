@@ -4,14 +4,18 @@ import path from 'node:path'
 import { afterFileOf, isAfterFile } from './after-file'
 import { recordId } from './record-block'
 
-/** A migration of the folder: its name, text, the id its record block names, and its `.after.sql` when it has one. */
-export type DirMigration = { file: string; text: string; id: string | undefined; after: { file: string; text: string } | undefined }
+/**
+ * A migration of the folder: its name, text, the id its record block names, and its `.after.sql` when it has one; or,
+ * `framework`, the framework's own steps `migrate` applies with them, which no file holds.
+ */
+export type DirMigration = { file: string; text: string; id: string | undefined; after: { file: string; text: string } | undefined; framework?: boolean }
 
 /**
- * The `*.sql` migrations of `dir` in file name order, each with its `.after.sql`. Refuses an `.after.sql` beside no
+ * The `*.sql` migrations of `dir` in file name order, each with its `.after.sql`; none when `dir` does not exist. Refuses an `.after.sql` beside no
  * migration, or beside one without a record block, which has no row to mark complete.
  */
 export const readMigrationDir = async (dir: string): Promise<DirMigration[]> => {
+  if (!existsSync(dir)) return []
   const names = (await readdir(dir)).filter((file) => file.endsWith('.sql')).sort()
   const migrations = await Promise.all(
     names

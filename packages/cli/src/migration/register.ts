@@ -26,7 +26,7 @@ const folderOptions = (command: Command) =>
 export const registerMigration = (program: Command) => {
   program
     .command('migrate')
-    .description("Apply the project's db/migrations/*.sql not applied yet, in one transaction, as the runtime's migrate applies a bundle's")
+    .description("Apply the project's db/migrations/*.sql not applied yet, and the framework's own steps protobase.snapshot.json records, as the runtime's migrate applies a bundle's")
     .argument('[connection]', 'connection string (default: DATABASE_URL from the environment or .env)')
     .option('--env <variable>', 'read the connection string from this environment variable')
     .option('--plan', "print each migration not applied yet with its SQL, and apply nothing")
@@ -40,7 +40,7 @@ export const registerMigration = (program: Command) => {
   const migration = folderOptions(
     program
       .command('migration')
-      .description("Write what the config and this version of Protobase need beyond protobase.snapshot.json as the project's next numbered SQL migration, and rewrite the snapshot")
+      .description("Rewrite protobase.snapshot.json to the framework's schema the config and this version of Protobase need, which `migrate` applies, and write the app's own part of it, such as the definitions of user tables its code owns now, as the project's next numbered SQL migration")
       .option('--custom <name>', 'write an empty numbered migration to fill by hand, and make the snapshot end at it')
       .option('--record-config', "with --custom: record the config's auth store names in the snapshot, which the file makes the store match")
       .option('--after', 'with --custom: write an empty .after.sql beside it too, for statements that cannot run in a transaction, such as create index concurrently')
@@ -75,8 +75,8 @@ export const registerMigration = (program: Command) => {
       const asks = process.stdin.isTTY ? prompts.terminalPrompts() : undefined
       const database = project && url ? { url, parts: migrationParts(project), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped), readModule: (id: keyof typeof schemaModules, input: Parameters<(typeof schemaModules)[typeof id]['read']>[1]) => schemaModules[id].read(project.db, input) } : undefined
       const modules = project ? project.modules : await configModules(config)
-      const file = await runMigration({ projectDir: process.cwd(), dir, auth, modules, database, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
-      out(migrationSummary(file, process.cwd(), { hasAuth: Boolean(auth), compared: Boolean(project) }))
+      const written = await runMigration({ projectDir: process.cwd(), dir, auth, modules, database, protobaseVersion, newId: randomUUID, ...(off && { off }), force: Boolean(opts.force), ...asks?.prompts }).finally(() => asks?.close())
+      out(migrationSummary(written, process.cwd(), { hasAuth: Boolean(auth), compared: Boolean(project) }))
     } finally {
       await project?.close()
     }
@@ -110,15 +110,6 @@ export const registerMigration = (program: Command) => {
     const file = await writeBaseline({ projectDir: process.cwd(), dir: path.resolve(opts.dir), auth, modules: await configModules(config), url, protobaseVersion, newId: randomUUID })
     out(`wrote ${path.relative(process.cwd(), file)} and protobase.snapshot.json: apply it with the project's migrations, then run \`protobase migration\`\n`)
   })
-
-  migration
-    .command('drop')
-    .description('Delete the newest migration `protobase migration` wrote and take protobase.snapshot.json back to the one before it')
-    .option('--dir <dir>', 'migrations folder', 'db/migrations')
-    .action(async (opts: { dir: string }) => {
-      const { dropMigration } = await import('./snapshot/drop')
-      out(`deleted ${await dropMigration(process.cwd(), path.resolve(opts.dir))} and took protobase.snapshot.json back\n`)
-    })
 
   migration
     .command('contract')

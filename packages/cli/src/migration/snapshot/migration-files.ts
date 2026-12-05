@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isAfterFile } from '../record/after-file'
+import { statesModel } from '../record/record-block'
 import { parseHeader, type Header } from './header'
 
 /** A numbered migration of the project's folder; `header` when Protobase wrote it. */
@@ -23,14 +24,14 @@ export const readMigrationFiles = async (dir: string): Promise<MigrationFile[]> 
   return files.sort((a, b) => a.number - b.number || a.file.localeCompare(b.file))
 }
 
+/** The files whose record block states the framework's model (`statesModel`), in order. */
+export const modelFiles = (files: MigrationFile[]) => files.filter((file): file is MigrationFile & { header: Header } => file.header !== undefined && statesModel(file.text))
+
 /**
- * The files of each number two or more of them share, one of them written by Protobase, such as one from each of two
- * merged branches. Hand-written files that shared a number before the snapshot are history already applied, and stay.
+ * The files of each number two or more files stating the framework's model share, such as one from each of two merged
+ * branches. Any other files that share a number, such as the app's own beside one Protobase wrote, apply in name order.
  */
 export const sharedNumbers = (files: MigrationFile[]) =>
   [...new Set(files.map(({ number }) => number))]
     .map((number) => files.filter((file) => file.number === number))
-    .filter((same) => same.length > 1 && same.some((file) => file.header !== undefined))
-
-/** The files Protobase wrote, in order. */
-export const protobaseFiles = (files: MigrationFile[]) => files.filter((file): file is MigrationFile & { header: Header } => file.header !== undefined)
+    .filter((same) => modelFiles(same).length > 1)

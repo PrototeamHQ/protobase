@@ -13,6 +13,9 @@ const root = path.join(import.meta.dirname, '..', '..')
 const force = process.argv.includes('--force')
 const suite = process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? 'integration'
 
+// The CLI from source, as the examples' `protobase` runs it.
+const cli = path.join(root, 'packages/cli/bin/protobase-source.mjs')
+
 const run = (dir: string, database: string, script: string, ...args: string[]) => {
   const result = spawnSync('bun', [script, ...args], {
     cwd: path.join(root, dir),
@@ -27,7 +30,7 @@ type Buildable = { template: Template; fill: () => Promise<void> }
 const example = (template: (typeof templates)[keyof typeof templates]): Buildable => ({
   template,
   fill: async () => {
-    run(template.dir, template.database, 'db/migrate.ts')
+    run(template.dir, template.database, cli, 'migrate')
     run(template.dir, template.database, 'seed/cli.ts', '--scale', template.scale)
   },
 })

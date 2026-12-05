@@ -7,7 +7,11 @@ import { writeAuthMigration } from '../../packages/cli/src/auth/write-migration'
 import { recordBlock, type RecordRow } from '../../packages/cli/src/migration/record/record-block'
 import { checkMigrationRecord } from '../../packages/server/src/migration-record/check-record'
 import { writeBaseline } from '../../packages/cli/src/migration/baseline/write-baseline'
-import { runMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
+import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
+import { stepsText } from '../../packages/cli/src/migration/snapshot/project-fixture'
+import { runMigration, type MigrationWritten } from '../../packages/cli/src/migration/snapshot/run-migration'
+import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import postgres from 'postgres'
 import { f, resource, type ResourceModel } from '@protobase/schema'
 import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
@@ -32,18 +36,10 @@ const withSteps = (model: RecordModel, steps: Record<string, number>): RecordMod
   return { auth }
 }
 
-const row = (name: string, model: RecordModel, rest: Partial<RecordRow> = {}): RecordRow => ({
-  id: name,
-  number: Number(name.split('_')[0]),
-  name,
-  protobaseVersion: '1.1.0',
-  model,
-  modelHash: modelHash(model),
-  physical: { auth: storeNamesList(model.auth!) },
-  additive: true,
-  completed: true,
-  ...rest,
-})
+const row = (name: string, model: RecordModel, rest: Partial<RecordRow> & { physical?: Record<string, unknown> } = {}): RecordRow => {
+  const { physical = { auth: storeNamesList(model.auth!) }, ...other } = rest
+  return { id: name, number: Number(name.split('_')[0]), name, protobaseVersion: '1.1.0', model: { model, modelHash: modelHash(model), physical }, additive: true, completed: true, ...other }
+}
 
 // The store as this version's `protobase auth migration` writes it, applied, in a project of its own, which the test
 // removes unless it goes on writing migrations there.
@@ -56,9 +52,26 @@ const migratedByThisVersion = async (database: PostgresDatabase, keep = false) =
   return { auth, project }
 }
 
+// The config's auth store, as `protobase migration` and `migrate` read it.
+const targetOf = (auth: AdminAuth) => ({ names: storeNames(auth), organizationsOn: false, organizations: undefined })
+
+/**
+ * What `protobase migration` wrote, with `apply`, which brings `database` to it as `protobase migrate` does: the
+ * project's migrations and the framework's steps its snapshot records, for the config's auth store and `modules`.
+ */
+const recorded = (project: string, auth: AdminAuth, modules: ModuleTargets, written: MigrationWritten) => ({
+  ...written,
+  text: stepsText(written) ?? '',
+  apply: async (database: PostgresDatabase) => {
+    const client = postgres(database.url, { max: 1, onnotice: () => {} })
+    const framework = { target: { snapshot: await readSnapshot(project), auth: targetOf(auth), modules }, protobaseVersion: '1.0.0' }
+    await applyMigrations(client, path.join(project, 'db/migrations'), () => {}, { framework }).finally(() => client.end())
+  },
+})
+
 // `protobase migration` of the project with the jobs schema on, from its snapshot, compared with `database` when given.
-const migrateWithJobs = (project: string, auth: AdminAuth, database?: PostgresDatabase) =>
-  runMigration({
+const migrateWithJobs = async (project: string, auth: AdminAuth, database?: PostgresDatabase) =>
+  recorded(project, auth, { jobs: noInput }, await runMigration({
     projectDir: project,
     dir: path.join(project, 'db/migrations'),
     auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined },
@@ -66,31 +79,37 @@ const migrateWithJobs = (project: string, auth: AdminAuth, database?: PostgresDa
     database: database && { url: database.url, parts: [], contractions: async () => [], readModule: (id, input) => schemaModules[id].read(database.db, input) },
     protobaseVersion: '1.0.0',
     newId: () => 'jobs-id',
-  })
+  }))
 
 // `protobase migration` of the project with the schema modules `models` need, compared with `database` when given.
-const migrateModels = (project: string, auth: AdminAuth, models: ResourceModel[], id: string, database?: PostgresDatabase) =>
-  runMigration({
+const migrateModels = async (project: string, auth: AdminAuth, models: ResourceModel[], id: string, database?: PostgresDatabase) => {
+  const modules = neededModules({ models, views: [], jobs: [], signIn: true })
+  const written = await runMigration({
     projectDir: project,
     dir: path.join(project, 'db/migrations'),
-    auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined },
-    modules: neededModules({ models, views: [], jobs: [], signIn: true }),
+    auth: targetOf(auth),
+    modules,
     database: database && { url: database.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(database.db, input) },
     protobaseVersion: '1.0.0',
     newId: () => id,
   })
+  return recorded(project, auth, modules, written)
+}
 
 // `protobase migration` of the project with the schema modules `app` needs, with sign-in, compared with `database` when given.
-const migrateApp = (project: string, auth: AdminAuth, app: Partial<ModuleApp>, id: string, database?: PostgresDatabase) =>
-  runMigration({
+const migrateApp = async (project: string, auth: AdminAuth, app: Partial<ModuleApp>, id: string, database?: PostgresDatabase) => {
+  const modules = featureModules(auth, app)
+  const written = await runMigration({
     projectDir: project,
     dir: path.join(project, 'db/migrations'),
-    auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined },
-    modules: featureModules(auth, app),
+    auth: targetOf(auth),
+    modules,
     database: database && { url: database.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(database.db, input) },
     protobaseVersion: '1.0.0',
     newId: () => id,
   })
+  return recorded(project, auth, modules, written)
+}
 
 const featureModules = (auth: AdminAuth, app: Partial<ModuleApp>) => neededModules({ models: [], views: [], jobs: [], signIn: true, authStore: storeNames(auth), ...app })
 
@@ -145,9 +164,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const { auth, project } = await migratedByThisVersion(database, true)
     await expect(check(auth, { jobs: noInput })).rejects.toThrow('the database lacks the jobs schema, which this version needs at step 1 (pg_boss_45)')
 
-    const file = (await migrateWithJobs(project, auth))!
-    expect(path.basename(file)).toBe('002_jobs.sql')
-    await database.exec(await readFile(file, 'utf8'))
+    await (await migrateWithJobs(project, auth)).apply(database)
     await expect(check(auth, { jobs: noInput })).resolves.toBeUndefined()
     // The version before, which reads no jobs schema, starts on it too.
     await expect(check(auth)).resolves.toBeUndefined()
@@ -164,7 +181,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const text = await readFile(file, 'utf8')
     expect(text).toContain(`-- The jobs schema this version of Protobase needs: at step 1 (pg_boss_45), its functions at version ${functionsVersion}.`)
     await database.exec(text)
-    expect(await migrateWithJobs(project, auth, database)).toBeUndefined()
+    expect((await migrateWithJobs(project, auth, database)).snapshot).toBeUndefined()
     await expect(check(auth, { jobs: noInput })).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
@@ -177,17 +194,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const app = (models: ResourceModel[]) => neededModules({ models, views: [], jobs: [], signIn: true })
     await expect(check(auth, app(captured))).rejects.toThrow('the database lacks the change capture, which this version needs at step 1 (outbox)')
 
-    const file = (await migrateModels(project, auth, captured, 'changes-id'))!
-    expect(path.basename(file)).toBe('002_jobs_changes_limits.sql')
-    await database.exec(await readFile(file, 'utf8'))
+    await (await migrateModels(project, auth, captured, 'changes-id')).apply(database)
     await expect(check(auth, app(captured))).resolves.toBeUndefined()
 
     const moved = [notes.toModel(), refunds.events((e) => e.crud()).toModel()]
-    const next = (await migrateModels(project, auth, moved, 'moved-id'))!
-    const text = await readFile(next, 'utf8')
-    expect(text).toContain('-- The triggers that capture the changes of refunds.')
-    expect(text).not.toContain('drop trigger if exists "notes_changes"')
-    await database.exec(text)
+    const next = await migrateModels(project, auth, moved, 'moved-id')
+    expect(next.text).toContain('-- The triggers that capture the changes of refunds.')
+    expect(next.text).not.toContain('drop trigger if exists "notes_changes"')
+    await next.apply(database)
     await expect(check(auth, app(moved))).resolves.toBeUndefined()
     await database.exec('insert into notes values (1, \'kept\')')
     const { rows } = await sql<{ resource: string }>`select resource from changes.outbox`.execute(database.db)
@@ -210,7 +224,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(text).toContain("-- The change capture the resources' events and history need: at step 1 (outbox), its capture at version 1, its triggers of notes, logs.")
     expect(text).toContain('-- The history table of the resources with history: at step 1 (history).')
     await database.exec(text)
-    expect(await migrateModels(project, auth, captured, 'nothing', database)).toBeUndefined()
+    expect((await migrateModels(project, auth, captured, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
@@ -237,7 +251,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(text).toContain('-- The table of the bounces and complaints of the mail the app sends: at step 1 (feedback).')
     expect(text).toContain('-- The table of who unsubscribed from which topic of the bulk mail: at step 1 (unsubscribes).')
     await database.exec(text)
-    expect(await migrateApp(project, auth, app, 'nothing', database)).toBeUndefined()
+    expect((await migrateApp(project, auth, app, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
@@ -246,18 +260,17 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
     const webhooks: Partial<ModuleApp> = { webhooks: {} }
-    const file = (await migrateApp(project, auth, webhooks, 'webhooks-id'))!
-    const text = await readFile(file, 'utf8')
-    expect(text).toContain('-- The webhook subscriptions of webhooks.')
-    for (const left of ['delivery_log', '"workflows"', '"notifications"', '"comments"', '"mail"']) expect(text).not.toContain(left)
-    await database.exec(text)
+    const written = await migrateApp(project, auth, webhooks, 'webhooks-id')
+    expect(written.text).toContain('-- The webhook subscriptions of webhooks.')
+    for (const left of ['delivery_log', '"workflows"', '"notifications"', '"comments"', '"mail"']) expect(written.text).not.toContain(left)
+    await written.apply(database)
     await expect(check(auth, featureModules(auth, webhooks))).resolves.toBeUndefined()
 
     const more: Partial<ModuleApp> = { webhooks: { deliveryLog: true }, workflows: {} }
     await expect(check(auth, featureModules(auth, more))).rejects.toThrow('the database lacks the webhook delivery log, which this version needs at step 1 (delivery_log)')
-    const next = await readFile((await migrateApp(project, auth, more, 'more-id'))!, 'utf8')
-    expect(next).not.toContain('create table if not exists "webhooks"."subscriptions"')
-    await database.exec(next)
+    const next = await migrateApp(project, auth, more, 'more-id')
+    expect(next.text).not.toContain('create table if not exists "webhooks"."subscriptions"')
+    await next.apply(database)
     await expect(check(auth, featureModules(auth, more))).resolves.toBeUndefined()
 
     await expect(migrateApp(project, auth, { webhooks: { schema: 'hooks' } }, 'renamed')).rejects.toThrow(`Not implemented: renaming what a migration made: the webhooks schema's schema is "webhooks" in the snapshot and "hooks" now`)
@@ -282,19 +295,19 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(text).toContain('-- The relay of Realtime broadcasts and presence between the processes serving the app: at step 1 (relay).')
     expect(text).toContain("-- SQL's broadcasts to the record channels, channels.send(): at step 1 (sends)")
     await database.exec(text)
-    expect(await migrateApp(project, auth, app, 'nothing', database)).toBeUndefined()
+    expect((await migrateApp(project, auth, app, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
 
-  it("writes the relay on a fresh database after the auth store's steps in the same file, and refuses startup naming a module missing", async () => {
+  it("writes the relay on a fresh database after the auth store's steps, and refuses startup naming a module missing", async () => {
     const database = await openPostgresDatabase('empty')
     const auth = authOn(database)
     const project = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
     const relay: Partial<ModuleApp> = { realtime: { relay: { channels: {} } } }
-    const text = await readFile((await migrateApp(project, auth, relay, 'fresh-id'))!, 'utf8')
-    expect(text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(text.indexOf('create trigger relay_session_ended'))
-    await database.exec(text)
+    const written = await migrateApp(project, auth, relay, 'fresh-id')
+    expect(written.text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(written.text.indexOf('create trigger relay_session_ended'))
+    await written.apply(database)
     await expect(check(auth, featureModules(auth, relay))).resolves.toBeUndefined()
     await expect(check(auth, featureModules(auth, { ...relay, status: {}, calls: {} }))).rejects.toThrow('the database lacks the statuses table of status, which this version needs at step 1 (statuses)')
     await rm(project, { recursive: true, force: true })
@@ -312,34 +325,30 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(await readFile(baseline, 'utf8')).toContain('its triggers of notes, gone.')
     await database.exec(await readFile(baseline, 'utf8'))
 
-    const next = await readFile((await migrateModels(project, auth, captured, 'next-id', database))!, 'utf8')
-    expect(next).toContain('-- The triggers that capture the changes of notes.')
-    expect(next).not.toContain('"gone_changes"')
-    await database.exec(next)
+    const next = await migrateModels(project, auth, captured, 'next-id', database)
+    expect(next.text).toContain('-- The triggers that capture the changes of notes.')
+    expect(next.text).not.toContain('"gone_changes"')
+    await next.apply(database)
     const { rows } = await sql<{ enabled: string }>`select tgenabled as enabled from pg_trigger where tgname = 'notes_changes'`.execute(database.db)
     expect(rows).toEqual([{ enabled: 'O' }])
 
-    const last = await readFile((await migrateModels(project, auth, [notes.toModel(), refunds.toModel()], 'last-id', database))!, 'utf8')
+    const last = (await migrateModels(project, auth, [notes.toModel(), refunds.toModel()], 'last-id', database)).text
     expect(last).toContain('drop trigger if exists "gone_changes" on "public"."gone";')
     await rm(project, { recursive: true, force: true })
   })
 
-  it("writes the rollups and formulas on a fresh database, sets the rollups' values in its .after.sql, and refuses startup while they are missing", async () => {
+  it("writes the rollups and formulas on a fresh database, sets the rollups' values once the transaction commits, and refuses startup while they are missing", async () => {
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
     await database.exec(orderTables)
     const modules = neededModules({ models: computed, views: [], jobs: [], signIn: true })
     await expect(check(auth, modules)).rejects.toThrow('the database lacks the rollups and formulas, which this version needs at step 1 (rollups)')
 
-    const file = (await migrateModels(project, auth, computed, 'computed-id'))!
-    expect(path.basename(file)).toBe('002_computed_limits.sql')
-    await database.exec(await readFile(file, 'utf8'))
-    expect(await amounts(database)).toEqual([{ amount: null }])
-    await expect(check(auth, modules)).rejects.toThrow('002_computed_limits has not finished its .after.sql')
-    // As `protobase migrate` runs it once the file commits, then marks the file complete.
-    await database.exec(await readFile(file.replace(/\.sql$/, '.after.sql'), 'utf8'))
-    await database.exec(`update ${recordTable} set completed_at = clock_timestamp() where id = 'computed-id'`)
+    const written = await migrateModels(project, auth, computed, 'computed-id')
+    expect(written.change!.after).toContain('update "public"."orders"')
+    await written.apply(database)
     expect(await amounts(database)).toEqual([{ amount: 14 }])
+    expect((await sql<{ done: boolean }>`select completed_at is not null as done from ${sql.raw(recordTable)} where id = 'computed-id'`.execute(database.db)).rows).toEqual([{ done: true }])
     await expect(check(auth, modules)).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
@@ -358,7 +367,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const text = await readFile(file, 'utf8')
     expect(text).toContain(`-- ${schemaModules.computed.title}: at step 1 (rollups), its rollup_columns of orders.amount, its formulas of lines.amount, its rollups of orders.amount.`)
     await database.exec(text)
-    expect(await migrateModels(project, auth, computed, 'nothing', database)).toBeUndefined()
+    expect((await migrateModels(project, auth, computed, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
@@ -371,11 +380,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const modules = (userTables: boolean) => neededModules({ models: summarised, views: [], jobs: [], signIn: true, userTables })
     await expect(check(auth, modules(true))).rejects.toThrow('the database lacks the derived schema, which this version needs at step 1 (derived)')
 
-    const migrate = (dir: string, owner: AdminAuth, id: string, live?: PostgresDatabase) =>
-      runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: { names: storeNames(owner), organizationsOn: false, organizations: undefined }, modules: modules(true), database: live && { url: live.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(live.db, input) }, protobaseVersion: '1.0.0', newId: () => id })
-    const file = (await migrate(project, auth, 'derived-id'))!
-    expect(path.basename(file)).toBe('002_jobs_changes_derived_user_tables_limits.sql')
-    await database.exec(await readFile(file, 'utf8'))
+    const migrate = async (dir: string, owner: AdminAuth, id: string, live?: PostgresDatabase) =>
+      recorded(dir, owner, modules(true), await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: targetOf(owner), modules: modules(true), database: live && { url: live.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(live.db, input) }, protobaseVersion: '1.0.0', newId: () => id }))
+    await (await migrate(project, auth, 'derived-id')).apply(database)
     await expect(check(auth, modules(true))).resolves.toBeUndefined()
     expect((await sql<{ name: string }>`select name from derived.declared`.execute(database.db)).rows).toEqual([{ name: 'notes.summary' }])
     await rm(project, { recursive: true, force: true })
@@ -388,7 +395,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(text).toContain("-- The state of the resources' derived values and what they read: at step 1 (derived), its values of notes.summary.")
     expect(text).toContain('-- The schemas of the tables users add and of their definitions, and pg_trgm: at step 1 (user_tables).')
     await earlier.exec(text)
-    expect(await migrate(second.project, second.auth, 'nothing', earlier)).toBeUndefined()
+    expect((await migrate(second.project, second.auth, 'nothing', earlier)).snapshot).toBeUndefined()
     await expect(check(second.auth, modules(true))).resolves.toBeUndefined()
     await rm(second.project, { recursive: true, force: true })
   })
@@ -399,9 +406,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const freshAuth = authOn(fresh)
     const freshProject = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
     await fresh.exec(tables)
-    const written = await readFile((await migrateApp(freshProject, freshAuth, queries([notes.toModel()]), 'fresh-id'))!, 'utf8')
-    expect(written.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(written.indexOf("-- The role read-only queries run as"))
-    await fresh.exec(written)
+    const written = await migrateApp(freshProject, freshAuth, queries([notes.toModel()]), 'fresh-id')
+    expect(written.text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(written.text.indexOf("-- The role read-only queries run as"))
+    await written.apply(fresh)
     await expect(check(freshAuth, featureModules(freshAuth, queries([notes.toModel()])))).resolves.toBeUndefined()
     await rm(freshProject, { recursive: true, force: true })
 
@@ -415,17 +422,17 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const text = await readFile(baseline, 'utf8')
     expect(text).toContain("-- The role read-only queries run as, which reads only the resources' tables: at step 1 (role), its runner at version 1, its grants of notes.")
     await database.exec(text)
-    expect(await migrateApp(project, auth, queries([notes.toModel()]), 'nothing', database)).toBeUndefined()
+    expect((await migrateApp(project, auth, queries([notes.toModel()]), 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
 
     const both = queries([notes.toModel(), refunds.toModel()])
     await expect(check(auth, featureModules(auth, both))).rejects.toThrow("the query role of read-only queries lacks its grants of refunds")
-    const added = await readFile((await migrateApp(project, auth, both, 'added-id', database))!, 'utf8')
-    expect(added).toContain('-- The grants of the query role of refunds.')
-    expect(added).not.toContain('of notes.')
-    expect(added).not.toContain('create schema if not exists query')
-    expect(added).not.toContain('run_read_only')
-    await database.exec(added)
+    const added = await migrateApp(project, auth, both, 'added-id', database)
+    expect(added.text).toContain('-- The grants of the query role of refunds.')
+    expect(added.text).not.toContain('of notes.')
+    expect(added.text).not.toContain('create schema if not exists query')
+    expect(added.text).not.toContain('run_read_only')
+    await added.apply(database)
     await expect(check(auth, featureModules(auth, both))).resolves.toBeUndefined()
     const role = sql.raw("left(current_database(), 57) || '_query'")
     const reads = await sql<{ refunds: boolean }>`select has_table_privilege(${role}, 'refunds', 'select') as refunds`.execute(database.db)

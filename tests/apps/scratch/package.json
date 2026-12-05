@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:migrate": "protobase run db/migrate.ts",
+    "db:migrate": "protobase migrate",
     "typecheck": "protobase types && tsc --noEmit",
     "test": "protobase types && vitest run",
     "protobase": "protobase",

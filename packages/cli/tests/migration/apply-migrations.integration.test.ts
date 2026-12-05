@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
@@ -15,7 +15,6 @@ vi.setConfig({ hookTimeout: 30_000 })
 
 const url = testDatabaseUrl()
 const reachable = await databaseReachable(url)
-const root = path.resolve(import.meta.dirname, '../../../..')
 
 const maintenance = () => postgres(withDatabase(url, 'postgres'), { max: 1, onnotice: () => {} })
 
@@ -182,8 +181,8 @@ insert into q (v) values ('$migration$; commit; ''x''');
     expect(await first).toEqual(['001_slow.sql'])
   })
 
-  // The presets' db/migrate.ts scripts take the same lock, written out here rather than imported from the runner.
-  it("refuses at once while a preset's migrate script holds the lock, which every example's takes", async () => {
+  // A project's own migrate script may take the same lock, written out here rather than imported from the runner.
+  it("refuses at once while a project's own migrate script holds the lock", async () => {
     const databaseUrl = await createDatabase()
     const dir = await migrationsDir({ '001_one.sql': 'create table one ();\n' })
     const holder = await connect(databaseUrl).reserve()
@@ -194,19 +193,13 @@ insert into q (v) values ('$migration$; commit; ''x''');
     await holder`commit`
     holder.release()
     expect(await applyMigrations(connect(databaseUrl), dir, quiet)).toEqual(['001_one.sql'])
-
-    for (const example of ['automations', 'erp', 'property-portal', 'real-estate', 'scratch']) {
-      const script = await readFile(path.join(root, 'tests/apps', example, 'db/migrate.ts'), 'utf8')
-      expect(script).toContain('const lockKey = 7_311_946_202\n')
-      expect(script).toContain('pg_try_advisory_xact_lock(${lockKey})')
-    }
   })
 })
 
 // A migration as Protobase writes it: its statements, then the block that records it under `id`.
 const recorded = (id: string, statements: string, row: { additive?: boolean | null; completed?: boolean; hashed?: boolean } = {}) => {
   const { additive = true, completed = true, hashed = true } = row
-  const block = recordBlock({ id, number: 1, name: id, protobaseVersion: '1.0.0', model: {}, modelHash: 'hash', physical: {}, additive, completed }, hashed ? sqlHash(statements) : null)
+  const block = recordBlock({ id, number: 1, name: id, protobaseVersion: '1.0.0', model: { model: {}, modelHash: 'hash', physical: {} }, additive, completed }, hashed ? sqlHash(statements) : null)
   return `${statements}${block}`
 }
 
@@ -291,7 +284,7 @@ describe.skipIf(!reachable)('planMigrations', () => {
     const printed: string[] = []
 
     expect(await planMigrations(sql, dir, (text) => printed.push(text))).toEqual(['002_two.sql'])
-    expect(printed).toEqual(['-- 002_two.sql\ncreate table two ();\n\n', '1 migrations to apply; nothing was applied\n'])
+    expect(printed.join('')).toBe('-- 002_two.sql\ncreate table two ();\n\n1 migrations to apply; nothing was applied\n')
     expect(await tables(sql)).toEqual(['one'])
     expect((await sql`select name from migrations.applied`).map((row) => row.name)).toEqual(['001_one.sql'])
   })

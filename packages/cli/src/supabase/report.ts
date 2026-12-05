@@ -38,7 +38,7 @@ const recurringJobs = (manifest: ImportManifest, jobsWired: boolean) => {
   if (convertedCronJobs(manifest.cronJobs).length === 0) return []
   const wiring = jobsWired ? '`protobase.config.ts` declares them in its `jobs`, each with its schedule.' : '`protobase.config.ts` could not be changed: declare each of them in its `jobs`, by the name of its file, with its schedule and `maxAttempts: 1`.'
   return [
-    `## Recurring jobs\n\nThe import wrote pg_cron's jobs it could convert in \`jobs/\`, each running its SQL as the app's database role, once per time and without retries, as pg_cron did. ${wiring} They run once the database has the jobs schema: run \`protobase migration\` and apply it.\n`,
+    `## Recurring jobs\n\nThe import wrote pg_cron's jobs it could convert in \`jobs/\`, each running its SQL as the app's database role, once per time and without retries, as pg_cron did. ${wiring} They run once the database has the jobs schema: run \`protobase migration\`, then \`protobase migrate\`.\n`,
   ]
 }
 
@@ -50,7 +50,7 @@ const liveTables = (live: string[]) => {
   return [
     `## Live tables
 
-The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the database has the jobs schema, their capture triggers and the notices table: run \`protobase migration\` and apply it.
+The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the database has the jobs schema, their capture triggers and the notices table: run \`protobase migration\`, then \`protobase migrate\`.
 
 ${live.map((table) => `- ${table}`).join('\n')}
 `,

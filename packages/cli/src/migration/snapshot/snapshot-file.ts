@@ -4,8 +4,9 @@ import path from 'node:path'
 import type { DefaultOrganization } from '@protobase/server'
 import { modelHash as recordModelHash, type ArchivedModule, type KeptModule, type ModulesModel, type StoreModel } from '@protobase/server/internal'
 
-// `protobase.snapshot.json`: the schema the project's migrations make, which `protobase migration` compares with what
-// the config and this version of Protobase would make. Each migration it writes rewrites it, so the change shows in review.
+// `protobase.snapshot.json`: the framework's schema the project's database is brought to, which `protobase migration`
+// compares with what the config and this version of Protobase would make and rewrites, so the change shows in review,
+// and which `protobase migrate` brings the database to, with the framework's own steps.
 
 export const snapshotFile = 'protobase.snapshot.json'
 
@@ -19,8 +20,11 @@ export type Snapshot = {
   format: number
   /** The version of Protobase that wrote it. */
   protobaseVersion: string
-  /** The migration it ends at: the newest file Protobase wrote, by name and id. */
-  endsAt: { file: string; id: string }
+  /**
+   * The change it ends at, by id: the row of the record `migrate` inserts once it brought the database to it; with
+   * `file`, the migration that states it, such as a `--custom --record-config` file.
+   */
+  endsAt: { id: string; file?: string }
   /** The SHA-256 of `model` as written, which a hand-merged snapshot no longer matches. */
   modelHash: string
   /**
@@ -59,7 +63,7 @@ export const readSnapshotJson = async (projectDir: string): Promise<{ format: nu
   if (!existsSync(file)) return
   const text = await readFile(file, 'utf8')
   if (/^(<{7}|>{7}|={7})/m.test(text)) {
-    throw new Error(`${snapshotFile} has a merge conflict: delete this branch's newest migration, take the other branch's ${snapshotFile}, and run \`protobase migration\` again`)
+    throw new Error(`${snapshotFile} has a merge conflict: take the other branch's ${snapshotFile} and run \`protobase migration\` again`)
   }
   return JSON.parse(text) as { format: number }
 }

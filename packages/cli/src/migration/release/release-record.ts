@@ -18,9 +18,7 @@ export const releaseRecord = async (project: Pick<MigrationProject, 'auth' | 'mo
     number: null,
     name: `release ${protobaseVersion}`,
     protobaseVersion,
-    model,
-    modelHash: modelHash(model),
-    physical: model.auth ? { auth: storeNamesList(model.auth) } : {},
+    model: { model, modelHash: modelHash(model), physical: model.auth ? { auth: storeNamesList(model.auth) } : {} },
     additive: steps.every(({ name, breaks }) => name === 'auth' || (breaks !== undefined && breaks.length === 0)),
     completed: true,
   }

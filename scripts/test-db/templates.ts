@@ -25,7 +25,7 @@ export const poolerUrl = process.env.TEST_PGBOUNCER_URL ?? 'postgres://protobase
  * seek cases need, is the Postgres suite's alone (`bun run test:db postgres`); `file_copy` clones it in a third of the time.
  */
 const example = (database: string, dir: string, scale: 'small' | 'medium', strategy: Strategy) =>
-  ({ database, dir, scale, strategy, sources: [`${dir}/db/migrations`, `${dir}/seed`] }) as const
+  ({ database, dir, scale, strategy, sources: [`${dir}/db/migrations`, `${dir}/protobase.snapshot.json`, `${dir}/seed`] }) as const
 
 type Strategy = 'wal_log' | 'file_copy'
 

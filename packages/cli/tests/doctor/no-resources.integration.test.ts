@@ -4,7 +4,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bin, root, run, typescriptArgs } from '../support/auth-project'
+import { bin, root, run } from '../support/auth-project'
 import { databaseReachable, testDatabaseUrl } from '../support/database'
 import { serveOnFreePort, signIn, stopProcess, withDatabase } from '../support/serve-process'
 
@@ -40,7 +40,7 @@ describe.skipIf(!reachable)('an app with no resources', () => {
     const admin = postgres(withDatabase(url, 'postgres'), { max: 1, onnotice: () => {} })
     await admin.unsafe(`create database ${database}`)
     await admin.end()
-    const migrated = await run(typescriptArgs('db/migrate.ts'), projectDir, env)
+    const migrated = await run([bin, 'migrate'], projectDir, env)
     if (migrated.status !== 0) throw new Error(`migrations failed:\n${migrated.stderr}`)
     const created = await run([bin, 'users', 'create', email, '--role', 'admin', '--password-stdin'], projectDir, env, `${password}\n`)
     if (created.status !== 0) throw new Error(`users create failed:\n${created.stderr}`)

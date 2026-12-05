@@ -12,10 +12,11 @@ const file = (number: number, id: string, statements: string, kind: Partial<Head
 }
 
 describe("the lint of a project's migrations", () => {
-  it('takes a contract mark in a file Protobase wrote only when it names a migration before it', async () => {
+  it('takes a contract mark in a file Protobase wrote unless it names that file or one after it, and one no file has as the framework\'s steps', async () => {
     const retired = file(1, 'retired-id', 'alter table orders alter column code drop not null;\n')
     expect(await lintFiles([retired, file(2, 'contract-id', '-- protobase:contract retired-id\nalter table orders drop column code;\n')])).toEqual([])
-    expect(await lintFiles([retired, file(2, 'contract-id', '-- protobase:contract later-id\nalter table orders drop column code;\n')])).toEqual([
+    expect(await lintFiles([retired, file(2, 'contract-id', '-- protobase:contract framework-id\nalter table orders drop column code;\n')])).toEqual([])
+    expect(await lintFiles([retired, file(2, 'contract-id', '-- protobase:contract later-id\nalter table orders drop column code;\n'), file(3, 'later-id', 'select 1;\n')])).toEqual([
       '002_part.sql has `-- protobase:contract later-id`, which names no migration before it',
     ])
   })

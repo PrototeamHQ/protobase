@@ -1,12 +1,13 @@
 import type { SignedOff } from '@protobase/server/internal'
 import type { MigrationFile } from '../snapshot/migration-files'
-import { snapshotFile } from '../snapshot/snapshot-file'
 
-/** The migration with id `id` among `files`, by its id and its name as `migrations.history` records it. */
+/**
+ * The migration with id `id`, by its id and its name as `migrations.history` records it: the file among `files` that
+ * has it, or else the framework's steps `migrate` applied under that id, which no file holds.
+ */
 export const signedOffFile = (files: readonly MigrationFile[], id: string): SignedOff => {
   const found = files.find(({ header }) => header?.id === id)
-  if (!found) throw new Error(`The migration ${id} is not among the project's migrations: take back the file that has it, or ${snapshotFile} from before it`)
-  return { id, name: found.file.replace(/\.sql$/, '') }
+  return { id, name: found ? found.file.replace(/\.sql$/, '') : `the framework's steps ${id}` }
 }
 
 /** The hours a sign-off waits, from `--hours`: a whole number, at least 1. */

@@ -1,7 +1,8 @@
 import { forgetStepsSql, keepSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal'
 import type { AuthTarget } from './auth-target'
 import { keptAfter, moduleChanges } from './module-changes'
-import { modelHash, snapshotFile, type Snapshot } from './snapshot-file'
+import { sameJson } from './same-json'
+import { snapshotFile, type Snapshot } from './snapshot-file'
 
 /** Each module's last step in a model. */
 export const lastStepsOf = (model: StoreModel): LastSteps => Object.fromEntries(Object.entries(model.modules).map(([module, entry]) => [module, entry!.lastStep]))
@@ -148,7 +149,7 @@ export const authDifference = (snapshot: Snapshot | undefined, target: AuthTarge
 }
 
 /** Whether this version of Protobase describes the snapshot's store otherwise than the snapshot does, with no step to apply. */
-export const redescribed = (before: StoreModel | undefined, model: StoreModel) => before !== undefined && modelHash({ auth: before }) !== modelHash({ auth: model })
+export const redescribed = (before: StoreModel | undefined, model: StoreModel) => before !== undefined && !sameJson(before, model)
 
 /** The migration that records the store as this version describes it, changing nothing in the database. */
 export const redescribedSql = '-- The auth store as this version of Protobase describes it, such as which tables hold the rows of an organization; nothing in the database changes.'
