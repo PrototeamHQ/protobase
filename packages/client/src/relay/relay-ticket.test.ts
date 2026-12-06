@@ -22,6 +22,12 @@ describe('relaySocketAddress', () => {
     expect(relaySocketAddress('/api/realtime/socket', 'http://localhost:5173/api/v1')).toBe('ws://localhost:5173/api/realtime/socket')
   })
 
+  it('puts a path on socketOrigin when given, as a view that forwards the API but not its sockets needs', () => {
+    expect(relaySocketAddress('/api/realtime/socket', 'pbws://chat.example.com/api/v1', 'https://chat.example.com')).toBe('wss://chat.example.com/api/realtime/socket')
+    expect(relaySocketAddress('/api/realtime/socket', undefined, 'http://localhost:5173')).toBe('ws://localhost:5173/api/realtime/socket')
+    expect(relaySocketAddress('wss://relay.example.com/socket', 'pbws://chat.example.com/api/v1', 'https://chat.example.com')).toBe('wss://relay.example.com/socket')
+  })
+
   it('keeps a URL, as a WebSocket URL', () => {
     expect(relaySocketAddress('wss://relay.example.com/socket', '/api/v1')).toBe('wss://relay.example.com/socket')
     expect(relaySocketAddress('https://relay.example.com/socket')).toBe('wss://relay.example.com/socket')

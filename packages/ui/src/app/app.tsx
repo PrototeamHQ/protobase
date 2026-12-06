@@ -90,6 +90,8 @@ import { useStatuses } from '../status/use-statuses'
 export type AppProps = {
   /** Where `/api/v1` lives. Defaults to the current origin. */
   baseUrl?: string
+  /** Where the client's sockets connect, when not on `baseUrl`'s origin (see `ClientOptions.socketOrigin`). */
+  socketOrigin?: string
   /** A ready-made client, for tests. */
   client?: Client
   /** Ready-made clients of the sources `/meta` names, by their URL, for stories and tests. */
@@ -383,7 +385,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   )
 }
 
-const Authenticated = ({ baseUrl, client, sources, workspace, sidebarMode, ui, assistant, runtime }: Omit<AppProps, 'auth' | 'basePath' | 'initialUrl' | 'pluginLoader' | 'pluginSource' | 'startCache'>) => {
+const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, sidebarMode, ui, assistant, runtime }: Omit<AppProps, 'auth' | 'basePath' | 'initialUrl' | 'pluginLoader' | 'pluginSource' | 'startCache'>) => {
   const { state, session, markSignedOut } = useAuth()
   // A full-width sidebar says the app was updated in a banner, so the toast does not cover the page there
   const sidebarBanner = useSidebarNoticeShown(sidebarMode ?? 'text-small')
@@ -396,7 +398,7 @@ const Authenticated = ({ baseUrl, client, sources, workspace, sidebarMode, ui, a
   // A visitor has no token to ask the session for: their requests go without one, as the anonymous role. Another caller
   // starts with a cache of their own, so a picture or a record fetched for the previous one never shows.
   return (
-    <ApiProvider key={owner} baseUrl={baseUrl} client={client} sources={sources} token={state.kind === 'visitor' ? undefined : session.token} onUnauthenticated={markSignedOut} persistence={persistence}>
+    <ApiProvider key={owner} baseUrl={baseUrl} socketOrigin={socketOrigin} client={client} sources={sources} token={state.kind === 'visitor' ? undefined : session.token} onUnauthenticated={markSignedOut} persistence={persistence}>
       <MetaGate>
         <ToastProvider>
           {!sidebarBanner && <NewVersionToast />}

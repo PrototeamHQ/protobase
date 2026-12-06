@@ -51,6 +51,8 @@ export const ClientProvider = ({ client, resourceClient, children }: { client: C
 export type ApiProviderProps = {
   /** Defaults to `/api/v1` on the current origin. */
   baseUrl?: string
+  /** Where the client's sockets connect, when not on `baseUrl`'s origin (see `ClientOptions.socketOrigin`). */
+  socketOrigin?: ClientOptions['socketOrigin']
   /** A ready-made client, for tests; skips the meta-version watcher. */
   client?: Client
   /** Ready-made clients of the sources `/meta` names, by their URL, for stories and tests. */
@@ -73,7 +75,7 @@ export type ApiProviderProps = {
  * form holds unsaved changes (`usePauseFocusRefresh`). With `persistence`, it starts from the queries cached for its
  * owner, which refetch as they are used.
  */
-export const ApiProvider = ({ baseUrl, client: given, sources, fetch, queryClient: givenQueryClient, token, onUnauthenticated, persistence, children }: ApiProviderProps) => {
+export const ApiProvider = ({ baseUrl, socketOrigin, client: given, sources, fetch, queryClient: givenQueryClient, token, onUnauthenticated, persistence, children }: ApiProviderProps) => {
   const [focusRefresh] = useState(createFocusRefresh)
   // The cached queries are in the client before anything below draws, so the first render shows them.
   const [{ queryClient, startedAt }] = useState(() => {
@@ -90,6 +92,7 @@ export const ApiProvider = ({ baseUrl, client: given, sources, fetch, queryClien
       given ??
       createClient({
         baseUrl,
+        ...(socketOrigin && { socketOrigin }),
         fetch,
         token,
         onUnauthenticated,
@@ -103,7 +106,7 @@ export const ApiProvider = ({ baseUrl, client: given, sources, fetch, queryClien
           void queryClient.invalidateQueries({ queryKey: keys.meta }, { cancelRefetch: false })
         },
       }),
-    [given, baseUrl, fetch, queryClient, token, onUnauthenticated],
+    [given, baseUrl, socketOrigin, fetch, queryClient, token, onUnauthenticated],
   )
   // A source's client sends the user's token, and refetches the source's `/meta` when its version moves. A 401 there
   // does not sign the user out of the app: it is that API's answer, which the source's resources show.
