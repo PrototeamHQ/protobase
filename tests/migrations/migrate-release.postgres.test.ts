@@ -1,20 +1,28 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bin, root, run, typescriptArgs } from '../../packages/cli/tests/support/auth-project'
 import { serveOnFreePort, stopProcess } from '../../packages/cli/tests/support/serve-process'
-import { modelHash, readSnapshot, writeSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import { configModules } from '../../packages/cli/src/config/project-modules'
+import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
+import { loadMigrationConfig } from '../../packages/cli/src/migration/load-project'
+import { authTarget, organizationsNow } from '../../packages/cli/src/migration/snapshot/auth-target'
+import { frameworkChange } from '../../packages/cli/src/migration/snapshot/framework-change'
+import { earlierIntro } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
+import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import { writeMigrationFile } from '../../packages/cli/src/migration/snapshot/write-file'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // A host moves a bundle built on release N to the runtime of release N+1 and brings its database to N+1's own steps with
 // `protobase-serve migrate-release`, writing nothing into the project; the project's own `protobase migration` and
 // `migrate` later go on without applying a step twice. Release N is this release with the last three steps of the
 // mail_senders module and the auth step that drops the former record of versions unshipped, its database still holding
-// that record as Protobase 0.130 left it, and a trigger of the workflows schema gone. CLI processes take seconds each.
+// that record as Protobase 0.130 left it, and a trigger of the workflows schema gone; release N wrote the framework's
+// schema as a migration of the project. CLI processes take seconds each.
 
 const runtime = path.join(root, 'packages/cli/src/serve/main.ts')
 // Personal mail on, so the store has the mail_senders module.
@@ -30,18 +38,19 @@ const newSteps = ['drop_version_record', 'sender_address_evidence', 'sender_veri
 // The steps release N did not ship, each a part of the file from its comment to the end of its block.
 const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|mail_senders [345]) (${newSteps.join('|')}):[\\s\\S]*?end \\$step\\$;\\n\\n`, 'g'), '')
 
-// The project's first migration and snapshot as release N would have written them.
-const asReleaseN = async (projectDir: string) => {
-  const snapshot = (await readSnapshot(projectDir))!
-  const model = structuredClone(snapshot.model)
+// The project's first migration and snapshot as release N, a Protobase before it applied its own steps, would have
+// written them: the framework's schema as a numbered file, without the steps N did not ship.
+const writeReleaseN = async (projectDir: string) => {
+  const config = await loadMigrationConfig(projectDir)
+  const [auth, modules] = await Promise.all([authTarget(config), configModules(config)])
+  const change = frameworkChange({ before: undefined, auth, modules, off: undefined, id: 'release-n', protobaseVersion: '1.0.0' })!
+  const model = structuredClone(change.next.model)
   model.auth!.modules.auth!.lastStep = 5
   model.auth!.modules.mail_senders!.lastStep = 2
-  await writeSnapshot(projectDir, { ...snapshot, model, modelHash: modelHash(model) })
-  const dir = path.join(projectDir, 'db/migrations')
-  const [first] = await readdir(dir)
-  const file = path.join(dir, first!)
-  const text = withoutNewSteps(await readFile(file, 'utf8')).replace(' auth=6', ' auth=5').replace('mail_senders=5', 'mail_senders=2').replace(snapshot.modelHash, modelHash(model))
-  await writeFile(file, text)
+  const sections = [...change.tables, ...change.objects]
+  const content = { name: sections.map(({ name }) => name).join('_'), body: withoutNewSteps(`${[earlierIntro, ...sections.map(({ text }) => text)].join('\n')}\n`), additive: true }
+  const draft = { previous: undefined, auth: model.auth, modules: model.modules, organizations: organizationsNow(auth), protobaseVersion: '1.0.0', decisions: change.next.decisions }
+  await writeMigrationFile(projectDir, path.join(projectDir, 'db/migrations'), content, draft, 'release-n')
 }
 
 describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrate-release on a database of the release before", { timeout: 180_000 }, () => {
@@ -67,9 +76,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
 
   const versionRecord = async (url: string) => (await rows(url, "select to_regclass('auth.auth_migrations') is not null as found"))[0]!.found
 
-  // A project and its database on release N: its first migration written, taken back to N and applied, then built.
+  // A database on release N: the project's migrations applied as N's migrate applied them, with no steps of its own.
   const releaseN = async (url: string) => {
-    await cli(['migrate'], url)
+    const sql = postgres(url, { max: 1, onnotice: () => {} })
+    await applyMigrations(sql, path.join(projectDir, 'db/migrations'), () => {}).finally(() => sql.end())
     // The former record of versions, which Protobase 0.130 kept.
     await rows(url, "create table auth.auth_migrations (version integer primary key, name text not null, applied_at timestamptz default current_timestamp not null); insert into auth.auth_migrations (version, name) values (1, 'core')")
     // Workflows functions N+1 writes again: one of their triggers is gone.
@@ -81,8 +91,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
     refused = await openPostgresDatabase('empty')
     projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-release-'))
     await writeFile(path.join(projectDir, 'protobase.config.ts'), configFile)
-    await cli(['migration'], database.url)
-    await asReleaseN(projectDir)
+    await writeReleaseN(projectDir)
     await releaseN(database.url)
     await releaseN(refused.url)
     await cli(['build', '--out', 'dist'], database.url)
@@ -135,15 +144,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
     await stopProcess(child)
   })
 
-  it("lets the project's own migration catch its snapshot up, which its migrate applies without doing a step twice", async () => {
+  it("lets the project's own migration catch its snapshot up, which its migrate finds applied, doing no step twice", async () => {
     await cli(['migration'], database.url)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(5)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(8)
-    expect((await cli(['migrate'], database.url)).stdout).toMatch(/^applying 002_auth\.sql\napplied 1 migrations\n$/)
+    expect((await cli(['migrate'], database.url)).stdout).toBe('the database is up to date\n')
     expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 5")).toEqual([{ rows: 1 }])
   })
 
-  it('applies the same files in full to a new database', async () => {
+  it("applies the same file and the framework's steps after it in full to a new database", async () => {
     const fresh = await openPostgresDatabase('empty')
     await cli(['migrate'], fresh.url)
     expect(await versions(fresh.url)).toEqual([1, 2, 3, 4, 5])

@@ -114,7 +114,7 @@ const pattern = (name: string) => `"${name.replaceAll('"', '""')}"`
 export const runDumpPhase = async (options: DumpOptions, out: (text: string) => void) => {
   const authConfig = await planAuthConfig(options.projectDir, importedUsersConfig)
   const storeMigrations = await authStoreMigrations(options.migrationsDir)
-  await refuseStoreRemoval(options.migrationsDir, storeMigrations)
+  await refuseStoreRemoval(options.projectDir, options.migrationsDir, storeMigrations)
   const checkout = checkoutMarkers(options.projectDir)
   if (checkout.length > 0) out(`found the Supabase project's ${checkout.join(', ')}\n`)
   // Before the dump, so a function in the way stops the import before it starts.

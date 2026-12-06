@@ -1,20 +1,20 @@
-import { droppedTableIds, schemaModules, type ModuleInput, type ModuleModel, type ModuleTargets, type OffChoice, type SchemaModuleId } from '@protobase/server/internal'
+import path from 'node:path'
+import { schemaModules, targetIds, type ModuleInput, type ModuleModel, type ModuleTargets, type OffChoice, type SchemaModuleId } from '@protobase/server/internal'
 import { authMigrationTitle } from '../../auth/migration-file'
 import type { MigrationPart } from '../parts'
-import { authDifference } from './auth-difference'
 import { moduleChanges } from './module-changes'
 import { defaultChosen, revivalRefused } from './module-prompts'
 import { organizationsOffFacts, type OrganizationsOffFacts } from './organizations-off-facts'
 import { revivedRows, type RevivedRows } from './revival-rows'
-import { organizationsNow, type AuthTarget } from './auth-target'
+import type { AuthTarget } from './auth-target'
 import { refuseInconsistent } from './consistency'
-import { breaksOlderCodeNote, olderCodeRefusal } from '../older-code/refusal'
+import { frameworkChange, type FrameworkChange, type Section } from './framework-change'
+import { olderCodeRefusal } from '../older-code/refusal'
 import type { SectionContractions } from '../older-code/trial'
 import { readMigrationFiles } from './migration-files'
-import { moduleSections } from './module-sections'
 import { runPreconditions } from './preconditions'
-import { readSnapshot, snapshotFile, type KeptModule, type Snapshot } from './snapshot-file'
-import { writeMigrationFile } from './write-file'
+import { readSnapshot, snapshotFile, writeSnapshot, type KeptModule, type Snapshot } from './snapshot-file'
+import { writeAppMigration } from './write-file'
 
 export type MigrationRun = {
   projectDir: string
@@ -24,8 +24,9 @@ export type MigrationRun = {
   /** The schema modules the config needs (`neededModules`), written from the snapshot like the auth store's steps. */
   modules: ModuleTargets
   /**
-   * The parts compared with the database, its URL, what the file would take from older code there
-   * (`trialContractions`), and what it has of a schema module (`SchemaModule.read`); `undefined` without `DATABASE_URL`.
+   * The parts of the app's own data compared with the database, its URL, what their file would take from older code
+   * there (`trialContractions`), and what it has of a schema module (`SchemaModule.read`); `undefined` without
+   * `DATABASE_URL`.
    */
   database:
     | { url: string; parts: MigrationPart[]; contractions: (sections: readonly Section[], dropped: readonly string[]) => Promise<SectionContractions[]>; readModule: (id: SchemaModuleId, input: ModuleInput) => Promise<ModuleModel | undefined> }
@@ -52,11 +53,11 @@ const checkRevivals = async (url: string, run: MigrationRun, revived: readonly K
   }
 }
 
-// Refuses to write a module from its first step onto a database that has it already, as made by an earlier version's
+// Refuses to bring a module from its first step onto a database that has it already, as made by an earlier version's
 // migration, which the snapshot does not record until a baseline reads it.
-const refuseUnrecorded = async (read: NonNullable<MigrationRun['database']>['readModule'], snapshot: Snapshot | undefined, sections: readonly { name: SchemaModuleId }[], targets: ModuleTargets) => {
-  for (const { name } of sections) {
-    if (snapshot?.model.modules?.[name] || !(await read(name, targets[name]!))) continue
+const refuseUnrecorded = async (read: NonNullable<MigrationRun['database']>['readModule'], snapshot: Snapshot | undefined, next: Snapshot, targets: ModuleTargets) => {
+  for (const name of targetIds(targets)) {
+    if (snapshot?.model.modules?.[name] || !next.model.modules?.[name] || !(await read(name, targets[name]!))) continue
     throw new Error(`The database has ${schemaModules[name].label}, which ${snapshotFile} does not record: describe it with \`protobase migration baseline\`, run against the database with the project's migrations applied, then run \`protobase migration\` again`)
   }
 }
@@ -71,21 +72,20 @@ const offFacts = async (run: MigrationRun, turnedOff: readonly KeptModule[]) => 
   return facts
 }
 
-/** A section of the file: its part's name, and its text under the comment of its title. */
-export type Section = { name: string; text: string }
+/** The line the files `protobase migration` writes open with: the app's own part of what the config needs. */
+export const intro = `-- Written by \`protobase migration\` from the config, compared with the database; applied with the project's other migrations.\n`
 
-const section = (title: string, sql: string) => `-- ${title}.\n${sql}\n`
-
-/** The line `protobase migration`'s files open with, under their header. */
-export const intro = `-- Written by \`protobase migration\` from the config and ${snapshotFile}; applied with the project's other migrations.\n`
+/** What `protobase migration` wrote: the snapshot, when the framework's schema changed, and the file of the app's part. */
+export type MigrationWritten = { snapshot: string | undefined; file: string | undefined; change: FrameworkChange | undefined }
 
 /**
- * `protobase migration`: writes what the config needs as the project's next migration, one file, and rewrites the
- * snapshot to end at it. The auth store's steps and the schema modules' come from the snapshot alone; with a database,
- * the steps' checks run against its rows, and the other parts are compared with it. Every part is compared before anything is written. Returns the
- * file's path, `undefined` when nothing differs.
+ * `protobase migration`: rewrites the snapshot to the framework's schema the config and this version of Protobase
+ * need, which `protobase migrate` brings the database to with the framework's own steps: the auth store's and the
+ * schema modules', from the snapshot alone. With a database, the steps' checks run against its rows, and the parts of
+ * the app's own data, such as the definitions of user tables its code owns now, are compared with it and written as
+ * the project's next migration. Every part is compared before anything is written.
  */
-export const runMigration = async (run: MigrationRun) => {
+export const runMigration = async (run: MigrationRun): Promise<MigrationWritten> => {
   const { projectDir, dir, auth, modules, database, protobaseVersion, newId } = run
   const snapshot = await readSnapshot(projectDir)
   const files = await readMigrationFiles(dir)
@@ -95,48 +95,21 @@ export const runMigration = async (run: MigrationRun) => {
   }
   const { off: turnedOff } = moduleChanges(snapshot, auth)
   const off = run.off ?? (turnedOff.length > 0 && run.chooseOff ? await run.chooseOff(turnedOff, await offFacts(run, turnedOff)) : undefined)
-  // The file's id, which a module turned off with archive or delete records, for its sign-off to name.
-  const id = newId()
-  const difference = authDifference(snapshot, auth, off, id)
-  if (database) await checkRevivals(database.url, run, difference.changes.revived)
-  if (database && difference.migration && difference.migration.checks.length > 0) await runPreconditions(database.url, difference.migration.checks)
-  const written = moduleSections(snapshot, modules)
-  if (database) await refuseUnrecorded(database.readModule, snapshot, written.sections, modules)
+  const change = frameworkChange({ before: snapshot, auth, modules, off, id: newId(), protobaseVersion })
+  if (database && change) {
+    await checkRevivals(database.url, run, change.revived)
+    if (change.checks.length > 0) await runPreconditions(database.url, change.checks)
+    await refuseUnrecorded(database.readModule, snapshot, change.next, modules)
+  }
   const compared: Section[] = []
   for (const part of database?.parts ?? []) {
     const sql = await part.sql()
-    if (sql !== undefined) compared.push({ name: part.name, text: section(part.title, sql) })
+    if (sql !== undefined) compared.push({ name: part.name, text: `-- ${part.title}.\n${sql}\n` })
   }
-  // The schema modules go before the compared parts, whose triggers call into them, such as jobs.enqueue().
-  const sections = [
-    ...(difference.migration ? [{ name: 'auth', text: section(authMigrationTitle, difference.migration.sql) }] : []),
-    ...written.sections.map(({ name, title, sql }) => ({ name, text: section(title, sql) })),
-    ...compared,
-  ]
-  if (sections.length === 0) return
-  // The sign-in modules' steps and the schema modules' are Protobase's own paths: what they take from older code makes
-  // the file break it. What another part takes is refused. Without a database the file holds only the steps, read as
-  // they lint (`step-lint.ts`).
-  const own = new Set<string>(['auth', ...written.sections.map(({ name }) => name)])
-  const found = database ? await database.contractions(sections, auth ? droppedTableIds(auth.names) : []) : []
-  const refused = found.filter(({ name }) => !own.has(name))
+  // What the app's part takes from older code is refused.
+  const refused = database && compared.length > 0 ? await database.contractions(compared, []) : []
   if (refused.length > 0) throw new Error(olderCodeRefusal(refused))
-  const label = (name: string) => (name === 'auth' ? "The sign-in modules' steps" : schemaModules[name as SchemaModuleId].title)
-  const breaking = [
-    ...found.flatMap(({ name, found: lines }) => lines.map((line) => `${label(name)}: ${line}`)),
-    ...written.sections.flatMap(({ title, breaks }) => breaks.map((line) => `${title}: ${line}`)),
-  ]
-  // What the auth store's steps and the schema modules leave for once the transaction commits, the file's `.after.sql`.
-  const afterParts = [...(difference.migration?.after ? [difference.migration.after.trimEnd()] : []), ...written.sections.flatMap(({ title, after }) => (after === undefined ? [] : [section(title, after).trimEnd()]))]
-  const after = afterParts.length > 0 ? `${afterParts.join('\n\n')}\n` : undefined
-  const content = {
-    name: sections.map(({ name }) => name).join('_'),
-    body: [intro, ...(breaking.length > 0 ? [breaksOlderCodeNote(breaking)] : []), ...sections.map(({ text }) => text)].join('\n'),
-    additive: breaking.length === 0,
-    ...(breaking.length > 0 && { kind: { custom: false, additive: false, breaksOlderCode: true } }),
-    ...(after && { after }),
-  }
-  const decisions = snapshot && { ...snapshot.decisions, modules: { ...snapshot.decisions.modules, kept: difference.kept } }
-  const draft = { previous: snapshot, auth: difference.model, modules: written.model, organizations: organizationsNow(auth), protobaseVersion, ...(decisions && { decisions }) }
-  return writeMigrationFile(projectDir, dir, content, draft, id)
+  const file = compared.length > 0 ? await writeAppMigration(dir, compared.map(({ name }) => name).join('_'), [intro, ...compared.map(({ text }) => text)].join('\n')) : undefined
+  if (change) await writeSnapshot(projectDir, change.next)
+  return { snapshot: change && path.join(projectDir, snapshotFile), file, change }
 }

@@ -2,9 +2,8 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
-import { readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
-import { intro } from '../migration/snapshot/run-migration'
-import { removeSnapshot, snapshotFile } from '../migration/snapshot/snapshot-file'
+import { modelFiles, readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
+import { readSnapshotJson, removeSnapshot, snapshotFile, type Snapshot } from '../migration/snapshot/snapshot-file'
 
 // A new project's migrations make Protobase's own user table, `auth.user`, and the tables pointing at it. An import
 // makes Supabase's auth.users the user table instead, with Better Auth's other tables planned next to it once its
@@ -12,14 +11,18 @@ import { removeSnapshot, snapshotFile } from '../migration/snapshot/snapshot-fil
 
 const headerLine = /^-- protobase:[a-z-]+(?: .*)?$/
 
+// The line the files of the framework's schema an earlier `protobase migration` wrote open with, under their header,
+// such as those the scratch app still has until they are deleted, which removes this.
+const earlierIntro = `-- Written by \`protobase migration\` from the config and ${snapshotFile}; applied with the project's other migrations.\n`
+
 /**
  * Whether `text` opens with the auth migration's title, after what Protobase starts a file with: the `-- protobase:`
- * lines and `protobase migration`'s intro.
+ * lines and the intro an earlier `protobase migration` wrote.
  */
 const isAuthMigration = (text: string) => {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   const body = lines.slice(lines.findIndex((row) => !headerLine.test(row))).join('\n')
-  const rest = body.startsWith(intro) ? body.slice(intro.length).trimStart() : body
+  const rest = body.startsWith(earlierIntro) ? body.slice(earlierIntro.length).trimStart() : body
   return rest.startsWith(`-- ${authMigrationTitle}`)
 }
 
@@ -50,28 +53,35 @@ const limitsMigrations = (migrations: MigrationFile[], files: string[]) => {
 
 /**
  * Refuses when one of `files`, the auth store's migrations of `dir`, that Protobase wrote holds other features'
- * statements too, or when Protobase wrote one of them and one of the migrations that stay, since removing the snapshot
- * with the first leaves no snapshot ending at the second.
+ * statements too; when Protobase wrote one of them and one of the migrations that stay, since removing the store from
+ * the snapshot with the first leaves no snapshot ending at the second; and, as the snapshot in `projectDir` records the
+ * store, when a migration that stays states its model, such as a rename written by hand, which the store started again
+ * would not match. Run before the import writes anything.
  */
-export const refuseStoreRemoval = async (dir: string, files: string[]) => {
+export const refuseStoreRemoval = async (projectDir: string, dir: string, files: string[]) => {
   const migrations = await readMigrationFiles(dir)
   const mixed = migrations.filter(({ file, header }) => header && files.includes(file) && !authOnly.test(file)).map(({ file }) => file)
   if (mixed.length > 0) throw new Error(`${mixed.join(', ')} ${mixed.length === 1 ? 'holds' : 'hold'} other features' statements next to the auth migrations Supabase's users replace; move them to a migration of their own first, leaving the auth statements in a file named \`<number>_auth.sql\``)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
-  const limits = limitsMigrations(migrations, files)
-  const kept = migrations.filter(({ file, header }) => header && !files.includes(file) && !limits.includes(file)).map(({ file }) => file)
-  if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; drop ${kept.length === 1 ? 'it' : 'them'} with \`protobase migration drop\` first`)
+  const removed = [...files, ...limitsMigrations(migrations, files)]
+  const kept = migrations.filter(({ file, header }) => header && !removed.includes(file)).map(({ file }) => file)
+  if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; delete ${kept.length === 1 ? 'it' : 'them'} first, with what ${kept.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
+  const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
+  const stating = modelFiles(migrations).filter(({ file }) => !removed.includes(file)).map(({ file }) => file)
+  if (snapshot?.model.auth && stating.length > 0) throw new Error(`${stating.join(', ')} ${stating.length === 1 ? 'states' : 'state'} the model of the auth store Supabase's users replace; delete ${stating.length === 1 ? 'it' : 'them'} first, with what ${stating.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
 }
 
 /**
- * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them, the project's
- * snapshot, which describes the store they made, with the rate limits' migrations; the auth migration written next
- * starts it again. Refuses first, as `refuseStoreRemoval` does, deleting nothing.
+ * Deletes `files`, the auth store's migrations of `dir`, with the rate limits' migrations, and, when Protobase wrote one
+ * of them or the project's snapshot records the store, the snapshot, so `migrate` applies the import's files alone until
+ * the auth migration written next starts it again and the rest of the config is recorded with it. Refuses first, as
+ * `refuseStoreRemoval` does, deleting nothing.
  */
 export const removeStoreMigrations = async (projectDir: string, dir: string, files: string[]) => {
-  await refuseStoreRemoval(dir, files)
+  await refuseStoreRemoval(projectDir, dir, files)
   const migrations = await readMigrationFiles(dir)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
+  const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
   for (const file of [...files, ...limitsMigrations(migrations, files)]) await rm(path.join(dir, file))
-  if (headed && existsSync(path.join(projectDir, snapshotFile))) await removeSnapshot(projectDir)
+  if (snapshot && (headed || snapshot.model.auth)) await removeSnapshot(projectDir)
 }

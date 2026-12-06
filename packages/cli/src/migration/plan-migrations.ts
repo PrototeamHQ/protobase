@@ -1,29 +1,49 @@
 import type { Sql } from 'postgres'
+import { unfinishedAfter, type FrameworkRun } from './apply-migrations'
+import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
+import { frameworkSteps, noSnapshot, refuseSnapshotBehind } from './framework/framework-steps'
+import type { DirMigration } from './record/migration-dir'
 import { readMigrationDir } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
 
-/** The migrations of `dir` the database has not applied, and the ids of those whose `.after.sql` has not finished, read-only. */
-const pendingMigrations = async (sql: Sql, dir: string) => {
+// What `migrate` would do, read-only: the migrations of `dir` the database has not applied, the ids of those whose
+// `.after.sql` has not finished with what finishes them, and the framework's steps where they go among the pending
+// ones; `undefined` steps while a pending file that states the framework's model comes before them, or a migration is
+// unfinished.
+const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun | undefined) => {
+  if (framework) refuseSnapshotBehind(framework.target, framework.protobaseVersion)
   const migrations = await readMigrationDir(dir)
-  return sql.begin('read only', async (tx) => ({ migrations, pending: await pendingIn(tx, migrations), unfinished: await unfinishedIds(tx) }))
+  return sql.begin('read only', async (tx) => {
+    const pending = await pendingIn(tx, migrations)
+    const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
+    const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
+    // The steps are found on the database as `migrate` finds it, once what a stopped run left unfinished is finished,
+    // without the trial of what they take from older code, which runs them on a connection of its own.
+    const target = framework && { ...framework.target, contractions: undefined }
+    const found = target && split === 0 && unfinished.length === 0 ? await frameworkSteps(tx, target, framework.protobaseVersion) : undefined
+    return { pending, unfinished, split, steps: found === 'unrecorded' ? undefined : found, unrecorded: found === 'unrecorded' }
+  })
 }
 
+const printed = ({ file, text, after }: DirMigration) => `-- ${file}\n${text.trimEnd()}\n\n${after ? `-- ${after.file}, outside a transaction once ${file} commits\n${after.text.trimEnd()}\n\n` : ''}`
+
 /**
- * `protobase migrate --plan`: prints each `.after.sql` a stopped run left unfinished, then each migration of `dir` that
- * `migrate` would apply, in its order, under its name, with its SQL and its `.after.sql`: it applies and records
- * nothing. Returns the names it would apply.
+ * `protobase migrate --plan`: prints each `.after.sql` a stopped run left unfinished, then each migration of `dir`
+ * that `migrate` would apply, in its order, under its name, with its SQL and its `.after.sql`, the framework's steps
+ * among them: it applies and records nothing. The framework's steps that follow a pending file stating the framework's
+ * model are found once it is applied, so the plan says so instead. Returns the names it would apply.
  */
-export const planMigrations = async (sql: Sql, dir: string, out: (text: string) => void) => {
-  const { migrations, pending, unfinished } = await pendingMigrations(sql, dir)
-  for (const id of unfinished) {
-    const after = migrations.find((migration) => migration.id === id)?.after
-    out(after ? `-- ${after.file}, to finish\n${after.text.trimEnd()}\n\n` : `-- ${id} is unfinished, and no migration of the folder finishes it\n\n`)
-  }
-  for (const { file, text, after } of pending) {
-    out(`-- ${file}\n${text.trimEnd()}\n\n`)
-    if (after) out(`-- ${after.file}, outside a transaction once ${file} commits\n${after.text.trimEnd()}\n\n`)
-  }
+export const planMigrations = async (sql: Sql, dir: string, out: (text: string) => void, framework?: FrameworkRun) => {
+  const { pending, unfinished, split, steps, unrecorded } = await pendingMigrations(sql, dir, framework)
+  for (const { id, after } of unfinished) out(after ? `-- ${after.file}, to finish\n${after.text.trimEnd()}\n\n` : `-- ${id} is unfinished, and no migration of the folder finishes it\n\n`)
+  const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
+  for (const migration of pending.slice(0, split)) out(printed(migration))
+  if (framework && split > 0) out(`-- the framework's steps follow ${pending[split - 1]!.file}, and are found once it is applied: run \`protobase migrate --plan\` again then\n\n`)
+  else if (framework && unfinished.length > 0) out("-- the framework's steps are found once the unfinished migrations are finished: run `protobase migrate --plan` again then\n\n")
+  for (const migration of [...first, ...pending.slice(split), ...last]) out(printed(migration))
   const finishing = unfinished.length > 0 ? `${unfinished.length} to finish; ` : ''
-  out(pending.length > 0 || unfinished.length > 0 ? `${finishing}${pending.length} migrations to apply; nothing was applied\n` : 'the database is up to date\n')
+  const framed = steps ? " and the framework's steps" : ''
+  out(pending.length > 0 || unfinished.length > 0 || steps ? `${finishing}${pending.length} migrations${framed} to apply; nothing was applied\n` : 'the database is up to date\n')
+  if (unrecorded) out(`-- ${noSnapshot}\n`)
   return pending.map(({ file }) => file)
 }
