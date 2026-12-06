@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { ViewModel } from '@protobase/schema'
 import { relayAppEntry, relayAppPart } from './app-entry'
 
-const relay = { url: 'https://relay.example.com', app: 'chat', apiKey: 'a'.repeat(32), ticketKey: 't'.repeat(32), channels: { conversations: {} } }
+const relay = { url: 'https://relay.example.com', socketUrl: '/api/realtime/socket', app: 'chat', apiKey: 'a'.repeat(32), ticketKey: 't'.repeat(32), channels: { conversations: {} } }
 const typingPage = { resource: 'conversations', record: { conversation: { resource: 'messages', field: 'conversation_id', sender: 'author_id', time: 'created_at', text: 'body', typing: true } } } as unknown as ViewModel
 
 test("the entry names the app, its keys and the origin of the app's URL", () => {

@@ -1,10 +1,12 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { isAllowedHost } from './allowed-host'
+import { isRelaySocketRequest } from './relay-forward'
 
-// The API's WebSocket addresses, realtime's, the record channels', the app's functions' and the guests' call socket;
-// every other upgrade, such as Vite's HMR socket, stays Vite's.
+// The API's WebSocket addresses, realtime's, the record channels', the app's functions', the guests' call socket and the
+// relay's; every other upgrade, such as Vite's HMR socket, stays Vite's.
 export const isApiWebSocket = (url: string) =>
+  isRelaySocketRequest(url) ||
   /^\/api\/sb\/realtime\/v1\/websocket(\?|$)/.test(url) || /^\/api\/channels(\?|$)/.test(url) || /^\/api\/functions\/[^/?#]+(\/|\?|$)/.test(url) || /^\/api\/calls\/guests\/socket(\?|$)/.test(url)
 
 export type Upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => void

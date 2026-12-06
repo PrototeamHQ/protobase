@@ -8,17 +8,18 @@ type Middleware = (request: IncomingMessage, response: ServerResponse, next: (er
 
 const listen = (server: Server) => new Promise<number>((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)))
 
-// The dev server's side of apiForward: its middleware on a server of its own, with `next` as Vite's error handler.
-const devServer = async (apiPort: () => Promise<number>, next: (error?: Error) => void) => {
+// The dev server's side of apiForward: its middleware and upgrades on a server of its own, with `next` as Vite's error
+// handler, and the relay on `relayPort`.
+const devServer = async (apiPort: () => Promise<number>, next: (error?: Error) => void, relayPort = 1) => {
   let middleware: Middleware | undefined
-  const fake = { middlewares: { use: (handler: Middleware) => (middleware = handler) }, httpServer: null } as unknown as ViteDevServer
-  const { configureServer } = apiForward(apiPort) as { configureServer: (server: ViteDevServer) => void }
-  configureServer(fake)
   const server = createServer((request, response) => middleware!(request, response, (error) => {
     next(error)
     response.statusCode = error ? 500 : 404
     response.end()
   }))
+  const fake = { middlewares: { use: (handler: Middleware) => (middleware = handler) }, httpServer: server, config: { server: { allowedHosts: true } } } as unknown as ViteDevServer
+  const { configureServer } = apiForward(apiPort, relayPort) as { configureServer: (server: ViteDevServer) => void }
+  configureServer(fake)
   return { server, port: await listen(server) }
 }
 
@@ -66,6 +67,36 @@ describe('apiForward', () => {
     await apiClosed
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(next).not.toHaveBeenCalled()
+  })
+
+  it("hands the relay's socket routes to the relay without their prefix, WebSockets too, and the rest of /api to the API", async () => {
+    const seen: string[] = []
+    const relay = started(createServer((request, response) => {
+      seen.push(`${request.method} ${request.url}`)
+      response.end('relay')
+    }))
+    relay.on('upgrade', (request, socket) => {
+      seen.push(`upgrade ${request.url}`)
+      socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
+    })
+    const api = started(createServer((request, response) => response.end('api')))
+    const apiPort = await listen(api)
+    const dev = await devServer(async () => apiPort, vi.fn(), await listen(relay))
+    started(dev.server)
+    expect(await (await fetch(`http://127.0.0.1:${dev.port}/api/realtime/socket/sse?vsn=2.0.0&ticket=t`)).text()).toBe('relay')
+    expect(await (await fetch(`http://127.0.0.1:${dev.port}/api/realtime/socket/sse/c1`, { method: 'POST', body: '[]' })).text()).toBe('relay')
+    expect(await (await fetch(`http://127.0.0.1:${dev.port}/api/realtime/apps/chat/publish`, { method: 'POST', body: '{}' })).text()).toBe('api')
+    const upgraded = await new Promise<number | undefined>((resolve, reject) => {
+      const client = request({ host: '127.0.0.1', port: dev.port, path: '/api/realtime/socket/websocket?vsn=2.0.0&ticket=t', headers: { connection: 'Upgrade', upgrade: 'websocket' } })
+      client.on('upgrade', (answer, socket) => {
+        socket.destroy()
+        resolve(answer.statusCode)
+      })
+      client.on('error', reject)
+      client.end()
+    })
+    expect(upgraded).toBe(101)
+    expect(seen).toEqual(['GET /socket/sse?vsn=2.0.0&ticket=t', 'POST /socket/sse/c1', 'upgrade /socket/websocket?vsn=2.0.0&ticket=t'])
   })
 
   it('shows a failure to reach the API process as the dev server shows its own errors', async () => {

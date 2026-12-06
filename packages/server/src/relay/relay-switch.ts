@@ -2,7 +2,7 @@ import { appRelayChannels, type RelayApp } from './realtime-channels'
 import { relaySettings, type RealtimeRelayOptions } from './relay-options'
 
 /** The variable with which a platform that runs the relay moves an app to it. */
-export const realtimeSwitchVariable = 'PROTOBASE_REALTIME_ENABLED'
+export const realtimeSwitchVariable = 'PROTOBASE_REALTIME_RELAY_ENABLED'
 
 /** The switch: `true` or `false`, off when unset or empty; any other value stops the server at startup. */
 export const readRelaySwitch = (env: Record<string, string | undefined>) => {

@@ -5,7 +5,7 @@ import { realtimeBinary } from './realtime-binary'
 import { startRelay } from './relay-process'
 
 vi.mock('./realtime-binary', () => ({ realtimeBinary: vi.fn(async () => '/bin/relay') }))
-vi.mock('./relay-process', async (actual) => ({ ...(await actual<typeof import('./relay-process')>()), freePort: async () => 4100, startRelay: vi.fn() }))
+vi.mock('./relay-process', async (actual) => ({ ...(await actual<typeof import('./relay-process')>()), startRelay: vi.fn() }))
 
 const started = vi.mocked(startRelay)
 const resolved = vi.mocked(realtimeBinary)
@@ -20,12 +20,15 @@ const config = (fields: object = {}): ProtobaseConfig => ({ realtime: { relay: {
 
 describe('withDevRelay', () => {
   beforeEach(() => {
+    // The port run.ts picks for the relay.
+    vi.stubEnv('PROTOBASE_DEV_RELAY_PORT', '4100')
     started.mockResolvedValue({ stop })
   })
 
   afterEach(async () => {
     await stopDevRelay()
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
   })
 
   it('starts no relay and resolves no binary for an app without realtime.relay, or one whose relay has a url', async () => {
@@ -104,7 +107,13 @@ describe('withDevRelay', () => {
   })
 
   it('refuses an app id the relay would not take, before starting it', async () => {
-    await expect(withDevRelay(config({ app: 'Chat App' }), devUrl, none)).rejects.toThrow(/realtime.relay.app or PROTOBASE_REALTIME_APP must be/)
+    await expect(withDevRelay(config({ app: 'Chat App' }), devUrl, none)).rejects.toThrow(/realtime.relay.app or PROTOBASE_REALTIME_RELAY_APP must be/)
     expect(started).not.toHaveBeenCalled()
+  })
+
+  it('refuses a socket path its dev server does not serve, and takes the default path or a URL', async () => {
+    await expect(withDevRelay(config({ socketUrl: '/own/socket' }), devUrl, none)).rejects.toThrow(/realtime.relay.socketUrl must be \/api\/realtime\/socket or a URL/)
+    expect(started).not.toHaveBeenCalled()
+    for (const socketUrl of ['/api/realtime/socket', 'ws://127.0.0.1:4100/socket']) expect((await withDevRelay(config({ socketUrl }), devUrl, none)).realtime?.relay?.socketUrl).toBe(socketUrl)
   })
 })

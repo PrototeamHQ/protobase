@@ -130,8 +130,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     const answer = await fetch(`${base}/api/relay/ticket`, { method: 'POST', headers: signedHeaders, body: '{}' })
     expect(answer.status).toBe(200)
     const { ticket, url } = (await answer.json()) as { ticket: string; url: string }
+    // The relay's socket on the dev server's own address, which passes it to the relay.
+    expect(url).toBe('/api/realtime/socket')
 
-    const socket = new npmWs.WebSocket(`${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`, { headers: { origin: base } })
+    const socket = new npmWs.WebSocket(`${base.replace(/^http/, 'ws')}${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`, { headers: { origin: base } })
     const frames: [string | null, string | null, string, string, Record<string, unknown>][] = []
     socket.on('message', (data) => frames.push(JSON.parse(String(data))))
     await new Promise((resolve, reject) => (socket.once('open', resolve), socket.once('error', reject)))

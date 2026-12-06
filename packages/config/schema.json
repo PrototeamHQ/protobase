@@ -6812,7 +6812,18 @@
       "type": "object",
       "properties": {
         "url": {
-          "description": "The relay's address, such as `https://relay.example.com`: its app commands, and its socket at `/socket`.",
+          "description": "The relay's address as the app's server reaches it, such as `http://relay:4000` on a private network: its app\ncommands go there. Pages connect at `socketUrl` instead.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "socketUrl": {
+          "description": "The relay's socket as pages reach it, which a connect ticket names: a path on the app's own address, `/api/realtime/socket`\nby default, where a reverse proxy in front of the app passes `/api/realtime/socket/` to the relay's `/socket/`, or\na URL such as `wss://relay.example.com/socket`, without a query or fragment.",
           "anyOf": [
             {
               "type": "string"
