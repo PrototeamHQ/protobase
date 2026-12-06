@@ -31,7 +31,7 @@ Other scripts: `db:reset` (drop, migrate, seed small), `typecheck`, `serve` (`pr
 
 The same data is a REST API with an OpenAPI document: [API.md](API.md) walks through signing in, listing published listings and creating and publishing one with `curl`.
 
-Connection string, which scripts read from `DATABASE_URL`:
+Connection string, which scripts read from `DATABASE_URL`, and which `db:migrate` and `db:reset`, through `protobase migrate`, need set, in the environment or a `.env`:
 
 ```
 postgres://protobase:protobase@localhost:55432/property_portal
