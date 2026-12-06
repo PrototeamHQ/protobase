@@ -19,7 +19,7 @@ import { nativeBridgeOf, type NativeBridge } from './native-auth-fetch'
 import { showKeyboardAccessoryBar } from './native-keyboard'
 import { applyNativeTextSize } from './native-text-size'
 import { applyNativeViewport } from './native-viewport'
-import { pageApiOrigin } from './page-api-origin'
+import { pageApiOrigin, pageSocketOrigin } from './page-api-origin'
 import { uiFromModule } from './pages/ui-from-module'
 
 const root = document.getElementById('root')
@@ -60,7 +60,7 @@ void openStartCache().then(async (startCache) => {
   ])
   const app = (
     <StrictMode>
-      <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} ui={uiFromModule(projectUi)} locale={locale} nativeBridge={nativeBridge} startCache={startCache} pluginSource={plugins} />
+      <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} socketOrigin={pageSocketOrigin()} ui={uiFromModule(projectUi)} locale={locale} nativeBridge={nativeBridge} startCache={startCache} pluginSource={plugins} />
     </StrictMode>
   )
   if (judgesFirstFrame(window)) return showFirstFrame(root, app)
