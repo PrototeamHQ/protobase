@@ -6823,7 +6823,7 @@
           ]
         },
         "socketUrl": {
-          "description": "The relay's socket as pages reach it, which a connect ticket names: a path on the app's own address, `/api/realtime/socket`\nby default, where a reverse proxy in front of the app passes `/api/realtime/socket/` to the relay's `/socket/`, or\na URL such as `wss://relay.example.com/socket`.",
+          "description": "The relay's socket as pages reach it, which a connect ticket names: a path on the app's own address, `/api/realtime/socket`\nby default, where a reverse proxy in front of the app passes `/api/realtime/socket/` to the relay's `/socket/`, or\na URL such as `wss://relay.example.com/socket`, without a query or fragment.",
           "anyOf": [
             {
               "type": "string"

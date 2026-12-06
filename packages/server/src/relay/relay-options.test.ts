@@ -5,11 +5,11 @@ import { chatRelay } from './testing/chat-models'
 describe('checkRelayOptions', () => {
   it('takes options of the right shape, pages connecting at /api/realtime/socket unless they say otherwise', () => {
     expect(checkRelayOptions({ ...chatRelay, socketUrl: undefined })).toEqual(chatRelay)
-    for (const socketUrl of ['/relay/socket', 'wss://relay.example.com/socket', 'http://127.0.0.1:4000/socket']) expect(checkRelayOptions({ ...chatRelay, socketUrl }).socketUrl).toBe(socketUrl)
+    for (const socketUrl of ['/', '/relay/socket', 'wss://relay.example.com/socket', 'http://127.0.0.1:4000/socket']) expect(checkRelayOptions({ ...chatRelay, socketUrl }).socketUrl).toBe(socketUrl)
   })
 
   it('refuses a socket address that is neither a path nor a URL', () => {
-    for (const socketUrl of ['relay/socket', '//relay.example.com/socket', 'ftp://relay.example.com', '']) expect(() => checkRelayOptions({ ...chatRelay, socketUrl })).toThrow('realtime.relay.socketUrl or PROTOBASE_REALTIME_RELAY_SOCKET_URL must be a path such as /api/realtime/socket')
+    for (const socketUrl of ['relay/socket', '//relay.example.com/socket', 'ftp://relay.example.com', '', '/api/realtime/socket?tenant=chat', 'wss://relay.example.com/socket#x']) expect(() => checkRelayOptions({ ...chatRelay, socketUrl })).toThrow('realtime.relay.socketUrl or PROTOBASE_REALTIME_RELAY_SOCKET_URL must be a path such as /api/realtime/socket')
   })
 
   it('refuses an address that is no http(s) URL', () => {

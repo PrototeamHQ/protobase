@@ -22,4 +22,8 @@ describe('relaySocketAddress', () => {
     expect(relaySocketAddress('wss://relay.example.com/socket', '/api/v1')).toBe('wss://relay.example.com/socket')
     expect(relaySocketAddress('https://relay.example.com/socket')).toBe('wss://relay.example.com/socket')
   })
+
+  it('names the fix for a path when neither the API nor a page gives it an address', () => {
+    expect(() => relaySocketAddress('/api/realtime/socket')).toThrow("set createClient's baseUrl to the API's full address")
+  })
 })

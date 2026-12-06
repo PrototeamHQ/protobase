@@ -7,7 +7,9 @@ import type { RelayTicket } from './relay-socket'
  * API's own address, `baseUrl`, the page's for a relative one.
  */
 export const relaySocketAddress = (url: string, baseUrl = '/api/v1') => {
-  const resolved = URL.canParse(url) ? new URL(url) : new URL(url, new URL(baseUrl, globalThis.location?.href))
+  const page = globalThis.location?.href
+  if (!URL.canParse(url) && !URL.canParse(baseUrl, page)) throw new Error(`The relay's socket is at the path ${url}, which this client cannot place without a page: set createClient's baseUrl to the API's full address`)
+  const resolved = URL.canParse(url) ? new URL(url) : new URL(url, new URL(baseUrl, page))
   if (resolved.protocol === 'https:') resolved.protocol = 'wss:'
   if (resolved.protocol === 'http:') resolved.protocol = 'ws:'
   return resolved.toString()
