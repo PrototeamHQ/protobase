@@ -1,6 +1,6 @@
-import type { ModuleTargets, OffChoice } from '@protobase/server/internal'
+import type { ModuleTargets } from '@protobase/server/internal'
 import { authMigrationTitle } from '../../auth/migration-file'
-import { authDifference } from './auth-difference'
+import { authDifference, type OffChoices } from './auth-difference'
 import { organizationsNow, type AuthTarget } from './auth-target'
 import { moduleSections } from './module-sections'
 import { nextSnapshot } from './next-snapshot'
@@ -18,8 +18,8 @@ export type FrameworkInput = {
   auth: AuthTarget | undefined
   /** The schema modules the config needs (`neededModules`). */
   modules: ModuleTargets
-  /** What becomes of the tables of a sign-in module the config turns off. */
-  off: OffChoice | undefined
+  /** What becomes of the tables of the sign-in modules the config turns off. */
+  off: OffChoices | undefined
   /** The change's id, which a module turned off with archive or delete records for its sign-off to name. */
   id: string
   protobaseVersion: string
@@ -29,7 +29,9 @@ export type FrameworkInput = {
  * What brings the framework's schema from `before` to what the config and this version of Protobase need, from the
  * models alone: `tables`, the auth store's steps and each schema module's own statements, which go before the app's
  * own migrations; `objects`, what the modules make on the app's tables, which go after them; `after`, what runs once
- * their transaction commits; `breaks`, what of it the code before does not run on, one line each; the auth steps'
+ * their transaction commits, that of `tables` (`tablesAfter`) and that of `objects` (`objectsAfter`); `breaks`, what
+ * of the schema modules' statements the code before does not run on, one line each, beside what a trial on the
+ * database finds the auth store's steps take from it (`trialContractions`); the auth steps'
  * `checks`; the modules the config turns on again (`revived`); and `next`, the snapshot once it is applied.
  * `undefined` when nothing differs.
  */
@@ -42,22 +44,22 @@ export const frameworkChange = ({ before, auth, modules, off, id, protobaseVersi
   ]
   const objects = written.sections.flatMap(({ name, title, objects }) => (objects === undefined ? [] : [section(name, title, objects)]))
   if (tables.length === 0 && objects.length === 0) return
-  const afterParts = [
-    ...(difference.migration?.after ? [difference.migration.after.trimEnd()] : []),
-    ...written.sections.flatMap(({ title, after }) => (after === undefined ? [] : [section('', title, after).text.trimEnd()])),
-  ]
-  const { changes } = difference
-  const switched = changes.off.map(({ module }) => `the sign-in module ${module} is turned off`).concat(changes.revived.map(({ module }) => `the sign-in module ${module} is turned on again`))
-  const breaks = [...switched, ...written.sections.flatMap(({ title, breaks }) => breaks.map((line) => `${title}: ${line}`))]
+  const objectsAfter = written.sections.flatMap(({ title, after }) => (after === undefined ? [] : [section('', title, after).text.trimEnd()]))
+  const tablesAfter = difference.migration?.after?.trimEnd()
+  const afterParts = [...(tablesAfter ? [tablesAfter] : []), ...objectsAfter]
+  const joined = (parts: string[]) => (parts.length > 0 ? `${parts.join('\n\n')}\n` : undefined)
+  const breaks = written.sections.flatMap(({ title, breaks }) => breaks.map((line) => `${title}: ${line}`))
   const decisions = before && { ...before.decisions, modules: { ...before.decisions.modules, kept: difference.kept } }
   const next = nextSnapshot(decisions, difference.model, written.model, organizationsNow(auth), { id }, protobaseVersion)
   return {
     tables,
     objects,
-    ...(afterParts.length > 0 && { after: `${afterParts.join('\n\n')}\n` }),
+    ...(afterParts.length > 0 && { after: joined(afterParts)! }),
+    tablesAfter: joined(tablesAfter ? [tablesAfter] : []),
+    objectsAfter: joined(objectsAfter),
     breaks,
     checks: difference.migration?.checks ?? [],
-    revived: changes.revived,
+    revived: difference.changes.revived,
     next,
   }
 }

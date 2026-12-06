@@ -14,7 +14,7 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
   return sql.begin('read only', async (tx) => {
     const pending = await pendingIn(tx, migrations)
     const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
-    const split = frameworkSplit(pending)
+    const split = framework ? frameworkSplit(pending) : 0
     const found = framework && split === 0 ? await frameworkSteps(tx, framework.target, framework.protobaseVersion) : undefined
     return { pending, unfinished, split, steps: found === 'unrecorded' ? undefined : found, unrecorded: found === 'unrecorded' }
   })

@@ -41,7 +41,7 @@ export const registerMigration = (program: Command) => {
     program
       .command('migration')
       .description("Rewrite protobase.snapshot.json to the framework's schema the config and this version of Protobase need, which `migrate` applies, and write the app's own part of it, such as the definitions of user tables its code owns now, as the project's next numbered SQL migration")
-      .option('--custom <name>', 'write an empty numbered migration to fill by hand, and make the snapshot end at it')
+      .option('--custom <name>', 'write an empty numbered migration to fill by hand; with --record-config, make the snapshot end at it')
       .option('--record-config', "with --custom: record the config's auth store names in the snapshot, which the file makes the store match")
       .option('--after', 'with --custom: write an empty .after.sql beside it too, for statements that cannot run in a transaction, such as create index concurrently')
       .option('--off <choice>', 'what becomes of the tables of a sign-in module the config turns off, without asking: keep, archive or delete')
@@ -54,7 +54,7 @@ export const registerMigration = (program: Command) => {
     if (opts.custom) {
       const { writeCustomMigration } = await import('./snapshot/custom')
       const file = await writeCustomMigration({ projectDir: process.cwd(), dir, name: opts.custom, recordConfig: Boolean(opts.recordConfig), after: Boolean(opts.after), auth, protobaseVersion, newId: randomUUID })
-      out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''} and protobase.snapshot.json: write its statements\n`)
+      out(`wrote ${path.relative(process.cwd(), file)}${opts.after ? ', its .after.sql' : ''}${opts.recordConfig ? ' and protobase.snapshot.json' : ''}: write its statements\n`)
       return
     }
     const [{ migrationProject }, { configModules }, { schemaModules }, { migrationParts }, { runMigration }, { migrationSummary }, { offChoice }, { trialContractions }, prompts] = await Promise.all([

@@ -135,7 +135,7 @@ CMD ["/app"]
 The image runs three commands:
 
 - `/app` serves the admin app and its API.
-- `migrate /app` applies the bundle's pending migrations and the framework's steps its snapshot records with `DATABASE_URL` alone. It loads the bundle's config for their names and runs no other code of the app.
+- `migrate /app` applies the bundle's pending migrations and the framework's steps its snapshot records. It loads the bundle's config for their names, which imports the resources' modules and `auth/hooks.ts`, so it needs `DATABASE_URL` and whatever those modules need when they load, and the environment that turns on the modules the snapshot records, such as `PROTOBASE_ASSISTANT_API_KEY` for the built-in assistant.
 - `create-admin /app <email>` creates an admin, with `--generate-password` (printed once) or `--password-stdin`. It refuses a schema that is behind.
 
 ### Compose template

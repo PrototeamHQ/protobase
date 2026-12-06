@@ -1,0 +1,45 @@
+import { modelHash, type ModuleModel, type ModulesModel } from '@protobase/server/internal'
+import type { RecordRow } from '../record/record-block'
+import { sameJson } from '../snapshot/same-json'
+import type { Snapshot } from '../snapshot/snapshot-file'
+
+// The rows `migrate` inserts into the record for the framework's steps: one once its tables are applied, when objects
+// on the app's tables follow them, so a run stopped between the two goes on from there, and one once all of it is.
+
+type Resources = NonNullable<ModuleModel['resources']>
+
+// The objects of each resource the database has once the tables are applied: those it had before that stay as they were,
+// as the tables' statements removed the others, whose new ones the objects write.
+const keptResources = (before: Resources | undefined, next: Resources | undefined): Resources | undefined => {
+  const kept = Object.fromEntries(
+    Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([key, entry]) => sameJson(before?.[name]?.[key], entry)))]),
+  )
+  const used = Object.fromEntries(Object.entries(kept).filter(([, entries]) => Object.keys(entries).length > 0))
+  return Object.keys(used).length > 0 ? used : undefined
+}
+
+/** The model of `next` as the database has it once the framework's tables are applied, before the objects on the app's tables. */
+export const tablesModel = (before: Snapshot | undefined, next: Snapshot): Snapshot['model'] => {
+  const modules: ModulesModel = Object.fromEntries(
+    Object.entries(next.model.modules ?? {}).map(([id, model]) => {
+      const { resources, ...rest } = model!
+      const kept = keptResources(before?.model.modules?.[id as keyof ModulesModel]?.resources, resources)
+      return [id, { ...rest, ...(kept && { resources: kept }) }]
+    }),
+  )
+  return { ...(next.model.auth && { auth: next.model.auth }), ...(next.model.modules && { modules }) }
+}
+
+/** A row that records `model` under `id`, what the snapshot decided, and whether it is additive, with what runs once it commits. */
+export const frameworkRow = (id: string, committed: Snapshot, model: Snapshot['model'], decisions: Snapshot['decisions'], additive: boolean, afterSql: string | undefined): RecordRow => ({
+  id,
+  number: null,
+  name: `protobase ${committed.protobaseVersion}`,
+  protobaseVersion: committed.protobaseVersion,
+  // The snapshot's own model when it is the whole of it, which the server's startup compares as written.
+  model: { model, modelHash: sameJson(model, committed.model) ? committed.modelHash : modelHash(model), physical: committed.physical },
+  decisions,
+  additive,
+  completed: afterSql === undefined,
+  ...(afterSql !== undefined && { afterSql }),
+})

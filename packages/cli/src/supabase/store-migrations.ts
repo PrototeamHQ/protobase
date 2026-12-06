@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
-import { readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
+import { modelFiles, readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
 import { earlierIntro } from '../migration/snapshot/run-migration'
 import { readSnapshotJson, removeSnapshot, snapshotFile, type Snapshot } from '../migration/snapshot/snapshot-file'
 
@@ -66,13 +66,19 @@ export const refuseStoreRemoval = async (dir: string, files: string[]) => {
 /**
  * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them or the project's
  * snapshot records the store, the snapshot, with the rate limits' migrations; the auth migration written next starts
- * it again. Refuses first, as `refuseStoreRemoval` does, deleting nothing.
+ * it again, and `protobase migration` records the rest of the config. Refuses first, as `refuseStoreRemoval` does, and
+ * while a migration that stays states the store's model, deleting nothing.
  */
 export const removeStoreMigrations = async (projectDir: string, dir: string, files: string[]) => {
   await refuseStoreRemoval(dir, files)
   const migrations = await readMigrationFiles(dir)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
-  for (const file of [...files, ...limitsMigrations(migrations, files)]) await rm(path.join(dir, file))
   const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
+  // A migration that stays and states the model of the store, such as a rename written by hand, would refuse the
+  // snapshot started again without it: refused here, before anything is deleted.
+  const removed = [...files, ...limitsMigrations(migrations, files)]
+  const stating = modelFiles(migrations).filter(({ file }) => !removed.includes(file)).map(({ file }) => file)
+  if (snapshot?.model.auth && stating.length > 0) throw new Error(`${stating.join(', ')} ${stating.length === 1 ? 'states' : 'state'} the model of the auth store Supabase's users replace; delete ${stating.length === 1 ? 'it' : 'them'} first, with what ${stating.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
+  for (const file of removed) await rm(path.join(dir, file))
   if (headed || snapshot?.model.auth) await removeSnapshot(projectDir)
 }

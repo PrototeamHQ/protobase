@@ -10,7 +10,8 @@ import { snapshotBehind } from '../../packages/cli/src/migration/framework/frame
 import { earlierMigrate } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
 import { authOf, counterIds } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { runMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
-import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import { readSnapshot, writeSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import { recordBlock } from '../../packages/cli/src/migration/record/record-block'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // `protobase migrate` applies the framework's own steps that the project's snapshot records, around the app's own
@@ -92,6 +93,44 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
     const { url } = await database()
     await expect(migrate(url, dir)).rejects.toThrow(snapshotBehind)
+    expect(await query(url, "select from pg_namespace where nspname = 'auth'")).toEqual([])
+  })
+
+  it("goes on from the framework's tables when a run stopped before their objects, applying nothing twice", async () => {
+    // The app's own migration with an .after.sql, whose batch commits the framework's tables, then fails until `go` holds a row.
+    const after = "-- protobase:id own\nselect 1;\n"
+    const dir = await project({ '001_orders.sql': ordersSql, '002_wait.sql': `${after}${recordBlock({ id: 'own', number: 2, name: '002_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`, '002_wait.after.sql': 'select 1 / (select count(*) from go);\n' })
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: () => 'change' })
+    const { url } = await database()
+    await query(url, 'create table go (id int)')
+    await expect(migrate(url, dir)).rejects.toThrow('division by zero')
+    expect(await newestRecord(url)).toBe('own')
+    expect(await query(url, "select id from migrations.history where id like 'change%' order by id")).toEqual([{ id: 'change:tables' }])
+
+    await query(url, 'insert into go values (1)')
+    expect((await migrate(url, dir)).filter((line) => line.startsWith('applying'))).toEqual(["applying the framework's objects on the app's tables (computed)"])
+    expect(await stepsTwice(url)).toEqual([])
+    expect(await rollupTrigger(url)).toBe(true)
+    expect(await newestRecord(url)).toBe('change')
+  })
+
+  it('refuses a snapshot that lacks what the config needs even when the database has it already', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    await migrate(url, dir)
+    const snapshot = (await readSnapshot(dir))!
+    const { computed: _, ...rest } = snapshot.model.modules!
+    await writeSnapshot(dir, { ...snapshot, model: { ...snapshot.model, modules: rest } })
+    await expect(migrate(url, dir)).rejects.toThrow(snapshotBehind)
+  })
+
+  it("applies the files alone, rolled back as one, without the framework's steps", async () => {
+    const dir = await project({})
+    await earlierMigrate(dir, auth)
+    await writeFile(path.join(dir, 'db/migrations/002_bad.sql'), 'select 1 / 0;\n')
+    const { url } = await database()
+    await expect(migrate(url, dir, null)).rejects.toThrow('division by zero')
     expect(await query(url, "select from pg_namespace where nspname = 'auth'")).toEqual([])
   })
 

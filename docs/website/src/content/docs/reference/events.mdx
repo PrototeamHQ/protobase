@@ -48,7 +48,7 @@ Filters use the language of [access rules](/reference/access/) and views, on any
 
 ## How changes are captured
 
-`protobase migration` adds a `changes` schema to the database, with:
+`protobase migration` records a `changes` schema in `protobase.snapshot.json`, which `protobase migrate` adds to the database, with:
 
 - **`changes.outbox`**, one row per changed row, written in the writer's transaction, so it commits or rolls back with the change. A dispatch job reads the committed rows and deletes them in the transaction that queues their deliveries, each a job of its own.
 - **`changes.capture()`**, the trigger function. It runs as its owner, with a fixed search path, so a role that writes the table needs no rights on `changes`: another service writing as its own role keeps working once a resource has events.

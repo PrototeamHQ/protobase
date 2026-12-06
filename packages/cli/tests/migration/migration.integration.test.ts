@@ -98,7 +98,7 @@ export const notes = resource('notes').table('notes').fields({ id: f.integer().r
     expect([first.status, first.stdout, first.stderr]).toEqual([0, `wrote protobase.snapshot.json: \`protobase migrate\` applies the framework's own steps it records\n${noSignIn}`, ''])
     expect(await readSnapshot(projectDir)).toMatchObject({ model: { modules: { jobs: { lastStep: 1 } } } })
     const migrated = await migrate()
-    expect([migrated.status, migrated.stdout, migrated.stderr]).toEqual([0, "applying the framework's steps (jobs)\napplying the framework's record\napplied the framework's steps\n", ''])
+    expect([migrated.status, migrated.stdout, migrated.stderr]).toEqual([0, "applying the framework's steps (jobs)\napplied the framework's steps\n", ''])
     expect((await migration()).stdout).toBe(`protobase.snapshot.json and the migrations make what the config needs; nothing to write\n${noSignIn}`)
     expect((await migrate()).stdout).toBe('the database is up to date\n')
   }, 60_000)

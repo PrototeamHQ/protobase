@@ -18,20 +18,23 @@ describe('frameworkSplit', () => {
 })
 
 describe('frameworkEntries', () => {
-  const steps = (parts: Partial<FrameworkSteps>): FrameworkSteps => ({ tables: [], objects: [], breaks: [], checks: [], revived: [], next: undefined as never, record: { ...row, id: 'change-1', number: null }, ...parts })
+  const record = { ...row, id: 'change-1', number: null, completed: false, afterSql: 'update a set b = 1;\n' }
+  const progress = { ...row, id: 'change-1:tables', number: null }
+  const steps = (parts: Partial<FrameworkSteps>): FrameworkSteps => ({ tables: [], objects: [], tablesAfter: undefined, objectsAfter: undefined, breaks: [], checks: [], revived: [], next: undefined as never, record, progress: undefined, signed: [], ...parts })
 
-  it("goes before the app's migrations with the tables, and after them with the objects and the row that records the change", () => {
-    const { first, last } = frameworkEntries(steps({ tables: [{ name: 'auth', text: '-- Auth.\ncreate table a ();\n' }], objects: [{ name: 'computed', text: '-- Rollups.\ncreate trigger t;\n' }], after: 'update a set b = 1;\n' }))
-    expect(first).toEqual([{ file: "the framework's steps (auth)", text: '-- Auth.\ncreate table a ();\n', id: undefined, after: undefined, framework: true }])
-    expect(last).toHaveLength(1)
-    expect(last[0]).toMatchObject({ file: "the framework's objects on the app's tables (computed)", id: 'change-1', after: { text: 'update a set b = 1;\n' }, framework: true })
-    expect(last[0]!.text).toMatch(/^-- Rollups\.\ncreate trigger t;\n\ncreate schema if not exists migrations;/)
+  it("records the tables in their own transaction, before the app's migrations, and the whole change with the objects after them", () => {
+    const { first, last } = frameworkEntries(steps({ tables: [{ name: 'auth', text: '-- Auth.\ncreate table a ();\n' }], objects: [{ name: 'computed', text: '-- Rollups.\ncreate trigger t;\n' }], progress }))
+    expect(first).toMatchObject([{ file: "the framework's steps (auth)", id: 'change-1:tables', after: undefined, framework: true }])
+    expect(first[0]!.text).toMatch(/^-- Auth\.\ncreate table a \(\);\n\ncreate schema if not exists migrations;/)
+    expect(first[0]!.text).toContain("select 'change-1:tables', null,")
+    expect(last).toMatchObject([{ file: "the framework's objects on the app's tables (computed)", id: 'change-1', after: { text: 'update a set b = 1;\n' }, framework: true }])
     expect(last[0]!.text).toContain("insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'change-1', null,")
   })
 
-  it('records the change after the app\'s migrations when it makes nothing on their tables', () => {
-    const { first, last } = frameworkEntries(steps({ tables: [{ name: 'jobs', text: '-- Jobs.\n' }] }))
-    expect(first).toHaveLength(1)
-    expect(last).toMatchObject([{ file: "the framework's record", id: 'change-1', after: undefined }])
+  it('records the whole change with the tables when it makes nothing on the app\'s tables, with the earlier changes it applies', () => {
+    const { first, last } = frameworkEntries(steps({ tables: [{ name: 'auth', text: '-- Auth.\n' }], signed: [{ ...row, id: 'earlier', number: null }] }))
+    expect(first).toMatchObject([{ id: 'change-1', after: { text: 'update a set b = 1;\n' } }])
+    expect(first[0]!.text).toContain("select 'earlier', null,")
+    expect(last).toEqual([])
   })
 })

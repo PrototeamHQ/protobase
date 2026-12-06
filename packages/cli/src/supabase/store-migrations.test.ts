@@ -93,3 +93,12 @@ it("removes the snapshot of a project whose auth store only it records, which th
   await removeStoreMigrations(projectDir, migrationsOf(projectDir), [])
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(false)
 })
+
+it('refuses, deleting nothing, while a migration that stays states the model of the store only the snapshot records', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const renamed = authOf({ tables: { session: { name: 'sessions' } } })
+  await writeCustomMigration({ projectDir, dir: migrationsOf(projectDir), name: 'rename_sessions', recordConfig: true, auth: renamed, protobaseVersion: '1.0.0', newId: () => 'rename-id' })
+  await expect(removeStoreMigrations(projectDir, migrationsOf(projectDir), [])).rejects.toThrow("001_rename_sessions.sql states the model of the auth store Supabase's users replace")
+  expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
+})

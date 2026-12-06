@@ -102,7 +102,8 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
     return { pending: await pendingIn(session, migrations), unfinished: await unfinishedIds(session) }
   })
   await finishUnfinished(session, unfinished, migrations, out)
-  const split = frameworkSplit(pending)
+  // Without the framework's steps the files keep their batches, each rolled back as one.
+  const split = framework ? frameworkSplit(pending) : 0
   await applyAll(session, pending.slice(0, split), out, force)
   const found = framework && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
   const steps = found === 'unrecorded' ? undefined : found
