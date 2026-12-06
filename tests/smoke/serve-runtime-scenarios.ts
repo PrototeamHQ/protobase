@@ -178,15 +178,15 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     expect(migrated.status).toBe(0)
   }, commandTimeout)
 
-  it('takes a bundle of any Protobase version, checking none: the host picks the runtime from it', async () => {
+  it("refuses to migrate a bundle of another Protobase version, naming the runtime that applies its framework's steps", async () => {
     await cp(path.join(dir, 'app'), path.join(dir, 'newer'), { recursive: true })
     const manifest = JSON.parse(await readFile(path.join(dir, 'newer/protobase.bundle.json'), 'utf8'))
     const newer = semver.inc(protobaseVersion, 'minor')
     await writeFile(path.join(dir, 'newer/protobase.bundle.json'), JSON.stringify({ ...manifest, protobase: newer }))
     const migrated = command(['migrate', 'newer'], { DATABASE_URL: erp().env.DATABASE_URL })
-    expect(migrated.stderr).toBe('')
-    expect(migrated.stdout).toBe(`the database is up to date\nthe bundle was built on Protobase ${newer} and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase ${newer} runtime for the framework's steps\n`)
-    expect(migrated.status).toBe(0)
+    expect(migrated.stdout).toBe('')
+    expect(migrated.stderr).toBe(`error: The bundle was built on Protobase ${newer} and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase ${newer} runtime, then \`migrate-release\` on this one\n`)
+    expect(migrated.status).toBe(1)
   }, commandTimeout)
 
   it('creates an admin who signs in, with the password from stdin', async () => {

@@ -3,7 +3,6 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
 import { modelFiles, readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
-import { earlierIntro } from '../migration/snapshot/run-migration'
 import { readSnapshotJson, removeSnapshot, snapshotFile, type Snapshot } from '../migration/snapshot/snapshot-file'
 
 // A new project's migrations make Protobase's own user table, `auth.user`, and the tables pointing at it. An import
@@ -11,6 +10,10 @@ import { readSnapshotJson, removeSnapshot, snapshotFile, type Snapshot } from '.
 // rows are loaded, so those migrations go, before any of them is applied.
 
 const headerLine = /^-- protobase:[a-z-]+(?: .*)?$/
+
+// The line the files of the framework's schema an earlier `protobase migration` wrote open with, under their header,
+// such as those the scratch app still has until they are deleted, which removes this.
+const earlierIntro = `-- Written by \`protobase migration\` from the config and ${snapshotFile}; applied with the project's other migrations.\n`
 
 /**
  * Whether `text` opens with the auth migration's title, after what Protobase starts a file with: the `-- protobase:`

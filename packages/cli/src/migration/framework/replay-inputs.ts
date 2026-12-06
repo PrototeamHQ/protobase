@@ -75,6 +75,40 @@ export const heldModel = (model: Snapshot['model'], retired: readonly SchemaModu
   return { ...(model.auth && { auth: model.auth }), ...(Object.keys(modules).length > 0 && { modules }) }
 }
 
+/** An entry of a resource's objects in a module: the module, the replaceable and the resource's key. */
+export type ResourceKey = { id: SchemaModuleId; name: string; key: string }
+
+/**
+ * The objects the snapshot keeps for older code of a resource the config still names but no longer needs them for, in
+ * a module it still needs, that neither the database had nor the steps make, as on a fresh database, which never had
+ * the code they were kept for.
+ */
+export const unbuiltKept = (committed: Snapshot['model'], next: Snapshot['model'], before: Snapshot | undefined, modules: ModuleTargets): ResourceKey[] =>
+  Object.entries(committed.modules ?? {}).flatMap(([id, model]) =>
+    Object.entries(model!.resources ?? {}).flatMap(([name, entries]) =>
+      Object.keys(entries)
+        .filter((key) => {
+          const module = id as SchemaModuleId
+          const had = (model: Snapshot['model'] | undefined) => model?.modules?.[module]?.resources?.[name]?.[key] !== undefined
+          return modules[module]?.resources[name]?.[key]?.kept === true && !had(next) && !had(before?.model)
+        })
+        .map((key) => ({ id: id as SchemaModuleId, name, key })),
+    ),
+  )
+
+/** `model` without the entries of `unbuilt` (`unbuiltKept`). */
+export const withoutUnbuilt = (model: Snapshot['model'], unbuilt: readonly ResourceKey[]): Snapshot['model'] => {
+  if (unbuilt.length === 0) return model
+  const left = (id: string, name: string, entries: Record<string, unknown>) => Object.fromEntries(Object.entries(entries).filter(([key]) => !unbuilt.some((found) => found.id === id && found.name === name && found.key === key)))
+  const modules = Object.fromEntries(
+    Object.entries(model.modules ?? {}).map(([id, module]) => {
+      const resources = module!.resources && Object.fromEntries(Object.entries(module!.resources).map(([name, entries]) => [name, left(id, name, entries)]))
+      return [id, { ...module!, ...(resources && { resources }) }]
+    }),
+  )
+  return { ...model, ...(model.modules && { modules }) }
+}
+
 /** The model the record holds once the steps are applied: the snapshot's, with the database's own `retired` modules. */
 export const recordedModel = (committed: Snapshot['model'], next: Snapshot['model'], retired: readonly SchemaModuleId[]): Snapshot['model'] => {
   const held = heldModel(committed, retired)

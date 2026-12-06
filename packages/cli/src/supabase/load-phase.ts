@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { loadConfigOrganizations } from '../auth/config-organizations'
 import { writeAuthMigration } from '../auth/write-migration'
 import { configModules } from '../config/project-modules'
@@ -64,17 +65,32 @@ const doctorOutput = async (url: string, configDir: string, projectDir: string) 
 }
 
 /**
- * Records in the snapshot the rest of the framework's schema the config of the project in `projectDir` needs, such as
- * the limits schema sign-in counts its tries in, as `protobase migration` records it, for `protobase migrate` to apply
- * with the migrations. The import may just have added jobs to protobase.config.ts, which Bun keeps as it first loaded
- * it, for the project's auth: the config file is imported under a name of its own, so the recording sees them.
+ * The config of the project in `projectDir` as `protobase migration` loads it, with protobase.config.ts imported under
+ * a name of its own: Bun keeps a file as it first loaded it, so a config the import changed since reads as it is now,
+ * and one read before the import changes it leaves the import's own loads of it as they are.
  */
-export const recordFrameworkSchema = async (projectDir: string, migrationsDir: string) => {
+export const freshMigrationConfig = async (projectDir: string) => {
   const configFile = configFileOf(projectDir)
   const fresh = `?fresh=${randomUUID()}`
-  const importModules = (files: string[]) => importProjectFiles(files.map((file) => (file === configFile ? `${file}${fresh}` : file)), projectDir)
+  // The config file is imported alone. Under a node_modules folder it is imported by its URL, which takes the query
+  // after the path.
+  const inPackage = configFile?.split(path.sep).includes('node_modules')
+  const importModules = async (files: string[]) => {
+    if (configFile === undefined || files[0] !== configFile) return importProjectFiles(files, projectDir)
+    if (inPackage) return [(await import(/* @vite-ignore */ `${pathToFileURL(configFile).href}${fresh}`)) as Record<string, unknown>]
+    return importProjectFiles([`${configFile}${fresh}`], projectDir)
+  }
   loadNearestEnvFile(projectDir)
-  const config = await withDevUrl(await loadSourceConfig(projectDir, { command: 'tool', importModules }), projectDir)
+  return withDevUrl(await loadSourceConfig(projectDir, { command: 'tool', importModules }), projectDir)
+}
+
+/**
+ * Records in the snapshot the rest of the framework's schema the config of the project in `projectDir` needs, such as
+ * the limits schema sign-in counts its tries in, as `protobase migration` records it, for `protobase migrate` to apply
+ * with the migrations, from the config as the import left it, with the jobs it may just have added.
+ */
+export const recordFrameworkSchema = async (projectDir: string, migrationsDir: string) => {
+  const config = await freshMigrationConfig(projectDir)
   return runMigration({ projectDir, dir: migrationsDir, auth: await authTarget(config), modules: await configModules(config), database: undefined, protobaseVersion, newId: randomUUID })
 }
 

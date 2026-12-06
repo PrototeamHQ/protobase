@@ -33,3 +33,13 @@ it("records the jobs the import adds to a config loaded before, which the record
   await recordFrameworkSchema(projectDir, migrationsOf(projectDir))
   expect(Object.keys((await readSnapshot(projectDir))!.model.modules ?? {})).toContain('jobs')
 })
+
+it('reads the config again in a project under a node_modules folder, whose files are imported by URL', async () => {
+  const projectDir = path.join(await newProject(), 'node_modules', 'app')
+  await mkdir(projectDir, { recursive: true })
+  await writeFile(path.join(projectDir, 'protobase.config.ts'), "export default { url: 'http://localhost:1', auth: false }\n")
+  await writeCronJobs(projectDir, [{ name: 'nightly', file: 'nightly', timezone: undefined, schedule: '0 3 * * *', command: 'select 1' }])
+
+  await recordFrameworkSchema(projectDir, migrationsOf(projectDir))
+  expect(Object.keys((await readSnapshot(projectDir))!.model.modules ?? {})).toContain('jobs')
+})

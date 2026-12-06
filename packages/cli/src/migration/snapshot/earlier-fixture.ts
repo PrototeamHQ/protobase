@@ -2,9 +2,11 @@ import type { ModuleTargets } from '@protobase/server/internal'
 import { organizationsNow, type AuthTarget } from './auth-target'
 import { frameworkChange } from './framework-change'
 import { counterIds, migrationsOf } from './project-fixture'
-import { earlierIntro } from './run-migration'
-import { readSnapshot } from './snapshot-file'
+import { readSnapshot, snapshotFile } from './snapshot-file'
 import { writeMigrationFile } from './write-file'
+
+/** The line the files of the framework's schema an earlier `protobase migration` wrote open with, under their header. */
+export const earlierIntro = `-- Written by \`protobase migration\` from the config and ${snapshotFile}; applied with the project's other migrations.\n`
 
 /**
  * `protobase migration` as a Protobase before it applied its own steps ran it, in `projectDir`: the framework's

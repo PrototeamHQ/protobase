@@ -6,12 +6,22 @@ import { afterEach, expect, it } from 'vitest'
 import { migrationText } from '../auth/migration-file'
 import { noInput } from '@protobase/server/internal'
 import { writeCustomMigration } from '../migration/snapshot/custom'
-import { earlierMigrate } from '../migration/snapshot/earlier-fixture'
+import { earlierIntro, earlierMigrate } from '../migration/snapshot/earlier-fixture'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from '../migration/snapshot/project-fixture'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
+import { useSupabaseUsers } from './project-users'
 import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
 
 afterEach(cleanProjects)
+
+// An auth migration under Protobase's header lines, as `protobase auth migration` writes one: the earlier file without
+// the intro an earlier `protobase migration` opened its files with.
+const authMigration = async (projectDir: string) => {
+  await earlierMigrate(projectDir, authOf())
+  const file = path.join(migrationsOf(projectDir), '001_auth.sql')
+  await writeFile(file, (await readFile(file, 'utf8')).replace(`${earlierIntro}\n`, ''))
+  return file
+}
 
 it('finds the migrations either command wrote for the auth schema, and none in a missing folder', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'store-migrations-'))
@@ -25,10 +35,13 @@ it('finds the migrations either command wrote for the auth schema, and none in a
   expect(await authStoreMigrations(dir)).toEqual([])
 })
 
-it('finds an auth migration under Protobase\'s header lines', async () => {
+it('finds an auth migration under Protobase\'s header lines, with or without the intro an earlier `protobase migration` wrote', async () => {
   const projectDir = await newProject()
-  await earlierMigrate(projectDir, authOf())
+  await authMigration(projectDir)
   expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual(['001_auth.sql'])
+  const earlier = await newProject()
+  await earlierMigrate(earlier, authOf())
+  expect(await authStoreMigrations(migrationsOf(earlier))).toEqual(['001_auth.sql'])
 })
 
 it('refuses, deleting nothing, when Protobase wrote a migration that stays after the auth store\'s', async () => {
@@ -67,15 +80,14 @@ it('refuses, deleting nothing, when a custom migration is named limits', async (
 
 it('finds an auth migration with Windows line endings', async () => {
   const projectDir = await newProject()
-  await earlierMigrate(projectDir, authOf())
-  const file = path.join(migrationsOf(projectDir), '001_auth.sql')
+  const file = await authMigration(projectDir)
   await writeFile(file, (await readFile(file, 'utf8')).replaceAll('\n', '\r\n'))
   expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual(['001_auth.sql'])
 })
 
 it('refuses, deleting nothing, when the auth migration Protobase wrote holds other features\' statements too', async () => {
   const projectDir = await newProject()
-  await earlierMigrate(projectDir, authOf())
+  await authMigration(projectDir)
   const dir = migrationsOf(projectDir)
   const mixed = path.join(dir, '001_auth_jobs.sql')
   await rename(path.join(dir, '001_auth.sql'), mixed)
@@ -101,4 +113,16 @@ it('refuses, deleting nothing, while a migration that stays states the model of 
   await writeCustomMigration({ projectDir, dir: migrationsOf(projectDir), name: 'rename_sessions', recordConfig: true, auth: renamed, protobaseVersion: '1.0.0', newId: () => 'rename-id' })
   await expect(removeStoreMigrations(projectDir, migrationsOf(projectDir), [])).rejects.toThrow("001_rename_sessions.sql states the model of the auth store Supabase's users replace")
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
+})
+
+it("refuses to sign in on Supabase's users, changing nothing, when organizations are on without the role of the users there", async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf({}, true))
+  const config = "export default { url: 'http://localhost:1', auth: { organizations: { enabled: true, default: { id: 'main', name: 'Main', slug: 'main' } } } }\n"
+  await writeFile(path.join(projectDir, 'protobase.config.ts'), config)
+  const snapshot = await readFile(path.join(projectDir, snapshotFile), 'utf8')
+
+  await expect(useSupabaseUsers(projectDir, () => {})).rejects.toThrow('organizations.existingUsersRole is not set, and organizations turn on')
+  expect(await readFile(path.join(projectDir, snapshotFile), 'utf8')).toBe(snapshot)
+  expect(await readFile(path.join(projectDir, 'protobase.config.ts'), 'utf8')).toBe(config)
 })

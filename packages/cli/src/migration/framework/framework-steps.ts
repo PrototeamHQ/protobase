@@ -7,7 +7,7 @@ import { frameworkChange, type FrameworkChange, type Section } from '../snapshot
 import { moduleChanges } from '../snapshot/module-changes'
 import { sameJson } from '../snapshot/same-json'
 import { frameworkRow, tablesModel } from './record-rows'
-import { heldModel, reconciledKept, recordedModel, recordedOff, replayedModules, retiredModules, rowDecisions, sameDecisions } from './replay-inputs'
+import { heldModel, reconciledKept, recordedModel, recordedOff, replayedModules, retiredModules, rowDecisions, sameDecisions, unbuiltKept, withoutUnbuilt } from './replay-inputs'
 import { snapshotFile, snapshotFormat, type Snapshot } from '../snapshot/snapshot-file'
 
 /**
@@ -55,11 +55,16 @@ export type FrameworkSteps = FrameworkChange & { record: RecordRow; progress: Re
 
 /**
  * Refuses a snapshot that does not record what the config and this version of Protobase need, from the snapshot alone,
- * so `migrate` refuses it before it applies any file.
+ * so `migrate` refuses it before it applies any file: a step it lacks, or a default organization other than the one it
+ * recorded, which the steps would write rows of.
  */
 export const refuseSnapshotBehind = (target: FrameworkTarget, protobaseVersion: string) => {
   const committed = target.snapshot
-  if (committed && frameworkChange({ before: committed, auth: target.auth, modules: target.modules, off: undefined, id: committed.endsAt.id, protobaseVersion })) throw new Error(snapshotBehind)
+  if (!committed) return
+  if (frameworkChange({ before: committed, auth: target.auth, modules: target.modules, off: undefined, id: committed.endsAt.id, protobaseVersion })) throw new Error(snapshotBehind)
+  const configured = target.auth?.organizations?.default
+  const recorded = committed.decisions.organizations.defaultOrganization
+  if (configured && recorded && !sameJson(configured, recorded)) throw new Error(snapshotBehind)
 }
 
 /**
@@ -95,10 +100,13 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const switchedModules = [...switched.off, ...switched.revived].map(({ module }) => module)
   const retired = retiredModules(committed, target.modules)
   if (!sameDecisions(next.decisions, committed.decisions, before, switchedModules)) throw new Error(snapshotBehind)
-  if (change && !sameJson(heldModel(next.model, retired), heldModel(committed.model, retired))) throw new Error(snapshotBehind)
+  // The objects kept for older code that a fresh database never had are recorded as it has them: without them.
+  const unbuilt = unbuiltKept(committed.model, next.model, before, target.modules)
+  const held = withoutUnbuilt(committed.model, unbuilt)
+  if (change && !sameJson(heldModel(next.model, retired), heldModel(held, retired))) throw new Error(snapshotBehind)
   // The modules the config no longer needs stay as the database has them, or as a fresh one makes them; without a step,
   // the model is the database's own, which `migrate-release` may have brought past the snapshot's.
-  const model = !change ? before!.model : retired.length > 0 ? recordedModel(committed.model, next.model, retired) : committed.model
+  const model = !change ? before!.model : retired.length > 0 ? recordedModel(held, next.model, retired) : held
   const rowOf = change ? committed : { ...committed, model: before!.model, modelHash: before!.modelHash }
   // The earlier changes that turned a module off with archive or delete, which the record lacks, recorded as applied with
   // this one, for each sign-off to find, as a run stopped between a change's tables and its objects never wrote its own.

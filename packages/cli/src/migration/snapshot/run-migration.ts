@@ -72,9 +72,6 @@ const offFacts = async (run: MigrationRun, turnedOff: readonly KeptModule[]) => 
   return facts
 }
 
-/** The line the files of the framework's schema an earlier `protobase migration` wrote open with, under their header. */
-export const earlierIntro = `-- Written by \`protobase migration\` from the config and ${snapshotFile}; applied with the project's other migrations.\n`
-
 /** The line the files `protobase migration` writes open with: the app's own part of what the config needs. */
 export const intro = `-- Written by \`protobase migration\` from the config, compared with the database; applied with the project's other migrations.\n`
 

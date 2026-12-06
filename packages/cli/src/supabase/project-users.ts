@@ -5,6 +5,7 @@ import { loadConfigOrganizations } from '../auth/config-organizations'
 import { configModules } from '../config/project-modules'
 import { writeAuthMigration } from '../auth/write-migration'
 import { loadMigrationConfig } from '../migration/load-project'
+import { organizationRefusals } from '../migration/snapshot/auth-difference'
 import { authTarget } from '../migration/snapshot/auth-target'
 import { runMigration } from '../migration/snapshot/run-migration'
 import { loadProjectAuth } from '../users/load-auth'
@@ -12,7 +13,19 @@ import { protobaseVersion } from '../version/version'
 import { planAuthConfig, sharedUsersConfig, sharedUsersSchema } from './auth-config'
 import { writeMigration } from './migration-files'
 import { sharedUsersMigration } from './shared-users-migration'
+import { freshMigrationConfig } from './load-phase'
 import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
+
+// Supabase's users are there before any store of Protobase's own, and the conversion removes the snapshot that may
+// record organizations on already: organizations on need what turning them on over users there needs, checked before
+// anything changes, so a refusal leaves the project as it was.
+const refuseOrganizations = async (projectDir: string) => {
+  const target = await authTarget(await freshMigrationConfig(projectDir))
+  if (!target) return
+  const users = { ...target.names.users, keyTable: { schema: sharedUsersSchema, table: 'users' } }
+  const refusals = organizationRefusals(undefined, { ...target, names: { ...target.names, users } })
+  if (refusals.length > 0) throw new Error(refusals.join('; '))
+}
 
 /**
  * Signs the project in `projectDir`, made on a Supabase database, in on Supabase's own users, changing nothing in
@@ -27,6 +40,7 @@ export const useSupabaseUsers = async (projectDir: string, out: (text: string) =
   const storeMigrations = await authStoreMigrations(migrationsDir)
   const relative = (to: string) => path.relative(projectDir, to)
 
+  await refuseOrganizations(projectDir)
   await removeStoreMigrations(projectDir, migrationsDir, storeMigrations)
   await mkdir(migrationsDir, { recursive: true })
   await authConfig.write()

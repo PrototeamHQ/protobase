@@ -1,4 +1,5 @@
-import { recordInsert, statesModel, type RecordRow } from '../record/record-block'
+import { recordInsert, type RecordRow } from '../record/record-block'
+import { recordStatesModel } from '../snapshot/migration-files'
 import type { DirMigration } from '../record/migration-dir'
 import type { FrameworkSteps } from './framework-steps'
 
@@ -36,4 +37,4 @@ export const frameworkEntries = (steps: FrameworkSteps): { first: DirMigration[]
  * model (`statesModel`), such as a file Protobase wrote before it applied its own steps, or a rename of the auth store
  * written by hand, so the steps go on from the schema it made; first when there is none.
  */
-export const frameworkSplit = (pending: DirMigration[]) => pending.findLastIndex(({ text }) => statesModel(text)) + 1
+export const frameworkSplit = (pending: DirMigration[]) => pending.findLastIndex(({ text }) => recordStatesModel(text)) + 1

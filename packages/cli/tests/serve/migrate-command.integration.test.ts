@@ -96,15 +96,17 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
     expect(again.stdout).toBe('the database is up to date\n')
   })
 
-  it("takes the framework's steps by the release the bundle was built with, not its shell's copy", async () => {
+  it("takes the release from the framework the bundle was built with, not its shell's copy, and refuses another", async () => {
     const files = { '001_one.sql': 'create table one ();\n' }
     const newerShell = await migrate(await createBundle(files, { protobase: protobaseVersion, shell: '999.0.0' }), { DATABASE_URL: await createDatabase() })
     expect(newerShell.stdout).toBe('applying 001_one.sql\napplied 1 migrations\n')
     expect(newerShell.status).toBe(0)
 
-    const otherRelease = await migrate(await createBundle(files, { protobase: '0.0.1', shell: protobaseVersion }), { DATABASE_URL: await createDatabase() })
-    expect(otherRelease.stdout).toBe(`applying 001_one.sql\napplied 1 migrations\nthe bundle was built on Protobase 0.0.1 and this runtime is ${protobaseVersion}: run \`migrate-release\` for the framework's steps\n`)
-    expect(otherRelease.status).toBe(0)
+    const databaseUrl = await createDatabase()
+    const otherRelease = await migrate(await createBundle(files, { protobase: '0.0.1', shell: protobaseVersion }), { DATABASE_URL: databaseUrl })
+    expect(otherRelease.stderr).toBe(`error: The bundle was built on Protobase 0.0.1 and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase 0.0.1 runtime, then \`migrate-release\` on this one\n`)
+    expect(otherRelease.status).toBe(1)
+    expect(await tables(databaseUrl)).toEqual([])
   })
 
   it('says so for a bundle without migrations, needing no database', async () => {

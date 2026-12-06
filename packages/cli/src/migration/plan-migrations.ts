@@ -17,8 +17,10 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
     const pending = await pendingIn(tx, migrations)
     const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
     const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
-    // The steps are tried on the database as `migrate` finds it, once what a stopped run left unfinished is finished.
-    const found = framework && split === 0 && unfinished.length === 0 ? await frameworkSteps(tx, framework.target, framework.protobaseVersion) : undefined
+    // The steps are found on the database as `migrate` finds it, once what a stopped run left unfinished is finished,
+    // without the trial of what they take from older code, which runs them on a connection of its own.
+    const target = framework && { ...framework.target, contractions: undefined }
+    const found = target && split === 0 && unfinished.length === 0 ? await frameworkSteps(tx, target, framework.protobaseVersion) : undefined
     return { pending, unfinished, split, steps: found === 'unrecorded' ? undefined : found, unrecorded: found === 'unrecorded' }
   })
 }

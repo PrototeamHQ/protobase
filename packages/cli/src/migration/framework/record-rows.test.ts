@@ -9,23 +9,24 @@ const snapshot = (resources: Record<string, ReturnType<typeof entry>>): Snapshot
   protobaseVersion: '1.0.0',
   endsAt: { id: 'change' },
   modelHash: 'hash',
-  model: { modules: { changes: { lastStep: 2, replaceables: {}, resources: { capture: resources } } } },
+  model: { modules: { changes: { lastStep: 2, replaceables: {}, resources: { triggers: resources } } } },
   decisions: { modules: { kept: [], archived: [] }, organizations: { everOn: false, defaultOrganization: null } },
   physical: {},
 })
 
 describe('tablesModel', () => {
-  it("keeps the objects of each resource that stay as they were, and leaves the rest to the objects on the app's tables", () => {
+  it("keeps the objects of each resource that stay, those changed as they were until the objects write them, and leaves the rest to the objects on the app's tables", () => {
     const before = snapshot({ orders: entry('a'), lines: entry('b'), gone: entry('c') })
     const next = snapshot({ orders: entry('a'), lines: entry('changed'), added: entry('d') })
-    expect(tablesModel(before, next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { capture: { orders: entry('a') } } } } })
+    // A capture's triggers have no statement that removes them before they are written again.
+    expect(tablesModel(before, next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { triggers: { orders: entry('a'), lines: entry('b') } } } } })
     expect(tablesModel(undefined, next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {} } } })
   })
 
   it('keeps the objects of a resource whose table is now named with its schema, which the tables leave as they were', () => {
     const named = { ...entry('a'), table: { schema: 'public', name: 'orders' } }
     const next = snapshot({ orders: named, added: entry('d') })
-    expect(tablesModel(snapshot({ orders: entry('a') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { capture: { orders: named } } } } })
+    expect(tablesModel(snapshot({ orders: entry('a') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { triggers: { orders: named } } } } })
   })
 
   it("keeps a formula's column under a renamed field, which no statement drops, and not a rollup's function, which one does", () => {
@@ -36,6 +37,11 @@ describe('tablesModel', () => {
     const before = computed({ 'orders.total': entry('a') }, { 'orders.net': entry('b') })
     const next = computed({ 'orders.grand_total': entry('a') }, { 'orders.net_total': entry('b') })
     expect(tablesModel(before, next)).toEqual({ modules: { computed: { lastStep: 1, replaceables: {}, resources: { formulas: { 'orders.net_total': entry('b') } } } } })
+  })
+
+  it("leaves out a formula whose expression changed, whose column the tables' statements drop to add it again", () => {
+    const computed = (formulas: Record<string, ReturnType<typeof entry>>): Snapshot => ({ ...snapshot({}), model: { modules: { computed: { lastStep: 1, replaceables: {}, resources: { formulas } } } } })
+    expect(tablesModel(computed({ 'orders.net': entry('a') }), computed({ 'orders.net': entry('changed') }))).toEqual({ modules: { computed: { lastStep: 1, replaceables: {} } } })
   })
 })
 

@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { neededModules } from '@protobase/server'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
+import { planMigrations } from '../../packages/cli/src/migration/plan-migrations'
 import { noSnapshot, snapshotBehind } from '../../packages/cli/src/migration/framework/framework-steps'
 import { earlierMigrate } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
-import { authOf, counterIds } from '../../packages/cli/src/migration/snapshot/project-fixture'
+import { authOf, counterIds, testOrganizations } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { runMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
 import { readSnapshot, writeSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import { recordBlock } from '../../packages/cli/src/migration/record/record-block'
@@ -70,6 +71,19 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
   const stepCount = async (url: string) => (await query<{ count: number }>(url, 'select count(*)::int as count from auth.auth_steps'))[0]!.count
   const rollupTrigger = async (url: string) => (await query<{ found: boolean }>(url, "select exists (select from pg_trigger where tgname = 'orders_count_rollup') as found"))[0]!.found
   const newestRecord = async (url: string) => (await query<{ id: string }>(url, 'select id from migrations.history order by applied_at desc limit 1'))[0]!.id
+
+  it('plans them without running any of their statements, not even to try what they take from older code', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    const output: string[] = []
+    const client = postgres(url, { max: 1, onnotice: () => {} })
+    const contractions = () => Promise.reject(new Error('the plan ran the trial'))
+    const target = { snapshot: await readSnapshot(dir), auth, modules, contractions }
+    await planMigrations(client, path.join(dir, 'db/migrations'), (text) => output.push(text), { target, protobaseVersion: '1.0.0' }).finally(() => client.end())
+    expect(output.at(-1)).toBe("1 migrations and the framework's steps to apply; nothing was applied\n")
+    expect(await query(url, "select from information_schema.schemata where schema_name in ('auth', 'migrations')")).toEqual([])
+  })
 
   it("applies them once on a fresh database: the tables before the app's migrations, the objects on its tables after", async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
@@ -136,6 +150,36 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await migrate(url, dir, { modules: {} })
     expect(await newestRecord(url)).toBe('retired')
     expect(await migrate(url, dir, { modules: {} })).toEqual(['the database is up to date'])
+  })
+
+  it('makes a fresh database without the triggers the snapshot keeps for older code of a resource no longer captured, and records it so', async () => {
+    const sales = resource('sales').table('sales').fields({ id: f.integer(), status: f.text() }).primaryKey((r) => r.id)
+    const refunds = resource('refunds').table('refunds').fields({ id: f.integer(), total: f.integer() }).primaryKey((r) => r.id)
+    const captured = (models: Parameters<typeof neededModules>[0]['models']) => neededModules({ models, views: [], jobs: [], signIn: true })
+    const both = captured([sales.events((e) => e.crud()).toModel(), refunds.events((e) => e.crud()).toModel()])
+    const later = captured([sales.toModel(), refunds.events((e) => e.crud()).toModel()])
+    const dir = await project({ '001_sales.sql': 'create table sales (id integer primary key, status text);\ncreate table refunds (id integer primary key, total integer);\n' })
+    const newId = counterIds()
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: both, database: undefined, protobaseVersion: '1.0.0', newId })
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: later, database: undefined, protobaseVersion: '1.0.0', newId })
+    expect(Object.keys((await readSnapshot(dir))!.model.modules!.changes!.resources!.triggers!)).toEqual(['sales', 'refunds'])
+    const { url } = await database()
+
+    await migrate(url, dir, { modules: later })
+    const triggers = await query<{ tgname: string }>(url, "select tgname from pg_trigger where tgname like '%_changes' order by tgname")
+    expect(triggers.map(({ tgname }) => tgname)).toEqual(['refunds_changes'])
+    expect(await migrate(url, dir, { modules: later })).toEqual(['the database is up to date'])
+  })
+
+  it('refuses a default organization other than the one the snapshot recorded, before it writes any row of it', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    const organizations = authOf({}, true)
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: organizations, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    const other = { ...organizations, organizations: { ...testOrganizations, default: { id: 'other', name: 'Other', slug: 'other' } } }
+
+    await expect(migrate(url, dir, { modules, auth: other })).rejects.toThrow(snapshotBehind)
+    expect(await query(url, "select from information_schema.schemata where schema_name = 'auth'")).toEqual([])
   })
 
   it('applies the files alone while there is no snapshot to take the choice for a module the config turns off from', async () => {

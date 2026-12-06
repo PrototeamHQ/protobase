@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isAfterFile } from '../record/after-file'
-import { statesModel } from '../record/record-block'
+import { statesModel, textBeforeRecord } from '../record/record-block'
 import { parseHeader, type Header } from './header'
 
 /** A numbered migration of the project's folder; `header` when Protobase wrote it. */
@@ -24,8 +24,11 @@ export const readMigrationFiles = async (dir: string): Promise<MigrationFile[]> 
   return files.sort((a, b) => a.number - b.number || a.file.localeCompare(b.file))
 }
 
-/** The files whose record block states the framework's model (`statesModel`), in order. */
-export const modelFiles = (files: MigrationFile[]) => files.filter((file): file is MigrationFile & { header: Header } => file.header !== undefined && statesModel(file.text))
+/** Whether the record block of a file's `text` states the framework's model (`statesModel`), whatever the text before it holds. */
+export const recordStatesModel = (text: string) => statesModel(text.slice(textBeforeRecord(text).length))
+
+/** The files whose record block states the framework's model, in order. */
+export const modelFiles = (files: MigrationFile[]) => files.filter((file): file is MigrationFile & { header: Header } => file.header !== undefined && recordStatesModel(file.text))
 
 /**
  * The files of each number two or more files stating the framework's model share, such as one from each of two merged

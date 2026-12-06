@@ -58,7 +58,8 @@ describe('the default organization', () => {
     // No statement that fills rows, whatever it starts with.
     expect(fillsRows(stepsText(on)!)).toBe(false)
     expect(stepsText(on)).not.toContain('insert into "auth"."organization"')
-    expect(fillsRows(on.change!.after ?? '')).toBe(false)
+    expect(on.change!.after).toEqual(expect.any(String))
+    expect(fillsRows(on.change!.after!)).toBe(false)
   })
 
   it('takes an update anywhere in a statement for one that fills rows, but not in a function or trigger it makes', () => {

@@ -12,7 +12,7 @@ import { applyMigrations } from '../../packages/cli/src/migration/apply-migratio
 import { loadMigrationConfig } from '../../packages/cli/src/migration/load-project'
 import { authTarget, organizationsNow } from '../../packages/cli/src/migration/snapshot/auth-target'
 import { frameworkChange } from '../../packages/cli/src/migration/snapshot/framework-change'
-import { earlierIntro } from '../../packages/cli/src/migration/snapshot/run-migration'
+import { earlierIntro } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
 import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import { writeMigrationFile } from '../../packages/cli/src/migration/snapshot/write-file'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'

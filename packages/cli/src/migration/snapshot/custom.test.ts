@@ -1,10 +1,11 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { statesModel } from '../record/record-block'
 import { checkMigrations } from './check'
 import { writeCustomMigration } from './custom'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from './project-fixture'
+import { modelFiles, readMigrationFiles } from './migration-files'
 import { readSnapshot } from './snapshot-file'
 
 afterEach(cleanProjects)
@@ -42,5 +43,15 @@ describe('protobase migration --custom', () => {
     expect(statesModel(text)).toBe(true)
     expect((await readSnapshot(dir))!).toMatchObject({ endsAt: { file: '001_rename_sessions.sql', id: 'custom-id' }, model: { auth: { modules: { auth: { tables: { session: { name: 'sessions' } } } } } } })
     expect(await checkMigrations(dir, migrationsOf(dir), renamed, {})).toEqual([])
+  })
+
+  it('takes a file for one that states the model by its record block alone, whatever its statements say', async () => {
+    const dir = await newProject()
+    await migrate(dir, authOf())
+    const file = await custom(dir, true)
+    const inherits = "-- coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb)\n"
+    await writeFile(file, (await readFile(file, 'utf8')).replace('\n-- protobase:record ', `\n${inherits}-- protobase:record `))
+    expect((await readFile(file, 'utf8')).includes(inherits)).toBe(true)
+    expect(modelFiles(await readMigrationFiles(migrationsOf(dir))).map(({ file: name }) => name)).toEqual(['001_rename_sessions.sql'])
   })
 })

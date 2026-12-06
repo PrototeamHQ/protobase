@@ -2,9 +2,11 @@ import { mkdir, readFile, rename as rename_, rm, writeFile } from 'node:fs/promi
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkMigrations } from './check'
+import { refuseInconsistent } from './consistency'
 import { writeCustomMigration } from './custom'
 import { earlierMigrate } from './earlier-fixture'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from './project-fixture'
+import { readMigrationFiles } from './migration-files'
 import { readSnapshot, writeSnapshot } from './snapshot-file'
 
 afterEach(cleanProjects)
@@ -37,6 +39,17 @@ describe('protobase migration check', () => {
     const first = await earlierMigrate(dir, authOf())
     await writeFile(path.join(migrationsOf(dir), '001_auth_other.sql'), await readFile(first, 'utf8'))
     expect(await check(dir)).toEqual(['001_auth_other.sql and 001_auth.sql share a number'])
+  })
+
+  it("says to move this branch's model-stating migration onto the other's snapshot even when no number is shared", async () => {
+    const dir = await newProject()
+    await migrate(dir, authOf())
+    await rename(dir, 'rename_sessions')
+    const theirs = (await readSnapshot(dir))!
+    await writeCustomMigration({ projectDir: dir, dir: migrationsOf(dir), name: 'rename_accounts', recordConfig: true, auth: authOf({ tables: { session: { name: 'sessions' }, account: { name: 'accounts' } } }), protobaseVersion: '1.0.0', newId: () => 'id-accounts' })
+    await writeSnapshot(dir, theirs)
+    const files = await readMigrationFiles(migrationsOf(dir))
+    expect(() => refuseInconsistent(theirs, files)).toThrow("whether or not one shares a number with one of the other branch's: copy the statements of a custom one out first and put them in a new one that `protobase migration --custom <name> --record-config` writes")
   })
 
   it('accepts an app migration with the number of one an earlier Protobase wrote', async () => {
