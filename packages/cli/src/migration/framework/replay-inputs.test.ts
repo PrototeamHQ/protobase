@@ -3,7 +3,7 @@ import { noInput } from '@protobase/server/internal'
 import { authDifference } from '../snapshot/auth-difference'
 import { authOf, testOrganizations } from '../snapshot/project-fixture'
 import type { Snapshot } from '../snapshot/snapshot-file'
-import { recordedOff, replayedModules, rowDecisions, sameDecisions } from './replay-inputs'
+import { reconciledKept, recordedOff, replayedModules, rowDecisions, sameDecisions } from './replay-inputs'
 
 // A snapshot of a store with organizations and personal access tokens on, as `protobase migration` records it.
 const storeWith = (): Snapshot => {
@@ -24,14 +24,11 @@ describe('rowDecisions', () => {
   })
 })
 
-describe('recordedOff', () => {
+describe('recordedOff and reconciledKept', () => {
   it('gives each module the config turns off the choice the snapshot recorded for it, with the change that did', () => {
     const before = storeWith()
     const committed = { ...before, endsAt: { id: 'third' }, decisions: { ...before.decisions, modules: { kept: [kept('organizations', { choice: 'archive', file: 'second' }), kept('personal_access_tokens')], archived: [] } } }
-    expect(recordedOff(committed, before, authOf({}, false))).toEqual({
-      organizations: { choice: 'archive', file: 'second', kept: kept('organizations', { choice: 'archive', file: 'second' }) },
-      personal_access_tokens: { choice: 'keep', file: 'third', kept: kept('personal_access_tokens') },
-    })
+    expect(recordedOff(committed, before, authOf({}, false))).toEqual({ organizations: { choice: 'archive', file: 'second' }, personal_access_tokens: { choice: 'keep', file: 'third' } })
     expect(recordedOff(undefined, before, authOf({}, false))).toBeUndefined()
   })
 
@@ -46,7 +43,15 @@ describe('recordedOff', () => {
     const committed = { ...second, endsAt: { id: 'third' }, model: { auth: last.model }, decisions: { ...second.decisions, modules: { kept: last.kept, archived: [] } } }
 
     const replayed = authDifference(before, neither, recordedOff(committed, before, neither), 'third')
-    expect(replayed.kept).toEqual(committed.decisions.modules.kept)
+    expect(reconciledKept(replayed.kept, committed)).toEqual(committed.decisions.modules.kept)
+  })
+
+  it('takes the choice made since for a module the database keeps, and refuses one kept at another step', () => {
+    const committed = { ...storeWith(), decisions: { ...storeWith().decisions, modules: { kept: [kept('personal_access_tokens', { choice: 'archive', file: 'later' })], archived: [] } } }
+    expect(reconciledKept([kept('personal_access_tokens')], committed)).toEqual(committed.decisions.modules.kept)
+    expect(() => reconciledKept([{ ...kept('personal_access_tokens'), step: 2 }], committed)).toThrow(
+      'protobase.snapshot.json keeps personal_access_tokens at step 1 and the database has it at step 2',
+    )
   })
 })
 

@@ -1,4 +1,4 @@
-import { modelHash, type ModuleModel, type ModulesModel } from '@protobase/server/internal'
+import { modelHash, schemaModules, type ModuleModel, type ModulesModel, type SchemaModuleId } from '@protobase/server/internal'
 import type { RecordRow } from '../record/record-block'
 import { sameJson } from '../snapshot/same-json'
 import type { Snapshot } from '../snapshot/snapshot-file'
@@ -18,13 +18,18 @@ const sameObjects = (had: Entry, entry: Entry) =>
   (had.table.schema ?? 'public') === (entry.table.schema ?? 'public') &&
   had.column === entry.column
 
-// The objects of each resource the database has once the tables are applied: those it had before that stay as they were,
-// under any key, as a field renamed over the same column keeps its objects, while the tables' statements removed the
-// others, whose new ones the objects write.
-const keptResources = (before: Resources | undefined, next: Resources | undefined): Resources | undefined => {
-  const kept = Object.fromEntries(
-    Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([, entry]) => Object.values(before?.[name] ?? {}).some((had) => sameObjects(had, entry))))]),
-  )
+// The objects of each resource the database has once the tables are applied: those it had before that stay as they
+// were, under the same key, or under another one at the same place when the replaceable has no `drop`, as a field
+// renamed over the same column keeps its column, while the tables' statements removed the others, a rollup's under
+// another key among them, whose new ones the objects write.
+const keptResources = (id: SchemaModuleId, before: Resources | undefined, next: Resources | undefined): Resources | undefined => {
+  const dropping = (name: string) => schemaModules[id].resourceReplaceables.find((replaceable) => replaceable.name === name)?.drop !== undefined
+  const stays = (name: string, key: string, entry: Entry) => {
+    const had = before?.[name] ?? {}
+    if (had[key]) return sameObjects(had[key], entry)
+    return !dropping(name) && Object.entries(had).some(([other, found]) => other !== key && !next?.[name]?.[other] && sameObjects(found, entry))
+  }
+  const kept = Object.fromEntries(Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([key, entry]) => stays(name, key, entry)))]))
   const used = Object.fromEntries(Object.entries(kept).filter(([, entries]) => Object.keys(entries).length > 0))
   return Object.keys(used).length > 0 ? used : undefined
 }
@@ -34,7 +39,7 @@ export const tablesModel = (before: Snapshot | undefined, next: Snapshot): Snaps
   const modules: ModulesModel = Object.fromEntries(
     Object.entries(next.model.modules ?? {}).map(([id, model]) => {
       const { resources, ...rest } = model!
-      const kept = keptResources(before?.model.modules?.[id as keyof ModulesModel]?.resources, resources)
+      const kept = keptResources(id as SchemaModuleId, before?.model.modules?.[id as keyof ModulesModel]?.resources, resources)
       return [id, { ...rest, ...(kept && { resources: kept }) }]
     }),
   )

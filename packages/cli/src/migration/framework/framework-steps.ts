@@ -7,7 +7,7 @@ import { frameworkChange, type FrameworkChange, type Section } from '../snapshot
 import { moduleChanges } from '../snapshot/module-changes'
 import { sameJson } from '../snapshot/same-json'
 import { frameworkRow, tablesModel } from './record-rows'
-import { heldModel, recordedModel, recordedOff, replayedModules, retiredModules, rowDecisions, sameDecisions } from './replay-inputs'
+import { heldModel, reconciledKept, recordedModel, recordedOff, replayedModules, retiredModules, rowDecisions, sameDecisions } from './replay-inputs'
 import { snapshotFile, snapshotFormat, type Snapshot } from '../snapshot/snapshot-file'
 
 /**
@@ -80,25 +80,39 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const off = recordedOff(committed, before, target.auth)
   const modules = replayedModules(target.modules, committed, before)
   const change = frameworkChange({ before, auth: target.auth, modules, off, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion })
-  if (!change) return
-  if (!committed) return 'unrecorded'
-  // A fresh database has no history of organizations: it takes the snapshot's, which no step changes.
-  const next = before ? change.next : { ...change.next, decisions: { ...change.next.decisions, organizations: committed.decisions.organizations } }
+  if (!committed) return change ? 'unrecorded' : undefined
+  // A database whose newest row is the snapshot's own change has all of it.
+  if (!change && (!before || before.endsAt.id === committed.endsAt.id)) return
+  // Without a step, what the snapshot decided since the database's newest row may still be recorded, such as archive
+  // chosen for a module kept already.
+  const steps = change ?? { tables: [], objects: [], tablesAfter: undefined, objectsAfter: undefined, breaks: [], checks: [], revived: [], next: before! }
+  // The history of organizations is the snapshot's, which changes as the config does, between migrates too, and no step
+  // changes; and each module kept is as the snapshot kept it.
+  const kept = reconciledKept(steps.next.decisions.modules.kept, committed)
+  const decisions = { ...steps.next.decisions, organizations: committed.decisions.organizations, modules: { ...steps.next.decisions.modules, kept } }
+  const next = { ...steps.next, decisions }
   const switched = moduleChanges(before, target.auth)
   const switchedModules = [...switched.off, ...switched.revived].map(({ module }) => module)
   const retired = retiredModules(committed, target.modules)
-  if (!sameJson(heldModel(next.model, retired), heldModel(committed.model, retired)) || !sameDecisions(next.decisions, committed.decisions, before, switchedModules)) throw new Error(snapshotBehind)
-  // The modules the config no longer needs stay as the database has them, or as a fresh one makes them.
-  const model = retired.length > 0 ? recordedModel(committed.model, next.model, retired) : committed.model
-  const taken = target.contractions ? await target.contractions(change.tables, target.auth ? droppedTableIds(target.auth.names) : []) : []
-  const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
+  if (!sameDecisions(next.decisions, committed.decisions, before, switchedModules)) throw new Error(snapshotBehind)
+  if (change && !sameJson(heldModel(next.model, retired), heldModel(committed.model, retired))) throw new Error(snapshotBehind)
+  // The modules the config no longer needs stay as the database has them, or as a fresh one makes them; without a step,
+  // the model is the database's own, which `migrate-release` may have brought past the snapshot's.
+  const model = !change ? before!.model : retired.length > 0 ? recordedModel(committed.model, next.model, retired) : committed.model
+  const rowOf = change ? committed : { ...committed, model: before!.model, modelHash: before!.modelHash }
+  // The earlier changes that turned a module off with archive or delete, which the record lacks, recorded as applied with
+  // this one, for each sign-off to find, as a run stopped between a change's tables and its objects never wrote its own.
+  const origins = [...new Set(next.decisions.modules.kept.flatMap(({ off: kept }) => (kept && kept.file !== committed.endsAt.id ? [kept.file] : [])))]
+  const recorded = !before || origins.length === 0 ? [] : (await tx.unsafe<{ id: string }[]>(`select id from ${recordTable} where id = any($1)`, [origins])).map(({ id }) => id)
+  const earlier = origins.filter((id) => !recorded.includes(id))
+  if (!change && earlier.length === 0 && sameJson(next.decisions, before!.decisions)) return
+  const taken = target.contractions ? await target.contractions(steps.tables, target.auth ? droppedTableIds(target.auth.names) : []) : []
+  const breaks = [...steps.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   const additive = breaks.length === 0
-  const split = change.tables.length > 0 && change.objects.length > 0
+  const split = steps.tables.length > 0 && steps.objects.length > 0
   const tables = split ? tablesModel(before, next) : model
-  const record = frameworkRow(committed.endsAt.id, committed, model, next.decisions, additive, split ? change.objectsAfter : change.after)
-  const progress = split ? frameworkRow(`${committed.endsAt.id}:tables`, committed, tables, next.decisions, additive, change.tablesAfter) : undefined
-  // The earlier changes that turned a module off with archive or delete, which this one applies, recorded as applied with it.
-  const earlier = [...new Set(next.decisions.modules.kept.flatMap(({ module, off: kept }) => (kept && switched.off.some((entry) => entry.module === module) && kept.file !== committed.endsAt.id ? [kept.file] : [])))]
-  const signed = earlier.map((id) => frameworkRow(id, committed, tables, next.decisions, additive, undefined))
-  return { ...change, breaks, record, progress, signed }
+  const record = frameworkRow(committed.endsAt.id, rowOf, model, next.decisions, additive, split ? steps.objectsAfter : 'after' in steps ? steps.after : undefined)
+  const progress = split ? frameworkRow(`${committed.endsAt.id}:tables`, rowOf, tables, next.decisions, additive, steps.tablesAfter) : undefined
+  const signed = earlier.map((id) => frameworkRow(id, rowOf, tables, next.decisions, additive, undefined))
+  return { ...steps, breaks, record, progress, signed }
 }

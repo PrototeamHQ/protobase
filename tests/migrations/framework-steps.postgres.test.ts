@@ -150,6 +150,50 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await migrate(url, dir, { modules: {} })).toEqual(['applying 002_more.sql', 'applied 1 migrations', noSnapshot])
   })
 
+  const historyIds = async (url: string) => (await query<{ id: string }>(url, 'select id from migrations.history')).map(({ id }) => id)
+  const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+  const run = (dir: string, auth_: typeof auth, modules_: typeof modules, id: string, off?: 'keep' | 'archive') =>
+    runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: auth_, modules: modules_, database: undefined, protobaseVersion: '1.0.0', newId: () => id, ...(off && { off }) })
+
+  it('records archive chosen for a module the database keeps, with no statement, for its sign-off to find', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await run(dir, tokens, {}, 'first')
+    const { url } = await database()
+    await migrate(url, dir, { modules: {}, auth: tokens })
+    await run(dir, auth, {}, 'kept', 'keep')
+    await migrate(url, dir, { modules: {}, auth })
+    // Turned on and off again with archive, between two runs of migrate: the database keeps it as it was.
+    await run(dir, tokens, {}, 'on')
+    await run(dir, auth, {}, 'archived', 'archive')
+
+    expect(await migrate(url, dir, { modules: {}, auth })).toEqual(["applying the framework's decisions", "applied the framework's steps"])
+    const [row] = await query<{ id: string; decisions: { modules: { kept: { module: string; off?: { choice: string } }[] } } }>(url, 'select id, decisions from migrations.history order by applied_at desc limit 1')
+    expect(row!.id).toBe('archived')
+    expect(row!.decisions.modules.kept.find(({ module }) => module === 'personal_access_tokens')?.off?.choice).toBe('archive')
+    expect(await migrate(url, dir, { modules: {}, auth })).toEqual(['the database is up to date'])
+  })
+
+  it("records the change that turned a module off once a run stopped before its objects and the snapshot moved on", async () => {
+    const after = '-- protobase:id own\nselect 1;\n'
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await run(dir, tokens, {}, 'first')
+    const { url } = await database()
+    await migrate(url, dir, { modules: {}, auth: tokens })
+    await writeFile(path.join(dir, 'db/migrations/002_wait.sql'), `${after}${recordBlock({ id: 'own', number: 2, name: '002_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`)
+    await writeFile(path.join(dir, 'db/migrations/002_wait.after.sql'), 'select 1 / (select count(*) from go);\n')
+    await query(url, 'create table go (id int)')
+    await run(dir, auth, modules, 'off', 'archive')
+    await expect(migrate(url, dir, { modules, auth })).rejects.toThrow('division by zero')
+    expect(await historyIds(url)).toContain('off:tables')
+
+    // The orders' events on too, which records another change.
+    const captured = neededModules({ models: [orders.events((e) => e.crud()).toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    await run(dir, auth, captured, 'later')
+    await query(url, 'insert into go values (1)')
+    await migrate(url, dir, { modules: captured, auth })
+    expect(await historyIds(url)).toEqual(expect.arrayContaining(['off', 'later']))
+  })
+
   it("applies the files alone, rolled back as one, without the framework's steps", async () => {
     const dir = await project({})
     await earlierMigrate(dir, auth)

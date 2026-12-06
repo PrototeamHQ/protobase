@@ -15,7 +15,11 @@ export const inconsistencies = (snapshot: Snapshot | undefined, files: Migration
   const ends = file
     ? newest?.header.id === id ? [] : [`${snapshotFile} ends at ${file}, which is not the newest migration that records the framework's schema${newest ? `, ${newest.file}` : ''}`]
     : // A snapshot written without a file names the newest one it comes after.
-      newest && newest.header.id !== after ? [`${snapshotFile} was written before ${newest.file}, the newest migration that records the framework's schema`] : []
+      newest?.header.id === after
+      ? []
+      : newest
+        ? [`${snapshotFile} was written before ${newest.file}, the newest migration that records the framework's schema`]
+        : [`${snapshotFile} comes after a migration that records the framework's schema, which the project no longer has`]
   const edited = modelHash(snapshot.model) === snapshot.modelHash ? [] : [`${snapshotFile}'s model does not match its modelHash: it was edited or merged by hand`]
   return [...shared, ...ends, ...edited]
 }

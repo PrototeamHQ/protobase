@@ -19,10 +19,12 @@ const entry = (file: string, sections: FrameworkSteps['tables'], rows: RecordRow
  * The framework's steps as the migrations `migrate` applies around the app's own: `first`, the auth store's steps and
  * the schema modules' own statements, before the app's migrations, which may use what they make, with the row that
  * records them; `last`, what the modules make on the app's tables, after the migrations that make those tables, with
- * the row that records all of it. Each row goes in the transaction of what it records, so a run that stops after the
- * first goes on from it.
+ * the row that records all of it; or, without either, the rows alone. Each row goes in the transaction of what it
+ * records, so a run that stops after the first goes on from it.
  */
 export const frameworkEntries = (steps: FrameworkSteps): { first: DirMigration[]; last: DirMigration[] } => {
+  // Without a statement, only what the snapshot decided since the database's newest row.
+  if (steps.tables.length === 0 && steps.objects.length === 0) return { first: [entry("the framework's decisions", [], [steps.record, ...steps.signed])], last: [] }
   const tablesRows = steps.objects.length === 0 ? [steps.record, ...steps.signed] : [steps.progress!, ...steps.signed]
   const first = steps.tables.length === 0 ? [] : [entry(`the framework's steps (${names(steps.tables)})`, steps.tables, tablesRows)]
   const last = steps.objects.length === 0 ? [] : [entry(`the framework's objects on the app's tables (${names(steps.objects)})`, steps.objects, steps.tables.length === 0 ? [steps.record, ...steps.signed] : [steps.record])]

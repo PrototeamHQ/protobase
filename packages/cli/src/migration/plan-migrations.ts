@@ -8,7 +8,8 @@ import { pendingIn, unfinishedIds } from './record/pending'
 
 // What `migrate` would do, read-only: the migrations of `dir` the database has not applied, the ids of those whose
 // `.after.sql` has not finished with what finishes them, and the framework's steps where they go among the pending
-// ones; `undefined` steps while a pending file that states the framework's model comes before them.
+// ones; `undefined` steps while a pending file that states the framework's model comes before them, or a migration is
+// unfinished.
 const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun | undefined) => {
   if (framework) refuseSnapshotBehind(framework.target, framework.protobaseVersion)
   const migrations = await readMigrationDir(dir)
@@ -16,7 +17,8 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
     const pending = await pendingIn(tx, migrations)
     const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
     const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
-    const found = framework && split === 0 ? await frameworkSteps(tx, framework.target, framework.protobaseVersion) : undefined
+    // The steps are tried on the database as `migrate` finds it, once what a stopped run left unfinished is finished.
+    const found = framework && split === 0 && unfinished.length === 0 ? await frameworkSteps(tx, framework.target, framework.protobaseVersion) : undefined
     return { pending, unfinished, split, steps: found === 'unrecorded' ? undefined : found, unrecorded: found === 'unrecorded' }
   })
 }
@@ -35,6 +37,7 @@ export const planMigrations = async (sql: Sql, dir: string, out: (text: string) 
   const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
   for (const migration of pending.slice(0, split)) out(printed(migration))
   if (framework && split > 0) out(`-- the framework's steps follow ${pending[split - 1]!.file}, and are found once it is applied: run \`protobase migrate --plan\` again then\n\n`)
+  else if (framework && unfinished.length > 0) out("-- the framework's steps are found once the unfinished migrations are finished: run `protobase migrate --plan` again then\n\n")
   for (const migration of [...first, ...pending.slice(split), ...last]) out(printed(migration))
   const finishing = unfinished.length > 0 ? `${unfinished.length} to finish; ` : ''
   const framed = steps ? " and the framework's steps" : ''

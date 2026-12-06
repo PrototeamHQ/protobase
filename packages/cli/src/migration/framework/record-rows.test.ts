@@ -27,6 +27,16 @@ describe('tablesModel', () => {
     const next = snapshot({ orders: named, added: entry('d') })
     expect(tablesModel(snapshot({ orders: entry('a') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { capture: { orders: named } } } } })
   })
+
+  it("keeps a formula's column under a renamed field, which no statement drops, and not a rollup's function, which one does", () => {
+    const computed = (rollups: Record<string, ReturnType<typeof entry>>, formulas: Record<string, ReturnType<typeof entry>>): Snapshot => ({
+      ...snapshot({}),
+      model: { modules: { computed: { lastStep: 1, replaceables: {}, resources: { rollups, formulas } } } },
+    })
+    const before = computed({ 'orders.total': entry('a') }, { 'orders.net': entry('b') })
+    const next = computed({ 'orders.grand_total': entry('a') }, { 'orders.net_total': entry('b') })
+    expect(tablesModel(before, next)).toEqual({ modules: { computed: { lastStep: 1, replaceables: {}, resources: { formulas: { 'orders.net_total': entry('b') } } } } })
+  })
 })
 
 describe('frameworkRow', () => {

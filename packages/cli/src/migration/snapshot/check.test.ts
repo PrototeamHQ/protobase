@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename as rename_, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename as rename_, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkMigrations } from './check'
@@ -82,6 +82,14 @@ describe('protobase migration check', () => {
     await migrate(dir, organizations, () => 'organizations-id')
     expect((await readSnapshot(dir))!.endsAt).toEqual({ id: 'organizations-id', after: 'id-rename_sessions' })
     expect(await check(dir, organizations)).toEqual([])
+
+    // A newer one after it, as from a merged branch, or none left of it.
+    await rename(dir, 'rename_again')
+    await writeSnapshot(dir, { ...(await readSnapshot(dir))!, endsAt: { id: 'organizations-id', after: 'id-rename_sessions' } })
+    expect(await check(dir, organizations)).toContain("protobase.snapshot.json was written before 002_rename_again.sql, the newest migration that records the framework's schema")
+    await rm(path.join(migrationsOf(dir), '001_rename_sessions.sql'))
+    await rm(path.join(migrationsOf(dir), '002_rename_again.sql'))
+    expect(await check(dir, organizations)).toContain("protobase.snapshot.json comes after a migration that records the framework's schema, which the project no longer has")
   })
 
   it('reports a model edited by hand', async () => {
