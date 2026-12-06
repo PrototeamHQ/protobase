@@ -4,14 +4,18 @@ import { modelFiles, sharedNumbers, type MigrationFile } from './migration-files
 /**
  * What makes the snapshot disagree with the migration files, one line each: two files sharing a number, one of them
  * stating the framework's model, as after merging two branches that each wrote one, a snapshot that ends at a file
- * that is not the newest such file, or one whose model was edited since it was written. None when they agree.
+ * that is not the newest such file, or that comes after another one, or one whose model was edited since it was
+ * written. None when they agree.
  */
 export const inconsistencies = (snapshot: Snapshot | undefined, files: MigrationFile[]) => {
   const shared = sharedNumbers(files).map((same) => `${same.map(({ file }) => file).join(' and ')} share a number`)
   const newest = modelFiles(files).at(-1)
   if (!snapshot) return newest ? [...shared, `${newest.file} records the framework's schema, and the project has no ${snapshotFile}`] : shared
-  const endsAt = snapshot.endsAt.file
-  const ends = endsAt === undefined || newest?.header.id === snapshot.endsAt.id ? [] : [`${snapshotFile} ends at ${endsAt}, which is not the newest migration that records the framework's schema${newest ? `, ${newest.file}` : ''}`]
+  const { id, file, after } = snapshot.endsAt
+  const ends = file
+    ? newest?.header.id === id ? [] : [`${snapshotFile} ends at ${file}, which is not the newest migration that records the framework's schema${newest ? `, ${newest.file}` : ''}`]
+    : // A snapshot written without a file names the newest one it comes after.
+      newest && newest.header.id !== after ? [`${snapshotFile} was written before ${newest.file}, the newest migration that records the framework's schema`] : []
   const edited = modelHash(snapshot.model) === snapshot.modelHash ? [] : [`${snapshotFile}'s model does not match its modelHash: it was edited or merged by hand`]
   return [...shared, ...ends, ...edited]
 }

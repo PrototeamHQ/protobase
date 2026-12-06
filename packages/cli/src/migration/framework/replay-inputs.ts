@@ -24,13 +24,13 @@ export const rowDecisions = (model: Snapshot['model'], committed: Snapshot | und
 /**
  * What the snapshot chose for the tables of each sign-in module the config turns off since `before`, with the change
  * that recorded the choice: archive or delete as its kept entry records them, otherwise keep under the snapshot's own
- * change. A module the snapshot keeps no entry of has none, which the steps refuse.
+ * change, each with that entry as recorded. A module the snapshot keeps no entry of has none, which the steps refuse.
  */
 export const recordedOff = (committed: Snapshot | undefined, before: Snapshot | undefined, auth: AuthTarget | undefined): OffChoices | undefined => {
   if (!committed) return
   const choices = moduleChanges(before, auth).off.flatMap(({ module }) => {
     const kept = committed.decisions.modules.kept.find((entry) => entry.module === module)
-    return kept ? [[module, kept.off ? { choice: kept.off.choice, file: kept.off.file } : { choice: 'keep' as const, file: committed.endsAt.id }] as const] : []
+    return kept ? [[module, { ...(kept.off ? { choice: kept.off.choice, file: kept.off.file } : { choice: 'keep' as const, file: committed.endsAt.id }), kept }] as const] : []
   })
   return Object.fromEntries(choices)
 }
@@ -42,6 +42,28 @@ export const recordedOff = (committed: Snapshot | undefined, before: Snapshot | 
 export const replayedModules = (modules: ModuleTargets, committed: Snapshot | undefined, before: Snapshot | undefined): ModuleTargets => {
   const kept = Object.entries(committed?.model.modules ?? {}).filter(([id]) => !modules[id as SchemaModuleId] && !before?.model.modules?.[id as SchemaModuleId])
   return { ...modules, ...Object.fromEntries(kept.map(([id, model]) => [id, { names: model!.names ?? {}, resources: {} }])) }
+}
+
+/** The schema modules the snapshot keeps though the config no longer needs them, which nothing reads. */
+export const retiredModules = (committed: Snapshot, modules: ModuleTargets) =>
+  (Object.keys(committed.model.modules ?? {}) as SchemaModuleId[]).filter((id) => !modules[id])
+
+/**
+ * The model the database is held to: `model` but for the modules the snapshot keeps that the config no longer needs
+ * (`retired`), which stay as the database has them, a fresh one making them at this version's last step without the
+ * objects of any resource, while the snapshot keeps them at the step and with the objects they were left at.
+ */
+export const heldModel = (model: Snapshot['model'], retired: readonly SchemaModuleId[]): Snapshot['model'] => {
+  const modules = Object.fromEntries(Object.entries(model.modules ?? {}).filter(([id]) => !retired.includes(id as SchemaModuleId)))
+  return { ...(model.auth && { auth: model.auth }), ...(Object.keys(modules).length > 0 && { modules }) }
+}
+
+/** The model the record holds once the steps are applied: the snapshot's, with the database's own `retired` modules. */
+export const recordedModel = (committed: Snapshot['model'], next: Snapshot['model'], retired: readonly SchemaModuleId[]): Snapshot['model'] => {
+  const held = heldModel(committed, retired)
+  const own = Object.fromEntries(retired.flatMap((id) => (next.modules?.[id] ? [[id, next.modules[id]]] : [])))
+  const modules = { ...held.modules, ...own }
+  return { ...held, ...(Object.keys(modules).length > 0 && { modules }) }
 }
 
 // The modules whose decisions the database can be held to: those it has on, keeps or archived, and those the steps switch.

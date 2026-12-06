@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '../snapshot/snapshot-file'
 import { frameworkRow, tablesModel } from './record-rows'
 
-const entry = (digest: string) => ({ version: 1, digest, table: { name: 'orders' } })
+const entry = (digest: string) => ({ version: 1, digest, table: { name: 'orders' } as { name: string; schema?: string } })
 
 const snapshot = (resources: Record<string, ReturnType<typeof entry>>): Snapshot => ({
   format: 1,
@@ -20,6 +20,12 @@ describe('tablesModel', () => {
     const next = snapshot({ orders: entry('a'), lines: entry('changed'), added: entry('d') })
     expect(tablesModel(before, next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { capture: { orders: entry('a') } } } } })
     expect(tablesModel(undefined, next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {} } } })
+  })
+
+  it('keeps the objects of a resource whose table is now named with its schema, which the tables leave as they were', () => {
+    const named = { ...entry('a'), table: { schema: 'public', name: 'orders' } }
+    const next = snapshot({ orders: named, added: entry('d') })
+    expect(tablesModel(snapshot({ orders: entry('a') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { capture: { orders: named } } } } })
   })
 })
 

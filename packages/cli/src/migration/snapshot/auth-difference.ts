@@ -85,9 +85,11 @@ export const offHint = 'Run `protobase migration` in a terminal to choose what b
 
 /**
  * What becomes of the tables of the modules the config turns off: one choice for all of them, the run's own; or, by
- * module, the choice and the change that recorded it, as `migrate` takes them from the snapshot.
+ * module, the choice and the change that recorded it, as `migrate` takes them from the snapshot, with the entry it
+ * kept the module with (`kept`), its tables and the columns an archive or delete retires as that change found them,
+ * which a module turned off by a later change no longer names.
  */
-export type OffChoices = OffChoice | Partial<Record<ModuleId, { choice: OffChoice; file: string }>>
+export type OffChoices = OffChoice | Partial<Record<ModuleId, { choice: OffChoice; file: string; kept?: KeptModule }>>
 
 // The choice for `module`, and the change it names; `undefined` when none was made.
 const choiceOf = (off: OffChoices | undefined, module: ModuleId, file: string) => (typeof off === 'string' ? { choice: off, file } : off?.[module])
@@ -141,7 +143,8 @@ export const authDifference = (snapshot: Snapshot | undefined, target: AuthTarge
   const external = externalUser(snapshot, target) || target.names.users.keyTable !== undefined
   // Archive and delete keep the tables as keep does, until the sign-off archives them.
   const deferred = changes.off.map((module) => {
-    const { choice, file: recorded } = choiceOf(off, module.module, file)!
+    const { choice, file: recorded, kept } = { kept: undefined, ...choiceOf(off, module.module, file)! }
+    if (kept) return kept
     return choice === 'keep' ? module : { ...module, off: { choice, file: recorded, columns: retiredNames(target.names, module.module, existing, external) } }
   })
   const kept = keptAfter(snapshot?.decisions.modules.kept ?? [], { ...changes, off: deferred })

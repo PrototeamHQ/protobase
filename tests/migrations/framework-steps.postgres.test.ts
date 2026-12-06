@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { neededModules } from '@protobase/server'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
-import { snapshotBehind } from '../../packages/cli/src/migration/framework/framework-steps'
+import { noSnapshot, snapshotBehind } from '../../packages/cli/src/migration/framework/framework-steps'
 import { earlierMigrate } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
 import { authOf, counterIds } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { runMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
@@ -52,10 +52,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
 
   // `protobase migrate` on `url`: the project's files, and the framework's steps its snapshot records for `framework`;
   // with `null`, the files alone, as the migrate of a Protobase before it applied its own steps.
-  const migrate = async (url: string, projectDir: string, framework: { modules: typeof modules } | null = { modules }) => {
+  const migrate = async (url: string, projectDir: string, framework: { modules: typeof modules; auth?: typeof auth } | null = { modules }) => {
     const output: string[] = []
     const client = postgres(url, { max: 1, onnotice: () => {} })
-    const target = framework && { snapshot: await readSnapshot(projectDir), auth, modules: framework.modules }
+    const target = framework && { snapshot: await readSnapshot(projectDir), auth: framework.auth ?? auth, modules: framework.modules }
     await applyMigrations(client, path.join(projectDir, 'db/migrations'), (text) => output.push(text.trimEnd()), { ...(target && { framework: { target, protobaseVersion: '1.0.0' } }) }).finally(() => client.end())
     return output
   }
@@ -123,6 +123,31 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     const { computed: _, ...rest } = snapshot.model.modules!
     await writeSnapshot(dir, { ...snapshot, model: { ...snapshot.model, modules: rest } })
     await expect(migrate(url, dir)).rejects.toThrow(snapshotBehind)
+  })
+
+  it('keeps a module the config no longer needs as a fresh database makes it, without the objects the snapshot kept of it', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    // The rollup gone: the snapshot keeps the module, with the column its rollup added, which a fresh database never had.
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: () => 'retired' })
+    expect((await readSnapshot(dir))!.model.modules?.computed?.resources).toBeDefined()
+    const { url } = await database()
+
+    await migrate(url, dir, { modules: {} })
+    expect(await newestRecord(url)).toBe('retired')
+    expect(await migrate(url, dir, { modules: {} })).toEqual(['the database is up to date'])
+  })
+
+  it('applies the files alone while there is no snapshot to take the choice for a module the config turns off from', async () => {
+    const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await runMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: tokens, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    await migrate(url, dir, { modules: {}, auth: tokens })
+    await rm(path.join(dir, 'protobase.snapshot.json'))
+    await writeFile(path.join(dir, 'db/migrations/002_more.sql'), 'create table more (id integer primary key);\n')
+
+    expect(await migrate(url, dir, { modules: {} })).toEqual(['applying 002_more.sql', 'applied 1 migrations', noSnapshot])
   })
 
   it("applies the files alone, rolled back as one, without the framework's steps", async () => {

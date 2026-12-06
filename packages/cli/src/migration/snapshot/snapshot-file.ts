@@ -22,9 +22,10 @@ export type Snapshot = {
   protobaseVersion: string
   /**
    * The change it ends at, by id: the row of the record `migrate` inserts once it brought the database to it; with
-   * `file`, the migration that states it, such as a `--custom --record-config` file.
+   * `file`, the migration that states it, such as a `--custom --record-config` file; without, the id of the newest
+   * such migration it comes after (`after`), if any.
    */
-  endsAt: { id: string; file?: string }
+  endsAt: { id: string; file?: string; after?: string }
   /** The SHA-256 of `model` as written, which a hand-merged snapshot no longer matches. */
   modelHash: string
   /**
@@ -57,13 +58,19 @@ export const modelHash = (model: Snapshot['model']) => recordModelHash(model)
 /** The file's text: two-space JSON and a final newline, so the same snapshot is the same bytes. */
 export const snapshotText = (snapshot: Snapshot) => `${JSON.stringify(snapshot, null, 2)}\n`
 
+/**
+ * How to resolve a conflict in the snapshot: the change a branch recorded with `--custom --record-config` is in its
+ * snapshot alone, so that branch's is the one to keep, and `protobase migration` records the other's on top of it.
+ */
+export const conflictHint = `take the ${snapshotFile} of the branch that wrote a migration with \`protobase migration --custom --record-config\`, or the other branch's when neither did, and run \`protobase migration\` again`
+
 /** The snapshot's JSON as it stands, of any format; `undefined` when the project has none. */
 export const readSnapshotJson = async (projectDir: string): Promise<{ format: number } | undefined> => {
   const file = path.join(projectDir, snapshotFile)
   if (!existsSync(file)) return
   const text = await readFile(file, 'utf8')
   if (/^(<{7}|>{7}|={7})/m.test(text)) {
-    throw new Error(`${snapshotFile} has a merge conflict: take the other branch's ${snapshotFile} and run \`protobase migration\` again`)
+    throw new Error(`${snapshotFile} has a merge conflict: ${conflictHint}`)
   }
   return JSON.parse(text) as { format: number }
 }

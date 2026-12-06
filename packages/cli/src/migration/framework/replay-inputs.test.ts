@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { noInput } from '@protobase/server/internal'
 import { authDifference } from '../snapshot/auth-difference'
-import { authOf } from '../snapshot/project-fixture'
+import { authOf, testOrganizations } from '../snapshot/project-fixture'
 import type { Snapshot } from '../snapshot/snapshot-file'
 import { recordedOff, replayedModules, rowDecisions, sameDecisions } from './replay-inputs'
 
@@ -28,8 +28,25 @@ describe('recordedOff', () => {
   it('gives each module the config turns off the choice the snapshot recorded for it, with the change that did', () => {
     const before = storeWith()
     const committed = { ...before, endsAt: { id: 'third' }, decisions: { ...before.decisions, modules: { kept: [kept('organizations', { choice: 'archive', file: 'second' }), kept('personal_access_tokens')], archived: [] } } }
-    expect(recordedOff(committed, before, authOf({}, false))).toEqual({ organizations: { choice: 'archive', file: 'second' }, personal_access_tokens: { choice: 'keep', file: 'third' } })
+    expect(recordedOff(committed, before, authOf({}, false))).toEqual({
+      organizations: { choice: 'archive', file: 'second', kept: kept('organizations', { choice: 'archive', file: 'second' }) },
+      personal_access_tokens: { choice: 'keep', file: 'third', kept: kept('personal_access_tokens') },
+    })
     expect(recordedOff(undefined, before, authOf({}, false))).toBeUndefined()
+  })
+
+  it('keeps each module as the change that turned it off kept it, with the columns it retired, which a later one names no more', () => {
+    const before = storeWith()
+    // Organizations archived while personal access tokens stay on, whose table has a column of theirs; then tokens too.
+    const tokensOnly = { ...authOf({ personalAccessTokens: { prefix: 'app_' } }, false), organizations: testOrganizations }
+    const neither = { ...authOf({}, false), organizations: testOrganizations }
+    const first = authDifference(before, tokensOnly, 'archive', 'second')
+    const second = { ...before, endsAt: { id: 'second' }, model: { auth: first.model }, decisions: { ...before.decisions, modules: { kept: first.kept, archived: [] } } }
+    const last = authDifference(second, neither, 'archive', 'third')
+    const committed = { ...second, endsAt: { id: 'third' }, model: { auth: last.model }, decisions: { ...second.decisions, modules: { kept: last.kept, archived: [] } } }
+
+    const replayed = authDifference(before, neither, recordedOff(committed, before, neither), 'third')
+    expect(replayed.kept).toEqual(committed.decisions.modules.kept)
   })
 })
 

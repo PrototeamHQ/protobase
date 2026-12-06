@@ -1,7 +1,7 @@
 import type { Sql } from 'postgres'
 import { unfinishedAfter, type FrameworkRun } from './apply-migrations'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
-import { frameworkSteps, noSnapshot } from './framework/framework-steps'
+import { frameworkSteps, noSnapshot, refuseSnapshotBehind } from './framework/framework-steps'
 import type { DirMigration } from './record/migration-dir'
 import { readMigrationDir } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
@@ -10,6 +10,7 @@ import { pendingIn, unfinishedIds } from './record/pending'
 // `.after.sql` has not finished with what finishes them, and the framework's steps where they go among the pending
 // ones; `undefined` steps while a pending file that states the framework's model comes before them.
 const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun | undefined) => {
+  if (framework) refuseSnapshotBehind(framework.target, framework.protobaseVersion)
   const migrations = await readMigrationDir(dir)
   return sql.begin('read only', async (tx) => {
     const pending = await pendingIn(tx, migrations)

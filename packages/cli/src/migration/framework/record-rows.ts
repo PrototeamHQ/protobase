@@ -7,13 +7,23 @@ import type { Snapshot } from '../snapshot/snapshot-file'
 // on the app's tables follow them, so a run stopped between the two goes on from there, and one once all of it is.
 
 type Resources = NonNullable<ModuleModel['resources']>
+type Entry = Resources[string][string]
+
+// Whether the tables' statements left `had` as `entry` has it: the same statements on the same table and column, a
+// table named without a schema being in `public`, as the module's difference compares them.
+const sameObjects = (had: Entry, entry: Entry) =>
+  had.version === entry.version &&
+  had.digest === entry.digest &&
+  had.table.name === entry.table.name &&
+  (had.table.schema ?? 'public') === (entry.table.schema ?? 'public') &&
+  had.column === entry.column
 
 // The objects of each resource the database has once the tables are applied: those it had before that stay as they were,
 // under any key, as a field renamed over the same column keeps its objects, while the tables' statements removed the
 // others, whose new ones the objects write.
 const keptResources = (before: Resources | undefined, next: Resources | undefined): Resources | undefined => {
   const kept = Object.fromEntries(
-    Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([, entry]) => Object.values(before?.[name] ?? {}).some((had) => sameJson(had, entry))))]),
+    Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([, entry]) => Object.values(before?.[name] ?? {}).some((had) => sameObjects(had, entry))))]),
   )
   const used = Object.fromEntries(Object.entries(kept).filter(([, entries]) => Object.keys(entries).length > 0))
   return Object.keys(used).length > 0 ? used : undefined

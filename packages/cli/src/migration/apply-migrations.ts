@@ -2,7 +2,7 @@ import type { ISql, ReservedSql, Sql } from 'postgres'
 import { forceSetting, recordTable } from '@protobase/server/internal'
 import { adoptPublicRecord } from './adopt-public-record'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
-import { frameworkSteps, noSnapshot, type FrameworkTarget } from './framework/framework-steps'
+import { frameworkSteps, noSnapshot, refuseSnapshotBehind, type FrameworkTarget } from './framework/framework-steps'
 import { fillRow } from './record/fill-row'
 import { readMigrationDir, type DirMigration } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
@@ -104,6 +104,7 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
   await finishUnfinished(session, unfinished, migrations, out)
   // Without the framework's steps, or a snapshot to take them from, the files keep their batches, each rolled back as one.
   const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
+  if (framework) refuseSnapshotBehind(framework.target, framework.protobaseVersion)
   await applyAll(session, pending.slice(0, split), out, force)
   const found = framework && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
   const steps = found === 'unrecorded' ? undefined : found

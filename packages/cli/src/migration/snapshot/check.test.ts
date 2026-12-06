@@ -80,7 +80,7 @@ describe('protobase migration check', () => {
     await rename(dir, 'rename_sessions')
     const organizations = authOf({ tables: { session: { name: 'sessions' } }, organizations: { enabled: true } }, true)
     await migrate(dir, organizations, () => 'organizations-id')
-    expect((await readSnapshot(dir))!.endsAt).toEqual({ id: 'organizations-id' })
+    expect((await readSnapshot(dir))!.endsAt).toEqual({ id: 'organizations-id', after: 'id-rename_sessions' })
     expect(await check(dir, organizations)).toEqual([])
   })
 

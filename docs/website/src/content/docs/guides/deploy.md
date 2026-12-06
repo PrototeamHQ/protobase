@@ -179,6 +179,7 @@ services:
   migrate:
     image: ghcr.io/example/my-app:${APP_VERSION:?set it in .env}
     command: ["migrate", "/app"]
+    env_file: app.env
     environment:
       DATABASE_URL: postgres://app:${APP_DB_PASSWORD:?set it in .env}@postgres:5432/app
     depends_on:
@@ -215,7 +216,7 @@ networks:
           gateway: 172.30.87.1
 ```
 
-`docker compose up -d` starts Postgres, runs `migrate` once and starts the app only when it succeeded. The app and `migrate` connect as `app`, which owns its database but is no superuser (see the [assistant](/reference/assistant/) on why that matters); the superuser's password stays in `.env` and the `postgres` service. Postgres runs the init file only on an empty volume. `configs` with `content` needs a recent Compose v2 (tested with 2.39.4). The network's addresses are fixed so that `app.env` can name its gateway: if `172.30.87.0/24` is taken on the host, `up` stops with "Pool overlaps", so pick another range and change the gateway in `app.env` to match.
+`docker compose up -d` starts Postgres, runs `migrate` once and starts the app only when it succeeded. The app and `migrate` read `app.env`, as the config `migrate` loads may need the app's settings, and connect as `app`, which owns its database but is no superuser (see the [assistant](/reference/assistant/) on why that matters); the superuser's password stays in `.env` and the `postgres` service. Postgres runs the init file only on an empty volume. `configs` with `content` needs a recent Compose v2 (tested with 2.39.4). The network's addresses are fixed so that `app.env` can name its gateway: if `172.30.87.0/24` is taken on the host, `up` stops with "Pool overlaps", so pick another range and change the gateway in `app.env` to match.
 
 ### Local only by default
 

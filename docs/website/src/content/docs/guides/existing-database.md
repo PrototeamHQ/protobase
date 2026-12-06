@@ -67,9 +67,9 @@ npx protobase migrate --plan   # prints the SQL, applying nothing
 npx protobase migrate
 ```
 
-`protobase migration` records in `protobase.snapshot.json` what sign-in needs: the `auth` schema and its tables. `protobase migrate --plan` prints the statements; they only add, and never drop or change your tables. `protobase migrate` applies them with any migrations of your own in `db/migrations/`, in [transactional batches](/guides/deploy/#the-record-of-migrations), and records them in the `migrations` schema; a batch that commits stays when a later one fails.
+`protobase migration` records in `protobase.snapshot.json` what sign-in needs: the `auth` schema and its tables. `protobase migrate --plan` prints the statements: the framework's steps only add, and never drop or change your tables, while a pending migration of your own it prints with them does what you wrote, so review it apart. `protobase migrate` applies them with any migrations of your own in `db/migrations/`, in [transactional batches](/guides/deploy/#the-record-of-migrations), and records them in the `migrations` schema; a batch that commits stays when a later one fails.
 
-After a Protobase upgrade, run `npx protobase migration` again: the snapshot then records what the new version adds, and the next `protobase migrate` applies only that.
+After a Protobase upgrade, run `npx protobase migration` again: the snapshot then records what the new version adds, and the next `protobase migrate` applies only that of the framework's steps, with any migration of your own not applied yet.
 
 ## 6. Create the first admin and sign in
 

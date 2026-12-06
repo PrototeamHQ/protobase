@@ -50,7 +50,9 @@ export const frameworkChange = ({ before, auth, modules, off, id, protobaseVersi
   const joined = (parts: string[]) => (parts.length > 0 ? `${parts.join('\n\n')}\n` : undefined)
   const breaks = written.sections.flatMap(({ title, breaks }) => breaks.map((line) => `${title}: ${line}`))
   const decisions = before && { ...before.decisions, modules: { ...before.decisions.modules, kept: difference.kept } }
-  const next = nextSnapshot(decisions, difference.model, written.model, organizationsNow(auth), { id }, protobaseVersion)
+  // The newest migration stating the model that the snapshot comes after, which `migration check` finds it still is.
+  const after = before?.endsAt.file ? before.endsAt.id : before?.endsAt.after
+  const next = nextSnapshot(decisions, difference.model, written.model, organizationsNow(auth), { id, ...(after && { after }) }, protobaseVersion)
   return {
     tables,
     objects,

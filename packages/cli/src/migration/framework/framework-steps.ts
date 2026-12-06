@@ -7,7 +7,7 @@ import { frameworkChange, type FrameworkChange, type Section } from '../snapshot
 import { moduleChanges } from '../snapshot/module-changes'
 import { sameJson } from '../snapshot/same-json'
 import { frameworkRow, tablesModel } from './record-rows'
-import { recordedOff, replayedModules, rowDecisions, sameDecisions } from './replay-inputs'
+import { heldModel, recordedModel, recordedOff, replayedModules, retiredModules, rowDecisions, sameDecisions } from './replay-inputs'
 import { snapshotFile, snapshotFormat, type Snapshot } from '../snapshot/snapshot-file'
 
 /**
@@ -54,6 +54,15 @@ export const snapshotBehind = `${snapshotFile} does not record the framework's s
 export type FrameworkSteps = FrameworkChange & { record: RecordRow; progress: RecordRow | undefined; signed: RecordRow[] }
 
 /**
+ * Refuses a snapshot that does not record what the config and this version of Protobase need, from the snapshot alone,
+ * so `migrate` refuses it before it applies any file.
+ */
+export const refuseSnapshotBehind = (target: FrameworkTarget, protobaseVersion: string) => {
+  const committed = target.snapshot
+  if (committed && frameworkChange({ before: committed, auth: target.auth, modules: target.modules, off: undefined, id: committed.endsAt.id, protobaseVersion })) throw new Error(snapshotBehind)
+}
+
+/**
  * The framework's steps that bring the database from what its record holds (`recordedSnapshot`) to the project's
  * snapshot, read in `tx`: the same steps `protobase migration` compared, from the models alone, with each module's off
  * choice as the snapshot recorded it, and the modules it keeps that the database lacks. Refuses a snapshot that does
@@ -63,9 +72,11 @@ export type FrameworkSteps = FrameworkChange & { record: RecordRow; progress: Re
  * steps for later.
  */
 export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobaseVersion: string): Promise<FrameworkSteps | 'unrecorded' | undefined> => {
+  refuseSnapshotBehind(target, protobaseVersion)
   const committed = target.snapshot
-  if (committed && frameworkChange({ before: committed, auth: target.auth, modules: target.modules, off: undefined, id: committed.endsAt.id, protobaseVersion })) throw new Error(snapshotBehind)
   const before = await recordedSnapshot(tx, committed)
+  // Without a snapshot no module turned off has a choice recorded for its tables, so the steps wait for one.
+  if (!committed && moduleChanges(before, target.auth).off.length > 0) return 'unrecorded'
   const off = recordedOff(committed, before, target.auth)
   const modules = replayedModules(target.modules, committed, before)
   const change = frameworkChange({ before, auth: target.auth, modules, off, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion })
@@ -75,13 +86,16 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const next = before ? change.next : { ...change.next, decisions: { ...change.next.decisions, organizations: committed.decisions.organizations } }
   const switched = moduleChanges(before, target.auth)
   const switchedModules = [...switched.off, ...switched.revived].map(({ module }) => module)
-  if (!sameJson(next.model, committed.model) || !sameDecisions(next.decisions, committed.decisions, before, switchedModules)) throw new Error(snapshotBehind)
+  const retired = retiredModules(committed, target.modules)
+  if (!sameJson(heldModel(next.model, retired), heldModel(committed.model, retired)) || !sameDecisions(next.decisions, committed.decisions, before, switchedModules)) throw new Error(snapshotBehind)
+  // The modules the config no longer needs stay as the database has them, or as a fresh one makes them.
+  const model = retired.length > 0 ? recordedModel(committed.model, next.model, retired) : committed.model
   const taken = target.contractions ? await target.contractions(change.tables, target.auth ? droppedTableIds(target.auth.names) : []) : []
   const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   const additive = breaks.length === 0
   const split = change.tables.length > 0 && change.objects.length > 0
-  const tables = split ? tablesModel(before, next) : committed.model
-  const record = frameworkRow(committed.endsAt.id, committed, committed.model, next.decisions, additive, split ? change.objectsAfter : change.after)
+  const tables = split ? tablesModel(before, next) : model
+  const record = frameworkRow(committed.endsAt.id, committed, model, next.decisions, additive, split ? change.objectsAfter : change.after)
   const progress = split ? frameworkRow(`${committed.endsAt.id}:tables`, committed, tables, next.decisions, additive, change.tablesAfter) : undefined
   // The earlier changes that turned a module off with archive or delete, which this one applies, recorded as applied with it.
   const earlier = [...new Set(next.decisions.modules.kept.flatMap(({ module, off: kept }) => (kept && switched.off.some((entry) => entry.module === module) && kept.file !== committed.endsAt.id ? [kept.file] : [])))]
