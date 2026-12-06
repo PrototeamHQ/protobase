@@ -71,7 +71,8 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const change = frameworkChange({ before, auth: target.auth, modules, off, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion })
   if (!change) return
   if (!committed) return 'unrecorded'
-  const { next } = change
+  // A fresh database has no history of organizations: it takes the snapshot's, which no step changes.
+  const next = before ? change.next : { ...change.next, decisions: { ...change.next.decisions, organizations: committed.decisions.organizations } }
   const switched = moduleChanges(before, target.auth)
   const switchedModules = [...switched.off, ...switched.revived].map(({ module }) => module)
   if (!sameJson(next.model, committed.model) || !sameDecisions(next.decisions, committed.decisions, before, switchedModules)) throw new Error(snapshotBehind)

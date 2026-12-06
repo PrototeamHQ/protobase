@@ -137,7 +137,7 @@ The schema is pg-boss's tables at its pinned schema version, plus Protobase's `j
 
 ```sh
 bun run protobase migration   # records the jobs schema's steps in protobase.snapshot.json when it lacks them
-bun run db:migrate
+bun run protobase migrate     # applies them, with the project's migrations
 ```
 
 Step 1 is pg-boss's own construction plan for schema version 45, copied into Protobase without its `BEGIN` and `COMMIT` and with any `CONCURRENTLY` index build made a plain one, so it runs in the transaction `protobase migrate` applies it in; pg-boss stays pinned to an exact version, and a newer pg-boss comes with a step of its own holding its migration plan. Protobase's functions are written whole at their version after the steps, and again when a newer Protobase changes them. [`protobase migration`](/reference/cli/#migration) records the step and the functions' version in `protobase.snapshot.json`, and [`protobase migrate`](/reference/cli/#migrate) applies both from it. The server never creates or migrates it: `protobase dev`, `protobase serve` and `protobase worker` read the [record of migrations](/guides/deploy/#the-record-of-migrations) at startup and refuse to start while it lacks the jobs schema or has it at an older step or functions version, naming what is missing. A jobs schema an earlier version's `protobase migration` wrote, before the snapshot recorded it, is described once with [`protobase migration baseline`](/reference/cli/#migration).

@@ -23,7 +23,7 @@ const body = (recordConfig: boolean) =>
   [
     recordConfig
       ? `-- Written by hand; \`protobase migration --custom\` numbered it and made ${snapshotFile} end at it. \`protobase migrate\` applies it before the framework's own steps.`
-      : "-- Written by hand; `protobase migration --custom` numbered it. `protobase migrate` applies it after the framework's own steps, so it can use what they make.",
+      : "-- Written by hand; `protobase migration --custom` numbered it. `protobase migrate` applies it after the framework's tables and functions, which it can use, and before the framework's objects on the app's tables, which it cannot change in the same run.",
     ...(recordConfig
       ? ['-- It breaks older code, as a rename does: once it is applied, the version before refuses to start on the database, and rolling back to it is blocked.']
       : ['-- Say what it is among the lines above: `-- protobase:additive` once it only adds, which `protobase migration check` lints, or `-- protobase:breaks-older-code` when it takes from older code what it reads, such as a rename or a dropped column; the version before then refuses to start on the database, and rolling back to it is blocked.']),

@@ -53,8 +53,8 @@ const applyBatch = (tx: ReservedSql, batch: DirMigration[], out: (text: string) 
       out(`applying ${migration.file}\n`)
       await tx`select set_config('migrations.file', ${migration.text}, true)`
       await tx.unsafe(executeFile)
-      if (migration.framework) continue
-      await tx`insert into migrations.applied (name) values (${migration.file}) on conflict (name) do nothing`
+      // The framework's steps have no file to record by name; their row takes the indexes their after-statements build.
+      if (!migration.framework) await tx`insert into migrations.applied (name) values (${migration.file}) on conflict (name) do nothing`
       await fillRow(tx, migration)
     }
   })
@@ -102,8 +102,8 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
     return { pending: await pendingIn(session, migrations), unfinished: await unfinishedIds(session) }
   })
   await finishUnfinished(session, unfinished, migrations, out)
-  // Without the framework's steps the files keep their batches, each rolled back as one.
-  const split = framework ? frameworkSplit(pending) : 0
+  // Without the framework's steps, or a snapshot to take them from, the files keep their batches, each rolled back as one.
+  const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
   await applyAll(session, pending.slice(0, split), out, force)
   const found = framework && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
   const steps = found === 'unrecorded' ? undefined : found

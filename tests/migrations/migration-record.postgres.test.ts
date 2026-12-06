@@ -7,6 +7,8 @@ import { writeAuthMigration } from '../../packages/cli/src/auth/write-migration'
 import { recordBlock, type RecordRow } from '../../packages/cli/src/migration/record/record-block'
 import { checkMigrationRecord } from '../../packages/server/src/migration-record/check-record'
 import { writeBaseline } from '../../packages/cli/src/migration/baseline/write-baseline'
+import { frameworkEntries } from '../../packages/cli/src/migration/framework/framework-entries'
+import { frameworkSteps } from '../../packages/cli/src/migration/framework/framework-steps'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { stepsText } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { runMigration, type MigrationWritten } from '../../packages/cli/src/migration/snapshot/run-migration'
@@ -346,6 +348,18 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
 
     const written = await migrateModels(project, auth, computed, 'computed-id')
     expect(written.change!.after).toContain('update "public"."orders"')
+    // The framework's steps committed, as a run stopped before what runs once they commit leaves them: the values are
+    // still unset, and startup refuses until `migrate` finishes them.
+    const client = postgres(database.url, { max: 1, onnotice: () => {} })
+    const steps = await frameworkSteps(client, { snapshot: await readSnapshot(project), auth: targetOf(auth), modules }, '1.0.0')
+    if (typeof steps !== 'object') throw new Error('No framework steps to apply')
+    const { first, last } = frameworkEntries(steps)
+    await client.begin(async (tx) => {
+      for (const { text } of [...first, ...last]) await tx.unsafe(text)
+    })
+    await client.end()
+    expect(await amounts(database)).toEqual([{ amount: null }])
+    await expect(check(auth, modules)).rejects.toThrow("The database's migrations have not finished, so the server will not start")
     await written.apply(database)
     expect(await amounts(database)).toEqual([{ amount: 14 }])
     expect((await sql<{ done: boolean }>`select completed_at is not null as done from ${sql.raw(recordTable)} where id = 'computed-id'`.execute(database.db)).rows).toEqual([{ done: true }])

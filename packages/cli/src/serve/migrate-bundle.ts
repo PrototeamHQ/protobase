@@ -7,6 +7,7 @@ import { bundleConfigFile } from '../worker/start-worker'
 import { configFramework } from '../migration/framework/project-framework'
 import { checkBundleManifest } from './bundle-manifest'
 import { loadBundle } from './load-bundle'
+import { protobaseVersion } from '../version/version'
 
 /**
  * The runtime's `migrate`: applies the migrations the bundle carries to DATABASE_URL with the framework's own steps
@@ -25,9 +26,13 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   if (!env.DATABASE_URL) throw new Error('No database: set DATABASE_URL')
   const migrations = path.join(dir, manifest.migrations)
   if (!existsSync(migrations)) throw new Error(`The bundle's manifest names ${manifest.migrations}, which the bundle lacks: build it again`)
-  const framework = await configFramework(await loadBundle(file), migrations, env.DATABASE_URL)
+  // A bundle built on another release records the steps of that release, which this one does not write: its files go
+  // alone, and `migrate-release` brings the database to this release's steps.
+  const sameRelease = manifest.shell.protobase === protobaseVersion
+  const framework = sameRelease ? await configFramework(await loadBundle(file, 'tool'), migrations, env.DATABASE_URL) : undefined
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
-  await applyMigrations(sql, migrations, out, { framework })
+  await applyMigrations(sql, migrations, out, framework && { framework })
   await sql.end()
+  if (!sameRelease) out(`the bundle was built on Protobase ${manifest.shell.protobase} and this runtime is ${protobaseVersion}: run \`migrate-release\` for the framework's steps\n`)
 }

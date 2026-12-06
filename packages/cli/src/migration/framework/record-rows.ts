@@ -9,10 +9,11 @@ import type { Snapshot } from '../snapshot/snapshot-file'
 type Resources = NonNullable<ModuleModel['resources']>
 
 // The objects of each resource the database has once the tables are applied: those it had before that stay as they were,
-// as the tables' statements removed the others, whose new ones the objects write.
+// under any key, as a field renamed over the same column keeps its objects, while the tables' statements removed the
+// others, whose new ones the objects write.
 const keptResources = (before: Resources | undefined, next: Resources | undefined): Resources | undefined => {
   const kept = Object.fromEntries(
-    Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([key, entry]) => sameJson(before?.[name]?.[key], entry)))]),
+    Object.entries(next ?? {}).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([, entry]) => Object.values(before?.[name] ?? {}).some((had) => sameJson(had, entry))))]),
   )
   const used = Object.fromEntries(Object.entries(kept).filter(([, entries]) => Object.keys(entries).length > 0))
   return Object.keys(used).length > 0 ? used : undefined

@@ -50,35 +50,35 @@ const limitsMigrations = (migrations: MigrationFile[], files: string[]) => {
 
 /**
  * Refuses when one of `files`, the auth store's migrations of `dir`, that Protobase wrote holds other features'
- * statements too, or when Protobase wrote one of them and one of the migrations that stay, since removing the snapshot
- * with the first leaves no snapshot ending at the second.
+ * statements too; when Protobase wrote one of them and one of the migrations that stay, since removing the store from
+ * the snapshot with the first leaves no snapshot ending at the second; and, as the snapshot in `projectDir` records the
+ * store, when a migration that stays states its model, such as a rename written by hand, which the store started again
+ * would not match. Run before the import writes anything.
  */
-export const refuseStoreRemoval = async (dir: string, files: string[]) => {
+export const refuseStoreRemoval = async (projectDir: string, dir: string, files: string[]) => {
   const migrations = await readMigrationFiles(dir)
   const mixed = migrations.filter(({ file, header }) => header && files.includes(file) && !authOnly.test(file)).map(({ file }) => file)
   if (mixed.length > 0) throw new Error(`${mixed.join(', ')} ${mixed.length === 1 ? 'holds' : 'hold'} other features' statements next to the auth migrations Supabase's users replace; move them to a migration of their own first, leaving the auth statements in a file named \`<number>_auth.sql\``)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
-  const limits = limitsMigrations(migrations, files)
-  const kept = migrations.filter(({ file, header }) => header && !files.includes(file) && !limits.includes(file)).map(({ file }) => file)
+  const removed = [...files, ...limitsMigrations(migrations, files)]
+  const kept = migrations.filter(({ file, header }) => header && !removed.includes(file)).map(({ file }) => file)
   if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; delete ${kept.length === 1 ? 'it' : 'them'} first, with what ${kept.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
+  const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
+  const stating = modelFiles(migrations).filter(({ file }) => !removed.includes(file)).map(({ file }) => file)
+  if (snapshot?.model.auth && stating.length > 0) throw new Error(`${stating.join(', ')} ${stating.length === 1 ? 'states' : 'state'} the model of the auth store Supabase's users replace; delete ${stating.length === 1 ? 'it' : 'them'} first, with what ${stating.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
 }
 
 /**
- * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them or the project's
- * snapshot records the store, the snapshot, with the rate limits' migrations; the auth migration written next starts
- * it again, and `protobase migration` records the rest of the config. Refuses first, as `refuseStoreRemoval` does, and
- * while a migration that stays states the store's model, deleting nothing.
+ * Deletes `files`, the auth store's migrations of `dir`, with the rate limits' migrations, and, when Protobase wrote one
+ * of them or the project's snapshot records the store, the snapshot, so `migrate` applies the import's files alone until
+ * the auth migration written next starts it again and the rest of the config is recorded with it. Refuses first, as
+ * `refuseStoreRemoval` does, deleting nothing.
  */
 export const removeStoreMigrations = async (projectDir: string, dir: string, files: string[]) => {
-  await refuseStoreRemoval(dir, files)
+  await refuseStoreRemoval(projectDir, dir, files)
   const migrations = await readMigrationFiles(dir)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
   const snapshot = (await readSnapshotJson(projectDir)) as Snapshot | undefined
-  // A migration that stays and states the model of the store, such as a rename written by hand, would refuse the
-  // snapshot started again without it: refused here, before anything is deleted.
-  const removed = [...files, ...limitsMigrations(migrations, files)]
-  const stating = modelFiles(migrations).filter(({ file }) => !removed.includes(file)).map(({ file }) => file)
-  if (snapshot?.model.auth && stating.length > 0) throw new Error(`${stating.join(', ')} ${stating.length === 1 ? 'states' : 'state'} the model of the auth store Supabase's users replace; delete ${stating.length === 1 ? 'it' : 'them'} first, with what ${stating.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
-  for (const file of removed) await rm(path.join(dir, file))
-  if (headed || snapshot?.model.auth) await removeSnapshot(projectDir)
+  for (const file of [...files, ...limitsMigrations(migrations, files)]) await rm(path.join(dir, file))
+  if (snapshot && (headed || snapshot.model.auth)) await removeSnapshot(projectDir)
 }
