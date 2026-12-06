@@ -21,7 +21,7 @@ Connection string:
 postgres://protobase:protobase@localhost:55432/real_estate
 ```
 
-Scripts read `DATABASE_URL` and fall back to the string above, but for `db:migrate` (`protobase migrate`), which needs it set, in the environment or the `.env`. This example keeps its own git-ignored `.env` (a copy of `.env.example`) next to `package.json`: the nearest `.env` wins, so `protobase dev` and `serve` here use the real estate database while the ERP's `.env` points it at its own.
+Scripts read `DATABASE_URL` and fall back to the string above, but for `db:migrate` and `db:reset`, whose `protobase migrate` needs it set, in the environment or the `.env`. This example keeps its own git-ignored `.env` (a copy of `.env.example`) next to `package.json`: the nearest `.env` wins, so `protobase dev` and `serve` here use the real estate database while the ERP's `.env` points it at its own.
 
 ## Tables
 

@@ -19,7 +19,7 @@ Connection string (port 55432 avoids a local Postgres on 5432):
 postgres://protobase:protobase@localhost:55432/protobase
 ```
 
-Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` next to `package.json` (a copy of `.env.example`), and fall back to the string above, but for `db:migrate` (`protobase migrate`), which needs it set, such as with `cp .env.example .env`.
+Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` next to `package.json` (a copy of `.env.example`), and fall back to the string above, but for `db:migrate` and `db:reset`, whose `protobase migrate` needs it set, such as with `cp .env.example .env`.
 
 ## Tables
 
