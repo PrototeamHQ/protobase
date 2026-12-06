@@ -9,9 +9,10 @@ resources: the first change adds its first tables and resources.
 
 - Every schema change is a new migration file in `db/migrations/`, numbered after the last one (`013_customers.sql`).
   Never edit or remove a migration that exists: it has already run on the live database.
-- Protobase's own schema, such as the auth schema, is not in `db/migrations/`: `protobase.snapshot.json` records it,
-  and `db:migrate` applies it. After upgrading Protobase or changing what the config turns on, run
-  `bun run protobase migration` and commit the snapshot it rewrites.
+- New steps of Protobase's own schema, such as the auth schema's, are not written into `db/migrations/`:
+  `protobase.snapshot.json` records them, and `db:migrate` applies them. The files an earlier Protobase wrote there,
+  such as the auth migrations, stay and apply in their order with the others. After upgrading Protobase or changing
+  what the config turns on, run `bun run protobase migration` and commit the snapshot it rewrites.
 - Expand only, where possible: add tables, columns and indexes, and keep what the running app still reads. Rename or
   drop only when asked to, once nothing uses it.
 

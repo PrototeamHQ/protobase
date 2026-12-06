@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import postgres from 'postgres'
-import { readManifest } from '../bundle/manifest'
+import { manifestFile, readManifest } from '../bundle/manifest'
 import { applyMigrations } from '../migration/apply-migrations'
 import { bundleConfigFile } from '../worker/start-worker'
 import { configFramework } from '../migration/framework/project-framework'
@@ -27,12 +28,14 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   const migrations = path.join(dir, manifest.migrations)
   if (!existsSync(migrations)) throw new Error(`The bundle's manifest names ${manifest.migrations}, which the bundle lacks: build it again`)
   // A bundle built on another release records the steps of that release, which this one does not write: its files go
-  // alone, and `migrate-release` brings the database to this release's steps.
-  const sameRelease = manifest.shell.protobase === protobaseVersion
+  // alone, and `migrate-release` brings the database to this release's steps. The release is the manifest's `protobase`,
+  // the framework the bundle was built with, which its shell's copy, from the building CLI, may differ from.
+  const built = (JSON.parse(await readFile(path.join(dir, manifestFile), 'utf8')) as { protobase: string }).protobase
+  const sameRelease = built === protobaseVersion
   const framework = sameRelease ? await configFramework(await loadBundle(file, 'tool'), migrations, env.DATABASE_URL) : undefined
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
   await applyMigrations(sql, migrations, out, framework && { framework })
   await sql.end()
-  if (!sameRelease) out(`the bundle was built on Protobase ${manifest.shell.protobase} and this runtime is ${protobaseVersion}: run \`migrate-release\` for the framework's steps\n`)
+  if (!sameRelease) out(`the bundle was built on Protobase ${built} and this runtime is ${protobaseVersion}: run \`migrate-release\` for the framework's steps\n`)
 }

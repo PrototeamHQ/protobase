@@ -39,11 +39,11 @@ const createDatabase = async () => {
 // A bundle as `protobase build` lays it out, whose config turns on nothing of the framework's schema, which `migrate`
 // loads for the names of the framework's steps.
 const folders: string[] = []
-const createBundle = async (migrations: Record<string, string> | undefined) => {
+const createBundle = async (migrations: Record<string, string> | undefined, versions = { protobase: protobaseVersion, shell: protobaseVersion }) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-bundle-'))
   folders.push(dir)
-  const shell = { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html'] }
-  const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell }
+  const shell = { protobase: versions.shell, pluginApi: 1, paths: ['/index.html'] }
+  const manifest = { version: 3, protobase: versions.protobase, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell }
   await writeFile(path.join(dir, manifestFile), JSON.stringify(migrations ? { ...manifest, migrations: 'migrations' } : manifest))
   await writeFile(path.join(dir, 'protobase.config.js'), "export const own = { config: { url: 'http://localhost:1', auth: false }, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n")
   if (!migrations) return dir
@@ -94,6 +94,17 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
 
     const again = await migrate(bundle, { DATABASE_URL: databaseUrl })
     expect(again.stdout).toBe('the database is up to date\n')
+  })
+
+  it("takes the framework's steps by the release the bundle was built with, not its shell's copy", async () => {
+    const files = { '001_one.sql': 'create table one ();\n' }
+    const newerShell = await migrate(await createBundle(files, { protobase: protobaseVersion, shell: '999.0.0' }), { DATABASE_URL: await createDatabase() })
+    expect(newerShell.stdout).toBe('applying 001_one.sql\napplied 1 migrations\n')
+    expect(newerShell.status).toBe(0)
+
+    const otherRelease = await migrate(await createBundle(files, { protobase: '0.0.1', shell: protobaseVersion }), { DATABASE_URL: await createDatabase() })
+    expect(otherRelease.stdout).toBe(`applying 001_one.sql\napplied 1 migrations\nthe bundle was built on Protobase 0.0.1 and this runtime is ${protobaseVersion}: run \`migrate-release\` for the framework's steps\n`)
+    expect(otherRelease.status).toBe(0)
   })
 
   it('says so for a bundle without migrations, needing no database', async () => {

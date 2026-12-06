@@ -5,14 +5,18 @@ import path from 'node:path'
 import { loadConfigOrganizations } from '../auth/config-organizations'
 import { writeAuthMigration } from '../auth/write-migration'
 import { configModules } from '../config/project-modules'
+import { configFileOf } from '../config/read-config'
+import { loadSourceConfig } from '../config/source-config'
+import { withDevUrl } from '../config/tool-url'
 import { connect } from '../db/connect'
+import { loadNearestEnvFile } from '../dev/env'
 import { runDoctor } from '../doctor/run'
-import { loadMigrationConfig } from '../migration/load-project'
 import { authTarget } from '../migration/snapshot/auth-target'
 import { refuseInconsistent } from '../migration/snapshot/consistency'
 import { readMigrationFiles } from '../migration/snapshot/migration-files'
 import { runMigration } from '../migration/snapshot/run-migration'
 import { readSnapshot } from '../migration/snapshot/snapshot-file'
+import { importProjectFiles } from '../project/import-project-file'
 import { runScaffold } from '../scaffold/run'
 import { loadProjectAuth } from '../users/load-auth'
 import { protobaseVersion } from '../version/version'
@@ -60,6 +64,21 @@ const doctorOutput = async (url: string, configDir: string, projectDir: string) 
 }
 
 /**
+ * Records in the snapshot the rest of the framework's schema the config of the project in `projectDir` needs, such as
+ * the limits schema sign-in counts its tries in, as `protobase migration` records it, for `protobase migrate` to apply
+ * with the migrations. The import may just have added jobs to protobase.config.ts, which Bun keeps as it first loaded
+ * it, for the project's auth: the config file is imported under a name of its own, so the recording sees them.
+ */
+export const recordFrameworkSchema = async (projectDir: string, migrationsDir: string) => {
+  const configFile = configFileOf(projectDir)
+  const fresh = `?fresh=${randomUUID()}`
+  const importModules = (files: string[]) => importProjectFiles(files.map((file) => (file === configFile ? `${file}${fresh}` : file)), projectDir)
+  loadNearestEnvFile(projectDir)
+  const config = await withDevUrl(await loadSourceConfig(projectDir, { command: 'tool', importModules }), projectDir)
+  return runMigration({ projectDir, dir: migrationsDir, auth: await authTarget(config), modules: await configModules(config), database: undefined, protobaseVersion, newId: randomUUID })
+}
+
+/**
  * The import's second run, once the schema migration is applied: loads the data dump, with the replay of Vault's
  * secrets, pgmq's queues and pg_cron's jobs when the dump made one, in one transaction, deletes both, scaffolds the
  * config from the imported tables of the app's schemas, leaving the project's own alone and making those of the
@@ -101,10 +120,7 @@ export const runLoadPhase = async (options: LoadOptions, out: (text: string) => 
 
   const authFile = await writeAuthMigration({ auth, projectDir: options.projectDir, dir: options.migrationsDir, name: 'auth', organizations: await loadConfigOrganizations(options.projectDir) })
   if (authFile) out(`wrote ${path.relative(options.projectDir, authFile)}, Better Auth's tables next to auth.users\n`)
-  // The rest of the framework's schema the config needs, such as the limits schema sign-in counts its tries in, recorded
-  // in the snapshot as `protobase migration` records it, for `protobase migrate` to apply with the migrations.
-  const config = await loadMigrationConfig(options.projectDir)
-  const recorded = await runMigration({ projectDir: options.projectDir, dir: options.migrationsDir, auth: await authTarget(config), modules: await configModules(config), database: undefined, protobaseVersion, newId: randomUUID })
+  const recorded = await recordFrameworkSchema(options.projectDir, options.migrationsDir)
   if (recorded.snapshot) out(`recorded in ${path.relative(options.projectDir, recorded.snapshot)} the rest of the framework's schema the config needs, which \`protobase migrate\` applies\n`)
   const accountsFile = await writeMigration(options.migrationsDir, 'supabase_accounts', accountsMigration())
   out(`wrote ${path.relative(options.projectDir, path.join(options.migrationsDir, accountsFile))}, the users' accounts with their Supabase passwords and social providers\n`)
