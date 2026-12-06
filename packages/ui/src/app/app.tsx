@@ -437,13 +437,13 @@ const PublicFormGate = ({ baseUrl, client, ui, children }: Pick<AppProps, 'baseU
 }
 
 // A guest link opens the guest's page, for someone with no account, and nothing else of the app.
-const GuestCallGate = ({ baseUrl, children }: { baseUrl?: string; children: ReactNode }) => {
+const GuestCallGate = ({ baseUrl, socketOrigin, children }: { baseUrl?: string; socketOrigin?: string; children: ReactNode }) => {
   const address = useGuestCallAddress()
   const { basePath } = useRouter()
   if (!address) return children
   const api = new URL(baseUrl ?? '/api/v1', window.location.href)
   const systemPath = `${api.origin}${api.pathname.slice(0, api.pathname.lastIndexOf('/'))}`
-  return <GuestCallPage link={address.token} systemPath={systemPath} base={`${window.location.origin}${basePath}`} />
+  return <GuestCallPage link={address.token} systemPath={systemPath} base={`${window.location.origin}${basePath}`} {...(socketOrigin && { socketOrigin })} />
 }
 
 /**
@@ -488,7 +488,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
                 <PluginSourceProvider {...(pluginLoader && { loader: pluginLoader })} {...(pluginSource && { source: pluginSource })}>
                   <AuthLocale>
                     <PublicFormGate baseUrl={rest.baseUrl} client={rest.client} ui={rest.ui}>
-                      <GuestCallGate {...(rest.baseUrl && { baseUrl: rest.baseUrl })}>
+                      <GuestCallGate {...(rest.baseUrl && { baseUrl: rest.baseUrl })} {...(rest.socketOrigin && { socketOrigin: rest.socketOrigin })}>
                         <AuthGate workspace={workspace}>
                           <Authenticated workspace={workspace} {...rest} />
                         </AuthGate>

@@ -353,6 +353,11 @@ describe('functionSocketUrl', () => {
       expect(client.functionSocketUrl('call', { key: '7' })).toBe('wss://app.example/api/functions/call?key=7')
     }
   })
+
+  it('puts a relative baseUrl on socketOrigin where there is no page', () => {
+    expect(globalThis.location).toBeUndefined()
+    expect(createClient({ socketOrigin: 'https://app.example' }).functionSocketUrl('call')).toBe('wss://app.example/api/functions/call')
+  })
 })
 
 describe('invoke', () => {

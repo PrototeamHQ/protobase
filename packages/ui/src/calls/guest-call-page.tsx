@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { guestCallsPath } from '@protobase/schema/internal'
 import { Button } from '../primitives/button'
 import { Input } from '../primitives/input'
+import { callSocketSystemPath } from './call-socket-path'
 import { CallView } from './call-view'
 import { guestAdmission } from './guest-admission'
 import { guestCallLink } from './guest-call-link'
@@ -15,6 +16,8 @@ export type GuestCallPageProps = {
   systemPath: string
   /** The app's base, which the guest link is at. */
   base: string
+  /** Where the call's socket connects, when not on `systemPath`'s origin (see `ClientOptions.socketOrigin`). */
+  socketOrigin?: string
 }
 
 /**
@@ -22,7 +25,7 @@ export type GuestCallPageProps = {
  * and camera, Ask to join, the wait in the lobby until someone in the call lets them in, and the call. They reach
  * nothing else of the app: the page asks only the lobby and the guest call socket.
  */
-export const GuestCallPage = ({ link, systemPath, base }: GuestCallPageProps) => {
+export const GuestCallPage = ({ link, systemPath, base, socketOrigin }: GuestCallPageProps) => {
   const [draft, setDraft] = useState('')
   const [name, setName] = useState<string>()
   const [left, setLeft] = useState(false)
@@ -64,7 +67,7 @@ export const GuestCallPage = ({ link, systemPath, base }: GuestCallPageProps) =>
   }
   return (
     <main className="h-[100dvh]">
-      <CallView url={guestCallsPath(systemPath, 'socket')} admission={admission} name={name} nameOf={() => text('someone')} leave={{ href: here, onFollow: () => setLeft(true) }} />
+      <CallView url={guestCallsPath(callSocketSystemPath(systemPath, socketOrigin), 'socket')} admission={admission} name={name} nameOf={() => text('someone')} leave={{ href: here, onFollow: () => setLeft(true) }} />
     </main>
   )
 }

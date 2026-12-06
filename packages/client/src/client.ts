@@ -35,9 +35,9 @@ const nameOf = (resource: ResourceRef) => (typeof resource === 'string' ? resour
 
 // `/api/channels` beside the API, as a WebSocket URL on the API's origin, the page's for a relative one.
 // The socket URL of a path below the API's system path, which is the base URL without its last segment (`/api`), on
-// `socketOrigin` when given.
+// `socketOrigin` when given. A relative base URL is the page's, or `socketOrigin`'s without a page.
 const systemSocketUrl = (baseUrl = '/api/v1', path: string, socketOrigin?: string) => {
-  const onApi = new URL(`${baseUrl.replace(/\/[^/]*$/, '')}${path}`, globalThis.location?.href)
+  const onApi = new URL(`${baseUrl.replace(/\/[^/]*$/, '')}${path}`, globalThis.location?.href ?? socketOrigin)
   const url = socketOrigin ? new URL(`${onApi.pathname}${onApi.search}`, socketOrigin) : onApi
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.toString()
