@@ -66,16 +66,12 @@ const readerSql = (schemas: string[]) => `
   ${schemas.map((schema) => `grant usage on schema ${schema} to ${reader}; grant select on all tables in schema ${schema} to ${reader};`).join('\n  ')}
 `
 
-// Writes the project's migrations with `protobase migration` and applies them in one transaction, as its migrate step does.
+// Records the framework's schema with `protobase migration` and applies it with `protobase migrate`, as the project's migrate step does.
 const migrate = async () => {
-  const written = await run([bin, 'migration'], projectDir, { DATABASE_URL: ownerUrl })
-  if (written.status !== 0) throw new Error(`protobase migration failed:\n${written.stderr}`)
-  const dir = path.join(projectDir, 'db/migrations')
-  const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} })
-  await sql.begin(async (tx) => {
-    for (const file of (await readdir(dir)).sort()) await tx.unsafe(await readFile(path.join(dir, file), 'utf8'))
-  })
-  await sql.end()
+  for (const command of ['migration', 'migrate']) {
+    const result = await run([bin, command], projectDir, { DATABASE_URL: ownerUrl })
+    if (result.status !== 0) throw new Error(`protobase ${command} failed:\n${result.stderr}`)
+  }
 }
 
 const commentsOf = (base: string) => `${base}/api/v1/notes/1:comments`

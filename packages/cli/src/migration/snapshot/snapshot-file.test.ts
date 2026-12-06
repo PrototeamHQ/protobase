@@ -14,6 +14,6 @@ describe('reading protobase.snapshot.json', () => {
   it('says how to resolve a merge conflict in it', async () => {
     const dir = await newProject()
     await writeFile(path.join(dir, 'protobase.snapshot.json'), '{\n<<<<<<< HEAD\n  "format": 1\n=======\n  "format": 1\n>>>>>>> other\n}\n')
-    await expect(readSnapshot(dir)).rejects.toThrow("protobase.snapshot.json has a merge conflict: delete this branch's newest migration, take the other branch's protobase.snapshot.json, and run `protobase migration` again")
+    await expect(readSnapshot(dir)).rejects.toThrow("protobase.snapshot.json has a merge conflict: take the other branch's protobase.snapshot.json and run `protobase migration` again")
   })
 })

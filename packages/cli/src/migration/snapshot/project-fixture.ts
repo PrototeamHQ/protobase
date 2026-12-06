@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { settingsStoreNames } from '@protobase/server/internal'
 import type { AuthTarget } from './auth-target'
-import { runMigration } from './run-migration'
+import { runMigration, type MigrationWritten } from './run-migration'
 import { modelHash, readSnapshot, writeSnapshot } from './snapshot-file'
 
 // Projects in temporary folders for the snapshot's tests, migrated without a database.
@@ -38,6 +38,9 @@ export const counterIds = () => {
 
 export const migrationsOf = (projectDir: string) => path.join(projectDir, 'db/migrations')
 
+/** The framework's steps `protobase migration` recorded, as `migrate` applies them: those before the app's migrations, then those after. */
+export const stepsText = ({ change }: MigrationWritten) => change && [...change.tables, ...change.objects].map(({ text }) => text).join('\n')
+
 /** `protobase migration` without a database, in `projectDir`. */
 export const migrate = (projectDir: string, auth: AuthTarget | undefined, newId = counterIds(), protobaseVersion = '1.0.0') =>
   runMigration({ projectDir, dir: migrationsOf(projectDir), auth, modules: {}, database: undefined, protobaseVersion, newId })
@@ -50,8 +53,8 @@ export const projectFiles = async (projectDir: string) => {
 }
 
 /**
- * A project an older Protobase migrated, which shipped the auth module's steps up to `step`: its first migration and
- * snapshot as that version would have left them.
+ * A project an older Protobase migrated, which shipped the auth module's steps up to `step`: its snapshot as that
+ * version would have left it.
  */
 export const olderProject = async (step: number) => {
   const dir = await newProject()
@@ -60,7 +63,5 @@ export const olderProject = async (step: number) => {
   const model = structuredClone(snapshot.model)
   model.auth!.modules.auth!.lastStep = step
   await writeSnapshot(dir, { ...snapshot, model, modelHash: modelHash(model) })
-  const first = path.join(migrationsOf(dir), '001_auth.sql')
-  await writeFile(first, (await readFile(first, 'utf8')).replace(/ auth=\d+/, ` auth=${step}`).replace(snapshot.modelHash, modelHash(model)))
   return dir
 }

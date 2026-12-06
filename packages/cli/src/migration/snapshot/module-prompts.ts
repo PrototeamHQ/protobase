@@ -45,7 +45,7 @@ export const chooseOff =
 
 /** The refusal of a module turned on again while its kept tables hold rows, with the way through. */
 export const revivalRefused = ({ module, found }: RevivedRows) =>
-  `${module} is on again while its kept tables hold rows: ${found}. Delete them in a migration of the project's own first, or bring them back: pass --force to write the migration, and apply it with \`protobase migrate --force\``
+  `${module} is on again while its kept tables hold rows: ${found}. Delete them in a migration of the project's own first, or bring them back: pass --force to record it, and apply it with \`protobase migrate --force\``
 
 /** Asks whether to bring back the rows of a module turned on again. */
 export const confirmRevival =

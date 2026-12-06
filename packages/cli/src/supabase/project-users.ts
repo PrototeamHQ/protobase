@@ -39,7 +39,7 @@ export const useSupabaseUsers = async (projectDir: string, out: (text: string) =
   const usersFile = await writeMigration(migrationsDir, 'supabase_users', sharedUsersMigration())
   out(`wrote ${relative(path.join(migrationsDir, usersFile))}, the view over auth.users and the users' accounts with their Supabase passwords and social providers\n`)
 
-  // The limits schema sign-in counts its tries in, which went with the snapshot: written from it again as `protobase migration` does.
-  const limitsFile = await runMigration({ projectDir, dir: migrationsDir, auth: await authTarget(await loadMigrationConfig(projectDir)), modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
-  if (limitsFile) out(`wrote ${relative(limitsFile)}, the limits schema the sign-in limits count in\n`)
+  // The limits schema sign-in counts its tries in, which went with the snapshot: recorded in it again as `protobase migration` does.
+  const limits = await runMigration({ projectDir, dir: migrationsDir, auth: await authTarget(await loadMigrationConfig(projectDir)), modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+  if (limits.snapshot) out(`recorded in ${relative(limits.snapshot)} the limits schema the sign-in limits count in, which \`protobase migrate\` makes\n`)
 }
