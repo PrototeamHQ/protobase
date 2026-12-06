@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../problem'
-import { relaySocketAddress, ticketRefused } from './relay-ticket'
+import { RelayAddressError, relaySocketAddress, ticketRefused } from './relay-ticket'
 
 const problem = (status: number) => new ApiError({ type: 'about:blank', title: 'x', status })
 
@@ -9,6 +9,10 @@ describe('ticketRefused', () => {
     expect([401, 403, 404].map((status) => ticketRefused(problem(status)))).toEqual([true, true, true])
     expect([408, 429, 500, 503].map((status) => ticketRefused(problem(status)))).toEqual([false, false, false, false])
     expect(ticketRefused(new TypeError('Failed to fetch'))).toBe(false)
+  })
+
+  it('ends on a socket path the client cannot place, which no later ticket changes', () => {
+    expect(ticketRefused(new RelayAddressError('x'))).toBe(true)
   })
 })
 
@@ -24,6 +28,7 @@ describe('relaySocketAddress', () => {
   })
 
   it('names the fix for a path when neither the API nor a page gives it an address', () => {
+    expect(() => relaySocketAddress('/api/realtime/socket')).toThrow(RelayAddressError)
     expect(() => relaySocketAddress('/api/realtime/socket')).toThrow("set createClient's baseUrl to the API's full address")
   })
 })

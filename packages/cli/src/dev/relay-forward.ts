@@ -1,7 +1,7 @@
 /**
  * The relay's socket routes on the app's own address, as a reverse proxy in front of a hosted app serves them, at
  * `realtime.relay.socketUrl`'s default: protobase dev passes `/api/realtime/socket/` to the relay it runs, at its
- * `/socket/`.
+ * `/socket/`, and `withDevRelay` refuses another `socketUrl` path.
  */
 const relayPrefix = '/api/realtime'
 

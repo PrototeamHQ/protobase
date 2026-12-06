@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ProtobaseConfig } from '@protobase/config'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { checkRelayOptions, defaultRelayChannels } from '@protobase/server'
+import { checkRelayOptions, defaultRelayChannels, defaultRelaySocketUrl } from '@protobase/server'
 import { relayAppEntry } from '../relay/app-entry'
 import { realtimeBinary } from './realtime-binary'
 import { devRelayPortVariable } from './relay-forward'
@@ -71,6 +71,8 @@ export const withDevRelay = async <Config extends Pick<ProtobaseConfig, 'realtim
     await stopDevRelay()
     return config
   }
+  // The dev server passes only the default path to its relay (relay-forward.ts); a URL is the developer's to serve.
+  if (relay.socketUrl?.startsWith('/') && relay.socketUrl !== defaultRelaySocketUrl) throw new Error(`realtime.relay.socketUrl must be ${defaultRelaySocketUrl} or a URL with the relay protobase dev runs, which its dev server serves at ${defaultRelaySocketUrl} only, not ${JSON.stringify(relay.socketUrl)}`)
   const keys = devKeys()
   // Checked before the relay reads them, so a wrong app id stops here rather than in the relay's apps file; the url
   // checked is the dev server's, which the relay's own replaces once it runs.

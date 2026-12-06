@@ -9,7 +9,7 @@ describe('checkRelayOptions', () => {
   })
 
   it('refuses a socket address that is neither a path nor a URL', () => {
-    for (const socketUrl of ['relay/socket', '//relay.example.com/socket', 'ftp://relay.example.com', '', '/api/realtime/socket?tenant=chat', 'wss://relay.example.com/socket#x']) expect(() => checkRelayOptions({ ...chatRelay, socketUrl })).toThrow('realtime.relay.socketUrl or PROTOBASE_REALTIME_RELAY_SOCKET_URL must be a path such as /api/realtime/socket')
+    for (const socketUrl of ['relay/socket', '//relay.example.com/socket', 'ftp://relay.example.com', '', '/api/realtime/socket?tenant=chat', '/?x', '/#x', 'wss://relay.example.com/socket#x']) expect(() => checkRelayOptions({ ...chatRelay, socketUrl })).toThrow('realtime.relay.socketUrl or PROTOBASE_REALTIME_RELAY_SOCKET_URL must be a path such as /api/realtime/socket')
   })
 
   it('refuses an address that is no http(s) URL', () => {

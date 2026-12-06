@@ -164,7 +164,7 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
   if (!nonEmpty(options?.url) || !/^https?:\/\//.test(options.url)) throw new Error(`realtime.relay.url or ${realtimeVariables.url} must start with https:// or http://, not ${JSON.stringify(options?.url)}`)
   const socketUrl = options.socketUrl ?? defaultRelaySocketUrl
   // No query or fragment: the client appends `/websocket` or `/sse` and the ticket to it.
-  if (!/^(\/$|\/[^/]|(https?|wss?):\/\/)[^?#]*$/.test(socketUrl)) throw new Error(`realtime.relay.socketUrl or ${realtimeVariables.socketUrl} must be a path such as /api/realtime/socket or start with wss://, ws://, https:// or http://, without a query or fragment, not ${JSON.stringify(socketUrl)}`)
+  if (!/^(\/$|\/[^/?#]|(https?|wss?):\/\/)[^?#]*$/.test(socketUrl)) throw new Error(`realtime.relay.socketUrl or ${realtimeVariables.socketUrl} must be a path such as /api/realtime/socket or start with wss://, ws://, https:// or http://, without a query or fragment, not ${JSON.stringify(socketUrl)}`)
   if (typeof options.app !== 'string' || !appPattern.test(options.app)) throw new Error(`realtime.relay.app or ${realtimeVariables.app} must be 1 to 64 of a-z, 0-9, _ and -, as the relay names the app, not ${JSON.stringify(options.app)}`)
   for (const key of ['apiKey', 'ticketKey'] as const) {
     const value = options[key]
