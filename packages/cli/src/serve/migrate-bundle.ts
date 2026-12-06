@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import postgres from 'postgres'
+import semver from 'semver'
 import { manifestFile, readManifest } from '../bundle/manifest'
 import { applyMigrations } from '../migration/apply-migrations'
 import { bundleConfigFile } from '../worker/start-worker'
@@ -37,5 +38,8 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
   await applyMigrations(sql, migrations, out, framework && { framework })
   await sql.end()
-  if (!sameRelease) out(`the bundle was built on Protobase ${built} and this runtime is ${protobaseVersion}: run \`migrate-release\` for the framework's steps\n`)
+  if (sameRelease) return
+  // A newer bundle's steps are its own release's, which only that release's runtime applies.
+  const next = semver.gt(built, protobaseVersion) ? `run its \`migrate\` on the Protobase ${built} runtime` : 'run `migrate-release`'
+  out(`the bundle was built on Protobase ${built} and this runtime is ${protobaseVersion}: ${next} for the framework's steps\n`)
 }
