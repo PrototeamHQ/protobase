@@ -12,6 +12,8 @@ import { loginLine } from './login-line'
 import { loadNearestEnvFile } from './env'
 import { apiForward } from './api-forward'
 import { forkApiChild, type ApiChild } from './api-child'
+import { devRelayPortVariable } from './relay-forward'
+import { freePort } from './relay-process'
 
 export type DevOptions = {
   port: number
@@ -42,6 +44,9 @@ export const runDev = async (options: DevOptions, out: (text: string) => void) =
   process.env.PROTOBASE_EXTENSIONS = JSON.stringify(extensions)
   process.env.PROTOBASE_DATABASE_URL = url
   process.env.PROTOBASE_DEV_JOBS = String(options.jobs ?? true)
+  // The relay protobase dev runs for an app with realtime.relay listens here (dev-relay.ts), whatever reload started it.
+  const relayPort = await freePort()
+  process.env[devRelayPortVariable] = String(relayPort)
   // The API runs in a process of its own (api-process.ts), forked before this process loads Vite so it loads
   // @protobase/server while the app's server starts, and started once that one listens; its requests wait for it. An API process that ends while serving, such
   // as on an uncaught error, ends dev too.
@@ -61,7 +66,7 @@ export const runDev = async (options: DevOptions, out: (text: string) => void) =
     throw error
   }
   const { createAppServer } = await import('./app-server')
-  const server = await createAppServer({ ...options, appDir, extensions }, [apiForward(() => api.then((child) => child.port)), stopApiOnClose]).catch(stopApiAndThrow)
+  const server = await createAppServer({ ...options, appDir, extensions }, [apiForward(() => api.then((child) => child.port), relayPort), stopApiOnClose]).catch(stopApiAndThrow)
   const closeAndThrow = async (error: Error): Promise<never> => {
     await server.close()
     throw error

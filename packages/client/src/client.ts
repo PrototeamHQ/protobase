@@ -429,7 +429,7 @@ export const createClient = (options: ClientOptions = {}) => {
    * send each other, what the page views and whether its person is at it, all on one socket (see `relayClient`).
    */
   const relaySocket = relayClient({
-    ticket: () => fetchTicket(send),
+    ticket: () => fetchTicket(send, options.baseUrl),
     socket: (url) => openSocket(url, []),
     events: (url) => sseSocket(url, options.fetch ?? ((input, init) => fetch(input, init))),
     retryDelay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),

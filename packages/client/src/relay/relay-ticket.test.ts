@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../problem'
-import { ticketRefused } from './relay-ticket'
+import { relaySocketAddress, ticketRefused } from './relay-ticket'
 
 const problem = (status: number) => new ApiError({ type: 'about:blank', title: 'x', status })
 
@@ -9,5 +9,17 @@ describe('ticketRefused', () => {
     expect([401, 403, 404].map((status) => ticketRefused(problem(status)))).toEqual([true, true, true])
     expect([408, 429, 500, 503].map((status) => ticketRefused(problem(status)))).toEqual([false, false, false, false])
     expect(ticketRefused(new TypeError('Failed to fetch'))).toBe(false)
+  })
+})
+
+describe('relaySocketAddress', () => {
+  it("puts a path on the API's own address, the page's for a relative one, as a WebSocket URL", () => {
+    expect(relaySocketAddress('/api/realtime/socket', 'https://chat.example.com/api/v1')).toBe('wss://chat.example.com/api/realtime/socket')
+    expect(relaySocketAddress('/api/realtime/socket', 'http://localhost:5173/api/v1')).toBe('ws://localhost:5173/api/realtime/socket')
+  })
+
+  it('keeps a URL, as a WebSocket URL', () => {
+    expect(relaySocketAddress('wss://relay.example.com/socket', '/api/v1')).toBe('wss://relay.example.com/socket')
+    expect(relaySocketAddress('https://relay.example.com/socket')).toBe('wss://relay.example.com/socket')
   })
 })

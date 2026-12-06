@@ -28,7 +28,7 @@ describe('the dev server', () => {
 
   beforeAll(async () => {
     const apiPort = await listen(api)
-    vite = await createAppServer({ appDir: dir, projectDir: dir, extensions: [], port: 0, cacheDir: path.join(dir, '.vite'), allowedHosts: [] }, [apiForward(() => Promise.resolve(apiPort))])
+    vite = await createAppServer({ appDir: dir, projectDir: dir, extensions: [], port: 0, cacheDir: path.join(dir, '.vite'), allowedHosts: [] }, [apiForward(() => Promise.resolve(apiPort), 1)])
     front.on('request', vite.middlewares)
     url = `http://${devHost}:${await listen(front)}`
   })

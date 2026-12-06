@@ -20,6 +20,7 @@ export const chatModels = () => [
 
 export const chatRelay: RealtimeRelaySettings = {
   url: 'https://relay.example.com',
+  socketUrl: '/api/realtime/socket',
   app: 'chat',
   apiKey: 'k'.repeat(32),
   ticketKey: 't'.repeat(32),

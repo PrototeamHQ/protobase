@@ -24,9 +24,6 @@ export const maxTicketChannels = 200
 
 const maxBodyBytes = 16 * 1024
 
-/** The relay's socket address, which a client connects to with its ticket. */
-export const relaySocketUrl = (url: string) => `${url.replace(/\/+$/, '').replace(/^http/, 'ws')}/socket`
-
 const noStore = { 'Cache-Control': 'no-store' }
 
 const requestedChannels = (body: unknown) => {
@@ -51,6 +48,7 @@ type TicketRouteInput = {
 
 /**
  * `POST /` with `{ channels?: [...] }`: a connect ticket for the relay, `{ ticket, url, channels, expiresAt }`, with the
+ * relay's socket as pages reach it (`socketUrl`, a path on the app's address by default) and the
  * channels it lists, the same list as its claims. A signed-in person's ticket names their sign-in session, so a device
  * that connects adds no session, and lists every channel they are a member of, as the members resources have it, and
  * `people`, which every signed-in person has and their contacts' presence is published on; a visitor's names an
@@ -98,7 +96,7 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
     const channels = [...new Set([...member, ...open])]
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
     const { ticket, expiresAt } = await signTicket(options, subject, channels)
-    return c.json({ ticket, url: relaySocketUrl(options.url), channels, expiresAt: expiresAt.toISOString() }, 200, noStore)
+    return c.json({ ticket, url: options.socketUrl, channels, expiresAt: expiresAt.toISOString() }, 200, noStore)
   })
 
   return app

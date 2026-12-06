@@ -4,7 +4,8 @@ import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { checkRelayOptions, defaultRelayChannels } from '@protobase/server'
 import { relayAppEntry } from '../relay/app-entry'
 import { realtimeBinary } from './realtime-binary'
-import { freePort, relayUrl, startRelay, type RelayProcess } from './relay-process'
+import { devRelayPortVariable } from './relay-forward'
+import { relayUrl, startRelay, type RelayProcess } from './relay-process'
 
 type RunningRelay = { entry: string; url: string; relay: RelayProcess }
 // The relay protobase dev runs, and the queue its starts and stops take one at a time.
@@ -45,7 +46,8 @@ const stopRunning = async (state: DevRelay) => {
 const relayFor = async (state: DevRelay, entry: string) => {
   if (state.running?.entry === entry) return state.running
   await stopRunning(state)
-  const port = await freePort()
+  const port = Number(process.env[devRelayPortVariable])
+  if (!port) throw new Error(`${devRelayPortVariable} is not set: the relay of protobase dev listens on the port its server picked`)
   const binary = await realtimeBinary()
   const running: RunningRelay = { entry, url: relayUrl(port), relay: await startRelay(binary, port, JSON.parse(entry), (code) => relayEnded(state, running, code)) }
   state.running = running

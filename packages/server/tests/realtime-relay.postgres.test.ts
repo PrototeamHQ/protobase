@@ -202,6 +202,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
       realtime: {
         relay: {
           url: relayUrl,
+          // No proxy in front of the app here: pages connect to the relay itself.
+          socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`,
           app: 'chat',
           ...keys,
           channels,

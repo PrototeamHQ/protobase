@@ -74,8 +74,17 @@ export type RelayPresence = {
  * and keys default to the variables of `realtimeVariables`, which a platform that runs the relay sets.
  */
 export type RealtimeRelayOptions = {
-  /** The relay's address, such as `https://relay.example.com`: its app commands, and its socket at `/socket`. */
+  /**
+   * The relay's address as the app's server reaches it, such as `http://relay:4000` on a private network: its app
+   * commands go there. Pages connect at `socketUrl` instead.
+   */
   url?: string
+  /**
+   * The relay's socket as pages reach it, which a connect ticket names: a path on the app's own address, `/api/realtime/socket`
+   * by default, where a reverse proxy in front of the app passes `/api/realtime/socket/` to the relay's `/socket/`, or
+   * a URL such as `wss://relay.example.com/socket`.
+   */
+  socketUrl?: string
   /** The app's id on the relay. */
   app?: string
   /** One of the app's API keys on the relay, which its commands carry. */
@@ -93,15 +102,22 @@ export type RealtimeRelayOptions = {
 
 /** `realtime.relay` with its address, id and keys, the presence key included, from the config or the environment. */
 export type RealtimeRelaySettings = Omit<RealtimeRelayOptions, 'presence'> &
-  Required<Pick<RealtimeRelayOptions, 'url' | 'app' | 'apiKey' | 'ticketKey' | 'channels'>> & { presence?: RelayPresence & { key: string } }
+  Required<Pick<RealtimeRelayOptions, 'url' | 'socketUrl' | 'app' | 'apiKey' | 'ticketKey' | 'channels'>> & { presence?: RelayPresence & { key: string } }
 
-/** The variables a platform that runs the relay sets, which `realtime.relay`'s address, id and keys default to. */
+/** Where pages connect to the relay unless `realtime.relay.socketUrl` says otherwise: a path on the app's own address. */
+export const defaultRelaySocketUrl = '/api/realtime/socket'
+
+/**
+ * The variables a platform that runs the relay sets, which `realtime.relay`'s addresses, id and keys default to, each
+ * named after its setting.
+ */
 export const realtimeVariables = {
-  url: 'PROTOBASE_REALTIME_URL',
-  app: 'PROTOBASE_REALTIME_APP',
-  apiKey: 'PROTOBASE_REALTIME_API_KEY',
-  ticketKey: 'PROTOBASE_REALTIME_TICKET_KEY',
-  presenceKey: 'PROTOBASE_REALTIME_PRESENCE_KEY',
+  url: 'PROTOBASE_REALTIME_RELAY_URL',
+  socketUrl: 'PROTOBASE_REALTIME_RELAY_SOCKET_URL',
+  app: 'PROTOBASE_REALTIME_RELAY_APP',
+  apiKey: 'PROTOBASE_REALTIME_RELAY_API_KEY',
+  ticketKey: 'PROTOBASE_REALTIME_RELAY_TICKET_KEY',
+  presenceKey: 'PROTOBASE_REALTIME_RELAY_PRESENCE_KEY',
 } as const
 
 const appPattern = /^[a-z0-9_-]{1,64}$/
@@ -146,6 +162,8 @@ const membersShape = (members: RelayChannelOptions['members']) => {
 /** The options, or an error naming what is wrong with their shape; `relayModels` checks them against the resources. */
 export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelaySettings => {
   if (!nonEmpty(options?.url) || !/^https?:\/\//.test(options.url)) throw new Error(`realtime.relay.url or ${realtimeVariables.url} must start with https:// or http://, not ${JSON.stringify(options?.url)}`)
+  const socketUrl = options.socketUrl ?? defaultRelaySocketUrl
+  if (!/^(\/[^/]|(https?|wss?):\/\/)/.test(socketUrl)) throw new Error(`realtime.relay.socketUrl or ${realtimeVariables.socketUrl} must be a path such as /api/realtime/socket or start with wss://, ws://, https:// or http://, not ${JSON.stringify(socketUrl)}`)
   if (typeof options.app !== 'string' || !appPattern.test(options.app)) throw new Error(`realtime.relay.app or ${realtimeVariables.app} must be 1 to 64 of a-z, 0-9, _ and -, as the relay names the app, not ${JSON.stringify(options.app)}`)
   for (const key of ['apiKey', 'ticketKey'] as const) {
     const value = options[key]
@@ -162,11 +180,11 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
     if (!(nonEmpty(presence?.resource) && nonEmpty(presence.user) && nonEmpty(presence.status) && nonEmpty(presence.at))) throw new Error('realtime.relay.presence must be { resource, user, status, at, key }')
     if (typeof presence.key !== 'string' || presence.key.length < minKeyLength) throw new Error(`realtime.relay.presence.key or ${realtimeVariables.presenceKey} must be a string of at least ${minKeyLength} characters`)
   }
-  return options as RealtimeRelaySettings
+  return { ...options, socketUrl } as RealtimeRelaySettings
 }
 
 /**
- * `realtime.relay` with each of its address, id and keys, the presence key included, the config leaves out taken from
+ * `realtime.relay` with each of its addresses, id and keys, the presence key included, the config leaves out taken from
  * its variable in `env`, then checked: a value in the config wins, and one missing from both fails the check, naming
  * the key and its variable.
  */
@@ -174,6 +192,7 @@ export const relaySettings = (options: RealtimeRelayOptions, env: Record<string,
   checkRelayOptions({
     ...options,
     url: options.url || env[realtimeVariables.url],
+    socketUrl: options.socketUrl || env[realtimeVariables.socketUrl] || undefined,
     app: options.app || env[realtimeVariables.app],
     apiKey: options.apiKey || env[realtimeVariables.apiKey],
     ticketKey: options.ticketKey || env[realtimeVariables.ticketKey],
