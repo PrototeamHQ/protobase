@@ -346,6 +346,18 @@ describe('functionSocketUrl', () => {
     expect(client.functionSocketUrl('call', { key: '7' })).toBe('wss://app.example/api/functions/call?key=7')
     expect(client.functionSocketUrl('room call')).toBe('wss://app.example/api/functions/room%20call')
   })
+
+  it('is on socketOrigin when a view forwards the API but not its sockets', () => {
+    for (const baseUrl of ['pbws://app.example/api/v1', 'https://app.example.pbws.invalid/api/v1']) {
+      const client = createClient({ baseUrl, socketOrigin: 'https://app.example' })
+      expect(client.functionSocketUrl('call', { key: '7' })).toBe('wss://app.example/api/functions/call?key=7')
+    }
+  })
+
+  it('puts a relative baseUrl on socketOrigin where there is no page', () => {
+    expect(globalThis.location).toBeUndefined()
+    expect(createClient({ socketOrigin: 'https://app.example' }).functionSocketUrl('call')).toBe('wss://app.example/api/functions/call')
+  })
 })
 
 describe('invoke', () => {

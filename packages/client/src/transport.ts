@@ -15,6 +15,12 @@ export type ClientOptions = {
   token?: (options: { refresh: boolean }) => Promise<string | undefined>
   /** Called when a request is still 401 after the retry: the session is over. */
   onUnauthenticated?: () => void
+  /**
+   * The origin the client's sockets connect to, such as `https://shop.example.com`, when it is not `baseUrl`'s: for a
+   * page whose HTTP requests a view forwards to the API, which it cannot do for sockets, such as the official app's
+   * workspace view. Defaults to `baseUrl`'s origin, the page's for a relative one.
+   */
+  socketOrigin?: string
   /** Opens the socket of `client.channel`; the global `WebSocket` by default. */
   webSocket?: (url: string, protocols: string[]) => SocketLike
 }

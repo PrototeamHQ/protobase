@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apiOriginOf } from './page-api-origin'
+import { apiOriginOf, metaOriginOf } from './page-api-origin'
 
 describe('apiOriginOf', () => {
   it('is undefined without a tag, and the origin of one', () => {
@@ -16,5 +16,10 @@ describe('apiOriginOf', () => {
 
   it('refuses two tags', () => {
     expect(() => apiOriginOf(['https://a.com', 'https://a.com'])).toThrow('The page has 2 protobase-api-origin meta tags')
+  })
+
+  it('names the meta tag it read, such as the socket origin', () => {
+    expect(metaOriginOf('protobase-socket-origin', ['https://shop.example.com'])).toBe('https://shop.example.com')
+    expect(() => metaOriginOf('protobase-socket-origin', ['pbws://shop.example.com'])).toThrow("The page's protobase-socket-origin meta tag holds")
   })
 })

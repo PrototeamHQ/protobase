@@ -34,9 +34,11 @@ const longestListQuery = 4_000
 const nameOf = (resource: ResourceRef) => (typeof resource === 'string' ? resource : resource.toModel().name)
 
 // `/api/channels` beside the API, as a WebSocket URL on the API's origin, the page's for a relative one.
-// The socket URL of a path below the API's system path, which is the base URL without its last segment (`/api`).
-const systemSocketUrl = (baseUrl = '/api/v1', path: string) => {
-  const url = new URL(`${baseUrl.replace(/\/[^/]*$/, '')}${path}`, globalThis.location?.href)
+// The socket URL of a path below the API's system path, which is the base URL without its last segment (`/api`), on
+// `socketOrigin` when given. A relative base URL is the page's, or `socketOrigin`'s without a page.
+const systemSocketUrl = (baseUrl = '/api/v1', path: string, socketOrigin?: string) => {
+  const onApi = new URL(`${baseUrl.replace(/\/[^/]*$/, '')}${path}`, globalThis.location?.href ?? socketOrigin)
+  const url = socketOrigin ? new URL(`${onApi.pathname}${onApi.search}`, socketOrigin) : onApi
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.toString()
 }
@@ -418,7 +420,7 @@ export const createClient = (options: ClientOptions = {}) => {
    */
   const openSocket = options.webSocket ?? ((url: string, protocols: string[]) => new WebSocket(url, protocols) as unknown as SocketLike)
   const { channel } = channelsClient({
-    url: () => systemSocketUrl(options.baseUrl, '/channels'),
+    url: () => systemSocketUrl(options.baseUrl, '/channels', options.socketOrigin),
     ...(options.token && { token: () => options.token!({ refresh: false }) }),
     socket: openSocket,
     retryDelay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),
@@ -429,7 +431,7 @@ export const createClient = (options: ClientOptions = {}) => {
    * send each other, what the page views and whether its person is at it, all on one socket (see `relayClient`).
    */
   const relaySocket = relayClient({
-    ticket: () => fetchTicket(send, options.baseUrl),
+    ticket: () => fetchTicket(send, options.baseUrl, options.socketOrigin),
     socket: (url) => openSocket(url, []),
     events: (url) => sseSocket(url, options.fetch ?? ((input, init) => fetch(input, init))),
     retryDelay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),
@@ -442,7 +444,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const relay = { ...relaySocket, live: relayLive({ relay: relaySocket, token: (resource) => readLiveToken(send, resource) }) }
 
   /** The app's TCP bridges, to services only its server reaches, over a WebSocket each (see `bridgesClient`). */
-  const bridges = bridgesClient({ send, socketUrl: (path) => systemSocketUrl(options.baseUrl, path), socket: openSocket })
+  const bridges = bridgesClient({ send, socketUrl: (path) => systemSocketUrl(options.baseUrl, path, options.socketOrigin), socket: openSocket })
 
   /** The signed-in user's own devices, where they receive push (see `devicesClient`). */
   const devices = devicesClient(send)
@@ -472,7 +474,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const callGuests = callGuestsClient(send)
 
   /** The socket URL of one of the app's API functions, `/api/functions/<name>`, with `query`, such as for `joinCall`. */
-  const functionSocketUrl = (name: string, query?: Record<string, string>) => systemSocketUrl(options.baseUrl, `/functions/${encodeURIComponent(name)}${query ? `?${new URLSearchParams(query)}` : ''}`)
+  const functionSocketUrl = (name: string, query?: Record<string, string>) => systemSocketUrl(options.baseUrl, `/functions/${encodeURIComponent(name)}${query ? `?${new URLSearchParams(query)}` : ''}`, options.socketOrigin)
 
   /** Where a page reads the bytes of a file of `resource` with `fetch`, from this API's own origin (see `fileReadUrl`). */
   const readUrl = (_resource: ResourceRef, file: { uri: string; url: string }) => fileReadUrl(file, systemUrlOf(options.baseUrl))
