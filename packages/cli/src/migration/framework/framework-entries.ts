@@ -7,8 +7,7 @@ const names = (sections: FrameworkSteps['tables']) => sections.map(({ name }) =>
 
 const afterOf = ({ afterSql }: RecordRow) => (afterSql === undefined ? undefined : { file: "the framework's statements after its transaction", text: afterSql })
 
-// A migration of the framework's own: its statements, then the rows that record them, the first of which it finishes;
-// none for tables a stopped run recorded already.
+// A migration of the framework's own: its statements, then the row that records them, if it ends the steps.
 const entry = (file: string, sections: FrameworkSteps['tables'], rows: RecordRow[]): DirMigration => ({
   file,
   text: [...sections.map(({ text }) => text), ...rows.map((row) => recordInsert(row, null))].join('\n'),
@@ -18,13 +17,13 @@ const entry = (file: string, sections: FrameworkSteps['tables'], rows: RecordRow
 })
 
 /**
- * The framework's steps as the migrations `migrate` applies around the app's own: `first`, the schema modules' own
- * statements, before the app's migrations, which may use what they make, with the row that records them; `last`, what
- * the modules make on the app's tables, after the migrations that make those tables, with the row that records all of
- * it. Each row goes in the transaction of what it records, so a run that stops after the first goes on from it.
+ * The framework's steps as the migrations `migrate` applies around the app's own, all in one transaction: `first`, the
+ * schema modules' own statements, before the app's migrations, which may use what they make; `last`, what the modules
+ * make on the app's tables, after the migrations that make those tables. The row that records the steps goes with the
+ * last of them, so a run that stops before it rolls all of them back.
  */
 export const frameworkEntries = (steps: FrameworkSteps): { first: DirMigration[]; last: DirMigration[] } => {
-  const rows = steps.objects.length === 0 ? [steps.record] : steps.progress ? [steps.progress] : []
+  const rows = steps.objects.length === 0 ? [steps.record] : []
   // A model that changes without a statement still gets its row, as the first entry, with nothing before it.
   const first = steps.tables.length === 0 && steps.objects.length > 0 ? [] : [entry(steps.tables.length > 0 ? `the framework's steps (${names(steps.tables)})` : "the framework's model, which needs no statement", steps.tables, rows)]
   const last = steps.objects.length === 0 ? [] : [entry(`the framework's objects on the app's tables (${names(steps.objects)})`, steps.objects, [steps.record])]

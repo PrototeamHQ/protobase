@@ -131,24 +131,30 @@ describe.skipIf(!reachable)('applyMigrations', () => {
     expect(await tables(sql)).toEqual([])
   })
 
-  // A file that could end the runner's transaction would commit the files before it with no way back.
+  // A file that could end the runner's transaction would commit the files before it with no way back. Each is refused
+  // naming the file: one that says so in its text before anything is applied, one Postgres refuses as it runs.
+  const controls = '002_two.sql has'
+  const outside = "002_two.sql has a statement that cannot run inside `migrate`'s transaction, which every file runs in: put it in 002_two.after.sql"
   it.each([
-    ['a commit', 'commit;\ncreate table three ();'],
-    ['a begin', 'begin;\ncreate table three ();'],
-    ['a rollback', 'rollback;'],
-    ['an end', 'end;'],
-    ['a savepoint', 'savepoint s;\nrollback to savepoint s;'],
-    ['a prepared transaction', "prepare transaction 'x';"],
-    ['a do block that commits', 'do $$ begin commit; end $$;'],
-    ['a procedure that commits', 'create procedure p() language plpgsql as $p$ begin commit; end $p$;\ncall p();'],
-    ['an index built concurrently', 'create index concurrently on two (x);'],
-    ['a vacuum', 'vacuum;'],
-    ['an escape from the runner\'s do block', 'end $migration$; commit; do $migration$ begin create table three (); end $migration$;'],
-  ])('refuses %s before it commits anything', async (_, statement) => {
+    ['a commit', 'commit;\ncreate table three ();', `${controls} COMMIT`],
+    ['a begin', 'begin;\ncreate table three ();', `${controls} BEGIN`],
+    ['a rollback', 'rollback;', `${controls} ROLLBACK`],
+    ['an end', 'end;', `${controls} END`],
+    ['a savepoint', 'savepoint s;\nrollback to savepoint s;', `${controls} SAVEPOINT`],
+    ['a prepared transaction', "prepare transaction 'x';", `${controls} PREPARE`],
+    ['a do block that commits', 'do $$ begin commit; end $$;', outside],
+    ['a procedure that commits', 'create procedure p() language plpgsql as $p$ begin commit; end $p$;\ncall p();', outside],
+    ['an index built concurrently', 'create index concurrently on two (x);', outside],
+    ['a vacuum', 'vacuum;', outside],
+    ['an escape from the runner\'s do block', 'end $migration$; commit; do $migration$ begin create table three (); end $migration$;', `${controls} END`],
+  ])('refuses %s before it commits anything', async (_, statement, refusal) => {
     const sql = connect(await createDatabase())
     const dir = await migrationsDir({ '001_one.sql': 'create table one ();\n', '002_two.sql': `create table two (x integer);\n${statement}\n` })
 
-    await expect(applyMigrations(sql, dir, quiet)).rejects.toThrow()
+    const printed: string[] = []
+    await expect(applyMigrations(sql, dir, (text) => printed.push(text))).rejects.toThrow(refusal)
+    // A statement the file names is refused before any file is applied.
+    if (refusal !== outside) expect(printed).toEqual([])
     expect(await tables(sql)).toEqual([])
     expect(await sql`select gid from pg_prepared_xacts`).toEqual([])
   })

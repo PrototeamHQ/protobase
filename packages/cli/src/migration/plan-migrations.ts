@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres'
 import { targetIds } from '@protobase/server/internal'
-import { unfinishedAfter, type FrameworkRun } from './apply-migrations'
+import { refuseTransactionControl, unfinishedAfter, type FrameworkRun } from './apply-migrations'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
 import { frameworkSteps, noSnapshot, refuseSnapshotBehind } from './framework/framework-steps'
 import type { DirMigration } from './record/migration-dir'
@@ -16,6 +16,7 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
   const migrations = await readMigrationDir(dir)
   return sql.begin('read only', async (tx) => {
     const pending = await pendingIn(tx, migrations)
+    refuseTransactionControl(pending)
     const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
     const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
     // The steps are found on the database as `migrate` finds it, once what a stopped run left unfinished is finished,

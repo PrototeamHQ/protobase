@@ -438,7 +438,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(stepsText(written)).toContain('-- The role read-only queries run as')
     await written.apply(fresh)
     // The grants go on the app's tables, after the module's own statements, which the progress row records.
-    expect(await appliedOrder(fresh)).toEqual(['fresh-id-auth', 'fresh-id:tables', 'fresh-id'])
+    expect(await appliedOrder(fresh)).toEqual(['fresh-id-auth', 'fresh-id'])
     await expect(check(freshAuth, featureModules(freshAuth, queries([notes.toModel()])))).resolves.toBeUndefined()
     await rm(freshProject, { recursive: true, force: true })
 

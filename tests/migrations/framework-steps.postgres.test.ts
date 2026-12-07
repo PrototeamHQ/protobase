@@ -120,74 +120,48 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await query(url, "select from pg_namespace where nspname = 'migrations'")).toEqual([])
   })
 
-  it("goes on from the framework's tables when a run stopped before their objects, applying nothing twice", async () => {
-    // The app's own migration with an .after.sql, whose batch commits the framework's tables, then fails until `go` holds a row.
-    const after = "-- protobase:id own\nselect 1;\n"
+  it("applies them with the app's files after the last that states the model in one transaction, which a failing file rolls back", async () => {
     const dir = await project({})
-    const ids = ['auth', 'change']
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: () => ids.shift()! })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'change') })
     await writeFile(path.join(dir, 'db/migrations/002_orders.sql'), ordersSql)
-    await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), `${after}${recordBlock({ id: 'own', number: 3, name: '003_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`)
-    await writeFile(path.join(dir, 'db/migrations/003_wait.after.sql'), 'select 1 / (select count(*) from go);\n')
+    await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), 'select 1 / (select count(*) from go);\n')
     const { url } = await database()
     await query(url, 'create table go (id int)')
     await expect(migrate(url, dir)).rejects.toThrow('division by zero')
-    expect(await newestRecord(url)).toBe('own')
-    expect(await query(url, "select id from migrations.history where id like 'change%' order by id")).toEqual([{ id: 'change:tables' }])
+    // The auth migration states the model and commits alone; the steps and the app's files after it roll back as one.
+    expect(await newestRecord(url)).toBe('auth')
+    expect(await query(url, "select from information_schema.tables where table_name = 'orders' or table_schema = 'rollups'")).toEqual([])
 
     await query(url, 'insert into go values (1)')
-    expect((await migrate(url, dir)).filter((line) => line.startsWith('applying'))).toEqual(["applying the framework's objects on the app's tables (computed)"])
+    expect((await migrate(url, dir)).filter((line) => line.startsWith('applying'))).toEqual([
+      "applying the framework's steps (computed, limits)",
+      'applying 002_orders.sql',
+      'applying 003_wait.sql',
+      "applying the framework's objects on the app's tables (computed)",
+    ])
     expect(await stepsTwice(url)).toEqual([])
     expect(await rollupTrigger(url)).toBe(true)
     expect(await newestRecord(url)).toBe('change')
   })
 
-  it("goes on after a run stopped once the tables dropped a moved rollup's function, recording them once", async () => {
-    const dir = await project({ '001_orders.sql': ordersSql })
-    const newId = counterIds()
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId })
+  it("runs each .after.sql once the steps' transaction commits, and a retry only finishes it", async () => {
+    const dir = await project({})
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'change') })
+    await writeFile(path.join(dir, 'db/migrations/002_orders.sql'), ordersSql)
+    await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), `-- protobase:id own\nselect 1;\n${recordBlock({ id: 'own', number: 3, name: '003_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`)
+    await writeFile(path.join(dir, 'db/migrations/003_wait.after.sql'), 'select 1 / (select count(*) from go);\n')
     const { url } = await database()
-    await migrate(url, dir, { modules })
-
-    // The orders move to another table, which the app's own migration makes, then waits until `go` holds a row.
-    const moved = resource('orders').table('orders_moved').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
-    const movedModules = neededModules({ models: [moved.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
-    const ids = ['moved-auth', 'moved']
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules: movedModules, database: undefined, protobaseVersion: '1.0.0', newId: () => ids.shift()! })
-    await writeFile(path.join(dir, 'db/migrations/002_move.sql'), `-- protobase:id move\ncreate table orders_moved (id integer primary key);\n${recordBlock({ id: 'move', number: 2, name: '002_move', protobaseVersion: '1.0.0', model: 'inherited', additive: false, completed: false }, null)}`)
-    await writeFile(path.join(dir, 'db/migrations/002_move.after.sql'), 'select 1 / (select count(*) from go);\n')
     await query(url, 'create table go (id int)')
-    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
-    expect(await query(url, "select id from migrations.history where id like 'moved%'")).toEqual([{ id: 'moved:tables' }])
+    await expect(migrate(url, dir)).rejects.toThrow('division by zero')
+    // The objects come after 003_wait.sql in the same transaction, which committed before its .after.sql ran; the
+    // rollup's fill, which runs after that one, waits too.
+    expect(await rollupTrigger(url)).toBe(true)
+    expect(await query(url, 'select id from migrations.history where completed_at is null order by applied_at')).toEqual([{ id: 'own' }, { id: 'change' }])
 
     await query(url, 'insert into go values (1)')
-    await migrate(url, dir, { modules: movedModules })
-    expect(await newestRecord(url)).toBe('moved')
-    expect(await query(url, "select from information_schema.columns where table_name = 'orders_moved' and column_name = 'count'")).toHaveLength(1)
-  })
-
-  it('writes the objects again on a retry that moves them back to the table the stopped run moved them from', async () => {
-    const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
-    const { url } = await database()
-    await migrate(url, dir, { modules })
-
-    // The orders move to another table, as above, and the run stops once the tables dropped the rollup's objects.
-    const moved = resource('orders').table('orders_moved').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
-    const movedModules = neededModules({ models: [moved.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules: movedModules, database: undefined, protobaseVersion: '1.0.0', newId: ids('moved-auth', 'moved') })
-    await writeFile(path.join(dir, 'db/migrations/002_move.sql'), `-- protobase:id move\ncreate table orders_moved (id integer primary key);\n${recordBlock({ id: 'move', number: 2, name: '002_move', protobaseVersion: '1.0.0', model: 'inherited', additive: false, completed: false }, null)}`)
-    await writeFile(path.join(dir, 'db/migrations/002_move.after.sql'), 'select 1 / (select count(*) from go);\n')
-    await query(url, 'create table go (id int)')
-    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
-
-    // The project moves them back before the retry.
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('back-auth', 'back') })
-    await query(url, 'insert into go values (1)')
-    await migrate(url, dir, { modules })
-    expect(await newestRecord(url)).toBe('back')
-    await query(url, 'insert into orders (id) values (1); insert into lines (id, order_id) values (1, 1)')
-    expect(await query(url, 'select count from orders')).toEqual([{ count: 1 }])
+    expect(await migrate(url, dir)).toEqual(['finishing 003_wait.after.sql', "finishing the framework's statements after its transaction", 'the database is up to date'])
+    expect(await stepsTwice(url)).toEqual([])
+    expect(await newestRecord(url)).toBe('change')
   })
 
   it("makes the schema modules on a fresh database after two auth migrations, whose rows keep the modules the database has", async () => {
@@ -243,7 +217,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await writeSnapshot(dir, first)
     await migrate(url, dir)
     expect(await rollupTrigger(url)).toBe(true)
-    expect(await query(url, "select id from migrations.history where id not in ('auth') and id not like '%:tables' order by applied_at")).toEqual([{ id: 'first' }, { id: 'retired' }, { id: 'first#2' }])
+    expect(await query(url, "select id from migrations.history where id not in ('auth') order by applied_at")).toEqual([{ id: 'first' }, { id: 'retired' }, { id: 'first#2' }])
     expect(await migrate(url, dir)).toEqual(['the database is up to date'])
   })
 
@@ -265,42 +239,6 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await query(url, "select from pg_namespace where nspname = 'jobs'")).toHaveLength(1)
   })
 
-  it("applies the tables again under a name of their own when it comes back to a snapshot whose stopped run another one finished over", async () => {
-    const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
-    const { url } = await database()
-    await migrate(url, dir, { modules })
-
-    // The orders move to another table, and the run stops once the tables dropped the rollup's function.
-    const moved = resource('orders').table('orders_moved').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
-    const movedModules = neededModules({ models: [moved.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules: movedModules, database: undefined, protobaseVersion: '1.0.0', newId: ids('moved-auth', 'moved') })
-    const movedSnapshot = (await readSnapshot(dir))!
-    await writeFile(path.join(dir, 'db/migrations/002_move.sql'), `-- protobase:id move\ncreate table orders_moved (id integer primary key);\n${recordBlock({ id: 'move', number: 2, name: '002_move', protobaseVersion: '1.0.0', model: 'inherited', additive: false, completed: false }, null)}`)
-    await writeFile(path.join(dir, 'db/migrations/002_move.after.sql'), 'select 1 / (select count(*) from go);\n')
-    await query(url, 'create table go (id int)')
-    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
-
-    // The project moves them back, which a run finishes; then it comes back to the move, whose run stops again.
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('back-auth', 'back') })
-    const back = (await readSnapshot(dir))!
-    await query(url, 'insert into go values (1)')
-    await migrate(url, dir, { modules })
-    await writeSnapshot(dir, movedSnapshot)
-    await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), `-- protobase:id wait\nselect 1;\n${recordBlock({ id: 'wait', number: 3, name: '003_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`)
-    await writeFile(path.join(dir, 'db/migrations/003_wait.after.sql'), 'select 1 / (select count(*) from go2);\n')
-    await query(url, 'create table go2 (id int)')
-    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
-    expect(await query(url, "select id from migrations.history where id like 'moved%' order by applied_at")).toEqual([{ id: 'moved:tables' }, { id: 'moved#2:tables' }])
-
-    // Going back once more finds the rollup's function gone, and makes it again.
-    await writeSnapshot(dir, back)
-    await query(url, 'insert into go2 values (1)')
-    await migrate(url, dir, { modules })
-    await query(url, 'insert into orders (id) values (1); insert into lines (id, order_id) values (1, 1)')
-    expect(await query(url, 'select count from orders')).toEqual([{ count: 1 }])
-  })
-
   it('records under a name of their own the steps of what the snapshot records that the config needs only now', async () => {
     const doubled = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }), doubled: f.integer().formula('id * 2') }).primaryKey((r) => r.id)
     const withFormula = neededModules({ models: [doubled.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
@@ -313,7 +251,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await newestRecord(url)).toBe('first')
     await migrate(url, dir, { modules: withFormula })
     expect(await query(url, "select from information_schema.columns where table_name = 'orders' and column_name = 'doubled'")).toHaveLength(1)
-    expect(await query(url, "select id from migrations.history where id not in ('auth') and id not like '%:tables' order by applied_at")).toEqual([{ id: 'first' }, { id: 'first#2' }])
+    expect(await query(url, "select id from migrations.history where id not in ('auth') order by applied_at")).toEqual([{ id: 'first' }, { id: 'first#2' }])
     expect(await migrate(url, dir, { modules: withFormula })).toEqual(['the database is up to date'])
   })
 
@@ -353,7 +291,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     const target = { snapshot: await readSnapshot(dir), auth, modules: modulesOf('id * 3'), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped) }
     await applyMigrations(client, path.join(dir, 'db/migrations'), () => {}, { framework: { target, protobaseVersion: '1.0.0' } }).finally(() => client.end())
 
-    expect(await query(url, "select id, additive from migrations.history where id like 'tripled%' order by applied_at")).toEqual([{ id: 'tripled:tables', additive: true }, { id: 'tripled', additive: true }])
+    expect(await query(url, "select id, additive from migrations.history where id like 'tripled%' order by applied_at")).toEqual([{ id: 'tripled', additive: true }])
     expect(await query(url, 'select doubled from orders')).toEqual([])
   })
 

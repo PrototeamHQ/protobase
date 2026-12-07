@@ -5,7 +5,7 @@ import type { AuthTarget } from '../snapshot/auth-target'
 import type { SectionContractions } from '../older-code/trial'
 import { frameworkChange, type FrameworkChange, type Section } from '../snapshot/framework-change'
 import { sameJson } from '../snapshot/same-json'
-import { frameworkRow, tablesModel } from './record-rows'
+import { frameworkRow } from './record-rows'
 import { heldModel, neededModel, replayedModules, retiredModules } from './replay-inputs'
 import { snapshotFile, snapshotFormat, type Snapshot } from '../snapshot/snapshot-file'
 
@@ -44,28 +44,20 @@ export const noSnapshot = `${snapshotFile} is missing, so none of the framework'
 /** Why `migrate` does not apply the framework's steps when the snapshot does not record what the config needs. */
 export const snapshotBehind = `${snapshotFile} does not record the framework's schema the config and this version of Protobase need: run \`protobase migration\`, commit ${snapshotFile}, and migrate again`
 
-/**
- * The framework's steps `migrate` applies, and the rows that record them: `record` once all of them are applied, and
- * `progress` once the tables are, when objects on the app's tables follow them and a stopped run did not record it.
- */
-export type FrameworkSteps = FrameworkChange & { record: RecordRow; progress: RecordRow | undefined }
+/** The framework's steps `migrate` applies, in one transaction with the app's files between them, and the row that records them. */
+export type FrameworkSteps = FrameworkChange & { record: RecordRow }
 
 /**
- * The first of `named`, `named#2`, `named#3` and so on that the record has no row of, and whether its tables are
- * applied already (`tablesDone`): a database that has a row of the snapshot already, as one it comes back to, or one
- * whose config needs more of what it records than before, records its steps again under a name of their own. A run that
- * stopped once the tables were applied left only the name's progress row, so its retry, which finds the database with
- * that row's model (`current`), goes on under the same name; a progress row the database moved on from, as another
- * snapshot was applied over it, takes the name, so a later run applies the tables again and records them under the next.
+ * The first of `named`, `named#2`, `named#3` and so on that the record has no row of: a database that has a row of the
+ * snapshot already, as one it comes back to, or one whose config needs more of what it records than before, records its
+ * steps again under a name of their own.
  */
-const freeRecordId = async (tx: ISql, named: string, current: string) => {
-  const rows = await tx.unsafe<{ id: string; model_hash: string }[]>(`select id, model_hash from ${recordTable} where starts_with(id, $1)`, [named])
-  const progressOf = (id: string) => rows.find((row) => row.id === `${id}:tables`)
-  const taken = (id: string) => rows.some((row) => row.id === id) || (progressOf(id) !== undefined && progressOf(id)!.model_hash !== current)
+const freeRecordId = async (tx: ISql, named: string) => {
+  const rows = await tx.unsafe<{ id: string }[]>(`select id from ${recordTable} where starts_with(id, $1)`, [named])
+  const taken = (id: string) => rows.some((row) => row.id === id)
   let count = 1
   while (taken(count === 1 ? named : `${named}#${count}`)) count++
-  const id = count === 1 ? named : `${named}#${count}`
-  return { id, tablesDone: progressOf(id) !== undefined }
+  return count === 1 ? named : `${named}#${count}`
 }
 
 /**
@@ -107,17 +99,13 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const taken = tried.filter(({ name }) => own.has(name))
   const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   const additive = breaks.length === 0
-  const split = change.tables.length > 0 && change.objects.length > 0
   // The record holds what the steps make: what the config needs as the snapshot has it, and the objects kept for older
   // code as the database has them, which a fresh one never had.
   const model = change.next.model
   const decisions = before?.decisions ?? committed.decisions
   // A snapshot that ends at a file, such as an auth migration, has the file's own row: the steps' row is named after it.
   const named = committed.endsAt.file ? `${committed.endsAt.id}:modules` : committed.endsAt.id
-  const free = before === undefined ? { id: named, tablesDone: false } : await freeRecordId(tx, named, before.modelHash)
-  const record = frameworkRow(free.id, committed, model, decisions, additive, split ? change.objectsAfter : 'after' in change ? change.after : undefined)
-  // A run that stopped after the tables recorded them already; what its retry writes of them again is safe to repeat,
-  // such as dropping a moved rollup's function, and is not recorded twice.
-  const progress = split && !free.tablesDone ? frameworkRow(`${free.id}:tables`, committed, tablesModel(before, change.next), decisions, additive, change.tablesAfter) : undefined
-  return { ...change, breaks, record, progress }
+  const id = before === undefined ? named : await freeRecordId(tx, named)
+  const record = frameworkRow(id, committed, model, decisions, additive, 'after' in change ? change.after : undefined)
+  return { ...change, breaks, record }
 }

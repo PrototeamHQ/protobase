@@ -19,14 +19,11 @@ describe('frameworkSplit', () => {
 
 describe('frameworkEntries', () => {
   const record = { ...row, id: 'change-1', number: null, completed: false, afterSql: 'update a set b = 1;\n' }
-  const progress = { ...row, id: 'change-1:tables', number: null }
-  const steps = (parts: Partial<FrameworkSteps>): FrameworkSteps => ({ tables: [], objects: [], tablesAfter: undefined, objectsAfter: undefined, breaks: [], next: undefined as never, record, progress: undefined, ...parts })
+  const steps = (parts: Partial<FrameworkSteps>): FrameworkSteps => ({ tables: [], objects: [], breaks: [], next: undefined as never, record, ...parts })
 
-  it("records the tables in their own transaction, before the app's migrations, and the whole change with the objects after them", () => {
-    const { first, last } = frameworkEntries(steps({ tables: [{ name: 'jobs', text: '-- Jobs.\ncreate table a ();\n' }], objects: [{ name: 'computed', text: '-- Rollups.\ncreate trigger t;\n' }], progress }))
-    expect(first).toMatchObject([{ file: "the framework's steps (jobs)", id: 'change-1:tables', after: undefined, framework: true }])
-    expect(first[0]!.text).toMatch(/^-- Jobs\.\ncreate table a \(\);\n\ncreate schema if not exists migrations;/)
-    expect(first[0]!.text).toContain("select 'change-1:tables', null,")
+  it("puts the tables before the app's migrations, unrecorded, and records the whole change with the objects after them", () => {
+    const { first, last } = frameworkEntries(steps({ tables: [{ name: 'jobs', text: '-- Jobs.\ncreate table a ();\n' }], objects: [{ name: 'computed', text: '-- Rollups.\ncreate trigger t;\n' }] }))
+    expect(first).toEqual([{ file: "the framework's steps (jobs)", text: '-- Jobs.\ncreate table a ();\n', id: undefined, after: undefined, framework: true }])
     expect(last).toMatchObject([{ file: "the framework's objects on the app's tables (computed)", id: 'change-1', after: { text: 'update a set b = 1;\n' }, framework: true }])
     expect(last[0]!.text).toContain("insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'change-1', null,")
   })
