@@ -1,6 +1,8 @@
+import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import { latestModules, noInput } from '@protobase/server/internal'
 import { checkMigrations } from './check'
+import { parseHeader } from './header'
 import { authOf, cleanProjects, counterIds, migrationsOf, newProject } from './project-fixture'
 import { recordMigration, type MigrationWritten } from './run-migration'
 import { modelHash, readSnapshot, writeSnapshot } from './snapshot-file'
@@ -17,12 +19,20 @@ const jobs = latestModules({ jobs: noInput }).jobs!
 const functionsVersion = jobs.replaceables.functions!
 
 describe('protobase migration with a schema module', () => {
-  it('writes the jobs schema from the snapshot alone, after the auth store, and records it in the snapshot', async () => {
+  it('records the jobs schema in the snapshot alone, after the auth store\'s migration, which leaves it out', async () => {
     const dir = await newProject()
     const written = await withJobs(dir)
     const text = stepsText(written)!
     expect(written.change!.breaks).toEqual([])
-    expect(text.indexOf('-- The jobs schema this version of Protobase needs.\n')).toBeGreaterThan(text.indexOf('-- The auth schema changes this version of Protobase needs.\n'))
+    expect(text).toContain('-- The jobs schema this version of Protobase needs.\n')
+    expect(text).not.toContain('-- The auth schema changes this version of Protobase needs.')
+    const authFile = await readFile(written.authFile!, 'utf8')
+    expect(authFile).toContain('-- The auth schema changes this version of Protobase needs.\n')
+    expect(authFile).not.toContain('-- The jobs schema this version of Protobase needs.')
+    // The snapshot ends after the auth store's migration, so `migrate` applies the jobs schema after it.
+    const { endsAt } = (await readSnapshot(dir))!
+    expect(endsAt.after).toBe(parseHeader(authFile)!.id)
+    expect(endsAt.file).toBeUndefined()
     expect(text).toContain("-- pg-boss's tables at its schema version 45.\nSELECT pg_advisory_xact_lock")
     expect((await readSnapshot(dir))!.model.modules).toEqual({ jobs })
     expect((await withJobs(dir)).change).toBeUndefined()

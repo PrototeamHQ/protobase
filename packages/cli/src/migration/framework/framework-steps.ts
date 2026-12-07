@@ -88,10 +88,12 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   // code as the database has them, which a fresh one never had.
   const model = change.next.model
   const decisions = before?.decisions ?? committed.decisions
-  const record = frameworkRow(committed.endsAt.id, committed, model, decisions, additive, split ? change.objectsAfter : 'after' in change ? change.after : undefined)
+  // A snapshot that ends at a file, such as an auth migration, has the file's own row: the steps' row is named after it.
+  const recordId = committed.endsAt.file ? `${committed.endsAt.id}:modules` : committed.endsAt.id
+  const record = frameworkRow(recordId, committed, model, decisions, additive, split ? change.objectsAfter : 'after' in change ? change.after : undefined)
   // A run that stopped after the tables recorded them already; what its retry writes of them again is safe to repeat,
   // such as dropping a moved rollup's function, and is not recorded twice.
-  const progressId = `${committed.endsAt.id}:tables`
+  const progressId = `${recordId}:tables`
   const tablesDone = split && before !== undefined && (await tx.unsafe(`select from ${recordTable} where id = $1`, [progressId])).length > 0
   const progress = split && !tablesDone ? frameworkRow(progressId, committed, tablesModel(before, change.next), decisions, additive, change.tablesAfter) : undefined
   return { ...change, breaks, record, progress }

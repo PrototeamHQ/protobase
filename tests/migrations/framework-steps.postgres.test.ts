@@ -5,6 +5,7 @@ import postgres from 'postgres'
 import { afterEach, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { neededModules } from '@protobase/server'
+import { noInput } from '@protobase/server/internal'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { planMigrations } from '../../packages/cli/src/migration/plan-migrations'
 import { noSnapshot, snapshotBehind } from '../../packages/cli/src/migration/framework/framework-steps'
@@ -159,6 +160,21 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await migrate(url, dir, { modules: movedModules })
     expect(await newestRecord(url)).toBe('moved')
     expect(await query(url, "select from information_schema.columns where table_name = 'orders_moved' and column_name = 'count'")).toHaveLength(1)
+  })
+
+  it("makes the schema modules on a fresh database after two auth migrations, whose rows keep the modules the database has", async () => {
+    const dir = await project({})
+    const jobs = { jobs: noInput }
+    const newId = counterIds()
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: jobs, database: undefined, protobaseVersion: '1.0.0', newId })
+    // Tokens on: a second auth migration, written while the snapshot records the jobs schema no file makes.
+    const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: tokens, modules: jobs, database: undefined, protobaseVersion: '1.0.0', newId })
+    const { url } = await database()
+
+    expect((await migrate(url, dir, { modules: jobs, auth: tokens })).filter((line) => line.startsWith('applying'))).toEqual(['applying 001_auth.sql', 'applying 002_auth.sql', "applying the framework's steps (jobs)"])
+    expect(await query(url, "select from pg_namespace where nspname = 'jobs'")).toHaveLength(1)
+    expect(await migrate(url, dir, { modules: jobs, auth: tokens })).toEqual(['the database is up to date'])
   })
 
   it('refuses a snapshot that lacks what the config needs even when the database has it already', async () => {

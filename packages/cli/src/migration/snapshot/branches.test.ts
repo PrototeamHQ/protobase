@@ -31,7 +31,7 @@ describe('two branches', () => {
 
     expect(git(dir, 'merge', '-q', 'orders').status).toBe(0)
     // A hand-written migration may share its number with one that records the framework's schema.
-    expect(await readdir(migrationsOf(dir))).toEqual(['001_auth.sql', '002_auth.sql', '002_orders.sql'])
+    expect((await readdir(migrationsOf(dir))).sort()).toEqual(['001_auth.sql', '002_auth.sql', '002_orders.sql'])
     expect(await checkMigrations(dir, migrationsOf(dir), authOf(), {})).toEqual([])
   })
 })

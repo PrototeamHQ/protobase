@@ -145,6 +145,7 @@ const writeAuthFile = async (run: MigrationRun, snapshot: Snapshot | undefined, 
   const after = difference.migration!.after?.trimEnd()
   const content = {
     name: 'auth',
+    inheritsModules: true,
     body: [authIntro, ...(breaking.length > 0 ? [breaksOlderCodeNote(breaking)] : []), section.text].join('\n'),
     additive: breaking.length === 0,
     ...(breaking.length > 0 && { kind: { custom: false, additive: false, breaksOlderCode: true } }),

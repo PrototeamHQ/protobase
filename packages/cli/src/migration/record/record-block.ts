@@ -19,6 +19,11 @@ export type RecordRow = {
   name: string
   protobaseVersion: string
   model: { model: RecordModel; modelHash: string; physical: Record<string, unknown> } | 'inherited'
+  /**
+   * With a model of its own: whether its schema modules are the database's newest row's as it is applied, as a file that
+   * changes the auth store alone leaves them, rather than the snapshot's, which the framework's steps after it make.
+   */
+  inheritsModules?: boolean
   decisions?: object
   additive: boolean | null
   /** Whether the file is done once its transaction commits: false when an `.after.sql` follows it. */
@@ -53,10 +58,17 @@ const newest = (column: string, empty: string) => `coalesce((select ${column} fr
 
 const json = (value: unknown) => `${literal(JSON.stringify(value))}::jsonb`
 
+// A row's own model, with the newest row's schema modules in place of its own when it `inherits` them.
+const stated = (model: RecordModel, inherits: boolean) => {
+  if (!inherits) return json(model)
+  const { modules: _, ...own } = model as { modules?: unknown }
+  return `(${json(own)} || ${newest("case when model ? 'modules' then jsonb_build_object('modules', model->'modules') else '{}'::jsonb end", "'{}'::jsonb")})`
+}
+
 /** The statement that inserts `row` into the record, after the statements that make the record when it is missing. */
 export const recordInsert = (row: RecordRow, hash: string | null) => {
   const columns = 'id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql'
-  const model = row.model === 'inherited' ? [newest('model', "'{}'::jsonb"), newest('model_hash', literal(emptyModelHash)), newest('physical', "'{}'::jsonb")] : [json(row.model.model), literal(row.model.modelHash), json(row.model.physical)]
+  const model = row.model === 'inherited' ? [newest('model', "'{}'::jsonb"), newest('model_hash', literal(emptyModelHash)), newest('physical', "'{}'::jsonb")] : [stated(row.model.model, row.inheritsModules ?? false), literal(row.model.modelHash), json(row.model.physical)]
   const values = [
     literal(row.id),
     literal(row.number),

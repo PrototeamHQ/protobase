@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
+import { breaksOlderCodeLine } from '../migration/older-code/refusal'
 import { readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
 import { authIntro } from '../migration/snapshot/run-migration'
 import { removeSnapshot, snapshotFile } from '../migration/snapshot/snapshot-file'
@@ -14,12 +15,13 @@ const headerLine = /^-- protobase:[a-z-]+(?: .*)?$/
 
 /**
  * Whether `text` opens with the auth migration's title, after what Protobase starts a file with: the `-- protobase:`
- * lines and `protobase migration`'s intro.
+ * lines, `protobase migration`'s intro, and the note of one that breaks older code, which ends at a blank line.
  */
 const isAuthMigration = (text: string) => {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   const body = lines.slice(lines.findIndex((row) => !headerLine.test(row))).join('\n')
-  const rest = body.startsWith(authIntro) ? body.slice(authIntro.length).trimStart() : body
+  const afterIntro = body.startsWith(authIntro) ? body.slice(authIntro.length).trimStart() : body
+  const rest = afterIntro.startsWith(breaksOlderCodeLine) ? afterIntro.slice(afterIntro.indexOf('\n\n') + 2).trimStart() : afterIntro
   return rest.startsWith(`-- ${authMigrationTitle}`)
 }
 

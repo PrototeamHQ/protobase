@@ -58,5 +58,5 @@ export const writeAuthMigration = async ({ auth, projectDir, dir, name, writer, 
   const decisions = snapshot ? undefined : { modules: { kept, archived: [] }, organizations: { everOn: kept.some(({ module }) => module === 'organizations'), defaultOrganization: target.organizations?.default ?? null } }
   const draft = { previous: snapshot, auth: storeModel(names, latestSteps(names.names.modules)), modules: snapshot?.model.modules, organizations: organizationsNow(target), protobaseVersion, ...(decisions && { decisions }) }
   const body = sql !== undefined ? migrationText(sql, writer) : snapshot ? recordOnlyText(writer) : currentStoreText(writer)
-  return writeMigrationFile(projectDir, dir, { name, body, additive: true }, draft, randomUUID())
+  return writeMigrationFile(projectDir, dir, { name, body, additive: true, inheritsModules: true }, draft, randomUUID())
 }

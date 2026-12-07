@@ -51,6 +51,6 @@ export const writeCustomMigration = async ({ projectDir, dir, name, recordConfig
   const before = snapshot?.model.auth
   const model = recordConfig ? before && auth && storeModel(auth.names, lastStepsOf(before)) : before
   const draft = { previous: snapshot, auth: model, modules: snapshot?.model.modules, organizations: organizationsNow(auth), protobaseVersion }
-  const content = { name, body: body(recordConfig), kind: { custom: true, additive: false, breaksOlderCode: recordConfig }, additive: false, inherits: !recordConfig, ...(after && { after: afterBody }) }
+  const content = { name, body: body(recordConfig), kind: { custom: true, additive: false, breaksOlderCode: recordConfig }, additive: false, inherits: !recordConfig, inheritsModules: recordConfig, ...(after && { after: afterBody }) }
   return writeMigrationFile(projectDir, dir, content, draft, newId())
 }

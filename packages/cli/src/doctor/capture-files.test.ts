@@ -41,6 +41,9 @@ describe('the change capture judged from the migrations', () => {
     expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), changes('changes')).issues).toEqual([])
     expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), changes('audit')).issues).toHaveLength(1)
     expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), { changes: { ...changes('changes').changes, resources: {} } }).issues).toHaveLength(1)
+    // An entry the snapshot keeps for another table, as of a resource moved since, is no evidence for this one.
+    const moved = { changes: { ...changes('changes').changes, resources: { triggers: { notes: { ...entry, table: { name: 'old_notes' } } } } } }
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), moved).issues).toHaveLength(1)
     // History needs the history module too.
     const sql = normalisedSql('create table tasks (id integer primary key);')
     const tasksChanges = { changes: { ...changes('changes').changes, resources: { triggers: { tasks: { ...entry, table: { name: 'tasks' } } } } } }
