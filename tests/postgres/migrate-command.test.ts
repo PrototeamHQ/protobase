@@ -7,7 +7,8 @@ import { bin, run } from '../../packages/cli/tests/support/auth-project'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // `protobase migrate` as a process, in a project with only protobase.config.ts and db/migrations: no package.json, nothing
-// installed. A fresh CLI process takes seconds on a busy runner.
+// installed, and sign-in off, so the config needs none of the framework's schema and the project no snapshot. A fresh
+// CLI process takes seconds on a busy runner.
 describe.skipIf(!(await postgresTemplateReady('empty')))('protobase migrate in a config-only project', { timeout: 60_000 }, () => {
   let projectDir = ''
   let database: PostgresDatabase
@@ -15,7 +16,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('protobase migrate in a
   beforeAll(async () => {
     database = await openPostgresDatabase('empty')
     projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-command-'))
-    await writeFile(path.join(projectDir, 'protobase.config.ts'), "export default { url: 'http://localhost:1' }\n")
+    await writeFile(path.join(projectDir, 'protobase.config.ts'), "export default { url: 'http://localhost:1', auth: false }\n")
     await mkdir(path.join(projectDir, 'db/migrations'), { recursive: true })
     await writeFile(path.join(projectDir, 'db/migrations/001_one.sql'), 'create table one (id int primary key);')
     await writeFile(path.join(projectDir, 'db/migrations/002_two.sql'), 'create table two (id int references one);')

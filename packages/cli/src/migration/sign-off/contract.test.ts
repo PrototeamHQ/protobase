@@ -6,7 +6,6 @@ import { readMigrationFiles } from '../snapshot/migration-files'
 import { authOf, cleanProjects, counterIds, migrationsOf, newProject, testOrganizations } from '../snapshot/project-fixture'
 import { runMigration, type MigrationRun } from '../snapshot/run-migration'
 import { readSnapshot } from '../snapshot/snapshot-file'
-import { dropMigration } from '../snapshot/drop'
 import { contractIntro, writeContract } from './contract'
 import { writeDelete } from './delete'
 
@@ -52,7 +51,6 @@ describe('protobase migration contract', () => {
     const snapshot = (await readSnapshot(projectDir))!
     expect(snapshot.decisions.modules.kept).toEqual([])
     expect(snapshot.decisions.modules.archived).toMatchObject([{ module: 'organizations', schema: 'protobase_archive_3', store: 'auth', choice: 'archive', tables: expect.arrayContaining(['member', 'organization']) }])
-    await expect(dropMigration(projectDir, dir)).rejects.toThrow('003_contract.sql signs off or deletes what an earlier migration retired')
   })
 
   it('refuses with nothing to sign off, as after keep', async () => {

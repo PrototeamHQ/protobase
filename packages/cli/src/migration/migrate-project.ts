@@ -2,26 +2,35 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import postgres from 'postgres'
 import { applyMigrations } from './apply-migrations'
+import type { Extension } from '../project/extensions'
+import { configFramework } from './framework/project-framework'
+import { loadMigrationConfig } from './load-project'
 import { planMigrations } from './plan-migrations'
+import { snapshotFile } from './snapshot/snapshot-file'
 
 export const migrationsDir = 'db/migrations'
 
 /**
- * The CLI's `migrate`: applies the project's db/migrations to the database, as the runtime's `migrate` applies a
- * bundle's (see applyMigrations). It runs none of the project's code, so it needs no package.json or install. The
- * connection is asked for only when there is something to apply. With `plan`, it prints what it would apply instead
- * (see planMigrations); with `force`, a sign-in module turned on again brings back the rows its tables kept.
+ * The CLI's `migrate`: applies the project's db/migrations to the database with the framework's own steps its
+ * protobase.snapshot.json records, as the runtime's `migrate` applies a bundle's (see applyMigrations). It loads the
+ * project's config, as `protobase migration` does, for the steps' names. The connection is asked for only once the
+ * config is loaded; a project with neither migrations nor a snapshot needs none. With `plan`, it prints what it would apply instead (see planMigrations); with `force`, a sign-in
+ * module turned on again brings back the rows its tables kept; `extensions` are merged before the project's config, as
+ * `protobase migration --extend` merged them.
  */
-export const migrateProject = async (projectDir: string, connectionUrl: () => string, out: (text: string) => void, { plan = false, force = false } = {}) => {
+export const migrateProject = async (projectDir: string, connectionUrl: () => string, out: (text: string) => void, { plan = false, force = false, extensions = [] as Extension[] } = {}) => {
   const dir = path.join(projectDir, migrationsDir)
-  if (!existsSync(dir)) {
-    out(`the project has no ${migrationsDir}\n`)
+  if (!existsSync(dir) && !existsSync(path.join(projectDir, snapshotFile))) {
+    out(`the project has no ${migrationsDir} or ${snapshotFile}\n`)
     return
   }
+  const config = await loadMigrationConfig(projectDir, extensions)
+  const url = connectionUrl()
+  const framework = await configFramework(config, projectDir, url)
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
-  const sql = postgres(connectionUrl(), { max: 1, onnotice: () => {} })
+  const sql = postgres(url, { max: 1, onnotice: () => {} })
   try {
-    await (plan ? planMigrations(sql, dir, out) : applyMigrations(sql, dir, out, { force }))
+    await (plan ? planMigrations(sql, dir, out, framework) : applyMigrations(sql, dir, out, { force, framework }))
   } finally {
     await sql.end()
   }

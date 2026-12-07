@@ -4,8 +4,9 @@ import path from 'node:path'
 import type { DefaultOrganization } from '@protobase/server'
 import { modelHash as recordModelHash, type ArchivedModule, type KeptModule, type ModulesModel, type StoreModel } from '@protobase/server/internal'
 
-// `protobase.snapshot.json`: the schema the project's migrations make, which `protobase migration` compares with what
-// the config and this version of Protobase would make. Each migration it writes rewrites it, so the change shows in review.
+// `protobase.snapshot.json`: the framework's schema the project's database is brought to, which `protobase migration`
+// compares with what the config and this version of Protobase would make and rewrites, so the change shows in review,
+// and which `protobase migrate` brings the database to, with the framework's own steps.
 
 export const snapshotFile = 'protobase.snapshot.json'
 
@@ -19,8 +20,12 @@ export type Snapshot = {
   format: number
   /** The version of Protobase that wrote it. */
   protobaseVersion: string
-  /** The migration it ends at: the newest file Protobase wrote, by name and id. */
-  endsAt: { file: string; id: string }
+  /**
+   * The change it ends at, by id: the row of the record `migrate` inserts once it brought the database to it; with
+   * `file`, the migration that states it, such as a `--custom --record-config` file; without, the id of the newest
+   * such migration it comes after (`after`), if any.
+   */
+  endsAt: { id: string; file?: string; after?: string }
   /** The SHA-256 of `model` as written, which a hand-merged snapshot no longer matches. */
   modelHash: string
   /**
@@ -53,13 +58,20 @@ export const modelHash = (model: Snapshot['model']) => recordModelHash(model)
 /** The file's text: two-space JSON and a final newline, so the same snapshot is the same bytes. */
 export const snapshotText = (snapshot: Snapshot) => `${JSON.stringify(snapshot, null, 2)}\n`
 
+/**
+ * How to resolve a conflict in the snapshot: the other branch's is kept and this branch's changes are recorded again
+ * on top of it, its migrations that state the framework's model deleted, a hand-written one's statements kept in a new
+ * one written after them, so both apply, in one order.
+ */
+export const conflictHint = `take the other branch's ${snapshotFile}, delete this branch's migrations that record the framework's schema, copying the statements of a custom one out first into a new one that \`protobase migration --custom <name> --record-config\` writes, and run \`protobase migration\` again`
+
 /** The snapshot's JSON as it stands, of any format; `undefined` when the project has none. */
 export const readSnapshotJson = async (projectDir: string): Promise<{ format: number } | undefined> => {
   const file = path.join(projectDir, snapshotFile)
   if (!existsSync(file)) return
   const text = await readFile(file, 'utf8')
   if (/^(<{7}|>{7}|={7})/m.test(text)) {
-    throw new Error(`${snapshotFile} has a merge conflict: delete this branch's newest migration, take the other branch's ${snapshotFile}, and run \`protobase migration\` again`)
+    throw new Error(`${snapshotFile} has a merge conflict: ${conflictHint}`)
   }
   return JSON.parse(text) as { format: number }
 }

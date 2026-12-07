@@ -7,7 +7,7 @@ import { migrationText } from '../auth/migration-file'
 import { noInput } from '@protobase/server/internal'
 import { writeCustomMigration } from '../migration/snapshot/custom'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from '../migration/snapshot/project-fixture'
-import { runMigration } from '../migration/snapshot/run-migration'
+import { earlierMigrate } from '../migration/snapshot/earlier-fixture'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
 import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
 
@@ -47,7 +47,8 @@ it('removes the rate limits\' migration Protobase wrote with the auth store\'s, 
   const projectDir = await newProject()
   await migrate(projectDir, authOf())
   const dir = migrationsOf(projectDir)
-  await runMigration({ projectDir, dir, auth: authOf(), modules: { limits: noInput }, database: undefined, protobaseVersion: '1.0.0', newId: () => 'limits-id' })
+  // The limits schema in a file of its own, as a Protobase before the snapshot recorded the schema modules wrote it.
+  await earlierMigrate(projectDir, authOf(), { modules: { limits: noInput }, newId: () => 'limits-id' })
   expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
   await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
   expect(await readdir(dir)).toEqual([])

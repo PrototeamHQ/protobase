@@ -21,10 +21,10 @@ export default defineConfig({
 })
 ```
 
-Then write the tables it needs as a migration of your own, and apply it:
+Then record the tables it needs in the project's snapshot, and apply them:
 
 ```sh
-bun run protobase migration   # writes db/migrations/NNN_notifications.sql
+bun run protobase migration   # records the notifications tables in protobase.snapshot.json
 bun run db:migrate
 ```
 
@@ -67,10 +67,10 @@ export { orderStatusToOwner } from './orders/notifications'
 
 `inbox: true` keeps it in the owner's [history](/reference/notifications/#history), which the bell shows, besides pushing it; `inbox: false` only pushes it. The same `sendNotification` works from a [job](/reference/jobs/), a write hook or an [API function](/guides/api-functions/).
 
-The event needs triggers on the orders table, so write and apply the migration again:
+The event needs triggers on the orders table, so record and apply them again:
 
 ```sh
-bun run protobase migration   # writes db/migrations/NNN_changes.sql
+bun run protobase migration   # records the change capture in protobase.snapshot.json
 bun run db:migrate
 ```
 

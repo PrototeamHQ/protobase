@@ -3,7 +3,7 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { authMigrationTitle } from '../auth/migration-file'
 import { readMigrationFiles, type MigrationFile } from '../migration/snapshot/migration-files'
-import { intro } from '../migration/snapshot/run-migration'
+import { authIntro } from '../migration/snapshot/run-migration'
 import { removeSnapshot, snapshotFile } from '../migration/snapshot/snapshot-file'
 
 // A new project's migrations make Protobase's own user table, `auth.user`, and the tables pointing at it. An import
@@ -19,7 +19,7 @@ const headerLine = /^-- protobase:[a-z-]+(?: .*)?$/
 const isAuthMigration = (text: string) => {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   const body = lines.slice(lines.findIndex((row) => !headerLine.test(row))).join('\n')
-  const rest = body.startsWith(intro) ? body.slice(intro.length).trimStart() : body
+  const rest = body.startsWith(authIntro) ? body.slice(authIntro.length).trimStart() : body
   return rest.startsWith(`-- ${authMigrationTitle}`)
 }
 
@@ -60,7 +60,7 @@ export const refuseStoreRemoval = async (dir: string, files: string[]) => {
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
   const limits = limitsMigrations(migrations, files)
   const kept = migrations.filter(({ file, header }) => header && !files.includes(file) && !limits.includes(file)).map(({ file }) => file)
-  if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; drop ${kept.length === 1 ? 'it' : 'them'} with \`protobase migration drop\` first`)
+  if (headed && kept.length > 0) throw new Error(`${kept.join(', ')} ${kept.length === 1 ? 'was' : 'were'} written by \`protobase migration\` after the auth migrations Supabase's users replace; delete ${kept.length === 1 ? 'it' : 'them'} first, with what ${kept.length === 1 ? 'it changed' : 'they changed'} in ${snapshotFile}`)
 }
 
 /**

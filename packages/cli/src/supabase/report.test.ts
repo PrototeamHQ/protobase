@@ -70,7 +70,11 @@ describe('importReport', () => {
     const realtime = { ...manifest, realtimeTables: [{ schema: 'public', table: 'logs' }, { schema: 'public', table: 'todos' }] }
     const report = importReport(realtime, undefined, true, ['public.todos'], [])
     expect(report).toContain("## Live tables\n\nThe `supabase_realtime` publication sent these tables' changes")
-    expect(report).toContain('run `protobase migration` and apply it.\n\n- public.todos\n')
+    expect(report).toContain('run `protobase migration`, then `protobase migrate`.\n\n- public.todos\n')
+    // Another database variable is named, and another folder than the one `migrate` applies has its files moved there first.
+    expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain(
+      "move the import's migrations from `sql` into `db/migrations`, which `protobase migrate` applies, then run `protobase migration`, then `protobase migrate --env TARGET_DATABASE_URL`.",
+    )
     expect(report).toMatch(/## Realtime tables\n\n[^\n]+\n\n- public\.logs\n\n/)
     expect(importReport(manifest, undefined, true, [], [])).not.toContain('## Live tables')
     expect(importReport(manifest, undefined, true, ['public.todos'], [])).toContain('## Realtime tables\n\nNone.')
