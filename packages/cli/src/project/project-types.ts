@@ -6,6 +6,7 @@ import { findPackageDirSync, packageName, type PackageJson } from '../build/pack
 import { hostModuleIds } from '../serve/host-module-ids'
 import { projectPackages } from '../version/project-packages'
 import { uiPackageDir } from './admin-app'
+import { localeFiles } from './convention-files'
 import { protobaseFolder } from './protobase-folder'
 
 /** The tsconfig a project's own extends, relative to the project. */
@@ -66,18 +67,29 @@ export const cliTypePaths = (ownDir = cliDir): Record<string, string[]> =>
 /** The declarations that register the project's config module, which typed layouts read their resources and texts from. */
 export const registerFile = path.join(protobaseFolder, 'register.d.ts')
 
-const register = [
-  "// Written by protobase: the project's config module, which layout(), recordLayout() and <Trans> read the app's",
-  '// resources, fields and texts from. Wrap a typed layout in page() or a view; a layout exported bare refers to itself.',
-  "import type * as app from '../config/index'",
-  '',
-  "declare module '@protobase/layout' {",
-  '  interface Register {',
-  '    app: typeof app',
-  '  }',
-  '}',
-  '',
-].join('\n')
+// The file of each namespace of locales/ the types read its keys from: English's, else the first language's, as every
+// language has the same keys
+const typedNamespaces = (projectDir: string) => {
+  const files = localeFiles(projectDir)
+  const language = files.some((locale) => locale.language === 'en') ? 'en' : files[0]?.language
+  return files.filter((locale) => locale.language === language).map((locale) => [locale.namespace, `../locales/${locale.language}/${locale.namespace}.json`] as const)
+}
+
+const registerCode = (config: boolean, namespaces: ReadonlyArray<readonly [string, string]>) =>
+  [
+    "// Written by protobase: the project's config module, which layout(), recordLayout() and <Trans> read the app's",
+    '// resources, fields and texts from, and the namespaces of locales/, which <Trans> and useTranslation() read the',
+    '// keys of. Wrap a typed layout in page() or a view; a layout exported bare refers to itself.',
+    ...(config ? ["import type * as app from '../config/index'"] : []),
+    '',
+    "declare module '@protobase/layout' {",
+    '  interface Register {',
+    ...(config ? ['    app: typeof app'] : []),
+    ...(namespaces.length > 0 ? ['    locales: {', ...namespaces.map(([ns, file]) => `      ${JSON.stringify(ns)}: typeof import(${JSON.stringify(file)})`), '    }'] : []),
+    '  }',
+    '}',
+    '',
+  ].join('\n')
 
 // Vite reloads every module on any write to a tsconfig.json, so an unchanged file is left alone
 const writeChanged = async (file: string, content: string) => {
@@ -89,9 +101,9 @@ const writeChanged = async (file: string, content: string) => {
  * Writes `.protobase/tsconfig.json` in `projectDir`, which the project's tsconfig.json extends: in a bundled project
  * its `paths` give the @protobase packages and those the serve runtime supplies the types of the CLI that builds the
  * app, with nothing installed; a locked project's installed packages type themselves, so it holds no paths. With a
- * `config/index.ts` it also writes `.protobase/register.d.ts`, which types the layouts by the app's resources and texts,
- * and includes it beside the project's files; a project tsconfig.json with an `include` of its own lists it there. The
- * folder ignores itself in git, since the paths are this machine's. An unchanged file is left alone: Vite reloads every
+ * `config/index.ts` or `locales/` it also writes `.protobase/register.d.ts`, which types the layouts by the app's
+ * resources and texts and the keys of each namespace of `locales/`, and includes it beside the project's files; a
+ * project tsconfig.json with an `include` of its own lists it there. The folder ignores itself in git, since the paths are this machine's. An unchanged file is left alone: Vite reloads every
  * module on any write to a tsconfig.json, so another command rewriting it would rebuild a running dev server's API.
  */
 export const writeProjectTypes = async (projectDir: string) => {
@@ -99,9 +111,12 @@ export const writeProjectTypes = async (projectDir: string) => {
   await mkdir(folder, { recursive: true })
   const ignore = path.join(folder, '.gitignore')
   if (!existsSync(ignore)) await writeFile(ignore, '*\n')
-  const compilerOptions = projectPackages(projectDir).mode === 'bundled' ? { paths: cliTypePaths() } : {}
-  const registered = existsSync(path.join(projectDir, 'config', 'index.ts'))
-  if (registered) await writeChanged(path.join(projectDir, registerFile), register)
+  const config = existsSync(path.join(projectDir, 'config', 'index.ts'))
+  const namespaces = typedNamespaces(projectDir)
+  // The namespaces' types are their JSON files'
+  const compilerOptions = { ...(projectPackages(projectDir).mode === 'bundled' && { paths: cliTypePaths() }), ...(namespaces.length > 0 && { resolveJsonModule: true }) }
+  const registered = config || namespaces.length > 0
+  if (registered) await writeChanged(path.join(projectDir, registerFile), registerCode(config, namespaces))
   // Relative to this folder, as an extended tsconfig's include is: the project's own files, and the register
   const include = registered ? { include: ['../**/*', 'register.d.ts'] } : {}
   await writeChanged(path.join(projectDir, typesFile), `${JSON.stringify({ compilerOptions, ...include }, null, 2)}\n`)

@@ -82,6 +82,8 @@ export const keys = {
   workflowTypes: ['workflow-types'] as const,
   /** A workflow run's trace, as its page reads it (`useRunSteps`). */
   workflowRunTrace: (runId: string) => ['workflow-run-trace', runId] as const,
+  /** One namespace of the app's texts in a language, as the app's own components read it (`useTranslation`). */
+  texts: (namespace: string, language: string) => ['texts', namespace, language] as const,
   /** A public form, as `/-/forms/<name>` draws it. */
   publicForm: (name: string) => ['public-form', name] as const,
 }

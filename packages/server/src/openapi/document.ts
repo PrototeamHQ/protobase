@@ -33,6 +33,16 @@ export const openApiDocument = (accesses: RequestAccess[], basePath: string, app
         responses: { 200: { description: 'The models' }, 304: { description: 'Not modified' }, 401: { $ref: '#/components/responses/Unauthorized' } },
       },
     },
+    '/meta/texts/{namespace}': {
+      servers: [{ url: systemServer }],
+      get: {
+        operationId: 'get_meta_texts',
+        summary: "One namespace of the app's texts",
+        description: "Every message of the namespace in the reader's language, as `{ locale, messages }`, keyed `<ns>:<key>`, the default namespace's bare.",
+        parameters: [{ name: 'namespace', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'The messages' }, 401: { $ref: '#/components/responses/Unauthorized' }, 404: { $ref: '#/components/responses/NotFound' } },
+      },
+    },
     [`/${resourcesServer(basePath)}:batchWrite`]: {
       servers: [{ url: systemServer }],
       post: {

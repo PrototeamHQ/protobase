@@ -4,7 +4,7 @@ import { moduleFile } from '../module-file'
 import { exportOrder } from './export-order'
 import { conventionModules } from '../config/project-files'
 import { configFileOf } from '../config/read-config'
-import { uiDirs } from '../project/convention-files'
+import { localeFiles, uiDirs } from '../project/convention-files'
 import type { Extension } from '../project/extensions'
 import { functionFiles } from '../project/functions-folder'
 
@@ -13,13 +13,14 @@ const conventionModule = moduleFile('../project/convention', import.meta.url)
 const json = (value: unknown) => JSON.stringify(value)
 
 // The code a folder's conventions find, as references to its files (see `BundleFiles`): config/index.ts with every
-// config/*/ui.ts, ./functions, and the jobs, hooks, auth hooks and roles files.
+// config/*/ui.ts and locales/, ./functions, and the jobs, hooks, auth hooks and roles files.
 const filesCode = (dir: string) => {
   const configDir = path.join(dir, 'config')
   const index = path.join(configDir, 'index.ts')
   // The namespace sorts the index's names; the convention keeps the order the source declares, as in `protobase dev`
+  const locales = localeFiles(dir).map(({ language, namespace, file }) => `[${json(language)}, ${json(namespace)}, await import(${json(file)})]`)
   const resources = existsSync(index)
-    ? `resources: async () => conventionConfig(await import(${json(index)}), [${uiDirs(configDir).map((ui) => `[${json(ui)}, await import(${json(path.join(configDir, ui, 'ui.ts'))})]`).join(', ')}], ${json(exportOrder(index))}), `
+    ? `resources: async () => conventionConfig(await import(${json(index)}), [${uiDirs(configDir).map((ui) => `[${json(ui)}, await import(${json(path.join(configDir, ui, 'ui.ts'))})]`).join(', ')}], ${json(exportOrder(index))}${locales.length > 0 ? `, [${locales.join(', ')}]` : ''}), `
     : ''
   const functions = functionFiles(dir).map(({ name, file }) => `${json(name)}: () => import(${json(file)})`).join(', ')
   const modules = conventionModules(dir).map((file) => `${json(file)}: () => import(${json(path.join(dir, file))})`).join(', ')
