@@ -7,7 +7,7 @@ import { useAppTexts } from './app-texts'
 
 /**
  * The app's own texts of the namespace `ns` (`locales/<lng>/<ns>.json`, `translation` for the default one) in the
- * user's language, for the app's own React components, as react-i18next's `useTranslation(ns)`: `t(key, values)` formats
+ * user's language, for the app's own React components: `t(key, values)` formats
  * a message as plain text, or gives its key while the texts load (`ready` is then false) or when they lack it.
  */
 export const useTranslation = <N extends TextNamespace>(ns: N) => {

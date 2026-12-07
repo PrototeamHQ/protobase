@@ -1,8 +1,8 @@
-// The app's texts in namespaces, as i18next splits them: one file per language and namespace,
+// The app's texts in namespaces: one file per language and namespace,
 // `locales/<lng>/<ns>.json`, and keys written `<ns>:<key>`. The default namespace's keys stay bare, so the texts of
 // `translations({ en, nl })` and of `locales/<lng>/translation.json` are read by the same keys.
 
-/** The namespace a key without one reads, `locales/<lng>/translation.json`: i18next's default. */
+/** The namespace a key without one reads, `locales/<lng>/translation.json`. */
 export const defaultNamespace = 'translation'
 
 /** The separator between a key's namespace and the key itself: `invoices:send.title`. */
@@ -10,7 +10,7 @@ export const namespaceSeparator = ':'
 
 /**
  * The key a text is stored under: `<ns>:<key>` for a namespace's text, the bare key for the default namespace's. A key
- * that names its own namespace keeps it, as in i18next; `ns` is the namespace of a key that names none.
+ * that names its own namespace keeps it; `ns` is the namespace of a key that names none.
  */
 export const namespacedKey = (ns: string | undefined, key: string) => {
   const qualified = ns === undefined || key.includes(namespaceSeparator) ? key : `${ns}${namespaceSeparator}${key}`

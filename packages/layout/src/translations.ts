@@ -181,7 +181,7 @@ type TransTarget = { i18nKey: TransKey; ns?: undefined } | { [N in TextNamespace
 type TransValue = string | number | boolean | null | Recorded<unknown>
 
 /**
- * A text in the reader's language, by its key, as react-i18next's `<Trans i18nKey values components />`: ICU text
+ * A text in the reader's language, by its key, `<Trans i18nKey values components />`: ICU text
  * whose `{name}` takes `values.name`, here a value or a recorded path such as `data.title`, and whose tags, `<b>…</b>`,
  * draw as `components.b`. A key of a namespace is `invoices:send.title`, or `send.title` with `ns="invoices"`; the
  * element keeps it as `invoices:send.title`. It goes where text goes, a child or a prop such as a `title`, `label` or

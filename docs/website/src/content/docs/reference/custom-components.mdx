@@ -50,7 +50,7 @@ A component that shows markdown, such as a chat message, uses `Markdown` from `@
 `t` gives plain text: a message's tags show only their text. While the namespace loads, `t` gives each key as it is.
 :::
 
-`useTranslation(ns)` from `@protobase/ui` gives a component the app's own texts of one [namespace](/reference/languages/#namespaces), `locales/<lng>/<ns>.json`, in the user's language, as react-i18next's hook does. `t(key, values)` formats one of its messages, its key written without the namespace; `translation` is the default namespace. `ready` says whether the texts have loaded.
+`useTranslation(ns)` from `@protobase/ui` gives a component the app's own texts of one [namespace](/reference/languages/#namespaces), `locales/<lng>/<ns>.json`, in the user's language. `t(key, values)` formats one of its messages by its key, written without the namespace, filling the message's `{name}` parts from `values`; `translation` is the default namespace. `ready` says whether the texts have loaded.
 
 ```tsx
 // components/send-invoice.tsx
