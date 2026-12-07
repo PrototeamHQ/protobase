@@ -24,7 +24,7 @@ import { notificationHistoryClient } from './notification-history'
 import { recordCallsClient } from './record-calls'
 import { ringsClient } from './rings'
 import { callGuestsClient } from './call-guests'
-import type { Aggregate, AggregateBatch, AggregateBatchResult, AggregateParams, BatchOp, BatchResult, CommentPage, Facet, FormChallenge, FormProof, Histogram, HistoryChange, HistoryPage, ListPage, MapResult, MentionableUser, Meta, MetaResult, PublicForm, RecordComment, RecordOf, ResourceRef, Series, SeriesParams, SeriesPoint, Stored } from './types'
+import type { Aggregate, AppTexts, AggregateBatch, AggregateBatchResult, AggregateParams, BatchOp, BatchResult, CommentPage, Facet, FormChallenge, FormProof, Histogram, HistoryChange, HistoryPage, ListPage, MapResult, MentionableUser, Meta, MetaResult, PublicForm, RecordComment, RecordOf, ResourceRef, Series, SeriesParams, SeriesPoint, Stored } from './types'
 
 type Json = Record<string, any>
 
@@ -348,6 +348,12 @@ export const createClient = (options: ClientOptions = {}) => {
     return { status: 'modified', meta: (await response.json()) as Meta, etag: etagOf(response) }
   }
 
+  /** One namespace of the app's texts, every message in the reader's language, as `useTranslation(ns)` reads them. */
+  const texts = async (namespace: string): Promise<AppTexts> => {
+    const response = await send({ method: 'GET', path: `/meta/texts/${encodeURIComponent(namespace)}`, system: true })
+    return (await response.json()) as AppTexts
+  }
+
   /**
    * Calls one of the app's API functions, `/api/functions/<name>`, with the user's token. Resolves to its answer: parsed
    * JSON, text for `text/*` or no content type, a `Blob` of any other type (a PDF, an image), or `undefined` for a 204.
@@ -479,7 +485,7 @@ export const createClient = (options: ClientOptions = {}) => {
   /** Where a page reads the bytes of a file of `resource` with `fetch`, from this API's own origin (see `fileReadUrl`). */
   const readUrl = (_resource: ResourceRef, file: { uri: string; url: string }) => fileReadUrl(file, systemUrlOf(options.baseUrl))
 
-  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, formChallenge, submitForm, live, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl }
+  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, live, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl }
 }
 
 export type Client = ReturnType<typeof createClient>

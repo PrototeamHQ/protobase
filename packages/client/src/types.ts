@@ -223,7 +223,7 @@ export type ResourcePermissions = { read?: boolean; create: boolean; update: boo
  * `plugins`: the plugins the admin app loads for the caller, each by its plugin.json.
  * `sources`: the other APIs whose resources the admin app draws for the caller.
  */
-export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[] }; locale?: 'en' | 'nl'; texts?: { locale: string; messages: Record<string, string> }; files?: { trustedHosts: string[] }; plugins?: PluginRef[]; sources?: SourceRef[] }
+export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; plugins?: PluginRef[]; sources?: SourceRef[] }
 
 /**
  * A map of raster tiles a map may switch to in place of the style's: `tiles` is its URL with `{z}`, `{x}` and `{y}`,
@@ -239,6 +239,9 @@ export type PluginRef = { url: string; settings?: Record<string, unknown> }
  * it, and `resources` the ones the app draws from it, with its own `/meta` and data, at their own addresses.
  */
 export type SourceRef = { url: string; label: string; resources: string[] }
+
+/** The app's own texts in one language: the language and the messages by key, `<ns>:<key>` for a namespace's. */
+export type AppTexts = { locale: string; messages: Record<string, string> }
 
 export type MetaResult = { status: 'modified'; meta: Meta; etag: string } | { status: 'unchanged' }
 

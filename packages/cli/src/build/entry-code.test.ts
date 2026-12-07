@@ -26,6 +26,11 @@ describe('bundleEntryCode', () => {
     expect(code).toContain('export const extensions = []')
   })
 
+  it('references locales/ without config/index.ts, as the texts of an otherwise empty config module', async () => {
+    await Promise.all(['protobase.config.ts', 'locales/en/invoices.json'].map(touch))
+    expect(bundleEntryCode(dir)).toContain(`resources: async () => conventionConfig({}, [], [], [["en", "invoices", await import(${at('locales/en/invoices.json')})]])`)
+  })
+
   it('carries protobase.config.ts as a module, or protobase.config.json as its object', async () => {
     await touch('protobase.config.ts')
     expect(bundleEntryCode(dir)).toContain(`import * as configModule from ${at('protobase.config.ts')}\nconst config = configModule.default`)

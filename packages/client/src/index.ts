@@ -57,6 +57,7 @@ export type {
   MapLayerModel,
   Meta,
   ResourcePermissions,
+  AppTexts,
   MetaResult,
   PluginRef,
   SourceRef,

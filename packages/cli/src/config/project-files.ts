@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { conventionConfig } from '../project/convention'
-import { uiDirs } from '../project/convention-files'
+import { localeFiles, uiDirs } from '../project/convention-files'
 import { functionFiles } from '../project/functions-folder'
 import { packageEntry } from './package-entry'
 import type { ImportModules } from './read-config'
@@ -14,7 +14,7 @@ type Module = Record<string, unknown>
  * carries it. Each loads only when asked for.
  */
 export type ProjectFiles = {
-  /** The resources, views and pages: config/index.ts with every config/<dir>/ui.ts; `undefined` without config/index.ts. */
+  /** The resources, views and pages: config/index.ts with every config/<dir>/ui.ts and locales/; `undefined` without config/index.ts or locales/. */
   resources?: () => Promise<Module>
   /** The API functions: one per file in ./functions, each its file's default export. */
   functions: Record<string, () => Promise<Module>>
@@ -42,12 +42,17 @@ export const sourceFiles = (projectDir: string, importModules: ImportModules): P
   const configDir = path.join(projectDir, 'config')
   const index = path.join(configDir, 'index.ts')
   const one = (file: string) => async () => (await importModules([file]))[0]!
+  const hasIndex = existsSync(index)
+  const locales = localeFiles(projectDir)
   return {
-    ...(existsSync(index) && {
+    // locales/ alone, without config/index.ts, still gives the app its texts
+    ...((hasIndex || locales.length > 0) && {
       resources: async () => {
-        const dirs = uiDirs(configDir)
-        const [indexExports, ...ui] = await importModules([index, ...dirs.map((dir) => path.join(configDir, dir, 'ui.ts'))])
-        return conventionConfig(indexExports!, dirs.map((dir, i): [string, Module] => [dir, ui[i]!]))
+        const dirs = hasIndex ? uiDirs(configDir) : []
+        const loaded = await importModules([...(hasIndex ? [index] : []), ...dirs.map((dir) => path.join(configDir, dir, 'ui.ts')), ...locales.map((locale) => locale.file)])
+        const indexExports = hasIndex ? loaded.shift()! : {}
+        const texts = loaded.slice(dirs.length).map((json, i): [string, string, Module] => [locales[i]!.language, locales[i]!.namespace, json!])
+        return conventionConfig(indexExports, dirs.map((dir, i): [string, Module] => [dir, loaded[i]!]), [], texts)
       },
     }),
     functions: Object.fromEntries(functionFiles(projectDir).map(({ name, file }) => [name, one(file)])),

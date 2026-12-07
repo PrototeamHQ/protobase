@@ -1,6 +1,7 @@
 import { IntlMessageFormat } from 'intl-messageformat'
 import { defineBlock } from './create-node'
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
+import { defaultNamespace, namespacedKey } from './text-namespaces'
 import type { Recorded, Register } from './typed/types'
 
 // The app's own texts in each of its languages, as ICU messages (the syntax `intl-messageformat` reads), and the
@@ -24,15 +25,11 @@ export type Translations<Keys extends string = string> = {
 const flatten = (tree: TextTree, at = ''): [string, string][] =>
   Object.entries(tree).flatMap(([key, value]) => (typeof value === 'string' ? [[`${at}${key}`, value] as [string, string]] : flatten(value, `${at}${key}.`)))
 
-/**
- * The app's texts in each of its languages, from one JSON file per language: `translations({ en, nl })`, exported from
- * `config/index.ts`. Every message must parse as ICU, every language must have the same keys, and each language must
- * be a BCP 47 tag, such as `en`, `nl` or `pt-BR`.
- */
-export const translations = <const L extends Record<string, TextTree>>(languages: L): Translations<TextKeys<L[keyof L]>> => {
-  const tags = Object.keys(languages)
+// Each language's messages by key, checked: every message parses as ICU, every language has the same keys, and each
+// language is a BCP 47 tag
+const checkedTranslations = <Keys extends string>(flat: Record<string, Record<string, string>>): Translations<Keys> => {
+  const tags = Object.keys(flat)
   if (tags.length === 0) throw new Error('translations() takes at least one language, such as translations({ en })')
-  const flat = Object.fromEntries(tags.map((tag) => [tag, Object.fromEntries(flatten(languages[tag]!))]))
   const problems: string[] = []
   for (const tag of tags) {
     try {
@@ -56,6 +53,46 @@ export const translations = <const L extends Record<string, TextTree>>(languages
   }
   if (problems.length > 0) throw new Error(`The app's translations are not usable: ${problems.join('; ')}`)
   return { kind: 'translations', languages: flat }
+}
+
+/**
+ * The app's texts in each of its languages, from one JSON file per language: `translations({ en, nl })`, exported from
+ * `config/index.ts`, the older way to give them beside `locales/<lng>/<ns>.json`. Its keys are the default namespace's.
+ * Every message must parse as ICU, every language must have the same keys, and each language must be a BCP 47 tag,
+ * such as `en`, `nl` or `pt-BR`.
+ */
+export const translations = <const L extends Record<string, TextTree>>(languages: L): Translations<TextKeys<L[keyof L]>> =>
+  checkedTranslations(Object.fromEntries(Object.entries(languages).map(([tag, tree]) => [tag, Object.fromEntries(flatten(tree))])))
+
+/**
+ * The app's texts from `locales/<lng>/<ns>.json`, by language and then namespace: each namespace's keys as
+ * `<ns>:<key>`, the default namespace's (`translation`) bare. Checked as `translations()` checks its texts.
+ */
+export const localeTranslations = (languages: Readonly<Record<string, Readonly<Record<string, TextTree>>>>): Translations =>
+  checkedTranslations(Object.fromEntries(Object.entries(languages).map(([tag, namespaces]) => [tag, Object.fromEntries(Object.entries(namespaces).flatMap(([ns, tree]) => flatten(tree).map(([key, message]) => [namespacedKey(ns, key), message] as const)))])))
+
+/** The texts of `locales/<lng>/<ns>.json` as the config module carries them, unchecked: by language, then namespace. */
+export type LocaleFiles = { readonly kind: 'locales'; readonly languages: Readonly<Record<string, Readonly<Record<string, TextTree>>>> }
+
+export const isLocaleFiles = (value: unknown): value is LocaleFiles =>
+  typeof value === 'object' && value !== null && (value as LocaleFiles).kind === 'locales' && typeof (value as LocaleFiles).languages === 'object'
+
+/** Several sets of the app's texts as one, such as an exported `translations()` and `locales/`; a key may be in one only. */
+export const mergeTranslations = (all: readonly Translations[]): Translations | undefined => {
+  if (all.length < 2) return all[0]
+  const flat: Record<string, Record<string, string>> = {}
+  const twice = new Set<string>()
+  for (const { languages } of all) {
+    for (const [tag, messages] of Object.entries(languages)) {
+      const into = (flat[tag] ??= {})
+      for (const [key, message] of Object.entries(messages)) {
+        if (Object.hasOwn(into, key)) twice.add(key)
+        into[key] = message
+      }
+    }
+  }
+  if (twice.size > 0) throw new Error(`The app's texts give ${[...twice].map((key) => `"${key}"`).join(', ')} twice; keep each key in one place`)
+  return checkedTranslations(flat)
 }
 
 export const isTranslations = (value: unknown): value is Translations =>
@@ -112,18 +149,45 @@ export const formatText = (texts: ReaderTexts | undefined, key: string, values: 
 
 type AppTexts = Register extends { app: infer A extends object } ? { [K in keyof A]: A[K] extends Translations<infer Keys> ? Keys : never }[keyof A] : never
 
-/** The keys of the app's texts, or any key without the generated types. */
-export type TransKey = [AppTexts] extends [never] ? string : AppTexts
+// The texts of `locales/`, by namespace, as the generated types give one language's files
+type Locales = Register extends { locales: infer L extends object } ? L : {}
+
+/** The keys of texts by namespace: `<ns>:<key>` for a namespace's, the default namespace's bare. */
+export type LocaleKeysIn<L> = { [N in keyof L & string]: N extends typeof defaultNamespace ? TextKeys<L[N]> : `${N}:${TextKeys<L[N]>}` }[keyof L & string]
+
+type LocaleKeys = LocaleKeysIn<Locales>
+
+/** The namespaces of texts `L` by namespace and keys `A` of an exported translations(), which are the default namespace's. */
+export type NamespacesIn<L, A> = (keyof L & string) | ([A] extends [never] ? never : typeof defaultNamespace)
+
+/** The keys of the namespace `N` of texts `L`, without its prefix: the default namespace's also those `A` of an exported translations(). */
+export type NamespaceKeyIn<L, A, N extends string> = (N extends keyof L ? TextKeys<L[N]> : never) | (N extends typeof defaultNamespace ? A : never)
+
+type Namespaces = NamespacesIn<Locales, AppTexts>
+
+/** The namespaces of the app's texts, or any name without the generated types. */
+export type TextNamespace = [Namespaces] extends [never] ? string : Namespaces
+
+/** The keys of one namespace, without its prefix, or any key without the generated types. */
+export type NamespaceKey<N extends string> = N extends Namespaces ? NamespaceKeyIn<Locales, AppTexts, N> : string
+
+/** The keys of the app's texts, `<ns>:<key>` for a namespace's, or any key without the generated types. */
+export type TransKey = [AppTexts | LocaleKeys] extends [never] ? string : AppTexts | LocaleKeys
+
+/** What a `<Trans>` names: a key, or a key of the namespace `ns`. */
+type TransTarget = { i18nKey: TransKey; ns?: undefined } | { [N in TextNamespace]: { ns: N; i18nKey: NamespaceKey<N> | TransKey } }[TextNamespace]
 
 /** A value a message formats: one of its own, or a recorded path of a typed layout, `data.title`. */
 type TransValue = string | number | boolean | null | Recorded<unknown>
 
 /**
- * A text in the reader's language, by its key, as react-i18next's `<Trans i18nKey values components />`: ICU text
+ * A text in the reader's language, by its key, `<Trans i18nKey values components />`: ICU text
  * whose `{name}` takes `values.name`, here a value or a recorded path such as `data.title`, and whose tags, `<b>…</b>`,
- * draw as `components.b`. It goes where text goes, a child or a prop such as a `title`, `label` or `empty`.
+ * draw as `components.b`. A key of a namespace is `invoices:send.title`, or `send.title` with `ns="invoices"`; the
+ * element keeps it as `invoices:send.title`. It goes where text goes, a child or a prop such as a `title`, `label` or
+ * `empty`.
  */
-export const Trans = defineBlock<{ i18nKey: TransKey; values?: Record<string, TransValue>; components?: Record<string, LayoutNode> }>('Trans', false)
+export const Trans = defineBlock<TransTarget & { values?: Record<string, TransValue>; components?: Record<string, LayoutNode> }>('Trans', false)
 
 /** Whether a value is a `<Trans>` element. */
 export const isTrans = (value: LayoutValue | LayoutChild | undefined): value is LayoutNode => isLayoutNode(value) && value.type === 'Trans' && !value.custom
@@ -171,7 +235,7 @@ export const translationProblems = (trees: readonly { at: string; tree: LayoutNo
   trees.flatMap(({ at, tree }) =>
     transNodes(tree).flatMap((node) => {
       const key = String(node.props.i18nKey)
-      if (!given) return [`${at}: <Trans i18nKey="${key}"> needs the app's texts: export translations({ en, ... }) from the config`]
+      if (!given) return [`${at}: <Trans i18nKey="${key}"> needs the app's texts: add locales/<lng>/<ns>.json, or export translations({ en, ... }) from the config`]
       const languages = Object.entries(given.languages)
       if (!languages.some(([, messages]) => Object.hasOwn(messages, key))) return [`${at}: <Trans i18nKey="${key}">: no language has "${key}"`]
       const values = new Set(Object.keys(isObject(node.props.values) ? node.props.values : {}))
