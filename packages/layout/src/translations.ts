@@ -157,11 +157,19 @@ export type LocaleKeysIn<L> = { [N in keyof L & string]: N extends typeof defaul
 
 type LocaleKeys = LocaleKeysIn<Locales>
 
-/** The namespaces of the app's texts in `locales/`, or any name without the generated types. */
-export type TextNamespace = [keyof Locales & string] extends [never] ? string : keyof Locales & string
+/** The namespaces of texts `L` by namespace and keys `A` of an exported translations(), which are the default namespace's. */
+export type NamespacesIn<L, A> = (keyof L & string) | ([A] extends [never] ? never : typeof defaultNamespace)
+
+/** The keys of the namespace `N` of texts `L`, without its prefix: the default namespace's also those `A` of an exported translations(). */
+export type NamespaceKeyIn<L, A, N extends string> = (N extends keyof L ? TextKeys<L[N]> : never) | (N extends typeof defaultNamespace ? A : never)
+
+type Namespaces = NamespacesIn<Locales, AppTexts>
+
+/** The namespaces of the app's texts, or any name without the generated types. */
+export type TextNamespace = [Namespaces] extends [never] ? string : Namespaces
 
 /** The keys of one namespace, without its prefix, or any key without the generated types. */
-export type NamespaceKey<N extends string> = N extends keyof Locales ? TextKeys<Locales[N]> : string
+export type NamespaceKey<N extends string> = N extends Namespaces ? NamespaceKeyIn<Locales, AppTexts, N> : string
 
 /** The keys of the app's texts, `<ns>:<key>` for a namespace's, or any key without the generated types. */
 export type TransKey = [AppTexts | LocaleKeys] extends [never] ? string : AppTexts | LocaleKeys

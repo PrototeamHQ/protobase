@@ -2,7 +2,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Page } from './blocks'
 import { inNamespace, namespacedKey } from './text-namespaces'
-import { localeTranslations, mergeTranslations, Trans, type LocaleKeysIn, transKeys, translationProblems, translations } from './translations'
+import { localeTranslations, mergeTranslations, Trans, type LocaleKeysIn, type NamespaceKeyIn, type NamespacesIn, transKeys, translationProblems, translations } from './translations'
 
 describe('namespacedKey', () => {
   it("keeps a namespace's key as <ns>:<key> and the default namespace's bare", () => {
@@ -65,5 +65,14 @@ describe('a <Trans> of a namespace', () => {
 describe('the keys of texts by namespace', () => {
   it("type a namespace's keys as <ns>:<key> and the default namespace's bare", () => {
     expectTypeOf<LocaleKeysIn<{ translation: { today: { title: string } }; invoices: { send: { title: string; lines: string } } }>>().toEqualTypeOf<'today.title' | 'invoices:send.title' | 'invoices:send.lines'>()
+  })
+
+  it("count an exported translations()'s keys as the default namespace's, beside locales/", () => {
+    type Locales = { translation: { today: { title: string } }; invoices: { send: { title: string } } }
+    expectTypeOf<NamespacesIn<{ invoices: { send: { title: string } } }, 'old.title'>>().toEqualTypeOf<'invoices' | 'translation'>()
+    expectTypeOf<NamespacesIn<{ invoices: { send: { title: string } } }, never>>().toEqualTypeOf<'invoices'>()
+    expectTypeOf<NamespaceKeyIn<Locales, 'old.title', 'translation'>>().toEqualTypeOf<'today.title' | 'old.title'>()
+    expectTypeOf<NamespaceKeyIn<{ invoices: { send: { title: string } } }, 'old.title', 'translation'>>().toEqualTypeOf<'old.title'>()
+    expectTypeOf<NamespaceKeyIn<Locales, 'old.title', 'invoices'>>().toEqualTypeOf<'send.title'>()
   })
 })

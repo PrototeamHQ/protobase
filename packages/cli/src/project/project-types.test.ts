@@ -22,6 +22,7 @@ describe('writeProjectTypes with locales/', () => {
     await writeProjectTypes(dir)
     const register = await readFile(path.join(dir, registerFile), 'utf8')
     expect(register).toContain("import type * as app from '../config/index'")
+    expect(register).not.toContain('export {}')
     expect(register).toContain('    locales: {\n      "invoices": typeof import("../locales/en/invoices.json")\n      "translation": typeof import("../locales/en/translation.json")\n    }')
     expect(JSON.parse(await readFile(path.join(dir, typesFile), 'utf8'))).toMatchObject({ compilerOptions: { resolveJsonModule: true }, include: ['../**/*', 'register.d.ts'] })
   })
@@ -31,6 +32,8 @@ describe('writeProjectTypes with locales/', () => {
     await writeProjectTypes(dir)
     const register = await readFile(path.join(dir, registerFile), 'utf8')
     expect(register).not.toContain('config/index')
+    // Kept a module by `export {}`, so its `declare module` augments @protobase/layout rather than replacing it
+    expect(register).toMatch(/^export \{\}$/m)
     expect(register).toContain('"invoices": typeof import("../locales/nl/invoices.json")')
     await rm(path.join(dir, 'locales'), { recursive: true })
     await rm(path.join(dir, registerFile))

@@ -80,7 +80,8 @@ const registerCode = (config: boolean, namespaces: ReadonlyArray<readonly [strin
     "// Written by protobase: the project's config module, which layout(), recordLayout() and <Trans> read the app's",
     '// resources, fields and texts from, and the namespaces of locales/, which <Trans> and useTranslation() read the',
     '// keys of. Wrap a typed layout in page() or a view; a layout exported bare refers to itself.',
-    ...(config ? ["import type * as app from '../config/index'"] : []),
+    // A top-level import or export keeps the file a module, so `declare module` augments the package instead of replacing it
+    config ? "import type * as app from '../config/index'" : 'export {}',
     '',
     "declare module '@protobase/layout' {",
     '  interface Register {',

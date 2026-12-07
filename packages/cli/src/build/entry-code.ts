@@ -19,8 +19,10 @@ const filesCode = (dir: string) => {
   const index = path.join(configDir, 'index.ts')
   // The namespace sorts the index's names; the convention keeps the order the source declares, as in `protobase dev`
   const locales = localeFiles(dir).map(({ language, namespace, file }) => `[${json(language)}, ${json(namespace)}, await import(${json(file)})]`)
-  const resources = existsSync(index)
-    ? `resources: async () => conventionConfig(await import(${json(index)}), [${uiDirs(configDir).map((ui) => `[${json(ui)}, await import(${json(path.join(configDir, ui, 'ui.ts'))})]`).join(', ')}], ${json(exportOrder(index))}${locales.length > 0 ? `, [${locales.join(', ')}]` : ''}), `
+  const hasIndex = existsSync(index)
+  // locales/ alone, without config/index.ts, still gives the app its texts
+  const resources = hasIndex || locales.length > 0
+    ? `resources: async () => conventionConfig(${hasIndex ? `await import(${json(index)})` : '{}'}, [${hasIndex ? uiDirs(configDir).map((ui) => `[${json(ui)}, await import(${json(path.join(configDir, ui, 'ui.ts'))})]`).join(', ') : ''}], ${json(hasIndex ? exportOrder(index) : [])}${locales.length > 0 ? `, [${locales.join(', ')}]` : ''}), `
     : ''
   const functions = functionFiles(dir).map(({ name, file }) => `${json(name)}: () => import(${json(file)})`).join(', ')
   const modules = conventionModules(dir).map((file) => `${json(file)}: () => import(${json(path.join(dir, file))})`).join(', ')
