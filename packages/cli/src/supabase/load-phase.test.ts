@@ -58,3 +58,15 @@ it('records the resources the scaffold writes into a config/index.ts loaded befo
   await recordFrameworkSchema(projectDir, migrationsOf(projectDir))
   expect(Object.keys((await readSnapshot(projectDir))!.model.modules ?? {})).toContain('changes')
 })
+
+it('reads a module two config files share as one, as `protobase migration` loads them', async () => {
+  const projectDir = await newProject()
+  await writeFile(path.join(projectDir, 'protobase.config.ts'), "export default { url: 'http://localhost:1', auth: false }\n")
+  await mkdir(path.join(projectDir, 'config/notes'), { recursive: true })
+  await writeFile(path.join(projectDir, 'config/data.ts'), "import { f, resource } from '@protobase/schema'\nexport const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id).events((e) => e.crud())\n")
+  await writeFile(path.join(projectDir, 'config/index.ts'), "export { notes } from './data'\n")
+  await writeFile(path.join(projectDir, 'config/notes/ui.ts'), "export { notes } from '../data'\n")
+
+  await recordFrameworkSchema(projectDir, migrationsOf(projectDir))
+  expect(Object.keys((await readSnapshot(projectDir))!.model.modules ?? {})).toContain('changes')
+})

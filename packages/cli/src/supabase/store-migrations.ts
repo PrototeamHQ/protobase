@@ -66,14 +66,18 @@ export const refuseStoreRemoval = async (dir: string, files: string[]) => {
 }
 
 /**
- * Deletes `files`, the auth store's migrations of `dir`, and, when Protobase wrote one of them, the project's
- * snapshot, which describes the store they made, with the rate limits' migrations; the auth migration written next
- * starts it again. Refuses first, as `refuseStoreRemoval` does, deleting nothing.
+ * Deletes `files`, the auth store's migrations of `dir`, with the `.after.sql` each runs once it commits, and, when
+ * Protobase wrote one of them, the project's snapshot, which describes the store they made, with the rate limits'
+ * migrations; the auth migration written next starts it again. Refuses first, as `refuseStoreRemoval` does, deleting
+ * nothing.
  */
 export const removeStoreMigrations = async (projectDir: string, dir: string, files: string[]) => {
   await refuseStoreRemoval(dir, files)
   const migrations = await readMigrationFiles(dir)
   const headed = migrations.some(({ file, header }) => header && files.includes(file))
-  for (const file of [...files, ...limitsMigrations(migrations, files)]) await rm(path.join(dir, file))
+  for (const file of [...files, ...limitsMigrations(migrations, files)]) {
+    await rm(path.join(dir, file))
+    await rm(path.join(dir, file.replace(/\.sql$/, '.after.sql')), { force: true })
+  }
   if (headed && existsSync(path.join(projectDir, snapshotFile))) await removeSnapshot(projectDir)
 }

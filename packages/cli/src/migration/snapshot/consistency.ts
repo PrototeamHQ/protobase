@@ -25,7 +25,7 @@ export const inconsistencies = (snapshot: Snapshot | undefined, files: Migration
 }
 
 /** How to resolve them once two branches each wrote a migration. */
-export const resolveHint = `Take the other branch's ${snapshotFile}, and delete this branch's migrations that record the framework's schema, whether or not one shares a number with one of the other branch's: copy the statements of a custom one out first and put them in a new one that \`protobase migration --custom <name> --record-config\` writes. Then run \`protobase migration\` again.`
+export const resolveHint = `Take the other branch's ${snapshotFile}, and delete this branch's migrations that record the framework's schema, whether or not one shares a number with one of the other branch's, copying the statements of a custom one out first. Run \`protobase migration\` again, with the config as it was before a custom one renamed what it renames; then put its statements in a new one that \`protobase migration --custom <name> --record-config\` writes with the config as it is now, so it comes after the migrations that make what it changes.`
 
 /** Refuses to go on while the snapshot disagrees with the files. */
 export const refuseInconsistent = (snapshot: Snapshot | undefined, files: MigrationFile[]) => {

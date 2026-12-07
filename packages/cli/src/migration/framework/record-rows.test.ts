@@ -23,10 +23,10 @@ describe('tablesModel', () => {
     expect(tablesModel(undefined, next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {} } } })
   })
 
-  it('keeps the entry of a resource whose objects move to another table, so a run stopped before the objects writes them there', () => {
+  it('keeps the entry of a resource whose objects move to another table without its digest, so a run stopped before the objects writes them wherever it is then', () => {
     const moved = { ...entry('a'), table: { name: 'archived_orders' } }
     const next = snapshot({ orders: moved, refunds: entry('r') })
-    expect(tablesModel(snapshot({ orders: entry('a'), refunds: entry('r') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { triggers: { orders: entry('a'), refunds: entry('r') } } } } })
+    expect(tablesModel(snapshot({ orders: entry('a'), refunds: entry('r') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { triggers: { orders: { ...entry('a'), digest: '' }, refunds: entry('r') } } } } })
   })
 
   it('keeps the objects of a resource whose table is now named with its schema, which the tables leave as they were', () => {

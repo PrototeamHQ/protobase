@@ -96,3 +96,12 @@ it('finds an auth migration that breaks older code, under the note that says so'
   await writeFile(path.join(migrationsOf(projectDir), '001_auth.sql'), text)
   expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual(['001_auth.sql'])
 })
+
+it('removes the statements an auth migration runs once it commits with it, which no migration then precedes', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const dir = migrationsOf(projectDir)
+  await writeFile(path.join(dir, '001_auth.after.sql'), 'create index concurrently if not exists session_token on auth.session (token);\n')
+  await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
+  expect(await readdir(dir)).toEqual([])
+})

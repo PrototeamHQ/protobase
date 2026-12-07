@@ -70,9 +70,12 @@ const idsOf = (id: string) => {
   return () => ids.shift() ?? id
 }
 
+// The ids of the rows in the record of `database`, in the order their migrations were applied.
+const appliedOrder = async (database: PostgresDatabase) => (await sql<{ id: string }>`select id from migrations.history order by applied_at`.execute(database.db)).rows.map(({ id }) => id)
+
 const recorded = (project: string, auth: AdminAuth, modules: ModuleTargets, written: MigrationWritten) => ({
   ...written,
-  // The auth store's migration, then the schema modules' steps after it.
+  // The auth store's migration and the schema modules' steps, for what they say; `appliedOrder` is the order `migrate` applies them in.
   text: [written.authFile ? readFileSync(written.authFile, 'utf8') : '', stepsText(written) ?? ''].join('\n'),
   apply: async (database: PostgresDatabase) => {
     const client = postgres(database.url, { max: 1, onnotice: () => {} })
@@ -318,8 +321,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const project = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
     const relay: Partial<ModuleApp> = { realtime: { relay: { channels: {} } } }
     const written = await migrateApp(project, auth, relay, 'fresh-id')
-    expect(written.text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(written.text.indexOf('create trigger relay_session_ended'))
+    expect(stepsText(written)).toContain('create trigger relay_session_ended')
     await written.apply(database)
+    expect(await appliedOrder(database)).toEqual(['fresh-id-auth', 'fresh-id'])
     await expect(check(auth, featureModules(auth, relay))).resolves.toBeUndefined()
     await expect(check(auth, featureModules(auth, { ...relay, status: {}, calls: {} }))).rejects.toThrow('the database lacks the statuses table of status, which this version needs at step 1 (statuses)')
     await rm(project, { recursive: true, force: true })
@@ -431,8 +435,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const freshProject = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
     await fresh.exec(tables)
     const written = await migrateApp(freshProject, freshAuth, queries([notes.toModel()]), 'fresh-id')
-    expect(written.text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(written.text.indexOf("-- The role read-only queries run as"))
+    expect(stepsText(written)).toContain('-- The role read-only queries run as')
     await written.apply(fresh)
+    // The grants go on the app's tables, after the module's own statements, which the progress row records.
+    expect(await appliedOrder(fresh)).toEqual(['fresh-id-auth', 'fresh-id:tables', 'fresh-id'])
     await expect(check(freshAuth, featureModules(freshAuth, queries([notes.toModel()])))).resolves.toBeUndefined()
     await rm(freshProject, { recursive: true, force: true })
 

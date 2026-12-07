@@ -25,7 +25,8 @@ const entry = (file: string, sections: FrameworkSteps['tables'], rows: RecordRow
  */
 export const frameworkEntries = (steps: FrameworkSteps): { first: DirMigration[]; last: DirMigration[] } => {
   const rows = steps.objects.length === 0 ? [steps.record] : steps.progress ? [steps.progress] : []
-  const first = steps.tables.length === 0 ? [] : [entry(`the framework's steps (${names(steps.tables)})`, steps.tables, rows)]
+  // A model that changes without a statement still gets its row, as the first entry, with nothing before it.
+  const first = steps.tables.length === 0 && steps.objects.length > 0 ? [] : [entry(steps.tables.length > 0 ? `the framework's steps (${names(steps.tables)})` : "the framework's model, which needs no statement", steps.tables, rows)]
   const last = steps.objects.length === 0 ? [] : [entry(`the framework's objects on the app's tables (${names(steps.objects)})`, steps.objects, [steps.record])]
   return { first, last }
 }

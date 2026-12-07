@@ -21,10 +21,11 @@ export const captureFileIssues = (models: readonly ResourceModel[], events: Even
   const notices = createsTable(sql, { schema, name: 'notices' })
   const changes = recorded?.changes?.names?.schema === schema ? recorded.changes : undefined
   const fromFiles = ({ model, triggers }: (typeof resources)[number]) => setup && triggers.every((trigger) => createsTrigger(sql, trigger, model.table)) && (!model.history || history) && (!model.live || notices)
-  // A recorded entry counts on the resource's table alone, one named without a schema being in `public`.
+  // A recorded entry counts on the resource's table alone, one named without a schema being in `public`, and with a
+  // digest: one without stands for triggers that differ from those the resource needs.
   const onTable = (model: ResourceModel) => {
     const entry = changes?.resources?.triggers?.[model.name]
-    return entry !== undefined && entry.table.name === model.table.name && (entry.table.schema ?? 'public') === (model.table.schema ?? 'public')
+    return entry !== undefined && entry.digest !== '' && entry.table.name === model.table.name && (entry.table.schema ?? 'public') === (model.table.schema ?? 'public')
   }
   const fromSnapshot = ({ model }: (typeof resources)[number]) => onTable(model) && (!model.history || recorded!.history !== undefined) && (!model.live || recorded!.notices !== undefined)
   const captured = (resource: (typeof resources)[number]) => fromFiles(resource) || fromSnapshot(resource)

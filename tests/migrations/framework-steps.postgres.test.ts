@@ -29,6 +29,9 @@ const modules = neededModules({ models: [orders.toModel(), lines.toModel()], vie
 // The app's tables, which the rollup's trigger goes on.
 const ordersSql = 'create table orders (id integer primary key, owner text);\ncreate table lines (id integer primary key, order_id integer references orders (id));\n'
 
+// The ids of one run of `protobase migration`, in the order it takes them.
+const ids = (...taken: string[]) => () => taken.shift()!
+
 const dirs: string[] = []
 const databases: PostgresDatabase[] = []
 
@@ -162,6 +165,30 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await query(url, "select from information_schema.columns where table_name = 'orders_moved' and column_name = 'count'")).toHaveLength(1)
   })
 
+  it('writes the objects again on a retry that moves them back to the table the stopped run moved them from', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    await migrate(url, dir, { modules })
+
+    // The orders move to another table, as above, and the run stops once the tables dropped the rollup's objects.
+    const moved = resource('orders').table('orders_moved').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
+    const movedModules = neededModules({ models: [moved.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules: movedModules, database: undefined, protobaseVersion: '1.0.0', newId: ids('moved-auth', 'moved') })
+    await writeFile(path.join(dir, 'db/migrations/002_move.sql'), `-- protobase:id move\ncreate table orders_moved (id integer primary key);\n${recordBlock({ id: 'move', number: 2, name: '002_move', protobaseVersion: '1.0.0', model: 'inherited', additive: false, completed: false }, null)}`)
+    await writeFile(path.join(dir, 'db/migrations/002_move.after.sql'), 'select 1 / (select count(*) from go);\n')
+    await query(url, 'create table go (id int)')
+    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
+
+    // The project moves them back before the retry.
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('back-auth', 'back') })
+    await query(url, 'insert into go values (1)')
+    await migrate(url, dir, { modules })
+    expect(await newestRecord(url)).toBe('back')
+    await query(url, 'insert into orders (id) values (1); insert into lines (id, order_id) values (1, 1)')
+    expect(await query(url, 'select count from orders')).toEqual([{ count: 1 }])
+  })
+
   it("makes the schema modules on a fresh database after two auth migrations, whose rows keep the modules the database has", async () => {
     const dir = await project({})
     const jobs = { jobs: noInput }
@@ -199,6 +226,61 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await migrate(url, dir, { modules: {} })
     expect(await newestRecord(url)).toBe('retired')
     expect(await migrate(url, dir, { modules: {} })).toEqual(['the database is up to date'])
+  })
+
+  it('records under a name of their own the steps of a snapshot the database has a row of already, as one it comes back to', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    const first = (await readSnapshot(dir))!
+    const { url } = await database()
+    await migrate(url, dir)
+
+    // The rollup gone, which drops its trigger; then the project goes back to the first snapshot.
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: () => 'retired' })
+    await migrate(url, dir, { modules: {} })
+    expect(await rollupTrigger(url)).toBe(false)
+    await writeSnapshot(dir, first)
+    await migrate(url, dir)
+    expect(await rollupTrigger(url)).toBe(true)
+    expect(await query(url, "select id from migrations.history where id not in ('auth') and id not like '%:tables' order by applied_at")).toEqual([{ id: 'first' }, { id: 'retired' }, { id: 'first#2' }])
+    expect(await migrate(url, dir)).toEqual(['the database is up to date'])
+  })
+
+  it('records under a name of their own the steps of what the snapshot records that the config needs only now', async () => {
+    const doubled = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }), doubled: f.integer().formula('id * 2') }).primaryKey((r) => r.id)
+    const withFormula = neededModules({ models: [doubled.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: withFormula, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    const { url } = await database()
+
+    // A config without the formula, whose column the snapshot keeps, then with it again.
+    await migrate(url, dir)
+    expect(await newestRecord(url)).toBe('first')
+    await migrate(url, dir, { modules: withFormula })
+    expect(await query(url, "select from information_schema.columns where table_name = 'orders' and column_name = 'doubled'")).toHaveLength(1)
+    expect(await query(url, "select id from migrations.history where id not in ('auth') and id not like '%:tables' order by applied_at")).toEqual([{ id: 'first' }, { id: 'first#2' }])
+    expect(await migrate(url, dir, { modules: withFormula })).toEqual(['the database is up to date'])
+  })
+
+  it('records a change of the model that needs no statement, as a formula field renamed over its column', async () => {
+    const count = f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' })
+    const formulas = {
+      doubled: resource('orders').table('orders').fields({ id: f.integer(), count, doubled: f.integer().formula('id * 2') }).primaryKey((r) => r.id),
+      twice: resource('orders').table('orders').fields({ id: f.integer(), count, twice: f.integer().formula('id * 2').column('doubled') }).primaryKey((r) => r.id),
+    }
+    const modulesOf = (name: keyof typeof formulas) => neededModules({ models: [formulas[name].toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('doubled'), database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    const { url } = await database()
+    await migrate(url, dir, { modules: modulesOf('doubled') })
+
+    const renamed = await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('twice'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'renamed' })
+    expect(renamed.change).toMatchObject({ tables: [], objects: [] })
+    expect(Object.keys((await readSnapshot(dir))!.model.modules!.computed!.resources!.formulas!)).toEqual(['orders.twice'])
+    expect(await migrate(url, dir, { modules: modulesOf('twice') })).toEqual(["applying the framework's model, which needs no statement", "applied the framework's steps"])
+    expect(await newestRecord(url)).toBe('renamed')
+    expect(await migrate(url, dir, { modules: modulesOf('twice') })).toEqual(['the database is up to date'])
+    expect((await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('twice'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'again' })).change).toBeUndefined()
   })
 
   it('makes a fresh database without the triggers the snapshot keeps for older code of a resource no longer captured, and records it so', async () => {

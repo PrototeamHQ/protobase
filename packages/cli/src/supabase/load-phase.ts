@@ -73,13 +73,14 @@ const doctorOutput = async (url: string, configDir: string, projectDir: string) 
  */
 export const freshMigrationConfig = async (projectDir: string) => {
   const fresh = `?fresh=${randomUUID()}`
-  // Under a node_modules folder a file is imported by its URL, which takes the query after the path.
-  const importModules = async (files: string[]) =>
-    Promise.all(
-      files.map(async (file) =>
-        file.split(path.sep).includes('node_modules') ? ((await import(/* @vite-ignore */ `${pathToFileURL(file).href}${fresh}`)) as Record<string, unknown>) : (await importProjectFiles([`${file}${fresh}`], projectDir))[0]!,
-      ),
-    )
+  // Under a node_modules folder a file is imported by its URL, which takes the query after the path. The others load
+  // together, so a module two of them import is one, as `protobase migration` loads them.
+  const importModules = async (files: string[]) => {
+    const inModules = (file: string) => file.split(path.sep).includes('node_modules')
+    const own = files.filter((file) => !inModules(file))
+    const loaded = own.length > 0 ? await importProjectFiles(own.map((file) => `${file}${fresh}`), projectDir) : []
+    return Promise.all(files.map(async (file) => (inModules(file) ? ((await import(/* @vite-ignore */ `${pathToFileURL(file).href}${fresh}`)) as Record<string, unknown>) : loaded[own.indexOf(file)]!)))
+  }
   loadNearestEnvFile(projectDir)
   return withDevUrl(await loadSourceConfig(projectDir, { command: 'tool', importModules }), projectDir)
 }

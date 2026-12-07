@@ -54,7 +54,7 @@ describe('protobase migration check', () => {
     await writeCustomMigration({ projectDir: dir, dir: migrationsOf(dir), name: 'rename_accounts', recordConfig: true, auth: authOf({ tables: { session: { name: 'sessions' }, account: { name: 'accounts' } } }), protobaseVersion: '1.0.0', newId: () => 'id-accounts' })
     await writeSnapshot(dir, theirs)
     const files = await readMigrationFiles(migrationsOf(dir))
-    expect(() => refuseInconsistent(theirs, files)).toThrow("whether or not one shares a number with one of the other branch's: copy the statements of a custom one out first and put them in a new one that `protobase migration --custom <name> --record-config` writes")
+    expect(() => refuseInconsistent(theirs, files)).toThrow("copying the statements of a custom one out first. Run `protobase migration` again, with the config as it was before a custom one renamed what it renames; then put its statements in a new one that `protobase migration --custom <name> --record-config` writes with the config as it is now")
   })
 
   it('accepts an app migration with the number of one an earlier Protobase wrote', async () => {

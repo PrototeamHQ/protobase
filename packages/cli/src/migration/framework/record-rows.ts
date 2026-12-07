@@ -20,16 +20,19 @@ const sameObjects = (had: Entry, entry: Entry) => had.version === entry.version 
 // were, under the same key, or under another one at the same place when the replaceable has no `drop`, as a field
 // renamed over the same column keeps its column; and those whose statements changed at the same place, which stay as
 // they were until the objects' statements write them again, unless the tables' statements remove them first
-// (`replace`). Those moved to another place the tables' statements removed, and stay recorded as they were, so a run
-// stopped before the objects writes them again, a resource that only keeps them among them, whose objects are written
-// only to follow an entry. The tables' statements removed the others, a rollup's under another key among them, whose
-// new ones the objects write.
+// (`replace`). Those moved to another place the tables' statements removed, and stay recorded at the place they had
+// without a digest, as a baseline records objects that differ from those the resource needs: a run stopped before the
+// objects writes them again, wherever the resource is then, a resource that only keeps them among them, whose objects
+// are written only to follow an entry. The tables' statements removed the others, a rollup's under another key among
+// them, whose new ones the objects write.
 const keptResources = (id: SchemaModuleId, before: Resources | undefined, next: Resources | undefined): Resources | undefined => {
   const replaceable = (name: string) => schemaModules[id].resourceReplaceables.find((found) => found.name === name)
   const installed = (name: string, key: string, entry: Entry): Entry | undefined => {
     const had = before?.[name] ?? {}
     const found = had[key]
-    if (found) return sameObjects(found, entry) ? entry : !samePlace(found, entry) || !replaceable(name)?.replace ? found : undefined
+    if (found && sameObjects(found, entry)) return entry
+    if (found && !samePlace(found, entry)) return { ...found, digest: '' }
+    if (found) return replaceable(name)?.replace ? undefined : found
     if (replaceable(name)?.drop) return
     return Object.entries(had).some(([other, at]) => other !== key && !next?.[name]?.[other] && sameObjects(at, entry)) ? entry : undefined
   }

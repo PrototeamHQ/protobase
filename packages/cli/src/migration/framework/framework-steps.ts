@@ -51,6 +51,20 @@ export const snapshotBehind = `${snapshotFile} does not record the framework's s
 export type FrameworkSteps = FrameworkChange & { record: RecordRow; progress: RecordRow | undefined }
 
 /**
+ * The first of `named`, `named#2`, `named#3` and so on that the record has no row of: a database that has a row of the
+ * snapshot already, as one it comes back to, or one whose config needs more of what it records than before, records
+ * its steps again under a name of their own. A run that stopped once the tables were applied left no row of that name,
+ * so its retry finds it again, with its progress row.
+ */
+const freeRecordId = async (tx: ISql, named: string) => {
+  const rows = await tx.unsafe<{ id: string }[]>(`select id from ${recordTable} where id = $1 or starts_with(id, $1 || '#')`, [named])
+  const taken = new Set(rows.map(({ id }) => id))
+  let count = 1
+  while (taken.has(count === 1 ? named : `${named}#${count}`)) count++
+  return count === 1 ? named : `${named}#${count}`
+}
+
+/**
  * Refuses a snapshot that does not record what the config and this version of Protobase need of the schema modules,
  * from the snapshot alone, so `migrate` refuses it before it applies any file.
  */
@@ -89,7 +103,8 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const model = change.next.model
   const decisions = before?.decisions ?? committed.decisions
   // A snapshot that ends at a file, such as an auth migration, has the file's own row: the steps' row is named after it.
-  const recordId = committed.endsAt.file ? `${committed.endsAt.id}:modules` : committed.endsAt.id
+  const named = committed.endsAt.file ? `${committed.endsAt.id}:modules` : committed.endsAt.id
+  const recordId = before === undefined ? named : await freeRecordId(tx, named)
   const record = frameworkRow(recordId, committed, model, decisions, additive, split ? change.objectsAfter : 'after' in change ? change.after : undefined)
   // A run that stopped after the tables recorded them already; what its retry writes of them again is safe to repeat,
   // such as dropping a moved rollup's function, and is not recorded twice.

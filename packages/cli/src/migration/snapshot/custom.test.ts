@@ -26,6 +26,8 @@ describe('protobase migration --custom', () => {
     expect(text).toMatch(/^-- protobase:id custom-id\n/)
     expect(text).toContain('\n-- protobase:custom\n')
     expect(text).not.toContain('\n-- protobase:additive\n')
+    // The framework's tables come before it only while no pending migration that states the model follows it.
+    expect(text).toContain("after the framework's tables and functions, which it can use, unless a pending migration that states the framework's model")
     expect(statesModel(text)).toBe(false)
     expect(await readSnapshot(dir)).toEqual(before)
     expect(await checkMigrations(dir, migrationsOf(dir), renamed, {})).toEqual([

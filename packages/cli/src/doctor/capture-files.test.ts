@@ -44,6 +44,9 @@ describe('the change capture judged from the migrations', () => {
     // An entry the snapshot keeps for another table, as of a resource moved since, is no evidence for this one.
     const moved = { changes: { ...changes('changes').changes, resources: { triggers: { notes: { ...entry, table: { name: 'old_notes' } } } } } }
     expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), moved).issues).toHaveLength(1)
+    // Nor is an entry without a digest, as a baseline reads triggers that differ from those the resource needs.
+    const stale = { changes: { ...changes('changes').changes, resources: { triggers: { notes: { ...entry, digest: '' } } } } }
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), stale).issues).toHaveLength(1)
     // History needs the history module too.
     const sql = normalisedSql('create table tasks (id integer primary key);')
     const tasksChanges = { changes: { ...changes('changes').changes, resources: { triggers: { tasks: { ...entry, table: { name: 'tasks' } } } } } }

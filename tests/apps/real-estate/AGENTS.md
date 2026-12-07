@@ -5,7 +5,7 @@ exported from `config/index.ts`, over a Postgres database. Reference: https://do
 
 ## Database changes
 
-- Every schema change is a new migration file in `db/migrations/`, numbered after the last one (`007_viewings.sql`).
+- Every schema change is a new migration file in `db/migrations/`, numbered after the last one (`034_viewings.sql`).
   Never edit or remove a migration that exists: it has already run on the live database.
 - New steps of Protobase's built-in schemas, such as the jobs schema, are not written into `db/migrations/`:
   `protobase.snapshot.json` records them, and `db:migrate` applies them. The auth schema's steps are still written there
