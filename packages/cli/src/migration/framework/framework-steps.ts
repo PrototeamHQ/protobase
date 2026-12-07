@@ -93,10 +93,10 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const needed = (model: Snapshot['model']) => neededModel(heldModel(model, retired), target.modules)
   if (!sameJson(needed(change.next.model), needed(committed.model))) throw new Error(snapshotBehind)
   // Tried as they apply, the app's files `between` the tables and the objects included, so what the objects make again,
-  // such as a changed formula's column, is not taken; only what the steps take counts.
-  const own = new Set([...change.tables, ...change.objects].map(({ name }) => name))
-  const tried = target.contractions ? await target.contractions([...change.tables, ...between, ...change.objects], target.auth ? droppedTableIds(target.auth.names) : []) : []
-  const taken = tried.filter(({ name }) => own.has(name))
+  // such as a changed formula's column, is not taken. What an app file among them takes counts too: the steps' row ends
+  // their transaction, and older code that a row of that file still matches, such as one inheriting its model, reads
+  // only the rows after it.
+  const taken = target.contractions ? await target.contractions([...change.tables, ...between, ...change.objects], target.auth ? droppedTableIds(target.auth.names) : []) : []
   const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   const additive = breaks.length === 0
   // The record holds what the steps make: what the config needs as the snapshot has it, and the objects kept for older

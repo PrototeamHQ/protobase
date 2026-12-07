@@ -67,50 +67,14 @@ npx protobase migration
 
 It compares the database with what sign-in needs and writes `db/migrations/<number>_auth.sql`, numbered after the last file there (`001_auth.sql` in an empty folder): the `auth` schema and its tables. It only adds; it never drops or changes your tables. It also records in `protobase.snapshot.json` the built-in schemas the config needs, such as the one the sign-in limits count in. Read the file.
 
-`protobase migrate` applies each file in `db/migrations` that its record, `migrations.applied`, does not list, so a file of your own there that another migration tool already applied would run again. Record each such file as applied first, by its name. The first `migrate` copies an earlier Protobase's record from `public.schema_migrations` only into a `migrations.applied` it makes itself, so these statements copy it too when they make it:
-
-```sql
-create schema if not exists migrations;
-do $$ begin
-  if to_regclass('migrations.applied') is null then
-    create table migrations.applied (name text primary key, applied_at timestamptz not null default now());
-    if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then
-      insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations;
-    end if;
-  end if;
-end $$;
-insert into migrations.applied (name) values ('<file name>.sql') on conflict do nothing;
-```
-
-Then read what applying the file and the built-in schemas' steps would do:
+Then plan and apply it:
 
 ```sh
 npx protobase migrate --plan   # prints the SQL, applying nothing
-```
-
-The plan prints `<number>_auth.sql` but not the built-in schemas' steps, which follow it and are found only once it is applied. To read those too before they reach the production database, apply only the file on a copy of it, with `COPY_URL` naming the copy, and once that succeeds record it as applied there with the statements above, and plan there:
-
-```sh
-psql "$COPY_URL" -v ON_ERROR_STOP=1 -1 -f db/migrations/<number>_auth.sql
-npx protobase migrate --plan --env COPY_URL
-```
-
-When the plan lists `<number>_auth.after.sql` as unfinished, run it and mark it complete, then plan again, with `<id>` from the first line of `<number>_auth.sql`, `-- protobase:id <id>`:
-
-```sh
-psql "$COPY_URL" -v ON_ERROR_STOP=1 -f db/migrations/<number>_auth.after.sql &&
-  psql "$COPY_URL" -c "update migrations.history set completed_at = now() where id = '<id>'"
-```
-
-When it fails, make a new copy rather than running it again: unlike `migrate`, `psql` does not drop an index a failed concurrent build left invalid, so a second run stops on that index's name, or, with `if not exists`, leaves it invalid and marks it complete.
-
-Once the plan reads right, apply them to the database:
-
-```sh
 npx protobase migrate
 ```
 
-It applies the file with any migrations of your own in `db/migrations/`, and the built-in schemas' steps the snapshot records after it, in [transactional batches](/guides/deploy/#the-record-of-migrations), and records them in the `migrations` schema; a batch that commits stays when a later one fails.
+`migrate` applies the file with any migrations of your own in `db/migrations/` that its record, `migrations.applied`, does not list, and the built-in schemas' steps the snapshot records after it (see [`migrate`](/reference/cli/#migrate)).
 
 After a Protobase upgrade, run `npx protobase migration` again: it writes only what the new version adds to the auth tables, as the next file, and records the rest in the snapshot, and the next `protobase migrate` applies both.
 

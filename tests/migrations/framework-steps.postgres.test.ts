@@ -316,7 +316,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect((await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('twice'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'again' })).change).toBeUndefined()
   })
 
-  it("records a formula's new expression as additive, its column made again by the objects after the app's files", async () => {
+  // The steps' row ends the transaction the app's files after the model share, so what one of those takes from older
+  // code makes the row not additive too, even when the file's own row inherits the model older code reads.
+  it.each([
+    ['an app file that only adds', 'alter table orders add column note text;\n', true],
+    ['an app file that drops a column older code reads', '-- protobase:breaks-older-code\nalter table orders drop column owner;\n', false],
+  ])("records a formula's new expression, its column made again by the objects, with %s", async (_, text, additive) => {
     const count = f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' })
     const formulaOf = (expression: string) => resource('orders').table('orders').fields({ id: f.integer(), count, doubled: f.integer().formula(expression) }).primaryKey((r) => r.id)
     const modulesOf = (expression: string) => neededModules({ models: [formulaOf(expression).toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
@@ -326,12 +331,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await migrate(url, dir, { modules: modulesOf('id * 2') })
 
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('id * 3'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'tripled' })
-    await writeFile(path.join(dir, 'db/migrations/002_notes.sql'), 'alter table orders add column note text;\n')
+    await writeFile(path.join(dir, 'db/migrations/002_notes.sql'), text)
     const client = postgres(url, { max: 1, onnotice: () => {} })
     const target = { snapshot: await readSnapshot(dir), auth, modules: modulesOf('id * 3'), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped) }
     await applyMigrations(client, path.join(dir, 'db/migrations'), () => {}, { framework: { target, protobaseVersion: '1.0.0' } }).finally(() => client.end())
 
-    expect(await query(url, "select id, additive from migrations.history where id like 'tripled%' order by applied_at")).toEqual([{ id: 'tripled', additive: true }])
+    expect(await query(url, "select id, additive from migrations.history where id like 'tripled%' order by applied_at")).toEqual([{ id: 'tripled', additive }])
     expect(await query(url, 'select doubled from orders')).toEqual([])
   })
 
