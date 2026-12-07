@@ -137,6 +137,7 @@ export const importReport = (manifest: ImportManifest, doctor: string | undefine
     '## Rows loaded\n\nEach count matched the source before the load committed.\n\n| Table | Rows |\n| --- | --- |\n' +
       manifest.tables.map((table) => `| ${table.schema}.${table.table} | ${table.rows} |`).join('\n') +
       '\n',
+    `## Applying the migrations\n\nThe import recorded in protobase.snapshot.json the framework's schema the config needs, such as the limits schema sign-in counts its tries in, which only \`protobase migrate\` applies, with the import's migrations: ${applying({ ...where, applied: manifest.migration })}.\n`,
     apiKeysSection(),
     signInSection(providers),
     section(

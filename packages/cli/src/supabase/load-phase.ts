@@ -137,5 +137,5 @@ export const runLoadPhase = async (options: LoadOptions, out: (text: string) => 
   const providers = await providerCounts(target).finally(() => target.end())
   await writeFile(state.report, importReport(manifest, await doctorOutput(options.targetUrl, options.configDir, options.projectDir), jobsWired, live, providers, { dir: path.relative(options.projectDir, options.migrationsDir), env: options.targetEnv }), { mode: 0o600 })
   out(`wrote ${path.relative(options.projectDir, state.report)}: what the import could not carry over\n`)
-  out("next: apply the migrations with the project's migrations; Supabase's users then sign in with their own passwords\n")
+  out("next: apply the migrations and the framework's schema with `protobase migrate`, as the report says; Supabase's users then sign in with their own passwords\n")
 }

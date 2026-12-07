@@ -246,6 +246,60 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await migrate(url, dir)).toEqual(['the database is up to date'])
   })
 
+  it('goes back to a snapshot without a module a later one added, which the database keeps and the config does not need', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    const first = (await readSnapshot(dir))!
+    const { url } = await database()
+    await migrate(url, dir)
+
+    // The rollup gone and the jobs schema on; then the project goes back to the first snapshot, which has no jobs.
+    const later = { limits: modules.limits!, jobs: noInput }
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: later, database: undefined, protobaseVersion: '1.0.0', newId: () => 'later' })
+    await migrate(url, dir, { modules: later })
+    expect(await rollupTrigger(url)).toBe(false)
+    await writeSnapshot(dir, first)
+    await migrate(url, dir)
+    expect(await rollupTrigger(url)).toBe(true)
+    expect(await query(url, "select from pg_namespace where nspname = 'jobs'")).toHaveLength(1)
+  })
+
+  it("applies the tables again under a name of their own when it comes back to a snapshot whose stopped run another one finished over", async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    await migrate(url, dir, { modules })
+
+    // The orders move to another table, and the run stops once the tables dropped the rollup's function.
+    const moved = resource('orders').table('orders_moved').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
+    const movedModules = neededModules({ models: [moved.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules: movedModules, database: undefined, protobaseVersion: '1.0.0', newId: ids('moved-auth', 'moved') })
+    const movedSnapshot = (await readSnapshot(dir))!
+    await writeFile(path.join(dir, 'db/migrations/002_move.sql'), `-- protobase:id move\ncreate table orders_moved (id integer primary key);\n${recordBlock({ id: 'move', number: 2, name: '002_move', protobaseVersion: '1.0.0', model: 'inherited', additive: false, completed: false }, null)}`)
+    await writeFile(path.join(dir, 'db/migrations/002_move.after.sql'), 'select 1 / (select count(*) from go);\n')
+    await query(url, 'create table go (id int)')
+    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
+
+    // The project moves them back, which a run finishes; then it comes back to the move, whose run stops again.
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('back-auth', 'back') })
+    const back = (await readSnapshot(dir))!
+    await query(url, 'insert into go values (1)')
+    await migrate(url, dir, { modules })
+    await writeSnapshot(dir, movedSnapshot)
+    await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), `-- protobase:id wait\nselect 1;\n${recordBlock({ id: 'wait', number: 3, name: '003_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`)
+    await writeFile(path.join(dir, 'db/migrations/003_wait.after.sql'), 'select 1 / (select count(*) from go2);\n')
+    await query(url, 'create table go2 (id int)')
+    await expect(migrate(url, dir, { modules: movedModules })).rejects.toThrow('division by zero')
+    expect(await query(url, "select id from migrations.history where id like 'moved%' order by applied_at")).toEqual([{ id: 'moved:tables' }, { id: 'moved#2:tables' }])
+
+    // Going back once more finds the rollup's function gone, and makes it again.
+    await writeSnapshot(dir, back)
+    await query(url, 'insert into go2 values (1)')
+    await migrate(url, dir, { modules })
+    await query(url, 'insert into orders (id) values (1); insert into lines (id, order_id) values (1, 1)')
+    expect(await query(url, 'select count from orders')).toEqual([{ count: 1 }])
+  })
+
   it('records under a name of their own the steps of what the snapshot records that the config needs only now', async () => {
     const doubled = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }), doubled: f.integer().formula('id * 2') }).primaryKey((r) => r.id)
     const withFormula = neededModules({ models: [doubled.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })

@@ -72,6 +72,8 @@ npx protobase migrate --plan   # prints the SQL, applying nothing
 npx protobase migrate
 ```
 
+The plan prints `001_auth.sql` but not the built-in schemas' steps, which follow it and are found only once it is applied; to read those too before they reach the production database, apply the file on a copy of it and run `--plan` there.
+
 `protobase migrate` applies the file with any migrations of your own in `db/migrations/`, and the built-in schemas' steps the snapshot records after it, in [transactional batches](/guides/deploy/#the-record-of-migrations), and records them in the `migrations` schema; a batch that commits stays when a later one fails.
 
 After a Protobase upgrade, run `npx protobase migration` again: it writes only what the new version adds to the auth tables, as the next file, and records the rest in the snapshot, and the next `protobase migrate` applies both.

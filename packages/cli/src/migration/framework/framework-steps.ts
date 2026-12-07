@@ -51,17 +51,21 @@ export const snapshotBehind = `${snapshotFile} does not record the framework's s
 export type FrameworkSteps = FrameworkChange & { record: RecordRow; progress: RecordRow | undefined }
 
 /**
- * The first of `named`, `named#2`, `named#3` and so on that the record has no row of: a database that has a row of the
- * snapshot already, as one it comes back to, or one whose config needs more of what it records than before, records
- * its steps again under a name of their own. A run that stopped once the tables were applied left no row of that name,
- * so its retry finds it again, with its progress row.
+ * The first of `named`, `named#2`, `named#3` and so on that the record has no row of, and whether its tables are
+ * applied already (`tablesDone`): a database that has a row of the snapshot already, as one it comes back to, or one
+ * whose config needs more of what it records than before, records its steps again under a name of their own. A run that
+ * stopped once the tables were applied left only the name's progress row, so its retry, which finds the database with
+ * that row's model (`current`), goes on under the same name; a progress row the database moved on from, as another
+ * snapshot was applied over it, takes the name, so a later run applies the tables again and records them under the next.
  */
-const freeRecordId = async (tx: ISql, named: string) => {
-  const rows = await tx.unsafe<{ id: string }[]>(`select id from ${recordTable} where id = $1 or starts_with(id, $1 || '#')`, [named])
-  const taken = new Set(rows.map(({ id }) => id))
+const freeRecordId = async (tx: ISql, named: string, current: string) => {
+  const rows = await tx.unsafe<{ id: string; model_hash: string }[]>(`select id, model_hash from ${recordTable} where starts_with(id, $1)`, [named])
+  const progressOf = (id: string) => rows.find((row) => row.id === `${id}:tables`)
+  const taken = (id: string) => rows.some((row) => row.id === id) || (progressOf(id) !== undefined && progressOf(id)!.model_hash !== current)
   let count = 1
-  while (taken.has(count === 1 ? named : `${named}#${count}`)) count++
-  return count === 1 ? named : `${named}#${count}`
+  while (taken(count === 1 ? named : `${named}#${count}`)) count++
+  const id = count === 1 ? named : `${named}#${count}`
+  return { id, tablesDone: progressOf(id) !== undefined }
 }
 
 /**
@@ -91,7 +95,8 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const change = frameworkChange({ before, auth: target.auth, modules, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion })
   if (!committed) return change ? 'unrecorded' : undefined
   if (!change) return
-  const retired = retiredModules(committed, target.modules)
+  // Neither the snapshot's modules nor the database's that the config does not need are held to anything.
+  const retired = [...new Set([...retiredModules(committed, target.modules), ...retiredModules(change.next, target.modules)])]
   const needed = (model: Snapshot['model']) => neededModel(heldModel(model, retired), target.modules)
   if (!sameJson(needed(change.next.model), needed(committed.model))) throw new Error(snapshotBehind)
   const taken = target.contractions ? await target.contractions(change.tables, target.auth ? droppedTableIds(target.auth.names) : []) : []
@@ -104,12 +109,10 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const decisions = before?.decisions ?? committed.decisions
   // A snapshot that ends at a file, such as an auth migration, has the file's own row: the steps' row is named after it.
   const named = committed.endsAt.file ? `${committed.endsAt.id}:modules` : committed.endsAt.id
-  const recordId = before === undefined ? named : await freeRecordId(tx, named)
-  const record = frameworkRow(recordId, committed, model, decisions, additive, split ? change.objectsAfter : 'after' in change ? change.after : undefined)
+  const free = before === undefined ? { id: named, tablesDone: false } : await freeRecordId(tx, named, before.modelHash)
+  const record = frameworkRow(free.id, committed, model, decisions, additive, split ? change.objectsAfter : 'after' in change ? change.after : undefined)
   // A run that stopped after the tables recorded them already; what its retry writes of them again is safe to repeat,
   // such as dropping a moved rollup's function, and is not recorded twice.
-  const progressId = `${recordId}:tables`
-  const tablesDone = split && before !== undefined && (await tx.unsafe(`select from ${recordTable} where id = $1`, [progressId])).length > 0
-  const progress = split && !tablesDone ? frameworkRow(progressId, committed, tablesModel(before, change.next), decisions, additive, change.tablesAfter) : undefined
+  const progress = split && !free.tablesDone ? frameworkRow(`${free.id}:tables`, committed, tablesModel(before, change.next), decisions, additive, change.tablesAfter) : undefined
   return { ...change, breaks, record, progress }
 }

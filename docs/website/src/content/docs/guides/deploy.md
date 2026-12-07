@@ -243,15 +243,15 @@ Then open the address in `PROTOBASE_URL` and sign in with that email and the pri
 ### Upgrade
 
 ```sh
-docker compose exec -T postgres pg_dump -U app app > backup.sql
 # set APP_VERSION in .env to the new version
 docker compose pull
 docker compose stop app          # the old version stops, so nothing writes
+docker compose exec -T postgres pg_dump -U app app > backup.sql
 docker compose run --rm migrate
 docker compose up -d
 ```
 
-Stop any `protobase worker` processes before `migrate` too.
+Stop any `protobase worker` processes before the backup too, so it holds every write. Restoring it later loses whatever the app wrote after it.
 
 When a migration fails inside its batch's transaction, `migrate` exits with an error and that transaction is rolled back, so the schema is as that batch found it; batches committed before it stay, and the next `migrate` goes on after them. When a statement of an `.after.sql` fails, its batch has already committed and stays applied, and the next `migrate` finishes it first. Either way, set `APP_VERSION` back and `docker compose start app` brings the old version back only when what committed is additive and finished, as the old version refuses to start after a migration that is not additive, such as a `--custom` rename marked `-- protobase:breaks-older-code`, and while an `.after.sql` that builds a unique index, or one whose indexes are not recorded, has not finished: then fix the failing migration and run `migrate` again, or restore the backup. A plain `docker compose up -d` with the new version also stops the old one before `migrate`, but after a failure nothing serves until `APP_VERSION` is set back and `up -d` runs again. Going back after a run that failed or succeeded can always use the backup.
 

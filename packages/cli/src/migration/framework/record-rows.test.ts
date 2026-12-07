@@ -29,6 +29,12 @@ describe('tablesModel', () => {
     expect(tablesModel(snapshot({ orders: entry('a'), refunds: entry('r') }), next)).toEqual({ modules: { changes: { lastStep: 2, replaceables: {}, resources: { triggers: { orders: { ...entry('a'), digest: '' }, refunds: entry('r') } } } } })
   })
 
+  it("keeps the digest of a moved entry whose replaceable has no drop, as a formula's column stays where it was", () => {
+    const computed = (formulas: Record<string, ReturnType<typeof entry>>): Snapshot => ({ ...snapshot({}), model: { modules: { computed: { lastStep: 1, replaceables: {}, resources: { formulas } } } } })
+    const moved = { ...entry('b'), table: { name: 'archived_orders' } }
+    expect(tablesModel(computed({ 'orders.net': entry('b') }), computed({ 'orders.net': moved }))).toEqual({ modules: { computed: { lastStep: 1, replaceables: {}, resources: { formulas: { 'orders.net': entry('b') } } } } })
+  })
+
   it('keeps the objects of a resource whose table is now named with its schema, which the tables leave as they were', () => {
     const named = { ...entry('a'), table: { schema: 'public', name: 'orders' } }
     const next = snapshot({ orders: named, added: entry('d') })
