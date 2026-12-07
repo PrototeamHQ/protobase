@@ -1,6 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres'
-import { lockKey, lockTaken } from '../apply-migrations'
-import { executeFile } from '../record/execute-file'
+import { executeFile, lockKey, lockTaken } from '../apply-migrations'
 import type { ReleaseStep } from './release-steps'
 
 /** Finds the steps from the database as the transaction `tx` sees it. */

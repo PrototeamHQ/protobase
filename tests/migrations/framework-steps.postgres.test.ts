@@ -123,6 +123,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(output.at(-1)).toBe('3 migrations to apply; nothing was applied\n')
   })
 
+  it('tries a file that would commit as `migrate` runs it, refused, and still rolls everything back', async () => {
+    const { url } = await database()
+    await expect(trialContractions(url, [{ name: '003_probe.sql', text: 'create table trial_probe (id int);\ncommit;\ncreate table after_commit (id int);' }])).rejects.toThrow(
+      "003_probe.sql has a statement that cannot run inside `migrate`'s transaction",
+    )
+    expect(await query(url, "select from information_schema.tables where table_name in ('trial_probe', 'after_commit')")).toEqual([])
+  })
+
   it("applies them once on a fresh database: the tables before the app's migrations, the objects on its tables after", async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
