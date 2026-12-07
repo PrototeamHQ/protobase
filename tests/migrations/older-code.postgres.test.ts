@@ -34,6 +34,15 @@ alter table sales.orders add column total integer generated always as (id * 3) s
     expect(rows.map(({ name }) => name)).toEqual(['orders.code', 'orders.id', 'orders.total'])
   })
 
+  it('refuses a section that would commit, as `migrate` does, and still rolls everything back', async () => {
+    const database = await openPostgresDatabase('empty')
+    await expect(trialContractions(database.url, [section('003_probe.sql', 'create table trial_probe (id int);\ncommit;\ncreate table after_commit (id int);')])).rejects.toThrow(
+      '003_probe.sql has a statement that cannot run inside `migrate`\'s transaction',
+    )
+    const { rows } = await sql<{ name: string }>`select table_name as name from information_schema.tables where table_name in ('trial_probe', 'after_commit')`.execute(database.db)
+    expect(rows).toEqual([])
+  })
+
   it('names what a rename, a drop or a new limit takes, by the section that takes it', async () => {
     const database = await openPostgresDatabase('empty')
     await database.exec(ordersSql)

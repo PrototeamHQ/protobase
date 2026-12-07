@@ -42,17 +42,22 @@ const printedTogether = (migrations: DirMigration[]) => `${migrations.map(statem
  * `protobase migrate --plan`: prints each `.after.sql` a stopped run left unfinished, then each migration of `dir`
  * that `migrate` would apply, in its order, under its name, with its SQL and its `.after.sql`, the framework's steps
  * among them: it applies and records nothing. The framework's steps that follow a pending file stating the framework's
- * model are found once it is applied, so the plan says so instead. Returns the names it would apply.
+ * model are found once it is applied, and so is the order of the files after it, so the plan names those instead.
+ * Returns the names it would apply.
  */
 export const planMigrations = async (sql: Sql, dir: string, out: (text: string) => void, framework?: FrameworkRun) => {
   const { pending, unfinished, split, steps, unrecorded } = await pendingMigrations(sql, dir, framework)
   for (const { id, after } of unfinished) out(after ? `-- ${after.file}, to finish\n${after.text.trimEnd()}\n\n` : `-- ${id} is unfinished, and no migration of the folder finishes it\n\n`)
   const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
+  // While the framework's steps are found only later, the files after where they go may share their transaction, which
+  // runs each of their `.after.sql` once all of them commit, so they are planned then.
+  const deferred = framework?.target.snapshot && (split > 0 || unfinished.length > 0) ? pending.slice(split) : []
+  const later = deferred.length > 0 ? `, and with them the order of ${deferred.map(({ file }) => file).join(', ')}, which may share their transaction` : ''
   for (const migration of pending.slice(0, split)) out(printed(migration))
-  if (framework && split > 0) out(`-- the framework's steps follow ${pending[split - 1]!.file}, and are found once it is applied: run \`protobase migrate --plan\` again then\n\n`)
-  else if (framework && unfinished.length > 0) out("-- the framework's steps are found once the unfinished migrations are finished: run `protobase migrate --plan` again then\n\n")
+  if (framework && split > 0) out(`-- the framework's steps follow ${pending[split - 1]!.file}, and are found once it is applied${later}: run \`protobase migrate --plan\` again then\n\n`)
+  else if (framework && unfinished.length > 0) out(`-- the framework's steps are found once the unfinished migrations are finished${later}: run \`protobase migrate --plan\` again then\n\n`)
   if (steps) out(printedTogether([...first, ...pending.slice(split), ...last]))
-  else for (const migration of pending.slice(split)) out(printed(migration))
+  else if (deferred.length === 0) for (const migration of pending.slice(split)) out(printed(migration))
   const finishing = unfinished.length > 0 ? `${unfinished.length} to finish; ` : ''
   const framed = steps ? " and the framework's steps" : ''
   out(pending.length > 0 || unfinished.length > 0 || steps ? `${finishing}${pending.length} migrations${framed} to apply; nothing was applied\n` : 'the database is up to date\n')

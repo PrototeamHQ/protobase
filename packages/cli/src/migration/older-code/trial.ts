@@ -1,5 +1,6 @@
 import postgres from 'postgres'
 import { forceSetting } from '@protobase/server/internal'
+import { executeMigration } from '../record/execute-file'
 import { readCatalog } from './catalog'
 import { contractions } from './contractions'
 
@@ -43,7 +44,8 @@ export const trialContractions = async (url: string, sections: readonly { name: 
       const sinceStart: string[][] = []
       let previous = before
       for (const section of sections) {
-        await tx.unsafe(section.text)
+        // As `migrate` runs it, so a section that would commit is refused and the trial only ever rolls back.
+        await executeMigration(tx, { file: section.name, text: section.text })
         const now = await readCatalog(tx)
         own.push(contractions(previous, now, droppedOids))
         sinceStart.push(contractions(before, now, droppedOids))

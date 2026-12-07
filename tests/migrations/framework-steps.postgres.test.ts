@@ -108,6 +108,21 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(at("the framework's statements after its transaction, outside a transaction once their transaction commits")).toBeGreaterThan(at('001_orders.after.sql'))
   })
 
+  it('plans the files after one that states the model by name only, as their order is found with the steps', async () => {
+    const dir = await project({})
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    await writeFile(path.join(dir, 'db/migrations/002_orders.sql'), ordersSql)
+    await writeFile(path.join(dir, 'db/migrations/003_more.sql'), 'select 1;\n')
+    const { url } = await database()
+    const output: string[] = []
+    const client = postgres(url, { max: 1, onnotice: () => {} })
+    await planMigrations(client, path.join(dir, 'db/migrations'), (text) => output.push(text), { target: { snapshot: await readSnapshot(dir), auth, modules }, protobaseVersion: '1.0.0' }).finally(() => client.end())
+    const plan = output.join('')
+    expect(plan).toContain(', and with them the order of 002_orders.sql, 003_more.sql, which may share their transaction: run `protobase migrate --plan` again then')
+    expect(plan).not.toContain('\n-- 002_orders.sql\n')
+    expect(output.at(-1)).toBe('3 migrations to apply; nothing was applied\n')
+  })
+
   it("applies them once on a fresh database: the tables before the app's migrations, the objects on its tables after", async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })

@@ -89,14 +89,21 @@ npx protobase migrate --plan   # prints the SQL, applying nothing
 npx protobase migrate
 ```
 
-The plan prints `001_auth.sql` but not the built-in schemas' steps, which follow it and are found only once it is applied. To read those too before they reach the production database, apply only the file on a copy of it, with `COPY_URL` naming the copy, record it as applied there with the statements above, and plan there:
+The plan prints `001_auth.sql` but not the built-in schemas' steps, which follow it and are found only once it is applied. To read those too before they reach the production database, apply only the file on a copy of it, with `COPY_URL` naming the copy, and once that succeeds record it as applied there with the statements above, and plan there:
 
 ```sh
-psql "$COPY_URL" -1 -f db/migrations/001_auth.sql
+psql "$COPY_URL" -v ON_ERROR_STOP=1 -1 -f db/migrations/001_auth.sql
 npx protobase migrate --plan --env COPY_URL
 ```
 
-When the plan lists `001_auth.after.sql` as unfinished, finish it as `migrate` would, then plan again: `psql "$COPY_URL" -f db/migrations/001_auth.after.sql`, then `psql "$COPY_URL" -c "update migrations.history set completed_at = now() where id = '<id>'"`, with the id from the first line of `001_auth.sql`, `-- protobase:id <id>`.
+When the plan lists `001_auth.after.sql` as unfinished, run it and mark it complete, then plan again, with `<id>` from the first line of `001_auth.sql`, `-- protobase:id <id>`:
+
+```sh
+psql "$COPY_URL" -v ON_ERROR_STOP=1 -f db/migrations/001_auth.after.sql &&
+  psql "$COPY_URL" -c "update migrations.history set completed_at = now() where id = '<id>'"
+```
+
+When it fails, make a new copy rather than running it again: unlike `migrate`, `psql` does not drop an index a failed concurrent build left invalid, so a second run stops on that index's name, or, with `if not exists`, leaves it invalid and marks it complete.
 
 `protobase migrate` applies the file with any migrations of your own in `db/migrations/`, and the built-in schemas' steps the snapshot records after it, in [transactional batches](/guides/deploy/#the-record-of-migrations), and records them in the `migrations` schema; a batch that commits stays when a later one fails.
 
