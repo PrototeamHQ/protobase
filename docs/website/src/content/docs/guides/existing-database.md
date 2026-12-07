@@ -65,7 +65,17 @@ The [config reference](/reference/config/) has every key, and the [auth referenc
 npx protobase migration
 ```
 
-It compares the database with what sign-in needs and writes `db/migrations/001_auth.sql`: the `auth` schema and its tables. It only adds; it never drops or changes your tables. It also records in `protobase.snapshot.json` the built-in schemas the config needs, such as the one the sign-in limits count in. Read the file, then apply both:
+It compares the database with what sign-in needs and writes `db/migrations/001_auth.sql`: the `auth` schema and its tables. It only adds; it never drops or changes your tables. It also records in `protobase.snapshot.json` the built-in schemas the config needs, such as the one the sign-in limits count in. Read the file.
+
+`protobase migrate` applies each file in `db/migrations` that its record, `migrations.applied`, does not list, so a file of your own there that another migration tool already applied would run again. Record each such file as applied first, by its name:
+
+```sql
+create schema if not exists migrations;
+create table if not exists migrations.applied (name text primary key, applied_at timestamptz not null default now());
+insert into migrations.applied (name) values ('<file name>.sql') on conflict do nothing;
+```
+
+Then apply the file and the built-in schemas' steps:
 
 ```sh
 npx protobase migrate --plan   # prints the SQL, applying nothing
