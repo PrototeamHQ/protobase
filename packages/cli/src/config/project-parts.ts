@@ -1,4 +1,4 @@
-import { isPageDefinition } from '@protobase/layout'
+import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
 import { checkUnique, type MergedConfig } from './merge-config'
@@ -16,6 +16,7 @@ export const mergedModule = (modules: LabeledModule[]) => {
   const values = exports.map((entry) => ({ ...entry, value: entry.value as Exportable }))
   checkUnique('The resource', values.filter(({ value }) => typeof value?.recordSchema === 'function' && typeof value.toModel === 'function').map(({ value, label }) => ({ name: String(value.toModel!().name), value, label })))
   checkUnique('The page', exports.filter(({ value }) => isPageDefinition(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
+  checkUnique('The dialog', exports.filter(({ value }) => isDialogDefinition(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   checkUnique('The subscription', exports.filter(({ value }) => isSubscription(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   const menus = values.filter(({ value }) => typeof value?.toUserMenuModel === 'function')
   if (new Set(menus.map(({ value }) => value)).size > 1) throw new Error(`Only one config may export a user menu; ${menus.map(({ label }) => label).join(' and ')} each do`)

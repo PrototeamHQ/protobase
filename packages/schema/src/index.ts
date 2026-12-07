@@ -92,6 +92,7 @@ export type {
   RecordWhen,
   ActionModel,
   ActionRun,
+  FlowStep,
   ActionInputKind,
   ActionInputModel,
   ViewModel,

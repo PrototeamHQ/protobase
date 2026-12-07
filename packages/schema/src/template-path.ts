@@ -3,16 +3,22 @@
 
 const name = '[A-Za-z_][A-Za-z0-9_]*'
 const segments = `${name}(?:\\.${name})*`
-const pathSource = `@(?:root|params)(?:\\.${segments})?|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
+const pathSource = `@(?:root|params|form|data)(?:\\.${segments})?|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
 
 const wholePath = new RegExp(`^(?:${pathSource})$`)
 
 /** A `{{…}}` with anything inside but braces, so a placeholder that is no path is found and refused, not left as text. */
 const placeholder = /\{\{\s*([^{}]*?)\s*\}\}/g
 
-/** A data variable the renderer supplies (`@root`, `@params`, `@index`, `@first`, `@last`), or a name in the context stack. */
+/** The data variables a path may start with, after `@`. */
+export type TemplateVariable = 'root' | 'params' | 'form' | 'data' | 'index' | 'first' | 'last'
+
+/**
+ * A data variable the renderer supplies (`@root`, `@params`, a dialog's `@form` and `@data`, `@index`, `@first`, `@last`),
+ * or a name in the context stack.
+ */
 export type TemplatePath =
-  | { kind: 'data'; variable: 'root' | 'params' | 'index' | 'first' | 'last'; names: string[] }
+  | { kind: 'data'; variable: TemplateVariable; names: string[] }
   /**
    * `up` is how many `../` lead it; `explicit` is true for `this`, `./` and any `../`, which read one context only, where
    * a bare name searches the stack. `names` is empty for `this` alone.
@@ -24,7 +30,7 @@ export const parseTemplatePath = (text: string): TemplatePath | undefined => {
   if (!wholePath.test(text)) return
   if (text.startsWith('@')) {
     const [variable, ...names] = text.slice(1).split('.')
-    return { kind: 'data', variable: variable as 'root' | 'params' | 'index' | 'first' | 'last', names }
+    return { kind: 'data', variable: variable as TemplateVariable, names }
   }
   let rest = text
   let up = 0

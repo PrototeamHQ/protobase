@@ -1,11 +1,12 @@
 import type { BlockReads, ComponentReads, LayoutValue } from './node'
 import { isLayoutNode } from './node'
+import { wholePlaceholder } from '@protobase/schema/internal'
 import { isDiffNotes } from './diff-notes'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -23,6 +24,7 @@ const reads: BlockReads = { resource: 'resource', filter: 'filter', sort: 'sort'
 const listShape = { sort: optional('sort'), filter: optional('filter'), perPage: optional('integer') }
 const inlineField = { source: required('text'), emptyText: optional('text') }
 const intl = { locales: optional('locales'), options: optional('intlOptions') }
+const formInput = { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), defaultValue: optional('scalar') }
 
 const specs: Record<string, BlockSpec> = {
   Page: { children: true, props: { title: required('shown'), description: optional('shown'), actions: optional('elements'), width: optional('pageWidth') } },
@@ -185,6 +187,13 @@ const specs: Record<string, BlockSpec> = {
   BooleanField: { children: false, props: { ...inlineField, valueLabelTrue: optional('text'), valueLabelFalse: optional('text') } },
   UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
   ChipField: { children: false, props: inlineField },
+  // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
+  Dialog: { children: true, props: { title: required('shown'), description: optional('shown') } },
+  FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query') } },
+  Input: { children: false, props: { ...formInput, type: optional('inputType') } },
+  Select: { children: false, props: { ...formInput, choices: required('formChoices') } },
+  Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
+  Errors: { children: false, props: {} },
 }
 
 // Every built-in element takes Tailwind classes for its outer element.
@@ -198,6 +207,7 @@ const ranges = ['7d', '30d', '90d', '1y', 'all']
 const cardsLayouts = ['stack', 'carousel']
 const cardWidths = ['1/4', '1/3', '1/2', '2/3']
 const pageWidths = ['column', 'full']
+const inputTypes = ['text', 'email', 'number']
 const textTags = ['p', 'span', 'strong', 'em', 'h1', 'h2', 'h3', 'h4']
 
 const oneOf = (values: string[]): [test: (value: LayoutValue) => boolean, expected: string] => [(value) => typeof value === 'string' && values.includes(value), values.join(', ')]
@@ -276,6 +286,9 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphLayout: oneOf(['layered', 'force']),
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
+  formChoices: [(value) => (Array.isArray(value) && value.every((item) => isChoice(item) || typeof item === 'string')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of choices, such as [{ id: 'sender', name: 'Own' }] or ['a@example.com'], or one slot holding them, such as '{{from_choices}}'"],
+  inputType: oneOf(inputTypes),
+  query: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item)), "query parameters by name, such as { id: '{{id}}', from: '{{@form.from}}' }"],
   tableColumns: [(value) => Array.isArray(value) && value.every(isTableColumn), "a list of field names or { name, priority }, such as ['title', { name: 'status', priority: 1 }]"],
   rowButton: [
     (value) => (Array.isArray(value) ? value.length > 0 && value.every(isRowButtonChoice) : isRowButtonChoice(value)),

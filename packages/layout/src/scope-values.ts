@@ -11,8 +11,11 @@ import { readList } from './select-blocks'
  */
 export type ValueFrame = { record: unknown; row?: { index: number; count: number } }
 
-/** The records around an element, outermost first, the page's own record, and the page's parameters. */
-export type ValueScope = { stack: readonly ValueFrame[]; root?: Record<string, unknown>; params?: Readonly<Record<string, string>> }
+/**
+ * The records around an element, outermost first, the page's own record, and the page's parameters; in a dialog, its
+ * inputs' values (`@form`) and its function reads' answers (`@data`), by name.
+ */
+export type ValueScope = { stack: readonly ValueFrame[]; root?: Record<string, unknown>; params?: Readonly<Record<string, string>>; form?: Readonly<Record<string, unknown>>; data?: Readonly<Record<string, unknown>> }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -27,6 +30,11 @@ export const scopeValue = (scope: ValueScope, path: string): unknown => {
     if (parsed.variable === 'root') return scope.root === undefined ? undefined : readRest(scope.root, parsed.names)
     // Its own values only, so a parameter named `constructor` with no value reads none, not the object's
     if (parsed.variable === 'params') return scope.params && Object.hasOwn(scope.params, parsed.names[0]!) ? scope.params[parsed.names[0]!] : undefined
+    if (parsed.variable === 'form' || parsed.variable === 'data') {
+      const values = scope[parsed.variable]
+      const [name, ...rest] = parsed.names
+      return values && Object.hasOwn(values, name!) ? readRest(values[name!], rest) : undefined
+    }
     const row = scope.stack.findLast((frame) => frame.row !== undefined)?.row
     if (!row) return
     return parsed.variable === 'index' ? row.index : parsed.variable === 'first' ? row.index === 0 : row.index === row.count - 1

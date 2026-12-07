@@ -8,6 +8,7 @@ import { pageParamProblems } from './check-page-params'
 import { tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
 import { inlineFieldProblems } from './check-inline-fields'
+import { dialogOnlyTypes } from './form-inputs'
 import { inlineFieldTypes, isInlineChild } from './inline-fields'
 import { selectOf } from './select-blocks'
 import { innermost, label, pageScope, walkTree, type Scope } from './walk'
@@ -137,9 +138,10 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
  * Checks a page's tree without the models: the root is one `Page`, every built-in element has known props of the right
  * kind, elements that show a record's fields sit inside one, tabs are placed as their address needs, and conditions
  * parse. Returns the problems, each with where it is. With `scope.root`, it is a record page's tree (`l.blocks`), whose
- * root is any element but a `Page`, inside the page's own record, and which sets no address of its own.
+ * root is any element but a `Page`, inside the page's own record, and which sets no address of its own. With `dialog`,
+ * it is a dialog's tree, which takes the dialog's own blocks too.
  */
-export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope): string[] => {
+export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false }: { dialog?: boolean } = {}): string[] => {
   const problems: string[] = []
   const record = scope.root !== undefined
   const mail = !tree.custom && tree.type === 'Email'
@@ -153,6 +155,8 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope): s
     if (!spec) return report(`<${node.type}> is not a block; custom components are declared with component('${node.type}')`)
     if (!record && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
+    if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
+    if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
     propProblems(spec, node.props, node.children.length).forEach(report)
     recordProblems(node, scope).forEach(report)
     if (node.type === 'Stat') statProblems(node).forEach(report)

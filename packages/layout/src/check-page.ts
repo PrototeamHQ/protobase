@@ -22,6 +22,7 @@ import { diffNotesOf, diffNotesProblems } from './diff-notes'
 import { inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
+import { treeScope } from './form-inputs'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
 
 export type PageCheckInput = {
@@ -181,6 +182,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       }
       break
     case 'Image':
+    case 'FunctionData':
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
     case 'Link':
@@ -250,7 +252,7 @@ export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: 
   const params = pageParams(tree)
   const inputs = pageInputs(tree)
   const chosen = chosenParams(tree)
-  const scope: Scope = { stack: [], ...(input.root !== undefined && { root: input.root }) }
+  const scope = treeScope(tree, input.root)
   walkTree(tree, (node, { path, scope }) => {
     const warn = (warning: string) => warnings.push(`${path}: ${warning}`)
     const found = node.custom ? customProblems(node, scope, input) : nodeProblems(node, scope, { ...input, params, inputs, chosen, warn })

@@ -1466,6 +1466,18 @@ export type ActionRun =
       /** The field it writes. */
       writes: string
     }
+  | {
+      /** Runs its steps in order on the record: opens a dialog and waits for its button, or calls an API function. */
+      kind: 'flow'
+      steps: FlowStep[]
+    }
+
+/**
+ * One step of a flow action (`a.flow`): `{ dialog }` opens the dialog layout of that name on the record and waits for
+ * its button; `{ call, body }` posts `body` to the API function `call`, its `{{…}}`, `{{@form.x}}` and
+ * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs and its function reads.
+ */
+export type FlowStep = { dialog: string } | { call: string; body?: Record<string, unknown> }
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */
 export type ActionModel = {

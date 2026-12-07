@@ -57,6 +57,6 @@ describe('resolveScopePath', () => {
   })
 
   it('refuses what is no path', () => {
-    expect(resolve('a b', claims)).toEqual({ ok: false, message: '"a b" is no path; write a field\'s name, ../name, this.name, @root.name, @params.name, @index, @first or @last' })
+    expect(resolve('a b', claims)).toEqual({ ok: false, message: '"a b" is no path; write a field\'s name, ../name, this.name, @root.name, @params.name, @form.name, @data.name, @index, @first or @last' })
   })
 })

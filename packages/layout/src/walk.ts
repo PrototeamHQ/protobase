@@ -4,10 +4,10 @@ import { selectOf } from './select-blocks'
 /**
  * One context of the stack, as Mustache calls it: the record of a `RecordCard` or `ReferenceField`, or one of the rows
  * of a `CardRow` or `RecordsIterator`, which `@index`, `@first` and `@last` count. `item` marks an item of an
- * `ArrayField`, a JSON value with no model, so any name may be one of its keys. `block` names the element that pushed
- * it, for messages.
+ * `ArrayField`, a JSON value with no model, so any name may be one of its keys; with `answer`, a `FunctionData`'s answer,
+ * whose keys a bare name reads before any record further out. `block` names the element that pushed it, for messages.
  */
-export type Frame = { resource?: string; repeated: boolean; item?: true; block: string }
+export type Frame = { resource?: string; repeated: boolean; item?: true; answer?: true; block: string }
 
 /**
  * The list a `ReferenceManyField`, `ReferenceArrayField` or `ArrayField` puts around its children, which a
@@ -19,7 +19,10 @@ export type ListFrame = { resource?: string; items: boolean; block: string }
  * Where an element sits: the records around it, outermost first, `root`, the resource of the page's own record on a
  * page that has one (`@root`), and the list around it, until a record is pushed. A composed page has none.
  */
-export type Scope = { stack: readonly Frame[]; root?: string; list?: ListFrame }
+export type Scope = { stack: readonly Frame[]; root?: string; list?: ListFrame; form?: FormScope }
+
+/** In a dialog: the names of its inputs, which `@form.<name>` reads, and of its function reads, which `@data.<name>` reads. */
+export type FormScope = { inputs: ReadonlySet<string>; data: ReadonlySet<string> }
 
 export const pageScope: Scope = { stack: [] }
 
@@ -29,13 +32,13 @@ export const innermost = (scope: Scope): Frame | undefined => scope.stack.at(-1)
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 // A record pushed ends the list around it: a RecordsIterator inside it would draw another list's records
-const pushed = (scope: Scope, frame: Frame): Scope => ({ stack: [...scope.stack, frame], ...(scope.root !== undefined && { root: scope.root }) })
+const pushed = (scope: Scope, frame: Frame): Scope => ({ stack: [...scope.stack, frame], ...(scope.root !== undefined && { root: scope.root }), ...(scope.form && { form: scope.form }) })
 
 const listed = (scope: Scope, list: ListFrame): Scope => ({ ...scope, list })
 
 /**
  * The scope of an element's children: a `RecordCard` and a `ReferenceField` push their record, a block or custom
- * component with `select` the row chosen, a `CardRow` each of its rows, a `RecordsIterator` each record or item of the list around it; a list context puts its list around them.
+ * component with `select` the row chosen, a `FunctionData` its answer, a `CardRow` each of its rows, a `RecordsIterator` each record or item of the list around it; a list context puts its list around them.
  */
 export const childScope = (node: LayoutNode, scope: Scope): Scope => {
   const block = label(node)
@@ -54,6 +57,8 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
       return listed(scope, { resource: text(node.props.reference), items: false, block })
     case 'ArrayField':
       return listed(scope, { items: true, block })
+    case 'FunctionData':
+      return pushed(scope, { repeated: false, item: true, answer: true, block })
     case 'RecordsIterator':
       if (!scope.list) return scope
       return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: true, ...(scope.list.items && { item: true as const }), block: scope.list.block })

@@ -1,6 +1,6 @@
 import { closest, distance } from 'fastest-levenshtein'
 import type { ResourceModel } from '@protobase/schema'
-import { parseTemplatePath } from '@protobase/schema/internal'
+import { parseTemplatePath, type TemplateVariable } from '@protobase/schema/internal'
 import { resolveFieldPath } from './field-path'
 import type { Scope } from './walk'
 
@@ -13,7 +13,7 @@ type Models = Record<string, ResourceModel>
 /** A context the lookup searches: a record of the stack, by its place in it, or the page's own record. */
 export type ScopeContext = { at: number | 'root'; resource: string }
 
-type Context = ScopeContext & { label: string; item?: true }
+type Context = ScopeContext & { label: string; item?: true; answer?: true }
 
 /**
  * What a path names: a field of a record around it (`names` the whole path, the first a field of `context`), the whole
@@ -23,7 +23,7 @@ type Context = ScopeContext & { label: string; item?: true }
 export type ScopeResolution =
   | { ok: true; kind: 'field'; context: ScopeContext; names: string[]; shadows?: string }
   | { ok: true; kind: 'record'; context: ScopeContext }
-  | { ok: true; kind: 'data'; variable: 'params' | 'index' | 'first' | 'last'; names: string[] }
+  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'index' | 'first' | 'last'; names: string[] }
   /** An `ArrayField` item, or a key of one (`names`), which no model describes. */
   | { ok: true; kind: 'item'; names: string[] }
   | { ok: false; message: string }
@@ -46,7 +46,7 @@ export type LookupInput = {
 const contextsOf = (scope: Scope): Context[] => [
   ...(scope.root === undefined ? [] : [{ at: 'root' as const, resource: scope.root, label: `${scope.root} (@root)` }]),
   // A record frame without a resource was refused by the structure check already; it still counts for `../`
-  ...scope.stack.map((frame, at): Context => ({ at, resource: frame.resource ?? '', label: frame.item ? `the items of ${frame.block}` : (frame.resource ?? frame.block), ...(frame.item && { item: true as const }) })),
+  ...scope.stack.map((frame, at): Context => ({ at, resource: frame.resource ?? '', label: frame.item ? `the items of ${frame.block}` : (frame.resource ?? frame.block), ...(frame.item && { item: true as const }), ...(frame.answer && { answer: true as const }) })),
 ]
 
 const hasField = (models: Models, resource: string, name: string) => Object.hasOwn(models[resource]?.fields ?? {}, name)
@@ -82,7 +82,7 @@ const suggestion = (name: string, names: string[]) => {
 
 const outside = 'needs a record around it: put it inside a RecordCard, a CardRow or a RecordsIterator'
 
-const dataVariable = (path: { variable: 'root' | 'params' | 'index' | 'first' | 'last'; names: string[] }, text: string, input: LookupInput): ScopeResolution => {
+const dataVariable = (path: { variable: TemplateVariable; names: string[] }, text: string, input: LookupInput): ScopeResolution => {
   const { scope, params, models, mode } = input
   if (path.variable === 'root') {
     if (scope.root === undefined) return { ok: false, message: `"${text}": @root is the page's own record, and this page has none` }
@@ -97,6 +97,18 @@ const dataVariable = (path: { variable: 'root' | 'params' | 'index' | 'first' | 
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @params takes one parameter's name, such as @params.window` }
     return params.has(name) ? { ok: true, kind: 'data', variable: 'params', names: [name] } : { ok: false, message: `"${text}": no SelectInput source="${name}" on the page sets @params.${name}` }
   }
+  if (path.variable === 'form') {
+    const [name, ...more] = path.names
+    if (!scope.form) return { ok: false, message: `"${text}": @form reads a dialog's inputs, and this is no dialog` }
+    if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from` }
+    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the dialog is named "${name}"${suggestion(name, [...scope.form.inputs])}` }
+  }
+  if (path.variable === 'data') {
+    const [name] = path.names
+    if (!scope.form) return { ok: false, message: `"${text}": @data reads a dialog's function reads, and this is no dialog` }
+    if (name === undefined) return { ok: false, message: `"${text}": @data takes a function read's name, such as @data.preview.number` }
+    return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> of the dialog is named "${name}"${suggestion(name, [...scope.form.data])}` }
+  }
   if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordsIterator, and this sits in none` }
   return { ok: true, kind: 'data', variable: path.variable, names: [] }
 }
@@ -104,7 +116,7 @@ const dataVariable = (path: { variable: 'root' | 'params' | 'index' | 'first' | 
 /** Resolves `text`, a path as a placeholder or `source` holds it, against the records around it. */
 export const resolveScopePath = (text: string, input: LookupInput): ScopeResolution => {
   const path = parseTemplatePath(text)
-  if (!path) return { ok: false, message: `"${text}" is no path; write a field's name, ../name, this.name, @root.name, @params.name, @index, @first or @last` }
+  if (!path) return { ok: false, message: `"${text}" is no path; write a field's name, ../name, this.name, @root.name, @params.name, @form.name, @data.name, @index, @first or @last` }
   if (path.kind === 'data') return dataVariable(path, text, input)
   const { models, mode } = input
   const contexts = contextsOf(input.scope)
@@ -125,6 +137,8 @@ export const resolveScopePath = (text: string, input: LookupInput): ScopeResolut
   // item has no model, so it may hold any name: one no record has is read from it
   const found = contexts.flatMap((context, index) => (!context.item && hasField(models, context.resource, first!) ? [index] : [])).reverse()
   const item = contexts.findLastIndex((context) => context.item)
+  // A function's answer has no model and holds what it answers: a bare name nearer than any record reads it, as Mustache would
+  if (item >= 0 && contexts[item]!.answer && !found.some((index) => index > item)) return { ok: true, kind: 'item', names: path.names }
   if (found.length === 0 && item >= 0) return { ok: true, kind: 'item', names: path.names }
   if (found.length === 0) {
     const searched = [...contexts].reverse().map((context) => context.label).join(', ')

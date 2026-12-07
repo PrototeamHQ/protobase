@@ -1,6 +1,6 @@
 import { readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
-import { prunePage, type PageModel } from '@protobase/layout'
+import { pruneDialog, prunePage, type DialogModel, type PageModel } from '@protobase/layout'
 import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
 import { bottomBarFor, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
@@ -19,6 +19,7 @@ import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
+import { withServedFlows } from './meta-flows'
 
 export type ResourcePermissions = {
   read: boolean
@@ -40,6 +41,8 @@ export type CallerMeta = {
   views: ViewModel[]
   /** The composed pages the caller may open, without the elements that name what they cannot see or do. */
   pages: PageModel[]
+  /** The dialogs the caller's flows open, once per resource whose flows open each, pruned as the pages are. */
+  dialogs?: DialogModel[]
   /** The caller's account page, at `/-/account`, when they are signed in, pruned as the pages are. */
   account?: PageModel
   permissions: Record<string, ResourcePermissions>
@@ -117,14 +120,19 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     })
     const createPages = new Set(picked.filter(({ view }) => view.create).map(({ view }) => view.resource))
     const creatable = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, resolved.operations.create ? resolved.writableFields.create : []]))
-    const views = picked.map(({ access, view }) =>
+    const pickedViews = picked.map(({ access, view }) =>
       withCurrentTenant(pruneView(view, access.readable, listed, prompted, createPages, new Set(writeOnlyFields(access)), creatable), access.model.tenant, session.tenant))
+    const functions = (name: string) => deps.functionGates?.[name]?.(session) ?? false
+    const dialogs = (deps.dialogs ?? []).flatMap(({ dialog, resources }) =>
+      resources.flatMap((resource) => (pickedViews.some((view) => view.resource === resource) ? (pruneDialog(dialog, resource, { models: listed, permissions: {}, actions: () => new Set(), functions }) ?? []) : [])),
+    )
+    const views = pickedViews.map((view) => withServedFlows(view, dialogs, functions))
     const callerAccess = {
       createPages,
       models: listed,
       permissions: Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }])),
       actions: (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.map((action) => action.name) ?? []),
-      functions: (name: string) => deps.functionGates?.[name]?.(session) ?? false,
+      functions,
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
     const withBlocks = views.map((view) => withRecordBlocks(view, callerAccess))
@@ -133,7 +141,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined
     // The app's own texts in the reader's language: the messages their trees name, and the labels and page titles in it
     const language = textsLanguage(deps.translations, preferred, deps.locale)
-    const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : [])], withBlocks) : undefined
+    const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : [])], withBlocks, dialogs) : undefined
     const shownPages = texts ? pages.map((page) => translatedPage(page, texts)) : pages
     const shownViews = deps.translations && language ? withBlocks.map((view) => translatedView(view, deps.translations!, language)) : withBlocks
     const shown = (item: UserMenuItemModel | BottomBarItemModel) =>
@@ -149,6 +157,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       resources: visible.map((access) => (deps.translations && language ? translatedResource(metaModel(access), deps.translations, language) : metaModel(access))),
       views: shownViews.map((view) => prunePageDestinations(view, pageNames)),
       pages: shownPages,
+      ...(dialogs.length > 0 && { dialogs }),
       ...(account && { account: texts ? translatedPage(account, texts) : account }),
       permissions: Object.fromEntries(visible.map(({ entry, resolved, full }) => [entry.name, {
         read: resolved.operations.read || resolved.operations.list,

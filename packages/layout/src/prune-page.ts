@@ -20,6 +20,7 @@ import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
 import { pruneDiffNotes } from './diff-notes'
+import { treeScope } from './form-inputs'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 
@@ -171,6 +172,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A fixed picture is anyone's; a function's only for who may call it.
     case 'Image':
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
+    // A function read only for who may call it, with what draws its answer
+    case 'FunctionData':
+      return access.functions?.(String(node.props.function)) ? node : null
     case 'Link':
       return node.props.to === undefined || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
@@ -207,7 +211,7 @@ export const prunePage = (page: PageModel, roles: readonly string[], access: Cal
 export const pruneTree = (tree: LayoutNode, access: CallerAccess, root?: string): { tree: LayoutNode; reads: ReadPlan } | undefined => {
   const params = pageParams(tree)
   const chosen = chosenParams(tree)
-  const scope: Scope = { stack: [], ...(root !== undefined && { root }) }
+  const scope = treeScope(tree, root)
   const kept = mapTree(tree, (node, { scope }) => prune(node, scope, access, params, chosen), { path: label(tree), scope })
   // Planned from what is left, so no read names a resource, field or block the caller cannot use; the page check
   // already reported what keeps the whole page from being planned

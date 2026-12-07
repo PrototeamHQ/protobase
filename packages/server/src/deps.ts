@@ -1,6 +1,6 @@
 import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
-import type { PageModel } from '@protobase/layout'
+import type { DialogModel, PageModel } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
@@ -33,6 +33,8 @@ export type Deps = {
   /** The bottom bars, in config order. */
   bottomBars: BottomBarModel[]
   pages: PageModel[]
+  /** The dialogs flows open, each with the resources whose flows open it, whose records it opens on. */
+  dialogs?: Array<{ dialog: DialogModel; resources: string[] }>
   /** The signed-in person's account page, at `/-/account`: the app's page named `account`, or the standard one. */
   account?: PageModel
   basePath: string

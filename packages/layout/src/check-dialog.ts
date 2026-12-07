@@ -1,0 +1,39 @@
+import { treeFindings, type Findings, type PageCheckInput } from './check-page'
+import type { DialogModel } from './dialog'
+import { pruneTree, type CallerAccess } from './prune-page'
+
+// A dialog is checked and served inside the record of each resource whose flows open it, as a record page's blocks
+// are inside the page's record: its `{{id}}` is that record's.
+
+/** Everything a dialog names that the models do not have, inside the record of `resource`, which its flow runs on. */
+export const dialogFindings = (dialog: DialogModel, resource: string, input: PageCheckInput): Findings => treeFindings(dialog.tree, { ...input, root: resource })
+
+/**
+ * Throws one error listing every problem of every dialog, each checked inside the record of every resource whose
+ * flows open it (`openers`); returns the warnings of shadowed names, which `strict` makes problems.
+ */
+export const checkDialogs = (dialogs: readonly DialogModel[], openers: ReadonlyMap<string, readonly string[]>, input: PageCheckInput): string[] => {
+  const problems: string[] = []
+  const warnings: string[] = []
+  const seen = new Set<string>()
+  for (const dialog of dialogs) {
+    if (seen.has(dialog.name)) problems.push(`Dialog "${dialog.name}" is defined twice`)
+    seen.add(dialog.name)
+    for (const resource of openers.get(dialog.name) ?? []) {
+      const found = dialogFindings(dialog, resource, input)
+      for (const problem of found.problems) problems.push(`Dialog "${dialog.name}" on ${resource}: ${problem}`)
+      for (const warning of found.warnings) (input.strict ? problems : warnings).push(`Dialog "${dialog.name}" on ${resource}: ${warning}`)
+    }
+  }
+  if (problems.length > 0) throw new Error(`The dialogs do not match the resources:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
+  return warnings
+}
+
+/**
+ * The dialog as one caller may see it on a record of `resource`, with the read plan of what is left: what names a
+ * resource, field or function they cannot use is left out, as on a page. `undefined` when nothing is left.
+ */
+export const pruneDialog = (dialog: DialogModel, resource: string, access: CallerAccess): DialogModel | undefined => {
+  const pruned = pruneTree(dialog.tree, access, resource)
+  return pruned && { name: dialog.name, resource, ...pruned }
+}
