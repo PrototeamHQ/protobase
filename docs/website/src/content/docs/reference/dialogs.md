@@ -40,6 +40,10 @@ The dialog reads the preview from the API function `send-preview`, again wheneve
 
 ## Dialogs
 
+:::caution[Experimental]
+A dialog asks only for a line of text, an email address, a number or a choice, and may change in any release.
+:::
+
 `dialog(name, tree)` from `@protobase/layout` is a dialog layout: one `<Dialog>` element, compiled to data like `page()`. Export it from `config/index.ts` like a page. `name` is what a flow's `{ dialog: '<name>' }` opens: a lowercase letter, then letters, digits, `_` and `-`.
 
 | `<Dialog>` | |
@@ -89,9 +93,13 @@ The form collects every error: its own checks, a failed read and a failed call. 
 
 An error is worded by the app's texts under `errors.<code>`, formatted with its `params`, such as `"errors.from-refused": "You may not send from {from}"`; without that text, the problem's message shows. A problem without `errors` is one error, its type's slug as its code and its `detail` as its message. A failure that is no problem, such as a lost connection, shows as the app's other errors do.
 
-<gap>A problem's errors cannot name an input of another dialog of the flow because each dialog's form shows only its own inputs' errors; they show in its `<Errors />`.</gap>
+<gap>A problem's errors cannot show under an input of an earlier dialog of the flow because routing errors back to earlier dialogs is not implemented; they show in the current dialog's `<Errors />`.</gap>
 
 ## Flows
+
+:::caution[Experimental]
+A flow that opens a dialog runs on one record's button only, not on a list's selection or row menu, and may change in any release.
+:::
 
 `a.flow(name, { label, steps, icon?, mailbox?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
 
