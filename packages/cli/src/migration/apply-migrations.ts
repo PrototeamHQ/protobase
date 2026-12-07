@@ -8,7 +8,6 @@ import { fillRow } from './record/fill-row'
 import { readMigrationDir, type DirMigration } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
 import { runAfter } from './record/run-after'
-import { transactionControl } from './record/transaction-control'
 
 // The key the presets' db/migrate.ts scripts took too, which older apps may still run, so this runner and theirs refuse
 // to run while the other does.
@@ -48,16 +47,18 @@ const transaction = async <T>(sql: ReservedSql, run: () => Promise<T>) => {
   return result
 }
 
-// Postgres's codes for a statement that ends the transaction from a DO block or procedure (2D000) and for one that
-// cannot run in a transaction (25001), such as `create index concurrently`.
-const outsideTransactionCodes = ['2D000', '25001']
+// Postgres's errors for a statement that cannot run inside the file's transaction: one that begins, ends or splits it
+// (0A000, from `executeFile`'s EXECUTE), one that ends it from a DO block or procedure (2D000), and one that cannot run
+// in a transaction (25001), such as `create index concurrently`.
+const outsideTransaction = (error: unknown) =>
+  error instanceof postgres.PostgresError && ((error.code === '0A000' && error.routine === 'exec_stmt_dynexecute') || error.code === '2D000' || error.code === '25001')
 
-// Runs `migration`'s file in `tx`, saying which file needs an `.after.sql` when a statement cannot run in a transaction.
+// Runs `migration`'s file in `tx`, saying which file needs an `.after.sql` when a statement cannot run in its transaction.
 const executeMigration = async (tx: ReservedSql, migration: DirMigration) => {
   await tx`select set_config('migrations.file', ${migration.text}, true)`
   await tx.unsafe(executeFile).catch((error: unknown) => {
-    if (!(error instanceof postgres.PostgresError) || !outsideTransactionCodes.includes(error.code)) throw error
-    throw new Error(`${migration.file} has a statement that cannot run inside \`migrate\`'s transaction, which every file runs in: put it in ${afterFileOf(migration.file)}, which runs once the transaction commits`, { cause: error })
+    if (!outsideTransaction(error)) throw error
+    throw new Error(`${migration.file} has a statement that cannot run inside \`migrate\`'s transaction, which every file runs in, such as BEGIN, COMMIT or \`create index concurrently\`: remove what begins, ends or splits the transaction, and put what must run outside one in ${afterFileOf(migration.file)}, which runs once the transaction commits`, { cause: error })
   })
 }
 
@@ -106,14 +107,6 @@ const applyAll = async (session: ReservedSql, migrations: DirMigration[], out: (
   for (const batch of batches(migrations)) await applyTogether(session, batch, out, force)
 }
 
-/** Refuses, before anything is applied, a pending file that would begin, end or split the transaction it runs in. */
-export const refuseTransactionControl = (pending: DirMigration[]) => {
-  for (const { file, text } of pending) {
-    const refusal = transactionControl(file, text)
-    if (refusal) throw new Error(refusal)
-  }
-}
-
 /** The framework's schema `migrate` brings the database to, with the version of Protobase that runs it. */
 export type FrameworkRun = { target: FrameworkTarget; protobaseVersion: string }
 
@@ -130,7 +123,6 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
     if (record!.fresh) await adoptPublicRecord(session)
     return { pending: await pendingIn(session, migrations), unfinished: await unfinishedIds(session) }
   })
-  refuseTransactionControl(pending)
   await finishUnfinished(session, unfinished, migrations, out)
   // Without the framework's steps, or a snapshot to take them from, the files keep their batches, each rolled back as one.
   const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
@@ -155,8 +147,8 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
  * when a file fails none of its batch is applied: a batch ends at a file with an `.after.sql`, whose statements then
  * run outside a transaction before the next batch, and set its row's `completed_at`; with the framework's steps, those
  * steps and the files from the last that states the framework's model on are one batch, each `.after.sql` among them
- * running once it commits. A file that begins, ends or splits its transaction is refused first, and a migration a
- * stopped run left unfinished is finished first. The lock is released at the end, or with the connection when that is
+ * running once it commits. A file with a statement that cannot run in its transaction is refused as it runs, naming
+ * its `.after.sql`, and a migration a stopped run left unfinished is finished first. The lock is released at the end, or with the connection when that is
  * lost. Run it before a new version serves, while nothing else writes. With `force`, each transaction sets
  * `protobase.force`, which lets a sign-in module turned on again bring back the rows its kept tables hold. With
  * `framework`, the framework's own steps the project's snapshot records go with them (see frameworkSteps and

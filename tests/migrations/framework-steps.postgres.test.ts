@@ -91,6 +91,23 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await query(url, "select from information_schema.schemata where schema_name in ('auth', 'migrations')")).toEqual([])
   })
 
+  it("plans each .after.sql of the files that share the steps' transaction after all of its statements", async () => {
+    const dir = await project({
+      '001_orders.sql': `-- protobase:id own\n${ordersSql}${recordBlock({ id: 'own', number: 1, name: '001_orders', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`,
+      '001_orders.after.sql': 'create index concurrently if not exists orders_owner on orders (owner);\n',
+    })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    const output: string[] = []
+    const client = postgres(url, { max: 1, onnotice: () => {} })
+    await planMigrations(client, path.join(dir, 'db/migrations'), (text) => output.push(text), { target: { snapshot: await readSnapshot(dir), auth: undefined, modules }, protobaseVersion: '1.0.0' }).finally(() => client.end())
+    const plan = output.join('')
+    const at = (header: string) => plan.indexOf(`\n-- ${header}`)
+    expect(at("the framework's objects on the app's tables (computed)")).toBeGreaterThan(at('001_orders.sql'))
+    expect(at('001_orders.after.sql, outside a transaction once their transaction commits')).toBeGreaterThan(at("the framework's objects on the app's tables (computed)"))
+    expect(at("the framework's statements after its transaction, outside a transaction once their transaction commits")).toBeGreaterThan(at('001_orders.after.sql'))
+  })
+
   it("applies them once on a fresh database: the tables before the app's migrations, the objects on its tables after", async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })

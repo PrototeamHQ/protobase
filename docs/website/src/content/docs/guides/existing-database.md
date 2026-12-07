@@ -67,11 +67,18 @@ npx protobase migration
 
 It compares the database with what sign-in needs and writes `db/migrations/001_auth.sql`: the `auth` schema and its tables. It only adds; it never drops or changes your tables. It also records in `protobase.snapshot.json` the built-in schemas the config needs, such as the one the sign-in limits count in. Read the file.
 
-`protobase migrate` applies each file in `db/migrations` that its record, `migrations.applied`, does not list, so a file of your own there that another migration tool already applied would run again. Record each such file as applied first, by its name:
+`protobase migrate` applies each file in `db/migrations` that its record, `migrations.applied`, does not list, so a file of your own there that another migration tool already applied would run again. Record each such file as applied first, by its name. The first `migrate` copies an earlier Protobase's record from `public.schema_migrations` only into a `migrations.applied` it makes itself, so these statements copy it too when they make it:
 
 ```sql
 create schema if not exists migrations;
-create table if not exists migrations.applied (name text primary key, applied_at timestamptz not null default now());
+do $$ begin
+  if to_regclass('migrations.applied') is null then
+    create table migrations.applied (name text primary key, applied_at timestamptz not null default now());
+    if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then
+      insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations;
+    end if;
+  end if;
+end $$;
 insert into migrations.applied (name) values ('<file name>.sql') on conflict do nothing;
 ```
 
@@ -89,7 +96,7 @@ psql "$COPY_URL" -1 -f db/migrations/001_auth.sql
 npx protobase migrate --plan --env COPY_URL
 ```
 
-When the plan lists `001_auth.after.sql` as unfinished, finish it as `migrate` would, then plan again: `psql "$COPY_URL" -f db/migrations/001_auth.after.sql`, then `psql "$COPY_URL" -c "update migrations.history set completed_at = now() where completed_at is null"`.
+When the plan lists `001_auth.after.sql` as unfinished, finish it as `migrate` would, then plan again: `psql "$COPY_URL" -f db/migrations/001_auth.after.sql`, then `psql "$COPY_URL" -c "update migrations.history set completed_at = now() where id = '<id>'"`, with the id from the first line of `001_auth.sql`, `-- protobase:id <id>`.
 
 `protobase migrate` applies the file with any migrations of your own in `db/migrations/`, and the built-in schemas' steps the snapshot records after it, in [transactional batches](/guides/deploy/#the-record-of-migrations), and records them in the `migrations` schema; a batch that commits stays when a later one fails.
 

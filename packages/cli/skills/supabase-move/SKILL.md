@@ -38,7 +38,7 @@ Nothing to do: each table's count matched the source before the load committed.
 
 ### Applying the migrations
 
-First record as applied, as it records the import's, every other file in `db/migrations` another runner already applied, so `protobase migrate` does not apply it again. Then run what it says once, before the loop: it applies the import's migrations and the framework's schema the import recorded in `protobase.snapshot.json` with `protobase migrate`, which another migration runner skips.
+First record as applied, with the statements it gives for the import's, every other file in `db/migrations` another runner already applied, so `protobase migrate` does not apply it again: those statements also copy an earlier Protobase's record from `public.schema_migrations`, which `migrate` copies only into a `migrations.applied` it makes itself. Then run what it says once, before the loop: it applies the import's migrations and the framework's schema the import recorded in `protobase.snapshot.json` with `protobase migrate`, which another migration runner skips.
 
 ### API keys
 

@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres'
 import { targetIds } from '@protobase/server/internal'
-import { refuseTransactionControl, unfinishedAfter, type FrameworkRun } from './apply-migrations'
+import { unfinishedAfter, type FrameworkRun } from './apply-migrations'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
 import { frameworkSteps, noSnapshot, refuseSnapshotBehind } from './framework/framework-steps'
 import type { DirMigration } from './record/migration-dir'
@@ -16,7 +16,6 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
   const migrations = await readMigrationDir(dir)
   return sql.begin('read only', async (tx) => {
     const pending = await pendingIn(tx, migrations)
-    refuseTransactionControl(pending)
     const unfinished = await Promise.all((await unfinishedIds(tx)).map(async (id) => ({ id, after: await unfinishedAfter(tx, id, migrations) })))
     const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
     // The steps are found on the database as `migrate` finds it, once what a stopped run left unfinished is finished,
@@ -30,7 +29,14 @@ const pendingMigrations = async (sql: Sql, dir: string, framework: FrameworkRun 
   })
 }
 
-const printed = ({ file, text, after }: DirMigration) => `-- ${file}\n${text.trimEnd()}\n\n${after ? `-- ${after.file}, outside a transaction once ${file} commits\n${after.text.trimEnd()}\n\n` : ''}`
+const statements = ({ file, text }: DirMigration) => `-- ${file}\n${text.trimEnd()}\n\n`
+const afterOf = ({ after }: DirMigration, committed: string) => (after ? `-- ${after.file}, outside a transaction once ${committed} commits\n${after.text.trimEnd()}\n\n` : '')
+
+// A migration of its own batch, with its `.after.sql`, which runs once it commits.
+const printed = (migration: DirMigration) => `${statements(migration)}${afterOf(migration, migration.file)}`
+
+// Migrations that apply in one transaction: all their statements, then each `.after.sql`, which runs once it commits.
+const printedTogether = (migrations: DirMigration[]) => `${migrations.map(statements).join('')}${migrations.map((migration) => afterOf(migration, 'their transaction')).join('')}`
 
 /**
  * `protobase migrate --plan`: prints each `.after.sql` a stopped run left unfinished, then each migration of `dir`
@@ -45,7 +51,8 @@ export const planMigrations = async (sql: Sql, dir: string, out: (text: string) 
   for (const migration of pending.slice(0, split)) out(printed(migration))
   if (framework && split > 0) out(`-- the framework's steps follow ${pending[split - 1]!.file}, and are found once it is applied: run \`protobase migrate --plan\` again then\n\n`)
   else if (framework && unfinished.length > 0) out("-- the framework's steps are found once the unfinished migrations are finished: run `protobase migrate --plan` again then\n\n")
-  for (const migration of [...first, ...pending.slice(split), ...last]) out(printed(migration))
+  if (steps) out(printedTogether([...first, ...pending.slice(split), ...last]))
+  else for (const migration of pending.slice(split)) out(printed(migration))
   const finishing = unfinished.length > 0 ? `${unfinished.length} to finish; ` : ''
   const framed = steps ? " and the framework's steps" : ''
   out(pending.length > 0 || unfinished.length > 0 || steps ? `${finishing}${pending.length} migrations${framed} to apply; nothing was applied\n` : 'the database is up to date\n')
