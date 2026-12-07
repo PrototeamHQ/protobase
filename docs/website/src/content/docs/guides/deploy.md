@@ -251,9 +251,9 @@ docker compose run --rm migrate
 docker compose up -d
 ```
 
-Stop any `protobase worker` processes before `migrate` too.
+Stop any `protobase worker` processes before the backup too.
 
-When a migration fails, `migrate` exits with an error and its transaction is rolled back, so the schema is unchanged. Set `APP_VERSION` back and `docker compose start app` brings the old version back on it. A plain `docker compose up -d` with the new version also stops the old one before `migrate`, but after a failure nothing serves until `APP_VERSION` is set back and `up -d` runs again. Going back after a migration that succeeded needs the backup.
+When a migration fails, `migrate` exits with an error and rolls back the transaction it was in, so the schema is unchanged unless a batch before it committed, or the failure was an `.after.sql`, which runs once its transaction commits; the next `migrate` goes on from there. Set `APP_VERSION` back and `docker compose start app` brings the old version back on it, which refuses to start when what committed breaks it. A plain `docker compose up -d` with the new version also stops the old one before `migrate`, but after a failure nothing serves until `APP_VERSION` is set back and `up -d` runs again. Going back after a migration that succeeded needs the backup.
 
 ## Protobase Cloud
 

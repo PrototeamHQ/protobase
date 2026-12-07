@@ -74,7 +74,7 @@ npx protobase migrate --plan   # prints the SQL, applying nothing
 npx protobase migrate
 ```
 
-`migrate` applies the file with any migrations of your own in `db/migrations/` that its record, `migrations.applied`, does not list, and the built-in schemas' steps the snapshot records after it (see [`migrate`](/reference/cli/#migrate)).
+`migrate` applies the file with any migrations of your own in `db/migrations/` that its record, `migrations.applied`, does not list, so one another runner already applied runs again until a row there names it, and the built-in schemas' steps the snapshot records after it (see [`migrate`](/reference/cli/#migrate)).
 
 After a Protobase upgrade, run `npx protobase migration` again: it writes only what the new version adds to the auth tables, as the next file, and records the rest in the snapshot, and the next `protobase migrate` applies both.
 
