@@ -1,5 +1,5 @@
 import type { MapLayerModel, PluginRef, ResourcePermissions, SourceRef } from '@protobase/client'
-import type { PageModel } from '@protobase/layout'
+import type { DialogModel, PageModel } from '@protobase/layout'
 import type { BottomBarModel, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
 
@@ -20,6 +20,8 @@ export type MetaData = {
   views: Record<string, ViewModel>
   /** Composed pages by name. */
   pages: Record<string, PageModel>
+  /** The dialogs the user's flows open, each on the resource whose flow opens it (see `FlowDialog`). */
+  dialogs?: DialogModel[]
   /** The signed-in user's account page, at `/-/account` (see `AccountPage`). */
   account?: PageModel
   permissions: Record<string, ResourcePermissions>

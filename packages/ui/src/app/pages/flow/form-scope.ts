@@ -1,0 +1,18 @@
+import { scopeValue, type ValueScope } from '@protobase/layout'
+import { usePageParamValues } from '../page-params'
+import { useScopeStack, valueScopeOf } from '../record-scope'
+import { useFormScope } from './flow-form'
+
+/** The values a path reads where a block draws: the records around it, the page's parameters, and the dialog's `@form` and `@data`. */
+export const useValueScope = (): ValueScope => {
+  const stack = useScopeStack()
+  const params = usePageParamValues()
+  return { ...valueScopeOf(stack), params, ...useFormScope() }
+}
+
+/** A prop's value where it draws: a value that is one whole `{{path}}` the path's value itself, so a list stays a list. */
+export const filledValue = (scope: ValueScope, value: unknown, whole: (text: string) => string | undefined) => {
+  if (typeof value !== 'string') return value
+  const path = whole(value)
+  return path === undefined ? value : scopeValue(scope, path)
+}

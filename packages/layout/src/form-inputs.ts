@@ -14,7 +14,8 @@ export type FormChoice = { id: string | number; name: string }
 
 /**
  * What every input takes: `name`, which `@form.<name>` reads and a problem's `field` names; its `label` and `help`;
- * `required`, refused empty before the flow goes on; and `defaultValue`, which may hold `{{…}}` slots.
+ * `required`, refused empty before the flow goes on; and `defaultValue`, its form value until it is changed, which may
+ * hold `{{…}}` slots. An input a `Show` hides keeps its value.
  */
 type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean; defaultValue?: string | number }
 
@@ -25,7 +26,16 @@ export type InputProps = InputBase & { type?: 'text' | 'email' | 'number' }
  * One of `choices`: a constant list, or one slot holding a list of them, such as `"{{senders}}"`. A text choice, such as
  * an address in a list of them, is its own `id` and `name`.
  */
-export type ChoiceInputProps = InputBase & { choices: Array<FormChoice | string> | string }
+export type ChoiceInputProps = InputBase & {
+  choices: Array<FormChoice | string> | string
+  /**
+   * The value it shows from a read, such as `"{{from}}"`, which is no form value of its own: `@form.<name>` stays empty
+   * until another is chosen. A value that is none of the choices is offered first.
+   */
+  value?: string | number
+  /** Names the empty choice, offered while the value is empty, as react-admin's `SelectInput` `emptyText` does. */
+  emptyText?: Shown
+}
 
 /**
  * Reads `GET /api/functions/<function>` with `query`, its slots filled where it sits, again when a `@form` value in it

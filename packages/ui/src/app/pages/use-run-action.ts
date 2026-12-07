@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ApiError } from '@protobase/client'
 import type { ActionModel } from '@protobase/schema'
-import { fillAddress, updateValues } from '@protobase/schema/internal'
+import { scopeValue } from '@protobase/layout'
+import { fillAddress, flowBody, updateValues } from '@protobase/schema/internal'
 import { useClient, useResourceClient } from '../../data/api-provider'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
@@ -19,6 +20,8 @@ import { useRecordTitle } from '../titles/record-titles'
 import { useRefreshResource } from './use-layout-data'
 import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
+import type { FlowAnswers } from './flow/flow-dialog'
+import { flowParts, type CallStep } from './flow/flow-steps'
 
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`
@@ -37,7 +40,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : te
  * as each record gets them, and says how that went, naming the records the person may not change; it resolves to its outcome.
  */
 export const useActionRunner = (resource: string, scope: LayoutRecord | undefined, afterRun?: (action: ActionModel) => void) => {
-  const { views, resources } = useAdminMeta()
+  const { views, resources, dialogs = [] } = useAdminMeta()
   const { actions: handlers, components } = useProjectUi()
   const permissions = usePermissions(resource)
   const client = useClient()
@@ -62,6 +65,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (action.run?.kind === 'ai' && on?.permissions?.fields?.[action.run.writes] === 'read') return text('cannotChange')
     if (kind === 'delete' && (!can(permissions, 'delete') || on?.permissions?.delete === false)) return text('cannotDelete')
     if (!action.run && !handlers?.[action.name]) return text('noHandler', { name: action.name })
+    const missing = action.run?.kind === 'flow' ? flowParts(action.run.steps).parts.find(({ dialog }) => !dialogs.some((entry) => entry.name === dialog && entry.resource === resource)) : undefined
+    if (missing) return text('noDialog', { name: missing.dialog })
     const custom = action.inputs?.find((input) => input.kind === 'custom' && !components?.[input.component ?? ''])
     if (custom) return text('noInputComponent', { component: String(custom.component), input: custom.name })
     return undefined
@@ -77,6 +82,12 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return false
   }
 
+  // Posts each call of a flow in turn, its body filled from the record and the dialogs' answers; a failure stops it.
+  const callFlow = async (calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers) => {
+    const scope = { stack: [], ...(on && { root: on.record }), form: answers.form, data: answers.data }
+    for (const step of calls) await handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+  }
+
   // Runs the action on `on`, without telling the user how it went.
   const execute = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
     const { run } = action
@@ -88,6 +99,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (run?.kind === 'update') await client.update(resource, on!.key, updateValues(run.values as Record<string, unknown>, values ?? {}), on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
+    else if (run?.kind === 'flow') await callFlow(flowParts(run.steps).calls, on, { form: {}, data: {} })
     else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })
   }
 
@@ -115,6 +127,17 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (blocked(action)) return
     setRunning(action.name)
     await perform(action, scope, answersFor(action.inputs ?? [], values, scope?.record)).finally(() => setRunning(undefined))
+  }
+
+  // A flow's dialog runs the calls of its button; after its last, the flow ends as any action does. A failure is the dialog's to show.
+  const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
+    if (blocked(action)) return
+    setRunning(action.name)
+    await callFlow(calls, scope, answers).finally(() => setRunning(undefined))
+    if (!last) return
+    await refresh()
+    toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    afterRun?.(action)
   }
 
   /** Whether `action` shows and can run on `on`. */
@@ -145,7 +168,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return outcome
   }
 
-  return { actions, blocked, blockedOn, appliesOn, verdictOn, running, run, submit, runEach: runOnEach }
+  return { actions, blocked, blockedOn, appliesOn, verdictOn, running, run, submit, submitFlow, runEach: runOnEach }
 }
 
 /** One named action of `resource`'s view, for a button; `afterRun` hears when it succeeded. */
@@ -160,5 +183,6 @@ export const useRunAction = (resource: string, name: string, scope: LayoutRecord
     running: runner.running === name,
     run: () => (action ? runner.run(action) : Promise.resolve()),
     submit: (values: Record<string, unknown>) => (action ? runner.submit(action, values) : Promise.resolve()),
+    submitFlow: (calls: CallStep[], answers: FlowAnswers, last: boolean) => (action ? runner.submitFlow(action, calls, answers, last) : Promise.resolve()),
   }
 }

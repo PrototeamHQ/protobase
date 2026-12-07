@@ -1,0 +1,45 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
+import type { FunctionDataProps } from '@protobase/layout'
+import { wholePlaceholder } from '@protobase/schema/internal'
+import { useResourceClient } from '../../../data/api-provider'
+import { Spinner } from '../../../primitives/spinner'
+import { propsOf, type BlockProps } from '../blocks/block-props'
+import { RecordScope, useScopeStack } from '../record-scope'
+import { failureErrors } from './form-errors'
+import { useFlowForm } from './flow-form'
+import { filledValue, useValueScope } from './form-scope'
+import { queryText } from './flow-steps'
+
+/**
+ * A `FunctionData` block: reads its function with its query filled where it sits, again whenever a value the query
+ * holds changes, such as a `@form` value; an answer to an earlier query that comes in late is dropped. Its answer is the
+ * record its children read, and the form's `@data.<name>`; a failed read shows its problem in the form's errors.
+ */
+export const FunctionDataBlock = ({ node, children, className }: BlockProps) => {
+  const { name, function: called, query = {} } = propsOf<FunctionDataProps>(node)
+  const form = useFlowForm()
+  const scope = useValueScope()
+  // The function of the resource the dialog opens on, from the API that serves it
+  const client = useResourceClient(useScopeStack().find((frame) => 'model' in frame)?.model.name ?? '')
+  const filled = useMemo(() => queryText(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(query), scope])
+  const read = useQuery({ queryKey: ['function', called, filled], queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
+  const current = read.isPlaceholderData ? undefined : read.data
+
+  const answered = form?.answered
+  const readFailed = form?.readFailed
+  useEffect(() => {
+    if (current !== undefined) answered?.(name, current)
+  }, [answered, name, current])
+  useEffect(() => {
+    if (read.error) readFailed?.(name, failureErrors(read.error))
+  }, [readFailed, name, read.error])
+
+  if (read.data === undefined) return read.isPending ? <Spinner /> : null
+  return (
+    <div className={className ?? 'flex flex-col gap-3'} aria-busy={read.isFetching}>
+      <RecordScope value={{ item: read.data }}>{children}</RecordScope>
+    </div>
+  )
+}
+

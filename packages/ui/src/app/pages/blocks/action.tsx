@@ -35,6 +35,7 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
           label={text}
           danger={shown === 'danger'}
           records={action.record ? [action.record] : []}
+          {...(scope && { scope })}
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false)
@@ -44,6 +45,8 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
             await action.submit(values)
             setAsking(false)
           }}
+          onFlow={action.submitFlow}
+          onDone={() => setAsking(false)}
         />
       )}
     </>

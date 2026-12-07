@@ -36,7 +36,7 @@ const specs: Record<string, BlockSpec> = {
     reads: { resource: 'resource', filter: 'filter' },
   },
   RecordCard: { children: true, props: { ...data, ...heading, recordKey: optional('text'), empty: optional('shown'), span: optional('span') }, reads },
-  Field: { children: false, props: { source: required('text'), label: optional('label'), format: optional('format') } },
+  Field: { children: false, props: { source: required('text'), label: optional('label'), format: optional('format'), emptyText: optional('shown') } },
   Diff: { children: false, props: { ...inlineField, notes: optional('diffNotes') } },
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
@@ -191,7 +191,7 @@ const specs: Record<string, BlockSpec> = {
   Dialog: { children: true, props: { title: required('shown'), description: optional('shown') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query') } },
   Input: { children: false, props: { ...formInput, type: optional('inputType') } },
-  Select: { children: false, props: { ...formInput, choices: required('formChoices') } },
+  Select: { children: false, props: { ...formInput, choices: required('formChoices'), value: optional('scalar'), emptyText: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   Errors: { children: false, props: {} },
 }

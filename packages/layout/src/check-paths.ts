@@ -28,7 +28,7 @@ const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order'
 const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse']
 
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
-const formProps = ['query', 'choices', 'defaultValue', 'help']
+const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
 
 const formBlocks = new Set(['FunctionData', 'Input', 'Select', 'Segmented'])
 
@@ -116,7 +116,9 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   if (typeof filter === 'object' && filter !== null && !Array.isArray(filter)) wholes('filter', strings(filter))
   if (typeof node.props.recordKey === 'string') wholes('recordKey', [node.props.recordKey])
-  if (node.props.values !== undefined) wholes('values', strings(node.props.values))
+  // A <Trans>'s values are text it formats, which reads any path; a block's are values a read or write takes
+  if (node.props.values !== undefined && node.type === 'Trans') for (const text of strings(node.props.values)) for (const path of templatePlaceholders(text)) resolve('values', path)
+  else if (node.props.values !== undefined) wholes('values', strings(node.props.values))
   return { problems, warnings }
 }
 

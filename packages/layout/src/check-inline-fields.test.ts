@@ -36,7 +36,7 @@ describe('field components and Details', () => {
 
   it('refuse a Field that still names its field by name', () => {
     expect(structureProblems(inInvoice(Field({ name: 'number' } as never)))).toEqual([
-      `${card} › <Field name="number">: unknown prop "name"; it takes source, label, format, className`,
+      `${card} › <Field name="number">: unknown prop "name"; it takes source, label, format, emptyText, className`,
       `${card} › <Field name="number">: "source" is required`,
     ])
   })

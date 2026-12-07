@@ -53,6 +53,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
       label={asking.label}
       danger={isDanger(asking)}
       records={[stored.record]}
+      scope={scope}
       onCancel={() => setAsking(undefined)}
       onConfirm={() => {
         setAsking(undefined)
@@ -62,6 +63,8 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
         await runner.submit(asking, values)
         setAsking(undefined)
       }}
+      onFlow={(calls, answers, last) => runner.submitFlow(asking, calls, answers, last)}
+      onDone={() => setAsking(undefined)}
     />
   )
   return { actions, prompt }

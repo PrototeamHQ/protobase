@@ -7,21 +7,30 @@ import { Text } from './elements'
 import { Errors, FunctionData, Input, Segmented, Select } from './form-inputs'
 import { page } from './page'
 import { scopeValue } from './scope-values'
+import { Trans } from './translations'
 import { models, restricted } from './testing/models'
 
 const input = { models, actions: () => new Set<string>(), functions: new Set(['send-preview']) }
 
+// The invoices app's Send dialog, as its flow opens it on an invoice
 const send = dialog(
   'send_invoice',
   <Dialog title="Send invoice" description="Send it from your own mailbox?">
-    <FunctionData name="preview" function="send-preview" query={{ id: '{{id}}', from: '{{@form.from}}' }}>
-      <Select name="from" label="From" required choices="{{from_choices}}" defaultValue="{{from}}" />
+    <FunctionData name="preview" function="send-preview" query={{ id: '{{id}}', kind: 'send', signature: '{{@form.signature}}', from: '{{@form.from}}' }}>
+      <Select name="from" label="From" choices="{{senders}}" value="{{from}}" emptyText="Your mailbox’s own address" />
+      <Show when="from_refused = true">
+        <Text className="text-sm text-danger-text">
+          <Trans i18nKey="send.from_refused" values={{ from: '{{from}}' }} />
+        </Text>
+      </Show>
       <Show when="sender_signature = true">
         <Segmented name="signature" label="Signature" choices={[{ id: 'sender', name: 'Own' }, { id: 'generic', name: 'Generic' }]} defaultValue="sender" />
       </Show>
-      <Input name="to" type="email" label="To" required defaultValue="{{to}}" />
+      <Input name="to" type="email" label="To" defaultValue="{{to}}" />
       <Errors />
+      <Field source="subject" label="Subject" />
       <Field source="number" label="Number" />
+      <Field source="message" label="Message" emptyText="No message" />
       <Text>Invoice {'{{../number}}'}, now {'{{@data.preview.number}}'} from {'{{@form.from}}'}</Text>
     </FunctionData>
   </Dialog>,
@@ -71,7 +80,7 @@ describe('dialog checks', () => {
   it('plans its function reads beside its record reads', () => {
     const pruned = pruneDialog(send, 'invoices', { models, permissions: {}, actions: () => new Set(), functions: () => true })
     expect(pruned?.resource).toBe('invoices')
-    expect(pruned?.reads).toEqual({ reads: [], functions: [{ block: '/children/0', name: 'preview', function: 'send-preview', query: { id: '{{id}}', from: '{{@form.from}}' } }], outside: [] })
+    expect(pruned?.reads).toEqual({ reads: [], functions: [{ block: '/children/0', name: 'preview', function: 'send-preview', query: { id: '{{id}}', kind: 'send', signature: '{{@form.signature}}', from: '{{@form.from}}' } }], outside: [] })
   })
 
   it('leaves out a function read the caller may not call, with what draws its answer', () => {

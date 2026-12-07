@@ -1677,7 +1677,12 @@
     "forRecords": "For {records}.",
     "timelineRange": "{from} – {to}",
     "timelineNow": "now",
-    "timelinePoint": "Point at a bar to see its times."
+    "timelinePoint": "Point at a bar to see its times.",
+    "noDialog": "The dialog {name} is missing.",
+    "inputRequired": "{label} is required",
+    "inputEmail": "Enter one email address, such as name@example.com",
+    "inputNumber": "Enter a number",
+    "readFailed": "Could not load {name}"
   },
   "app/rank-after": {
     "dependsOn": "{record} depends on {other}."

@@ -1,12 +1,18 @@
 import type { ActionModel } from '@protobase/schema'
 import { ActionInputsDialog } from './action-inputs/action-inputs-dialog'
 import { ConfirmAction } from './confirm-action'
+import { FlowDialog, type FlowAnswers } from './flow/flow-dialog'
+import { flowParts, type CallStep } from './flow/flow-steps'
+import type { LayoutRecord } from './record-scope'
 
 /** Whether the action is drawn in red, as one that destroys or interrupts something: a delete, or one with `variant: 'danger'`. */
 export const isDanger = (action: ActionModel) => action.variant === 'danger' || action.run?.kind === 'delete'
 
-/** Whether pressing the action's button opens a dialog first: to ask its question, or for its inputs. */
-export const asksFirst = (action: ActionModel) => Boolean(action.confirm || action.inputs?.length)
+/** Whether the action is a flow that opens a dialog, which only its own record's button can run. */
+export const opensDialog = (action: ActionModel) => action.run?.kind === 'flow' && flowParts(action.run.steps).parts.length > 0
+
+/** Whether pressing the action's button opens a dialog first: to ask its question, for its inputs, or a flow's. */
+export const asksFirst = (action: ActionModel) => Boolean(action.confirm || action.inputs?.length || opensDialog(action))
 
 type ActionPromptProps = {
   action: ActionModel
@@ -16,16 +22,23 @@ type ActionPromptProps = {
   records?: Array<Record<string, unknown>>
   /** Their titles, which a dialog for several names. */
   names?: string[]
+  /** The record a flow's dialogs open on. */
+  scope?: LayoutRecord
   onCancel: () => void
   /** Runs an action without inputs once its question is answered. */
   onConfirm: () => void
   /** Runs it with the answers to its inputs, throwing its failure for the dialog to show. */
   onSubmit: (values: Record<string, unknown>) => Promise<void>
+  /** Runs the calls of a flow's dialog, throwing their failure for the dialog to show; `last` ends the flow. */
+  onFlow?: (calls: CallStep[], answers: FlowAnswers, last: boolean) => Promise<void>
+  /** Called once a flow's last dialog is done. */
+  onDone?: () => void
 }
 
-/** The dialog an action that asks first opens: its inputs, or else its question. */
-export const ActionPrompt = ({ action, label, danger, records, names, onCancel, onConfirm, onSubmit }: ActionPromptProps) => {
+/** The dialog an action that asks first opens: a flow's dialogs, its inputs, or else its question. */
+export const ActionPrompt = ({ action, label, danger, records, names, scope, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
   const { inputs } = action
+  if (opensDialog(action) && onFlow) return <FlowDialog action={action} label={label} danger={danger} scope={scope} onCancel={onCancel} onCalls={onFlow} onDone={onDone ?? onCancel} />
   if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} danger={danger} records={records} names={names} onCancel={onCancel} onSubmit={onSubmit} />
   return <ConfirmAction action={action} label={label} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
 }

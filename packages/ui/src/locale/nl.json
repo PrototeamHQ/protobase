@@ -1677,7 +1677,12 @@
     "forRecords": "Voor {records}.",
     "timelineRange": "{from} – {to}",
     "timelineNow": "nu",
-    "timelinePoint": "Wijs een balk aan om de tijden te zien."
+    "timelinePoint": "Wijs een balk aan om de tijden te zien.",
+    "noDialog": "Het venster {name} ontbreekt.",
+    "inputRequired": "{label} is verplicht",
+    "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
+    "inputNumber": "Vul een getal in",
+    "readFailed": "Kon {name} niet laden"
   },
   "app/rank-after": {
     "dependsOn": "{record} hangt af van {other}."
