@@ -1,9 +1,12 @@
+import { lazy, Suspense } from 'react'
 import type { ActionModel } from '@protobase/schema'
 import { ActionInputsDialog } from './action-inputs/action-inputs-dialog'
 import { ConfirmAction } from './confirm-action'
-import { FlowDialog, type FlowAnswers } from './flow/flow-dialog'
-import { flowParts, type CallStep } from './flow/flow-steps'
+import { flowParts, type CallStep, type FlowAnswers } from './flow/flow-steps'
 import type { LayoutRecord } from './record-scope'
+
+// A flow's dialog draws a layout, whose blocks hold actions again: it loads when one opens
+const FlowDialog = lazy(() => import('./flow/flow-dialog').then((module) => ({ default: module.FlowDialog })))
 
 /** Whether the action is drawn in red, as one that destroys or interrupts something: a delete, or one with `variant: 'danger'`. */
 export const isDanger = (action: ActionModel) => action.variant === 'danger' || action.run?.kind === 'delete'
@@ -38,7 +41,12 @@ type ActionPromptProps = {
 /** The dialog an action that asks first opens: a flow's dialogs, its inputs, or else its question. */
 export const ActionPrompt = ({ action, label, danger, records, names, scope, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
   const { inputs } = action
-  if (opensDialog(action) && onFlow) return <FlowDialog action={action} label={label} danger={danger} scope={scope} onCancel={onCancel} onCalls={onFlow} onDone={onDone ?? onCancel} />
+  if (opensDialog(action) && onFlow)
+    return (
+      <Suspense>
+        <FlowDialog action={action} label={label} danger={danger} scope={scope} onCancel={onCancel} onCalls={onFlow} onDone={onDone ?? onCancel} />
+      </Suspense>
+    )
   if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} danger={danger} records={records} names={names} onCancel={onCancel} onSubmit={onSubmit} />
   return <ConfirmAction action={action} label={label} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
 }

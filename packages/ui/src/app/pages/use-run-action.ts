@@ -20,8 +20,7 @@ import { useRecordTitle } from '../titles/record-titles'
 import { useRefreshResource } from './use-layout-data'
 import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
-import type { FlowAnswers } from './flow/flow-dialog'
-import { flowParts, type CallStep } from './flow/flow-steps'
+import { flowParts, type CallStep, type FlowAnswers } from './flow/flow-steps'
 
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`

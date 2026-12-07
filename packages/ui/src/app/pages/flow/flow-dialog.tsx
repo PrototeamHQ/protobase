@@ -13,10 +13,7 @@ import { RenderNode } from '../render-node'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
 import { FlowFormProvider, useFlowForm } from './flow-form'
-import { flowParts, type CallStep } from './flow-steps'
-
-/** What the dialogs of a flow answered so far: their inputs' values and their reads' answers, by name. */
-export type FlowAnswers = { form: Record<string, unknown>; data: Record<string, unknown> }
+import { flowParts, type CallStep, type FlowAnswers } from './flow-steps'
 
 type FlowDialogProps = {
   action: ActionModel
