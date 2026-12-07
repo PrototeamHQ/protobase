@@ -61,9 +61,9 @@ export const snapshotText = (snapshot: Snapshot) => `${JSON.stringify(snapshot, 
 /**
  * How to resolve a conflict in the snapshot: the other branch's is kept and this branch's changes are recorded again
  * on top of it, its migrations that state the framework's model deleted, a hand-written one's statements kept in a new
- * one written after them, so both apply, in one order.
+ * one written after the migrations that make what it changes, so both apply, in one order.
  */
-export const conflictHint = `take the other branch's ${snapshotFile}, delete this branch's migrations that record the framework's schema, copying the statements of a custom one out first into a new one that \`protobase migration --custom <name> --record-config\` writes, and run \`protobase migration\` again`
+export const conflictHint = `take the other branch's ${snapshotFile}, delete this branch's migrations that record the framework's schema, copying the statements of a custom one out first, and run \`protobase migration\` again with the config as it was before a custom one renamed what it renames; then put its statements in a new one that \`protobase migration --custom <name> --record-config\` writes with the config as it is now`
 
 /** The snapshot's JSON as it stands, of any format; `undefined` when the project has none. */
 export const readSnapshotJson = async (projectDir: string): Promise<{ format: number } | undefined> => {

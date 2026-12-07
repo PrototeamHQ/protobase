@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { loadConfigOrganizations } from '../auth/config-organizations'
 import { writeAuthMigration } from '../auth/write-migration'
 import { configModules } from '../config/project-modules'
@@ -11,6 +10,7 @@ import { loadSourceConfig } from '../config/source-config'
 import { withDevUrl } from '../config/tool-url'
 import { connect } from '../db/connect'
 import { loadNearestEnvFile } from '../dev/env'
+import { serverPackage } from '../dev/server-package'
 import { runDoctor } from '../doctor/run'
 import { authTarget } from '../migration/snapshot/auth-target'
 import { refuseInconsistent } from '../migration/snapshot/consistency'
@@ -66,21 +66,12 @@ const doctorOutput = async (url: string, configDir: string, projectDir: string) 
 }
 
 /**
- * The config of the project in `projectDir` as `protobase migration` loads it, with each of its files imported under a
- * name of its own: Bun keeps a file as it first loaded it, so a config the import changed since, such as the resources
- * the scaffold writes into config/index.ts, reads as it is now, and one read before the import changes it leaves the
- * import's own loads of it as they are.
+ * The config of the project in `projectDir` as `protobase migration` loads it, its files read as they are now in a
+ * module runner of their own: a config the import changed since it was loaded, such as the resources the scaffold
+ * writes into config/index.ts, reads as it is now, and each file is one module, however many others import it.
  */
 export const freshMigrationConfig = async (projectDir: string) => {
-  const fresh = `?fresh=${randomUUID()}`
-  // Under a node_modules folder a file is imported by its URL, which takes the query after the path. The others load
-  // together, so a module two of them import is one, as `protobase migration` loads them.
-  const importModules = async (files: string[]) => {
-    const inModules = (file: string) => file.split(path.sep).includes('node_modules')
-    const own = files.filter((file) => !inModules(file))
-    const loaded = own.length > 0 ? await importProjectFiles(own.map((file) => `${file}${fresh}`), projectDir) : []
-    return Promise.all(files.map(async (file) => (inModules(file) ? ((await import(/* @vite-ignore */ `${pathToFileURL(file).href}${fresh}`)) as Record<string, unknown>) : loaded[own.indexOf(file)]!)))
-  }
+  const importModules = (files: string[]) => importProjectFiles(files, projectDir, serverPackage(projectDir), { fresh: true })
   loadNearestEnvFile(projectDir)
   return withDevUrl(await loadSourceConfig(projectDir, { command: 'tool', importModules }), projectDir)
 }

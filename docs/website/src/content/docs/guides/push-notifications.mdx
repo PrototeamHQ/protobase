@@ -25,7 +25,7 @@ Then record the tables it needs in the project's snapshot, and apply them:
 
 ```sh
 bun run protobase migration   # records the notifications tables in protobase.snapshot.json
-bun run db:migrate
+bun run protobase migrate     # applies them, with the project's migrations
 ```
 
 `protobase dev` refuses to start until the [devices and history tables](/reference/notifications/#table-names) are there.
@@ -71,7 +71,7 @@ The event needs triggers on the orders table, so record and apply them again:
 
 ```sh
 bun run protobase migration   # records the change capture in protobase.snapshot.json
-bun run db:migrate
+bun run protobase migrate     # applies them, with the project's migrations
 ```
 
 ## 4. Turn push on from the bell

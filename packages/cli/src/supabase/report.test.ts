@@ -77,7 +77,7 @@ describe('importReport', () => {
     expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain(
       "move the import's migrations from `sql` into `db/migrations`, which `protobase migrate` applies; if a runner other than",
     )
-    expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain('then run `protobase migration`, then `protobase migrate --env TARGET_DATABASE_URL`.')
+    expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain("then run `protobase migration` with `DATABASE_URL` set to `TARGET_DATABASE_URL`'s URL, then `protobase migrate --env TARGET_DATABASE_URL`.")
     expect(report).toMatch(/## Realtime tables\n\n[^\n]+\n\n- public\.logs\n\n/)
     expect(importReport(manifest, undefined, true, [], [])).not.toContain('## Live tables')
     expect(importReport(manifest, undefined, true, ['public.todos'], [])).toContain('## Realtime tables\n\nNone.')
