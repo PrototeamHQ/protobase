@@ -59,7 +59,7 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const choices = useChoices(choice, scope)
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
-  const empty = value === '' || choice.emptyText !== undefined
+  const empty = value === ''
   return (
     <div className={className}>
       <Field {...field}>

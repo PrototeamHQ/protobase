@@ -33,12 +33,14 @@ export const FieldBlock = ({ node, className }: BlockProps) => {
     ) : (
       <FieldValue model={value.model} field={value.field} value={value.value} format={format} />
     )
+  const lines = value.state === 'plain' && typeof value.value === 'string' && value.value.includes('\n')
   if (label === false) return <div className={className}>{shown}</div>
   const text = label ?? fieldLabel(source, value.state === 'ready' ? views[value.model.name]?.fields[value.field.name]?.label : undefined)
   return (
     <div className={cn('min-w-0', className)}>
       <div className="text-body text-muted-foreground">{text}</div>
-      <div className="mt-0.5 truncate">{shown}</div>
+      {/* A text of several lines, such as a message a function answered, shows whole, line by line */}
+      <div className={cn('mt-0.5', lines ? 'whitespace-pre-line break-words' : 'truncate')}>{shown}</div>
     </div>
   )
 }
