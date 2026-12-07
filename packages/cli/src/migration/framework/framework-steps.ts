@@ -85,9 +85,10 @@ export const refuseSnapshotBehind = (target: FrameworkTarget, protobaseVersion: 
  * need, whatever the database has, and steps that would bring the database anywhere else than the snapshot in what the
  * config needs; the objects the snapshot keeps for older code are recorded as the database has them. `undefined` when
  * the database has the snapshot's schema already; `unrecorded` when the config needs some of it and the project has no
- * snapshot yet, as between the two runs of an import, which leaves the steps for later.
+ * snapshot yet, as between the two runs of an import, which leaves the steps for later. `between` are the app's pending
+ * files that apply after the tables and before the objects, which the trial of what the steps take runs with them.
  */
-export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobaseVersion: string): Promise<FrameworkSteps | 'unrecorded' | undefined> => {
+export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobaseVersion: string, between: readonly Section[] = []): Promise<FrameworkSteps | 'unrecorded' | undefined> => {
   refuseSnapshotBehind(target, protobaseVersion)
   const committed = target.snapshot
   const before = await recordedSnapshot(tx, committed)
@@ -99,7 +100,11 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const retired = [...new Set([...retiredModules(committed, target.modules), ...retiredModules(change.next, target.modules)])]
   const needed = (model: Snapshot['model']) => neededModel(heldModel(model, retired), target.modules)
   if (!sameJson(needed(change.next.model), needed(committed.model))) throw new Error(snapshotBehind)
-  const taken = target.contractions ? await target.contractions(change.tables, target.auth ? droppedTableIds(target.auth.names) : []) : []
+  // Tried as they apply, the app's files `between` the tables and the objects included, so what the objects make again,
+  // such as a changed formula's column, is not taken; only what the steps take counts.
+  const own = new Set([...change.tables, ...change.objects].map(({ name }) => name))
+  const tried = target.contractions ? await target.contractions([...change.tables, ...between, ...change.objects], target.auth ? droppedTableIds(target.auth.names) : []) : []
+  const taken = tried.filter(({ name }) => own.has(name))
   const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   const additive = breaks.length === 0
   const split = change.tables.length > 0 && change.objects.length > 0

@@ -107,7 +107,7 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
   // Without the framework's steps, or a snapshot to take them from, the files keep their batches, each rolled back as one.
   const split = framework?.target.snapshot ? frameworkSplit(pending) : 0
   await applyAll(session, pending.slice(0, split), out, force)
-  const found = framework?.target.snapshot && (await frameworkSteps(session, framework.target, framework.protobaseVersion))
+  const found = framework?.target.snapshot && (await frameworkSteps(session, framework.target, framework.protobaseVersion, pending.slice(split).map(({ file, text }) => ({ name: file, text }))))
   const steps = found === 'unrecorded' ? undefined : found
   const { first, last } = steps ? frameworkEntries(steps) : { first: [], last: [] }
   await applyAll(session, [...first, ...pending.slice(split), ...last], out, force)

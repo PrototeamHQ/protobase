@@ -14,6 +14,7 @@ import { authOf, counterIds } from '../../packages/cli/src/migration/snapshot/pr
 import { recordMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
 import { readSnapshot, writeSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import { recordBlock } from '../../packages/cli/src/migration/record/record-block'
+import { trialContractions } from '../../packages/cli/src/migration/older-code/trial'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // `protobase migrate` applies the framework's own steps that the project's snapshot records, around the app's own
@@ -335,6 +336,25 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await newestRecord(url)).toBe('renamed')
     expect(await migrate(url, dir, { modules: modulesOf('twice') })).toEqual(['the database is up to date'])
     expect((await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('twice'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'again' })).change).toBeUndefined()
+  })
+
+  it("records a formula's new expression as additive, its column made again by the objects after the app's files", async () => {
+    const count = f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' })
+    const formulaOf = (expression: string) => resource('orders').table('orders').fields({ id: f.integer(), count, doubled: f.integer().formula(expression) }).primaryKey((r) => r.id)
+    const modulesOf = (expression: string) => neededModules({ models: [formulaOf(expression).toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('id * 2'), database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    const { url } = await database()
+    await migrate(url, dir, { modules: modulesOf('id * 2') })
+
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('id * 3'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'tripled' })
+    await writeFile(path.join(dir, 'db/migrations/002_notes.sql'), 'alter table orders add column note text;\n')
+    const client = postgres(url, { max: 1, onnotice: () => {} })
+    const target = { snapshot: await readSnapshot(dir), auth, modules: modulesOf('id * 3'), contractions: (sections: Parameters<typeof trialContractions>[1], dropped: readonly string[]) => trialContractions(url, sections, dropped) }
+    await applyMigrations(client, path.join(dir, 'db/migrations'), () => {}, { framework: { target, protobaseVersion: '1.0.0' } }).finally(() => client.end())
+
+    expect(await query(url, "select id, additive from migrations.history where id like 'tripled%' order by applied_at")).toEqual([{ id: 'tripled:tables', additive: true }, { id: 'tripled', additive: true }])
+    expect(await query(url, 'select doubled from orders')).toEqual([])
   })
 
   it('makes a fresh database without the triggers the snapshot keeps for older code of a resource no longer captured, and records it so', async () => {

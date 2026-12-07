@@ -24,7 +24,7 @@ description: Finish a move from Supabase to Protobase after `protobase import su
 ## The loop
 
 1. Read `supabase-import/report.md` and work through its sections below.
-2. `protobase migration`, then `protobase migrate`, against the database the report's "Applying the migrations" names, with its `--env` when it gives one: the first records in `protobase.snapshot.json` the jobs schema, the events' capture and the rest of what the config now enables, and the second applies them with the project's migrations.
+2. `protobase migration`, then `protobase migrate`, against the database the report's "Applying the migrations" names, as it says: `protobase migration` with `DATABASE_URL` set to that database's URL, since it takes no `--env`, and `protobase migrate` with the report's `--env` when it gives one. The first records in `protobase.snapshot.json` the jobs schema, the events' capture and the rest of what the config now enables, and the second applies them with the project's migrations.
 3. The app's typecheck (`tsc --noEmit`, or its `typecheck` script).
 4. `protobase doctor --env DATABASE_URL`.
 5. Fix what 3 and 4 report and go back to 2, until both pass.
@@ -38,7 +38,7 @@ Nothing to do: each table's count matched the source before the load committed.
 
 ### Applying the migrations
 
-Run what it says once, before the loop: it applies the import's migrations and the framework's schema the import recorded in `protobase.snapshot.json` with `protobase migrate`, which another migration runner skips. Record as applied, as it records the import's, every other file in `db/migrations` another runner already applied, so `protobase migrate` does not apply it again.
+First record as applied, as it records the import's, every other file in `db/migrations` another runner already applied, so `protobase migrate` does not apply it again. Then run what it says once, before the loop: it applies the import's migrations and the framework's schema the import recorded in `protobase.snapshot.json` with `protobase migrate`, which another migration runner skips.
 
 ### API keys
 
