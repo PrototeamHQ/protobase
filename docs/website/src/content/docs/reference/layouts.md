@@ -189,7 +189,7 @@ export const tasksView = view<typeof tasks>('tasks').layout(() => [
 | `resources` | `resources.invoices.count` is how many `invoices` the user can see, for a [condition](#conditions). |
 | A record block's child | A `RecordCard`, a `CardRow`, a `ReferenceField` or a `RecordsIterator` takes a function of its record as its children, `(run) => ...`, and a [`Graph`](/reference/blocks/#graph) one of its node's record as its `node`. Inside it `run.outcome` is `{{outcome}}`, the page's record is `{{@root.title}}`, and a record further out is `{{../outcome}}`. |
 
-With `.protobase/register.d.ts`, which `protobase types`, `dev` and `build` write from `config/index.ts` (see [`types`](/reference/cli/#types)), TypeScript checks the names against the app: `resource` against its resources, `columns`, `fields`, `sort` and the filter's fields against the resource's fields, `data` against the record's fields, and a [`<Trans>`](#texts-in-the-readers-language)'s key against its texts. Without the file, any name type-checks and the server checks them as it starts. Export a typed layout inside `page()` or a view, as above: a tree exported bare, `export const tree = layout(...)`, refers to its own type through the register, and TypeScript gives up on it.
+With `.protobase/register.d.ts`, which `protobase types`, `dev` and `build` write from `config/index.ts` and `locales/` (see [`types`](/reference/cli/#types)), TypeScript checks the names against the app: `resource` against its resources, `columns`, `fields`, `sort` and the filter's fields against the resource's fields, `data` against the record's fields, and a [`<Trans>`](#texts-in-the-readers-language)'s key against its texts. Without the file, any name type-checks and the server checks them as it starts. Export a typed layout inside `page()` or a view, as above: a tree exported bare, `export const tree = layout(...)`, refers to its own type through the register, and TypeScript gives up on it.
 
 ### The condition builder
 
@@ -218,7 +218,7 @@ A `<Trans i18nKey="..." />` shows one of the app's own texts in the reader's lan
 </Card>
 ```
 
-The texts are the app's `translations({ en, nl })`; see [Your own texts](/reference/languages/#your-own-texts).
+A key of a namespace is `invoices:send.title`, or `send.title` with `ns="invoices"`. The texts are the app's `locales/<lng>/<ns>.json`; see [Your own texts](/reference/languages/#your-own-texts).
 
 ## How a page reads its data
 

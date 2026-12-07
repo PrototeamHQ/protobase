@@ -1,4 +1,4 @@
-import { readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
+import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
 import { pruneDialog, prunePage, type DialogModel, type PageModel } from '@protobase/layout'
 import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
@@ -193,7 +193,16 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
   const version = async (roles: readonly string[], preferred: readonly string[] = []) =>
     (await sha256Hex(`${await base}|${protobaseVersion}|${[...roles].sort().join(',')}|${textsLanguage(deps.translations, preferred, deps.locale) ?? ''}`)).slice(0, 32)
 
-  return { forCaller, version }
+  /**
+   * One namespace of the app's texts, all its messages, in the reader's language, which the app's own components read
+   * with `useTranslation(ns)`; `undefined` when the app's texts have no such namespace.
+   */
+  const namespace = (name: string, preferred: readonly string[] = []) => {
+    const language = textsLanguage(deps.translations, preferred, deps.locale)
+    return deps.translations && language ? namespaceTexts(deps.translations, language, name) : undefined
+  }
+
+  return { forCaller, version, namespace }
 }
 
 export type Meta = ReturnType<typeof createMeta>

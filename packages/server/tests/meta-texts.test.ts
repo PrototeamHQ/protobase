@@ -1,6 +1,6 @@
 import { Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Card, Page, Trans, page, translations } from '@protobase/layout'
+import { Card, Page, Trans, localeTranslations, mergeTranslations, page, translations } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
 import { as, testAuthenticator } from '../../../test-support/server'
@@ -62,5 +62,16 @@ describe("the app's texts in /meta", () => {
   it('refuse to start when a page names a key the texts lack', () => {
     const broken = page('broken', Page({ title: Trans({ i18nKey: 'today.nope' }) }))
     expect(() => createAdmin({ resources: [tasks], pages: [broken], translations: texts, db, authenticate: testAuthenticator })).toThrow(/no language has "today.nope"/)
+  })
+})
+
+describe('one namespace of the app\'s texts', () => {
+  const namespaced = mergeTranslations([texts, localeTranslations({ en: { invoices: { send: { title: 'Send {number}' } } }, nl: { invoices: { send: { title: 'Verstuur {number}' } } } })])!
+  const app = () => createAdmin({ resources: [tasks], translations: namespaced, db, authenticate: testAuthenticator })
+
+  it("serves every message of the namespace in the reader's language, and 404 for one the texts lack", async () => {
+    const answer = await app().request('/api/meta/texts/invoices', { headers: { ...as(1, 'admin'), 'accept-language': 'nl' } })
+    expect(await answer.json()).toEqual({ locale: 'nl', messages: { 'invoices:send.title': 'Verstuur {number}' } })
+    expect((await app().request('/api/meta/texts/orders', { headers: as(1, 'admin') })).status).toBe(404)
   })
 })

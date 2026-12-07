@@ -1,4 +1,4 @@
-import { formatText, isTrans, readerLanguage, transKeys, type DialogModel, type PageModel, type ReaderTexts, type Translations } from '@protobase/layout'
+import { formatText, inNamespace, isTrans, readerLanguage, transKeys, type DialogModel, type PageModel, type ReaderTexts, type Translations } from '@protobase/layout'
 import type { ActionModel, FieldViewModel, LayoutItemModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 
@@ -20,6 +20,12 @@ export const readerTexts = (translations: Translations, language: string, pages:
   const errorKeys = dialogs.length > 0 ? Object.keys(messages).filter((key) => key.startsWith('errors.')) : []
   const keys = new Set([...pages.flatMap((page) => transKeys(page.tree)), ...views.flatMap((view) => blockTrees(view).flatMap(transKeys)), ...dialogs.flatMap((dialog) => transKeys(dialog.tree)), ...errorKeys])
   return { locale: language, messages: Object.fromEntries([...keys].flatMap((key) => (Object.hasOwn(messages, key) ? [[key, messages[key]!]] : []))) }
+}
+
+/** Every message of one namespace in a language, which the app's own components read; `undefined` when it has none. */
+export const namespaceTexts = (translations: Translations, language: string, namespace: string): ReaderTexts | undefined => {
+  const own = Object.entries(translations.languages[language] ?? {}).filter(([key]) => inNamespace(namespace, key))
+  return own.length > 0 ? { locale: language, messages: Object.fromEntries(own) } : undefined
 }
 
 /** A page with its title in the reader's language, when the tree's title is a `<Trans>`, so the sidebar names it so too. */

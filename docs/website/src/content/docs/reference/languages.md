@@ -23,23 +23,53 @@ Numbers, amounts and dates use the conventions of the language: English as writt
 
 ## Your own texts
 
-The app's own texts, its pages' and its labels, come in every language it has translations for: one JSON file per language, its messages ICU, as `intl-messageformat` reads them, exported from `config/index.ts` with `translations`:
+:::caution[Beta]
+Protobase's own emails and [email templates](/reference/email/) keep their own texts and do not read `locales/`.
+:::
 
-```ts title="config/index.ts"
-import { translations } from '@protobase/layout'
-import en from './texts/en.json'
-import nl from './texts/nl.json'
+The app's own texts, its pages' and its labels, come in every language it has translations for: one JSON file per language and namespace, `locales/<lng>/<ns>.json` beside `config/`, its messages ICU, as `intl-messageformat` reads them. The app finds them by their place, with no import in `config/index.ts`:
 
-export const texts = translations({ en, nl })
+```
+locales/
+  en/translation.json
+  en/invoices.json
+  nl/translation.json
+  nl/invoices.json
 ```
 
-```json title="config/texts/nl.json"
+```json title="locales/nl/invoices.json"
 {
-  "today": {
-    "title": "Vandaag",
-    "open": "{count, plural, one {# open taak} other {# open taken}}",
-    "owner": "Van <b>{name}</b>"
-  },
+  "send": {
+    "title": "Factuur {number} versturen",
+    "lines": "{count, plural, one {# regel} other {# regels}}",
+    "to": "Aan <b>{name}</b>"
+  }
+}
+```
+
+A layout shows a message with [`<Trans>`](/reference/layouts/#texts-in-the-readers-language), and a page whose `title` is one is named by it in the sidebar too. A language is a folder named by its BCP 47 tag, such as `en`, `nl` or `pt-BR`; a namespace is a file, named with letters, digits, `-` and `_`.
+
+### Namespaces
+
+:::caution[Beta]
+A view's labels and a resource's checks read only the default namespace.
+:::
+
+A key of a namespace is written `<ns>:<key>`, `invoices:send.title`, or as `send.title` with `ns="invoices"` on the `<Trans>`; a key that names its own namespace keeps it. `translation` is the default namespace: its keys are written bare, `today.title`, so the keys of apps written before namespaces read the same.
+
+```tsx
+<Trans ns="invoices" i18nKey="send.title" values={{ number: '{{number}}' }} />
+<Trans i18nKey="invoices:send.lines" values={{ count: 3 }} />
+```
+
+`.protobase/register.d.ts` types each namespace's keys from its English file, or its first language's without English (see [`types`](/reference/cli/#types)), so a key the namespace lacks fails the type check.
+
+### Labels
+
+A view's labels take their key from where they sit, under `resources.<resource>` of the default namespace: `names.singular` and `names.plural`, `help`, `fields.<field>.label`, `.help` and `.values.<value>`, `layout.<index>.title`, `.help` and `.empty` (a tab's items under `layout.<index>.items.<index>`), and `actions.<action>.label` and `.confirm`; a resource's [checks](/reference/data-config/#checks-the-database-makes) take `checks.<name>.label`, whose values the app fills from the record. A label the translations leave out shows as the view writes it.
+
+```json title="locales/nl/translation.json"
+{
   "resources": {
     "tasks": {
       "names": { "singular": "Taak", "plural": "Taken" },
@@ -49,11 +79,23 @@ export const texts = translations({ en, nl })
 }
 ```
 
-A layout shows a message with [`<Trans i18nKey="today.open" values={{ count: 2 }} />`](/reference/layouts/#texts-in-the-readers-language), and a page whose `title` is one is named by it in the sidebar too. A view's labels take their key from where they sit, under `resources.<resource>`: `names.singular` and `names.plural`, `help`, `fields.<field>.label`, `.help` and `.values.<value>`, `layout.<index>.title`, `.help` and `.empty` (a tab's items under `layout.<index>.items.<index>`), and `actions.<action>.label` and `.confirm`; a resource's [checks](/reference/data-config/#checks-the-database-makes) take `checks.<name>.label`, whose values the app fills from the record. A label the translations leave out shows as the view writes it.
+### The reader's language
 
-Each reader gets the app's own `locale` when it sets one the translations have, else the first of their browser's languages the translations have, by its tag or its language (`nl-BE` reads `nl`), else English, else the first language. A language is any BCP 47 tag, such as `de` or `pt-BR`, while the built-in screens stay in English or Dutch. `/meta` serves the reader's language and only the messages their pages name, as `texts: { locale, messages }`, with the page titles and labels already in it.
+Each reader gets the app's own `locale` when it sets one the translations have, else the first of their browser's languages the translations have, by its tag or its language (`nl-BE` reads `nl`), else English, else the first language. A language may be any BCP 47 tag, such as `de` or `pt-BR`, while the built-in screens stay in English or Dutch. `/meta` serves the reader's language and only the messages their pages name, as `texts: { locale, messages }`, with the page titles and labels already in it. The app's own components read a namespace with [`useTranslation`](/reference/custom-components/#texts), which reads all of it from `GET /api/meta/texts/<ns>` in the same language.
 
-The config fails to load when a message is not ICU or a language lacks a key another has, and the server refuses to start when a layout names a key no language has, leaves out a value its message formats in some language, or has a tag with no element in `components`, naming the page or view.
+The config fails to load when a message is not ICU, a language lacks a key another has or a key is given twice, and the server refuses to start when a layout names a key no language has, leaves out a value its message formats in some language, or has a tag with no element in `components`, naming the page or view.
+
+### The older way: translations()
+
+Before `locales/`, an app exported its texts from `config/index.ts` with `translations`, one JSON file per language. It still works: its keys are the default namespace's, beside those of `locales/`.
+
+```ts title="config/index.ts"
+import { translations } from '@protobase/layout'
+import en from './texts/en.json'
+import nl from './texts/nl.json'
+
+export const texts = translations({ en, nl })
+```
 
 ## What is translated
 

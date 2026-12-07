@@ -1,5 +1,6 @@
 import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import { Condition, Now, fieldRecorder, inScope, isRecorded, keepScope, markScope, placeholder, recorder } from './typed/record'
+import { namespacedKey } from './text-namespaces'
 
 const advice = 'Layouts are static data, sent to the browser as JSON: use <Action name="..."> for behaviour, or register a custom component for React code.'
 
@@ -66,6 +67,12 @@ const builtProps = (name: string, props: Record<string, unknown>) => {
     } else if (typeof value === 'object' && value !== null && !(value instanceof Condition)) {
       throw new Error(`<${name} ${prop}> is an object: write the ${prop} as an arrow, (f) => f.status.eq('open'), or as AIP-160 text`)
     }
+  }
+  // A <Trans ns> keeps its key with the namespace, `invoices:send.title`, so whatever reads it needs no `ns`
+  if (name === 'Trans' && built.ns !== undefined) {
+    if (typeof built.ns !== 'string' || typeof built.i18nKey !== 'string') throw new Error('<Trans ns> takes the name of a namespace, such as ns="invoices", beside a text i18nKey')
+    built.i18nKey = namespacedKey(built.ns, built.i18nKey)
+    delete built.ns
   }
   if (built.sort !== undefined) {
     if (!Array.isArray(built.sort) || !built.sort.every((entry) => typeof entry === 'string')) throw new Error(`<${name} sort> takes a list of fields, each with asc or desc if it likes: sort={['next_run_at asc']}`)

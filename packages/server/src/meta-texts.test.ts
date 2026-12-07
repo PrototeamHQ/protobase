@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { translations } from '@protobase/layout'
+import { localeTranslations, translations } from '@protobase/layout'
 import { f, resource } from '@protobase/schema'
-import { translatedResource } from './meta-texts'
+import { namespaceTexts, translatedResource } from './meta-texts'
 
 const tasks = resource('tasks')
   .table('tasks')
@@ -23,5 +23,18 @@ describe('translatedResource', () => {
   it('leaves a resource without checks as it is', () => {
     const plain = { ...tasks, checks: undefined }
     expect(translatedResource(plain, texts, 'nl')).toBe(plain)
+  })
+})
+
+describe('namespaceTexts', () => {
+  const namespaced = localeTranslations({ nl: { translation: { today: 'Vandaag' }, invoices: { send: 'Verstuur', paid: 'Betaald' } } })
+
+  it("gives every message of one namespace in a language, the default namespace's by their bare keys", () => {
+    expect(namespaceTexts(namespaced, 'nl', 'invoices')).toEqual({ locale: 'nl', messages: { 'invoices:send': 'Verstuur', 'invoices:paid': 'Betaald' } })
+    expect(namespaceTexts(namespaced, 'nl', 'translation')).toEqual({ locale: 'nl', messages: { today: 'Vandaag' } })
+  })
+
+  it('gives nothing for a namespace the texts lack', () => {
+    expect(namespaceTexts(namespaced, 'nl', 'orders')).toBeUndefined()
   })
 })
