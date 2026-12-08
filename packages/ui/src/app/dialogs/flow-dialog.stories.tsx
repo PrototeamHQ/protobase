@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { App } from '../../app'
-import { fakeApi } from '../../testing/fake-api'
-import { salesResources, salesRows, salesViews } from '../guide/sales-domain'
+import { App } from '../app'
+import { fakeApi } from '../testing/fake-api'
+import { salesResources, salesRows, salesViews } from '../pages/guide/sales-domain'
 import { sendActions, sendDialogs, sendFunctions, sendTexts } from './send-invoice-domain'
 
 const session = createStaticSession('story-token', { id: 'story', email: 'sam@veldhuis.example', name: 'Sam Veldhuis', role: 'admin' })

@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
-import { ErrorBanner } from '../../error-banner'
-import { useAppTexts } from '../app-texts'
-import type { BlockProps } from '../blocks/block-props'
+import { ErrorBanner } from '../error-banner'
+import { useAppTexts } from '../pages/app-texts'
+import type { BlockProps } from '../pages/blocks/block-props'
 import { errorText } from './form-errors'
 import { useFlowForm } from './flow-form'
 

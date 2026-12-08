@@ -2,11 +2,11 @@ import { lazy, Suspense } from 'react'
 import type { ActionModel } from '@protobase/schema'
 import { ActionInputsDialog } from './action-inputs/action-inputs-dialog'
 import { ConfirmAction } from './confirm-action'
-import { flowParts, type CallStep, type FlowAnswers } from './flow/flow-steps'
+import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import type { LayoutRecord } from './record-scope'
 
 // A flow's dialog draws a layout, whose blocks hold actions again: it loads when one opens
-const FlowDialog = lazy(() => import('./flow/flow-dialog').then((module) => ({ default: module.FlowDialog })))
+const FlowDialog = lazy(() => import('../dialogs/flow-dialog').then((module) => ({ default: module.FlowDialog })))
 
 /** Whether the action is drawn in red, as one that destroys or interrupts something: a delete, or one with `variant: 'danger'`. */
 export const isDanger = (action: ActionModel) => action.variant === 'danger' || action.run?.kind === 'delete'

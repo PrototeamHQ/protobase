@@ -1,4 +1,4 @@
-import { text } from '../messages'
+import { text } from '../pages/messages'
 import type { FormError } from './form-errors'
 
 /** What a drawn input asks for, as the form checks it before the flow goes on. */

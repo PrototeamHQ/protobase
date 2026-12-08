@@ -1,6 +1,6 @@
 import { scopeValue, type ValueScope } from '@protobase/layout'
-import { usePageParamValues } from '../page-params'
-import { useScopeStack, valueScopeOf } from '../record-scope'
+import { usePageParamValues } from '../pages/page-params'
+import { useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useFormScope } from './flow-form'
 
 /** The values a path reads where a block draws: the records around it, the page's parameters, and the dialog's `@form` and `@data`. */

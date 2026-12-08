@@ -58,11 +58,11 @@ import { usePageParamValues } from './page-params'
 import { useScopeStack, valueScopeOf } from './record-scope'
 import { text } from './messages'
 import { useAppTexts, withPropTexts } from './app-texts'
-import { DialogBlock } from './flow/dialog-block'
-import { ErrorsBlock } from './flow/errors-block'
-import { useFormScope } from './flow/flow-form'
-import { FunctionDataBlock } from './flow/function-data-block'
-import { InputBlock, SegmentedBlock, SelectBlock } from './flow/input-blocks'
+import { DialogBlock } from '../dialogs/dialog-block'
+import { ErrorsBlock } from '../dialogs/errors-block'
+import { useFormScope } from '../dialogs/flow-form'
+import { FunctionDataBlock } from '../dialogs/function-data-block'
+import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
 
 const blocks: Record<string, ComponentType<BlockProps>> = {
   Page: PageBlock,
