@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { formInputTypes, walkTree, type LayoutNode } from '@protobase/layout'
-import { openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
+import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
@@ -52,7 +52,7 @@ export const useFlowForm = () => useContext(FlowFormContext)
 export type FlowFormHandle = {
   values: Readonly<Record<string, unknown>>
   data: Readonly<Record<string, unknown>>
-  /** Whether any error is open, which holds the dialog's button. */
+  /** Whether an input's check or a read's problem is open, which holds the dialog's button; a call's errors do not. */
   blocked: boolean
   /** Whether a function read is still reading, which holds the button too, so no answer goes out with an older read's. */
   busy: boolean
@@ -107,7 +107,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const handle: FlowFormHandle = {
     values,
     data,
-    blocked: all.length > 0,
+    blocked: holdsButton(sources, new Set(drawn.keys())),
     busy: busyReads.size > 0,
     check: () => {
       const refused = validationErrors(drawn, values)

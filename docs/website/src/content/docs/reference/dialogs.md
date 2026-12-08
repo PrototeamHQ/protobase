@@ -89,7 +89,7 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ## Errors
 
-The form collects every error: its own checks, a failed read and a failed call. An error that names an input, as a problem's `errors: [{ field, code, params }]` does, shows under that input; the others show in `<Errors />`, where it sits. Without an `<Errors />`, the form shows them as its first child. While any error is open, the dialog's button is held; changing an input clears its own and the last call's, and a read that succeeds clears its own.
+The form collects every error: its own checks, a failed read and a failed call. An error that names an input, as a problem's `errors: [{ field, code, params }]` does, shows under that input; the others show in `<Errors />`, where it sits. Without an `<Errors />`, the form shows them as its first child. While a check or a failed read is open, the dialog's button is held; a failed call leaves it active, so pressing it again tries again. Changing an input clears its own error and the last call's, and a read that succeeds clears its own.
 
 An error is worded by the app's texts under `errors.<code>`, formatted with its `params`, such as `"errors.from-refused": "You may not send from {from}"`; without that text, the problem's message shows. A problem without `errors` is one error, its type's slug as its code and its `detail` as its message. A failure that is no problem, such as a lost connection, shows as the app's other errors do.
 

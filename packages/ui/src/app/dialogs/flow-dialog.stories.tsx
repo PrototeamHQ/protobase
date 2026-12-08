@@ -22,6 +22,7 @@ const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 
 const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse' }) => {
   const [sent, setSent] = useState<unknown>()
   const [prepared, setPrepared] = useState<unknown>()
+  const [tries, setTries] = useState(0)
   const [client] = useState(() => {
     const base = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts }).client
     const send = sendFunctions(setSent)
@@ -32,6 +33,7 @@ const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<voi
         setPrepared(options?.body)
         return { prepared: true }
       }
+      if (name === 'send-invoice') setTries((count) => count + 1)
       if (name === 'send-preview' && held && options?.query?.from === held.from) await held.until
       return send(name, options)
     }
@@ -42,6 +44,7 @@ const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<voi
       <App client={client} auth={session} initialUrl="/invoices/7" workspace="Veldhuis Supply" />
       {sent !== undefined && <output aria-label="Sent">{JSON.stringify(sent)}</output>}
       {prepared !== undefined && <output aria-label="Prepared">{JSON.stringify(prepared)}</output>}
+      <output aria-label="Sends tried">{tries}</output>
     </div>
   )
 }
@@ -117,7 +120,10 @@ export const SendBeforePreview: StoryObj = {
   },
 }
 
-/** The send refuses the From address with a problem that names no input: it shows where `<Errors />` sits, and the dialog stays open. */
+/**
+ * The send refuses the From address with a problem that names no input: it shows where `<Errors />` sits, the dialog
+ * stays open, and Send stays active, so pressing it again tries again.
+ */
 export const SendRefused: StoryObj = {
   render: () => <FlowApp />,
   name: 'Send (refused)',
@@ -126,7 +132,10 @@ export const SendRefused: StoryObj = {
     await dialog.findByText('Invoice INV-1107')
     await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
     expect(await dialog.findByText('You may not send from old@veldhuis.example')).toBeVisible()
-    expect(dialog.getByRole('button', { name: 'Send' })).toBeDisabled()
+    expect(within(canvasElement).getByRole('status', { name: 'Sends tried' })).toHaveTextContent('1')
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sends tried' })).toHaveTextContent('2'))
   },
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@protobase/client'
-import { errorText, failureErrors, openErrors, placedErrors } from './form-errors'
+import { errorText, failureErrors, holdsButton, openErrors, placedErrors } from './form-errors'
 import { validationErrors } from './form-validation'
 
 const problem = (extra: Record<string, unknown>) => new ApiError({ type: 'urn:protobase:problem:from-refused', title: 'Forbidden', status: 403, detail: 'You may not send from a@example.com', ...extra })
@@ -35,6 +35,13 @@ describe('form errors', () => {
   it('holds nothing up with the check of an input that no longer draws, and keeps the reads and the last call', () => {
     const sources = { checks: [{ field: 'amount', message: 'a' }, { field: 'to', message: 'b' }], reads: { preview: [{ message: 'c' }] }, call: [{ field: 'amount', message: 'd' }] }
     expect(openErrors(sources, new Set(['to'])).map(({ message }) => message)).toEqual(['b', 'c', 'd'])
+  })
+
+  it("holds the button for an input's check and a read's problem, not for the last call's", () => {
+    const none = { checks: [], reads: {}, call: [] }
+    expect(holdsButton({ ...none, call: [{ message: 'refused' }] }, new Set())).toBe(false)
+    expect(holdsButton({ ...none, checks: [{ field: 'to', message: 'needed' }] }, new Set(['to']))).toBe(true)
+    expect(holdsButton({ ...none, reads: { preview: [{ message: 'down' }] } }, new Set())).toBe(true)
   })
 
   it('refuses an empty required answer and one that is no email address or number', () => {
