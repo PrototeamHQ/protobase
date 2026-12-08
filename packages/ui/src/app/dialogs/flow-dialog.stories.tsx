@@ -19,8 +19,9 @@ const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view
 const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 'Refused', status: 409, detail: 'The invoice is no draft' })
 
 // An app with no UI plugin: the dialog, its preview and the send are all the server's. `held` keeps the preview of
-// one From, or of none, from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it.
-const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse' }) => {
+// one From, or of none, from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it;
+// `sending` holds each send until it resolves.
+const FlowApp = ({ held, prepare, sending }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse'; sending?: Promise<void> }) => {
   const [sent, setSent] = useState<unknown>()
   const [prepared, setPrepared] = useState<unknown>()
   const [tries, setTries] = useState(0)
@@ -36,6 +37,7 @@ const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<voi
         return { prepared: true }
       }
       if (name === 'send-invoice') setTries((count) => count + 1)
+      if (name === 'send-invoice') await sending
       if (name === 'send-preview' && held && options?.query?.from === held.from) await held.until
       return send(name, options)
     }
@@ -233,3 +235,23 @@ export const SendFromSource: StoryObj = {
   },
 }
 
+/** A send still running when its dialog is cancelled leaves a dialog opened since then alone when it ends. */
+export const CancelWhileSending: StoryObj = {
+  loaders: [() => ({ send: gate() })],
+  render: (_args, { loaded }) => <FlowApp sending={loaded.send.until} />,
+  name: 'Send (cancelled while sending)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement, loaded }) => {
+    const first = await open(canvasElement, 'Send', 'Send invoice')
+    await userEvent.selectOptions(first.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
+    await waitFor(() => expect(first.getByRole('button', { name: 'Send' })).toBeEnabled())
+    await userEvent.click(first.getByRole('button', { name: 'Send' }))
+    await userEvent.click(first.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Send invoice' })).toBeNull())
+    const again = await open(canvasElement, 'Send again', 'Send again')
+    await again.findByRole('textbox', { name: 'To' })
+    loaded.send.open()
+    await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toBeInTheDocument())
+    expect(within(document.body).getByRole('dialog', { name: 'Send again' })).toBeVisible()
+  },
+}
