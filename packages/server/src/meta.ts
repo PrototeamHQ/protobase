@@ -19,7 +19,7 @@ import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
-import { servedDialogs, withServedFlows } from './meta-flows'
+import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 
 export type ResourcePermissions = {
   read: boolean
@@ -124,8 +124,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       withCurrentTenant(pruneView(view, access.readable, listed, prompted, createPages, new Set(writeOnlyFields(access)), creatable), access.model.tenant, session.tenant))
     const functions = (name: string) => deps.functionGates?.[name]?.(session) ?? false
     const permissions = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }]))
-    const dialogs = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
-    const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], dialogs, functions))
+    const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
+    const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions))
+    const dialogs = openedDialogs(pruned, views)
     const callerAccess = {
       createPages,
       models: listed,

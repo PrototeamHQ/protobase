@@ -22,3 +22,7 @@ export const servedDialogs = (dialogs: ReadonlyArray<{ dialog: DialogModel; reso
   const actions = (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.flatMap((action) => (action.run?.kind === 'flow' ? [] : [action.name])) ?? [])
   return dialogs.flatMap(({ dialog, resources }) => resources.flatMap((resource) => (views.some((view) => view.resource === resource) ? (pruneDialog(dialog, resource, { ...access, actions }) ?? []) : [])))
 }
+
+/** The dialogs a flow of `views` opens on the dialog's resource, so none goes out whose flows were all left out. */
+export const openedDialogs = (dialogs: readonly DialogModel[], views: readonly ViewModel[]) =>
+  dialogs.filter((dialog) => views.some((view) => view.resource === dialog.resource && view.actions.some(({ run }) => run?.kind === 'flow' && run.steps.some((step) => 'dialog' in step && step.dialog === dialog.name))))

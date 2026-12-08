@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Dialog, FunctionData, Input, ModalForm, Text, dialog, pruneDialog } from '@protobase/layout'
 import type { ActionModel, FieldModel, ResourceModel, ViewModel } from '@protobase/schema'
-import { servedDialogs, withServedFlows } from './meta-flows'
+import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 
 const field = (name: string, type: FieldModel['type']): FieldModel => ({ name, column: name, type, nullable: false, readOnly: false, filterable: true, sortable: true, aliases: [] })
 const invoices: ResourceModel = { name: 'invoices', table: { name: 'invoices' }, primaryKey: ['id'], fields: { id: field('id', 'integer'), number: field('number', 'text') } }
@@ -42,6 +42,18 @@ describe('served flows', () => {
 
   it('leaves out a flow whose call the caller may not make', () => {
     expect(served((name) => name === 'send-preview')).toEqual([])
+  })
+})
+
+describe('opened dialogs', () => {
+  const served = { ...send, resource: 'invoices' }
+
+  it('keeps a dialog a flow the caller gets opens on its resource', () => {
+    expect(openedDialogs([served], [view])).toEqual([served])
+  })
+
+  it('leaves out a dialog whose flows were all left out', () => {
+    expect(openedDialogs([served], [{ ...view, actions: [] }])).toEqual([])
   })
 })
 
