@@ -1,4 +1,4 @@
-import type { MapLayerModel, PluginRef, ResourcePermissions, SourceRef } from '@protobase/client'
+import type { AppTexts, MapLayerModel, PluginRef, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
 import type { BottomBarModel, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
@@ -62,9 +62,9 @@ export type MetaData = {
 }
 
 /**
- * A source of resources and its `/meta`: `ready` once its resources are among the app's, `error` when it could not be
- * read, the reason in `error`.
+ * A source of resources and its `/meta`: `ready` once its resources are among the app's, with the source's texts, which
+ * its resources read; `error` when it could not be read, the reason in `error`.
  */
-export type SourceStatus = { source: SourceRef; state: 'loading' | 'ready' } | { source: SourceRef; state: 'error'; error: Error }
+export type SourceStatus = { source: SourceRef; state: 'loading' } | { source: SourceRef; state: 'ready'; texts?: AppTexts } | { source: SourceRef; state: 'error'; error: Error }
 
 export const allowEverything: ResourcePermissions = { create: true, update: true, delete: true, conditional: [] }

@@ -4,11 +4,12 @@ import { ClientProvider, useClient, useSourceClients } from '../data/api-provide
 import { MetaContext } from '../data/meta-context'
 import { allowEverything, type MetaData } from '../data/meta-data'
 import { useMeta } from '../data/use-meta'
-import { sourceRouting } from '../data/source-routing'
+import { sourceOfResource, sourceRouting, textsRouting } from '../data/source-routing'
 import { useSourceMetas } from '../data/use-source-metas'
 import { withSources } from '../data/with-sources'
 import { AppLocale } from '../locale/app-locale'
 import { AppTexts } from './pages/app-texts'
+import { ResourceOriginContext } from './pages/in-resource'
 import { cn } from '../lib/cn'
 import { revealLate } from '../primitives/skeleton'
 import { Spinner } from '../primitives/spinner'
@@ -33,8 +34,9 @@ const Notice = ({ title, children }: { title: string; children: ReactNode }) => 
 
 /**
  * Draws the resources of the app's sources as its own: reads each source's `/meta`, merges what is ready into the app's,
- * translates the texts of the built-in views into the app's language (see `withTranslatedViews`), and gives what is below a client that sends each resource's calls to the API that serves it. The app does not wait
- * for a source; its resources join when it has loaded.
+ * translates the texts of the built-in views into the app's language (see `withTranslatedViews`), and gives what is below a client that sends each resource's calls to the API that serves it.
+ * Each resource's content reads the texts of that API and leads nowhere out of it (see `InResource`). The app does not
+ * wait for a source; its resources join when it has loaded.
  */
 const WithSources = ({ meta, children }: { meta: MetaData; children: ReactNode }) => {
   const own = useClient()
@@ -46,11 +48,19 @@ const WithSources = ({ meta, children }: { meta: MetaData; children: ReactNode }
     const resourceClient = sourceRouting(declared, clientOf)
     return { client: routedClient(own, resourceClient), resourceClient }
   }, [declared, own, clientOf])
+  const originOf = useMemo(() => {
+    const ready = new Map(merged.sources?.flatMap((status) => (status.state === 'ready' ? [[status.source.url, status.texts] as const] : [])))
+    const sourceOf = sourceOfResource(declared)
+    const textsOf = textsRouting(declared, merged.texts, (source) => ready.get(source.url))
+    return (resource: string) => ({ source: sourceOf(resource), texts: textsOf(resource) })
+  }, [declared, merged])
   return (
     <ClientProvider client={routing.client} resourceClient={routing.resourceClient}>
       <AppLocale locale={meta.locale}>
         <AppTexts.Provider value={merged.texts}>
-          <TranslatedMeta meta={merged}>{children}</TranslatedMeta>
+          <ResourceOriginContext.Provider value={originOf}>
+            <TranslatedMeta meta={merged}>{children}</TranslatedMeta>
+          </ResourceOriginContext.Provider>
         </AppTexts.Provider>
       </AppLocale>
     </ClientProvider>

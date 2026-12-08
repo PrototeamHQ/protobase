@@ -37,6 +37,8 @@ export type PageCheckInput = {
   functions?: ReadonlySet<string>
   /** Whether a name a nearer record shadows fails the check, as `protobase build --strict` makes it, instead of warning. */
   strict?: boolean
+  /** Whether a `Link` may lead anywhere, as in a source's dialog, whose links out of the source the app draws as such. */
+  anyLinks?: boolean
 }
 
 // A filter with `{{path}}` slots is checked with a stand-in for each.
@@ -79,7 +81,7 @@ export const pageParams = (tree: LayoutNode) => {
 type NodeInput = PageCheckInput & { params: ReadonlySet<string>; inputs: ReadonlyMap<string, SelectInputProps>; chosen: ReadonlySet<string>; warn: (warning: string) => void }
 
 const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[] => {
-  const { models, actions, pages, createPages, functions, params, inputs, chosen, warn } = input
+  const { models, actions, pages, createPages, functions, anyLinks, params, inputs, chosen, warn } = input
   const problems: string[] = []
   const resource = elementResource(node, scope)
   const own = text(node.props.resource)
@@ -186,7 +188,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
     case 'Link':
-      if (node.props.to !== undefined) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
+      if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
       break
     case 'Show':
     case 'Match':

@@ -1,8 +1,9 @@
 /** @jsxImportSource @protobase/layout */
 import { describe, expect, it } from 'vitest'
-import { Dialog, FunctionData, Input, dialog } from '@protobase/layout'
+import { Dialog, dialog } from './dialog'
+import { FunctionData, Input } from './form-inputs'
 import type { FieldModel, FlowStep, ResourceModel } from '@protobase/schema'
-import { flowStepProblems } from './check-flows'
+import { flowStepProblems } from './flow-steps'
 
 const field = (name: string, type: FieldModel['type']): FieldModel => ({ name, column: name, type, nullable: false, readOnly: false, filterable: true, sortable: true, aliases: [] })
 const invoices: ResourceModel = { name: 'invoices', table: { name: 'invoices' }, primaryKey: ['id'], fields: { id: field('id', 'integer') } }

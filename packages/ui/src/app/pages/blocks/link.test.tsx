@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SelectInput, type LayoutChild, type LayoutNode } from '@protobase/layout'
 import { Router } from '../../router'
+import { InResource, ResourceOriginContext } from '../in-resource'
+import { ToastProvider } from '../../../toasts/toast-provider'
 import { PageParamsProvider } from '../page-params'
 import { RenderNode } from '../render-node'
 
@@ -56,5 +58,24 @@ describe('LinkBlock', () => {
       </Router>,
     )
     expect(markup).toBe(`<a href="/payouts?window=30d" ${look}>Payouts</a>`)
+  })
+
+  it("draws a source's link to a resource the app does not draw from that source as the same link, with no address, and keeps one to its own", () => {
+    const billing = { url: 'https://billing.example.com/api/v1', label: 'Billing', resources: ['invoices'] }
+    const originOf = (resource: string) => ({ source: billing.resources.includes(resource) ? billing : undefined, texts: undefined })
+    const inBilling = (link: LayoutNode) =>
+      renderToStaticMarkup(
+        <Router initialUrl="/invoices/7">
+          <ToastProvider>
+            <ResourceOriginContext.Provider value={originOf}>
+              <InResource resource="invoices">
+                <RenderNode node={link} />
+              </InResource>
+            </ResourceOriginContext.Provider>
+          </ToastProvider>
+        </Router>,
+      )
+    expect(inBilling(node('Link', { to: { kind: 'record', resource: 'customers', key: 12 } }, ['Customer']))).toContain(`<a role="link" tabindex="0" ${look}>Customer</a><div`)
+    expect(inBilling(node('Link', { to: { kind: 'record', resource: 'invoices', key: 8 } }, ['Invoice']))).toContain(`<a href="/invoices/8" ${look}>Invoice</a><div`)
   })
 })

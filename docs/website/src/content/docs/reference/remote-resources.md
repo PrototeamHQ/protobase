@@ -117,14 +117,18 @@ Everything the app draws for a resource of its own, for a remote resource too:
 | Create form | At `/<resource>/new`, when the person may create there. |
 | Breadcrumbs | The sidebar group and the list, each a link. |
 | Global search | Its search fields, when it has them and a sidebar entry. |
-| Links and actions | Links to its own records and lists; `a.update` and `a.remove` write to the source; handlers run with the source's client (see [Custom components](#custom-components)). A [flow](/reference/dialogs/#flows) opens the source's dialogs, in the source's texts, and its function reads and calls go to the source. |
+| Links and actions | Links to its own records and lists; `a.update` and `a.remove` write to the source; handlers run with the source's client (see [Custom components](#custom-components)). A [flow](/reference/dialogs/#flows) opens the source's dialogs and its function reads and calls go to the source. |
 | Files | Uploaded to the source, and downloaded from it. |
+| Texts | Its pages, record page, actions and the dialogs its flows open read only the source's texts, never the app's; the app's own resources read only the app's. A key both have shows each side's own text. |
 
 What leads out of the source is left out, since the app has no such page or has another resource by that name:
 
 - a relation to a resource the app does not draw from the same source shows the key it holds;
 - related records of such a resource, and related columns that go through such a relation;
-- links to such a resource, and links to a page.
+- links to such a resource, and links to a page;
+- what a [dialog](/reference/dialogs/#flows) reads of such a resource, with what it holds, and a flow whose call needs an input or function read that went with it.
+
+A link in a source's [dialog](/reference/dialogs/#flows) that leads to such a resource or to a page looks like any link, but opens nothing: pressing it shows the error `This resource is not available on the remote server.`, which names neither the resource nor the source.
 
 The source's composed pages, user menu, bottom bar, assistant and plugins are its own app's; the app draws only resources. The app's own config cannot name a remote resource either, in its user menu, bottom bar or pages, since it is not there when the server starts.
 

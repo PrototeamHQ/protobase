@@ -34,12 +34,14 @@ describe('withSources', () => {
     expect(sourceStatusOf(merged, 'orders')).toBeUndefined()
   })
 
-  it("adds a source's dialogs and their texts, the app's own text winning for a key both have", () => {
+  it("adds a source's dialogs and keeps its texts with the source, apart from the app's, a key both have included", () => {
     const reply = { name: 'reply', resource: 'tickets', tree: { type: 'Dialog', props: {}, children: [] } } as never
     const texts = { locale: 'en', messages: { 'reply.title': 'Reply', done: 'Done' } }
-    const merged = withSources({ ...own, texts: { locale: 'en', messages: { done: 'Finished' } } }, [{ source: desk, state: 'ready', meta: { resources: [model('tickets')], views: [view('tickets')], permissions: {}, dialogs: [reply], texts } }])
+    const appTexts = { locale: 'en', messages: { done: 'Finished' } }
+    const merged = withSources({ ...own, texts: appTexts }, [{ source: desk, state: 'ready', meta: { resources: [model('tickets')], views: [view('tickets')], permissions: {}, dialogs: [reply], texts } }])
     expect(merged.dialogs).toEqual([reply])
-    expect(merged.texts).toEqual({ locale: 'en', messages: { 'reply.title': 'Reply', done: 'Finished' } })
+    expect(merged.texts).toBe(appTexts)
+    expect(sourceStatusOf(merged, 'tickets')).toEqual({ source: desk, state: 'ready', texts })
   })
 
   it('adds nothing for a source that is still loading', () => {
