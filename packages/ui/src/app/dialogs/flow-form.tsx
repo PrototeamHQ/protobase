@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { formInputTypes, walkTree, type LayoutNode } from '@protobase/layout'
-import { placedErrors, type FormError } from './form-errors'
+import { openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
@@ -8,9 +8,6 @@ import { validationErrors, type InputRule } from './form-validation'
 // it; one that draws fills its default where it draws, and only a drawn input is checked and shows errors.
 
 type Registered = InputRule & { fallback: unknown; drawn: boolean }
-
-/** Where each error came from, so it clears when its source changes: an input's check, a read's answer, or the last call. */
-type ErrorSources = { checks: FormError[]; reads: Record<string, FormError[]>; call: FormError[] }
 
 type FlowForm = {
   /** Each drawn input's value: what was chosen in it, else its default. */
@@ -73,8 +70,8 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
-  const all = [...sources.checks, ...Object.values(sources.reads).flat(), ...sources.call]
   const drawn = new Map([...inputs].filter(([, input]) => input.drawn))
+  const all = openErrors(sources, new Set(drawn.keys()))
   const errors = placedErrors(all, new Set(drawn.keys()))
 
   // A change clears its input's check and the last call's errors, which were about the answers before it

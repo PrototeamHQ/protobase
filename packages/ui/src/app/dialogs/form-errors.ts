@@ -36,3 +36,9 @@ export const placedErrors = (errors: readonly FormError[], inputs: ReadonlySet<s
   }
   return { byInput, rest }
 }
+
+/** Where each error came from, so it clears when its source changes: an input's check, a read's answer, or the last call. */
+export type ErrorSources = { checks: FormError[]; reads: Record<string, FormError[]>; call: FormError[] }
+
+/** The errors open in the form: those of its reads and last call, and the checks of the inputs that draw, as a hidden one holds nothing up. */
+export const openErrors = (sources: ErrorSources, drawn: ReadonlySet<string>) => [...sources.checks.filter((error) => error.field === undefined || drawn.has(error.field)), ...Object.values(sources.reads).flat(), ...sources.call]
