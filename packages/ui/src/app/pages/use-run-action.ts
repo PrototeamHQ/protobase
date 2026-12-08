@@ -4,6 +4,7 @@ import type { ActionModel } from '@protobase/schema'
 import { scopeValue } from '@protobase/layout'
 import { fillAddress, flowBody, updateValues } from '@protobase/schema/internal'
 import { useClient, useResourceClient } from '../../data/api-provider'
+import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
 import { useAdminMeta, usePermissions } from '../meta-gate'
@@ -26,7 +27,7 @@ import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-step
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`
 
-const message = (error: unknown) => (error instanceof Error ? error.message : text('somethingWrong'))
+const message = (error: unknown) => mailboxProblemText(error) ?? (error instanceof Error ? error.message : text('somethingWrong'))
 
 /**
  * The named actions of `resource`'s view, ready to run on `scope` (the record they act on): built-in behaviour first

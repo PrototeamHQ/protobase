@@ -16,7 +16,7 @@ export const useMailboxToastAction = () => {
   return (error: unknown): ToastAction | undefined => {
     const problem = mailboxProblem(error)
     const links = auth?.personalMail ?? []
-    if (!auth || !problem) return
+    if (!auth || !problem || problem.code === 'not_configured') return
     const link = links.find((entry) => entry.id === problem.provider) ?? (links.length === 1 ? links[0] : undefined)
     if (!link) return
     const connect = async () => {

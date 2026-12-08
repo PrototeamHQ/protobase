@@ -12,9 +12,11 @@ export type LinkedAccounts = { mail: string[]; providers: string[] }
 
 /**
  * The mailboxes to offer for `problem`, or before a send while none is linked (no `problem`): an expired link offers its
- * provider's mailbox again, or every one when the server named none; a missing one offers each the app has.
+ * provider's mailbox again, or every one when the server named none; a missing one offers each the app has. A server
+ * that cannot link one offers none.
  */
 export const mailboxOffers = (links: PersonalMailLink[], linked: LinkedAccounts, problem?: MailboxProblem): MailboxOffer[] => {
+  if (problem?.code === 'not_configured') return []
   if (problem?.code === 'link_expired') {
     const named = links.filter((link) => link.id === problem.provider)
     return (named.length > 0 ? named : links).map((link) => ({ link, again: true, signInOnly: false }))
