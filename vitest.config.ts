@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { configDefaults, defineConfig } from 'vitest/config'
+import { WeightedSequencer } from './scripts/affected/weighted-sequencer.mjs'
 import { runEnvironment } from './scripts/test-db/templates'
 
 // Each integration run clones its own databases from the test templates (`bun run test:db`), named after this id, and
@@ -197,6 +198,8 @@ export default defineConfig({
     // Better Auth through Vitest, so the snapshot setup's node:crypto reaches its password hashing on Bun as well
     // (test-support/sql-snapshot/setup.ts). A project's own setting goes unused when projects share a run.
     server: { deps: { inline: [/better-auth/] } },
+    // CI's legs split by how long each file takes, and the longest files start first (scripts/affected/test-weights.mjs).
+    sequence: { sequencer: WeightedSequencer },
     projects: [
       {
         // `bun run test:unit` runs this and unit-isolated: only the tests next to the code; starting a Postgres client

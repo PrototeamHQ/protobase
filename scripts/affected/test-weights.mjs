@@ -1,0 +1,48 @@
+// About how many seconds each slow test file takes on a CI leg, read off the integration legs' logs: the median of
+// three pull request runs, rounded. The sequencer (weighted-sequencer.mjs) splits the legs by these and starts the
+// heaviest first. A file not listed weighs `defaultWeight`, about the mean of the files under 10 s. Add a file here
+// when it passes about 10 s.
+export const defaultWeight = 2
+
+export const testWeights = {
+  'tests/smoke/erp-bundle.test.ts': 67,
+  'packages/cli/tests/build/deploy-bundle.test.ts': 52,
+  'packages/cli/tests/project/project-types.integration.test.ts': 48,
+  'packages/cli/tests/serve/previous-schema.integration.test.ts': 41,
+  'packages/cli/tests/dev/dev-no-jobs.postgres.test.ts': 30,
+  'tests/changes/derived.postgres.test.ts': 30,
+  'tests/migrations/migrate-release.postgres.test.ts': 29,
+  'packages/cli/tests/build/locked-copies.integration.test.ts': 27,
+  'packages/server/tests/token-revocations.postgres.test.ts': 25,
+  'tests/changes/webhook-subscriptions.postgres.test.ts': 25,
+  'tests/migrations/retired-columns.postgres.test.ts': 25,
+  'packages/cli/tests/build/build-plugin.integration.test.ts': 24,
+  'tests/workflows/polling-triggers.postgres.test.ts': 24,
+  'tests/e2e/one-frame.test.ts': 23,
+  'packages/cli/tests/build/extend.integration.test.ts': 21,
+  'packages/cli/tests/dev/dev.integration.test.ts': 21,
+  'tests/workflows/runners.postgres.test.ts': 21,
+  'packages/server/tests/organizations-past-the-cap.postgres.test.ts': 20,
+  'packages/server/tests/rolling-schedules.postgres.test.ts': 20,
+  'packages/cli/tests/build/json-config.integration.test.ts': 19,
+  'packages/cli/tests/doctor/no-resources.integration.test.ts': 18,
+  'packages/server/tests/auth-lookups.postgres.test.ts': 16,
+  'tests/workflows/record-triggers.postgres.test.ts': 16,
+  'packages/cli/tests/serve/migrate-command.integration.test.ts': 15,
+  'packages/server/tests/jobs.postgres.test.ts': 15,
+  'tests/workflows/access.postgres.test.ts': 15,
+  'tests/workflows/engine.postgres.test.ts': 15,
+  'packages/cli/tests/auth/auth-migration.integration.test.ts': 14,
+  'packages/server/tests/realtime-relay.postgres.test.ts': 13,
+  'tests/workflows/connections.postgres.test.ts': 13,
+  'tests/workflows/runner-files.postgres.test.ts': 13,
+  'packages/server/tests/channels.postgres.test.ts': 12,
+  'packages/server/tests/workflows-lookups.postgres.test.ts': 12,
+  'tests/docs/api-check.test.ts': 12,
+  'tests/realtime/dev-relay.postgres.test.ts': 12,
+  'tests/workflows/blocks.postgres.test.ts': 12,
+  'tests/changes/delivery.postgres.test.ts': 11,
+  'tests/changes/dispatch-guard.postgres.test.ts': 11,
+  'tests/workflows/run-status.postgres.test.ts': 11,
+  'packages/cli/tests/auth/project-auth.integration.test.ts': 10,
+}
