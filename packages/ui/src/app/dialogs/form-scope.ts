@@ -1,4 +1,5 @@
 import { scopeValue, type ValueScope } from '@protobase/layout'
+import { fillText, valueText } from '@protobase/schema/internal'
 import { usePageParamValues } from '../pages/page-params'
 import { useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useFormScope } from './flow-form'
@@ -10,9 +11,12 @@ export const useValueScope = (): ValueScope => {
   return { ...valueScopeOf(stack), params, ...useFormScope() }
 }
 
-/** A prop's value where it draws: a value that is one whole `{{path}}` the path's value itself, so a list stays a list. */
+/**
+ * A prop's value where it draws: a value that is one whole `{{path}}` the path's value itself, so a list stays a list,
+ * and a text with slots in it that text with them filled.
+ */
 export const filledValue = (scope: ValueScope, value: unknown, whole: (text: string) => string | undefined) => {
   if (typeof value !== 'string') return value
   const path = whole(value)
-  return path === undefined ? value : scopeValue(scope, path)
+  return path === undefined ? fillText(value, (inner) => valueText(scopeValue(scope, inner))) : scopeValue(scope, path)
 }
