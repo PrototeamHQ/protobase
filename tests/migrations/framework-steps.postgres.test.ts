@@ -8,7 +8,7 @@ import { neededModules } from '@protobase/server'
 import { noInput } from '@protobase/server/internal'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { planMigrations } from '../../packages/cli/src/migration/plan-migrations'
-import { noSnapshot, snapshotBehind } from '../../packages/cli/src/migration/framework/framework-steps'
+import { noSnapshot, recordedSnapshot, snapshotBehind } from '../../packages/cli/src/migration/framework/framework-steps'
 import { earlierMigrate } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
 import { authOf, counterIds } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { recordMigration } from '../../packages/cli/src/migration/snapshot/run-migration'
@@ -27,11 +27,8 @@ const orders = resource('orders').table('orders').fields({ id: f.integer(), coun
 // The rollup's trigger goes on the app's own tables.
 const modules = neededModules({ models: [orders.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
 
-// The app's tables, which the rollup's trigger goes on.
-const ordersSql = 'create table orders (id integer primary key, owner text);\ncreate table lines (id integer primary key, order_id integer references orders (id));\n'
-
-// The ids of one run of `protobase migration`, in the order it takes them.
-const ids = (...taken: string[]) => () => taken.shift()!
+// The app's tables, the first pointing at the users the framework's steps make.
+const ordersSql = 'create table orders (id integer primary key, owner text references auth."user" (id));\ncreate table lines (id integer primary key, order_id integer references orders (id));\n'
 
 const dirs: string[] = []
 const databases: PostgresDatabase[] = []
@@ -79,13 +76,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
 
   it('plans them without running any of their statements, not even to try what they take from older code', async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
-    // Sign-in off, so no migration of the auth store comes before the steps.
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
     const { url } = await database()
     const output: string[] = []
     const client = postgres(url, { max: 1, onnotice: () => {} })
     const contractions = () => Promise.reject(new Error('the plan ran the trial'))
-    const target = { snapshot: await readSnapshot(dir), auth: undefined, modules, contractions }
+    const target = { snapshot: await readSnapshot(dir), auth, modules, contractions }
     await planMigrations(client, path.join(dir, 'db/migrations'), (text) => output.push(text), { target, protobaseVersion: '1.0.0' }).finally(() => client.end())
     expect(output.at(-1)).toBe("1 migrations and the framework's steps to apply; nothing was applied\n")
     expect(await query(url, "select from information_schema.schemata where schema_name in ('auth', 'migrations')")).toEqual([])
@@ -110,6 +106,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
 
   it('plans the files after one that states the model by name only, as their order is found with the steps', async () => {
     const dir = await project({})
+    await earlierMigrate(dir, auth)
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
     await writeFile(path.join(dir, 'db/migrations/002_orders.sql'), ordersSql)
     await writeFile(path.join(dir, 'db/migrations/003_more.sql'), 'select 1;\n')
@@ -137,11 +134,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     const { url } = await database()
 
     const output = await migrate(url, dir)
-    // The auth store's migration states the framework's model, so the schema modules' steps follow it.
     expect(output.filter((line) => line.startsWith('applying'))).toEqual([
+      "applying the framework's steps (auth, computed, limits)",
       'applying 001_orders.sql',
-      'applying 002_auth.sql',
-      "applying the framework's steps (computed, limits)",
       "applying the framework's objects on the app's tables (computed)",
     ])
     expect(await stepsTwice(url)).toEqual([])
@@ -162,13 +157,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
 
   it("applies them with the app's files after the last that states the model in one transaction, which a failing file rolls back", async () => {
     const dir = await project({})
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'change') })
+    await earlierMigrate(dir, auth, { newId: () => 'auth' })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: () => 'change' })
     await writeFile(path.join(dir, 'db/migrations/002_orders.sql'), ordersSql)
     await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), 'select 1 / (select count(*) from go);\n')
     const { url } = await database()
     await query(url, 'create table go (id int)')
     await expect(migrate(url, dir)).rejects.toThrow('division by zero')
-    // The auth migration states the model and commits alone; the steps and the app's files after it roll back as one.
+    // The earlier auth migration states the model and commits alone; the steps and the app's files after it roll back as one.
     expect(await newestRecord(url)).toBe('auth')
     expect(await query(url, "select from information_schema.tables where table_name = 'orders' or table_schema = 'rollups'")).toEqual([])
 
@@ -186,7 +182,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
 
   it("runs each .after.sql once the steps' transaction commits, and a retry only finishes it", async () => {
     const dir = await project({})
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'change') })
+    await earlierMigrate(dir, auth, { newId: () => 'auth' })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: () => 'change' })
     await writeFile(path.join(dir, 'db/migrations/002_orders.sql'), ordersSql)
     await writeFile(path.join(dir, 'db/migrations/003_wait.sql'), `-- protobase:id own\nselect 1;\n${recordBlock({ id: 'own', number: 3, name: '003_wait', protobaseVersion: '1.0.0', model: 'inherited', additive: true, completed: false }, null)}`)
     await writeFile(path.join(dir, 'db/migrations/003_wait.after.sql'), 'select 1 / (select count(*) from go);\n')
@@ -204,13 +201,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await newestRecord(url)).toBe('change')
   })
 
-  it("makes the schema modules on a fresh database after two auth migrations, whose rows keep the modules the database has", async () => {
+  it('makes the schema modules on a fresh database after two auth migrations an earlier Protobase wrote', async () => {
     const dir = await project({})
     const jobs = { jobs: noInput }
     const newId = counterIds()
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: jobs, database: undefined, protobaseVersion: '1.0.0', newId })
-    // Tokens on: a second auth migration, written while the snapshot records the jobs schema no file makes.
+    await earlierMigrate(dir, auth, { newId })
+    // Tokens on: a second auth migration, then the snapshot records the jobs schema no file makes.
     const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+    await earlierMigrate(dir, tokens, { newId })
     await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: tokens, modules: jobs, database: undefined, protobaseVersion: '1.0.0', newId })
     const { url } = await database()
 
@@ -245,7 +243,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
 
   it('records under a name of their own the steps of a snapshot the database has a row of already, as one it comes back to', async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: () => 'first' })
     const first = (await readSnapshot(dir))!
     const { url } = await database()
     await migrate(url, dir)
@@ -257,13 +255,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     await writeSnapshot(dir, first)
     await migrate(url, dir)
     expect(await rollupTrigger(url)).toBe(true)
-    expect(await query(url, "select id from migrations.history where id not in ('auth') order by applied_at")).toEqual([{ id: 'first' }, { id: 'retired' }, { id: 'first#2' }])
+    expect(await query(url, "select id from migrations.history order by applied_at")).toEqual([{ id: 'first' }, { id: 'retired' }, { id: 'first#2' }])
     expect(await migrate(url, dir)).toEqual(['the database is up to date'])
   })
 
   it('goes back to a snapshot without a module a later one added, which the database keeps and the config does not need', async () => {
     const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules, database: undefined, protobaseVersion: '1.0.0', newId: () => 'first' })
     const first = (await readSnapshot(dir))!
     const { url } = await database()
     await migrate(url, dir)
@@ -283,7 +281,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     const doubled = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }), doubled: f.integer().formula('id * 2') }).primaryKey((r) => r.id)
     const withFormula = neededModules({ models: [doubled.toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
     const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: withFormula, database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: withFormula, database: undefined, protobaseVersion: '1.0.0', newId: () => 'first' })
     const { url } = await database()
 
     // A config without the formula, whose column the snapshot keeps, then with it again.
@@ -291,7 +289,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await newestRecord(url)).toBe('first')
     await migrate(url, dir, { modules: withFormula })
     expect(await query(url, "select from information_schema.columns where table_name = 'orders' and column_name = 'doubled'")).toHaveLength(1)
-    expect(await query(url, "select id from migrations.history where id not in ('auth') order by applied_at")).toEqual([{ id: 'first' }, { id: 'first#2' }])
+    expect(await query(url, "select id from migrations.history order by applied_at")).toEqual([{ id: 'first' }, { id: 'first#2' }])
     expect(await migrate(url, dir, { modules: withFormula })).toEqual(['the database is up to date'])
   })
 
@@ -303,7 +301,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     }
     const modulesOf = (name: keyof typeof formulas) => neededModules({ models: [formulas[name].toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
     const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('doubled'), database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('doubled'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'first' })
     const { url } = await database()
     await migrate(url, dir, { modules: modulesOf('doubled') })
 
@@ -326,7 +324,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     const formulaOf = (expression: string) => resource('orders').table('orders').fields({ id: f.integer(), count, doubled: f.integer().formula(expression) }).primaryKey((r) => r.id)
     const modulesOf = (expression: string) => neededModules({ models: [formulaOf(expression).toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
     const dir = await project({ '001_orders.sql': ordersSql })
-    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('id * 2'), database: undefined, protobaseVersion: '1.0.0', newId: ids('auth', 'first') })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: modulesOf('id * 2'), database: undefined, protobaseVersion: '1.0.0', newId: () => 'first' })
     const { url } = await database()
     await migrate(url, dir, { modules: modulesOf('id * 2') })
 
@@ -379,7 +377,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
   })
 
   it('applies the files alone without a snapshot, comparing nothing before them, and says the steps wait for one', async () => {
-    const dir = await project({ '001_orders.sql': ordersSql })
+    const dir = await project({ '001_orders.sql': 'create table orders (id integer primary key);\n' })
     const { url } = await database()
     const client = postgres(url, { max: 1, onnotice: () => {} })
     const planned: string[] = []
@@ -390,6 +388,37 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     expect(await query(url, "select from pg_class where relname = 'orders'")).toHaveLength(1)
   })
 
+  it('applies the files alone while there is no snapshot to take the choice for a module the config turns off from', async () => {
+    const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: tokens, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { url } = await database()
+    await migrate(url, dir, { modules: {}, auth: tokens })
+    await rm(path.join(dir, 'protobase.snapshot.json'))
+    await writeFile(path.join(dir, 'db/migrations/002_more.sql'), 'create table more (id integer primary key);\n')
+
+    expect(await migrate(url, dir, { modules: {} })).toEqual(['applying 002_more.sql', 'applied 1 migrations', noSnapshot])
+  })
+
+  const historyIds = async (url: string) => (await query<{ id: string }>(url, 'select id from migrations.history')).map(({ id }) => id)
+  const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+  const run = (dir: string, auth_: typeof auth, modules_: typeof modules, id: string, off?: 'keep' | 'archive') =>
+    recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: auth_, modules: modules_, database: undefined, protobaseVersion: '1.0.0', newId: () => id, ...(off && { off }) })
+
+  it('records the change that turned a module off with archive when the database skips its snapshot, for its sign-off to find', async () => {
+    const dir = await project({ '001_orders.sql': ordersSql })
+    await run(dir, tokens, {}, 'first')
+    const { url } = await database()
+    await migrate(url, dir, { modules: {}, auth: tokens })
+    await run(dir, auth, modules, 'off', 'archive')
+    // The orders' events on too, which records another change before the database migrates.
+    const captured = neededModules({ models: [orders.events((e) => e.crud()).toModel(), lines.toModel()], views: [], jobs: [], signIn: true })
+    await run(dir, auth, captured, 'later')
+    await migrate(url, dir, { modules: captured, auth })
+    expect(await historyIds(url)).toEqual(expect.arrayContaining(['off', 'later']))
+    expect(await newestRecord(url)).toBe('later')
+  })
+
   it("applies the files alone, rolled back as one, without the framework's steps", async () => {
     const dir = await project({})
     await earlierMigrate(dir, auth)
@@ -397,6 +426,25 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("the framework's steps 
     const { url } = await database()
     await expect(migrate(url, dir, null)).rejects.toThrow('division by zero')
     expect(await query(url, "select from pg_namespace where nspname = 'auth'")).toEqual([])
+  })
+
+  it('keeps no module of a record row without decisions whose tables the database lacks', async () => {
+    const dir = await project({})
+    await earlierMigrate(dir, auth)
+    const { url } = await database()
+    await migrate(url, dir, null)
+    // A row as a Protobase before its decisions wrote it.
+    await query(url, 'update migrations.history set decisions = null')
+    const tokens = authOf({ personalAccessTokens: { prefix: 'app_' } })
+    // Tokens on, then off with keep, without a migrate between: the database never had their table.
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: tokens, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: () => 'on' })
+    await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: () => 'off', off: 'keep' })
+    const committed = (await readSnapshot(dir))!
+    expect(committed.decisions.modules.kept.map(({ module }) => module)).toEqual(['personal_access_tokens'])
+
+    const client = postgres(url, { max: 1, onnotice: () => {} })
+    const recorded = await recordedSnapshot(client, committed).finally(() => client.end())
+    expect(recorded!.decisions.modules.kept).toEqual([])
   })
 
   it('upgrades an app whose files an earlier Protobase wrote, beside its own of the same number, without applying a step twice', async () => {

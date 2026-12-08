@@ -19,20 +19,15 @@ const jobs = latestModules({ jobs: noInput }).jobs!
 const functionsVersion = jobs.replaceables.functions!
 
 describe('protobase migration with a schema module', () => {
-  it('records the jobs schema in the snapshot alone, after the auth store\'s migration, which leaves it out', async () => {
+  it("records the jobs schema in the snapshot alone, after the auth store's steps", async () => {
     const dir = await newProject()
     const written = await withJobs(dir)
     const text = stepsText(written)!
     expect(written.change!.breaks).toEqual([])
-    expect(text).toContain('-- The jobs schema this version of Protobase needs.\n')
-    expect(text).not.toContain('-- The auth schema changes this version of Protobase needs.')
-    const authFile = await readFile(written.authFile!, 'utf8')
-    expect(authFile).toContain('-- The auth schema changes this version of Protobase needs.\n')
-    expect(authFile).not.toContain('-- The jobs schema this version of Protobase needs.')
-    // The snapshot ends after the auth store's migration, so `migrate` applies the jobs schema after it.
-    const { endsAt } = (await readSnapshot(dir))!
-    expect(endsAt.after).toBe(parseHeader(authFile)!.id)
-    expect(endsAt.file).toBeUndefined()
+    expect(written.file).toBeUndefined()
+    expect(text).toContain('-- The auth schema changes this version of Protobase needs.\n')
+    expect(text.indexOf('-- The jobs schema this version of Protobase needs.\n')).toBeGreaterThan(text.indexOf('-- The auth schema changes this version of Protobase needs.\n'))
+    expect((await readSnapshot(dir))!.endsAt.file).toBeUndefined()
     expect(text).toContain("-- pg-boss's tables at its schema version 45.\nSELECT pg_advisory_xact_lock")
     expect((await readSnapshot(dir))!.model.modules).toEqual({ jobs })
     expect((await withJobs(dir)).change).toBeUndefined()

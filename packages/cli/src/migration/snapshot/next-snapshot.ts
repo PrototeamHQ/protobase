@@ -17,7 +17,7 @@ export type OrganizationsNow = { on: boolean; default?: DefaultOrganization }
 /**
  * The snapshot once the migration `endsAt` is applied: `auth`, the store's model then, `modules`, the schema modules'
  * then, and what the config says of organizations now. It goes on from `before`, the decisions of the snapshot before it, which a baseline reads from
- * the database.
+ * the database. Once organizations were on, the default organization stays the one their rows were written with.
  */
 export const nextSnapshot = (before: Snapshot['decisions'] | undefined, auth: StoreModel | undefined, modules: ModulesModel | undefined, organizations: OrganizationsNow, endsAt: Snapshot['endsAt'], protobaseVersion: string): Snapshot => {
   const model = { ...(auth && { auth }), ...(modules && { modules }) }
@@ -32,7 +32,7 @@ export const nextSnapshot = (before: Snapshot['decisions'] | undefined, auth: St
       modules: before?.modules ?? { kept: [], archived: [] },
       organizations: {
         everOn: (before?.organizations.everOn ?? false) || organizations.on,
-        defaultOrganization: organizations.default ?? before?.organizations.defaultOrganization ?? null,
+        defaultOrganization: (before?.organizations.everOn ? before.organizations.defaultOrganization : null) ?? organizations.default ?? before?.organizations.defaultOrganization ?? null,
       },
       ...(external.length > 0 && { external }),
     },

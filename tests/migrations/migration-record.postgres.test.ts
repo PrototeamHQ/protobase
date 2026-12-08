@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -12,6 +11,7 @@ import { frameworkEntries } from '../../packages/cli/src/migration/framework/fra
 import { frameworkSteps } from '../../packages/cli/src/migration/framework/framework-steps'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { recordMigration, type MigrationWritten } from '../../packages/cli/src/migration/snapshot/run-migration'
+import { stepsText } from '../../packages/cli/src/migration/snapshot/project-fixture'
 import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import postgres from 'postgres'
 import { f, resource, type ResourceModel } from '@protobase/schema'
@@ -57,26 +57,16 @@ const migratedByThisVersion = async (database: PostgresDatabase, keep = false) =
 // The config's auth store, as `protobase migration` and `migrate` read it.
 const targetOf = (auth: AdminAuth) => ({ names: storeNames(auth), organizationsOn: false, organizations: undefined })
 
+// The ids of the rows in the record of `database`, in the order their migrations were applied.
+const appliedOrder = async (database: PostgresDatabase) => (await sql<{ id: string }>`select id from migrations.history order by applied_at`.execute(database.db)).rows.map(({ id }) => id)
+
 /**
  * What `protobase migration` wrote, with `apply`, which brings `database` to it as `protobase migrate` does: the
  * project's migrations and the framework's steps its snapshot records, for the config's auth store and `modules`.
  */
-// The schema modules' steps `protobase migration` recorded, as `migrate` applies them.
-const stepsText = ({ change }: MigrationWritten) => change && [...change.tables, ...change.objects].map(({ text }) => text).join('\n')
-
-// The ids of one run of `protobase migration`: the auth store's migration's, then the schema modules' change's, `id`.
-const idsOf = (id: string) => {
-  const ids = [`${id}-auth`, id]
-  return () => ids.shift() ?? id
-}
-
-// The ids of the rows in the record of `database`, in the order their migrations were applied.
-const appliedOrder = async (database: PostgresDatabase) => (await sql<{ id: string }>`select id from migrations.history order by applied_at`.execute(database.db)).rows.map(({ id }) => id)
-
 const recorded = (project: string, auth: AdminAuth, modules: ModuleTargets, written: MigrationWritten) => ({
   ...written,
-  // The auth store's migration and the schema modules' steps, for what they say; `appliedOrder` is the order `migrate` applies them in.
-  text: [written.authFile ? readFileSync(written.authFile, 'utf8') : '', stepsText(written) ?? ''].join('\n'),
+  text: stepsText(written) ?? '',
   apply: async (database: PostgresDatabase) => {
     const client = postgres(database.url, { max: 1, onnotice: () => {} })
     const framework = { target: { snapshot: await readSnapshot(project), auth: targetOf(auth), modules }, protobaseVersion: '1.0.0' }
@@ -93,7 +83,7 @@ const migrateWithJobs = async (project: string, auth: AdminAuth, database?: Post
     modules: { jobs: noInput },
     database: database && { url: database.url, parts: [], contractions: async () => [], readModule: (id, input) => schemaModules[id].read(database.db, input) },
     protobaseVersion: '1.0.0',
-    newId: idsOf('jobs-id'),
+    newId: () => 'jobs-id',
   }))
 
 // `protobase migration` of the project with the schema modules `models` need, compared with `database` when given.
@@ -106,7 +96,7 @@ const migrateModels = async (project: string, auth: AdminAuth, models: ResourceM
     modules,
     database: database && { url: database.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(database.db, input) },
     protobaseVersion: '1.0.0',
-    newId: idsOf(id),
+    newId: () => id,
   })
   return recorded(project, auth, modules, written)
 }
@@ -121,7 +111,7 @@ const migrateApp = async (project: string, auth: AdminAuth, app: Partial<ModuleA
     modules,
     database: database && { url: database.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(database.db, input) },
     protobaseVersion: '1.0.0',
-    newId: idsOf(id),
+    newId: () => id,
   })
   return recorded(project, auth, modules, written)
 }
@@ -323,7 +313,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const written = await migrateApp(project, auth, relay, 'fresh-id')
     expect(stepsText(written)).toContain('create trigger relay_session_ended')
     await written.apply(database)
-    expect(await appliedOrder(database)).toEqual(['fresh-id-auth', 'fresh-id'])
+    expect(await appliedOrder(database)).toEqual(['fresh-id'])
     await expect(check(auth, featureModules(auth, relay))).resolves.toBeUndefined()
     await expect(check(auth, featureModules(auth, { ...relay, status: {}, calls: {} }))).rejects.toThrow('the database lacks the statuses table of status, which this version needs at step 1 (statuses)')
     await rm(project, { recursive: true, force: true })
@@ -437,8 +427,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const written = await migrateApp(freshProject, freshAuth, queries([notes.toModel()]), 'fresh-id')
     expect(stepsText(written)).toContain('-- The role read-only queries run as')
     await written.apply(fresh)
-    // The grants go on the app's tables, after the module's own statements, which the progress row records.
-    expect(await appliedOrder(fresh)).toEqual(['fresh-id-auth', 'fresh-id'])
+    expect(await appliedOrder(fresh)).toEqual(['fresh-id'])
     await expect(check(freshAuth, featureModules(freshAuth, queries([notes.toModel()])))).resolves.toBeUndefined()
     await rm(freshProject, { recursive: true, force: true })
 
