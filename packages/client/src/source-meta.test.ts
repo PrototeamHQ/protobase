@@ -66,4 +66,19 @@ describe('sourceMeta', () => {
     ])
     expect(ticketsView!.actions.map((action) => action.name)).toEqual(['notes', 'web', 'close'])
   })
+
+  it("carries the dialogs its views' flows open, with the source's texts", () => {
+    const send = { name: 'send', label: 'Send', bulk: false, run: { kind: 'flow' as const, steps: [{ dialog: 'reply' }] } }
+    const tree = { type: 'Dialog', props: { title: 'Reply' }, children: [] }
+    const dialogs = [
+      { name: 'reply', resource: 'tickets', tree },
+      { name: 'unused', resource: 'tickets', tree },
+      { name: 'reply', resource: 'customers', tree },
+    ]
+    const texts = { locale: 'en', messages: { 'reply.title': 'Reply' } }
+    const withFlow = { ...deskMeta, views: deskMeta.views.map((entry) => ({ ...entry, actions: [...entry.actions, send] })), dialogs, texts } as Meta
+    const carried = sourceMeta(withFlow, desk)
+    expect(carried.dialogs).toEqual([{ name: 'reply', resource: 'tickets', tree }])
+    expect(carried.texts).toEqual(texts)
+  })
 })
