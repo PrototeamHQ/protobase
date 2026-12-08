@@ -49,20 +49,10 @@ const withinSourceView = (view: ViewModel, models: Record<string, ResourceModel>
   actions: view.actions.filter((action) => keptAction(action, models[view.resource]!, models)),
 })
 
-/** A source's `/meta` holds what the app cannot draw from a source; its message says what, for the person using the app. */
-export class SourceMetaError extends Error {}
-
-// A flow's dialogs are the source's, which the app does not carry over yet
-const refuseFlows = (views: readonly ViewModel[], source: SourceRef) => {
-  const flows = views.flatMap((view) => view.actions.flatMap((action) => (action.run?.kind === 'flow' ? [`"${action.name}" on ${view.resource}`] : [])))
-  if (flows.length > 0) throw new SourceMetaError(`${source.label} serves the flow ${flows.join(', ')}, which an app cannot run from a source yet`)
-}
-
 /**
  * The part of a source's `/meta` the app draws: the resources `source` lists, of those the source names to the user,
  * with their views and permissions. Nothing in them leads out of the source: a relation to a resource the app does not
- * draw from it shows its key, and related records of one, columns through one and links to one or to a page go. A flow
- * of the views it draws throws a `SourceMetaError` naming the source and the flow.
+ * draw from it shows its key, and related records of one, columns through one and links to one or to a page go.
  */
 export const sourceMeta = (meta: Meta, source: SourceRef): SourceMeta => {
   const listed = meta.resources.filter((model) => source.resources.includes(model.name))
@@ -70,7 +60,6 @@ export const sourceMeta = (meta: Meta, source: SourceRef): SourceMeta => {
   const resources = listed.map((model) => withinSource(model, models))
   const scoped = Object.fromEntries(resources.map((model) => [model.name, model]))
   const views = meta.views.filter((view) => Object.hasOwn(scoped, view.resource)).map((view) => withinSourceView(view, scoped))
-  refuseFlows(views, source)
   const permissions = Object.fromEntries(listed.flatMap((model) => (meta.permissions?.[model.name] ? [[model.name, meta.permissions[model.name]!]] : [])))
   return { resources, views, permissions }
 }

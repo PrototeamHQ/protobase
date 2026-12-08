@@ -23,7 +23,7 @@ export { listWire, filterText, type FilterInput, type ListParams, type MapParams
 export type { ClientOptions } from './transport'
 export { fileUrl } from './file-urls'
 export { routedClient } from './routed-client'
-export { SourceMetaError, sourceMeta, type SourceMeta } from './source-meta'
+export { sourceMeta, type SourceMeta } from './source-meta'
 export type {
   ResourceRef,
   RecordOf,
