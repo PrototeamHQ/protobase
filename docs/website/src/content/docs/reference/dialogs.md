@@ -53,7 +53,7 @@ A dialog asks only for a line of text, an email address, a number or a choice, a
 
 Its button reads the flow's label, such as **Send**, next to **Cancel**.
 
-A dialog opens on the record its flow runs on, which is its `@root`: `{{id}}` and `{{@root.title}}` read that record, as a [record page's blocks](/reference/layouts/#record-pages) do. It holds any block a record page's tree takes, `<Trans>` included, besides its own: `FunctionData`, the inputs and `Errors`, which only a dialog takes.
+A dialog opens on the record its flow runs on, which is its `@root`: `{{id}}` and `{{@root.title}}` read that record, as a [record page's blocks](/reference/layouts/#record-pages) do. It holds any block a record page's tree takes, `<Trans>` included, besides its own: `FunctionData`, the inputs and `Errors`, which only a dialog takes. An `Action` in it runs any of the caller's actions on the record but a flow, since a dialog opens no other dialog.
 
 The server checks each dialog when it starts, inside the record of every resource whose flows open it, as it checks a page: a function the app does not have, an input or read a slot names that the dialog does not have, and a field the record does not have stop it, naming the place: `Dialog "send_invoice" on invoices: <Dialog> › <FunctionData name="preview">: no function "send-previw"; add functions/send-previw.ts`. `/api/meta` sends each user the dialogs of the flows they get, once per resource, without what they cannot use: a `FunctionData` whose function they may not call is left out with what it holds. When what is left still reads an input or function read that was left out, such as a choice list or a call's body from a preview they may not call, the dialog and the flows that open it are left out too.
 

@@ -1,6 +1,6 @@
 import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
-import { pruneDialog, prunePage, type DialogModel, type PageModel } from '@protobase/layout'
+import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
 import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
 import { bottomBarFor, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
@@ -19,7 +19,7 @@ import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
-import { withServedFlows } from './meta-flows'
+import { servedDialogs, withServedFlows } from './meta-flows'
 
 export type ResourcePermissions = {
   read: boolean
@@ -123,14 +123,13 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const pickedViews = picked.map(({ access, view }) =>
       withCurrentTenant(pruneView(view, access.readable, listed, prompted, createPages, new Set(writeOnlyFields(access)), creatable), access.model.tenant, session.tenant))
     const functions = (name: string) => deps.functionGates?.[name]?.(session) ?? false
-    const dialogs = (deps.dialogs ?? []).flatMap(({ dialog, resources }) =>
-      resources.flatMap((resource) => (pickedViews.some((view) => view.resource === resource) ? (pruneDialog(dialog, resource, { models: listed, permissions: {}, actions: () => new Set(), functions }) ?? []) : [])),
-    )
+    const permissions = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }]))
+    const dialogs = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
     const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], dialogs, functions))
     const callerAccess = {
       createPages,
       models: listed,
-      permissions: Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }])),
+      permissions,
       actions: (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.map((action) => action.name) ?? []),
       functions,
     }

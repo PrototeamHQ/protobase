@@ -1,8 +1,8 @@
 /** @jsxImportSource @protobase/layout */
 import { describe, expect, it } from 'vitest'
-import { Dialog, FunctionData, Input, Text, dialog, pruneDialog } from '@protobase/layout'
+import { Action, Dialog, FunctionData, Input, ModalForm, Text, dialog, pruneDialog } from '@protobase/layout'
 import type { ActionModel, FieldModel, ResourceModel, ViewModel } from '@protobase/schema'
-import { withServedFlows } from './meta-flows'
+import { servedDialogs, withServedFlows } from './meta-flows'
 
 const field = (name: string, type: FieldModel['type']): FieldModel => ({ name, column: name, type, nullable: false, readOnly: false, filterable: true, sortable: true, aliases: [] })
 const invoices: ResourceModel = { name: 'invoices', table: { name: 'invoices' }, primaryKey: ['id'], fields: { id: field('id', 'integer'), number: field('number', 'text') } }
@@ -42,5 +42,35 @@ describe('served flows', () => {
 
   it('leaves out a flow whose call the caller may not make', () => {
     expect(served((name) => name === 'send-preview')).toEqual([])
+  })
+})
+
+describe('served dialogs', () => {
+  // A dialog that edits the record's number and offers Approve and Send, which is a flow
+  const review = dialog(
+    'review',
+    <Dialog title="Review">
+      <ModalForm mode="edit" label="Edit" fields={['number']} />
+      <Action name="approve" />
+      <Action name="send" />
+    </Dialog>,
+  ).toModel()
+  const approve: ActionModel = { name: 'approve', label: 'Approve', bulk: false }
+  const withApprove = { ...view, actions: [approve, flow] } as ViewModel
+  const blocks = (update: boolean) => {
+    const [served] = servedDialogs([{ dialog: review, resources: ['invoices'] }], [withApprove], { models: { invoices }, permissions: { invoices: { create: false, update } }, functions: () => true })
+    return served?.tree.children.map((child) => (typeof child === 'string' ? child : `${child.type}${child.props.name ? ` ${String(child.props.name)}` : ''}`))
+  }
+
+  it("keeps the forms the caller may submit and the caller's actions but flows", () => {
+    expect(blocks(true)).toEqual(['ModalForm', 'Action approve'])
+  })
+
+  it('leaves out a form the caller may not submit', () => {
+    expect(blocks(false)).toEqual(['Action approve'])
+  })
+
+  it('serves a dialog only on a resource the caller has a view of', () => {
+    expect(servedDialogs([{ dialog: review, resources: ['invoices'] }], [], { models: { invoices }, permissions: {}, functions: () => true })).toEqual([])
   })
 })

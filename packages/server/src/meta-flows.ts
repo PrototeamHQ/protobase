@@ -1,4 +1,4 @@
-import type { DialogModel } from '@protobase/layout'
+import { pruneDialog, type CallerAccess, type DialogModel } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { flowStepProblems } from './check-flows'
 
@@ -11,4 +11,14 @@ export const withServedFlows = (view: ViewModel, model: ResourceModel | undefine
   const own = dialogs.filter((dialog) => dialog.resource === view.resource)
   const runs = view.actions.filter(({ run }) => run?.kind !== 'flow' || (model !== undefined && flowStepProblems(run.steps, model, own, functions).length === 0))
   return runs.length === view.actions.length ? view : { ...view, actions: runs }
+}
+
+/**
+ * The dialogs the caller's flows open, once per resource of `views` whose flows open each, pruned as the pages are with
+ * the caller's own permissions and actions. An `Action` in a dialog may run any of the caller's actions on its record but
+ * a flow, since a dialog opens no other dialog.
+ */
+export const servedDialogs = (dialogs: ReadonlyArray<{ dialog: DialogModel; resources: readonly string[] }>, views: readonly ViewModel[], access: Omit<CallerAccess, 'actions'>) => {
+  const actions = (resource: string) => new Set(views.find((view) => view.resource === resource)?.actions.flatMap((action) => (action.run?.kind === 'flow' ? [] : [action.name])) ?? [])
+  return dialogs.flatMap(({ dialog, resources }) => resources.flatMap((resource) => (views.some((view) => view.resource === resource) ? (pruneDialog(dialog, resource, { ...access, actions }) ?? []) : [])))
 }
