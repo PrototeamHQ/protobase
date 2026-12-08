@@ -66,7 +66,7 @@ describe('a Supabase project moved with protobase import supabase', () => {
       'bun run db:migrate',
       'bun run dev',
     ])
-    expect(app.report).toContain('run `protobase migration` and apply it')
+    expect(app.report).toContain('run `protobase migration`, then `protobase migrate`')
     expect(app.report).toMatch(/## Packages added[\s\S]*@supabase\/supabase-js/)
     expect(app.report).toMatch(/## API keys[\s\S]*PROTOBASE_PUBLISHABLE_KEY[\s\S]*createClient\('https:\/\/<the app's origin>\/api\/sb'/)
   })

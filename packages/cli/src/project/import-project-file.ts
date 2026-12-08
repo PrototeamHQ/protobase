@@ -36,9 +36,11 @@ export const importProjectFile = async (file: string, projectDir: string, resolu
 /**
  * Imports several of the project's files in order, so that the modules they share are loaded once. Bun's module cache
  * does that itself; Vite's runner gets them as the imports of one module, which need not exist, beside the first file.
+ * `fresh` reads them as they are now, in a runner of their own, also under Bun, whose cache keeps a file as it first
+ * loaded it.
  */
-export const importProjectFiles = async (files: string[], projectDir: string, resolution = serverPackage(projectDir)): Promise<Array<Record<string, unknown>>> => {
-  if (bunLoads(projectDir) || files.length === 1) {
+export const importProjectFiles = async (files: string[], projectDir: string, resolution = serverPackage(projectDir), { fresh = false } = {}): Promise<Array<Record<string, unknown>>> => {
+  if (!fresh && (bunLoads(projectDir) || files.length === 1)) {
     const modules = []
     for (const file of files) modules.push(await importProjectFile(file, projectDir, resolution))
     return modules

@@ -70,9 +70,18 @@ describe('importReport', () => {
     const realtime = { ...manifest, realtimeTables: [{ schema: 'public', table: 'logs' }, { schema: 'public', table: 'todos' }] }
     const report = importReport(realtime, undefined, true, ['public.todos'], [])
     expect(report).toContain("## Live tables\n\nThe `supabase_realtime` publication sent these tables' changes")
-    expect(report).toContain('run `protobase migration` and apply it.\n\n- public.todos\n')
+    expect(report).toContain(
+      "if a runner other than `protobase migrate` applied `004_supabase_schema.sql`, record it as applied, so it is not applied again, with what an earlier Protobase recorded in `public.schema_migrations`, which `protobase migrate` copies only into a `migrations.applied` it makes itself: `create schema if not exists migrations; do $$ begin if to_regclass('migrations.applied') is null then create table migrations.applied (name text primary key, applied_at timestamptz not null default now()); if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations; end if; end if; end $$; insert into migrations.applied (name) values ('004_supabase_schema.sql') on conflict do nothing;`; then run `protobase migration`, then `protobase migrate`.\n\n- public.todos\n",
+    )
+    // Another database variable is named, and another folder than the one `migrate` applies has its files moved there first.
+    expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain(
+      "move the import's migrations from `sql` into `db/migrations`, which `protobase migrate` applies; if a runner other than",
+    )
+    expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain("then run `protobase migration` with `DATABASE_URL` set to `TARGET_DATABASE_URL`'s URL, then `protobase migrate --env TARGET_DATABASE_URL`.")
     expect(report).toMatch(/## Realtime tables\n\n[^\n]+\n\n- public\.logs\n\n/)
     expect(importReport(manifest, undefined, true, [], [])).not.toContain('## Live tables')
+    // Without jobs or live tables too, the framework's schema the import recorded is applied with `protobase migrate`.
+    expect(importReport(manifest, undefined, true, [], [])).toMatch(/## Applying the migrations\n\n[^\n]+then run `protobase migration`, then `protobase migrate`\.\n/)
     expect(importReport(manifest, undefined, true, ['public.todos'], [])).toContain('## Realtime tables\n\nNone.')
   })
 

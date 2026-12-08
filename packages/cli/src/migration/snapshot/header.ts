@@ -9,7 +9,7 @@ export type Header = {
   id: string
   version: string
   steps: LastSteps
-  /** The schema modules' part of the model, which `protobase migration drop` takes the snapshot back to. */
+  /** The schema modules' part of the model the migration states. */
   modules?: ModulesModel
   model: string
   organizationsEverOn: boolean

@@ -7,7 +7,7 @@ You have a Postgres database and want an admin over its tables, without moving t
 
 `npm create protobase <database-url>` does steps 1, 2 and 4 in one go, in a new project, and writes the migration of step 5 for its `bun run db:migrate` to apply: see [On an existing database](/getting-started/#on-an-existing-database). This guide takes each step by hand, in a folder of your own.
 
-Protobase never changes your tables. Sign-in is the one thing it adds to the database: an `auth` schema with its own tables for users, sessions and signing keys. `protobase migration` writes them as a SQL file you apply yourself, like any other migration, and the app never changes the schema while it runs.
+Protobase never changes your tables. Sign-in is the one thing it adds to the database: an `auth` schema with its own tables for users, sessions and signing keys. `protobase migration` writes them as a SQL file that `protobase migrate` applies with your own migrations, and the app never changes the schema while it runs.
 
 ## 1. Install
 
@@ -65,13 +65,18 @@ The [config reference](/reference/config/) has every key, and the [auth referenc
 npx protobase migration
 ```
 
-It compares the database with what sign-in needs and writes `db/migrations/001_auth.sql`: the `auth` schema and its tables. It only adds; it never drops or changes your tables. Read it, then apply it with your migration tool, or with `psql`:
+It compares the database with what sign-in needs and writes `db/migrations/<number>_auth.sql`, numbered after the last file there (`001_auth.sql` in an empty folder): the `auth` schema and its tables. It only adds; it never drops or changes your tables. It also records in `protobase.snapshot.json` the built-in schemas the config needs, such as the one the sign-in limits count in. Read the file.
+
+Then plan and apply it:
 
 ```sh
-psql "$DATABASE_URL" -1 -f db/migrations/001_auth.sql
+npx protobase migrate --plan   # prints the SQL, applying nothing
+npx protobase migrate
 ```
 
-After a Protobase upgrade, run `npx protobase migration` again: it writes only what the new version adds, as the next file.
+`migrate` applies the file with any migrations of your own in `db/migrations/` that its record, `migrations.applied`, does not list, so one another runner already applied runs again until a row there names it, and the built-in schemas' steps the snapshot records after it (see [`migrate`](/reference/cli/#migrate)).
+
+After a Protobase upgrade, run `npx protobase migration` again: it writes only what the new version adds to the auth tables, as the next file, and records the rest in the snapshot, and the next `protobase migrate` applies both.
 
 ## 6. Create the first admin and sign in
 

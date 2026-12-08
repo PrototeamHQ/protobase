@@ -1,3 +1,4 @@
+import { migrationsDir } from '../migration/migrate-project'
 import { convertedCronJobs, type PlannedCronJob } from './cron-plan'
 import { providerFate, type ProviderCount } from './identity-providers'
 import type { ImportManifest } from './import-state'
@@ -21,6 +22,41 @@ const trigger = (one: ImportManifest['httpTriggers'][number]) => `${one.trigger}
 
 const cronJob = (job: PlannedCronJob) => `${job.name ?? 'unnamed'}, ${code(job.schedule)}`
 
+/**
+ * Where the import wrote its migrations, relative to the project; the variable it read the database's URL from; and
+ * its schema migration, which the project's migrations applied before the second run.
+ */
+export type ImportTarget = { dir: string; env: string; applied: string }
+
+/**
+ * The statements that record `applied` in `migrations.applied`, which make that table with an earlier Protobase's record
+ * from `public.schema_migrations` when it has none, as the first `protobase migrate` would (`adoptPublicRecord`).
+ */
+const recordApplied = (applied: string) =>
+  [
+    'create schema if not exists migrations;',
+    "do $$ begin if to_regclass('migrations.applied') is null then",
+    'create table migrations.applied (name text primary key, applied_at timestamptz not null default now());',
+    "if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then",
+    'insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations;',
+    'end if; end if; end $$;',
+    `insert into migrations.applied (name) values ('${applied}') on conflict do nothing;`,
+  ].join(' ')
+
+/**
+ * How the steps of the config the import wrote reach its database: `protobase migration` compared with that database,
+ * then `protobase migrate` on it, which applies db/migrations alone, so the import's own files go there first when it
+ * wrote elsewhere, and by its record of applied files, so the schema migration another runner applied is recorded there
+ * first.
+ */
+const applying = ({ dir, env, applied }: ImportTarget) => {
+  const moved = dir === migrationsDir ? '' : `move the import's migrations from \`${dir}\` into \`${migrationsDir}\`, which \`protobase migrate\` applies; `
+  const adopted = `if a runner other than \`protobase migrate\` applied \`${applied}\`, record it as applied, so it is not applied again, with what an earlier Protobase recorded in \`public.schema_migrations\`, which \`protobase migrate\` copies only into a \`migrations.applied\` it makes itself: \`${recordApplied(applied)}\`; then `
+  // `migration` compares with the database DATABASE_URL names, so it reads the one `migrate` applies to.
+  const recording = env === 'DATABASE_URL' ? '`protobase migration`' : `\`protobase migration\` with \`DATABASE_URL\` set to \`${env}\`'s URL`
+  return `${moved}${adopted}run ${recording}, then \`protobase migrate${env === 'DATABASE_URL' ? '' : ` --env ${env}`}\``
+}
+
 /** pg_cron's jobs the import scheduled again or made recurring jobs. */
 const cronCarried = (jobs: PlannedCronJob[]) =>
   jobs.flatMap((job) => {
@@ -34,23 +70,23 @@ const cronLeft = (jobs: PlannedCronJob[] | undefined) =>
   jobs?.flatMap((job) => (job.outcome.kind === 'left' ? [`${cronJob(job)}: ${code(job.command)}, ${job.outcome.reason}`] : []))
 
 /** What a person does before the converted pg_cron jobs run, or nothing when the import converted none. */
-const recurringJobs = (manifest: ImportManifest, jobsWired: boolean) => {
+const recurringJobs = (manifest: ImportManifest, jobsWired: boolean, target: ImportTarget) => {
   if (convertedCronJobs(manifest.cronJobs).length === 0) return []
   const wiring = jobsWired ? '`protobase.config.ts` declares them in its `jobs`, each with its schedule.' : '`protobase.config.ts` could not be changed: declare each of them in its `jobs`, by the name of its file, with its schedule and `maxAttempts: 1`.'
   return [
-    `## Recurring jobs\n\nThe import wrote pg_cron's jobs it could convert in \`jobs/\`, each running its SQL as the app's database role, once per time and without retries, as pg_cron did. ${wiring} They run once the database has the jobs schema: run \`protobase migration\` and apply it.\n`,
+    `## Recurring jobs\n\nThe import wrote pg_cron's jobs it could convert in \`jobs/\`, each running its SQL as the app's database role, once per time and without retries, as pg_cron did. ${wiring} They run once the database has the jobs schema: ${applying(target)}.\n`,
   ]
 }
 
 const tableName = (table: { schema: string; table: string }) => `${table.schema}.${table.table}`
 
 /** The tables of the `supabase_realtime` publication the scaffold gave `.live()`, or nothing when it gave none. */
-const liveTables = (live: string[]) => {
+const liveTables = (live: string[], target: ImportTarget) => {
   if (live.length === 0) return []
   return [
     `## Live tables
 
-The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the database has the jobs schema, their capture triggers and the notices table: run \`protobase migration\` and apply it.
+The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the database has the jobs schema, their capture triggers and the notices table: ${applying(target)}.
 
 ${live.map((table) => `- ${table}`).join('\n')}
 `,
@@ -105,9 +141,9 @@ const signInSection = (providers: ProviderCount[]) =>
  * `doctor` is `protobase doctor`'s output on the scaffolded config, or `undefined` when there was no config to check;
  * `jobsWired` whether protobase.config.ts declares the pg_cron jobs the load wrote in its `jobs`; `live` the tables, as
  * `schema.table`, whose resources the scaffold gave `.live()`; `providers` counts the loaded auth.identities by
- * provider.
+ * provider; `where` the import wrote its migrations and the variable it read the database's URL from.
  */
-export const importReport = (manifest: ImportManifest, doctor: string | undefined, jobsWired: boolean, live: string[], providers: ProviderCount[]) =>
+export const importReport = (manifest: ImportManifest, doctor: string | undefined, jobsWired: boolean, live: string[], providers: ProviderCount[], where: Omit<ImportTarget, 'applied'> = { dir: migrationsDir, env: 'DATABASE_URL' }) =>
   [
     '# Supabase import\n',
     `Schemas ${manifest.schemas.join(', ')}, restored by the migration \`${manifest.migration}\`, and their data, loaded in one transaction.\n`,
@@ -116,6 +152,7 @@ export const importReport = (manifest: ImportManifest, doctor: string | undefine
     '## Rows loaded\n\nEach count matched the source before the load committed.\n\n| Table | Rows |\n| --- | --- |\n' +
       manifest.tables.map((table) => `| ${table.schema}.${table.table} | ${table.rows} |`).join('\n') +
       '\n',
+    `## Applying the migrations\n\nThe import recorded in protobase.snapshot.json the framework's schema the config needs, such as the limits schema sign-in counts its tries in, which only \`protobase migrate\` applies, with the import's migrations: ${applying({ ...where, applied: manifest.migration })}.\n`,
     apiKeysSection(),
     signInSection(providers),
     section(
@@ -123,9 +160,9 @@ export const importReport = (manifest: ImportManifest, doctor: string | undefine
       "A dump cannot carry these. The load made Vault's secrets and pgmq's queues again through each extension's own API, in the same transaction, and scheduled pg_cron's jobs again with `cron.schedule` where the project's database has pg_cron; elsewhere the import made them the app's recurring jobs, on the same schedule. pg_net sends the HTTP triggers' calls from the project's database, Database Webhooks' through the `supabase_functions.http_request` the migration creates.",
       carried(manifest),
     ),
-    ...recurringJobs(manifest, jobsWired),
+    ...recurringJobs(manifest, jobsWired, { ...where, applied: manifest.migration }),
     section('Cron jobs', 'These pg_cron jobs did not come over, each for the reason it gives. Make each a Protobase recurring job, or schedule it where the database has pg_cron.', cronLeft(manifest.cronJobs)),
-    ...liveTables(live),
+    ...liveTables(live, { ...where, applied: manifest.migration }),
     section(
       'Realtime tables',
       "The `supabase_realtime` publication sends these tables' changes to Realtime clients, but the scaffold made no resource of them, such as for a table without a primary key or one in auth or storage, so `/api/sb/realtime/v1` refuses them. Give each a resource with `.live()` where the app listens to its changes.",

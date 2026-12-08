@@ -6,6 +6,8 @@ import { runStorageCopy } from './storage-phase'
 
 export type ImportOptions = Omit<DumpOptions, 'sourceUrl'> & {
   sourceUrl: string | undefined
+  /** The environment variable `targetUrl` was read from, which the report names for `protobase migrate`. */
+  targetEnv: string
   configDir: string
   /** The Supabase project to copy Storage's bytes from, once the data is loaded. */
   storage: StorageSource | undefined

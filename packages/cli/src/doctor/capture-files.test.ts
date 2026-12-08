@@ -34,4 +34,23 @@ describe('the change capture judged from the migrations', () => {
     expect(captureFileIssues([notes.toModel()], { schema: 'audit' }, sql).issues).toEqual([])
     expect(captureFileIssues([notes.toModel()], undefined, sql).issues).toHaveLength(1)
   })
+
+  it('counts the capture the snapshot records, which `protobase migrate` makes, in the schema the events options name', () => {
+    const entry = { version: 1, digest: 'd', table: { name: 'notes' } }
+    const changes = (schema: string) => ({ changes: { lastStep: 1, replaceables: {}, names: { schema }, resources: { triggers: { notes: entry } } } })
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), changes('changes')).issues).toEqual([])
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), changes('audit')).issues).toHaveLength(1)
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), { changes: { ...changes('changes').changes, resources: {} } }).issues).toHaveLength(1)
+    // An entry the snapshot keeps for another table, as of a resource moved since, is no evidence for this one.
+    const moved = { changes: { ...changes('changes').changes, resources: { triggers: { notes: { ...entry, table: { name: 'old_notes' } } } } } }
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), moved).issues).toHaveLength(1)
+    // Nor is an entry without a digest, as a baseline reads triggers that differ from those the resource needs.
+    const stale = { changes: { ...changes('changes').changes, resources: { triggers: { notes: { ...entry, digest: '' } } } } }
+    expect(captureFileIssues([notes.toModel()], undefined, normalisedSql(table), stale).issues).toHaveLength(1)
+    // History needs the history module too.
+    const sql = normalisedSql('create table tasks (id integer primary key);')
+    const tasksChanges = { changes: { ...changes('changes').changes, resources: { triggers: { tasks: { ...entry, table: { name: 'tasks' } } } } } }
+    expect(captureFileIssues([tasks.toModel()], undefined, sql, tasksChanges).issues).toHaveLength(1)
+    expect(captureFileIssues([tasks.toModel()], undefined, sql, { ...tasksChanges, history: { lastStep: 1, replaceables: {} } }).issues).toEqual([])
+  })
 })

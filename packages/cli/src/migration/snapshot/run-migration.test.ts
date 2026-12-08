@@ -4,11 +4,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { neededModules } from '@protobase/server'
 import { noInput, schemaModules } from '@protobase/server/internal'
-import { runMigration } from './run-migration'
+import { recordMigration, type MigrationWritten } from './run-migration'
 import { authOf, cleanProjects, counterIds, migrate, migrationsOf, newProject, olderProject, projectFiles } from './project-fixture'
 import { readSnapshot } from './snapshot-file'
 
 afterEach(cleanProjects)
+
+// The schema modules' steps `protobase migration` recorded, as `migrate` applies them: those before the app's migrations, then those after.
+const stepsText = ({ change }: MigrationWritten) => change && [...change.tables, ...change.objects].map(({ text }) => text).join('\n')
 
 describe('protobase migration', () => {
   it('writes the auth store as the first numbered file, starting with its id, and the snapshot that ends at it', async () => {
@@ -94,25 +97,27 @@ describe('protobase migration', () => {
     expect(path.basename((await migrate(dir, authOf()))!)).toBe('008_auth.sql')
   })
 
-  it("writes the relay module, whose trigger is on the sessions table, after the auth store's steps the same file writes", async () => {
+  it("writes the auth store's steps as a file, and records the schema modules in the snapshot after it, the relay's trigger on its sessions table among them", async () => {
     const dir = await newProject()
     const modules = { jobs: noInput, relay: { names: { sessions: '"session"' }, resources: { members: {} } } }
-    const file = await runMigration({ projectDir: dir, dir: migrationsOf(dir), auth: authOf(), modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
-    expect(path.basename(file!)).toBe('001_auth_jobs_relay.sql')
-    const text = await readFile(file!, 'utf8')
-    expect(text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(text.indexOf(`-- ${schemaModules.relay.title}.`))
-    expect(text.indexOf('create trigger relay_session_ended after delete on "session"')).toBeGreaterThan(text.indexOf('-- The auth schema changes this version of Protobase needs.'))
+    const written = await recordMigration({ projectDir: dir, dir: migrationsOf(dir), auth: authOf(), modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    expect(path.basename(written.authFile!)).toBe('001_auth.sql')
+    expect(await readFile(written.authFile!, 'utf8')).not.toContain(schemaModules.relay.title)
+    expect(stepsText(written)).toContain('create trigger relay_session_ended after delete on "session"')
+    // The snapshot comes after the auth store's file, which `migrate` applies first.
+    expect((await readSnapshot(dir))!.endsAt).toEqual({ id: '00000000-0000-4000-8000-000000000002', after: '00000000-0000-4000-8000-000000000001' })
   })
 
-  it("writes what the rollups set from the records in the file's .after.sql, which the file then waits on", async () => {
+  it("leaves what the modules make on the app's tables for after its migrations, and what the rollups set from the records for once that commits", async () => {
     const dir = await newProject()
     const lines = resource('lines').table('lines').fields({ id: f.integer(), order_id: f.relation('orders') }).primaryKey((r) => r.id)
     const orders = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
     const modules = neededModules({ models: [orders.toModel(), lines.toModel()], views: [], jobs: [], signIn: false })
-    const file = await runMigration({ projectDir: dir, dir: migrationsOf(dir), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
-    expect(path.basename(file!)).toBe('001_computed.sql')
-    expect(await readFile(file!, 'utf8')).toContain('create trigger "orders_count_rollup"')
-    expect(await readFile(file!.replace(/\.sql$/, '.after.sql'), 'utf8')).toBe(
+    const { change, authFile, file } = await recordMigration({ projectDir: dir, dir: migrationsOf(dir), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    expect([authFile, file]).toEqual([undefined, undefined])
+    expect(change!.tables.map(({ text }) => text).join('')).not.toContain('create trigger "orders_count_rollup"')
+    expect(change!.objects.map(({ text }) => text).join('')).toContain('create trigger "orders_count_rollup"')
+    expect(change!.after).toBe(
       `-- ${schemaModules.computed.title}.\n-- The function and trigger that keep a rollup of orders.count.\nupdate "public"."orders" as p set "count" = (select count(*) from "public"."lines" as c where c."order_id" = p."id") where true;\n`,
     )
   })

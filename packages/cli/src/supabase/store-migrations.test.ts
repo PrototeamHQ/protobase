@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { migrationText } from '../auth/migration-file'
+import { authMigrationTitle, migrationText } from '../auth/migration-file'
+import { breaksOlderCodeNote } from '../migration/older-code/refusal'
+import { authIntro } from '../migration/snapshot/run-migration'
 import { noInput } from '@protobase/server/internal'
 import { writeCustomMigration } from '../migration/snapshot/custom'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from '../migration/snapshot/project-fixture'
-import { runMigration } from '../migration/snapshot/run-migration'
+import { earlierMigrate } from '../migration/snapshot/earlier-fixture'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
 import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
 
@@ -47,7 +49,8 @@ it('removes the rate limits\' migration Protobase wrote with the auth store\'s, 
   const projectDir = await newProject()
   await migrate(projectDir, authOf())
   const dir = migrationsOf(projectDir)
-  await runMigration({ projectDir, dir, auth: authOf(), modules: { limits: noInput }, database: undefined, protobaseVersion: '1.0.0', newId: () => 'limits-id' })
+  // The limits schema in a file of its own, as a Protobase before the snapshot recorded the schema modules wrote it.
+  await earlierMigrate(projectDir, authOf(), { modules: { limits: noInput }, newId: () => 'limits-id' })
   expect((await readdir(dir)).sort()).toEqual(['001_auth.sql', '002_limits.sql'])
   await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
   expect(await readdir(dir)).toEqual([])
@@ -84,4 +87,21 @@ it('refuses, deleting nothing, when the auth migration Protobase wrote holds oth
   await expect(removeStoreMigrations(projectDir, dir, ['001_auth_jobs.sql'])).rejects.toThrow("001_auth_jobs.sql holds other features' statements")
   expect(await readdir(dir)).toEqual(['001_auth_jobs.sql'])
   expect(existsSync(path.join(projectDir, snapshotFile))).toBe(true)
+})
+
+it('finds an auth migration that breaks older code, under the note that says so', async () => {
+  const projectDir = await newProject()
+  await mkdir(migrationsOf(projectDir), { recursive: true })
+  const text = `-- protobase:id breaking\n${authIntro}\n${breaksOlderCodeNote(["The sign-in modules' steps: it drops the column auth.session.token"])}\n-- ${authMigrationTitle}.\nselect 1;\n`
+  await writeFile(path.join(migrationsOf(projectDir), '001_auth.sql'), text)
+  expect(await authStoreMigrations(migrationsOf(projectDir))).toEqual(['001_auth.sql'])
+})
+
+it('removes the statements an auth migration runs once it commits with it, which no migration then precedes', async () => {
+  const projectDir = await newProject()
+  await migrate(projectDir, authOf())
+  const dir = migrationsOf(projectDir)
+  await writeFile(path.join(dir, '001_auth.after.sql'), 'create index concurrently if not exists session_token on auth.session (token);\n')
+  await removeStoreMigrations(projectDir, dir, ['001_auth.sql'])
+  expect(await readdir(dir)).toEqual([])
 })
