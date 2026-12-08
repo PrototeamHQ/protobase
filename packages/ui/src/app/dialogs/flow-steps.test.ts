@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flowParts, queryText } from './flow-steps'
+import { flowParts, functionReadKey, queryText } from './flow-steps'
 
 describe('flowParts', () => {
   it('keeps the calls before the first dialog apart and gives each dialog the calls its button runs', () => {
@@ -15,6 +15,13 @@ describe('flowParts', () => {
 
   it('runs a flow without a dialog as leading calls alone', () => {
     expect(flowParts([{ call: 'a' }, { call: 'b' }])).toEqual({ lead: [{ call: 'a' }, { call: 'b' }], parts: [] })
+  })
+})
+
+describe('functionReadKey', () => {
+  it('tells apart one function read for resources that different APIs serve', () => {
+    expect(functionReadKey('invoices', 'send-preview', { id: '7' })).not.toEqual(functionReadKey('tickets', 'send-preview', { id: '7' }))
+    expect(functionReadKey('invoices', 'send-preview', { id: '7' })).toEqual(functionReadKey('invoices', 'send-preview', { id: '7' }))
   })
 })
 

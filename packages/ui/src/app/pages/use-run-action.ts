@@ -10,6 +10,7 @@ import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
 import { actionFor, linkTarget, openLink } from './action-href'
+import { needsRecord } from './action-record'
 import { actionApplies } from './action-when'
 import { useProjectUi } from './project-ui'
 import type { LayoutRecord } from './record-scope'
@@ -59,7 +60,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // Why `action` cannot run on `on`, the record it would act on.
   const blockedOn = (action: ActionModel, on: LayoutRecord | undefined) => {
     const kind = action.run?.kind
-    if ((kind === 'update' || kind === 'delete' || kind === 'ai') && !on) return text('needsRecord')
+    if (needsRecord(action) && !on) return text('needsRecord')
     if (!actionApplies(action, on?.record)) return action.reason ?? text('doesNotApply')
     if ((kind === 'update' || kind === 'ai') && (!can(permissions, 'update') || on?.permissions?.update === false)) return text('cannotChange')
     if (action.run?.kind === 'ai' && on?.permissions?.fields?.[action.run.writes] === 'read') return text('cannotChange')
@@ -152,10 +153,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   }
 
   // A flow's dialog runs the calls of its button; after its last, the flow ends as any action does. A failure is the dialog's to show.
-  // One that no longer runs on the record, such as one whose `when` stopped holding while its dialog was open, says why there.
+  // A flow that started finishes, though its own leading call may have ended its `when`; the API refuses what the person may no longer do.
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
-    const reason = blocked(action)
-    if (reason) throw new Error(reason)
     setRunning(action.name)
     await callFlow(calls, scope, answers).finally(() => setRunning(undefined))
     if (!last) return
@@ -209,6 +208,7 @@ export const useRunAction = (resource: string, name: string, scope: LayoutRecord
     /** Runs a flow's calls before its first dialog, resolving whether the dialog may open. */
     lead: () => (action ? runner.lead(action) : Promise.resolve(false)),
     submit: (values: Record<string, unknown>) => (action ? runner.submit(action, values) : Promise.resolve()),
-    submitFlow: (calls: CallStep[], answers: FlowAnswers, last: boolean) => (action ? runner.submitFlow(action, calls, answers, last) : Promise.resolve()),
+    /** Runs a dialog's calls of the flow `started`, which goes on though the record may no longer show its button. */
+    submitFlow: (started: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => runner.submitFlow(started, calls, answers, last),
   }
 }

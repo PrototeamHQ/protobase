@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
+import { noInput } from '@protobase/server/internal'
+import { refuseSnapshotBehind } from '../framework/framework-steps'
 import { authDifference, redescribedSql } from './auth-difference'
 import { checkMigrations } from './check'
-import { authOf, cleanProjects, counterIds, migrationsOf, newProject, testOrganizations } from './project-fixture'
-import { runMigration, type MigrationRun } from './run-migration'
+import { authOf, cleanProjects, counterIds, migrationsOf, newProject, stepsText, testOrganizations } from './project-fixture'
+import { recordMigration, type MigrationRun } from './run-migration'
 import { readSnapshot } from './snapshot-file'
 
 afterEach(cleanProjects)
@@ -14,7 +14,7 @@ const organizationsOn = authOf({ organizations: { enabled: true }, personalAcces
 
 const ids = counterIds()
 const migrate = (projectDir: string, run: Partial<MigrationRun>) =>
-  runMigration({ projectDir, dir: migrationsOf(projectDir), auth: tokensOn, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: ids, off: 'keep', ...run })
+  recordMigration({ projectDir, dir: migrationsOf(projectDir), auth: tokensOn, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: ids, off: 'keep', ...run })
 
 // Whether migration SQL fills rows: an update anywhere in a statement, once the functions and triggers it makes are
 // left out, as their bodies and events name updates they only follow.
@@ -31,36 +31,49 @@ describe('the default organization', () => {
     expect(await checkMigrations(dir, migrationsOf(dir), roleless, {})).toEqual(['organizations.existingUsersRole is not set, and organizations turn on: name the app role every user there already holds in the default organization'])
   })
 
-  it('turning organizations on, is recorded in the snapshot, and the tokens are filled from the .after.sql', async () => {
+  it('turning organizations on, is recorded in the snapshot, and the tokens are filled once its transaction commits', async () => {
     const dir = await newProject()
     await migrate(dir, {})
-    const file = (await migrate(dir, { auth: organizationsOn }))!
-    expect(await readFile(file, 'utf8')).toContain('-- organizations 3 default_organization:')
-    const after = await readFile(file.replace(/\.sql$/, '.after.sql'), 'utf8')
+    const written = await migrate(dir, { auth: organizationsOn })
+    expect(stepsText(written)).toContain('-- organizations 3 default_organization:')
+    const after = written.change!.after!
     expect(after).toMatch(/^-- organizations 3 default_organization, on the tables of personal_access_tokens: .*\ndo \$fill\$/)
     expect(after).toContain('create index concurrently if not exists "personal_access_token_organization_id_user_id_idx"')
     expect((await readSnapshot(dir))!.decisions.organizations).toEqual({ everOn: true, defaultOrganization: testOrganizations.default })
+  })
+
+  it('given another name once organizations are on, changes nothing: the snapshot keeps the default its rows were written with, through any later change', async () => {
+    const dir = await newProject()
+    await migrate(dir, { auth: organizationsOn })
+    const renamed = { ...organizationsOn, organizations: { ...testOrganizations, default: { ...testOrganizations.default, name: 'Head office' } } }
+    const before = (await readSnapshot(dir))!
+    expect(() => refuseSnapshotBehind({ snapshot: before, auth: renamed, modules: {} }, '1.0.0')).not.toThrow()
+    expect((await migrate(dir, { auth: renamed })).change).toBeUndefined()
+    expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
+    expect((await migrate(dir, { auth: renamed, modules: { jobs: noInput } })).change).toBeDefined()
+    expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
   })
 
   it('stays required once organizations were on, though they are off, without asking the role again', async () => {
     const dir = await newProject()
     await migrate(dir, { auth: organizationsOn })
     await expect(migrate(dir, {})).rejects.toThrow('organizations.default is not set, and organizations were on')
-    const file = (await migrate(dir, { auth: { ...tokensOn, organizations: { ...testOrganizations, existingUsersRole: undefined } } }))!
-    expect(await readFile(file, 'utf8')).toContain('-- organizations off: its tables and rows are kept')
-    expect(existsSync(file.replace(/\.sql$/, '.after.sql'))).toBe(false)
+    const written = await migrate(dir, { auth: { ...tokensOn, organizations: { ...testOrganizations, existingUsersRole: undefined } } })
+    expect(stepsText(written)).toContain('-- organizations off: its tables and rows are kept')
+    expect(written.change!.after).toBeUndefined()
   })
 
   it("turning organizations on again fills nothing, and keeps a token's organization required while they were off", async () => {
     const dir = await newProject()
     await migrate(dir, { auth: organizationsOn })
-    const off = (await migrate(dir, { auth: { ...tokensOn, organizations: testOrganizations } }))!
-    expect(await readFile(off, 'utf8')).not.toContain('"personal_access_token" alter column')
-    const on = (await migrate(dir, { auth: organizationsOn, force: true }))!
+    const off = await migrate(dir, { auth: { ...tokensOn, organizations: testOrganizations } })
+    expect(stepsText(off)).not.toContain('"personal_access_token" alter column')
+    const on = await migrate(dir, { auth: organizationsOn, force: true })
     // No statement that fills rows, whatever it starts with.
-    expect(fillsRows(await readFile(on, 'utf8'))).toBe(false)
-    expect(await readFile(on, 'utf8')).not.toContain('insert into "auth"."organization"')
-    expect(fillsRows(await readFile(on.replace(/\.sql$/, '.after.sql'), 'utf8'))).toBe(false)
+    expect(fillsRows(stepsText(on)!)).toBe(false)
+    expect(stepsText(on)).not.toContain('insert into "auth"."organization"')
+    expect(on.change!.after).toEqual(expect.any(String))
+    expect(fillsRows(on.change!.after!)).toBe(false)
   })
 
   it('takes an update anywhere in a statement for one that fills rows, but not in a function or trigger it makes', () => {

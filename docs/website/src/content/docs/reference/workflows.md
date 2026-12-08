@@ -17,7 +17,7 @@ import { defineConfig } from '@protobase/config'
 export default defineConfig({ workflows: { secrets: ['TICKETS_TOKEN'] } })
 ```
 
-It adds five resources, over a `workflows` schema that [`protobase migration`](/reference/cli/#migration) writes (`NNN_workflows.sql`), and the `workflows.segment` [job](/reference/jobs/) that runs them:
+It adds five resources, over a `workflows` schema that [`protobase migration`](/reference/cli/#migration) records in the project's snapshot and `protobase migrate` makes, and the `workflows.segment` [job](/reference/jobs/) that runs them:
 
 | Resource | |
 | --- | --- |

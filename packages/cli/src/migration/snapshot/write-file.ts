@@ -13,7 +13,12 @@ import { writeSnapshot, type Snapshot } from './snapshot-file'
  * `after`: the text of an `.after.sql` written beside it, which the file then waits on to be complete. `inherits`: its
  * row takes the framework's model from the newest row of the database's record, as a file that changes none of it.
  */
-export type FileContent = { name: string; body: string; kind?: Pick<Header, 'custom' | 'additive' | 'breaksOlderCode'>; additive: boolean; after?: string; inherits?: boolean }
+/**
+ * A migration Protobase writes: `inherits` when its row takes the whole model from the database's newest row, as a
+ * hand-written file does; `inheritsModules` when it takes the schema modules alone from it, as a file that changes the
+ * auth store alone does, whose snapshot records modules the framework's steps after it make.
+ */
+export type FileContent = { name: string; body: string; kind?: Pick<Header, 'custom' | 'additive' | 'breaksOlderCode'>; additive: boolean; after?: string; inherits?: boolean; inheritsModules?: boolean }
 
 /**
  * The next snapshot, but for the migration it ends at, which `writeMigrationFile` names. `decisions`: those it goes on
@@ -39,6 +44,7 @@ export const writeMigrationFile = async (projectDir: string, dir: string, conten
     protobaseVersion: snapshot.protobaseVersion,
     model: content.inherits ? ('inherited' as const) : { model: snapshot.model, modelHash: snapshot.modelHash, physical: snapshot.physical },
     ...(!content.inherits && { decisions: snapshot.decisions }),
+    ...(content.inheritsModules && { inheritsModules: true }),
     additive: custom ? null : content.additive,
     completed: content.after === undefined,
   }

@@ -3,6 +3,9 @@ import path from 'node:path'
 import postgres from 'postgres'
 import { connect, type Sql } from '../db/connect'
 import { isSchedule } from '@protobase/server'
+import { loadMigrationConfig } from '../migration/load-project'
+import { authTarget } from '../migration/snapshot/auth-target'
+import { readSnapshot } from '../migration/snapshot/snapshot-file'
 import { importedUsersConfig, planAuthConfig } from './auth-config'
 import { checkoutMarkers } from './checkout'
 import { cronPlan } from './cron-plan'
@@ -15,6 +18,7 @@ import { runPgTool } from './pg-tools'
 import { databaseMarkers, missingMarkers } from './platform-schemas'
 import { realtimeMigration, realtimePolicies } from './realtime-policies'
 import { replayScript } from './replay'
+import { refuseOrganizationsLoss } from './organizations-history'
 import { schemaMigration } from './schema-migration'
 import { countSsoUsers, refuseSsoUsers } from './sso-users'
 import { appSchemas, cronJobs, cronTimezone, dumpedTables, extensions, httpTriggers, hypertables, pgmqQueues, pgsodiumColumns, platformMigrationTables, realtimeTables, routinesIn, tablesSize, vaultSecretValues, vaultSecrets } from './source-facts'
@@ -114,7 +118,9 @@ const pattern = (name: string) => `"${name.replaceAll('"', '""')}"`
 export const runDumpPhase = async (options: DumpOptions, out: (text: string) => void) => {
   const authConfig = await planAuthConfig(options.projectDir, importedUsersConfig)
   const storeMigrations = await authStoreMigrations(options.migrationsDir)
-  await refuseStoreRemoval(options.migrationsDir, storeMigrations)
+  await refuseStoreRemoval(options.projectDir, options.migrationsDir, storeMigrations)
+  const recorded = await readSnapshot(options.projectDir)
+  if (recorded) refuseOrganizationsLoss(recorded, await authTarget(await loadMigrationConfig(options.projectDir)))
   const checkout = checkoutMarkers(options.projectDir)
   if (checkout.length > 0) out(`found the Supabase project's ${checkout.join(', ')}\n`)
   // Before the dump, so a function in the way stops the import before it starts.

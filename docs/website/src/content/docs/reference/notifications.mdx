@@ -21,7 +21,7 @@ export default defineConfig({
 })
 ```
 
-Then run `protobase migration`, which writes the [devices and history tables](#table-names), and the jobs schema that [sending](#sending) runs on, as a migration of the project's own, and apply it with the project's migrations. `protobase dev` and `protobase serve` refuse to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks a table, and name it. Without `notifications` there is none of it: no endpoints, no tables and no migration.
+Then run `protobase migration`, which records the [devices and history tables](#table-names), and the jobs schema that [sending](#sending) runs on, in the project's snapshot, and `protobase migrate`, which makes them. `protobase dev` and `protobase serve` refuse to start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks a table, and name it. Without `notifications` there is none of it: no endpoints, no tables and no migration.
 
 Every signed-in user gets [the bell](#the-bell), browsers receive push through [Web Push](#web-push), the Android app through [FCM](#android) and iOS devices through [APNs](#ios). `notifications: { ui: false }` keeps only the backend, [without the bell](#without-the-bell).
 

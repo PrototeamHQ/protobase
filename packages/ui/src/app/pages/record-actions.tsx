@@ -77,7 +77,8 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
 export const RecordActions = (props: RecordActionsProps) => {
   const slot = useTopBarSlot()
   const { actions, prompt } = useRecordActions(props)
-  if (actions.length === 0) return null
+  // A flow's dialog stays open though its own leading call took away the last button
+  if (actions.length === 0) return prompt || null
   return (
     <>
       <div className={slot ? 'max-md:hidden' : undefined}>

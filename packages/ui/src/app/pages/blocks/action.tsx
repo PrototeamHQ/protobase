@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ActionProps } from '@protobase/layout'
+import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../../primitives/button'
 import { ActionPrompt, asksFirst } from '../action-prompt'
 import { useLayoutList } from '../layout-list'
@@ -18,35 +19,39 @@ import { ListActionButton } from './list-action'
 export const ActionButton = ({ name, resource, label, variant, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => onRun?.(label ?? ran.label))
-  const [asking, setAsking] = useState(false)
-  if (!action.action) return null
-  const text = label ?? action.action.label
+  // The action it asks for, kept while its dialog is open: a flow's own leading call may hide its button
+  const [asking, setAsking] = useState<ActionModel>()
+  const shownAction = action.action ?? asking
+  if (!shownAction) return null
+  const text = label ?? shownAction.label
   // The block's own variant wins over the action's
-  const shown = variant ?? action.action.variant ?? 'secondary'
-  const start = () => (asksFirst(action.action!) ? void action.lead().then((opens) => opens && setAsking(true)) : void action.run())
+  const shown = variant ?? shownAction.variant ?? 'secondary'
+  const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((opens) => opens && setAsking(started)) : void action.run())
   return (
     <>
-      <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={start}>
-        {text}
-      </Button>
+      {action.action && (
+        <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
+          {text}
+        </Button>
+      )}
       {asking && (
         <ActionPrompt
-          action={action.action}
+          action={asking}
           label={text}
           danger={shown === 'danger'}
           records={action.record ? [action.record] : []}
           {...(scope && { scope })}
-          onCancel={() => setAsking(false)}
+          onCancel={() => setAsking(undefined)}
           onConfirm={() => {
-            setAsking(false)
+            setAsking(undefined)
             void action.run()
           }}
           onSubmit={async (values) => {
             await action.submit(values)
-            setAsking(false)
+            setAsking(undefined)
           }}
-          onFlow={action.submitFlow}
-          onDone={() => setAsking(false)}
+          onFlow={(calls, answers, last) => action.submitFlow(asking, calls, answers, last)}
+          onDone={() => setAsking(undefined)}
         />
       )}
     </>

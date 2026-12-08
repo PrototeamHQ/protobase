@@ -1,12 +1,19 @@
 import { treeFindings, type Findings, type PageCheckInput } from './check-page'
+import { defaultCycleProblems } from './check-input-defaults'
 import type { DialogModel } from './dialog'
 import { pruneTree, type CallerAccess } from './prune-page'
 
 // A dialog is checked and served inside the record of each resource whose flows open it, as a record page's blocks
 // are inside the page's record: its `{{id}}` is that record's.
 
-/** Everything a dialog names that the models do not have, inside the record of `resource`, which its flow runs on. */
-export const dialogFindings = (dialog: DialogModel, resource: string, input: PageCheckInput): Findings => treeFindings(dialog.tree, { ...input, root: resource })
+/**
+ * Everything a dialog names that the models do not have, inside the record of `resource`, which its flow runs on, and
+ * an input default that reads itself.
+ */
+export const dialogFindings = (dialog: DialogModel, resource: string, input: PageCheckInput): Findings => {
+  const found = treeFindings(dialog.tree, { ...input, root: resource })
+  return { ...found, problems: [...found.problems, ...defaultCycleProblems(dialog.tree).map((problem) => `<Dialog>: ${problem}`)] }
+}
 
 /**
  * Throws one error listing every problem of every dialog, each checked inside the record of every resource whose

@@ -51,8 +51,8 @@ describe('the deploy guide\'s self-hosted template', () => {
     for (const url of urls) expect(url).toMatch(/^postgres:\/\/app:/)
   })
 
-  it('gives migrate none of the app\'s settings', () => {
-    expect(migrate).not.toContain('env_file')
+  it("gives migrate the app's settings, which the config and its hooks may read as they load", () => {
+    expect(migrate).toContain('env_file: app.env')
   })
 
   it('refuses to start without the passwords and version', () => {

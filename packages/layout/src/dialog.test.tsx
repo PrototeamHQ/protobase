@@ -103,6 +103,24 @@ describe('dialog checks', () => {
     expect(pruneDialog(choices, 'invoices', { models, permissions: {}, actions: () => new Set(), functions: () => false })).toBeUndefined()
   })
 
+  it('refuses an input default that reads itself through @form, and takes one that reads another input', () => {
+    const reply = (subject: string) =>
+      dialog(
+        'reply',
+        <Dialog title="Reply">
+          <Input name="topic" label="Topic" defaultValue="Invoice" />
+          <Input name="subject" label="Subject" defaultValue={subject} />
+          <Input name="other" label="Other" defaultValue="{{@form.subject}}" />
+        </Dialog>,
+      ).toModel()
+    expect(dialogFindings(reply('Re: {{@form.topic}}'), 'invoices', input).problems).toEqual([])
+    expect(dialogFindings(reply('Re: {{@form.subject}}'), 'invoices', input).problems).toEqual(['<Dialog>: the defaultValue of input "subject" reads itself through @form (subject → subject)'])
+    expect(dialogFindings(reply('{{@form.other}}'), 'invoices', input).problems).toEqual([
+      '<Dialog>: the defaultValue of input "subject" reads itself through @form (subject → other → subject)',
+      '<Dialog>: the defaultValue of input "other" reads itself through @form (other → subject → other)',
+    ])
+  })
+
   it('keeps a link to a custom create page whose values are no fields of the resource, and leaves it out without one', () => {
     const credit = dialog(
       'credit',

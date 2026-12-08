@@ -37,6 +37,7 @@ export const registerImport = (program: Command) => {
         {
           sourceUrl: source ?? (opts.sourceEnv ? variable(opts.sourceEnv) : undefined),
           targetUrl: variable(opts.env),
+          targetEnv: opts.env,
           projectDir,
           migrationsDir: path.resolve(opts.dir),
           configDir: path.resolve(opts.config),

@@ -17,7 +17,7 @@ import { migrationText } from '../../src/auth/migration-file'
 import { textBeforeRecord } from '../../src/migration/record/record-block'
 import { protobaseVersion } from '../../src/version/version'
 import { writeAuthMigration } from '../../src/auth/write-migration'
-import { lockTaken } from '../../src/migration/apply-migrations'
+import { applyMigrations, lockTaken } from '../../src/migration/apply-migrations'
 import { startServe } from '../../src/serve/lifecycle'
 import { servedConfig } from '../support/served-config'
 import { bin, root, run } from '../support/auth-project'
@@ -484,8 +484,11 @@ describe.skipIf(!reachable)('the auth store and the app\'s resources', () => {
     const file = await writeAuthMigration({ auth, projectDir: project, dir, name: 'auth' })
     await pool.query(await readFile(file!, 'utf8'))
     // The limits schema sign-in counts its tries in, as `protobase migration` writes it next, so the record has it too.
-    const limits = await runMigration({ projectDir: project, dir, auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
-    await pool.query(await readFile(limits!, 'utf8'))
+    const target = { names: storeNames(auth), organizationsOn: false, organizations: undefined }
+    await runMigration({ projectDir: project, dir, auth: target, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+    const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
+    await applyMigrations(sql, dir, () => {}, { framework: { target: { snapshot: await readSnapshot(project), auth: target, modules: { limits: noInput } }, protobaseVersion } })
+    await sql.end()
     await rm(project, { recursive: true, force: true })
     await pool.query('create table orders (id text primary key)')
     const db = new Kysely<any>({ dialect: new PostgresDialect({ pool }) })

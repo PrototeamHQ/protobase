@@ -23,6 +23,12 @@ export const flowParts = (steps: readonly FlowStep[]): { lead: CallStep[]; parts
 }
 
 /**
+ * A function read's cache key: the resource it reads for names the API that answers, as an app and a source may both
+ * have a function by one name.
+ */
+export const functionReadKey = (resource: string, name: string, query: Record<string, string>) => ['function', resource, name, query] as const
+
+/**
  * A function read's query as text: a slot without a value leaves its parameter out, another value is its text, a list
  * or object as JSON.
  */

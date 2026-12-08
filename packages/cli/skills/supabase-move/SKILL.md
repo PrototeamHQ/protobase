@@ -17,14 +17,14 @@ description: Finish a move from Supabase to Protobase after `protobase import su
   ```
 
   An extension that is listed but not installed is created by a migration (`create extension if not exists <name>;`), not rewritten.
-- **Database changes are new migrations** in the project's migrations folder, numbered after the last one, applied with the project's own migrate script (`db:migrate`). Never edit the import's `NNN_supabase_schema.sql` once it is applied, and never change the database by hand.
+- **Database changes are new migrations** in `db/migrations`, numbered after the last one, applied with `protobase migrate`, the one runner of the project's migrations from the report's "Applying the migrations" on: it applies the framework's schema the snapshot records too, which another runner skips. Never apply a file with another runner as well, as it would run twice. Never edit the import's `NNN_supabase_schema.sql` once it is applied, and never change the database by hand.
 - **Never loosen a check** to make it pass: not the scan guard, not `strict`, not a `// @ts-ignore`.
 - When a conversion needs a decision only the user can make, such as a paid service to replace one Supabase ran, stop on that item, say what it needs, and go on with the others.
 
 ## The loop
 
 1. Read `supabase-import/report.md` and work through its sections below.
-2. `protobase migration`, then the project's migrate script: it writes the jobs schema, the events' capture and the rest of what the config now enables.
+2. `protobase migration`, then `protobase migrate`, against the database the report's "Applying the migrations" names, as it says: `protobase migration` with `DATABASE_URL` set to that database's URL, since it takes no `--env`, and `protobase migrate` with the report's `--env` when it gives one. The first records in `protobase.snapshot.json` the jobs schema, the events' capture and the rest of what the config now enables, and the second applies them with the project's migrations.
 3. The app's typecheck (`tsc --noEmit`, or its `typecheck` script).
 4. `protobase doctor --env DATABASE_URL`.
 5. Fix what 3 and 4 report and go back to 2, until both pass.
@@ -35,6 +35,10 @@ description: Finish a move from Supabase to Protobase after `protobase import su
 ### Rows loaded
 
 Nothing to do: each table's count matched the source before the load committed.
+
+### Applying the migrations
+
+First record as applied, with the statements it gives for the import's, every other file in `db/migrations` another runner already applied, so `protobase migrate` does not apply it again: those statements also copy an earlier Protobase's record from `public.schema_migrations`, which `migrate` copies only into a `migrations.applied` it makes itself. Then run what it says once, before the loop: it applies the import's migrations and the framework's schema the import recorded in `protobase.snapshot.json` with `protobase migrate`, which another migration runner skips.
 
 ### API keys
 

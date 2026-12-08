@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { fillProps, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
@@ -58,6 +58,14 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
   const mailbox = useActionMailbox(action, failure)
+  // Whether the dialog is still open: one closed while its calls ran leaves what is open now alone when they end
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
   const part = parts[index]
   const model = dialogs.find((dialog) => dialog.name === part?.dialog && dialog.resource === scope?.model.name)
   // Its title and description, filled from the record and in the reader's language
@@ -75,11 +83,13 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(part.calls, reached, last).then(
             () => {
+              if (!open.current) return
               if (last) return onDone()
               setAnswers(reached)
               setIndex(index + 1)
             },
             (error: unknown) => {
+              if (!open.current) return
               form.fail(failureErrors(error))
               setFailure(error)
             },

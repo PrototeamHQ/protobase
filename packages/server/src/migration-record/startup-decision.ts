@@ -44,7 +44,7 @@ const neededParts = (runtime: RecordModel) => {
     ...(runtime.auth ? ['with `protobase auth migration` for a store whose tables are there already'] : []),
     ...(modules.length > 0 ? ['with `protobase migration baseline` for a schema a migration of an earlier version made'] : []),
   ]
-  return `this version of Protobase needs ${parts.join(' and ')}. Write the migration that makes and records ${parts.length > 1 ? 'them' : 'it'} with \`protobase migration\`, or ${already.join(', or ')}`
+  return `this version of Protobase needs ${parts.join(' and ')}. Record ${parts.length > 1 ? 'them' : 'it'} in protobase.snapshot.json with \`protobase migration\`, or ${already.join(', or ')}`
 }
 
 /**
