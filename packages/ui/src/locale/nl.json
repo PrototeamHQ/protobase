@@ -814,6 +814,11 @@
     "stillPointAt": "{plural} verwijzen hier nog naar.",
     "show": "{plural} tonen"
   },
+  "app/dialogs": {
+    "inputRequired": "{label} is verplicht",
+    "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
+    "inputNumber": "Vul een getal in"
+  },
   "app/displays": {
     "table": "Tabel",
     "display": "Weergave",
@@ -1679,9 +1684,6 @@
     "timelineNow": "nu",
     "timelinePoint": "Wijs een balk aan om de tijden te zien.",
     "noDialog": "Het venster {name} ontbreekt.",
-    "inputRequired": "{label} is verplicht",
-    "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
-    "inputNumber": "Vul een getal in",
     "readFailed": "Kon {name} niet laden"
   },
   "app/rank-after": {
