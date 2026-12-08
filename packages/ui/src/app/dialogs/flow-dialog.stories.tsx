@@ -187,3 +187,39 @@ export const PrepareRefused: StoryObj = {
     expect(within(document.body).queryByRole('dialog', { name: 'Send invoice' })).toBeNull()
   },
 }
+
+// A shop that draws invoices from a billing app: the Send flow, its dialog, the preview and the send are the billing
+// app's, and the shop's own functions refuse every call.
+const billing = { url: 'https://billing.example.com/api/v1', label: 'Billing', resources: ['invoices'] }
+
+const ShopWithBilling = () => {
+  const [sent, setSent] = useState<unknown>()
+  const [clients] = useState(() => {
+    const shopApi = fakeApi({ resources: [], views: [], rows: {}, sources: [billing] }).client
+    const shop = { ...shopApi, invoke: () => Promise.reject(new Error('The shop has no functions')) } as typeof shopApi
+    const billingApi = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts }).client
+    const source = { ...billingApi, invoke: sendFunctions(setSent) } as typeof billingApi
+    return { shop, sources: { [billing.url]: source } }
+  })
+  return (
+    <div className="h-screen">
+      <App client={clients.shop} sources={clients.sources} auth={session} initialUrl="/invoices/7" workspace="Shop" />
+      {sent !== undefined && <output aria-label="Sent">{JSON.stringify(sent)}</output>}
+    </div>
+  )
+}
+
+/** A source's Send runs on the source: its dialog opens in the shop, reads its preview from the source and sends there. */
+export const SendFromSource: StoryObj = {
+  render: () => <ShopWithBilling />,
+  name: 'Send (from a source)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const dialog = await open(canvasElement, 'Send', 'Send invoice')
+    expect(await dialog.findByText(/You may not send from old@veldhuis.example/)).toBeVisible()
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('{"id":7,"kind":"send","number":"INV-1107","from":"billing@veldhuis.example","signature":"sender"}'))
+  },
+}
