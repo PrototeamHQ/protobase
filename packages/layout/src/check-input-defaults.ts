@@ -23,12 +23,14 @@ const defaultReads = (tree: LayoutNode) => {
  */
 export const defaultCycleProblems = (tree: LayoutNode) => {
   const reads = defaultReads(tree)
-  // The way from `name` back to `start`, through the defaults it reads
-  const wayBack = (start: string, name: string, seen: ReadonlySet<string>): string[] | undefined => {
+  // The way from `name` back to `start`, through the defaults it reads; `visited` is shared by every branch, so each
+  // input is searched once per start
+  const wayBack = (start: string, name: string, visited: Set<string>): string[] | undefined => {
     for (const next of reads.get(name) ?? []) {
       if (next === start) return [next]
-      if (seen.has(next)) continue
-      const rest = wayBack(start, next, new Set([...seen, next]))
+      if (visited.has(next)) continue
+      visited.add(next)
+      const rest = wayBack(start, next, visited)
       if (rest) return [next, ...rest]
     }
     return
