@@ -125,6 +125,24 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('signing off and deleti
     }
   })
 
+  it('records the change that turned a module off again, on a database that skipped the change that turned it on', async () => {
+    const { sql, migration, migrate, run, changeOf, appliedAgo } = await project()
+    try {
+      await migration({ auth: organizationsOff, off: 'archive' })
+      await migrate()
+      await migration({})
+      const offId = changeOf(await migration({ auth: organizationsOff, off: 'archive' }))
+      await migrate()
+      expect(await sql`select from migrations.history where id = ${offId}`).toHaveLength(1)
+      await writeContract({ ...run, hours: 24 })
+      await appliedAgo(offId, 25)
+      await migrate()
+      expect(await schemaOf(sql, 'member')).toEqual(['protobase_archive_1'])
+    } finally {
+      await sql.end()
+    }
+  })
+
   it('turns an archived module on again as fresh empty tables, the archive still there and still refused', async () => {
     const { sql, migration, migrate, run, changeOf, appliedAgo, asApp } = await project()
     try {

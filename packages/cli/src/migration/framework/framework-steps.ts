@@ -86,6 +86,15 @@ const recordedAuth = (auth: AuthTarget | undefined, committed: Snapshot | undefi
   return auth?.organizations && recorded ? { ...auth, organizations: { ...auth.organizations, default: recorded } } : auth
 }
 
+// The database's schema as it is, when the snapshot keeps a module the database keeps too by a later change's choice,
+// such as one that turned it on and off again before the database applied either: no statement, only the rows that
+// record that change, for its sign-off to find.
+const keptAnew = (before: Snapshot | undefined, committed: Snapshot | undefined): FrameworkChange | undefined => {
+  if (!before || !committed) return
+  if (sameJson(reconciledKept(before.decisions.modules.kept, committed), before.decisions.modules.kept)) return
+  return { tables: [], objects: [], breaks: [], checks: [], revived: [], next: before }
+}
+
 /**
  * Refuses a snapshot that does not record what the config and this version of Protobase need, from the snapshot alone,
  * so `migrate` refuses it before it applies any file.
@@ -116,7 +125,7 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   const off = recordedOff(committed, before, target.auth)
   const modules = replayedModules(target.modules, committed, before)
   const auth = recordedAuth(target.auth, committed)
-  const change = frameworkChange({ before, auth, modules, off, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion })
+  const change = frameworkChange({ before, auth, modules, off, id: committed?.endsAt.id ?? '', protobaseVersion: committed?.protobaseVersion ?? protobaseVersion }) ?? keptAnew(before, committed)
   if (!committed) return change ? 'unrecorded' : undefined
   if (!change) return
   // The organizations are the snapshot's, and each module kept is as the snapshot kept it.

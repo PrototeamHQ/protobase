@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { noInput } from '@protobase/server/internal'
 import { refuseSnapshotBehind } from '../framework/framework-steps'
 import { authDifference, redescribedSql } from './auth-difference'
 import { checkMigrations } from './check'
@@ -41,13 +42,15 @@ describe('the default organization', () => {
     expect((await readSnapshot(dir))!.decisions.organizations).toEqual({ everOn: true, defaultOrganization: testOrganizations.default })
   })
 
-  it('given another name once organizations are on, changes nothing: the snapshot keeps the default its rows were written with', async () => {
+  it('given another name once organizations are on, changes nothing: the snapshot keeps the default its rows were written with, through any later change', async () => {
     const dir = await newProject()
     await migrate(dir, { auth: organizationsOn })
     const renamed = { ...organizationsOn, organizations: { ...testOrganizations, default: { ...testOrganizations.default, name: 'Head office' } } }
     const before = (await readSnapshot(dir))!
     expect(() => refuseSnapshotBehind({ snapshot: before, auth: renamed, modules: {} }, '1.0.0')).not.toThrow()
     expect((await migrate(dir, { auth: renamed })).change).toBeUndefined()
+    expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
+    expect((await migrate(dir, { auth: renamed, modules: { jobs: noInput } })).change).toBeDefined()
     expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
   })
 

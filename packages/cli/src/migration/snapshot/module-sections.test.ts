@@ -25,6 +25,7 @@ describe('protobase migration with a schema module', () => {
     const text = stepsText(written)!
     expect(written.change!.breaks).toEqual([])
     expect(written.file).toBeUndefined()
+    expect(text).toContain('-- The auth schema changes this version of Protobase needs.\n')
     expect(text.indexOf('-- The jobs schema this version of Protobase needs.\n')).toBeGreaterThan(text.indexOf('-- The auth schema changes this version of Protobase needs.\n'))
     expect((await readSnapshot(dir))!.endsAt.file).toBeUndefined()
     expect(text).toContain("-- pg-boss's tables at its schema version 45.\nSELECT pg_advisory_xact_lock")

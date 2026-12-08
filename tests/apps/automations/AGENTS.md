@@ -12,7 +12,7 @@ resources: the first change adds its first tables and resources.
 - New steps of Protobase's own schema, such as the auth schema's, are not written into `db/migrations/`:
   `protobase.snapshot.json` records them, and `db:migrate` applies them. The files an earlier Protobase wrote there,
   such as the auth migrations, stay and apply in their order with the others. After upgrading Protobase or changing
-  what the config turns on, run `bun run protobase migration` and commit the snapshot it rewrites.
+  what the config turns on, run `bun run protobase migration` and commit what it writes.
 - Expand only, where possible: add tables, columns and indexes, and keep what the running app still reads. Rename or
   drop only when asked to, once nothing uses it.
 

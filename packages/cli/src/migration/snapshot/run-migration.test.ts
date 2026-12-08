@@ -88,6 +88,9 @@ describe('protobase migration', () => {
     const dir = await newProject()
     const modules = { jobs: noInput, relay: { names: { sessions: '"session"' }, resources: { members: {} } } }
     const text = stepsText(await recordMigration({ projectDir: dir, dir: migrationsOf(dir), auth: authOf(), modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() }))!
+    expect(text).toContain('-- The auth schema changes this version of Protobase needs.')
+    expect(text).toContain(`-- ${schemaModules.relay.title}.`)
+    expect(text).toContain('create trigger relay_session_ended after delete on "session"')
     expect(text.indexOf('-- The auth schema changes this version of Protobase needs.')).toBeLessThan(text.indexOf(`-- ${schemaModules.relay.title}.`))
     expect(text.indexOf('create trigger relay_session_ended after delete on "session"')).toBeGreaterThan(text.indexOf('-- The auth schema changes this version of Protobase needs.'))
   })
@@ -97,7 +100,8 @@ describe('protobase migration', () => {
     const lines = resource('lines').table('lines').fields({ id: f.integer(), order_id: f.relation('orders') }).primaryKey((r) => r.id)
     const orders = resource('orders').table('orders').fields({ id: f.integer(), count: f.integer().rollup({ from: 'lines', via: 'order_id', fn: 'count' }) }).primaryKey((r) => r.id)
     const modules = neededModules({ models: [orders.toModel(), lines.toModel()], views: [], jobs: [], signIn: false })
-    const { change } = await recordMigration({ projectDir: dir, dir: migrationsOf(dir), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    const { file, change } = await recordMigration({ projectDir: dir, dir: migrationsOf(dir), auth: undefined, modules, database: undefined, protobaseVersion: '1.0.0', newId: counterIds() })
+    expect(file).toBeUndefined()
     expect(change!.tables.map(({ text }) => text).join('')).not.toContain('create trigger "orders_count_rollup"')
     expect(change!.objects.map(({ text }) => text).join('')).toContain('create trigger "orders_count_rollup"')
     expect(change!.after).toBe(

@@ -16,8 +16,9 @@ const everOn = (): Snapshot => {
   return { format: 1, protobaseVersion: '1.0.0', endsAt: { id: 'first' }, modelHash: 'hash', model: { auth: model! }, decisions, physical: {} }
 }
 
-it('refuses an import that would lose organizations on before while the config has them off', () => {
+it('refuses an import that would lose organizations on before while the config has them off, or no auth store', () => {
   expect(() => refuseOrganizationsLoss(everOn(), { ...authOf({}, false), organizations: testOrganizations })).toThrow('protobase.snapshot.json records organizations on before, which the import would lose')
+  expect(() => refuseOrganizationsLoss(everOn(), undefined)).toThrow('protobase.snapshot.json records organizations on before, which the import would lose')
 })
 
 it('refuses a config without the default organization the snapshot needs, and passes one with organizations on', () => {
