@@ -117,7 +117,7 @@ Everything the app draws for a resource of its own, for a remote resource too:
 | Create form | At `/<resource>/new`, when the person may create there. |
 | Breadcrumbs | The sidebar group and the list, each a link. |
 | Global search | Its search fields, when it has them and a sidebar entry. |
-| Links and actions | Links to its own records and lists; `a.update` and `a.remove` write to the source; handlers run with the source's client (see [Custom components](#custom-components)). |
+| Links and actions | Links to its own records and lists; `a.update` and `a.remove` write to the source; handlers run with the source's client (see [Custom components](#custom-components)). A [flow](/reference/dialogs/#flows) opens the source's dialogs, in the source's texts, and its function reads and calls go to the source. |
 | Files | Uploaded to the source, and downloaded from it. |
 
 What leads out of the source is left out, since the app has no such page or has another resource by that name:

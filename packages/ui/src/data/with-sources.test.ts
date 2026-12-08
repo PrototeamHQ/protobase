@@ -23,7 +23,7 @@ const own: MetaData = {
 describe('withSources', () => {
   it("adds the resources, views and permissions of each ready source to the app's, and how far each has loaded", () => {
     const merged = withSources(own, [
-      { source: desk, state: 'ready', meta: { resources: [model('tickets')], views: [view('tickets')], permissions: { tickets: allowed } } },
+      { source: desk, state: 'ready', meta: { resources: [model('tickets')], views: [view('tickets')], permissions: { tickets: allowed }, dialogs: [] } },
       { source: cloud, state: 'error', error: new Error('down') },
     ])
     expect(Object.keys(merged.resources)).toEqual(['orders', 'tickets'])
@@ -32,6 +32,14 @@ describe('withSources', () => {
     expect(merged.sources).toEqual([{ source: desk, state: 'ready' }, { source: cloud, state: 'error', error: new Error('down') }])
     expect(sourceStatusOf(merged, 'tasks')).toEqual({ source: cloud, state: 'error', error: new Error('down') })
     expect(sourceStatusOf(merged, 'orders')).toBeUndefined()
+  })
+
+  it("adds a source's dialogs and their texts, the app's own text winning for a key both have", () => {
+    const reply = { name: 'reply', resource: 'tickets', tree: { type: 'Dialog', props: {}, children: [] } } as never
+    const texts = { locale: 'en', messages: { 'reply.title': 'Reply', done: 'Done' } }
+    const merged = withSources({ ...own, texts: { locale: 'en', messages: { done: 'Finished' } } }, [{ source: desk, state: 'ready', meta: { resources: [model('tickets')], views: [view('tickets')], permissions: {}, dialogs: [reply], texts } }])
+    expect(merged.dialogs).toEqual([reply])
+    expect(merged.texts).toEqual({ locale: 'en', messages: { 'reply.title': 'Reply', done: 'Finished' } })
   })
 
   it('adds nothing for a source that is still loading', () => {

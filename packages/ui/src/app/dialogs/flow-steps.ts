@@ -1,0 +1,36 @@
+import type { FlowStep } from '@protobase/schema'
+
+export type CallStep = Extract<FlowStep, { call: string }>
+
+/** What the dialogs of a flow answered so far: their inputs' values and their reads' answers, by name. */
+export type FlowAnswers = { form: Record<string, unknown>; data: Record<string, unknown> }
+
+/** What a flow does at one dialog's button: the calls from the last dialog's button on, up to the next dialog. */
+export type FlowPart = { dialog: string; calls: CallStep[] }
+
+/**
+ * A flow cut at its dialogs: the calls before the first dialog, which run as its button is pressed, and each dialog with
+ * the calls its button runs. A flow that opens no dialog is its leading calls alone.
+ */
+export const flowParts = (steps: readonly FlowStep[]): { lead: CallStep[]; parts: FlowPart[] } => {
+  const lead: CallStep[] = []
+  const parts: FlowPart[] = []
+  for (const step of steps) {
+    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [] })
+    else (parts.at(-1)?.calls ?? lead).push(step)
+  }
+  return { lead, parts }
+}
+
+/**
+ * A function read's cache key: the resource it reads for names the API that answers, as an app and a source may both
+ * have a function by one name.
+ */
+export const functionReadKey = (resource: string, name: string, query: Record<string, string>) => ['function', resource, name, query] as const
+
+/**
+ * A function read's query as text: a slot without a value leaves its parameter out, another value is its text, a list
+ * or object as JSON.
+ */
+export const queryText = (query: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries(Object.entries(query).flatMap(([name, value]): Array<[string, string]> => (value === undefined || value === null ? [] : [[name, typeof value === 'object' ? JSON.stringify(value) : String(value)]])))

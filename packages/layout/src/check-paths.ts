@@ -27,6 +27,11 @@ const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order'
 /** Props drawn as text, which read any path. */
 const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse']
 
+/** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
+const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
+
+const formBlocks = new Set(['FunctionData', 'Input', 'Select', 'Segmented'])
+
 const waits = 'this would wait for the parent\'s rows'
 
 const strings = (value: LayoutValue | undefined): string[] => {
@@ -71,6 +76,11 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     const value = node.props[prop]
     if (typeof value === 'string') for (const path of templatePlaceholders(value)) resolve(prop, path)
   }
+  // A dialog's function read and inputs are filled where they draw, from any path, `@form` and `@data` included
+  for (const prop of formProps) {
+    if (!formBlocks.has(node.type)) continue
+    for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
+  }
 
   // A slot in a read's data: an address value anywhere, a field of a record around it only as the one per-row split
   // of each read, a Graph's edges being a read of their own
@@ -106,7 +116,9 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   }
   if (typeof filter === 'object' && filter !== null && !Array.isArray(filter)) wholes('filter', strings(filter))
   if (typeof node.props.recordKey === 'string') wholes('recordKey', [node.props.recordKey])
-  if (node.props.values !== undefined) wholes('values', strings(node.props.values))
+  // A <Trans>'s values are text it formats, which reads any path; a block's are values a read or write takes
+  if (node.props.values !== undefined && node.type === 'Trans') for (const text of strings(node.props.values)) for (const path of templatePlaceholders(text)) resolve('values', path)
+  else if (node.props.values !== undefined) wholes('values', strings(node.props.values))
   return { problems, warnings }
 }
 

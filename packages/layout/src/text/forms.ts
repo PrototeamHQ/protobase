@@ -1,6 +1,7 @@
 import { conditionForms } from './condition-forms'
 import { contentForms } from './content-forms'
 import { dataForms } from './data-forms'
+import { dialogForms } from './dialog-forms'
 import { diffForms } from './diff-form'
 import { fieldForms } from './field-forms'
 import { graphForms } from './graph-form'
@@ -14,4 +15,4 @@ import { threadForms } from './thread-forms'
  * The built-in blocks' text forms, by block type. A block missing here, such as `Grid`, `Box` or `Tabs`, holds others
  * and reads as their text (`childrenText`). A form of one's own can call the built-in one and wrap or rework its text.
  */
-export const textForms: Readonly<Record<string, TextForm>> = { ...structureForms, ...conditionForms, ...contentForms, ...dataForms, ...listForms, ...paramForms, ...threadForms, ...fieldForms, ...diffForms, ...graphForms }
+export const textForms: Readonly<Record<string, TextForm>> = { ...structureForms, ...conditionForms, ...contentForms, ...dataForms, ...listForms, ...paramForms, ...threadForms, ...fieldForms, ...diffForms, ...graphForms, ...dialogForms }

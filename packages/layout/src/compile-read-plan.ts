@@ -7,10 +7,11 @@ import { changesRecord, conditionPaths, readScopeFields, readTextFields } from '
 import { pageInputs } from './page-params'
 import { pointerOf } from './element-at'
 import { newSlots } from './plan-slots'
-import type { ReadPlan, UnplannedBlock } from './read-plan'
+import type { FunctionRead, ReadPlan, UnplannedBlock } from './read-plan'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
 import { diffNoteFields, diffNotesOf } from './diff-notes'
+import { treeScope } from './form-inputs'
 import { actsOnList, childScope, label, propScope, type Scope } from './walk'
 
 export type ReadPlanInput = {
@@ -46,6 +47,13 @@ const drawNotes = (node: LayoutNode, list: Draft | undefined) => {
   if (notes && list) for (const name of diffNoteFields(notes)) reads(list, name)
 }
 
+const functionRead = (node: LayoutNode, block: string): FunctionRead => ({
+  block,
+  name: String(node.props.name),
+  function: String(node.props.function),
+  ...(node.props.query !== undefined && { query: node.props.query as FunctionRead['query'] }),
+})
+
 /**
  * The read plan of a page's or a record view's tree: one read per data block, none waiting for another, with the
  * problems that keep a block from being planned and the warnings of reads that may hold fewer records than drawn. A `{{path}}` of a record around a block becomes a `related()` term
@@ -56,6 +64,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root }: ReadPlanInpu
   const drafts: Array<{ draft: Draft; at: string }> = []
   const counts = new Map<string, Draft>()
   const outside: UnplannedBlock[] = []
+  const functions: FunctionRead[] = []
 
   const countsOf = (node: LayoutNode, scope: Scope, pointer: string) => {
     const field = isScopeField({ models, scope, params: context.params })
@@ -71,6 +80,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root }: ReadPlanInpu
 
   const visit = (node: LayoutNode, scope: Scope, rows: Rows, list: Draft | undefined, pointer: string, at: string) => {
     if (node.custom && !node.reads) outside.push({ block: pointer, type: node.type })
+    if (!node.custom && node.type === 'FunctionData') functions.push(functionRead(node, pointer))
     const made = blockDrafts(node, pointer, scope, rows, context)
     for (const draft of [made.own, made.chosen, ...made.extra]) if (draft) drafts.push({ draft, at })
     readScopeFields(node, scope, rows, context)
@@ -104,7 +114,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root }: ReadPlanInpu
     node.fallback?.forEach((child, index) => walk(child, scope, rows, list, pointerOf(pointer, 'fallback', index), typeof child === 'string' ? at : `${at} fallback={${label(child)}}`))
   }
 
-  visit(tree, { stack: [], ...(root !== undefined && { root }) }, [], undefined, '', label(tree))
+  visit(tree, treeScope(tree, root), [], undefined, '', label(tree))
   const planned = [...drafts.map(({ draft, at }) => finalRead(draft, context, at)), ...[...counts.values()].map((draft) => finalRead(draft, context, label(tree)))]
-  return { plan: { reads: planned, outside }, problems: context.problems, warnings: context.warnings }
+  return { plan: { reads: planned, ...(functions.length > 0 && { functions }), outside }, problems: context.problems, warnings: context.warnings }
 }

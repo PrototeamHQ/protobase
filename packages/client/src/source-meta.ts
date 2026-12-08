@@ -1,10 +1,13 @@
-import { resolveFieldPath } from '@protobase/layout'
+import { resolveFieldPath, type DialogModel } from '@protobase/layout'
 import type { ActionModel, FieldModel, GroupItemModel, LayoutItemModel, ResourceModel, TabItemModel, ViewModel } from '@protobase/schema'
 import { addressErrors, followableRowButton } from '@protobase/schema/internal'
-import type { Meta, ResourcePermissions, SourceRef } from './types'
+import type { AppTexts, Meta, ResourcePermissions, SourceRef } from './types'
 
-/** What the app draws of a source: the resources it lists that the user may see there, their views and what the user may do. */
-export type SourceMeta = { resources: ResourceModel[]; views: ViewModel[]; permissions: Record<string, ResourcePermissions> }
+/**
+ * What the app draws of a source: the resources it lists that the user may see there, their views and what the user may
+ * do, the dialogs their flows open, and the source's texts, which those dialogs read.
+ */
+export type SourceMeta = { resources: ResourceModel[]; views: ViewModel[]; permissions: Record<string, ResourcePermissions>; dialogs: DialogModel[]; texts?: AppTexts }
 
 // A relation to a resource the app does not draw from the source shows its key: the app has no such resource, or one of
 // its own by that name, which is another resource.
@@ -49,10 +52,15 @@ const withinSourceView = (view: ViewModel, models: Record<string, ResourceModel>
   actions: view.actions.filter((action) => keptAction(action, models[view.resource]!, models)),
 })
 
+// The dialogs a kept flow opens on the resource it is drawn with, as the source served them to the user
+const openedDialogs = (dialogs: readonly DialogModel[], views: readonly ViewModel[]) =>
+  dialogs.filter((dialog) => views.some((view) => view.resource === dialog.resource && view.actions.some(({ run }) => run?.kind === 'flow' && run.steps.some((step) => 'dialog' in step && step.dialog === dialog.name))))
+
 /**
  * The part of a source's `/meta` the app draws: the resources `source` lists, of those the source names to the user,
  * with their views and permissions. Nothing in them leads out of the source: a relation to a resource the app does not
- * draw from it shows its key, and related records of one, columns through one and links to one or to a page go.
+ * draw from it shows its key, and related records of one, columns through one and links to one or to a page go. The
+ * dialogs the views' flows open come along, with the source's texts, so a flow runs on the source as it does there.
  */
 export const sourceMeta = (meta: Meta, source: SourceRef): SourceMeta => {
   const listed = meta.resources.filter((model) => source.resources.includes(model.name))
@@ -61,5 +69,5 @@ export const sourceMeta = (meta: Meta, source: SourceRef): SourceMeta => {
   const scoped = Object.fromEntries(resources.map((model) => [model.name, model]))
   const views = meta.views.filter((view) => Object.hasOwn(scoped, view.resource)).map((view) => withinSourceView(view, scoped))
   const permissions = Object.fromEntries(listed.flatMap((model) => (meta.permissions?.[model.name] ? [[model.name, meta.permissions[model.name]!]] : [])))
-  return { resources, views, permissions }
+  return { resources, views, permissions, dialogs: openedDialogs(meta.dialogs ?? [], views), ...(meta.texts && { texts: meta.texts }) }
 }

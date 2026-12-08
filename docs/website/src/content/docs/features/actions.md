@@ -7,6 +7,8 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Actions that ask for input](/reference/ui-config/#actions-that-ask-for-input): An action opens a dialog for text, numbers, dates, choices or records before it runs.
 - [Secret inputs](/reference/ui-config/#secret-inputs) (beta): An action can take a secret value, such as an API key, in a masked input that browsers and password managers do not offer to save, and the value is never sent back.
 - [Actions that send from someone's mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox) (beta): An action that sends from the person's own mailbox offers to connect it right in its dialog while none is linked or its link expired.
+- [Dialogs](/reference/dialogs/#dialogs) (experimental): A dialog is a JSX layout the server serves, with inputs checked in the browser, a live preview from an API function and errors in the app's own words, so an action asks and shows without UI code.
+- [Flows](/reference/dialogs/#flows) (experimental): A button opens dialogs and calls API functions in turn, with what the dialogs showed and what was chosen in them.
 - [Conditional and bulk actions](/reference/ui-config/#where-an-action-applies): Actions show, or show disabled with a reason, only where a condition holds, and run on several selected rows at once.
 - [Signing several records off](/reference/blocks/#signing-several-records-off) (experimental): An action can sign several records off at once, after a checklist.
 - [Views per role](/reference/ui-config/#actions-and-views-per-role): Each role can get its own view of a resource, with other columns, filters, layout and actions.

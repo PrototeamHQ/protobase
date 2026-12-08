@@ -6,6 +6,8 @@ import { Details, Summary } from '../details'
 import { Diff } from '../diff'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { SelectInput } from '../page-params'
+import { Dialog } from '../dialog'
+import { Errors, FunctionData, Input, Segmented, Select } from '../form-inputs'
 import * as fields from '../inline-fields'
 import type { LayoutNode } from '../node'
 import { Trans } from '../translations'
@@ -76,7 +78,16 @@ const samples: Record<string, LayoutNode> = {
   UrlField: fields.UrlField({ source: 'website' }),
   ChipField: fields.ChipField({ source: 'state' }),
   Diff: Diff({ source: 'patch' }),
+  Dialog: Dialog({ title: 'Send', children: text }),
+  FunctionData: FunctionData({ name: 'preview', function: 'send-preview', children: text }),
+  Input: Input({ name: 'to', label: 'To', defaultValue: 'a@example.com' }),
+  Select: Select({ name: 'from', label: 'From', choices: [{ id: 'a', name: 'A' }], defaultValue: 'a' }),
+  Segmented: Segmented({ name: 'signature', label: 'Signature', choices: '{{choices}}' }),
+  Errors: Errors({}),
 }
+
+// Errors are those a form collects as someone answers it, which a text has none of
+const drawn = Object.entries(samples).filter(([type]) => type !== 'Errors')
 
 // The record field components and an ArrayField read, which the text has where the tree sits in one
 const record = { title: 'Fix the brakes', hours: 3, due_on: '2026-02-15', done: true, website: 'https://example.com', state: 'open', labels: ['urgent'], patch: '@@ -1 +1 @@\n-open\n+done' }
@@ -86,7 +97,7 @@ describe('text forms', () => {
     expect(Object.keys(samples).sort()).toEqual(Object.keys(blockSpecs).sort())
   })
 
-  it.each(Object.entries(samples))('renders %s to Markdown', (_, node) => {
+  it.each(drawn)('renders %s to Markdown', (_, node) => {
     expect(renderText(node, { record })).not.toBe('')
   })
 

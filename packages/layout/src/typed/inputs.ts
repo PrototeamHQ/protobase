@@ -56,7 +56,7 @@ type Data<R extends string> = { resource: R; filter?: Filter<R>; sort?: Sort<R>[
 
 export type PageInput = Written<PageProps, { title: Text }>
 export type CardInput = Written<CardProps, {}>
-export type FieldInput = Written<FieldProps, { label?: Text | false }>
+export type FieldInput = Written<FieldProps, { label?: Text | false; emptyText?: Text }>
 export type ShowInput = Written<ShowProps, { when: When }>
 export type MatchInput = Written<MatchProps, { when: When }>
 export type TabInput = Written<TabProps, { label: Text }>

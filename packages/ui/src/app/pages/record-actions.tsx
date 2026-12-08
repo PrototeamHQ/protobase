@@ -37,7 +37,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
       blocked,
       running: runner.running === action.name,
       ...(isDanger(action) && { tone: 'danger' as const }),
-      onRun: () => (asksFirst(action) ? setAsking(action) : void runner.run(action)),
+      onRun: () => (asksFirst(action) ? void runner.lead(action).then((opens) => opens && setAsking(action)) : void runner.run(action)),
       ...(link && { render: ({ className, children, role }) => <RouteLink to={link} role={role} className={className}>{children}</RouteLink> }),
     }
   })
@@ -53,6 +53,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
       label={asking.label}
       danger={isDanger(asking)}
       records={[stored.record]}
+      scope={scope}
       onCancel={() => setAsking(undefined)}
       onConfirm={() => {
         setAsking(undefined)
@@ -62,6 +63,8 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
         await runner.submit(asking, values)
         setAsking(undefined)
       }}
+      onFlow={(calls, answers, last) => runner.submitFlow(asking, calls, answers, last)}
+      onDone={() => setAsking(undefined)}
     />
   )
   return { actions, prompt }
@@ -74,7 +77,8 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
 export const RecordActions = (props: RecordActionsProps) => {
   const slot = useTopBarSlot()
   const { actions, prompt } = useRecordActions(props)
-  if (actions.length === 0) return null
+  // A flow's dialog stays open though its own leading call took away the last button
+  if (actions.length === 0) return prompt || null
   return (
     <>
       <div className={slot ? 'max-md:hidden' : undefined}>

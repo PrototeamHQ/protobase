@@ -1,8 +1,9 @@
 import { actionInputErrors, inputs } from './action-inputs'
 import { linkActionError } from './address-template'
 import { promptError } from './ai-prompt'
+import { flowStepErrors } from './flow-steps'
 import { updateSetErrors } from './update-set'
-import type { ActionInputModel, ActionModel, AppAddress } from './model'
+import type { ActionInputModel, ActionModel, AppAddress, FlowStep } from './model'
 
 /**
  * A button's label, icon and question, and the records it applies to: `when`, an AIP-160 condition over the record's own
@@ -66,6 +67,19 @@ export const actions = {
     ...builtInputs(name, o.inputs),
     ...(o.mailbox && { mailbox: true }),
   }),
+  /**
+   * Runs `steps` in order on the record, with no code: `{ dialog: '<name>' }` opens the dialog layout of that name
+   * (`dialog()` from `@protobase/layout`) and waits for its button, which reads the flow's label; `{ call: '<function>', body }`
+   * posts `body` to that API function, its `{{field}}`, `{{@form.<input>}}` and `{{@data.<name>.<key>}}` slots filled.
+   * While a call that follows a dialog runs, the dialog stays open and shows the call's errors under the inputs they name.
+   * With `mailbox: true`, it sends from the person's own mailbox, and its dialog offers to connect one while none is linked.
+   * See [Flows](docs/website/src/content/docs/reference/dialogs.md#flows).
+   */
+  flow: (name: string, o: ActionOptions & MailboxOption & { steps: FlowStep[] }): ActionModel => {
+    const errors = flowStepErrors(o.steps)
+    if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
+    return { ...named(name, o), run: { kind: 'flow', steps: structuredClone(o.steps) }, ...(o.mailbox && { mailbox: true }) }
+  },
   /**
    * Sets fields of the record, as one update with its ETag, for example `{ status: 'paid' }`. It is not offered on a
    * record that holds these values already. With `inputs`, the button first asks for them in a dialog, and a `set` value

@@ -1,4 +1,4 @@
-import { formatText, inNamespace, isTrans, readerLanguage, transKeys, type PageModel, type ReaderTexts, type Translations } from '@protobase/layout'
+import { formatText, inNamespace, isTrans, readerLanguage, transKeys, type DialogModel, type PageModel, type ReaderTexts, type Translations } from '@protobase/layout'
 import type { ActionModel, FieldViewModel, LayoutItemModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 
@@ -11,10 +11,14 @@ export const textsLanguage = (translations: Translations | undefined, preferred:
 /** The block trees of a view's record page, its tabs' too. */
 export const blockTrees = (view: ViewModel) => layoutItems(view.layout).flatMap((item) => (item.kind === 'blocks' ? [item.tree as PageModel['tree']] : []))
 
-/** The messages a reader's pages, account page and record pages' blocks name, in their language. */
-export const readerTexts = (translations: Translations, language: string, pages: readonly PageModel[], views: readonly ViewModel[]): ReaderTexts => {
+/**
+ * The messages a reader's pages, account page, record pages' blocks and dialogs name, in their language; with a dialog,
+ * every `errors.<code>` too, which words the errors its form shows.
+ */
+export const readerTexts = (translations: Translations, language: string, pages: readonly PageModel[], views: readonly ViewModel[], dialogs: readonly DialogModel[] = []): ReaderTexts => {
   const messages = translations.languages[language] ?? {}
-  const keys = new Set([...pages.flatMap((page) => transKeys(page.tree)), ...views.flatMap((view) => blockTrees(view).flatMap(transKeys))])
+  const errorKeys = dialogs.length > 0 ? Object.keys(messages).filter((key) => key.startsWith('errors.')) : []
+  const keys = new Set([...pages.flatMap((page) => transKeys(page.tree)), ...views.flatMap((view) => blockTrees(view).flatMap(transKeys)), ...dialogs.flatMap((dialog) => transKeys(dialog.tree)), ...errorKeys])
   return { locale: language, messages: Object.fromEntries([...keys].flatMap((key) => (Object.hasOwn(messages, key) ? [[key, messages[key]!]] : []))) }
 }
 

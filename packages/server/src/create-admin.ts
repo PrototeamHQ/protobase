@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
-import { accountPage, accountPageName, checkPages, settingsResources, translationProblems, withSettingsFields, type Translations } from '@protobase/layout'
+import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
 import { guestCallsPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
@@ -44,6 +44,7 @@ import { mcpServer } from './mcp/mcp-server'
 import { mcpTools } from './mcp/mcp-tools'
 import { mcpServerInstructions } from './mcp/mcp-server-instructions'
 import { customStepInstructions, workflowInstructions } from './workflows/mcp/workflow-instructions'
+import { checkFlows } from './check-flows'
 import { checkMcpWrites, rolesWithoutApproval } from './mcp/mcp-writes'
 import { withoutSessionTokens } from './better-auth/without-session-tokens'
 import { webauthnPath } from './better-auth/origins'
@@ -172,7 +173,7 @@ import { checkSourceNames, sourceOptions } from './sources/source-settings'
 import { createScanGuard } from './scan-guard'
 import type { AdminOptions } from './admin-options'
 import type { Deps } from './deps'
-import type { Admin, AdminEnv, Authenticator, PageSource, Session, ViewSource } from './types'
+import type { Admin, AdminEnv, Authenticator, DialogSource, PageSource, Session, ViewSource } from './types'
 import { builtInResources } from './built-in-resources'
 import { unsubscribeLinks, unsubscribePath, unsubscribeSecret } from './mail/unsubscribe/unsubscribe-links'
 import { unsubscribeRoutes } from './mail/unsubscribe/unsubscribe-routes'
@@ -197,6 +198,8 @@ export type CreateAdminInput = {
   bottomBars?: BottomBarSource[]
   /** Composed pages (`page()` from @protobase/layout), served by /meta and checked against the resources here. */
   pages?: PageSource[]
+  /** Dialog layouts (`dialog()` from @protobase/layout) that flow actions open, served by /meta and checked against the resources of the flows here. */
+  dialogs?: DialogSource[]
   /** The app's own texts in each of its languages (`translations(...)` from @protobase/layout), which `<Trans>` elements and labels read. */
   translations?: Translations
   /** The app's email templates (`defineTemplate(...)` exported from the config), which the workflow step `Send email` sends. */
@@ -290,7 +293,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -338,9 +341,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     functions: new Set(Object.keys(apiFunctions)),
   }
   checkPages([...pageModels, accountModel], pageCheck)
+  const dialogModels = dialogs.map((entry) => entry.toModel())
+  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions })
+  checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   const textProblems = translationProblems(
-    [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
+    [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
     translations,
   )
   if (textProblems.length > 0) throw new Error(`The app's texts do not cover its layouts:\n${textProblems.map((problem) => `  - ${problem}`).join('\n')}`)
@@ -391,6 +397,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     registry,
     views: viewModels,
     pages: pageModels.map((entry) => withSettingsFields(entry, resourceModels)),
+    dialogs: dialogModels.map((dialog) => ({ dialog, resources: openers.get(dialog.name) ?? [] })),
     account: withSettingsFields(accountModel, resourceModels),
     ...(userMenuModel && { userMenu: userMenuModel }),
     bottomBars: bottomBarModels,

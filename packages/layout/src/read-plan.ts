@@ -51,4 +51,11 @@ export const planReadId = (read: Pick<PlanRead, 'block' | 'part'>) => (read.part
 /** A custom component that declares no reads, which the plan leaves out: whatever it reads, it reads by itself. */
 export type UnplannedBlock = { block: string; type: string }
 
-export type ReadPlan = { reads: PlanRead[]; outside: UnplannedBlock[] }
+/**
+ * A dialog's read of an API function, `GET /api/functions/<function>` with `query`, for a `FunctionData` (`block`) that
+ * `@data.<name>` reads. Its slots are filled where the block sits, `@form` ones included, and it reads again when they change.
+ */
+export type FunctionRead = { block: string; name: string; function: string; query?: Record<string, string | number | boolean | null> }
+
+/** The reads of a tree, those of functions only when it reads some; and the custom components outside the plan. */
+export type ReadPlan = { reads: PlanRead[]; functions?: FunctionRead[]; outside: UnplannedBlock[] }

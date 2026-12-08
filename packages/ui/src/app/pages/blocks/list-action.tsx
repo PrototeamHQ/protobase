@@ -5,7 +5,7 @@ import { Button } from '../../../primitives/button'
 import { text } from '../../list-messages'
 import { useAdminMeta } from '../../meta-gate'
 import { useRecordTitle } from '../../titles/record-titles'
-import { ActionPrompt, asksFirst, isDanger } from '../action-prompt'
+import { ActionPrompt, asksFirst, isDanger, opensDialog } from '../action-prompt'
 import { scopeOf } from '../use-layout-data'
 import { quoted, useActionRunner } from '../use-run-action'
 
@@ -23,7 +23,8 @@ export const ListActionButton = ({ model, items, name, label, variant, className
   const titleOf = useRecordTitle()
   const [asking, setAsking] = useState(false)
   const action = views[model.name]?.actions?.find((entry) => entry.name === name)
-  if (!action || action.run?.kind === 'link') return null
+  // A flow's dialog opens on one record, not on each of a list's
+  if (!action || action.run?.kind === 'link' || opensDialog(action)) return null
   const records = items.map((item) => scopeOf(model, item as Record<string, unknown>))
   const on = records.filter((record) => runner.verdictOn(action, record) !== 'skip')
   if (on.length === 0) return null

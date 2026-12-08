@@ -3,7 +3,7 @@ import type { ActionModel, ResourceModel } from '@protobase/schema'
 import type { BulkAction, GridRow, RowAction } from '../../data-grid'
 import { actionFor } from '../pages/action-href'
 import { actionLink } from '../pages/action-link'
-import { ActionPrompt, isDanger } from '../pages/action-prompt'
+import { ActionPrompt, isDanger, opensDialog } from '../pages/action-prompt'
 import type { LayoutRecord } from '../pages/record-scope'
 import { quoted, useActionRunner } from '../pages/use-run-action'
 import { useRecordTitle } from '../titles/record-titles'
@@ -31,7 +31,8 @@ export const useListActions = (model: ResourceModel) => {
   const titleOf = useRecordTitle()
   const [asking, setAsking] = useState<Asking>()
   const named = views[model.name]?.actions ?? []
-  const listed = named.filter((action) => !action.inputs?.length)
+  // A flow's dialog opens on its own record's page or block, not on a row
+  const listed = named.filter((action) => !action.inputs?.length && !opensDialog(action))
   // Resolves to the records the run leaves open, those it was refused on
   const perform = async (run: Run, values?: Record<string, unknown>) => {
     if ('row' in run) {

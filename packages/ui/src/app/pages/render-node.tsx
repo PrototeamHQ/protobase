@@ -58,6 +58,11 @@ import { usePageParamValues } from './page-params'
 import { useScopeStack, valueScopeOf } from './record-scope'
 import { text } from './messages'
 import { useAppTexts, withPropTexts } from './app-texts'
+import { DialogBlock } from '../dialogs/dialog-block'
+import { ErrorsBlock } from '../dialogs/errors-block'
+import { useFormScope } from '../dialogs/flow-form'
+import { FunctionDataBlock } from '../dialogs/function-data-block'
+import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
 
 const blocks: Record<string, ComponentType<BlockProps>> = {
   Page: PageBlock,
@@ -117,10 +122,16 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   BooleanField: BooleanFieldBlock,
   UrlField: UrlFieldBlock,
   ChipField: ChipFieldBlock,
+  Dialog: DialogBlock,
+  FunctionData: FunctionDataBlock,
+  Input: InputBlock,
+  Select: SelectBlock,
+  Segmented: SegmentedBlock,
+  Errors: ErrorsBlock,
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', 'TextField', 'NumberField', 'DateField', 'BooleanField', 'UrlField', 'ChipField'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', 'TextField', 'NumberField', 'DateField', 'BooleanField', 'UrlField', 'ChipField', 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors'])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }
@@ -132,7 +143,7 @@ const placed = (children: LayoutChild[], at: string | undefined, ...steps: strin
 const FilledText = ({ text }: { text: string }) => {
   const stack = useScopeStack()
   const params = usePageParamValues()
-  const scope = { ...valueScopeOf(stack), params }
+  const scope = { ...valueScopeOf(stack), params, ...useFormScope() }
   return <>{fillText(text, (path) => valueText(scopeValue(scope, path)))}</>
 }
 
@@ -191,7 +202,9 @@ export const RenderNode = ({ node: written, at }: { node: LayoutNode; at?: strin
   const stack = useScopeStack()
   const params = usePageParamValues()
   const texts = useAppTexts()
-  const node = useMemo(() => withPropTexts(fillProps(written, { ...valueScopeOf(stack), params }), texts), [written, stack, params, texts])
+  // In a dialog, `@form` and `@data` read its inputs and function reads
+  const form = useFormScope()
+  const node = useMemo(() => withPropTexts(fillProps(written, { ...valueScopeOf(stack), params, ...form }), texts), [written, stack, params, form, texts])
   if (node.type === 'Trans' && !node.custom) return <>{renderInline(transChildren(node, texts).map((child) => ({ child })))}</>
   if (node.custom) {
     const Custom = components?.[node.type]

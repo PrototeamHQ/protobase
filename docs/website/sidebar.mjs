@@ -88,6 +88,7 @@ export const referenceGroups = [
       'reference/ui-config',
       'reference/layouts',
       'reference/blocks',
+      'reference/dialogs',
       'reference/custom-components',
       'reference/plugins',
       'reference/remote-resources',

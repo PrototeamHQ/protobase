@@ -1,4 +1,4 @@
-import type { FieldProps } from '@protobase/layout'
+import { isEmptyFieldValue, type FieldProps } from '@protobase/layout'
 import { humanize } from '../../../live/naming'
 import { Skeleton } from '../../../primitives/skeleton'
 import { useAdminMeta } from '../../meta-gate'
@@ -17,18 +17,30 @@ export const fieldLabel = (path: string, viewLabel: string | undefined) => {
 
 /** A label over a value of the record around it; `label={false}` shows the value alone. */
 export const FieldBlock = ({ node, className }: BlockProps) => {
-  const { source, label, format } = propsOf<FieldProps>(node)
+  const { source, label, format, emptyText } = propsOf<FieldProps>(node)
   const { views } = useAdminMeta()
   const value = useScopedPathValue(source)
   if (value.state === 'missing') return null
+  // An empty value reads as `emptyText` when the layout gives one, as the inline field components do
+  const empty = emptyText !== undefined && (value.state === 'plain' || value.state === 'ready') && isEmptyFieldValue('TextField', value.value)
   const shown =
-    value.state === 'loading' ? <Skeleton className="h-4 w-24" /> : value.state === 'plain' ? plainText(value.value) : <FieldValue model={value.model} field={value.field} value={value.value} format={format} />
+    value.state === 'loading' ? (
+      <Skeleton className="h-4 w-24" />
+    ) : empty ? (
+      <span className="text-muted-foreground">{emptyText}</span>
+    ) : value.state === 'plain' ? (
+      plainText(value.value)
+    ) : (
+      <FieldValue model={value.model} field={value.field} value={value.value} format={format} />
+    )
+  const lines = value.state === 'plain' && typeof value.value === 'string' && value.value.includes('\n')
   if (label === false) return <div className={className}>{shown}</div>
   const text = label ?? fieldLabel(source, value.state === 'ready' ? views[value.model.name]?.fields[value.field.name]?.label : undefined)
   return (
     <div className={cn('min-w-0', className)}>
       <div className="text-body text-muted-foreground">{text}</div>
-      <div className="mt-0.5 truncate">{shown}</div>
+      {/* A text of several lines, such as a message a function answered, shows whole, line by line */}
+      <div className={cn('mt-0.5', lines ? 'whitespace-pre-line break-words' : 'truncate')}>{shown}</div>
     </div>
   )
 }

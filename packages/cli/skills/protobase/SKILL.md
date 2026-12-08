@@ -105,6 +105,7 @@ Reference:
 - When using the typed client and hooks → read [Client and live UI](references/reference/client.md)
 - When writing composed pages in JSX → read [Layouts](references/reference/layouts.md)
 - When looking for a built-in layout block and its props → read [Blocks](references/reference/blocks.md)
+- When an action asks in a dialog or calls API functions without UI code → read [Dialogs and flows](references/reference/dialogs.md)
 - When using components and action handlers of your own in layouts → read [Custom components](references/reference/custom-components.md)
 - When building or loading plugins → read [Plugins](references/reference/plugins.md)
 - When using resources another Protobase API serves → read [Remote resources](references/reference/remote-resources.md)

@@ -2,7 +2,7 @@ import type { UnsubscribeLinks } from './mail/unsubscribe/unsubscribe-links'
 import type { FieldDecrypter } from './encryption/decrypt-field-types'
 import type { JobDefinition } from './jobs/job-types'
 import type { Hono } from 'hono'
-import type { PageModel } from '@protobase/layout'
+import type { DialogModel, PageModel } from '@protobase/layout'
 import type { Db, ScopedTables } from '@protobase/query'
 import type { KeyType, ResourceModel, ViewModel } from '@protobase/schema'
 import type { RealtimePrune } from './realtime/realtime-prune'
@@ -129,6 +129,8 @@ export type ScanGuardMode = 'reject' | 'warn' | 'off'
 export type ViewSource = { toModel(): ViewModel }
 
 export type PageSource = { toModel(): PageModel }
+
+export type DialogSource = { toModel(): DialogModel }
 
 /**
  * The admin API, the jobs it needs a worker to run (the delivery of resource events), the pruning of the realtime
