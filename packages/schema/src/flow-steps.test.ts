@@ -35,4 +35,8 @@ describe('flow actions', () => {
   it('posts a null the body writes, which clears a value, and leaves out only a slot without one', () => {
     expect(flowBody({ id: '{{id}}', note: null, reason: '{{@form.reason}}', nested: { at: null } }, (path) => (path === 'id' ? 7 : undefined))).toEqual({ id: 7, note: null, nested: { at: null } })
   })
+
+  it('leaves out an item of a list whose slot has no value, and keeps a null the list writes', () => {
+    expect(flowBody({ ids: ['{{id}}', '{{@form.other}}', null] }, (path) => (path === 'id' ? 7 : undefined))).toEqual({ ids: [7, null] })
+  })
 })
