@@ -173,7 +173,7 @@ export const PrepareRefused: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Prepare and send' }))
-    expect(await within(document.body).findByText('The invoice is no draft')).toBeVisible()
+    await waitFor(() => expect(within(document.body).getByText('The invoice is no draft')).toBeVisible())
     expect(within(document.body).queryByRole('dialog', { name: 'Send invoice' })).toBeNull()
   },
 }
