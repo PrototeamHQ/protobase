@@ -28,6 +28,10 @@ describe('form errors', () => {
     expect(placedErrors(errors, new Set(['from']))).toEqual({ byInput: { from: [{ field: 'from', message: 'a' }] }, rest: [{ field: 'number', message: 'b' }, { message: 'c' }] })
   })
 
+  it('places errors under an input whose name an object has, such as constructor', () => {
+    expect(placedErrors([{ field: 'constructor', message: 'a' }], new Set(['constructor'])).byInput.constructor).toEqual([{ field: 'constructor', message: 'a' }])
+  })
+
   it('refuses an empty required answer and one that is no email address or number', () => {
     const rules = new Map([
       ['from', { label: 'From', required: true }],

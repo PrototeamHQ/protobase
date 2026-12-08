@@ -27,7 +27,8 @@ export const errorText = (error: FormError, texts: ReaderTexts | undefined, fall
 
 /** The errors by the input they name, among `inputs`, and the rest, which the form's error container shows. */
 export const placedErrors = (errors: readonly FormError[], inputs: ReadonlySet<string>) => {
-  const byInput: Record<string, FormError[]> = {}
+  // Without a prototype, so an input may be called `constructor`
+  const byInput: Record<string, FormError[]> = Object.create(null)
   const rest: FormError[] = []
   for (const error of errors) {
     if (error.field !== undefined && inputs.has(error.field)) (byInput[error.field] ??= []).push(error)
