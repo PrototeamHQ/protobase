@@ -71,7 +71,7 @@ The dialog's read plan lists each function read beside its record reads (`reads.
 
 ## Inputs
 
-Each input is named by `name`, which `@form.<name>` reads and a problem's `field` names, and takes `label`, `help`, `required` and `defaultValue`. Their texts and default take `{{…}}` slots, filled where the input draws, so inside a `FunctionData` from its answer.
+Each input is named by `name`, which `@form.<name>` reads and a problem's `field` names, and takes `label`, `help`, `required` and `defaultValue`. Their texts and default take `{{…}}` slots, filled where the input draws, so inside a `FunctionData` from its answer. A default may read another input, such as `defaultValue="Re: {{@form.topic}}"`, but not itself, directly or through other inputs' defaults: the server refuses that when it starts.
 
 | Input | Asks for |
 | --- | --- |
