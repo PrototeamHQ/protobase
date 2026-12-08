@@ -16,17 +16,20 @@ const models = Object.fromEntries(salesResources.map((model) => [model.name, mod
 const prepareAndSend: ActionModel = { name: 'prepare_send', label: 'Prepare and send', bulk: false, when: "status = 'draft'", reason: 'Only a draft', run: { kind: 'flow', steps: [{ call: 'prepare-invoice', body: { id: '{{id}}' } }, ...sendSteps('send')] } }
 const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [...view.actions, ...sendActions, prepareAndSend] } : view))
 
+const prepareOnly = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [prepareAndSend] } : view))
+const readOnly = { read: true, create: false, update: false, delete: false, conditional: [] }
+
 const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 'Refused', status: 409, detail: 'The invoice is no draft' })
 
 // An app with no UI plugin: the dialog, its preview and the send are all the server's. `held` keeps the preview of
 // one From, or of none, from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it;
-// `sending` holds each send until it resolves.
-const FlowApp = ({ held, prepare, sending }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse'; sending?: Promise<void> }) => {
+// `sending` holds each send until it resolves. `alone` leaves Prepare and send the only thing a reader may do with an invoice.
+const FlowApp = ({ held, prepare, sending, alone }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse'; sending?: Promise<void>; alone?: boolean }) => {
   const [sent, setSent] = useState<unknown>()
   const [prepared, setPrepared] = useState<unknown>()
   const [tries, setTries] = useState(0)
   const [client] = useState(() => {
-    const base = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts }).client
+    const base = fakeApi({ resources: salesResources, views: alone ? prepareOnly : views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts, ...(alone && { permissions: { invoices: readOnly } }) }).client
     const send = sendFunctions(setSent)
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name === 'prepare-invoice') {
@@ -253,5 +256,20 @@ export const CancelWhileSending: StoryObj = {
     loaded.send.open()
     await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toBeInTheDocument())
     expect(within(document.body).getByRole('dialog', { name: 'Send again' })).toBeVisible()
+  },
+}
+
+/** A reader whose only button is a flow that its own leading call hides keeps the flow's dialog, and sends. */
+export const PrepareAlone: StoryObj = {
+  render: () => <FlowApp alone />,
+  name: 'Prepare and send (its only button)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Prepare and send' }))
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Send invoice' }))
+    await userEvent.selectOptions(await dialog.findByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Prepare and send' })).toBeEnabled())
+    await userEvent.click(dialog.getByRole('button', { name: 'Prepare and send' }))
+    await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('"from":"billing@veldhuis.example"'))
   },
 }
