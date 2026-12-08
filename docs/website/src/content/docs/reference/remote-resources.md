@@ -125,7 +125,8 @@ What leads out of the source is left out, since the app has no such page or has 
 
 - a relation to a resource the app does not draw from the same source shows the key it holds;
 - related records of such a resource, and related columns that go through such a relation;
-- links to such a resource, and links to a page.
+- links to such a resource, and links to a page;
+- what a [dialog](/reference/dialogs/#flows) reads of such a resource, with what it holds, and a flow whose call needs an input or function read that went with it.
 
 A link in a source's [dialog](/reference/dialogs/#flows) that leads to such a resource or to a page looks like any link, but opens nothing: pressing it shows the error `This resource is not available on the remote server.`, which names neither the resource nor the source.
 

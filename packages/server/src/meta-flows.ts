@@ -1,6 +1,5 @@
-import { pruneDialog, type CallerAccess, type DialogModel } from '@protobase/layout'
+import { flowStepProblems, pruneDialog, type CallerAccess, type DialogModel } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { flowStepProblems } from './check-flows'
 
 /**
  * The view without the flows its caller cannot run: one whose dialog the caller does not get on this resource, whose

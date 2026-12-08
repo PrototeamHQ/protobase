@@ -34,6 +34,8 @@ export type CallerAccess = {
   createPages?: ReadonlySet<string>
   /** Whether the caller may call an API function, which an `Image` draws; without it, no image is kept. */
   functions?: (name: string) => boolean
+  /** Whether every `Link` is kept, as in a source's dialog, whose links out of the source the app draws as such. */
+  anyLinks?: boolean
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
@@ -176,7 +178,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'FunctionData':
       return access.functions?.(String(node.props.function)) ? node : null
     case 'Link':
-      return node.props.to === undefined || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
+      return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
     case 'Show':
       return conditionFits(node.props.when) ? node : null

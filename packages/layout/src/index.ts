@@ -119,6 +119,7 @@ export { page, isPageDefinition, type PageDefinition, type PageModel, type PageO
 export { Dialog, dialog, dialogProblems, isDialogDefinition, isDialogTree, type DialogDefinition, type DialogModel, type DialogProps } from './dialog'
 export { Errors, FunctionData, Input, Segmented, Select, formChoices, formInputTypes, formNames, type ChoiceInputProps, type FormChoice, type FunctionDataProps, type InputProps } from './form-inputs'
 export { checkDialogs, dialogFindings, pruneDialog } from './check-dialog'
+export { flowStepProblems } from './flow-steps'
 export { cardsLayoutOf } from './cards-layout'
 export { maxThreadLimit, messageFieldsProblems, messageStatusProblems, messageTextProblems, threadFields, threadLimitProblems, type MessageFields } from './check-conversation'
 export { threadSort } from './check-time'

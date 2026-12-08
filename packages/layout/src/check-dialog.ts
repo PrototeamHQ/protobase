@@ -36,6 +36,6 @@ export const checkDialogs = (dialogs: readonly DialogModel[], openers: ReadonlyM
  */
 export const pruneDialog = (dialog: DialogModel, resource: string, access: CallerAccess): DialogModel | undefined => {
   const pruned = pruneTree(dialog.tree, access, resource)
-  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions, ...(access.createPages && { createPages: access.createPages }) }).problems.length > 0) return
+  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions, ...(access.createPages && { createPages: access.createPages }), ...(access.anyLinks && { anyLinks: true }) }).problems.length > 0) return
   return { name: dialog.name, resource, ...pruned }
 }
