@@ -152,10 +152,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   }
 
   // A flow's dialog runs the calls of its button; after its last, the flow ends as any action does. A failure is the dialog's to show.
-  // One that no longer runs on the record, such as one whose `when` stopped holding while its dialog was open, says why there.
+  // A flow that started finishes, though its own leading call may have ended its `when`; the API refuses what the person may no longer do.
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
-    const reason = blocked(action)
-    if (reason) throw new Error(reason)
     setRunning(action.name)
     await callFlow(calls, scope, answers).finally(() => setRunning(undefined))
     if (!last) return
@@ -209,6 +207,7 @@ export const useRunAction = (resource: string, name: string, scope: LayoutRecord
     /** Runs a flow's calls before its first dialog, resolving whether the dialog may open. */
     lead: () => (action ? runner.lead(action) : Promise.resolve(false)),
     submit: (values: Record<string, unknown>) => (action ? runner.submit(action, values) : Promise.resolve()),
-    submitFlow: (calls: CallStep[], answers: FlowAnswers, last: boolean) => (action ? runner.submitFlow(action, calls, answers, last) : Promise.resolve()),
+    /** Runs a dialog's calls of the flow `started`, which goes on though the record may no longer show its button. */
+    submitFlow: (started: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => runner.submitFlow(started, calls, answers, last),
   }
 }

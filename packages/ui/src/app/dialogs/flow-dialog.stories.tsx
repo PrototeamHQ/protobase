@@ -11,8 +11,9 @@ import { sendActions, sendDialogs, sendFunctions, sendSteps, sendTexts } from '.
 const session = createStaticSession('story-token', { id: 'story', email: 'sam@veldhuis.example', name: 'Sam Veldhuis', role: 'admin' })
 
 const models = Object.fromEntries(salesResources.map((model) => [model.name, model]))
-// Prepare and send: a call before the dialog, which runs as the button is pressed
-const prepareAndSend: ActionModel = { name: 'prepare_send', label: 'Prepare and send', bulk: false, run: { kind: 'flow', steps: [{ call: 'prepare-invoice', body: { id: '{{id}}' } }, ...sendSteps('send')] } }
+// Prepare and send: a call before the dialog, which runs as the button is pressed and marks the draft sent, so the
+// flow's own `when` stops holding while it runs
+const prepareAndSend: ActionModel = { name: 'prepare_send', label: 'Prepare and send', bulk: false, when: "status = 'draft'", reason: 'Only a draft', run: { kind: 'flow', steps: [{ call: 'prepare-invoice', body: { id: '{{id}}' } }, ...sendSteps('send')] } }
 const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [...view.actions, ...sendActions, prepareAndSend] } : view))
 
 const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 'Refused', status: 409, detail: 'The invoice is no draft' })
@@ -30,6 +31,7 @@ const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<voi
       if (name === 'prepare-invoice') {
         if (prepare === 'refuse') throw notDraft
         await prepare?.until
+        await base.update('invoices', '7', { status: 'sent' }, '*')
         setPrepared(options?.body)
         return { prepared: true }
       }
@@ -160,7 +162,10 @@ export const SendAgainRefused: StoryObj = {
   },
 }
 
-/** A call before the dialog runs as the button is pressed, and the dialog opens once it answered. */
+/**
+ * A call before the dialog runs as the button is pressed, and the dialog opens once it answered. It marks the draft
+ * sent, so the flow's `when` no longer holds, and the flow still finishes.
+ */
 export const PrepareAndSend: StoryObj = {
   loaders: [() => ({ prepare: gate() })],
   render: (_args, { loaded }) => <FlowApp prepare={{ until: loaded.prepare.until }} />,
@@ -173,6 +178,10 @@ export const PrepareAndSend: StoryObj = {
     expect(await within(canvasElement).findByRole('status', { name: 'Prepared' })).toHaveTextContent('{"id":7}')
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Send invoice' }))
     await dialog.findByText('Invoice INV-1107')
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('"from":"billing@veldhuis.example"'))
   },
 }
 
@@ -223,3 +232,4 @@ export const SendFromSource: StoryObj = {
     await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('{"id":7,"kind":"send","number":"INV-1107","from":"billing@veldhuis.example","signature":"sender"}'))
   },
 }
+
