@@ -10,6 +10,7 @@ import { text } from '../pages/messages'
 import { PlanReadsProvider } from '../pages/plan-reads'
 import { RootRecordScope, valueScopeOf, type LayoutRecord } from '../pages/record-scope'
 import { RenderNode } from '../pages/render-node'
+import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
 import { FlowFormProvider, useFlowForm } from './flow-form'
@@ -36,7 +37,17 @@ const DefaultErrors = () => (useFlowForm()?.errorsPlaced ? null : <FormErrors />
  * reads, and its button, which reads the action's label, checks the answers and runs the calls up to the next dialog.
  * While those run the dialog stays open, and a call's problem shows in it; the flow ends after the last.
  */
-export const FlowDialog = ({ action, label, danger, scope, onCancel, onCalls, onDone }: FlowDialogProps) => {
+export const FlowDialog = (props: FlowDialogProps) =>
+  // A flow's dialogs are content of the resource it runs on, wherever its action is drawn
+  props.scope ? (
+    <InResource resource={props.scope.model.name}>
+      <FlowDialogs {...props} />
+    </InResource>
+  ) : (
+    <FlowDialogs {...props} />
+  )
+
+const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }: FlowDialogProps) => {
   const { dialogs = [] } = useAdminMeta()
   const texts = useAppTexts()
   const formId = useId()

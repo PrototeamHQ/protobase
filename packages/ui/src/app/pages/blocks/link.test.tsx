@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SelectInput, type LayoutChild, type LayoutNode } from '@protobase/layout'
 import { Router } from '../../router'
+import { InResource, ResourceOriginContext } from '../in-resource'
 import { PageParamsProvider } from '../page-params'
 import { RenderNode } from '../render-node'
 
@@ -56,5 +57,22 @@ describe('LinkBlock', () => {
       </Router>,
     )
     expect(markup).toBe(`<a href="/payouts?window=30d" ${look}>Payouts</a>`)
+  })
+
+  it("says a source's link to a resource the app does not draw from that source is not available, and keeps one to its own", () => {
+    const billing = { url: 'https://billing.example.com/api/v1', label: 'Billing', resources: ['invoices'] }
+    const originOf = (resource: string) => ({ source: billing.resources.includes(resource) ? billing : undefined, texts: undefined })
+    const inBilling = (link: LayoutNode) =>
+      renderToStaticMarkup(
+        <Router initialUrl="/invoices/7">
+          <ResourceOriginContext.Provider value={originOf}>
+            <InResource resource="invoices">
+              <RenderNode node={link} />
+            </InResource>
+          </ResourceOriginContext.Provider>
+        </Router>,
+      )
+    expect(inBilling(node('Link', { to: { kind: 'record', resource: 'customers', key: 12 } }, ['Customer']))).toBe('<span class="text-muted-foreground">customers is not available from Billing.</span>')
+    expect(inBilling(node('Link', { to: { kind: 'record', resource: 'invoices', key: 8 } }, ['Invoice']))).toBe(`<a href="/invoices/8" ${look}>Invoice</a>`)
   })
 })

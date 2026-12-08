@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type InvokeOptions } from '@protobase/client'
+import { Link, Page, Text, Trans, page, type DialogModel } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -189,15 +190,26 @@ export const PrepareRefused: StoryObj = {
 }
 
 // A shop that draws invoices from a billing app: the Send flow, its dialog, the preview and the send are the billing
-// app's, and the shop's own functions refuse every call.
+// app's, and the shop's own functions refuse every call. The shop's texts have the key of the dialog's refusal too,
+// which its own Mail page shows.
 const billing = { url: 'https://billing.example.com/api/v1', label: 'Billing', resources: ['invoices'] }
+const shopTexts = { locale: 'en', messages: { 'send.from_refused': 'The shop does not mail from {from}' } }
+const mail = page('mail', Page({ title: 'Mail', children: Text({ children: Trans({ i18nKey: 'send.from_refused', values: { from: 'old@veldhuis.example' } }) }) }))
+// The billing app's Send dialog with a link to its own invoice and one to its company, which the shop does not draw from
+// it: the shop has companies of its own, which are others.
+const billingDialogs = sendDialogs(models).map((dialog): DialogModel => {
+  if (dialog.name !== 'send_invoice') return dialog
+  const links = [Link({ to: { kind: 'record', resource: 'invoices', key: '{{id}}' }, children: 'This invoice' }), Link({ to: { kind: 'record', resource: 'companies', key: '{{company_id}}' }, children: 'Its company' })]
+  return { ...dialog, tree: { ...dialog.tree, children: [...dialog.tree.children, ...links] } }
+})
+const companies = salesResources.filter((model) => model.name === 'companies')
 
 const ShopWithBilling = () => {
   const [sent, setSent] = useState<unknown>()
   const [clients] = useState(() => {
-    const shopApi = fakeApi({ resources: [], views: [], rows: {}, sources: [billing] }).client
+    const shopApi = fakeApi({ resources: companies, views: salesViews.filter((view) => view.resource === 'companies'), pages: [mail.toModel()], rows: { companies: salesRows.companies }, texts: shopTexts, sources: [billing] }).client
     const shop = { ...shopApi, invoke: () => Promise.reject(new Error('The shop has no functions')) } as typeof shopApi
-    const billingApi = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts }).client
+    const billingApi = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: billingDialogs, texts: sendTexts }).client
     const source = { ...billingApi, invoke: sendFunctions(setSent) } as typeof billingApi
     return { shop, sources: { [billing.url]: source } }
   })
@@ -209,7 +221,11 @@ const ShopWithBilling = () => {
   )
 }
 
-/** A source's Send runs on the source: its dialog opens in the shop, reads its preview from the source and sends there. */
+/**
+ * A source's Send runs on the source: its dialog opens in the shop, in the source's texts, reads its preview from the
+ * source and sends there. The shop's own page reads the shop's text for the key both have. The dialog's link to the
+ * source's company, which the shop does not draw from it, says so rather than open the shop's own company.
+ */
 export const SendFromSource: StoryObj = {
   render: () => <ShopWithBilling />,
   name: 'Send (from a source)',
@@ -217,9 +233,15 @@ export const SendFromSource: StoryObj = {
   play: async ({ canvasElement }) => {
     const dialog = await open(canvasElement, 'Send', 'Send invoice')
     expect(await dialog.findByText(/You may not send from old@veldhuis.example/)).toBeVisible()
+    expect(dialog.queryByText(/The shop does not mail/)).toBeNull()
+    expect(dialog.getByRole('link', { name: 'This invoice' })).toHaveAttribute('href', '/invoices/7')
+    expect(dialog.getByText('companies is not available from Billing.')).toBeVisible()
+    expect(dialog.queryByRole('link', { name: 'Its company' })).toBeNull()
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
     await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('{"id":7,"kind":"send","number":"INV-1107","from":"billing@veldhuis.example","signature":"sender"}'))
+    await userEvent.click(within(canvasElement).getByRole('link', { name: 'Mail' }))
+    expect(await within(canvasElement).findByText('The shop does not mail from old@veldhuis.example')).toBeVisible()
   },
 }

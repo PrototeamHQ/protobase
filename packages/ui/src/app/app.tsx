@@ -59,6 +59,7 @@ import { NewVersionBanner } from './new-version/new-version-banner'
 import { NewVersionButton } from './new-version/new-version-button'
 import { NewVersionToast } from './new-version/new-version-toast'
 import { Router, useRouter } from './router'
+import { InResource } from './pages/in-resource'
 import { preloadPages, AccountPage, AssistantPanel, CallRings, ComposedPage, ConnectRoute, CreateRoute, FirstOrganizationPage, GuestCallPage, InvitationsPage, ListPage, MembersPage, OrganizationPage, OrganizationsPage, PublicFormPage, RecordPage, RuntimeUpdateButton, SignInPolicyPage } from './lazy-routes'
 import { StaffBanner } from './staff-banner'
 import { useNavRecent } from './use-nav-recent'
@@ -287,12 +288,17 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       page ? <ComposedPage key={page.name} name={page.name} {...(address.tab && { tab: address.tab })} {...(address.params && { params: address.params })} /> : <Notice title={appText('notFound')}>{appText.rich('noPage', { page: address.page })}</Notice>
     ) : drawnFrom && drawnFrom.state !== 'ready' ? (
       <SourceNotice status={drawnFrom} />
-    ) : address.kind === 'create' ? (
-      <CreateRoute key={address.resource} resource={address.resource} values={address.values} />
-    ) : address.kind === 'record' ? (
-      <RecordPage key={`${address.resource}/${address.key}`} resource={address.resource} recordKey={address.key} />
     ) : (
-      <ListPage key={navItemId(address.resource, address.list)} address={address} />
+      // A resource's pages are its content: its source's texts and links for one the app draws from a source
+      <InResource resource={address.resource}>
+        {address.kind === 'create' ? (
+          <CreateRoute key={address.resource} resource={address.resource} values={address.values} />
+        ) : address.kind === 'record' ? (
+          <RecordPage key={`${address.resource}/${address.key}`} resource={address.resource} recordKey={address.key} />
+        ) : (
+          <ListPage key={navItemId(address.resource, address.list)} address={address} />
+        )}
+      </InResource>
     )
 
   // Staff signed in as the user: their banner shows below the top bar until they stop or the session ends. Below it,

@@ -1645,6 +1645,7 @@
     "couldNotDraw": "{name} kon niet worden getekend.",
     "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "unknownBlock": "{type} is geen blok dat deze versie van de app kent.",
+    "notFromSource": "{name} is niet beschikbaar vanuit {source}.",
     "somethingWrong": "Er ging iets mis",
     "needsRecord": "Vraagt een record",
     "cannotChange": "Je kunt dit record niet wijzigen",

@@ -112,6 +112,6 @@ A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dial
 
 `mailbox`, `when`, `otherwise`, `reason` and `variant` work as on [`a.action`](/reference/ui-config/#actions-that-send-from-someones-mailbox): with `mailbox: true` the dialog offers to connect a mailbox while none is linked. The server refuses, when it starts, a dialog the app does not export, a function it does not have and a slot that reads what is not there. In `/api/meta`, a user who may not call a flow's functions or does not get its dialogs does not get the flow.
 
-A flow of a resource the app draws from a [source](/reference/remote-resources/) runs on the source: its dialogs and their texts come from the source's `/meta`, and its function reads and calls go to the source's API.
+A flow of a resource the app draws from a [source](/reference/remote-resources/) runs on the source: its dialogs come from the source's `/meta`, and its function reads and calls go to the source's API. Its dialogs read only the source's texts, so a key the app has too shows the source's text there and the app's on the app's own pages. A link in them to a resource the app does not draw from that source, or to a page, shows that it is not available from the source instead of opening the app's own.
 
 <gap>A flow that opens a dialog cannot run on a list's selected rows or from a list's row menu because running one dialog for several records is not implemented; its record page and an `<Action>` on one record run it.</gap>
