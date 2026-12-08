@@ -4,7 +4,7 @@ import path from 'node:path'
 import { bundleMigrations } from '../bundle/manifest'
 import { snapshotFile } from '../migration/snapshot/snapshot-file'
 
-// The folder `protobase migration` and `protobase auth migration` write to by default.
+// The folder `protobase migration` writes to by default.
 export const projectMigrations = 'db/migrations'
 
 // Copies the project's db/migrations/*.sql, and nothing else of that folder, into the bundle for the serve runtime's

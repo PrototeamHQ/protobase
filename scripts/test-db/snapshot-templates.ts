@@ -50,7 +50,7 @@ export const snapshotTemplates = {
     await exec(db, 'vacuum analyze')
   }),
   /**
-   * A migrated Better Auth store with nothing in it, as `protobase auth migration` writes it: no users, no signing keys.
+   * A migrated Better Auth store with nothing in it, as `protobase migrate` makes it: no users, no signing keys.
    * Every feature with tables of its own is on, so a test turns on any of them over it. With the limits schema its
    * rate limits count in.
    */

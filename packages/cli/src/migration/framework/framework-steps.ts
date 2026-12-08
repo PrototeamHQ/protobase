@@ -1,5 +1,5 @@
 import type { ISql } from 'postgres'
-import { droppedTableIds, recordTable, type KeptModule, type ModuleTargets } from '@protobase/server/internal'
+import { droppedTableIds, recordTable, type ModuleTargets } from '@protobase/server/internal'
 import type { RecordRow } from '../record/record-block'
 import type { AuthTarget } from '../snapshot/auth-target'
 import type { SectionContractions } from '../older-code/trial'
@@ -7,7 +7,7 @@ import { frameworkChange, type FrameworkChange, type Section } from '../snapshot
 import { moduleChanges } from '../snapshot/module-changes'
 import { sameJson } from '../snapshot/same-json'
 import { frameworkRow } from './record-rows'
-import { heldModel, neededModel, reconciledKept, recordedOff, replayedModules, retiredModules, rowDecisions, sameDecisions } from './replay-inputs'
+import { heldModel, neededModel, noDecisions, reconciledKept, recordedOff, replayedModules, retiredModules, sameDecisions } from './replay-inputs'
 import { snapshotFile, snapshotFormat, type Snapshot } from '../snapshot/snapshot-file'
 
 /**
@@ -25,32 +25,14 @@ export type FrameworkTarget = {
 // A row of the record as JSON, so a record made before its `decisions` column reads as one without them.
 type RecordJson = { id: string; protobase_version: string; model: Snapshot['model']; model_hash: string; physical: Snapshot['physical']; decisions?: Snapshot['decisions'] | null }
 
-/**
- * Which of the modules `committed` keeps the database has the tables of, each in the store's schema, or found by the
- * search path without one.
- */
-const keptTablesPresent = async (tx: ISql, committed: Snapshot | undefined) => {
-  const schema = committed?.model.auth?.schema ?? null
-  const kept = committed?.decisions.modules.kept ?? []
-  const names = [...new Set(kept.flatMap(({ tables }) => Object.values(tables).map(({ name }) => name)))]
-  const found = names.length === 0 ? [] : await tx<{ name: string }[]>`select name from unnest(${names}::text[]) as name where to_regclass(case when ${schema}::text is null then quote_ident(name) else quote_ident(${schema}::text) || '.' || quote_ident(name) end) is not null`
-  const present = new Set(found.map(({ name }) => name))
-  return (module: KeptModule) => Object.values(module.tables).every(({ name }) => present.has(name))
-}
-
-/**
- * The framework's schema the database's record holds, as a snapshot: its newest row, with what it decided, or, for a
- * row that records none, as a row of a file Protobase wrote before it applied its own steps, the project's snapshot's
- * decisions as that row's model allows them (`rowDecisions`); `undefined` without a row.
- */
-export const recordedSnapshot = async (tx: ISql, committed: Snapshot | undefined): Promise<Snapshot | undefined> => {
+/** The framework's schema the database's record holds, as a snapshot: its newest row, with what it decided; `undefined` without a row. */
+export const recordedSnapshot = async (tx: ISql): Promise<Snapshot | undefined> => {
   const [found] = await tx<{ found: boolean }[]>`select to_regclass(${recordTable}) is not null as found`
   if (!found!.found) return
   const [newest] = await tx.unsafe<{ row: RecordJson }[]>(`select to_jsonb(h) as row from ${recordTable} h order by applied_at desc limit 1`)
   if (!newest) return
   const { row } = newest
-  const decisions = row.decisions ?? rowDecisions(row.model, committed, await keptTablesPresent(tx, committed))
-  return { format: snapshotFormat, protobaseVersion: row.protobase_version, endsAt: { id: row.id }, modelHash: row.model_hash, model: row.model, decisions, physical: row.physical }
+  return { format: snapshotFormat, protobaseVersion: row.protobase_version, endsAt: { id: row.id }, modelHash: row.model_hash, model: row.model, decisions: row.decisions ?? noDecisions, physical: row.physical }
 }
 
 /** What `migrate` says when the project has no snapshot to apply the framework's steps from. */
@@ -119,7 +101,7 @@ export const refuseSnapshotBehind = (target: FrameworkTarget, protobaseVersion: 
 export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobaseVersion: string, between: readonly Section[] = []): Promise<FrameworkSteps | 'unrecorded' | undefined> => {
   refuseSnapshotBehind(target, protobaseVersion)
   const committed = target.snapshot
-  const before = await recordedSnapshot(tx, committed)
+  const before = await recordedSnapshot(tx)
   // Without a snapshot no module turned off has a choice recorded for its tables, so the steps wait for one.
   if (!committed && moduleChanges(before, target.auth).off.length > 0) return 'unrecorded'
   const off = recordedOff(committed, before, target.auth)

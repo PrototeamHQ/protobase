@@ -42,17 +42,16 @@ const configFile = (url: boolean) => `export default ({ env }: { env: Record<str
 const resourcesFile = "export * from '../../config'\n"
 const rolesFile = "export { roles } from '../../config/roles'\n"
 
-// The auth store's tables in the project's own schema, as `protobase auth migration` would write them.
-// The store as `protobase auth migration` writes it, in a folder of its own, so the record of migrations has it too,
-// then the limits schema as `protobase migrate` applies it.
+// The auth store's tables in the project's own schema and the limits schema sign-in counts its tries in, as
+// `protobase migration` records them in a snapshot of a folder of its own and `protobase migrate` applies them, so the
+// record of migrations has them too.
 const migrateFile = `import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Kysely, PostgresDialect } from 'kysely'
 import pg from 'pg'
 import { appAuthOptions, createAuth, noInput, organizationsInput, storeNames } from '@protobase/server/internal'
-import { writeAuthMigration } from '../../../../packages/cli/src/auth/write-migration'
 import { recordInsert } from '../../../../packages/cli/src/migration/record/record-block'
 import { recordMigration } from '../../../../packages/cli/src/migration/snapshot/run-migration'
 import { protobaseVersion } from '../../../../packages/cli/src/version/version'
@@ -63,13 +62,10 @@ await pool.query(\`create sequence \${schema}.user_ids\`)
 const auth = createAuth(appAuthOptions({ baseURL: 'http://localhost:1', secret: '${secret}', schema }, { db: new Kysely<any>({ dialect: new PostgresDialect({ pool }) }) }))
 const folder = await mkdtemp(path.join(tmpdir(), 'protobase-cli-test-auth-'))
 const dir = path.join(folder, 'db/migrations')
-const file = await writeAuthMigration({ auth, projectDir: folder, dir, name: 'auth' })
-await pool.query(await readFile(file!, 'utf8'))
-// The limits schema sign-in counts its tries in, as \`protobase migrate\` applies it from the snapshot, so the record has it too.
 const target = { names: storeNames(auth), organizationsOn: Boolean(auth.organizations), organizations: organizationsInput(auth.organizations?.options) }
 const { change } = await recordMigration({ projectDir: folder, dir, auth: target, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
 const { next } = change!
-const record = { id: next.endsAt.id, number: null, name: 'limits', protobaseVersion, model: { model: next.model, modelHash: next.modelHash, physical: next.physical }, decisions: next.decisions, additive: true, completed: true }
+const record = { id: next.endsAt.id, number: null, name: \`protobase \${protobaseVersion}\`, protobaseVersion, model: { model: next.model, modelHash: next.modelHash, physical: next.physical }, decisions: next.decisions, additive: true, completed: true }
 await pool.query([...change!.tables, ...change!.objects].map(({ text }) => text).join('\\n') + recordInsert(record, null))
 await rm(folder, { recursive: true, force: true })
 await pool.end()
@@ -97,7 +93,7 @@ export const createAuthProject = async (databaseUrl: string, { url = true } = {}
   await writeFile(path.join(projectDir, 'protobase.config.ts'), configFile(url))
   await writeFile(path.join(projectDir, 'migrate.ts'), migrateFile)
   const migrated = await run(typescriptArgs(path.join(projectDir, 'migrate.ts')), projectDir, env)
-  if (migrated.status !== 0) throw new Error(`auth migration failed:\n${migrated.stderr}`)
+  if (migrated.status !== 0) throw new Error(`auth store migration failed:\n${migrated.stderr}`)
 
   const dispose = async () => {
     await rm(projectDir, { recursive: true, force: true })

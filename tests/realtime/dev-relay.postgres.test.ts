@@ -96,10 +96,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('protobase dev with a re
     // A copy of the app, since protobase dev writes its snapshot and state into the project.
     projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-dev-relay-'))
     await cp(path.join(__dirname, 'app'), projectDir, { recursive: true })
-    // The app's own `protobase auth migration` records the template's store in the record of migrations, which dev reads.
+    // The app's own `protobase migration baseline` records the template's store in the record of migrations, which dev reads.
     const env = { DATABASE_URL: database.url, PROTOBASE_SECRET: secret }
-    const recorded = await run([bin, 'auth', 'migration'], projectDir, env)
-    if (recorded.status !== 0) throw new Error(`protobase auth migration failed:\n${recorded.stderr}`)
+    const recorded = await run([bin, 'migration', 'baseline'], projectDir, env)
+    if (recorded.status !== 0) throw new Error(`protobase migration baseline failed:\n${recorded.stderr}`)
     const migrations = path.join(projectDir, 'db/migrations')
     for (const file of await readdir(migrations)) await database.exec(await readFile(path.join(migrations, file), 'utf8'))
     // The jobs schema, change capture and relay made above, as a migration of the app would record them, with the

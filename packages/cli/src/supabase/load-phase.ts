@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { loadConfigOrganizations } from '../auth/config-organizations'
-import { writeAuthMigration } from '../auth/write-migration'
 import { configModules } from '../config/project-modules'
 import { configFileOf } from '../config/read-config'
 import { loadSourceConfig } from '../config/source-config'
@@ -77,8 +75,9 @@ export const freshMigrationConfig = async (projectDir: string) => {
 }
 
 /**
- * Records in the snapshot the rest of the framework's schema the config of the project in `projectDir` needs, such as
- * the limits schema sign-in counts its tries in, as `protobase migration` records it, for `protobase migrate` to apply
+ * Records in the snapshot the framework's schema the config of the project in `projectDir` needs, Better Auth's tables
+ * next to auth.users and the schema modules, such as the limits schema sign-in counts its tries in, as
+ * `protobase migration` records it, for `protobase migrate` to apply
  * with the migrations, from the config as the import left it, with the jobs it may just have added.
  */
 export const recordFrameworkSchema = async (projectDir: string, migrationsDir: string) => {
@@ -90,20 +89,20 @@ export const recordFrameworkSchema = async (projectDir: string, migrationsDir: s
  * The import's second run, once the schema migration is applied: loads the data dump, with the replay of Vault's
  * secrets, pgmq's queues and pg_cron's jobs when the dump made one, in one transaction, deletes both, scaffolds the
  * config from the imported tables of the app's schemas, leaving the project's own alone and making those of the
- * `supabase_realtime` publication live, writes the pg_cron jobs it converts as the project's recurring jobs, writes
- * the migrations that let Supabase's users sign in with Better Auth (its own tables, as `protobase auth migration`
- * plans them on the loaded auth.users, then the users' columns and accounts), and writes the report. The project's
+ * `supabase_realtime` publication live, writes the pg_cron jobs it converts as the project's recurring jobs, records
+ * Better Auth's tables next to auth.users in the snapshot with the rest of the framework's schema, writes the migration
+ * of the users' accounts that lets Supabase's users sign in with Better Auth, and writes the report. The project's
  * auth keeps a connection pool open, so the process must end itself.
  */
 export const runLoadPhase = async (options: LoadOptions, out: (text: string) => void) => {
   const state = importState(options.projectDir)
   const manifest = await state.readManifest()
   if (!existsSync(path.join(options.migrationsDir, manifest.migration))) throw new Error(`The import's migration ${manifest.migration} is not in ${options.migrationsDir}; remove supabase-import/ and import again`)
-  // Before the data too, so a snapshot the auth migration would refuse stops the import while it can still run again.
+  // Before the data too, so a snapshot the recording would refuse stops the import while it can still run again.
   refuseInconsistent(await readSnapshot(options.projectDir), await readMigrationFiles(options.migrationsDir))
   await checkReady(options.targetUrl, options.projectDir, manifest)
   // Loaded before the data, so a project whose auth does not load fails while the import can still run again.
-  const auth = await loadProjectAuth(options.projectDir)
+  await loadProjectAuth(options.projectDir)
 
   const replay = state.hasReplay() ? state.replay : undefined
   await writeFile(state.load, loadScript(state.data, manifest.tables, replay), { mode: 0o600 })
@@ -126,10 +125,8 @@ export const runLoadPhase = async (options: LoadOptions, out: (text: string) => 
   const jobsWired = await writeCronJobs(options.projectDir, cron)
   if (cron.length > 0) out(`wrote ${cron.length} of pg_cron's jobs as recurring jobs in jobs/\n`)
 
-  const authFile = await writeAuthMigration({ auth, projectDir: options.projectDir, dir: options.migrationsDir, name: 'auth', organizations: await loadConfigOrganizations(options.projectDir) })
-  if (authFile) out(`wrote ${path.relative(options.projectDir, authFile)}, Better Auth's tables next to auth.users\n`)
   const recorded = await recordFrameworkSchema(options.projectDir, options.migrationsDir)
-  if (recorded.snapshot) out(`recorded in ${path.relative(options.projectDir, recorded.snapshot)} the rest of the framework's schema the config needs, which \`protobase migrate\` applies\n`)
+  if (recorded.snapshot) out(`recorded in ${path.relative(options.projectDir, recorded.snapshot)} Better Auth's tables next to auth.users and the rest of the framework's schema the config needs, which \`protobase migrate\` applies\n`)
   const accountsFile = await writeMigration(options.migrationsDir, 'supabase_accounts', accountsMigration())
   out(`wrote ${path.relative(options.projectDir, path.join(options.migrationsDir, accountsFile))}, the users' accounts with their Supabase passwords and social providers\n`)
 

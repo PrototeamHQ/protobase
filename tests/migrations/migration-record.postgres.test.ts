@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
-import { writeAuthMigration } from '../../packages/cli/src/auth/write-migration'
 import { recordBlock, type RecordRow } from '../../packages/cli/src/migration/record/record-block'
 import { checkMigrationRecord } from '../../packages/server/src/migration-record/check-record'
 import { writeBaseline } from '../../packages/cli/src/migration/baseline/write-baseline'
@@ -43,17 +42,6 @@ const row = (name: string, model: RecordModel, rest: Partial<RecordRow> & { phys
   return { id: name, number: Number(name.split('_')[0]), name, protobaseVersion: '1.1.0', model: { model, modelHash: modelHash(model), physical }, additive: true, completed: true, ...other }
 }
 
-// The store as this version's `protobase auth migration` writes it, applied, in a project of its own, which the test
-// removes unless it goes on writing migrations there.
-const migratedByThisVersion = async (database: PostgresDatabase, keep = false) => {
-  const auth = authOn(database)
-  const project = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
-  const file = await writeAuthMigration({ auth, projectDir: project, dir: path.join(project, 'db/migrations'), name: 'auth' })
-  await database.exec(await readFile(file!, 'utf8'))
-  if (!keep) await rm(project, { recursive: true, force: true })
-  return { auth, project }
-}
-
 // The config's auth store, as `protobase migration` and `migrate` read it.
 const targetOf = (auth: AdminAuth) => ({ names: storeNames(auth), organizationsOn: false, organizations: undefined })
 
@@ -73,6 +61,17 @@ const recorded = (project: string, auth: AdminAuth, modules: ModuleTargets, writ
     await applyMigrations(client, path.join(project, 'db/migrations'), () => {}, { framework }).finally(() => client.end())
   },
 })
+
+// The store as this version's `protobase migration` records it and `protobase migrate` applies it, in a project of its
+// own, which the test removes unless it goes on writing migrations there.
+const migratedByThisVersion = async (database: PostgresDatabase, keep = false) => {
+  const auth = authOn(database)
+  const project = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
+  const written = await recordMigration({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: targetOf(auth), modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: () => 'auth-id' })
+  await recorded(project, auth, {}, written).apply(database)
+  if (!keep) await rm(project, { recursive: true, force: true })
+  return { auth, project }
+}
 
 // `protobase migration` of the project with the jobs schema on, from its snapshot, compared with `database` when given.
 const migrateWithJobs = async (project: string, auth: AdminAuth, database?: PostgresDatabase) =>
