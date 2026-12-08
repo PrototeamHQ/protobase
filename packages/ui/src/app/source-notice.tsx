@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { isApiError } from '@protobase/client'
+import { SourceMetaError, isApiError } from '@protobase/client'
 import type { SourceStatus } from '../data/meta-data'
 import { keys } from '../data/query-keys'
 import { Button } from '../primitives/button'
@@ -8,6 +8,7 @@ import { text as appText } from './messages'
 
 // What went wrong, in words for the person using the app: the API's own problem when it answered with one.
 const reason = (error: Error) => {
+  if (error instanceof SourceMetaError) return error.message
   if (!isApiError(error)) return appText('noAnswer')
   if (error.status === 401 || error.status === 403) return appText('signInRefused', { message: error.message })
   return error.message

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { f, l, resource, view } from '@protobase/schema'
-import { sourceMeta } from './source-meta'
+import { SourceMetaError, sourceMeta } from './source-meta'
 import type { Meta } from './types'
 
 const customers = resource('customers').table('customers').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id)
@@ -65,5 +65,11 @@ describe('sourceMeta', () => {
       { kind: 'tab', title: 'Kept', items: [{ kind: 'related', title: 'Notes in a tab', resource: 'notes', field: 'ticket_id', button: { label: 'Ticket', to: { kind: 'record', resource: 'tickets', key: '{{ticket_id}}' } } }] },
     ])
     expect(ticketsView!.actions.map((action) => action.name)).toEqual(['notes', 'web', 'close'])
+  })
+
+  it('refuses a flow of a view it draws, naming the source and the flow', () => {
+    const send = { name: 'send', label: 'Send', bulk: false, run: { kind: 'flow' as const, steps: [{ dialog: 'send_ticket' }] } }
+    const withFlow = { ...deskMeta, views: deskMeta.views.map((entry) => ({ ...entry, actions: [...entry.actions, send] })) }
+    expect(() => sourceMeta(withFlow, desk)).toThrow(new SourceMetaError('Service desk serves the flow "send" on tickets, which an app cannot run from a source yet'))
   })
 })

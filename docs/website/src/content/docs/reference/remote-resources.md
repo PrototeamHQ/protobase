@@ -126,6 +126,8 @@ What leads out of the source is left out, since the app has no such page or has 
 - related records of such a resource, and related columns that go through such a relation;
 - links to such a resource, and links to a page.
 
+<gap>A source's [flow actions](/reference/dialogs/#flows) cannot run in the app because carrying a source's dialogs over is not implemented; a source whose views the app draws with a flow shows as unavailable, naming the source and the flow.</gap>
+
 The source's composed pages, user menu, bottom bar, assistant and plugins are its own app's; the app draws only resources. The app's own config cannot name a remote resource either, in its user menu, bottom bar or pages, since it is not there when the server starts.
 
 A batch write goes to the one API its writes are for. One that writes to the app's own resources and a source's, or to two sources, cannot be atomic and is refused before anything is sent.
