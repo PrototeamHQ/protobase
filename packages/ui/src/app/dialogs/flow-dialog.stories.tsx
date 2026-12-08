@@ -181,8 +181,8 @@ export const PrepareAndSend: StoryObj = {
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Send invoice' }))
     await dialog.findByText('Invoice INV-1107')
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
-    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
-    await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Prepare and send' })).toBeEnabled())
+    await userEvent.click(dialog.getByRole('button', { name: 'Prepare and send' }))
     await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('"from":"billing@veldhuis.example"'))
   },
 }
@@ -243,7 +243,7 @@ export const CancelWhileSending: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement, loaded }) => {
     const first = await open(canvasElement, 'Send', 'Send invoice')
-    await userEvent.selectOptions(first.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
+    await userEvent.selectOptions(await first.findByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
     await waitFor(() => expect(first.getByRole('button', { name: 'Send' })).toBeEnabled())
     await userEvent.click(first.getByRole('button', { name: 'Send' }))
     await userEvent.click(first.getByRole('button', { name: 'Cancel' }))
