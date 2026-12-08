@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
+import { createStaticSession, type InvokeOptions } from '@protobase/client'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
 import { salesResources, salesRows, salesViews } from '../pages/guide/sales-domain'
@@ -12,12 +12,18 @@ const session = createStaticSession('story-token', { id: 'story', email: 'sam@ve
 const models = Object.fromEntries(salesResources.map((model) => [model.name, model]))
 const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [...view.actions, ...sendActions] } : view))
 
-// An app with no UI plugin: the dialog, its preview and the send are all the server's
-const FlowApp = () => {
+// An app with no UI plugin: the dialog, its preview and the send are all the server's. `held` keeps the preview of
+// one From from answering until it resolves.
+const FlowApp = ({ held }: { held?: { from: string; until: Promise<void> } }) => {
   const [sent, setSent] = useState<unknown>()
   const [client] = useState(() => {
     const base = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts }).client
-    return { ...base, invoke: sendFunctions(setSent) } as typeof base
+    const send = sendFunctions(setSent)
+    const invoke = async (name: string, options?: InvokeOptions) => {
+      if (name === 'send-preview' && held && options?.query?.from === held.from) await held.until
+      return send(name, options)
+    }
+    return { ...base, invoke } as typeof base
   })
   return (
     <div className="h-screen">
@@ -61,6 +67,29 @@ export const SendFromAnother: StoryObj = {
 }
 
 /** The send refuses the From address with a problem that names no input: it shows where `<Errors />` sits, and the dialog stays open. */
+// A promise the story's play resolves, which holds an answer until then
+const gate = () => {
+  let open = () => {}
+  const until = new Promise<void>((resolve) => (open = resolve))
+  return { until, open }
+}
+
+/** While the preview reads again for another From, the button waits, so the send never goes out with the older preview. */
+export const SendWhilePreviewReads: StoryObj = {
+  loaders: [() => ({ preview: gate() })],
+  render: (_args, { loaded }) => <FlowApp held={{ from: 'sam@veldhuis.example', until: loaded.preview.until }} />,
+  name: 'Send (preview reading)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement, loaded }) => {
+    const dialog = await open(canvasElement, 'Send', 'Send invoice')
+    await dialog.findByText(/You may not send from old@veldhuis.example/)
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'sam@veldhuis.example')
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeDisabled())
+    loaded.preview.open()
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
+  },
+}
+
 export const SendRefused: StoryObj = {
   render: () => <FlowApp />,
   name: 'Send (refused)',

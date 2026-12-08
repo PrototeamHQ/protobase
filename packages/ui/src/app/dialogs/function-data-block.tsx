@@ -28,6 +28,13 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
 
   const answered = form?.answered
   const readFailed = form?.readFailed
+  const reading = form?.reading
+  // While it reads, what it shows may answer an earlier query, which the form must not send with the inputs
+  const busy = read.isFetching || read.isPlaceholderData
+  useEffect(() => {
+    reading?.(name, busy)
+  }, [reading, name, busy])
+  useEffect(() => () => reading?.(name, false), [reading, name])
   useEffect(() => {
     if (current !== undefined) answered?.(name, current)
   }, [answered, name, current])

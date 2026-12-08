@@ -59,7 +59,7 @@ export const FlowDialog = ({ action, label, danger, scope, onCancel, onCalls, on
       {(form) => {
         const submit = async () => {
           setFailure(undefined)
-          if (!form.check() || mailbox.blocked) return
+          if (form.busy || !form.check() || mailbox.blocked) return
           setRunning(true)
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(part.calls, reached, last).then(
@@ -84,7 +84,7 @@ export const FlowDialog = ({ action, label, danger, scope, onCancel, onCalls, on
             actions={
               <>
                 <Button onClick={onCancel}>{text('cancel')}</Button>
-                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || mailbox.blocked}>
+                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || mailbox.blocked}>
                   {label}
                 </Button>
               </>

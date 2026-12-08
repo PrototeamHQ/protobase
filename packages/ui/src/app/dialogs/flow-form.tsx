@@ -26,6 +26,8 @@ type FlowForm = {
   placeErrors: () => () => void
   answered: (name: string, answer: unknown) => void
   readFailed: (name: string, errors: FormError[]) => void
+  /** Marks a function read as reading or not; while one is, its answer may be an earlier query's. */
+  reading: (name: string, busy: boolean) => void
 }
 
 // Every input of the tree before any draws, holding its `defaultValue` when that is fixed; one filled where it draws
@@ -55,6 +57,8 @@ export type FlowFormHandle = {
   data: Readonly<Record<string, unknown>>
   /** Whether any error is open, which holds the dialog's button. */
   blocked: boolean
+  /** Whether a function read is still reading, which holds the button too, so no answer goes out with an older read's. */
+  busy: boolean
   check: () => boolean
   fail: (errors: FormError[]) => void
 }
@@ -66,6 +70,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const [data, setData] = useState<Record<string, unknown>>({})
   const [sources, setSources] = useState<ErrorSources>({ checks: [], reads: {}, call: [] })
   const [containers, setContainers] = useState(0)
+  const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
   const all = [...sources.checks, ...Object.values(sources.reads).flat(), ...sources.call]
@@ -91,12 +96,22 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
     setSources((current) => (current.reads[name] ? { ...current, reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => read !== name)) } : current))
   }, [])
   const readFailed = useCallback((name: string, failed: FormError[]) => setSources((current) => ({ ...current, reads: { ...current.reads, [name]: failed } })), [])
+  const reading = useCallback((name: string, busy: boolean) => {
+    setBusyReads((current) => {
+      if (current.has(name) === busy) return current
+      const next = new Set(current)
+      if (busy) next.add(name)
+      else next.delete(name)
+      return next
+    })
+  }, [])
 
-  const form: FlowForm = { values, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed }
+  const form: FlowForm = { values, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     data,
     blocked: all.length > 0,
+    busy: busyReads.size > 0,
     check: () => {
       const refused = validationErrors(drawn, values)
       setSources((current) => ({ ...current, checks: refused }))
