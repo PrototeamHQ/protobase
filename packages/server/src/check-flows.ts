@@ -17,7 +17,10 @@ const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<strin
   }
   const [name] = parsed.names
   if (parsed.variable === 'root') return name === undefined || Object.hasOwn(model.fields, name) ? undefined : `"{{${path}}}": "${name}" is no field of ${model.name}`
-  if (parsed.variable === 'form') return name !== undefined && inputs.has(name) ? undefined : `"{{${path}}}" names no input of the dialogs before it`
+  if (parsed.variable === 'form') {
+    if (name === undefined || !inputs.has(name)) return `"{{${path}}}" names no input of the dialogs before it`
+    return parsed.names.length > 1 ? `"{{${path}}}" reads into the input "${name}", whose value is no record` : undefined
+  }
   if (parsed.variable === 'data') return name !== undefined && data.has(name) ? undefined : `"{{${path}}}" names no <FunctionData> of the dialogs before it`
   return `"{{${path}}}" reads @${parsed.variable}, which a flow does not have`
 }
