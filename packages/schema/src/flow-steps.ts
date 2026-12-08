@@ -52,10 +52,12 @@ const fillValue = (value: unknown, lookup: (path: string) => unknown): unknown =
   }
   if (Array.isArray(value)) return value.map((item) => fillValue(item, lookup))
   if (!isObject(value)) return value
+  // Only a whole slot without a value is left out; a `null` the body writes is posted as it is
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, item]): Array<[string, unknown]> => {
       const filled = fillValue(item, lookup)
-      return hasValue(filled) ? [[key, filled]] : []
+      const emptySlot = typeof item === 'string' && wholePlaceholder(item) !== undefined && !hasValue(filled)
+      return emptySlot ? [] : [[key, filled]]
     }),
   )
 }

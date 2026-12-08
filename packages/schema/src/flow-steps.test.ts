@@ -31,4 +31,8 @@ describe('flow actions', () => {
     const body = { id: '{{id}}', kind: 'send', from: '{{@form.from}}', to: '{{@form.to}}', note: '{{@form.note}}', number: '{{@data.preview.number}}', subject: 'Invoice {{@data.preview.number}}' }
     expect(flowBody(body, (path) => values[path])).toEqual({ id: 7, kind: 'send', from: '', number: '2026-001', subject: 'Invoice 2026-001' })
   })
+
+  it('posts a null the body writes, which clears a value, and leaves out only a slot without one', () => {
+    expect(flowBody({ id: '{{id}}', note: null, reason: '{{@form.reason}}', nested: { at: null } }, (path) => (path === 'id' ? 7 : undefined))).toEqual({ id: 7, note: null, nested: { at: null } })
+  })
 })
