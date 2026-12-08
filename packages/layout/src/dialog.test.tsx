@@ -1,6 +1,6 @@
 /** @jsxImportSource @protobase/layout */
 import { describe, expect, it } from 'vitest'
-import { Field, Page, Show } from './blocks'
+import { Field, Link, Page, Show } from './blocks'
 import { checkDialogs, dialogFindings, pruneDialog } from './check-dialog'
 import { Dialog, dialog } from './dialog'
 import { Text } from './elements'
@@ -101,6 +101,18 @@ describe('dialog checks', () => {
     ).toModel()
     expect(pruneDialog(choices, 'invoices', { models, permissions: {}, actions: () => new Set(), functions: () => true })?.name).toBe('choose_sender')
     expect(pruneDialog(choices, 'invoices', { models, permissions: {}, actions: () => new Set(), functions: () => false })).toBeUndefined()
+  })
+
+  it('keeps a link to a custom create page whose values are no fields of the resource, and leaves it out without one', () => {
+    const credit = dialog(
+      'credit',
+      <Dialog title="Credit">
+        <Link to={{ kind: 'create', resource: 'invoices', values: { credits: '{{id}}' } }}>Credit note</Link>
+      </Dialog>,
+    ).toModel()
+    const access = { models, permissions: {}, actions: () => new Set<string>(), functions: () => true }
+    expect(pruneDialog(credit, 'invoices', { ...access, createPages: new Set(['invoices']) })?.name).toBe('credit')
+    expect(pruneDialog(credit, 'invoices', access)?.tree.children).toEqual([])
   })
 })
 
