@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import pg from 'pg'
@@ -10,7 +10,9 @@ import { betterAuthAuthenticator, createAuth, organizationsInput, plainStoreDb, 
 import { writeAuthMigration } from '../../src/auth/write-migration'
 import { applyMigrations } from '../../src/migration/apply-migrations'
 import { trialContractions } from '../../src/migration/older-code/trial'
-import { runMigration, type MigrationRun } from '../../src/migration/snapshot/run-migration'
+import type { AuthTarget } from '../../src/migration/snapshot/auth-target'
+import { recordMigration, type MigrationRun, type MigrationWritten } from '../../src/migration/snapshot/run-migration'
+import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
 import { databaseReachable, testDatabaseUrl } from '../support/database'
 import { withDatabase } from '../support/serve-process'
 
@@ -67,21 +69,33 @@ const deviceTables = async (databaseUrl: string) => {
   }
 }
 
-const project = async () => {
+// A project, with the auth store its config asked for when `protobase migration` last ran.
+type Project = { projectDir: string; dir: string; auth?: AuthTarget }
+
+const project = async (): Promise<Project> => {
   const projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-modules-'))
   dirs.push(projectDir)
   return { projectDir, dir: path.join(projectDir, 'db/migrations') }
 }
 
-// `protobase migration` for `auth`, with the database's rows counted when `database` is set.
-const migration = (where: { projectDir: string; dir: string }, auth: AdminAuth, run: Partial<MigrationRun> = {}) =>
-  runMigration({ ...where, auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: randomUUID, ...run })
+// `protobase migration` for `target`, with the database's rows counted when `database` is set.
+const migrationFor = (where: Project, target: AuthTarget, run: Partial<MigrationRun> = {}) => {
+  where.auth = target
+  return recordMigration({ projectDir: where.projectDir, dir: where.dir, auth: target, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: randomUUID, ...run })
+}
 
-// `protobase migrate`, with `--force` or without.
-const migrate = async (databaseUrl: string, dir: string, force = false) => {
+// `protobase migration` for `auth`.
+const migration = (where: Project, auth: AdminAuth, run: Partial<MigrationRun> = {}) => migrationFor(where, { names: storeNames(auth), organizationsOn: false, organizations: undefined }, run)
+
+// The framework's steps a run of `protobase migration` recorded.
+const stepsOf = ({ change }: MigrationWritten) => change!.tables.map(({ text }) => text).join('\n')
+
+// `protobase migrate`, with `--force` or without: the project's files and the framework's steps its snapshot records.
+const migrate = async (databaseUrl: string, where: Project, force = false) => {
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
   try {
-    return await applyMigrations(sql, dir, () => {}, { force })
+    const framework = { target: { snapshot: await readSnapshot(where.projectDir), auth: where.auth, modules: {} }, protobaseVersion: '1.0.0' }
+    return await applyMigrations(sql, where.dir, () => {}, { force, framework })
   } finally {
     await sql.end()
   }
@@ -122,14 +136,13 @@ describe.skipIf(!reachable)('device sign-in turned on', () => {
     const databaseUrl = await createDatabase()
     const where = await project()
     await migration(where, authOf(databaseUrl, false))
-    await migrate(databaseUrl, where.dir)
+    await migrate(databaseUrl, where)
     expect(await deviceTables(databaseUrl)).toEqual([])
 
     const on = authOf(databaseUrl, false, true)
     await expect(checkMigrationRecord(plainStoreDb(on), runtimeModel(on, {}), '1.0.0')).rejects.toThrow(/so the server will not start/)
-    const file = await migration(where, on)
-    expect(await readFile(file!, 'utf8')).toContain('-- platform_devices 1 platform_devices: ')
-    await migrate(databaseUrl, where.dir)
+    expect(stepsOf(await migration(where, on))).toContain('-- platform_devices 1 platform_devices: ')
+    await migrate(databaseUrl, where)
     expect(await deviceTables(databaseUrl)).toEqual(['device_session', 'refused_account'])
     await expect(checkMigrationRecord(plainStoreDb(on), runtimeModel(on, {}), '1.0.0')).resolves.toBeUndefined()
   })
@@ -141,7 +154,7 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     const where = await project()
     const on = authOf(databaseUrl, true)
     await migration(where, on)
-    await migrate(databaseUrl, where.dir)
+    await migrate(databaseUrl, where)
     // The limits schema sign-in counts its tries in, which the migration here leaves to the app's config.
     const limits = postgres(databaseUrl, { max: 1, onnotice: () => {} })
     await limits.unsafe(limitsSchemaSql())
@@ -153,7 +166,7 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     const off = authOf(databaseUrl, false)
     await expect(checkMigrationRecord(plainStoreDb(off), runtimeModel(off, {}), '1.0.0')).rejects.toThrow(/so the server will not start/)
     await migration(where, off, { off: 'keep' })
-    await migrate(databaseUrl, where.dir)
+    await migrate(databaseUrl, where)
     await expect(checkMigrationRecord(plainStoreDb(off), runtimeModel(off, {}), '1.0.0')).resolves.toBeUndefined()
     expect(await count(databaseUrl, 'personal_access_token')).toBe(1)
     await setUserRole(off, { email: 'ana@example.com', role: 'support' })
@@ -161,12 +174,12 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     // On again: refused while the kept table holds a row, in the CLI and in the file, and let through with --force.
     const again = authOf(databaseUrl, true)
     await expect(migration(where, again, { database: { url: databaseUrl, parts: [], contractions: (sections) => trialContractions(databaseUrl, sections), readModule: async () => undefined } })).rejects.toThrow(
-      'personal_access_tokens is on again while its kept tables hold rows: personal_access_token 1. Delete them in a migration of the project\'s own first, or bring them back: pass --force to write the migration, and apply it with `protobase migrate --force`',
+      'personal_access_tokens is on again while its kept tables hold rows: personal_access_token 1. Delete them in a migration of the project\'s own first, or bring them back: pass --force to record it, and apply it with `protobase migrate --force`',
     )
-    const file = await migration(where, again, { database: { url: databaseUrl, parts: [], contractions: (sections) => trialContractions(databaseUrl, sections), readModule: async () => undefined }, force: true })
-    expect(await readFile(file!, 'utf8')).toContain('-- personal_access_tokens on again:')
-    await expect(migrate(databaseUrl, where.dir)).rejects.toThrow('The personal_access_tokens module was kept while off, and its tables still hold rows: personal_access_token 1.')
-    expect(await migrate(databaseUrl, where.dir, true)).toEqual([path.basename(file!)])
+    const written = await migration(where, again, { database: { url: databaseUrl, parts: [], contractions: (sections) => trialContractions(databaseUrl, sections), readModule: async () => undefined }, force: true })
+    expect(stepsOf(written)).toContain('-- personal_access_tokens on again:')
+    await expect(migrate(databaseUrl, where)).rejects.toThrow('The personal_access_tokens module was kept while off, and its tables still hold rows: personal_access_token 1.')
+    expect(await migrate(databaseUrl, where, true)).toEqual([])
     await expect(checkMigrationRecord(plainStoreDb(again), runtimeModel(again, {}), '1.0.0')).resolves.toBeUndefined()
 
     // The token carries `sales`, which Ana no longer holds; once she does again, it acts, until she is banned or it expires.
@@ -186,14 +199,14 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     const databaseUrl = await createDatabase()
     const where = await project()
     await migration(where, authOf(databaseUrl, true))
-    await migrate(databaseUrl, where.dir)
+    await migrate(databaseUrl, where)
     await migration(where, authOf(databaseUrl, false), { off: 'keep' })
-    await migrate(databaseUrl, where.dir)
+    await migrate(databaseUrl, where)
     const again = authOf(databaseUrl, true)
     const confirmRevival = vi.fn(async () => false)
-    expect(await migration(where, again, { database: { url: databaseUrl, parts: [], contractions: (sections) => trialContractions(databaseUrl, sections), readModule: async () => undefined }, confirmRevival })).toBeDefined()
+    expect((await migration(where, again, { database: { url: databaseUrl, parts: [], contractions: (sections) => trialContractions(databaseUrl, sections), readModule: async () => undefined }, confirmRevival })).snapshot).toBeDefined()
     expect(confirmRevival).not.toHaveBeenCalled()
-    expect(await migrate(databaseUrl, where.dir)).toHaveLength(1)
+    expect(await migrate(databaseUrl, where)).toEqual([])
     await expect(checkMigrationRecord(plainStoreDb(again), runtimeModel(again, {}), '1.0.0')).resolves.toBeUndefined()
   })
 
@@ -204,14 +217,14 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
     pools.push(pool)
     const on = createAuth({ database: pool, baseURL: origin, secret, mailer: false, operator: false, signInProviders: [], organizations })
-    await runMigration({ ...where, auth: { names: storeNames(on), organizationsOn: true, organizations }, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: randomUUID })
-    await migrate(databaseUrl, where.dir)
+    await migrationFor(where, { names: storeNames(on), organizationsOn: true, organizations })
+    await migrate(databaseUrl, where)
     const off = authOf(databaseUrl, false)
-    await runMigration({ ...where, auth: { names: storeNames(off), organizationsOn: false, organizations }, modules: {}, database: undefined, protobaseVersion: '1.0.0', newId: randomUUID, off: 'keep' })
-    await migrate(databaseUrl, where.dir)
+    await migrationFor(where, { names: storeNames(off), organizationsOn: false, organizations }, { off: 'keep' })
+    await migrate(databaseUrl, where)
 
     // The sign-in has no organizations while they are off; the config still gives their default.
-    await expect(writeAuthMigration({ ...where, name: 'auth', auth: off })).rejects.toThrow('organizations.default is not set, and organizations were on')
-    expect(await writeAuthMigration({ ...where, name: 'auth', auth: off, organizations })).toBeUndefined()
+    await expect(writeAuthMigration({ projectDir: where.projectDir, dir: where.dir, name: 'auth', auth: off })).rejects.toThrow('organizations.default is not set, and organizations were on')
+    expect(await writeAuthMigration({ projectDir: where.projectDir, dir: where.dir, name: 'auth', auth: off, organizations })).toBeUndefined()
   })
 })

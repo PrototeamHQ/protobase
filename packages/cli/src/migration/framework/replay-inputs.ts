@@ -1,8 +1,57 @@
-import type { ModuleTargets, SchemaModuleId } from '@protobase/server/internal'
-import type { Snapshot } from '../snapshot/snapshot-file'
+import type { KeptModule, ModuleId, ModuleTargets, SchemaModuleId } from '@protobase/server/internal'
+import type { OffChoices } from '../snapshot/auth-difference'
+import type { AuthTarget } from '../snapshot/auth-target'
+import { moduleChanges } from '../snapshot/module-changes'
+import { sameJson } from '../snapshot/same-json'
+import { snapshotFile, type Snapshot } from '../snapshot/snapshot-file'
 
-// What `migrate` replays the project's snapshot with, beside the config: the modules it keeps that the config no longer
-// needs, and what of its model the database can be held to.
+// What `migrate` replays the project's snapshot with, beside the config: the choices it recorded, the modules it keeps
+// that the config no longer needs, and what of its model and decisions the database can be held to.
+
+const noDecisions: Snapshot['decisions'] = { modules: { kept: [], archived: [] }, organizations: { everOn: false, defaultOrganization: null } }
+
+/**
+ * What a row of the record decided, for one that records none, as a row of a file Protobase wrote before it applied its
+ * own steps: the snapshot's decisions, but for the modules the row has on, which it neither keeps nor archives, and those
+ * it keeps whose tables the database lacks (`present`), as a module turned on and off again since without a migrate.
+ */
+export const rowDecisions = (model: Snapshot['model'], committed: Snapshot | undefined, present: (kept: KeptModule) => boolean): Snapshot['decisions'] => {
+  const decisions = committed?.decisions ?? noDecisions
+  const on = Object.keys(model.auth?.modules ?? {})
+  const off = <T extends { module: ModuleId }>(entries: readonly T[]) => entries.filter(({ module }) => !on.includes(module))
+  return { ...decisions, modules: { kept: off(decisions.modules.kept).filter(present), archived: off(decisions.modules.archived) } }
+}
+
+/**
+ * What the snapshot chose for the tables of each sign-in module the config turns off since `before`, with the change
+ * that recorded the choice: archive or delete as its kept entry records them, otherwise keep under the snapshot's own
+ * change. A module the snapshot keeps no entry of has none, which the steps refuse.
+ */
+export const recordedOff = (committed: Snapshot | undefined, before: Snapshot | undefined, auth: AuthTarget | undefined): OffChoices | undefined => {
+  if (!committed) return
+  const choices = moduleChanges(before, auth).off.flatMap(({ module }) => {
+    const kept = committed.decisions.modules.kept.find((entry) => entry.module === module)
+    return kept ? [[module, kept.off ? { choice: kept.off.choice, file: kept.off.file } : { choice: 'keep' as const, file: committed.endsAt.id }] as const] : []
+  })
+  return Object.fromEntries(choices)
+}
+
+/**
+ * The modules the database keeps once the steps are applied, each as the snapshot kept it: its tables, and the choice
+ * for them with the change that made it and the columns it retires as that change found them, which a module turned
+ * off by a later change no longer names, and which a change since may have made again, such as archive after keep.
+ * Refuses a module the snapshot kept at another step than the database has, whose steps between no step of a module
+ * that is off applies.
+ */
+export const reconciledKept = (kept: readonly KeptModule[], committed: Snapshot): KeptModule[] =>
+  kept.map((entry) => {
+    const recorded = committed.decisions.modules.kept.find(({ module }) => module === entry.module)
+    if (!recorded) return entry
+    if (recorded.step !== entry.step) {
+      throw new Error(`${snapshotFile} keeps ${entry.module} at step ${recorded.step} and the database has it at step ${entry.step}, which no step of a module that is off brings it to: turn it on again, run \`protobase migration\` and \`protobase migrate\`, then turn it off`)
+    }
+    return recorded
+  })
 
 /**
  * The schema modules to bring the database to: the config's, and those the snapshot keeps though the config no longer
@@ -45,4 +94,27 @@ export const neededModel = (model: Snapshot['model'], targets: ModuleTargets): S
     }),
   )
   return { ...model, modules }
+}
+
+// The modules whose decisions the database can be held to: those it has on, keeps or archived, and those the steps switch.
+const knownModules = (before: Snapshot | undefined, switched: readonly ModuleId[]) =>
+  new Set<ModuleId>([
+    ...(Object.keys(before?.model.auth?.modules ?? {}) as ModuleId[]),
+    ...(before?.decisions.modules.kept ?? []).map(({ module }) => module),
+    ...(before?.decisions.modules.archived ?? []).map(({ module }) => module),
+    ...switched,
+  ])
+
+/**
+ * Whether the decisions the steps bring the database to are the snapshot's: what it says of organizations and external
+ * relations, and the modules kept or archived among those the database knows (`knownModules`). A module the snapshot
+ * keeps whose tables the database never had, such as a fresh one, is not held against it.
+ */
+export const sameDecisions = (next: Snapshot['decisions'], committed: Snapshot['decisions'], before: Snapshot | undefined, switched: readonly ModuleId[]) => {
+  const known = knownModules(before, switched)
+  const held = (decisions: Snapshot['decisions']) => ({
+    ...decisions,
+    modules: { kept: decisions.modules.kept.filter(({ module }) => known.has(module)), archived: decisions.modules.archived.filter(({ module }) => known.has(module)) },
+  })
+  return sameJson(held(next), held(committed))
 }

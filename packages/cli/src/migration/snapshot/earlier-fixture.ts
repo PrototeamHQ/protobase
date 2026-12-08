@@ -1,6 +1,4 @@
 import type { ModuleTargets } from '@protobase/server/internal'
-import { authMigrationTitle } from '../../auth/migration-file'
-import { authDifference } from './auth-difference'
 import { organizationsNow, type AuthTarget } from './auth-target'
 import { frameworkChange } from './framework-change'
 import { counterIds, migrationsOf } from './project-fixture'
@@ -18,12 +16,10 @@ export const earlierIntro = `-- Written by \`protobase migration\` from the conf
 export const earlierMigrate = async (projectDir: string, auth: AuthTarget | undefined, { newId = counterIds(), modules = {} as ModuleTargets } = {}) => {
   const snapshot = await readSnapshot(projectDir)
   const id = newId()
-  const difference = authDifference(snapshot, auth, undefined, id)
-  const change = frameworkChange({ before: snapshot, auth, modules, id, protobaseVersion: '1.0.0' })
-  const sections = [...(difference.migration ? [{ name: 'auth', text: `-- ${authMigrationTitle}.\n${difference.migration.sql}\n` }] : []), ...(change ? [...change.tables, ...change.objects] : [])]
-  if (sections.length === 0) throw new Error('Nothing differs')
-  const content = { name: sections.map(({ name }) => name).join('_'), body: [earlierIntro, ...sections.map(({ text }) => text)].join('\n'), additive: (change?.breaks.length ?? 0) === 0 }
-  const decisions = snapshot && { ...snapshot.decisions, modules: { ...snapshot.decisions.modules, kept: difference.kept } }
-  const draft = { previous: snapshot, auth: difference.model, modules: change?.next.model.modules ?? snapshot?.model.modules, organizations: organizationsNow(auth), protobaseVersion: '1.0.0', ...(decisions && { decisions }) }
+  const change = frameworkChange({ before: snapshot, auth, modules, off: undefined, id, protobaseVersion: '1.0.0' })
+  if (!change) throw new Error('Nothing differs')
+  const sections = [...change.tables, ...change.objects]
+  const content = { name: sections.map(({ name }) => name).join('_'), body: [earlierIntro, ...sections.map(({ text }) => text)].join('\n'), additive: change.breaks.length === 0 }
+  const draft = { previous: snapshot, auth: change.next.model.auth, modules: change.next.model.modules, organizations: organizationsNow(auth), protobaseVersion: '1.0.0', decisions: change.next.decisions }
   return writeMigrationFile(projectDir, migrationsOf(projectDir), content, draft, id)
 }

@@ -83,10 +83,18 @@ export const customHint = 'Write the change by hand with `protobase migration --
 /** The way through when a module turned off has no choice made for its tables. */
 export const offHint = 'Run `protobase migration` in a terminal to choose what becomes of its tables, or pass `--off keep`, `--off archive` or `--off delete`'
 
+/**
+ * What becomes of the tables of the modules the config turns off: one choice for all of them, the run's own; or, by
+ * module, the choice and the change that recorded it, as `migrate` takes them from the snapshot.
+ */
+export type OffChoices = OffChoice | Partial<Record<ModuleId, { choice: OffChoice; file: string }>>
+
+// The choice for `module`, and the change it names; `undefined` when none was made.
+const choiceOf = (off: OffChoices | undefined, module: ModuleId, file: string) => (typeof off === 'string' ? { choice: off, file } : off?.[module])
+
 // Refuses to archive or delete a module again while its earlier archive is still there, whose names the new one would take.
-const refuseArchivedAgain = (snapshot: Snapshot | undefined, off: readonly KeptModule[], choice: OffChoice | undefined) => {
-  if (choice === 'keep') return
-  const again = off.filter(({ module }) => snapshot?.decisions.modules.archived.some((archived) => archived.module === module))
+const refuseArchivedAgain = (snapshot: Snapshot | undefined, off: readonly KeptModule[], choices: OffChoices | undefined) => {
+  const again = off.filter(({ module }) => choiceOf(choices, module, '')?.choice !== 'keep' && snapshot?.decisions.modules.archived.some((archived) => archived.module === module))
   if (again.length === 0) return
   throw new Error(`${again.map(({ module }) => module).join(', ')} has an archive from an earlier time it was off: delete it first with \`protobase migration delete <module>\`, or pass \`--off keep\``)
 }
@@ -117,21 +125,25 @@ const forgetArchived = (fresh: ReturnType<typeof freshAfterArchive>, before: Sto
  * store's model once it is applied; and the modules kept then, those turned off with archive or delete awaiting the
  * sign-off that archives them, with the migration `file` that turns them off.
  */
-export const authDifference = (snapshot: Snapshot | undefined, target: AuthTarget | undefined, off?: OffChoice, file = '') => {
+export const authDifference = (snapshot: Snapshot | undefined, target: AuthTarget | undefined, off?: OffChoices, file = '') => {
   const refusals = authRefusals(snapshot, target)
   if (refusals.length > 0) throw new Error(`${refusals.join('; ')}. ${customHint}`)
   const unset = target ? organizationRefusals(snapshot, target) : []
   if (unset.length > 0) throw new Error(unset.join('; '))
   const changes = moduleChanges(snapshot, target)
   if (!target) return { model: undefined, migration: undefined, changes, kept: keptAfter(snapshot?.decisions.modules.kept ?? [], changes) }
-  if (changes.off.length > 0 && off === undefined) throw new Error(`${changes.off.map(({ module }) => module).join(', ')} is off in the config while ${snapshotFile} has its tables. ${offHint}.`)
+  const unchosen = changes.off.filter(({ module }) => choiceOf(off, module, file) === undefined)
+  if (unchosen.length > 0) throw new Error(`${unchosen.map(({ module }) => module).join(', ')} is off in the config while ${snapshotFile} has its tables. ${offHint}.`)
   refuseArchivedAgain(snapshot, changes.off, off)
   const before = snapshot?.model.auth
   const steps = stepsAfter(snapshot, target)
   const existing = Object.keys(before?.modules ?? {}) as ModuleId[]
   const external = externalUser(snapshot, target) || target.names.users.keyTable !== undefined
   // Archive and delete keep the tables as keep does, until the sign-off archives them.
-  const deferred = off === 'archive' || off === 'delete' ? changes.off.map((module) => ({ ...module, off: { choice: off, file, columns: retiredNames(target.names, module.module, existing, external) } })) : changes.off
+  const deferred = changes.off.map((module) => {
+    const { choice, file: recorded } = choiceOf(off, module.module, file)!
+    return choice === 'keep' ? module : { ...module, off: { choice, file: recorded, columns: retiredNames(target.names, module.module, existing, external) } }
+  })
   const kept = keptAfter(snapshot?.decisions.modules.kept ?? [], { ...changes, off: deferred })
   const fresh = freshAfterArchive(snapshot, before, target)
   const parts = [

@@ -11,8 +11,6 @@ import { configModules } from '../../packages/cli/src/config/project-modules'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { loadMigrationConfig } from '../../packages/cli/src/migration/load-project'
 import { authTarget, organizationsNow } from '../../packages/cli/src/migration/snapshot/auth-target'
-import { authMigrationTitle } from '../../packages/cli/src/auth/migration-file'
-import { authDifference } from '../../packages/cli/src/migration/snapshot/auth-difference'
 import { frameworkChange } from '../../packages/cli/src/migration/snapshot/framework-change'
 import { earlierIntro } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
 import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
@@ -45,14 +43,13 @@ const withoutNewSteps = (text: string) => text.replace(new RegExp(`-- (auth 6|ma
 const writeReleaseN = async (projectDir: string) => {
   const config = await loadMigrationConfig(projectDir)
   const [auth, modules] = await Promise.all([authTarget(config), configModules(config)])
-  const difference = authDifference(undefined, auth, undefined, 'release-n')
-  const change = frameworkChange({ before: undefined, auth, modules, id: 'release-n', protobaseVersion: '1.0.0' })!
-  const model = structuredClone({ auth: difference.model, modules: change.next.model.modules })
+  const change = frameworkChange({ before: undefined, auth, modules, off: undefined, id: 'release-n', protobaseVersion: '1.0.0' })!
+  const model = structuredClone(change.next.model)
   model.auth!.modules.auth!.lastStep = 5
   model.auth!.modules.mail_senders!.lastStep = 2
-  const sections = [{ name: 'auth', text: `-- ${authMigrationTitle}.\n${difference.migration!.sql}\n` }, ...change.tables, ...change.objects]
+  const sections = [...change.tables, ...change.objects]
   const content = { name: sections.map(({ name }) => name).join('_'), body: withoutNewSteps(`${[earlierIntro, ...sections.map(({ text }) => text)].join('\n')}\n`), additive: true }
-  const draft = { previous: undefined, auth: model.auth, modules: model.modules, organizations: organizationsNow(auth), protobaseVersion: '1.0.0' }
+  const draft = { previous: undefined, auth: model.auth, modules: model.modules, organizations: organizationsNow(auth), protobaseVersion: '1.0.0', decisions: change.next.decisions }
   await writeMigrationFile(projectDir, path.join(projectDir, 'db/migrations'), content, draft, 'release-n')
 }
 
@@ -147,15 +144,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
     await stopProcess(child)
   })
 
-  it("lets the project's own migration catch its snapshot up, which its migrate applies without doing a step twice", async () => {
+  it("lets the project's own migration catch its snapshot up, which its migrate finds applied, doing no step twice", async () => {
     await cli(['migration'], database.url)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.mail_senders!.lastStep).toBe(5)
     expect((await readSnapshot(projectDir))!.model.auth!.modules.auth!.lastStep).toBe(8)
-    expect((await cli(['migrate'], database.url)).stdout).toMatch(/^applying 002_auth\.sql\napplied 1 migrations\n$/)
+    expect((await cli(['migrate'], database.url)).stdout).toBe('the database is up to date\n')
     expect(await rows(database.url, "select count(*)::int as rows from auth.auth_steps where module = 'mail_senders' and step = 5")).toEqual([{ rows: 1 }])
   })
 
-  it("applies the same files and the framework's steps after them in full to a new database", async () => {
+  it("applies the same file and the framework's steps after it in full to a new database", async () => {
     const fresh = await openPostgresDatabase('empty')
     await cli(['migrate'], fresh.url)
     expect(await versions(fresh.url)).toEqual([1, 2, 3, 4, 5])
