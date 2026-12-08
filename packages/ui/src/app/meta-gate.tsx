@@ -4,6 +4,7 @@ import { ClientProvider, useClient, useSourceClients } from '../data/api-provide
 import { MetaContext } from '../data/meta-context'
 import { allowEverything, type MetaData } from '../data/meta-data'
 import { useMeta } from '../data/use-meta'
+import { sourceRouting } from '../data/source-routing'
 import { useSourceMetas } from '../data/use-source-metas'
 import { withSources } from '../data/with-sources'
 import { AppLocale } from '../locale/app-locale'
@@ -42,17 +43,13 @@ const WithSources = ({ meta, children }: { meta: MetaData; children: ReactNode }
   const results = useSourceMetas(declared, clientOf)
   const merged = useMemo(() => withSources(meta, results), [meta, results])
   const routing = useMemo(() => {
-    const byResource = new Map(declared.flatMap((source) => source.resources.map((resource) => [resource, source] as const)))
-    const resourceClient = (resource: string) => {
-      const source = byResource.get(resource)
-      return source && clientOf(source)
-    }
+    const resourceClient = sourceRouting(declared, clientOf)
     return { client: routedClient(own, resourceClient), resourceClient }
   }, [declared, own, clientOf])
   return (
     <ClientProvider client={routing.client} resourceClient={routing.resourceClient}>
       <AppLocale locale={meta.locale}>
-        <AppTexts.Provider value={meta.texts}>
+        <AppTexts.Provider value={merged.texts}>
           <TranslatedMeta meta={merged}>{children}</TranslatedMeta>
         </AppTexts.Provider>
       </AppLocale>
