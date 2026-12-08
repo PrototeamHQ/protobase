@@ -127,6 +127,7 @@ export const SendBeforePreview: StoryObj = {
 export const SendRefused: StoryObj = {
   render: () => <FlowApp />,
   name: 'Send (refused)',
+  tags: ['play'],
   play: async ({ canvasElement }) => {
     const dialog = await open(canvasElement, 'Send', 'Send invoice')
     await dialog.findByText('Invoice INV-1107')
