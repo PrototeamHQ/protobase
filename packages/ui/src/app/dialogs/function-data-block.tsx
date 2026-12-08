@@ -9,7 +9,7 @@ import { RecordScope, useScopeStack } from '../pages/record-scope'
 import { failureErrors } from './form-errors'
 import { useFlowForm } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
-import { queryText } from './flow-steps'
+import { functionReadKey, queryText } from './flow-steps'
 
 /**
  * A `FunctionData` block: reads its function with its query filled where it sits, again whenever a value the query
@@ -21,9 +21,10 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   const form = useFlowForm()
   const scope = useValueScope()
   // The function of the resource the dialog opens on, from the API that serves it
-  const client = useResourceClient(useScopeStack().find((frame) => 'model' in frame)?.model.name ?? '')
+  const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
+  const client = useResourceClient(resource)
   const filled = useMemo(() => queryText(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(query), scope])
-  const read = useQuery({ queryKey: ['function', called, filled], queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
+  const read = useQuery({ queryKey: functionReadKey(resource, called, filled), queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
   const current = read.isPlaceholderData ? undefined : read.data
 
   const answered = form?.answered
