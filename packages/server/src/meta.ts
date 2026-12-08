@@ -126,7 +126,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const dialogs = (deps.dialogs ?? []).flatMap(({ dialog, resources }) =>
       resources.flatMap((resource) => (pickedViews.some((view) => view.resource === resource) ? (pruneDialog(dialog, resource, { models: listed, permissions: {}, actions: () => new Set(), functions }) ?? []) : [])),
     )
-    const views = pickedViews.map((view) => withServedFlows(view, dialogs, functions))
+    const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], dialogs, functions))
     const callerAccess = {
       createPages,
       models: listed,

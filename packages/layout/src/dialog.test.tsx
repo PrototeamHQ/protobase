@@ -88,6 +88,20 @@ describe('dialog checks', () => {
     expect(pruned?.tree.children).toEqual([])
     expect(pruned?.reads?.functions).toBeUndefined()
   })
+
+  it('withholds the dialog when what is left reads a function read that was left out', () => {
+    const choices = dialog(
+      'choose_sender',
+      <Dialog title="Send">
+        <FunctionData name="preview" function="send-preview" query={{ id: '{{id}}' }}>
+          <Text>{'{{subject}}'}</Text>
+        </FunctionData>
+        <Segmented name="from" label="From" choices="{{@data.preview.senders}}" required />
+      </Dialog>,
+    ).toModel()
+    expect(pruneDialog(choices, 'invoices', { models, permissions: {}, actions: () => new Set(), functions: () => true })?.name).toBe('choose_sender')
+    expect(pruneDialog(choices, 'invoices', { models, permissions: {}, actions: () => new Set(), functions: () => false })).toBeUndefined()
+  })
 })
 
 describe('@form and @data values', () => {

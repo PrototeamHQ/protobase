@@ -22,7 +22,11 @@ const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<strin
   return `"{{${path}}}" reads @${parsed.variable}, which a flow does not have`
 }
 
-const stepErrors = (steps: readonly FlowStep[], model: ResourceModel, { dialogs, functions }: FlowInput) => {
+/**
+ * Why a flow's steps cannot run on a record of `model`: a dialog that is not in `dialogs`, a function `called` refuses,
+ * or a body slot that reads what is not there, the inputs and reads of the dialogs before it included.
+ */
+export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceModel, dialogs: readonly DialogModel[], called: (name: string) => boolean) => {
   const inputs = new Set<string>()
   const data = new Set<string>()
   return steps.flatMap((step, index) => {
@@ -35,7 +39,7 @@ const stepErrors = (steps: readonly FlowStep[], model: ResourceModel, { dialogs,
       for (const name of names.data) data.add(name)
       return []
     }
-    const missing = functions.has(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
+    const missing = called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
     return [...missing, ...bodyPaths(step.body).flatMap((path) => pathError(path, model, inputs, data) ?? []).map((error) => `${at}: ${error}`)]
   })
 }
@@ -56,7 +60,7 @@ export const checkFlows = (views: readonly ViewModel[], input: FlowInput): Map<s
         const resources = openers.get(step.dialog) ?? []
         if (!resources.includes(view.resource)) openers.set(step.dialog, [...resources, view.resource])
       }
-      return stepErrors(run.steps, model, input).map((error) => `View "${view.resource}": action "${name}": ${error}`)
+      return flowStepProblems(run.steps, model, input.dialogs, (called) => input.functions.has(called)).map((error) => `View "${view.resource}": action "${name}": ${error}`)
     })
   })
   if (problems.length > 0) throw new Error(`The flows do not match the app:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)

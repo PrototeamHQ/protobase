@@ -31,9 +31,11 @@ export const checkDialogs = (dialogs: readonly DialogModel[], openers: ReadonlyM
 
 /**
  * The dialog as one caller may see it on a record of `resource`, with the read plan of what is left: what names a
- * resource, field or function they cannot use is left out, as on a page. `undefined` when nothing is left.
+ * resource, field or function they cannot use is left out, as on a page. `undefined` when nothing is left, or when what
+ * is left reads an input or function read that was left out, such as a choice list from a preview they may not call.
  */
 export const pruneDialog = (dialog: DialogModel, resource: string, access: CallerAccess): DialogModel | undefined => {
   const pruned = pruneTree(dialog.tree, access, resource)
-  return pruned && { name: dialog.name, resource, ...pruned }
+  if (!pruned || dialogFindings({ ...dialog, tree: pruned.tree }, resource, { models: access.models, actions: access.actions }).problems.length > 0) return
+  return { name: dialog.name, resource, ...pruned }
 }
