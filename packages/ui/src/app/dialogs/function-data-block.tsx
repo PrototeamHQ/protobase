@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useLayoutEffect, useMemo } from 'react'
 import type { FunctionDataProps } from '@protobase/layout'
 import { wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
@@ -29,18 +29,26 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   const answered = form?.answered
   const readFailed = form?.readFailed
   const reading = form?.reading
-  // While it reads, what it shows may answer an earlier query, which the form must not send with the inputs
+  // While it reads, what it shows may answer an earlier query, which the form must not send with the inputs. The form
+  // hears it before the dialog paints, its answer before it stops reading, so the button never takes an older answer.
   const busy = read.isFetching || read.isPlaceholderData
-  useEffect(() => {
-    reading?.(name, busy)
-  }, [reading, name, busy])
-  useEffect(() => () => reading?.(name, false), [reading, name])
-  useEffect(() => {
-    if (current !== undefined) answered?.(name, current)
-  }, [answered, name, current])
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (current !== undefined && !read.error) answered?.(name, current)
+  }, [answered, name, current, read.error])
+  useLayoutEffect(() => {
     if (read.error) readFailed?.(name, failureErrors(read.error))
   }, [readFailed, name, read.error])
+  useLayoutEffect(() => {
+    reading?.(name, busy)
+  }, [reading, name, busy])
+  // A read that no longer draws, such as one a `Show` hides, holds nothing up
+  useLayoutEffect(
+    () => () => {
+      reading?.(name, false)
+      readFailed?.(name, [])
+    },
+    [reading, readFailed, name],
+  )
 
   if (read.data === undefined) return read.isPending ? <Spinner /> : null
   return (

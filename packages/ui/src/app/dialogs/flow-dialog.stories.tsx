@@ -18,8 +18,8 @@ const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view
 const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 'Refused', status: 409, detail: 'The invoice is no draft' })
 
 // An app with no UI plugin: the dialog, its preview and the send are all the server's. `held` keeps the preview of
-// one From from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it.
-const FlowApp = ({ held, prepare }: { held?: { from: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse' }) => {
+// one From, or of none, from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it.
+const FlowApp = ({ held, prepare }: { held?: { from?: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse' }) => {
   const [sent, setSent] = useState<unknown>()
   const [prepared, setPrepared] = useState<unknown>()
   const [client] = useState(() => {
@@ -98,6 +98,21 @@ export const SendWhilePreviewReads: StoryObj = {
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'sam@veldhuis.example')
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeDisabled())
     loaded.preview.open()
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
+  },
+}
+
+/** While the first preview reads, the button waits too. */
+export const SendBeforePreview: StoryObj = {
+  loaders: [() => ({ preview: gate() })],
+  render: (_args, { loaded }) => <FlowApp held={{ until: loaded.preview.until }} />,
+  name: 'Send (first preview reading)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement, loaded }) => {
+    const dialog = await open(canvasElement, 'Send', 'Send invoice')
+    expect(dialog.getByRole('button', { name: 'Send' })).toBeDisabled()
+    loaded.preview.open()
+    await dialog.findByText('Invoice INV-1107')
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
   },
 }
