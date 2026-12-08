@@ -37,7 +37,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
       blocked,
       running: runner.running === action.name,
       ...(isDanger(action) && { tone: 'danger' as const }),
-      onRun: () => (asksFirst(action) ? setAsking(action) : void runner.run(action)),
+      onRun: () => (asksFirst(action) ? void runner.lead(action).then((opens) => opens && setAsking(action)) : void runner.run(action)),
       ...(link && { render: ({ className, children, role }) => <RouteLink to={link} role={role} className={className}>{children}</RouteLink> }),
     }
   })

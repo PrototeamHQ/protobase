@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { flowParts, queryText } from './flow-steps'
 
 describe('flowParts', () => {
-  it('gives each dialog the calls its button runs, those before the first dialog included', () => {
+  it('keeps the calls before the first dialog apart and gives each dialog the calls its button runs', () => {
     const steps = [{ call: 'a' }, { dialog: 'one' }, { call: 'b' }, { call: 'c' }, { dialog: 'two' }, { call: 'd' }]
     expect(flowParts(steps)).toEqual({
+      lead: [{ call: 'a' }],
       parts: [
-        { dialog: 'one', calls: [{ call: 'a' }, { call: 'b' }, { call: 'c' }] },
+        { dialog: 'one', calls: [{ call: 'b' }, { call: 'c' }] },
         { dialog: 'two', calls: [{ call: 'd' }] },
       ],
-      calls: [],
     })
   })
 
-  it('runs a flow without a dialog as calls alone', () => {
-    expect(flowParts([{ call: 'a' }, { call: 'b' }])).toEqual({ parts: [], calls: [{ call: 'a' }, { call: 'b' }] })
+  it('runs a flow without a dialog as leading calls alone', () => {
+    expect(flowParts([{ call: 'a' }, { call: 'b' }])).toEqual({ lead: [{ call: 'a' }, { call: 'b' }], parts: [] })
   })
 })
 

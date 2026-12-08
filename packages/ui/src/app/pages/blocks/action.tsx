@@ -23,7 +23,7 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
   const text = label ?? action.action.label
   // The block's own variant wins over the action's
   const shown = variant ?? action.action.variant ?? 'secondary'
-  const start = () => (asksFirst(action.action!) ? setAsking(true) : void action.run())
+  const start = () => (asksFirst(action.action!) ? void action.lead().then((opens) => opens && setAsking(true)) : void action.run())
   return (
     <>
       <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={start}>

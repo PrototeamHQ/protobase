@@ -1,25 +1,37 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type InvokeOptions } from '@protobase/client'
+import { ApiError, createStaticSession, type InvokeOptions } from '@protobase/client'
+import type { ActionModel } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
 import { salesResources, salesRows, salesViews } from '../pages/guide/sales-domain'
-import { sendActions, sendDialogs, sendFunctions, sendTexts } from './send-invoice-domain'
+import { sendActions, sendDialogs, sendFunctions, sendSteps, sendTexts } from './send-invoice-domain'
 
 const session = createStaticSession('story-token', { id: 'story', email: 'sam@veldhuis.example', name: 'Sam Veldhuis', role: 'admin' })
 
 const models = Object.fromEntries(salesResources.map((model) => [model.name, model]))
-const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [...view.actions, ...sendActions] } : view))
+// Prepare and send: a call before the dialog, which runs as the button is pressed
+const prepareAndSend: ActionModel = { name: 'prepare_send', label: 'Prepare and send', bulk: false, run: { kind: 'flow', steps: [{ call: 'prepare-invoice', body: { id: '{{id}}' } }, ...sendSteps('send')] } }
+const views = salesViews.map((view) => (view.resource === 'invoices' ? { ...view, actions: [...view.actions, ...sendActions, prepareAndSend] } : view))
+
+const notDraft = new ApiError({ type: 'urn:protobase:problem:not-draft', title: 'Refused', status: 409, detail: 'The invoice is no draft' })
 
 // An app with no UI plugin: the dialog, its preview and the send are all the server's. `held` keeps the preview of
-// one From from answering until it resolves.
-const FlowApp = ({ held }: { held?: { from: string; until: Promise<void> } }) => {
+// one From from answering until it resolves; `prepare` holds Prepare's call until it resolves, or refuses it.
+const FlowApp = ({ held, prepare }: { held?: { from: string; until: Promise<void> }; prepare?: { until: Promise<void> } | 'refuse' }) => {
   const [sent, setSent] = useState<unknown>()
+  const [prepared, setPrepared] = useState<unknown>()
   const [client] = useState(() => {
     const base = fakeApi({ resources: salesResources, views, rows: salesRows, dialogs: sendDialogs(models), texts: sendTexts }).client
     const send = sendFunctions(setSent)
     const invoke = async (name: string, options?: InvokeOptions) => {
+      if (name === 'prepare-invoice') {
+        if (prepare === 'refuse') throw notDraft
+        await prepare?.until
+        setPrepared(options?.body)
+        return { prepared: true }
+      }
       if (name === 'send-preview' && held && options?.query?.from === held.from) await held.until
       return send(name, options)
     }
@@ -29,6 +41,7 @@ const FlowApp = ({ held }: { held?: { from: string; until: Promise<void> } }) =>
     <div className="h-screen">
       <App client={client} auth={session} initialUrl="/invoices/7" workspace="Veldhuis Supply" />
       {sent !== undefined && <output aria-label="Sent">{JSON.stringify(sent)}</output>}
+      {prepared !== undefined && <output aria-label="Prepared">{JSON.stringify(prepared)}</output>}
     </div>
   )
 }
@@ -66,7 +79,6 @@ export const SendFromAnother: StoryObj = {
   },
 }
 
-/** The send refuses the From address with a problem that names no input: it shows where `<Errors />` sits, and the dialog stays open. */
 // A promise the story's play resolves, which holds an answer until then
 const gate = () => {
   let open = () => {}
@@ -90,6 +102,7 @@ export const SendWhilePreviewReads: StoryObj = {
   },
 }
 
+/** The send refuses the From address with a problem that names no input: it shows where `<Errors />` sits, and the dialog stays open. */
 export const SendRefused: StoryObj = {
   render: () => <FlowApp />,
   name: 'Send (refused)',
@@ -119,5 +132,33 @@ export const SendAgainRefused: StoryObj = {
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Send again' })).toBeEnabled())
     await userEvent.click(dialog.getByRole('button', { name: 'Send again' }))
     expect(await dialog.findByText('Send to an address of a client')).toBeVisible()
+  },
+}
+
+/** A call before the dialog runs as the button is pressed, and the dialog opens once it answered. */
+export const PrepareAndSend: StoryObj = {
+  loaders: [() => ({ prepare: gate() })],
+  render: (_args, { loaded }) => <FlowApp prepare={{ until: loaded.prepare.until }} />,
+  name: 'Prepare and send',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement, loaded }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Prepare and send' }))
+    expect(within(document.body).queryByRole('dialog', { name: 'Send invoice' })).toBeNull()
+    loaded.prepare.open()
+    expect(await within(canvasElement).findByRole('status', { name: 'Prepared' })).toHaveTextContent('{"id":7}')
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Send invoice' }))
+    await dialog.findByText('Invoice INV-1107')
+  },
+}
+
+/** A call before the dialog that fails shows its problem as a plain action's does, and the dialog does not open. */
+export const PrepareRefused: StoryObj = {
+  render: () => <FlowApp prepare="refuse" />,
+  name: 'Prepare and send (refused)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Prepare and send' }))
+    expect(await within(document.body).findByText('The invoice is no draft')).toBeVisible()
+    expect(within(document.body).queryByRole('dialog', { name: 'Send invoice' })).toBeNull()
   },
 }

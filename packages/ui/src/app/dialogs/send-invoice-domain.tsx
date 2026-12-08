@@ -40,15 +40,16 @@ export const sendDialogs = (models: Record<string, ResourceModel>): DialogModel[
     return { name: kind === 'send' ? 'send_invoice' : 'send_again', resource: 'invoices', tree, reads: compileReadPlan(tree, { models, root: 'invoices' }).plan }
   })
 
-const steps = (kind: 'send' | 'again'): FlowStep[] => [
+/** The steps of Send and Send again. */
+export const sendSteps = (kind: 'send' | 'again'): FlowStep[] => [
   { dialog: kind === 'send' ? 'send_invoice' : 'send_again' },
   { call: 'send-invoice', body: { id: '{{id}}', kind, ...(kind === 'send' && { number: '{{@data.preview.number}}' }), from: '{{@data.preview.from}}', signature: '{{@form.signature}}', ...(kind === 'again' && { to: '{{@form.to}}' }) } },
 ]
 
 /** Send and Send again, as `a.flow` builds them. */
 export const sendActions: ActionModel[] = [
-  { name: 'send_invoice', label: 'Send', icon: 'send', bulk: false, run: { kind: 'flow', steps: steps('send') } },
-  { name: 'send_again', label: 'Send again', icon: 'copy', bulk: false, run: { kind: 'flow', steps: steps('again') } },
+  { name: 'send_invoice', label: 'Send', icon: 'send', bulk: false, run: { kind: 'flow', steps: sendSteps('send') } },
+  { name: 'send_again', label: 'Send again', icon: 'copy', bulk: false, run: { kind: 'flow', steps: sendSteps('again') } },
 ]
 
 /** The app's texts the dialog names. */

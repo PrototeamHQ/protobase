@@ -9,17 +9,17 @@ export type FlowAnswers = { form: Record<string, unknown>; data: Record<string, 
 export type FlowPart = { dialog: string; calls: CallStep[] }
 
 /**
- * A flow cut at its dialogs: each dialog with the calls its button runs, the calls before the first dialog included in
- * its part; `calls` alone for a flow that opens no dialog, which runs as soon as its button is pressed.
+ * A flow cut at its dialogs: the calls before the first dialog, which run as its button is pressed, and each dialog with
+ * the calls its button runs. A flow that opens no dialog is its leading calls alone.
  */
-export const flowParts = (steps: readonly FlowStep[]): { parts: FlowPart[]; calls: CallStep[] } => {
+export const flowParts = (steps: readonly FlowStep[]): { lead: CallStep[]; parts: FlowPart[] } => {
+  const lead: CallStep[] = []
   const parts: FlowPart[] = []
-  const before: CallStep[] = []
   for (const step of steps) {
-    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: parts.length === 0 ? [...before] : [] })
-    else (parts.at(-1)?.calls ?? before).push(step)
+    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [] })
+    else (parts.at(-1)?.calls ?? lead).push(step)
   }
-  return { parts, calls: parts.length === 0 ? before : [] }
+  return { lead, parts }
 }
 
 /**

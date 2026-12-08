@@ -34,6 +34,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : te
  * whose values the record holds already is left out, and so is a link to a URL the record holds while it holds none.
  * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded. One that ran reloads the resource
  * and the lists its record page shows, such as a `ReferenceManyField` of the records the action wrote.
+ * `lead` runs a flow's calls before its first dialog, as its button is pressed.
  * `submit` runs one with the answers to its inputs (a handler gets them, an update writes them) and throws its failure, for the dialog to show.
  * `runEach` runs one on each of several records it applies to, as a list's selection does, with the answers to its inputs
  * as each record gets them, and says how that went, naming the records the person may not change; it resolves to its outcome.
@@ -98,7 +99,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (run?.kind === 'update') await client.update(resource, on!.key, updateValues(run.values as Record<string, unknown>, values ?? {}), on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
-    else if (run?.kind === 'flow') await callFlow(flowParts(run.steps).calls, on, { form: {}, data: {} })
+    else if (run?.kind === 'flow') await callFlow(flowParts(run.steps).lead, on, { form: {}, data: {} })
     else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })
   }
 
@@ -110,15 +111,37 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     afterRun?.(action)
   }
 
-  // `on` is another record than the scope's, such as a list's row. A failure for want of a mailbox offers to connect one.
+  // A failure for want of a mailbox offers to connect one.
+  const fail = (action: ActionModel, error: unknown) => {
+    const connect = mailboxAction(error)
+    toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error), ...(connect && { action: connect }) })
+  }
+
+  // `on` is another record than the scope's, such as a list's row.
   const run = async (action: ActionModel, on = scope) => {
     if (blockedOn(action, on)) return
     setRunning(action.name)
-    await perform(action, on).catch((error: unknown) => {
-      const connect = mailboxAction(error)
-      toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error), ...(connect && { action: connect }) })
-    })
+    await perform(action, on).catch((error: unknown) => fail(action, error))
     setRunning(undefined)
+  }
+
+  // A flow's calls before its first dialog run as its button is pressed, before that dialog opens; a failure shows as a
+  // plain action's does and stops the flow. Resolves whether the dialog may open.
+  const lead = async (action: ActionModel) => {
+    if (action.run?.kind !== 'flow') return true
+    const { lead: calls, parts } = flowParts(action.run.steps)
+    if (parts.length === 0 || calls.length === 0) return true
+    if (blocked(action)) return false
+    setRunning(action.name)
+    const opens = await callFlow(calls, scope, { form: {}, data: {} }).then(
+      () => refresh().then(() => true),
+      (error: unknown) => {
+        fail(action, error)
+        return false
+      },
+    )
+    setRunning(undefined)
+    return opens
   }
 
   // An action with inputs runs from its dialog, which shows a failure under the inputs it is about instead of a toast.
@@ -167,7 +190,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return outcome
   }
 
-  return { actions, blocked, blockedOn, appliesOn, verdictOn, running, run, submit, submitFlow, runEach: runOnEach }
+  return { actions, blocked, blockedOn, appliesOn, verdictOn, running, run, lead, submit, submitFlow, runEach: runOnEach }
 }
 
 /** One named action of `resource`'s view, for a button; `afterRun` hears when it succeeded. */
@@ -181,6 +204,8 @@ export const useRunAction = (resource: string, name: string, scope: LayoutRecord
     blocked: action ? runner.blocked(action) : text('noAction', { name }),
     running: runner.running === name,
     run: () => (action ? runner.run(action) : Promise.resolve()),
+    /** Runs a flow's calls before its first dialog, resolving whether the dialog may open. */
+    lead: () => (action ? runner.lead(action) : Promise.resolve(false)),
     submit: (values: Record<string, unknown>) => (action ? runner.submit(action, values) : Promise.resolve()),
     submitFlow: (calls: CallStep[], answers: FlowAnswers, last: boolean) => (action ? runner.submitFlow(action, calls, answers, last) : Promise.resolve()),
   }
