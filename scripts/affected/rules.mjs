@@ -152,6 +152,13 @@ export const postgresSuite = [
   'packages/server/src/{app-pool,background-work,statement-timeout}.ts',
   'packages/cli/src/project/{pg-db,background-gate,long-connect,pool-wait}.ts',
   'packages/cli/tests/serve/long-queries-scenarios.ts',
+  // The suite's scale tests: reads by an index past more rows than a recording holds, of the auth store, a storage
+  // folder and a reorder under a unique index.
+  'packages/server/src/better-auth/{organizations,mcp}/**',
+  'packages/server/src/better-auth/passkey-plugin.ts',
+  'packages/server/src/{comments/comment-users,history/actor-names,workflows/connections/connection-accounts}.ts',
+  'packages/server/src/storage/{list-sql,storage-db}.ts',
+  'packages/server/src/batch/reorder.ts',
   'tests/postgres/**',
   'tests/jobs/**',
   'tests/changes/{delivery-*,capture-scenarios}.ts',
