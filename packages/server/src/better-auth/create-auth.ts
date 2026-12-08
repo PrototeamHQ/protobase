@@ -8,6 +8,7 @@ import { goTrueSessionsPlugin } from '../gotrue/sessions-plugin'
 import { betterAuthLinkedAccounts, type TokenAuth } from '../personal-mail/linked-accounts'
 import { resolvePersonalMail, type PersonalMailEntry } from '../personal-mail/personal-mail-providers'
 import { personalMailer, type PersonalMail } from '../personal-mail/personal-mailer'
+import { unconfiguredMailer } from '../personal-mail/unconfigured-mailer'
 import { mailLinkHooks } from '../personal-mail/mail-link-hooks'
 import { mailSendersPlugin } from '../personal-mail/mail-senders-plugin'
 import type { SenderAddressVerifier } from '../personal-mail/verifiers/sender-address-verifier'
@@ -205,8 +206,9 @@ export type CreateAuthOptions = {
   socialProviders?: BetterAuthOptions['socialProviders']
   /**
    * The mail providers people may link their own mailbox with, from the account page, for the app's functions to send
-   * mail from it (`context.personalMail`), such as `['gmail']`. Each links through its sign-in provider, which
-   * `socialProviders` must have: Gmail through `google`. An entry may add optional scopes the provider offers for more
+   * mail from it (`context.personalMail`), such as `['gmail']`. Each links through its sign-in provider, one of
+   * `socialProviders`: Gmail through `google`. Without it, as on a server without Google's credentials, the provider is
+   * not offered and mail through it fails as `not_configured`, while the schema stays the same. An entry may add optional scopes the provider offers for more
    * abilities, such as `{ provider: 'gmail', scopes: [gmailSettingsScope] }`, with which the link reads the mailbox's
    * send-as addresses and whether Gmail sends as each. Needs `encryptOAuthTokens`. Default none.
    */
@@ -483,6 +485,9 @@ const newUserId = (generate: NonNullable<CreateAuthOptions['generateUserId']>) =
 const noContext = () => Promise.reject(new Error('The auth context is read only once createAuth has made the instance'))
 // Only createAuth wires a person's mailbox to the account page's refresh: options made alone, as in a test, have none.
 const mailboxOff = () => Promise.reject(new Error('Not implemented: refreshing send-as addresses needs the mailer createAuth wires'))
+// Whether the app names mail providers: their senders' endpoints and mailer are on then, as their schema module is.
+const personalMailOn = (options: CreateAuthOptions) => (options.personalMail ?? []).length > 0
+
 const noMailer = (): PersonalMail => ({ send: mailboxOff, sender: mailboxOff, senders: mailboxOff, refresh: mailboxOff })
 
 // With organizations, the active organization starts as the last one and a member's token carries it; the
@@ -509,7 +514,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
   const kept = off?.kept
   const pin = off?.pin
   const pinned = pin && pinnedSessionHooks(pin, context)
-  const mailProviders = resolvePersonalMail(options.personalMail ?? [], Object.keys(options.socialProviders ?? {}), options.encryptOAuthTokens === true)
+  const { linkable: mailProviders } = resolvePersonalMail(options.personalMail ?? [], Object.keys(options.socialProviders ?? {}), options.encryptOAuthTokens === true)
   const connectionHooks = connections && connections.resolved.length > 0 ? connectionAccountHooks(connections.resolved, connections.events) : undefined
   const ownProviders = (connections?.resolved ?? []).filter(({ declaration }) => 'oauth' in declaration).map(({ providerId }) => providerId)
   const secure = options.baseURL.startsWith('https://')
@@ -659,7 +664,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       ...(passwordHashes.length > 0 ? [rehashPasswordsPlugin(passwordHashes)] : []),
       ...(off ? [pinnedMembershipPlugin(off.kept, off.pin, pinnedGuards)] : []),
       ...(personalAccessTokens ? [personalAccessTokensPlugin({ options: personalAccessTokens, definitions, names: named, organizations: Boolean(organizations), ...(off && { pinned: off }) })] : []),
-      ...(mailProviders.length > 0 ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
+      // On whenever the app names mail providers, as the `mail_senders` module is, even where none can be linked.
+      ...(personalMailOn(options) ? [mailSendersPlugin(mailProviders, named, mailOf, mailSenderUse, verifications, sharedSenders)] : []),
       // Last, so the staff plugin refuses staff sessions on the provider's paths before its own hooks run.
       ...(mcp ? loaded(plugins.mcpAuthPlugins, 'mcp')({ mcp, ...(api && { api }), organizations: Boolean(organizations), mail: Boolean(mailer), defaultPolicy: signInPolicy, definitions, context, names: named }) : []),
       ...(openId ? loaded(plugins.openIdProviderPlugins, 'openIdProvider')({ openId, mail: Boolean(mailer), defaultPolicy: signInPolicy, names: named }) : []),
@@ -779,7 +785,7 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const { offered: platformSignIn, notes: deviceNotes } = withoutDeviceSignIn(platformSignInFor(resolvePlatformSignIns(signInSettings, options.baseURL), socialProviders), modulesOf(options))
   for (const note of deviceNotes) console.warn(note)
   const saml = resolveSamlProviders(options.sso?.saml ?? [], [...socialProviders, ...platformSignIn.map(({ provider }) => provider)])
-  const personalMail = resolvePersonalMail(options.personalMail ?? [], socialProviders, options.encryptOAuthTokens === true)
+  const { linkable: personalMail, unconfigured: unconfiguredMail } = resolvePersonalMail(options.personalMail ?? [], socialProviders, options.encryptOAuthTokens === true)
   if (Object.keys(options.connections ?? {}).length > 0 && options.encryptOAuthTokens !== true) throw new Error("auth.connections: the connected accounts' tokens would be stored in plain text; turn on auth.encryptOAuthTokens")
   const allowPrivateAddresses = options.workflowConnections?.allowPrivateAddresses === true
   const resolvedConnections = resolveConnections(options.workflowConnections?.declared ?? [], options.connections ?? {}, (options.socialProviders ?? {}) as Record<string, { clientId?: unknown; clientSecret?: unknown }>, allowPrivateAddresses)
@@ -801,9 +807,9 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   const deletion = userDeletion()
   const senderUse = mailSenderUseCheck()
   // Read once a request needs them: the instance and the sender store are made below.
-  const mailboxOf = (userId: string) => personalMailer(betterAuthLinkedAccounts(auth as unknown as TokenAuth), personalMail, senderStore, userId)
+  const mailboxOf = (userId: string) => (personalMail.length === 0 && unconfiguredMail.length > 0 ? unconfiguredMailer(unconfiguredMail) : personalMailer(betterAuthLinkedAccounts(auth as unknown as TokenAuth), personalMail, senderStore, userId))
   const verifiers = options.senderVerifiers ?? []
-  if (verifiers.length > 0 && personalMail.length === 0) throw new Error('auth.senderVerifiers: verifiers prove From addresses of linked mailboxes; turn on auth.personalMail')
+  if (verifiers.length > 0 && !personalMailOn(options)) throw new Error('auth.senderVerifiers: verifiers prove From addresses of linked mailboxes; turn on auth.personalMail')
   const verifications = verifiers.length > 0 ? senderVerifications(verifiers, verificationStore(async () => storeSqlOf(await context())), mailboxOf) : undefined
   const sharedSenders = sharedSenderReader(async () => storeSqlOf(await context()), { organizations: Boolean(organizations), verifiers: verifications?.ids ?? [] })
   // Deleting a user revokes their connected accounts and parks the triggers on them, as disconnecting each would.
@@ -894,8 +900,10 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     platformSignIn: platformSignIn.map(({ provider, name, pages, tokenSignIn, hidden, button, devices }) => ({ provider, name, pages, tokens: tokenSignIn === true, hidden, button, devices })),
     /** The id and name of each SAML provider, for the sign-in page. */
     samlProviders: saml.map(({ id, name }) => ({ id, name })),
-    /** The mail providers people link their own mailbox with (`personalMail`). */
+    /** The mail providers people link their own mailbox with (`personalMail`), those whose sign-in provider the server has. */
     personalMail,
+    /** Whether the app names mail providers (`personalMail`), linkable here or not: mail from a person's own mailbox is wired then. */
+    personalMailOn: personalMailOn(options),
     /** Mail from `userId`'s own mailbox, through the mail provider they linked, from the addresses they may use (see `personalMailer`). */
     personalMailer: mailboxOf,
     /** What workflow connections can sign in with: whether tokens are stored encrypted, the sign-in providers, the connections with a client. */

@@ -23,7 +23,7 @@ const base: CreateAuthOptions = {
 }
 const password = 'correct horse battery'
 const tokenEndpoint = 'https://oauth2.googleapis.com/token'
-const providers = resolvePersonalMail(['gmail'], ['google'], true)
+const providers = resolvePersonalMail(['gmail'], ['google'], true).linkable
 
 // Two Google accounts of Ada's; the code Google sends back names the one she chose. Google gives the scopes the
 // account granted the app before too (`include_granted_scopes`), so a plain sign-in with A, once A connected Gmail,

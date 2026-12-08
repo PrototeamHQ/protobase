@@ -73,7 +73,7 @@ const stubGoogle = (gmail: () => Response = () => json(sentMessage)) => {
 
 // Ada links Gmail from the account page, as the client's `linkPersonalMail` does, and Google sends her back.
 const linkGmail = async ({ request }: Awaited<ReturnType<typeof setUp>>) => {
-  const [gmail] = resolvePersonalMail(['gmail'], ['google'], true)
+  const [gmail] = resolvePersonalMail(['gmail'], ['google'], true).linkable
   const start = await request('/link-social', { method: 'POST', body: { provider: 'google', scopes: gmail!.scopes, additionalParams: gmail!.linkParams, callbackURL: '/account', errorCallbackURL: '/account', disableRedirect: true } })
   const state = new URL((JSON.parse(start.text) as { url: string }).url).searchParams.get('state')!
   return request(`/callback/google?code=code-1&state=${state}`)
@@ -111,7 +111,7 @@ describe('a linked Gmail’s tokens stay on the server', () => {
     for (const path of ['/get-access-token', '/refresh-token']) expect((await setup.request(path, { method: 'POST', body: { accountId: account!.id } })).response.status).toBe(404)
     for (const answer of setup.answers) for (const secret of secrets) expect(answer).not.toContain(secret)
 
-    await personalMailer(betterAuthLinkedAccounts(setup.auth as unknown as TokenAuth), resolvePersonalMail(['gmail'], ['google'], true), noSenders, setup.ada.id).send(invoice)
+    await personalMailer(betterAuthLinkedAccounts(setup.auth as unknown as TokenAuth), resolvePersonalMail(['gmail'], ['google'], true).linkable, noSenders, setup.ada.id).send(invoice)
     expect(sent).toEqual([`Bearer ${google.access_token}`])
   })
 
@@ -120,7 +120,7 @@ describe('a linked Gmail’s tokens stay on the server', () => {
     stubGoogle(() => gmail())
     const setup = await setUp()
     await linkGmail(setup)
-    const providers = resolvePersonalMail(['gmail'], ['google'], true)
+    const providers = resolvePersonalMail(['gmail'], ['google'], true).linkable
     const app = functionRoutes({
       basePath: '/api/functions',
       functions: { send: defineFunction(async (_request, context) => (await context.personalMail.send(invoice), new Response(null, { status: 204 }))) },
