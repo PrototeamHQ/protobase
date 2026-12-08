@@ -16,7 +16,7 @@ export const useContentSource = () => useContext(ContentSource)
 
 /**
  * Draws what is below it as content of `resource`: for a resource the app draws from a source it reads only that
- * source's texts and leads nowhere out of the source (see `outOfSource`); for one of the app's own it reads only the
+ * source's texts and leads nowhere out of the source (see `leadsOutOfSource`); for one of the app's own it reads only the
  * app's texts. Outside `MetaGate` it keeps the texts around it.
  */
 export const InResource = ({ resource, children }: { resource: string; children: ReactNode }) => {

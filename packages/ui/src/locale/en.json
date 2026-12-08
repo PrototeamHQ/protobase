@@ -1645,7 +1645,7 @@
     "couldNotDraw": "{name} could not be drawn.",
     "noComponent": "No component is registered as {component}. Export it from protobase.ui.tsx, or load the plugin that provides it.",
     "unknownBlock": "{type} is not a block this version of the app knows.",
-    "notFromSource": "{name} is not available from {source}.",
+    "notOnRemoteServer": "This resource is not available on the remote server.",
     "somethingWrong": "Something went wrong",
     "needsRecord": "Needs a record",
     "cannotChange": "You cannot change this record",

@@ -4,21 +4,21 @@ import { scopeLookup } from '@protobase/layout'
 import { fillAddressFrom } from '@protobase/schema/internal'
 import { AppLink } from '../../use-app-address'
 import { useContentSource } from '../in-resource'
-import { text } from '../messages'
 import { usePageParamValues } from '../page-params'
 import { useScopeStack, valueScopeOf } from '../record-scope'
 import { cn } from '../../../lib/cn'
 import { buttonClass } from '../../../primitives/button'
 import { propsOf, type BlockProps } from './block-props'
-import { outOfSource } from './out-of-source'
+import { leadsOutOfSource } from './out-of-source'
+import { OutOfSourceLink } from './out-of-source-link'
 
 const linkStyle = 'font-medium text-primary-text hover:underline'
 
 /**
  * `to` an address in the app, through the router, its `{{path}}`s filled from the records around it and the page's
  * parameters; an `href` (`mailto:`, `https:`) is an ordinary anchor. It shows its children, text and spans inline, else where it leads.
- * In a source's content, an address that leads out of the source says what is not available from it instead, since
- * the app's resource or page of that name is another (see `outOfSource`).
+ * In a source's content, an address that leads out of the source draws the same link, which says what is not available
+ * from the source instead of opening the app's resource or page of that name, which is another (see `leadsOutOfSource`).
  */
 export const LinkBlock = ({ node, children, className }: BlockProps) => {
   const props = propsOf<LinkProps>(node)
@@ -30,8 +30,12 @@ export const LinkBlock = ({ node, children, className }: BlockProps) => {
   const content = node.children.some((child) => typeof child !== 'string' || child.trim() !== '') ? children : undefined
   if (props.to) {
     const to = fillAddressFrom(props.to, scopeLookup(scope))
-    const missing = outOfSource(source, to)
-    if (source && missing !== undefined) return <span className="text-muted-foreground">{text('notFromSource', { name: missing, source: source.label })}</span>
+    if (leadsOutOfSource(source, to))
+      return (
+        <OutOfSourceLink className={style}>
+          {content ?? appPath(to)}
+        </OutOfSourceLink>
+      )
     return <AppLink to={to} className={style}>{content ?? appPath(to)}</AppLink>
   }
   const href = props.href ?? ''

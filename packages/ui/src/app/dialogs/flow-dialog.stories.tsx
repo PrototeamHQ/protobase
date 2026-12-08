@@ -191,10 +191,13 @@ export const PrepareRefused: StoryObj = {
 
 // A shop that draws invoices from a billing app: the Send flow, its dialog, the preview and the send are the billing
 // app's, and the shop's own functions refuse every call. The shop's texts have the key of the dialog's refusal too,
-// which its own Mail page shows.
+// which its own Mail page shows, beside a link to a resource no /meta has.
 const billing = { url: 'https://billing.example.com/api/v1', label: 'Billing', resources: ['invoices'] }
 const shopTexts = { locale: 'en', messages: { 'send.from_refused': 'The shop does not mail from {from}' } }
-const mail = page('mail', Page({ title: 'Mail', children: Text({ children: Trans({ i18nKey: 'send.from_refused', values: { from: 'old@veldhuis.example' } }) }) }))
+const mail = page(
+  'mail',
+  Page({ title: 'Mail', children: [Text({ children: Trans({ i18nKey: 'send.from_refused', values: { from: 'old@veldhuis.example' } }) }), Link({ to: { kind: 'record', resource: 'ghosts', key: 1 }, children: 'A lost link' })] }),
+)
 // The billing app's Send dialog with a link to its own invoice and one to its company, which the shop does not draw from
 // it: the shop has companies of its own, which are others.
 const billingDialogs = sendDialogs(models).map((dialog): DialogModel => {
@@ -224,7 +227,8 @@ const ShopWithBilling = () => {
 /**
  * A source's Send runs on the source: its dialog opens in the shop, in the source's texts, reads its preview from the
  * source and sends there. The shop's own page reads the shop's text for the key both have. The dialog's link to the
- * source's company, which the shop does not draw from it, says so rather than open the shop's own company.
+ * source's company, which the shop does not draw from it, looks like any link, and pressing it says so in a toast
+ * rather than open the shop's own company. A link of the shop's own to a resource it does not have opens Not found.
  */
 export const SendFromSource: StoryObj = {
   render: () => <ShopWithBilling />,
@@ -235,13 +239,26 @@ export const SendFromSource: StoryObj = {
     expect(await dialog.findByText(/You may not send from old@veldhuis.example/)).toBeVisible()
     expect(dialog.queryByText(/The shop does not mail/)).toBeNull()
     expect(dialog.getByRole('link', { name: 'This invoice' })).toHaveAttribute('href', '/invoices/7')
-    expect(dialog.getByText('companies is not available from Billing.')).toBeVisible()
-    expect(dialog.queryByRole('link', { name: 'Its company' })).toBeNull()
+    const company = dialog.getByRole('link', { name: 'Its company' })
+    expect(company).not.toHaveAttribute('href')
+    expect(company.className).toBe(dialog.getByRole('link', { name: 'This invoice' }).className)
+    const title = document.title
+    await userEvent.click(company)
+    expect(await within(document.body).findByRole('alert')).toHaveTextContent('This resource is not available on the remote server.')
+    company.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(within(document.body).getAllByRole('alert')).toHaveLength(2))
+    expect(document.title).toBe(title)
+    expect(within(document.body).getByRole('dialog', { name: 'Send invoice' })).toBeVisible()
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'From' }), 'billing@veldhuis.example')
     await waitFor(() => expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled())
     await userEvent.click(dialog.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(within(canvasElement).getByRole('status', { name: 'Sent' })).toHaveTextContent('{"id":7,"kind":"send","number":"INV-1107","from":"billing@veldhuis.example","signature":"sender"}'))
     await userEvent.click(within(canvasElement).getByRole('link', { name: 'Mail' }))
     expect(await within(canvasElement).findByText('The shop does not mail from old@veldhuis.example')).toBeVisible()
+    const alerts = within(document.body).queryAllByRole('alert').length
+    await userEvent.click(within(canvasElement).getByRole('link', { name: 'A lost link' }))
+    expect(await within(canvasElement).findByRole('heading', { name: 'Not found' })).toBeVisible()
+    expect(within(document.body).queryAllByRole('alert').length).toBeLessThanOrEqual(alerts)
   },
 }
