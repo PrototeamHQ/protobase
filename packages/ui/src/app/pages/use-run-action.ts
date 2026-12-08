@@ -10,6 +10,7 @@ import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
 import { actionFor, linkTarget, openLink } from './action-href'
+import { needsRecord } from './action-record'
 import { actionApplies } from './action-when'
 import { useProjectUi } from './project-ui'
 import type { LayoutRecord } from './record-scope'
@@ -59,7 +60,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // Why `action` cannot run on `on`, the record it would act on.
   const blockedOn = (action: ActionModel, on: LayoutRecord | undefined) => {
     const kind = action.run?.kind
-    if ((kind === 'update' || kind === 'delete' || kind === 'ai') && !on) return text('needsRecord')
+    if (needsRecord(action) && !on) return text('needsRecord')
     if (!actionApplies(action, on?.record)) return action.reason ?? text('doesNotApply')
     if ((kind === 'update' || kind === 'ai') && (!can(permissions, 'update') || on?.permissions?.update === false)) return text('cannotChange')
     if (action.run?.kind === 'ai' && on?.permissions?.fields?.[action.run.writes] === 'read') return text('cannotChange')
