@@ -67,7 +67,7 @@ The server checks each dialog when it starts, inside the record of every resourc
 - **A slot without a value leaves its parameter out**, so `?from=` is not sent until an address is chosen.
 - **A failed read** shows its problem in the form's errors, as a failed call does.
 
-The dialog's read plan lists each function read beside its record reads (`reads.functions`: `{ block, name, function, query }`), and all of them start as the dialog opens.
+The dialog's read plan lists each function read beside its record reads (`reads.functions`: `{ block, name, function, query }`). The record reads start as the dialog opens, and each function read as its block draws: one inside a `Show` that does not hold reads nothing, and its `@data.<name>` holds nothing, until it draws.
 
 ## Inputs
 
@@ -83,7 +83,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`defaultValue`** is the input's form value until it is changed.
 - **`value`** on a `Select` is the value it shows from a read, such as `"{{from}}"`, without holding it: `@form.from` stays empty, and a query that reads it leaves it out, until another is chosen. A value that is none of the choices is offered first.
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
-- **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it.
+- **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
 Before the flow goes on, the browser refuses a required input left empty (`required`), and one that is no email address (`invalid-email`) or number (`invalid-number`), each under its input. <gap>A dialog cannot ask for a date, a text of several lines, a record of a resource or a custom input because only `Input`, `Select` and `Segmented` are implemented.</gap>
 
