@@ -105,9 +105,8 @@
     "smtp-server": "^3.19.18",
     "storybook": "^10.6.1",
     "tailwindcss": "^4.3.3",
-    "tsdown": "^0.23.0",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vite": "^8.3.3",
     "vitest": "^5.0.3",
     "ws": "^8.22.0",
@@ -116,6 +115,7 @@
   "workspaces": [
     "packages/*",
     "tests/apps/*",
-    "docs/website"
+    "docs/website",
+    "scripts"
   ]
 }
