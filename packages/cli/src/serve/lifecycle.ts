@@ -88,8 +88,10 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
       await jobs?.stop()
       throw error
     })
-    // The old rows of the realtime tables, pruned while this process serves, whether or not a socket is open.
-    const prune = admin.startRealtimePrune()
+    // The old rows of the realtime tables, pruned while this process serves, whether or not a socket is open. A process
+    // that runs no jobs writes nothing at start, as it may start while an update's migrations hold the writes: it
+    // prunes first after one interval.
+    const prune = admin.startRealtimePrune({ waitFirst: !env.runJobs })
     return { server, closeServer, admin, sockets, jobs, prune, resources, files: project.files }
   }
   const { server, closeServer, admin, sockets, jobs, prune, resources, files } = await startJobsAndListen().catch(async (error: Error) => {

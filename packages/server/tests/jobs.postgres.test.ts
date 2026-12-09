@@ -255,7 +255,7 @@ describe.skipIf(!ready)('the runtime', () => {
 
   it('refuses a job that changed between ordered and unordered', async () => {
     const db = await jobsDb()
-    await start(db, [defineJob({ name: 'switched', run: () => {} })], { work: false })
+    await start(db, [defineJob({ name: 'switched', run: () => {} })])
     await stop()
     await expect(start(db, [defineJob({ name: 'switched', ordered: true, run: () => {} })])).rejects.toThrow(
       'Job "switched" became ordered, but its queue keeps the old order',
@@ -263,13 +263,29 @@ describe.skipIf(!ready)('the runtime', () => {
     runtime = undefined
   })
 
-  it('updates the queue when retry settings change', async () => {
+  it('updates the queue when retry settings change, in a process that runs the jobs', async () => {
     const db = await jobsDb()
-    await start(db, [defineJob({ name: 'tuned', run: () => {} })], { work: false })
+    const queue = async () => (await sql<{ retry_limit: number; expire_seconds: number }>`select retry_limit, expire_seconds from jobs.queue where name = 'tuned'`.execute(db)).rows[0]
+    await start(db, [defineJob({ name: 'tuned', run: () => {} })])
     await stop()
+    const before = await queue()
     await start(db, [defineJob({ name: 'tuned', maxAttempts: 3, timeout: '1 minute', run: () => {} })], { work: false })
-    const { rows } = await sql<{ retry_limit: number; expire_seconds: number }>`select retry_limit, expire_seconds from jobs.queue where name = 'tuned'`.execute(db)
-    expect(rows[0]).toEqual({ retry_limit: 2, expire_seconds: 60 })
+    await stop()
+    expect(await queue()).toEqual(before)
+    await start(db, [defineJob({ name: 'tuned', maxAttempts: 3, timeout: '1 minute', run: () => {} })])
+    expect(await queue()).toEqual({ retry_limit: 2, expire_seconds: 60 })
+  })
+
+  it('makes no queue as a process that only enqueues starts, but at its first enqueue, with the settings of the job', async () => {
+    const db = await jobsDb()
+    const queue = async () => (await sql<{ retry_limit: number }>`select retry_limit from jobs.queue where name = 'later'`.execute(db)).rows[0]
+    const job = defineJob({ name: 'later', maxAttempts: 4, run: () => {} })
+    await start(db, [job], { work: false })
+    expect(await queue()).toBeUndefined()
+    const id = await job.enqueue(db)
+    expect(await queue()).toEqual({ retry_limit: 3 })
+    expect((await row(db, id))!.state).toBe('created')
+    expect(await job.enqueueMany(db, [{}, {}])).toHaveLength(2)
   })
 })
 

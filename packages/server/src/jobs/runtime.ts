@@ -105,7 +105,8 @@ const createBoss = (db: BossDb, work: boolean) =>
 /**
  * Starts the app's jobs in this process: their queues, a worker per job unless `work` is false, and the maintenance
  * that retries jobs whose worker died. It reads the jobs schema, never changes it: the startup checks the
- * record of migrations for it first (`checkMigrationRecord`). Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
+ * record of migrations for it first (`checkMigrationRecord`). With `work` false it writes nothing at start, so it starts
+ * while the database refuses writes, as it does while an update applies its migrations. Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
  */
 export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
   const base = mailer === undefined ? platformMailer() : mailer || undefined
@@ -122,16 +123,25 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   const definitions = new Map<string, JobDefinition>()
   const workers = new Map<string, { id: string; concurrency: number }>()
 
+  // The queues a process that only enqueues found missing: it writes nothing at start, as it may start while the
+  // database refuses writes, so it makes each at its first enqueue, which writes anyway.
+  const unmade = new Set<string>()
+
+  // A process that only enqueues reads the queue and leaves its settings to the processes that run the jobs.
   const ensureQueue = async (definition: JobDefinition) => {
     const wanted = queueOptions(definition.options)
     const queue = await boss.getQueue(definition.name)
+    if (!queue && !work) {
+      unmade.add(definition.name)
+      return
+    }
     if (!queue) return boss.createQueue(definition.name, wanted)
     if (queue.policy !== wanted.policy) {
       throw new Error(
         `Job "${definition.name}" ${definition.options.ordered ? 'became' : 'is no longer'} ordered, but its queue keeps the old order. Let its jobs finish or delete them, drop the queue with \`select ${jobsSchema}.delete_queue('${definition.name}')\`, then start again.`,
       )
     }
-    if (queueSettingsDiffer(wanted, queue)) {
+    if (work && queueSettingsDiffer(wanted, queue)) {
       const { policy, ...settings } = wanted
       await boss.updateQueue(definition.name, settings)
     }
@@ -163,8 +173,16 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     workers.set(definition.name, { id, concurrency })
   }
 
+  // pg-boss's create_queue leaves a queue another process made meanwhile as it is.
+  const makeQueue = async (definition: JobDefinition) => {
+    if (!unmade.has(definition.name)) return
+    await boss.createQueue(definition.name, queueOptions(definition.options))
+    unmade.delete(definition.name)
+  }
+
   const update = async (next: JobDefinition[], nextDecrypter?: FieldDecrypter) => {
     if (nextDecrypter) decrypter = nextDecrypter
+    unmade.clear()
     for (const definition of next) await ensureQueue(definition)
     for (const name of definitions.keys()) {
       if (next.some((definition) => definition.name === name)) continue
@@ -184,6 +202,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     if (!definitions.has(name)) throw new Error(`Job "${name}" is not among the app's jobs; export it from the module protobase.config.ts passes as \`jobs\``)
     const checked = await validatePayload(definition, payload)
     if ('invalid' in checked) throw new Error(checked.invalid)
+    await makeQueue(definition)
     const organization = organizationOf(target)
     const data = jobData(checked.value, organization)
     // pg-boss runs a group's jobs by their transaction's start, then by id: an ordered job takes its id from the
@@ -222,6 +241,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         return { payload: checked.value, data: jobData(checked.value, organization), send: sendOptions(definition.options, options), key: options.key }
       }),
     )
+    await makeQueue(definition)
     const ids: string[] = []
     const unkeyed = sends.flatMap((job, place) => (job.key === undefined ? [{ ...job, place }] : []))
     if (unkeyed.length > 0) {

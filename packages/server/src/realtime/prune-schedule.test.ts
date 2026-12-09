@@ -31,6 +31,16 @@ describe('pruneSchedule', () => {
     await schedule.stop()
   })
 
+  it('runs its steps first after 10 minutes with waitFirst', async () => {
+    const step = vi.fn(async () => {})
+    const schedule = pruneSchedule([step], vi.fn(), { waitFirst: true })
+    await vi.advanceTimersByTimeAsync(realtimePruneIntervalMs - 1)
+    expect(step).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(step).toHaveBeenCalledTimes(1)
+    await schedule.stop()
+  })
+
   it('reports a failed step, runs the steps after it, and tries it again at the next interval', async () => {
     const report = vi.fn()
     const failing = vi.fn().mockRejectedValueOnce(new Error('database down')).mockResolvedValue(undefined)

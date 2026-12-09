@@ -15,6 +15,8 @@ export type RealtimePruneOptions = {
   others?: readonly (() => Promise<void>)[]
   /** Where a failed prune goes; the next one tries again. */
   report: (error: unknown) => void
+  /** Whether the first prune waits one interval, for a process that writes nothing at start. Default false. */
+  waitFirst?: boolean
 }
 
 /**
@@ -22,7 +24,7 @@ export type RealtimePruneOptions = {
  * broadcast rows of `realtime.messages`, relayed, the relay's old frames and counts and, with `sqlSends`, the old
  * rows of `channels.sends`, and `others`, on `pruneSchedule`. It runs only while the process does, so it never wakes a sleeping app.
  */
-export const startRealtimePrune = ({ db, statementTimeoutMs, relayed, sqlSends, others = [], report }: RealtimePruneOptions) =>
-  pruneSchedule([() => pruneBroadcasts(db, statementTimeoutMs), ...(relayed ? [() => pruneFrames(db)] : []), ...(sqlSends ? [() => pruneSends(db, statementTimeoutMs)] : []), ...others], report)
+export const startRealtimePrune = ({ db, statementTimeoutMs, relayed, sqlSends, others = [], report, waitFirst }: RealtimePruneOptions) =>
+  pruneSchedule([() => pruneBroadcasts(db, statementTimeoutMs), ...(relayed ? [() => pruneFrames(db)] : []), ...(sqlSends ? [() => pruneSends(db, statementTimeoutMs)] : []), ...others], report, { waitFirst })
 
 export type RealtimePrune = ReturnType<typeof startRealtimePrune>

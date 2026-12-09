@@ -41,7 +41,8 @@ describe.skipIf(!ready)('jobs.next_due()', () => {
 
   it('leaves out the group a failed job holds back, and counts a running job from its timeout', async () => {
     const db = await jobsDb()
-    await start(db, [defineJob({ name: 'ordered', ordered: true, run: () => {} }), defineJob({ name: 'slow', timeout: '1 minute', run: () => {} })], { work: false })
+    // A process that runs the jobs makes their queues, the slow one's with its timeout; its poll is past the test.
+    await start(db, [defineJob({ name: 'ordered', ordered: true, run: () => {} }), defineJob({ name: 'slow', timeout: '1 minute', run: () => {} })])
     await fromSql(db, 'ordered', sql`, group_key => 'g'`)
     await sql`update jobs.job set state = 'failed' where name = 'ordered'`.execute(db)
     await fromSql(db, 'ordered', sql`, group_key => 'g'`)

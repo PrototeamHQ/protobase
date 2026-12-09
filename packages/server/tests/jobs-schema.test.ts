@@ -62,6 +62,8 @@ describe('jobs from SQL', () => {
     const db = await jobsDb()
     const job = defineJob({ name: 'from-sql', maxAttempts: 4, run: () => {} })
     await start(db, [job], { work: false })
+    // A process that only enqueues makes the queue, with the job's retry settings, at its first enqueue.
+    await job.enqueue(db)
     const { rows } = await db.transaction().execute((trx) => sql<{ id: string }>`select jobs.enqueue('from-sql', '{"invoiceId": 1}') as id`.execute(trx))
     // Waiting for a worker, which the runtime's tests run (jobs.postgres.test.ts).
     expect(await row(db, rows[0]!.id)).toMatchObject({ state: 'created', data: { invoiceId: 1 } })
@@ -75,6 +77,7 @@ describe('jobs from SQL', () => {
     expect(rows[0]!.id).toEqual(expect.any(String))
     const ordered = defineJob({ name: 'ordered', ordered: true, run: () => {} })
     await start(db, [ordered], { work: false })
+    await ordered.enqueue(db, undefined, { group: 'g0' })
     await expect(sql`select jobs.enqueue('ordered')`.execute(db)).rejects.toThrow('Job "ordered" is ordered: pass its group_key')
     const grouped = await sql<{ id: string }>`select jobs.enqueue('ordered', group_key => 'g1') as id`.execute(db)
     expect((await row(db, grouped.rows[0]!.id))!.singleton_key).toBe('g1')
