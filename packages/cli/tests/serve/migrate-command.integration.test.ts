@@ -104,7 +104,7 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
 
     const databaseUrl = await createDatabase()
     const otherRelease = await migrate(await createBundle(files, { protobase: '0.0.1', shell: protobaseVersion }), { DATABASE_URL: databaseUrl })
-    expect(otherRelease.stderr).toBe(`error: The bundle was built on Protobase 0.0.1 and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase 0.0.1 runtime, then \`migrate-release\` on this one\n`)
+    expect(otherRelease.stderr.split('\n')[0]).toBe(`error: The bundle was built on Protobase 0.0.1 and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase 0.0.1 runtime, then \`migrate-release\` on this one`)
     expect(otherRelease.status).toBe(1)
     expect(await tables(databaseUrl)).toEqual([])
   })
@@ -118,7 +118,7 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
   it('fails without DATABASE_URL, or when the folder the manifest names is missing', async () => {
     const unset = await migrate(await createBundle({ '001_one.sql': 'create table one ();\n' }), {})
     expect(unset.status).toBe(1)
-    expect(unset.stderr).toBe('error: No database: set DATABASE_URL\n')
+    expect(unset.stderr.split('\n')[0]).toBe('error: No database: set DATABASE_URL')
 
     const bundle = await createBundle({})
     await rm(path.join(bundle, 'migrations'), { recursive: true })

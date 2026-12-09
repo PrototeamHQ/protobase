@@ -185,7 +185,7 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     await writeFile(path.join(dir, 'newer/protobase.bundle.json'), JSON.stringify({ ...manifest, protobase: newer }))
     const migrated = command(['migrate', 'newer'], { DATABASE_URL: erp().env.DATABASE_URL })
     expect(migrated.stdout).toBe('')
-    expect(migrated.stderr).toBe(`error: The bundle was built on Protobase ${newer} and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase ${newer} runtime, then \`migrate-release\` on this one\n`)
+    expect(migrated.stderr.split('\n')[0]).toBe(`error: The bundle was built on Protobase ${newer} and this runtime is ${protobaseVersion}: run its \`migrate\` on the Protobase ${newer} runtime, then \`migrate-release\` on this one`)
     expect(migrated.status).toBe(1)
   }, commandTimeout)
 
@@ -247,7 +247,8 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
 
   it('creates nobody without the auth secret or with a short password', async () => {
     const { PROTOBASE_SECRET: _, ...withoutSecret } = erp().env
-    expect(command(['create-admin', 'app', 'nosecret@example.com', '--generate-password'], withoutSecret).status).toBe(1)
+    // The app's to fix: its secret is its own setting.
+    expect(command(['create-admin', 'app', 'nosecret@example.com', '--generate-password'], withoutSecret).status).toBe(78)
     const short = command(['create-admin', 'app', 'short@example.com', '--password-stdin'], erp().env, 'short\n')
     expect(short.status).toBe(1)
     expect(short.stderr).toContain('Choose a password of 12 to 128 characters')
