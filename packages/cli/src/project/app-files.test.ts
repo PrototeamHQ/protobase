@@ -30,6 +30,12 @@ describe('appFilesIn', () => {
     expect(isAppFile(path.join(dir, 'dist/protobase.config.js'))).toBe(true)
   })
 
+  it('takes a serve runtime with no file on disk, as a compiled executable runs from its embedded file', () => {
+    const isAppFile = appFilesIn(path.join(dir, 'dist/protobase.config.js'), '/$bunfs/root/protobase-serve')
+    expect(isAppFile('/$bunfs/root/protobase-serve')).toBe(false)
+    expect(isAppFile(path.join(dir, 'dist/protobase.config.js'))).toBe(true)
+  })
+
   it('counts the folder of a linked config module as the app too', async () => {
     await mkdir(path.join(dir, 'link'))
     await symlink(path.join(dir, 'dist/protobase.config.js'), path.join(dir, 'link/protobase.config.js'))
