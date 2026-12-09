@@ -13,7 +13,7 @@ describe('the modules that are on', () => {
     expect(modulesOf({})).toEqual(always)
     expect(modulesOf({ organizations: true, mcp: true, personalAccessTokens: {}, personalMail: ['gmail'], signInDevices: true })).toEqual(allModules)
     expect(modulesOf({ openIdProvider: true })).toEqual([...always, 'mcp'])
-    expect(modulesOf({ personalMail: [] })).toEqual(always)
+    expect(modulesOf({ personalMail: [] })).toEqual([...always, 'mail_senders'])
   })
 
   it('have device sign-in on only when the config says a provider signs in devices', () => {

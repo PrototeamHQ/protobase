@@ -1,11 +1,16 @@
 import { isApiError } from '@protobase/client'
+import { text } from './messages'
 
-/** Why a message could not go out from the person's own mailbox, and the mail provider at fault when the server names one. */
-export type MailboxProblem = { code: 'not_linked' | 'link_expired'; provider?: string }
+/**
+ * Why a message could not go out from the person's own mailbox, and the mail provider at fault when the server names
+ * one: `not_configured` when the app names no mail provider to link, so there is nothing to connect.
+ */
+export type MailboxProblem = { code: 'not_linked' | 'link_expired' | 'not_configured'; provider?: string }
 
 const codes = new Map<string, MailboxProblem['code']>([
   ['personal-mail-not-linked', 'not_linked'],
   ['personal-mail-link-expired', 'link_expired'],
+  ['personal-mail-not-configured', 'not_configured'],
 ])
 
 /** The mailbox problem a failed call answered with, as the server's personal mail reports it; none for any other failure. */
@@ -16,3 +21,6 @@ export const mailboxProblem = (error: unknown): MailboxProblem | undefined => {
   const { provider } = error.problem
   return { code, ...(typeof provider === 'string' && { provider }) }
 }
+
+/** The failure's text in the reader's language, for a mailbox problem no connect button answers; none for any other failure. */
+export const mailboxProblemText = (error: unknown) => (mailboxProblem(error)?.code === 'not_configured' ? text('notConfigured') : undefined)

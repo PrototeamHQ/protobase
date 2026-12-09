@@ -65,7 +65,8 @@ export type FunctionContext = PublicFunctionContext & FunctionCaller & {
    * signature, `senders()` every address the caller may choose, and `refresh()` lists the send-as addresses of each
    * mailbox whose provider can. Rejects with a `PersonalMailError`, sending nothing, when they linked no
    * mailbox (`not_linked`) or the link no longer works (`link_expired`); thrown on, it answers as a 409 problem with
-   * that `code`. Only someone signed in as themselves sends from their mailbox: staff signed in as them, or an outside
+   * that `code`. With `auth.personalMail: []`, which names no mail provider to link, `send`, `sender` and `senders`
+   * reject with `not_configured` the same way, and `refresh()` lists nothing. Only someone signed in as themselves sends from their mailbox: staff signed in as them, or an outside
    * app acting for them, is refused with a 403 problem. Not on a public function's context.
    */
   personalMail: PersonalMail

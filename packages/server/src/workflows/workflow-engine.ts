@@ -61,7 +61,7 @@ export const workflowEngine = (options: WorkflowsOptions, deps: () => Deps, auth
   const mailTemplates = { list: templates, app: auth?.origins[0] ? mailingApp({ appName, baseURL: auth.origins[0] }) : { name: appName, url: '' } }
   const accounts = auth && betterAuthConnectionAccounts(auth as unknown as TokenAuth)
   const text = connectionTexts(locale)
-  const connections = connectionWiring({ deps, schema, roles, accounts, plugins: types.plugins, connectionOf: types.connections, text, ...(auth && auth.personalMail.length > 0 && { personalMailer: auth.personalMailer }) })
+  const connections = connectionWiring({ deps, schema, roles, accounts, plugins: types.plugins, connectionOf: types.connections, text, ...(auth && auth.personalMailOn && { personalMailer: auth.personalMailer }) })
   const storage = workflowsStorage(options)
   const custom = workflowsCustomStepsOn(options) ? customStepTypes(schema) : undefined
   const runnerSettings = workflowsRunnerSettings(options)

@@ -14,6 +14,7 @@ const gmail = { id: 'gmail', name: 'Gmail', provider: 'google', scopes: ['https:
 const mailboxFailure = (slug: string, extras: Record<string, string>) => new ApiError({ type: `urn:protobase:problem:${slug}`, title: 'Conflict', status: 409, ...extras })
 const notLinked = mailboxFailure('personal-mail-not-linked', { code: 'not_linked', detail: 'Link a mailbox to send mail from it' })
 const expired = mailboxFailure('personal-mail-link-expired', { code: 'link_expired', provider: 'gmail', detail: 'The link to your mailbox has expired: link it again to send mail from it' })
+const notConfigured = mailboxFailure('personal-mail-not-configured', { code: 'not_configured', detail: 'Sending from your own mailbox is not set up in this app' })
 const refused = new ApiError({ type: 'urn:protobase:problem:send-failed', title: 'Cannot send', status: 502, detail: 'The mailbox did not take the message' })
 
 // Refuses to start, so the story stays on the page instead of leaving for Google; it records where the link comes back to.
@@ -21,12 +22,15 @@ const linkPersonalMail = fn(async () => {
   throw new AuthError('Google is not set up.', 400, 'PROVIDER_NOT_FOUND')
 })
 
-/** Signed in on an app that sends from people's own Gmail: `mail` the mailboxes linked with leave to send, `providers` the sign-ins linked. */
-const mailboxSession = (mail: string[], providers: string[]): AuthSession => {
+/**
+ * Signed in on an app that sends from people's own Gmail: `mail` the mailboxes linked with leave to send, `providers`
+ * the sign-ins linked, and `links` the mailboxes the app offers, none with `personalMail: []`.
+ */
+const mailboxSession = (mail: string[], providers: string[], links = [gmail]): AuthSession => {
   const base = createStaticSession('story-token', { id: 'u-ana', email: 'ana@shop.example', name: 'Ana de Vries', role: 'admin' })
   return {
     ...base,
-    status: async () => ({ ...(await base.status()), socialProviders: ['google'], personalMail: [gmail] }),
+    status: async () => ({ ...(await base.status()), socialProviders: links.length > 0 ? ['google'] : [], personalMail: links }),
     account: { ...base.account, linkedPersonalMail: async () => mail, linkedProviders: async () => providers, linkPersonalMail },
   }
 }
@@ -36,9 +40,9 @@ const send: ActionModel = { name: 'send', label: 'Send', icon: 'send', bulk: fal
 const resend: ActionModel = { name: 'resend', label: 'Resend', bulk: false, confirm: 'Send it again?', inputs: [{ name: 'note', kind: 'text', label: 'Note', required: false }] }
 const views: ViewModel[] = salesViews.map((view) => (view.resource === 'orders' ? { ...view, actions: [...view.actions, send, resend] } : view))
 
-const MailboxApp = ({ mail = [], providers = [], failure }: { mail?: string[]; providers?: string[]; failure?: unknown }) => {
+const MailboxApp = ({ mail = [], providers = [], links, failure }: { mail?: string[]; providers?: string[]; links?: (typeof gmail)[]; failure?: unknown }) => {
   const [api] = useState(() => fakeApi({ resources: salesResources, views, rows: salesRows }))
-  const [session] = useState(() => mailboxSession(mail, providers))
+  const [session] = useState(() => mailboxSession(mail, providers, links))
   const [ui] = useState(() =>
     defineUi({
       actions: {
@@ -122,6 +126,19 @@ export const FailedLinkExpired: StoryObj = {
     await userEvent.click(dialog.getByRole('button', { name: 'Resend' }))
     expect(await dialog.findByRole('region', { name: 'Connect your mailbox again' })).toBeVisible()
     expect(dialog.getByRole('button', { name: 'Connect Gmail again' })).toBeEnabled()
+  },
+}
+
+/** A send refused as the app has no mailbox to link says so in the reader's language, with nothing to connect. */
+export const FailedNotConfigured: StoryObj = {
+  tags: ['play'],
+  render: () => <MailboxApp links={[]} failure={notConfigured} />,
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement, 'Resend')
+    await userEvent.click(dialog.getByRole('button', { name: 'Resend' }))
+    expect(await dialog.findByText("Sending from your own mailbox is not set up in this app, so no mailbox can be connected. Ask the app's administrator.")).toBeVisible()
+    expect(dialog.queryByText('Sending from your own mailbox is not set up in this app')).toBeNull()
+    expect(dialog.queryByRole('button', { name: /Connect Gmail/ })).toBeNull()
   },
 }
 
