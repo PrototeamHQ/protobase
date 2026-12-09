@@ -39,17 +39,23 @@ export const authRefusals = (snapshot: Snapshot | undefined, target: AuthTarget 
   return nameChanges(stillOn(withRevived(snapshot, before, target), target), widerModel(snapshot, before, target)).map((change) => `the auth store's ${change}`)
 }
 
+/** The line that asks for the default organization, as organizations `state`: turn on, or were on. */
+export const defaultRefusal = (state: string) =>
+  `organizations.default is not set, and organizations ${state}: give the config the organization that stands in while they are off, such as default: { id: 'main', name: 'Main', slug: 'main' }`
+
 /**
- * What the config lacks of organizations, one line each: the default organization, once they are on or were ever on,
- * which stands in for every one while they are off; and the role of the users there already, as they turn on for the
- * first time over a store that may hold users, which each becomes a member of the default organization with.
+ * What the config lacks of organizations, one line each: the default organization, as they turn on for the first time
+ * or are off after being on, which stands in for every one while they are off; organizations that stay on do without
+ * it. And the role of the users there already, as they turn on for the first time over a store that may hold users,
+ * which each becomes a member of the default organization with.
  */
 export const organizationRefusals = (snapshot: Snapshot | undefined, target: AuthTarget) => {
   const everOn = snapshot?.decisions.organizations.everOn ?? false
   if (!target.organizationsOn && !everOn) return []
-  if (!target.organizations) return [`organizations.default is not set, and organizations ${target.organizationsOn ? 'are on' : 'were on'}: give the config the organization that stands in while they are off, such as default: { id: 'main', name: 'Main', slug: 'main' }`]
   const store = snapshotStore(snapshot)
   const firstOn = target.organizationsOn && store?.lastSteps.organizations === undefined
+  if (!target.organizations && target.organizationsOn && !firstOn) return []
+  if (!target.organizations) return [defaultRefusal(target.organizationsOn ? 'turn on' : 'were on')]
   // A new store with its own user table holds no users yet.
   const usersThere = store !== undefined || target.names.users.keyTable !== undefined || externalUser(snapshot, target)
   if (firstOn && usersThere && target.organizations.existingUsersRole === undefined) return ['organizations.existingUsersRole is not set, and organizations turn on: name the app role every user there already holds in the default organization']

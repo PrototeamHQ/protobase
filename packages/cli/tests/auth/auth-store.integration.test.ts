@@ -15,6 +15,9 @@ import { readSnapshot } from '../../src/migration/snapshot/snapshot-file'
 import { protobaseVersion } from '../../src/version/version'
 import { applyMigrations, lockTaken } from '../../src/migration/apply-migrations'
 import { startServe } from '../../src/serve/lifecycle'
+import { loadBundle } from '../../src/serve/load-bundle'
+import { migrateRelease } from '../../src/serve/migrate-release'
+import { manifestFile } from '../../src/bundle/manifest'
 import { servedConfig } from '../support/served-config'
 import { bin, root, run } from '../support/auth-project'
 import { databaseReachable, testDatabaseUrl } from '../support/database'
@@ -373,11 +376,9 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     expect(await versions(databaseUrl)).toEqual(everyOf(auth))
   })
 
-  it('brings a store Protobase 0.127.5 left, recording versions alone, straight to every step', async () => {
-    const databaseUrl = await createDatabase()
-    const auth = await authWith(databaseUrl, allOn)
-    // The store at versions 1 to 17, the last 0.127.5 shipped: the parts those versions made, applied, and recorded in
-    // auth_migrations alone, made as 0.127.5 made it.
+  // The store of `auth` at versions 1 to 17, the last 0.127.5 shipped: the parts those versions made, applied, and
+  // recorded in auth_migrations alone, made as 0.127.5 made it.
+  const storeOf0127 = async (databaseUrl: string, auth: AdminAuth) => {
     const released = legacyVersions.filter(({ version }) => version <= 17)
     const parts = new Set(stepsOfVersions(released.map(({ version }) => version)).map(label))
     const sections = (await authSchemaMigration(auth))!.split(/\n\n(?=-- )/)
@@ -395,6 +396,12 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
       create table auth_migrations (version integer primary key, name text not null, applied_at timestamptz default current_timestamp not null);
       insert into auth_migrations (version, name) values ${released.map(({ version, name }) => `(${version}, '${name}')`).join(', ')}`,
     )
+  }
+
+  it('brings a store Protobase 0.127.5 left, recording versions alone, straight to every step', async () => {
+    const databaseUrl = await createDatabase()
+    const auth = await authWith(databaseUrl, allOn)
+    await storeOf0127(databaseUrl, auth)
 
     const text = (await authSchemaMigration(auth))!
     expect(text.match(/^-- \w+ \d+ \w+/gm)).toEqual([
@@ -410,6 +417,23 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
     expect(await versions(databaseUrl)).toEqual(everyOf(auth))
     expect(await authSchemaMigration(auth)).toBeUndefined()
+  })
+
+  it('brings an app of 0.127.5 whose config says organizations: true through migrate-release and serves it', async () => {
+    const databaseUrl = await createDatabase()
+    await storeOf0127(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
+    await query(databaseUrl, "insert into organization (id, name, slug, created_at) values ('1', 'ERP', 'erp', now())")
+    // A bundle whose config has auth.organizations as 0.127.5 took it, with no default organization.
+    const bundle = await createProject()
+    const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell: { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html'] } }
+    await writeFile(path.join(bundle, manifestFile), JSON.stringify(manifest))
+    const config = { url: 'http://localhost:1', secret, auth: { ...storeAuth, organizations: true } }
+    await writeFile(path.join(bundle, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)
+
+    await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)
+    expect(await query(databaseUrl, 'select id from organization')).toEqual([{ id: '1' }])
+    const server = await startServe({ config: await loadBundle(path.join(bundle, 'protobase.config.js')), env: { port: 0, databaseUrl, requestLog: false, filesCleanupMinutes: 0, runJobs: false, startupChecks: true, trustedProxies: [] } })
+    await server.close()
   })
 
   it('refuses a store a newer Protobase migrated', async () => {

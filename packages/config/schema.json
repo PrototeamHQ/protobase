@@ -1532,7 +1532,7 @@
           "type": "object",
           "properties": {
             "default": {
-              "description": "The organization that stands in for every organization while they are off, which `protobase migration` makes when\nthey turn on and gives the rows of an organization that were there already. Required once they were ever on.",
+              "description": "The organization that stands in for every organization while they are off, which `protobase migration` makes when\nthey turn on and gives the rows of an organization that were there already. Required as they turn on for the first\ntime and while they are off after being on.",
               "$ref": "#/definitions/DefaultOrganization"
             },
             "existingUsersRole": {

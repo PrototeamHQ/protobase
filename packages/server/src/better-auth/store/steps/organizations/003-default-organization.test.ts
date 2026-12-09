@@ -62,7 +62,14 @@ describe('the default organization', () => {
     expect(after(true).join('\n')).not.toContain('update ')
   })
 
-  it('refuses without a default organization, and turning organizations on without the role of the users there already', () => {
+  it('where organizations were on and the config names no default organization, makes none and fills no token', () => {
+    const { statements, check, after } = step(organizationsOn, undefined)
+    expect(statements).toEqual([])
+    expect(check).toContain('personal access tokens without an organization')
+    expect(after(true).join('\n')).not.toContain('update ')
+  })
+
+  it('refuses without a default organization as organizations turn on, and turning organizations on without the role of the users there already', () => {
     expect(() => step(tokensOnly, undefined)).toThrow('organizations.default is not set')
     expect(() => step(tokensOnly, { ...organizations, existingUsersRole: undefined })).toThrow('organizations.existingUsersRole is not set')
     expect(step(() => false, { ...organizations, existingUsersRole: undefined }).statements).toHaveLength(2)
