@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "dependency-cruiser": "^18.5.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
