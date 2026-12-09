@@ -1,6 +1,6 @@
 import { sql, type RawBuilder } from 'kysely'
 import { generatedName } from '../../../names/identifier-length'
-import { defaultId, defaultMade, defaultSlugCheck } from '../../default-organization-made'
+import { defaultId, defaultMade, defaultSlugCheck } from './default-organization-sql'
 import { ddl } from '../../ddl'
 import type { MigrationNames, OrganizationsInput, Step, StepInput } from '../step'
 
