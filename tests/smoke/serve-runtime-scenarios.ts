@@ -33,6 +33,7 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
   let base: string
   let output = ''
   let token = ''
+  let compiled: ReturnType<typeof run>
 
   beforeAll(async () => {
     const { bundle, env } = erp()
@@ -44,6 +45,9 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-serve-'))
     await cp(bundle, path.join(dir, 'app'), { recursive: true })
     await buildServeRuntime({ outFile: path.join(dir, 'opt/protobase-serve.js'), bun: true })
+    // The executable the image runs, compiled as docker/protobase/Dockerfile compiles it, while the scenarios before
+    // `given the bundle folder` run.
+    compiled = run(['build', '--compile', '--bytecode', '--format=esm', '--target=bun', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', '--compile-autoload-package-json', '--outfile', 'opt/protobase-serve', 'opt/protobase-serve.js'], dir, {})
 
     const served = await serveOnFreePort((port) => {
       output = ''
@@ -267,11 +271,14 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     await expect(fetch(`${base}/health`)).rejects.toThrow()
   })
 
-  // The image's command: the bundle folder, served with its own copy of the app.
-  describe('given the bundle folder', () => {
+  // The image's command: the bundle folder, served with its own copy of the app by the compiled runtime, which runs from
+  // a file Bun embeds rather than one on disk.
+  describe('given the bundle folder, by the compiled runtime', () => {
     beforeAll(async () => {
+      const { status, stderr } = await compiled
+      if (status !== 0) throw new Error(`bun build --compile failed:\n${stderr}`)
       const served = await serveOnFreePort((port) => {
-        child = spawn('bun', ['--no-install', 'opt/protobase-serve.js', 'app'], { cwd: dir, env: { PATH: process.env.PATH, ...erp().env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}` } })
+        child = spawn(path.join(dir, 'opt/protobase-serve'), ['app'], { cwd: dir, env: { PATH: process.env.PATH, ...erp().env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}` } })
         return child
       }, startupTimeout - 10_000)
       base = served.base
