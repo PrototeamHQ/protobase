@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { oauthWellKnownPaths } from '@protobase/server'
-import semver from 'semver'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { prebuildifyFiles, writePackage } from '../support/packages'
 import { protobaseVersion } from '../../src/version/version'
@@ -15,15 +14,16 @@ import { expectDebugIdMap } from '../support/source-maps'
 
 const root = path.resolve(__dirname, '../../../..')
 
-// Inside tests/apps/erp, so the project's @protobase imports resolve.
-const createProject = async (files: Record<string, string>) => {
-  const projectDir = path.join(root, 'tests/apps/erp', `.deploy-test-${randomBytes(4).toString('hex')}`)
+const writeFiles = async (dir: string, files: Record<string, string>) => {
   for (const [file, content] of Object.entries(files)) {
-    await mkdir(path.dirname(path.join(projectDir, file)), { recursive: true })
-    await writeFile(path.join(projectDir, file), content)
+    await mkdir(path.dirname(path.join(dir, file)), { recursive: true })
+    await writeFile(path.join(dir, file), content)
   }
-  return projectDir
+  return dir
 }
+
+// Inside tests/apps/erp, so the project's @protobase imports resolve.
+const createProject = (files: Record<string, string>) => writeFiles(path.join(root, 'tests/apps/erp', `.deploy-test-${randomBytes(4).toString('hex')}`), files)
 
 const things = `import { f, resource } from '@protobase/schema'
 export const things = resource('things').table('things').fields({ id: f.integer() }).primaryKey((r) => r.id)
@@ -32,198 +32,144 @@ export const things = resource('things').table('things').fields({ id: f.integer(
 // The UI build takes seconds, more on a busy machine.
 const buildTimeout = 120_000
 
-// One build of a project with one resource and nothing else, which each test below reads.
-describe('buildDeployBundle of a project with one resource', () => {
+// Each part a build carries beside the app is checked in detail by its own tests (theme.test.ts, app-icons.test.ts,
+// copy-packages.test.ts, bundle-migrations.test.ts, bundle-mobile.test.ts, build-plugin.integration.test.ts, and the
+// shell's in shell-chunks.integration.test.ts); these two builds show that each is wired into the bundle when the
+// project has it, and left out when it has not.
+
+// A project with one resource and a page whose layout carries a Tailwind class, and none of the other parts.
+describe('buildDeployBundle of a project with one resource and a page', () => {
   let projectDir = ''
   let outDir = ''
   let before = 0
   let manifest: Awaited<ReturnType<typeof buildDeployBundle>>
   beforeAll(async () => {
-    projectDir = await createProject({ 'config/index.ts': things })
+    const page = `/** @jsxImportSource @protobase/layout */\nimport { Box, Page, Text, page } from '@protobase/layout'\nexport const home = page('home', <Page title="Home"><Box className="tracking-[0.42em]"><Text>Hi</Text></Box></Page>)\n`
+    projectDir = await createProject({ 'config/index.ts': `${things}export { home } from './home/page'\n`, 'config/home/page.tsx': page })
     outDir = path.join(projectDir, 'dist')
     before = Date.now()
     manifest = await buildDeployBundle({ projectDir, outDir })
   }, buildTimeout)
   afterAll(() => rm(projectDir, { recursive: true, force: true }))
 
-  it('writes the config module, the production app (the shell) and a manifest of the API paths, versions, shell and change model', async () => {
+  it('writes a manifest of the API paths, versions, shell, plugins and change model, naming none of the parts the project lacks', async () => {
     // When the shell and then the bundle were built, which order the bundle's mobile releases.
     const shell = { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html', '/assets', '/protobase.sw.js'], builtAt: manifest.shell.builtAt }
     expect(manifest.shell.builtAt).toBeGreaterThanOrEqual(before)
     expect(manifest.builtAt).toBeGreaterThanOrEqual(manifest.shell.builtAt!)
     expect(manifest.builtAt).toBeLessThanOrEqual(Date.now())
-    const expected = { version: 3, protobase: protobaseVersion, builtAt: manifest.builtAt, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api', ...oauthWellKnownPaths], plugins: [], theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: pinnedNative, changes: { resources: { things: { table: { schema: null, name: 'things' }, key: ['id'], tenant: null, personal: [] } } } }
+    const plugins = [{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }]
+    const expected = { version: 3, protobase: protobaseVersion, builtAt: manifest.builtAt, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api', ...oauthWellKnownPaths], plugins, theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: pinnedNative, changes: { resources: { things: { table: { schema: null, name: 'things' }, key: ['id'], tenant: null, personal: [] } } } }
     expect(manifest).toEqual(expected)
     expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8'))).toEqual(expected)
+    expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)
+    expect(existsSync(path.join(outDir, 'migrations'))).toBe(false)
+  })
+
+  it("writes the config module, the shell without source maps, an empty theme and Protobase's favicon", async () => {
     expect(await readFile(path.join(outDir, 'protobase.config.js'), 'utf8')).not.toContain('// @bun')
-
-    const index = await readFile(path.join(outDir, 'public/index.html'), 'utf8')
-    const assets = await readdir(path.join(outDir, 'public/assets'))
-    const script = assets.find((file) => /^index-[\w-]+\.js$/.test(file))
-    const app = assets.find((file) => /^app-[\w-]+\.js$/.test(file))
-    const style = assets.find((file) => /^app-[\w-]+\.css$/.test(file))
-    expect(index).toContain(`src="/assets/${script}"`)
-    expect(index).toContain(`href="/assets/${style}"`)
-    expect(index).not.toContain('./main')
-    expect(assets.filter((file) => file.endsWith('.map'))).toEqual([])
-    // The app's own code, which index.html's script imports
-    const code = await readFile(path.join(outDir, 'public/assets', app!), 'utf8')
-    expect(code).not.toContain('@vite/client')
-    expect(code).not.toContain('react-refresh')
-    expect(code).not.toContain('jsxDEV')
-
-    // The page registers the shell's service worker, which caches the page and what it loads first.
-    expect(index).toContain(`'serviceWorker' in navigator && !window.Capacitor) navigator.serviceWorker.register('/protobase.sw.js')`)
-    expect(index).toContain('<link rel="manifest" href="/api/manifest.webmanifest"')
-    const worker = await readFile(path.join(outDir, 'public/protobase.sw.js'), 'utf8')
-    const precache = JSON.parse(/const precache = (.*)/.exec(worker)![1]!) as string[]
-    expect(precache).toEqual(expect.arrayContaining(['/index.html', `/assets/${script}`, `/assets/${style}`, '/protobase.theme.css', '/protobase.favicon.svg']))
-  })
-
-  it('names the modules it shares with plugins in an import map, ahead of every module, each an entry exporting its names', async () => {
-    const index = await readFile(path.join(outDir, 'public/index.html'), 'utf8')
-    const [, json] = /<script type="importmap">(.*?)<\/script>/.exec(index) ?? []
-    const { imports } = JSON.parse(json!) as { imports: Record<string, string> }
-    expect(Object.keys(imports)).toEqual(['react', 'react/jsx-runtime', 'react-dom', '@protobase/ui'])
-    expect(index.indexOf('type="importmap"')).toBeLessThan(index.indexOf('type="module"'))
-    expect(index.indexOf('type="importmap"')).toBeLessThan(index.indexOf('modulepreload'))
-    const exported = async (url: string) => {
-      const code = await readFile(path.join(outDir, 'public', url), 'utf8')
-      return (/export\s*\{([^}]*)\}\s*;?\s*$/.exec(code)?.[1] ?? '').split(',').map((item) => item.trim().split(/\s+as\s+/).at(-1))
-    }
-    expect(await exported(imports.react!)).toEqual(expect.arrayContaining(['default', 'useState', 'createContext']))
-    expect(await exported(imports['react/jsx-runtime']!)).toEqual(expect.arrayContaining(['jsx', 'jsxs', 'Fragment']))
-    expect(await exported(imports['react-dom']!)).toEqual(expect.arrayContaining(['createPortal']))
-    expect(await exported(imports['@protobase/ui']!)).toEqual(expect.arrayContaining(['useClient', 'useList', 'defineUi']))
-  })
-
-  it("writes an empty theme without the project's own, which the app links after its own stylesheets", async () => {
+    expect(await readFile(path.join(outDir, 'public/index.html'), 'utf8')).toContain('src="/assets/index-')
+    expect(existsSync(path.join(outDir, 'public/protobase.sw.js'))).toBe(true)
+    expect((await readdir(path.join(outDir, 'public/assets'))).filter((file) => file.endsWith('.map'))).toEqual([])
     expect(await readFile(path.join(outDir, 'public/protobase.theme.css'), 'utf8')).toBe('')
-    const index = await readFile(path.join(outDir, 'public/index.html'), 'utf8')
-    expect(index).toContain('<link rel="stylesheet" href="/protobase.theme.css">')
-    expect(index.indexOf('href="/protobase.theme.css"')).toBeGreaterThan(index.lastIndexOf('/assets/app-'))
+    expect(await readFile(path.join(outDir, 'public/protobase.favicon.svg'), 'utf8')).toBe(await readFile(path.join(root, 'packages/ui/src/app/favicon.svg'), 'utf8'))
   })
 
-  it("writes Protobase's favicon without the project's own, which the app links", async () => {
-    expect(await readFile(path.join(outDir, 'public/protobase.favicon.svg'), 'utf8')).toBe(await readFile(path.join(root, 'packages/ui/src/app/favicon.svg'), 'utf8'))
-    expect(await readFile(path.join(outDir, 'public/index.html'), 'utf8')).toContain('<link rel="icon" type="image/svg+xml" href="/protobase.favicon.svg">')
+  it('gives the project, which has no protobase.ui.tsx, a stylesheet of its own for the Tailwind classes its layouts carry', async () => {
+    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { css: string }
+    expect(await readFile(path.join(outDir, 'public/plugins/app', plugin.css), 'utf8')).toContain('.tracking-\\[0\\.42em\\]{')
   })
 })
 
-describe('buildDeployBundle', () => {
+// A bundled project outside the repository with nothing of Protobase installed, so the build uses the CLI's packages,
+// carrying every part a build adds beside the app, built with source maps.
+describe('buildDeployBundle of a bundled project with every part', () => {
   let projectDir = ''
-  afterEach(() => rm(projectDir, { recursive: true, force: true }))
-
-  // A locked project: its package.json lists the @protobase packages in dependencies.
-  const locked = (version: string) => JSON.stringify({ name: 'app', type: 'module', dependencies: { '@protobase/cli': version, '@protobase/server': version } })
-
-  it("names the Protobase version a locked project's install pinned, of whichever minor, not the building CLI's", async () => {
-    const [major, minor] = [semver.major(protobaseVersion), semver.minor(protobaseVersion)]
-    const pinned = `${major}.${minor + 3}.1`
-    projectDir = await createProject({ 'config/index.ts': things, 'package.json': locked(pinned) })
-    await writePackage(projectDir, { name: '@protobase/cli', version: pinned })
-    const outDir = path.join(projectDir, 'dist')
-    expect((await buildDeployBundle({ projectDir, outDir })).protobase).toBe(pinned)
-    expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8')).protobase).toBe(pinned)
-  }, buildTimeout)
-
-  it("builds a locked project pinned to an older minor, whose @protobase packages the runtime of its pin supplies, reading its config with the CLI's", async () => {
-    const [major, minor] = [semver.major(protobaseVersion), semver.minor(protobaseVersion)]
-    const pinned = `${major}.${minor - 1}.4`
-    projectDir = await createProject({
-      'config/index.ts': things,
-      'package.json': locked(pinned),
-      'protobase.config.ts': `import { defineConfig } from '@protobase/config'\nexport default defineConfig({})\n`,
-    })
-    await writePackage(projectDir, { name: '@protobase/cli', version: pinned })
-    await writePackage(projectDir, { name: '@protobase/server', version: pinned, type: 'module' }, { 'index.js': "throw new Error('loaded the project\\'s own @protobase/server')\n" })
-    const outDir = path.join(projectDir, 'dist')
-    expect((await buildDeployBundle({ projectDir, outDir })).protobase).toBe(pinned)
-    expect(await readFile(path.join(outDir, 'protobase.config.js'), 'utf8')).toContain('from "@protobase/config"')
-  }, buildTimeout)
-
-  it('refuses a locked project without its @protobase packages installed', async () => {
-    projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-uninstalled-'))
-    await writeFile(path.join(projectDir, 'package.json'), locked(protobaseVersion))
-    await expect(buildDeployBundle({ projectDir, outDir: path.join(projectDir, 'dist') })).rejects.toThrow(
-      `${projectDir} lists its @protobase packages in dependencies and has none installed; install the project's dependencies first`,
-    )
-  })
-
-  it("builds a bundled project with nothing installed on the CLI's packages, its UI for the CLI's version", async () => {
+  let outDir = ''
+  const warnings: string[] = []
+  const touchIcon = testPng(180)
+  let manifest: Awaited<ReturnType<typeof buildDeployBundle>>
+  beforeAll(async () => {
     projectDir = await realpath(await mkdtemp(path.join(tmpdir(), 'protobase-bundled-')))
-    const files = {
+    await writeFiles(projectDir, {
       'package.json': JSON.stringify({ name: 'app', type: 'module', devDependencies: { '@protobase/server': `^${protobaseVersion}` } }),
-      'protobase.config.ts': `import { defineConfig } from '@protobase/config'\nimport { oauthWellKnownPaths } from '@protobase/server'\nexport default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'None' })\n`,
-      'config/index.ts': `import { component } from '@protobase/layout'\n${things}export const PlanCard = component('PlanCard')\n`,
-      'protobase.ui.tsx': `import { defineUi } from '@protobase/ui'\nimport { useState } from 'react'\nconst PlanCard = () => <p>{useState('Plan 4e2a')[0]}</p>\nexport default defineUi({ components: { PlanCard } })\n`,
-    }
-    for (const [file, content] of Object.entries(files)) {
-      await mkdir(path.dirname(path.join(projectDir, file)), { recursive: true })
-      await writeFile(path.join(projectDir, file), content)
-    }
-    const outDir = path.join(projectDir, 'dist')
-    const manifest = await buildDeployBundle({ projectDir, outDir })
-    expect(manifest.protobase).toBe(protobaseVersion)
-    expect(manifest.plugins).toEqual([{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }])
-    const code = await readFile(path.join(outDir, 'protobase.config.js'), 'utf8')
-    expect(code).toContain('from "@protobase/config"')
-    expect(code).toContain('from "@protobase/server"')
-  }, buildTimeout)
-
-  // One project with every part a build carries beside the app, built once with them and once without.
-  it("carries the project's theme, icons, native package and migrations and names them in the manifest, until a build without them, and never runs a job's code", async () => {
-    projectDir = await createProject({
-      'config/index.ts': things,
-      'protobase.config.ts': `export default { writeHooks: ['hash'], jobs: { prune: {} }, mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' } } }\n`,
+      'protobase.config.ts': `import { defineConfig } from '@protobase/config'
+import { oauthWellKnownPaths } from '@protobase/server'
+export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'None', writeHooks: ['hash'], jobs: { prune: {} }, mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' } } })
+`,
+      'config/index.ts': `import { component } from '@protobase/layout'\n${things}export const RepairBoard = component<{ by: string }>('RepairBoard')\nexport const PlanCard = component('PlanCard')\n`,
+      'ui/repair-board.tsx': `export const RepairBoard = ({ by }: { by: string }) => <p>Board by {by} 7c1d</p>\n`,
+      'protobase.ui.tsx': `import { defineUi } from '@protobase/ui'\nimport { useState } from 'react'\nexport { RepairBoard } from './ui/repair-board'\nconst PlanCard = () => <p>{useState('Plan 4e2a')[0]}</p>\nexport default defineUi({ components: { PlanCard } })\n`,
       'hooks/hash.ts': `import { hash } from 'native-hash'\nexport default async () => void hash\n`,
       'jobs/prune.ts': `throw new Error('jobs/prune.ts ran at build time')\nexport default async () => {}\n`,
       'db/migrations/001_things.sql': 'create table things (id integer primary key);\n',
-      'protobase.theme.css': ':root {\n  --primary: #0d9488;\n  --radius: 10px;\n  --primry: red;\n}\n[data-theme="dark"] { --primary: #2dd4bf; }\n',
+      'protobase.theme.css': ':root {\n  --primary: #0d9488;\n  --primry: red;\n}\n',
       'protobase.favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8"/></svg>',
     })
-    const touchIcon = testPng(180)
     await writeFile(path.join(projectDir, 'protobase.apple-touch-icon.png'), touchIcon)
     await writePackage(projectDir, { name: 'native-hash', dependencies: { 'node-gyp-build': '^4' } }, prebuildifyFiles)
     await writePackage(projectDir, { name: 'node-gyp-build' })
-    const outDir = path.join(projectDir, 'dist')
-    const warnings: string[] = []
-    const manifest = await buildDeployBundle({ projectDir, outDir, onWarning: (message) => warnings.push(message) })
-
+    outDir = path.join(projectDir, 'dist')
     // A job's file that throws on import still builds: the build never runs the code the app runs at serve time.
-    expect(manifest.api).toEqual(['/api', ...oauthWellKnownPaths])
+    manifest = await buildDeployBundle({ projectDir, outDir, sourceMaps: true, onWarning: (message) => warnings.push(message) })
+  }, buildTimeout)
+  afterAll(() => rm(projectDir, { recursive: true, force: true }))
 
-    expect(manifest.theme).toBe('protobase.theme.css')
-    expect(await readFile(path.join(outDir, 'public/protobase.theme.css'), 'utf8')).toBe(':root{--primary:#0d9488;--radius:10px;--primry:red}[data-theme=dark]{--primary:#2dd4bf}')
+  it("names the CLI's version and each part in the manifest, and leaves @protobase packages to the serve runtime", async () => {
+    const parts = { protobase: protobaseVersion, plugins: [{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }], theme: 'protobase.theme.css', icons: { favicon: true, png: ['appleTouch'] }, nodeModules: 'node_modules', migrations: 'migrations', mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' }, push: false } }
+    expect(manifest).toMatchObject(parts)
+    expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8'))).toMatchObject(parts)
+    const code = await readFile(path.join(outDir, 'protobase.config.js'), 'utf8')
+    expect(code).toContain('from "@protobase/config"')
+    expect(code).toContain('from "@protobase/server"')
+  })
+
+  it("carries the project's theme with its warnings, its icons, its native package and its migrations", async () => {
+    expect(await readFile(path.join(outDir, 'public/protobase.theme.css'), 'utf8')).toBe(':root{--primary:#0d9488;--primry:red}')
     expect(warnings).toEqual(['protobase.theme.css:1: --primry is not a token the app reads; check its name'])
-
     expect(await readFile(path.join(outDir, 'public/protobase.favicon.svg'), 'utf8')).toBe(await readFile(path.join(projectDir, 'protobase.favicon.svg'), 'utf8'))
     expect(await readFile(path.join(outDir, 'public/protobase.apple-touch-icon.png'))).toEqual(touchIcon)
-    expect(manifest.icons).toEqual({ favicon: true, png: ['appleTouch'] })
-    expect(await readFile(path.join(outDir, 'public/index.html'), 'utf8')).toContain('<link rel="apple-touch-icon" href="/protobase.apple-touch-icon.png">')
-
-    expect(manifest.nodeModules).toBe('node_modules')
-    expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8'))).toMatchObject({ nodeModules: 'node_modules', migrations: 'migrations', mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' }, push: false } })
     expect((await readdir(path.join(outDir, 'node_modules'))).sort()).toEqual(['native-hash', 'node-gyp-build'])
-    expect((await readdir(path.join(outDir, 'node_modules/native-hash/prebuilds'))).sort()).toEqual(['linux-arm64', 'linux-x64'])
-
-    expect(manifest.migrations).toBe('migrations')
     expect(await readdir(path.join(outDir, 'migrations'))).toEqual(['001_things.sql'])
+  })
 
+  it('builds protobase.ui.tsx as the plugin app on the CLI\'s packages, its components exported by name', async () => {
+    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { entry: string }
+    const code = await readFile(path.join(outDir, 'public/plugins/app', plugin.entry), 'utf8')
+    expect(code).toContain('Board by')
+    expect(code).toContain('Plan 4e2a')
+    expect(code).toMatch(/export\s*\{[^}]*RepairBoard/)
+  })
+
+  it("writes each script of the shell and the plugins with a map beside it carrying the script's debug id", async () => {
+    const assets = path.join(outDir, 'public/assets')
+    // Chunks of generated code alone, such as the shared modules' re-exports, have no sources to map.
+    const maps = (await readdir(assets)).filter((file) => file.endsWith('.js.map'))
+    expect(maps).toContainEqual(expect.stringMatching(/^app-[\w-]+\.js\.map$/))
+    expect(maps).toContainEqual(expect.stringMatching(/^parse-worker-[\w-]+\.js\.map$/))
+    for (const map of maps) await expectDebugIdMap(path.join(assets, map.slice(0, -'.map'.length)))
+    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { entry: string }
+    await expectDebugIdMap(path.join(outDir, 'public/plugins/app', plugin.entry))
+  })
+
+  // Last, as it changes the project: a build without the parts, of a theme that is more than tokens.
+  it('replaces the node_modules and migrations it wrote, and refuses a theme that sets more than tokens', async () => {
     await writeFile(path.join(projectDir, 'protobase.config.ts'), 'export default {}\n')
-    for (const dir of ['hooks', 'jobs', 'db']) await rm(path.join(projectDir, dir), { recursive: true })
-    const without = await buildDeployBundle({ projectDir, outDir })
-    expect(without.nodeModules).toBeUndefined()
-    expect(without.mobile).toBeUndefined()
-    expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)
-    expect(without.migrations).toBeUndefined()
-    expect(existsSync(path.join(outDir, 'migrations'))).toBe(false)
-
+    await writeFile(path.join(projectDir, 'config/index.ts'), things)
     await writeFile(path.join(projectDir, 'protobase.theme.css'), '.sidebar { background: red; }\n')
+    for (const file of ['protobase.ui.tsx', 'ui', 'hooks', 'jobs', 'db']) await rm(path.join(projectDir, file), { recursive: true })
     await expect(buildDeployBundle({ projectDir, outDir })).rejects.toThrow('protobase.theme.css is not a theme:')
+    expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)
+    expect(existsSync(path.join(outDir, 'migrations'))).toBe(false)
   }, buildTimeout)
+})
 
-  it('never deletes a node_modules folder it did not write', async () => {
+// What the build refuses before it builds the app.
+describe('buildDeployBundle refuses', () => {
+  let projectDir = ''
+  afterEach(() => rm(projectDir, { recursive: true, force: true }))
+
+  it('to delete a node_modules folder it did not write', async () => {
     projectDir = await createProject({ 'config/index.ts': things })
     await writePackage(projectDir, { name: 'own-dependency' })
     await expect(buildDeployBundle({ projectDir, outDir: projectDir })).rejects.toThrow(
@@ -232,7 +178,7 @@ describe('buildDeployBundle', () => {
     expect(existsSync(path.join(projectDir, 'node_modules/own-dependency/package.json'))).toBe(true)
   })
 
-  it('never deletes a migrations folder it did not write', async () => {
+  it('to delete a migrations folder it did not write', async () => {
     projectDir = await createProject({ 'config/index.ts': things, 'migrations/001_own.sql': 'select 1;\n' })
     await expect(buildDeployBundle({ projectDir, outDir: projectDir })).rejects.toThrow(
       `${path.join(projectDir, 'migrations')} was not written by \`protobase build\`; build into another folder (--out)`,
@@ -241,7 +187,7 @@ describe('buildDeployBundle', () => {
   })
 
   // property-finder's listings offered a district filter on a field that was not filterable, which the API refused.
-  it('fails on a view that filters by a field its resource does not mark filterable, before it builds the app', async () => {
+  it('a view that filters by a field its resource does not mark filterable', async () => {
     projectDir = await createProject({
       'config/index.ts': `export { things } from './things/data'\n`,
       'config/things/data.ts': `import { f, resource } from '@protobase/schema'\nexport const things = resource('things').table('things').fields({ id: f.integer(), district: f.text() }).primaryKey((r) => r.id)\n`,
@@ -254,51 +200,15 @@ describe('buildDeployBundle', () => {
     expect(existsSync(path.join(outDir, 'public'))).toBe(false)
   }, buildTimeout)
 
-  it('builds protobase.ui.tsx as the plugin app, its components exported by name, and fails on a declared one it lacks', async () => {
-    const declared = `import { component } from '@protobase/layout'\n${things}export const RepairBoard = component<{ by: string }>('RepairBoard')\nexport const PlanCard = component('PlanCard')\n`
+  it('a component the config declares and protobase.ui.tsx does not export', async () => {
     projectDir = await createProject({
-      'config/index.ts': declared,
-      'ui/repair-board.tsx': `export const RepairBoard = ({ by }: { by: string }) => <p>Board by {by} 7c1d</p>\n`,
-      'protobase.ui.tsx': `import { defineUi } from '@protobase/ui'\nexport { RepairBoard } from './ui/repair-board'\nexport default defineUi({ components: { PlanCard: () => <p>Plan</p> } })\n`,
+      'config/index.ts': `import { component } from '@protobase/layout'\n${things}export const PlanCard = component('PlanCard')\n`,
+      'protobase.ui.tsx': `export const Hello = () => <p>Hello</p>\n`,
     })
     const outDir = path.join(projectDir, 'dist')
-    const manifest = await buildDeployBundle({ projectDir, outDir })
-    expect(manifest.plugins).toEqual([{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }])
-    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { entry: string; css: string }
-    const code = await readFile(path.join(outDir, 'public/plugins/app', plugin.entry), 'utf8')
-    expect(code).toContain('Board by')
-    expect(code).toMatch(/export\s*\{[^}]*RepairBoard/)
-
-    await writeFile(path.join(projectDir, 'protobase.ui.tsx'), `export { RepairBoard } from './ui/repair-board'\n`)
     await expect(buildDeployBundle({ projectDir, outDir })).rejects.toThrow(
       "The config declares component('PlanCard'), but protobase.ui.tsx exports no component by that name. Export each from its own file and re-export it, such as: export { PlanCard } from './ui/PlanCard'",
     )
-  }, buildTimeout)
-
-  it("gives a project without protobase.ui.tsx a stylesheet of its own for the Tailwind classes its layouts carry", async () => {
-    const layout = `/** @jsxImportSource @protobase/layout */\nimport { Box, Page, Text, page } from '@protobase/layout'\nexport const home = page('home', <Page title="Home"><Box className="tracking-[0.42em]"><Text>Hi</Text></Box></Page>)\n`
-    projectDir = await createProject({ 'config/index.ts': `${things}export { home } from './home/page'\n`, 'config/home/page.tsx': layout })
-    const outDir = path.join(projectDir, 'dist')
-    const manifest = await buildDeployBundle({ projectDir, outDir })
-    expect(manifest.plugins).toEqual([{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }])
-    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { css: string }
-    expect(await readFile(path.join(outDir, 'public/plugins/app', plugin.css), 'utf8')).toContain('.tracking-\\[0\\.42em\\]{')
-
-    await writeFile(path.join(projectDir, 'config/home/page.tsx'), layout.replace(' className="tracking-[0.42em]"', ''))
-    expect((await buildDeployBundle({ projectDir, outDir })).plugins).toEqual([])
-  }, buildTimeout)
-
-  it("with source maps, writes each script of the shell and the plugins with a map beside it carrying the script's debug id", async () => {
-    projectDir = await createProject({ 'config/index.ts': things, 'protobase.ui.tsx': `export const Hello = () => <p>Hello</p>\n` })
-    const outDir = path.join(projectDir, 'dist')
-    await buildDeployBundle({ projectDir, outDir, sourceMaps: true })
-    const assets = path.join(outDir, 'public/assets')
-    // Chunks of generated code alone, such as the shared modules' re-exports, have no sources to map.
-    const maps = (await readdir(assets)).filter((file) => file.endsWith('.js.map'))
-    expect(maps).toContainEqual(expect.stringMatching(/^app-[\w-]+\.js\.map$/))
-    expect(maps).toContainEqual(expect.stringMatching(/^parse-worker-[\w-]+\.js\.map$/))
-    for (const map of maps) await expectDebugIdMap(path.join(assets, map.slice(0, -'.map'.length)))
-    const plugin = JSON.parse(await readFile(path.join(outDir, 'public/plugins/app/plugin.json'), 'utf8')) as { entry: string }
-    await expectDebugIdMap(path.join(outDir, 'public/plugins/app', plugin.entry))
+    expect(existsSync(path.join(outDir, 'public'))).toBe(false)
   }, buildTimeout)
 })

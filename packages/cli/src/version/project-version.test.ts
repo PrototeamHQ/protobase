@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { writePackage } from '../../tests/support/packages'
-import { checkProjectVersion, projectProtobaseVersion } from './project-version'
+import { bundleProtobaseVersion, checkProjectVersion, projectProtobaseVersion } from './project-version'
 
 describe('project versions', () => {
   let dir = ''
@@ -20,6 +20,19 @@ describe('project versions', () => {
     expect(projectProtobaseVersion(dir)).toBe('0.9.1')
     await writePackage(dir, { name: '@protobase/cli', version: '0.9.2' })
     expect(projectProtobaseVersion(path.join(dir, 'config'))).toBe('0.9.2')
+  })
+
+  it("names for a bundle the version a locked project's install pinned, of whichever minor, and the CLI's for a bundled one", async () => {
+    await manifest({ dependencies: { '@protobase/cli': '^0.17.1' } })
+    await writePackage(dir, { name: '@protobase/cli', version: '0.17.1' })
+    expect(bundleProtobaseVersion(dir, '0.14.2')).toBe('0.17.1')
+    await manifest({ devDependencies: { '@protobase/cli': '^0.17.1' } })
+    expect(bundleProtobaseVersion(dir, '0.14.2')).toBe('0.14.2')
+  })
+
+  it('refuses a bundle of a locked project without its @protobase packages installed', async () => {
+    await manifest({ dependencies: { '@protobase/cli': '^0.14.2' } })
+    expect(() => bundleProtobaseVersion(dir, '0.14.2')).toThrow(`${dir} lists its @protobase packages in dependencies and has none installed; install the project's dependencies first`)
   })
 
   it('runs outside a project, and in one whose package.json lists no @protobase package, whatever is installed', async () => {

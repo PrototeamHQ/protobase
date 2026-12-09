@@ -33,7 +33,7 @@ const loadedWith = (roots: string[], chunks: Map<string, Chunk>) => {
 const named = (file: string, name: string) => file.startsWith(`${name}-`)
 const thirdParty = (file: string) => named(file, 'react') || named(file, 'vendor') || named(file, 'lib') || named(file, 'rolldown-runtime')
 
-describe('the built shell’s chunk graph', () => {
+describe('the built shell', () => {
   let dir: string
   let chunks: Map<string, Chunk>
   // What index.html's script loads before the app draws, and what @protobase/ui's entry adds for an app with plugins
@@ -85,5 +85,54 @@ describe('the built shell’s chunk graph', () => {
 
   it('names in protobase.shell.json the native packages it runs on in the mobile app', async () => {
     expect((await readShell(dir)).native).toEqual(pinnedNative)
+  })
+
+  it("is a production build of the app's own code, whose page loads its script and stylesheet by absolute URL", async () => {
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8')
+    const assets = await readdir(path.join(dir, 'assets'))
+    const script = assets.find((file) => /^index-[\w-]+\.js$/.test(file))
+    const app = assets.find((file) => /^app-[\w-]+\.js$/.test(file))
+    const style = assets.find((file) => /^app-[\w-]+\.css$/.test(file))
+    expect(index).toContain(`src="/assets/${script}"`)
+    expect(index).toContain(`href="/assets/${style}"`)
+    expect(index).not.toContain('./main')
+    expect(assets.filter((file) => file.endsWith('.map'))).toEqual([])
+    const code = await readFile(path.join(dir, 'assets', app!), 'utf8')
+    expect(code).not.toContain('@vite/client')
+    expect(code).not.toContain('react-refresh')
+    expect(code).not.toContain('jsxDEV')
+  })
+
+  it("links the project's theme after its own stylesheets, its favicon and touch icon, and registers its service worker, which caches the page and what it loads first", async () => {
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8')
+    expect(index).toContain('<link rel="stylesheet" href="/protobase.theme.css">')
+    expect(index.indexOf('href="/protobase.theme.css"')).toBeGreaterThan(index.lastIndexOf('/assets/app-'))
+    expect(index).toContain('<link rel="icon" type="image/svg+xml" href="/protobase.favicon.svg">')
+    expect(index).toContain('<link rel="apple-touch-icon" href="/protobase.apple-touch-icon.png">')
+    expect(index).toContain(`'serviceWorker' in navigator && !window.Capacitor) navigator.serviceWorker.register('/protobase.sw.js')`)
+    expect(index).toContain('<link rel="manifest" href="/api/manifest.webmanifest"')
+    const assets = await readdir(path.join(dir, 'assets'))
+    const script = assets.find((file) => /^index-[\w-]+\.js$/.test(file))
+    const style = assets.find((file) => /^app-[\w-]+\.css$/.test(file))
+    const worker = await readFile(path.join(dir, 'protobase.sw.js'), 'utf8')
+    const precache = JSON.parse(/const precache = (.*)/.exec(worker)![1]!) as string[]
+    expect(precache).toEqual(expect.arrayContaining(['/index.html', `/assets/${script}`, `/assets/${style}`, '/protobase.theme.css', '/protobase.favicon.svg']))
+  })
+
+  it('names the modules it shares with plugins in an import map, ahead of every module, each an entry exporting its names', async () => {
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8')
+    const [, json] = /<script type="importmap">(.*?)<\/script>/.exec(index) ?? []
+    const { imports } = JSON.parse(json!) as { imports: Record<string, string> }
+    expect(Object.keys(imports)).toEqual(['react', 'react/jsx-runtime', 'react-dom', '@protobase/ui'])
+    expect(index.indexOf('type="importmap"')).toBeLessThan(index.indexOf('type="module"'))
+    expect(index.indexOf('type="importmap"')).toBeLessThan(index.indexOf('modulepreload'))
+    const exported = async (url: string) => {
+      const code = await readFile(path.join(dir, url), 'utf8')
+      return (/export\s*\{([^}]*)\}\s*;?\s*$/.exec(code)?.[1] ?? '').split(',').map((item) => item.trim().split(/\s+as\s+/).at(-1))
+    }
+    expect(await exported(imports.react!)).toEqual(expect.arrayContaining(['default', 'useState', 'createContext']))
+    expect(await exported(imports['react/jsx-runtime']!)).toEqual(expect.arrayContaining(['jsx', 'jsxs', 'Fragment']))
+    expect(await exported(imports['react-dom']!)).toEqual(expect.arrayContaining(['createPortal']))
+    expect(await exported(imports['@protobase/ui']!)).toEqual(expect.arrayContaining(['useClient', 'useList', 'defineUi']))
   })
 })

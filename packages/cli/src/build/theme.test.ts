@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { compileTheme, themeTokens } from './theme'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { buildTheme, compileTheme, themeTokens } from './theme'
 
 const known = new Set(['--primary', '--radius', '--font'])
 
@@ -45,5 +48,20 @@ describe('compileTheme', () => {
         '  - protobase.theme.css:4: a theme holds no nested rules',
       ].join('\n'),
     )
+  })
+})
+
+describe('buildTheme', () => {
+  let projectDir = ''
+  afterEach(() => rm(projectDir, { recursive: true, force: true }))
+
+  it("writes the project's theme minified with its warnings, and an empty one without it", async () => {
+    projectDir = await mkdtemp(path.join(tmpdir(), 'protobase-theme-'))
+    const outFile = path.join(projectDir, 'out.css')
+    expect(await buildTheme({ projectDir, outFile })).toEqual([])
+    expect(await readFile(outFile, 'utf8')).toBe('')
+    await writeFile(path.join(projectDir, 'protobase.theme.css'), ':root {\n  --primary: #0d9488;\n  --primry: red;\n}\n')
+    expect(await buildTheme({ projectDir, outFile })).toEqual(['protobase.theme.css:1: --primry is not a token the app reads; check its name'])
+    expect(await readFile(outFile, 'utf8')).toBe(':root{--primary:#0d9488;--primry:red}')
   })
 })
