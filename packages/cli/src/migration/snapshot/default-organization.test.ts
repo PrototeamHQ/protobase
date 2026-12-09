@@ -5,7 +5,7 @@ import { authDifference, redescribedSql } from './auth-difference'
 import { checkMigrations } from './check'
 import { authOf, cleanProjects, counterIds, migrationsOf, newProject, stepsText, testOrganizations } from './project-fixture'
 import { recordMigration, type MigrationRun } from './run-migration'
-import { readSnapshot } from './snapshot-file'
+import { readSnapshot, writeSnapshot } from './snapshot-file'
 
 afterEach(cleanProjects)
 
@@ -60,6 +60,23 @@ describe('the default organization', () => {
     const noDefault = { ...organizationsOn, organizations: undefined }
     expect(await checkMigrations(dir, migrationsOf(dir), noDefault, {})).toEqual([])
     expect((await migrate(dir, { auth: noDefault })).change).toBeUndefined()
+  })
+
+  it('named after organizations were on without one, is made once, without members or a fill, on or off', async () => {
+    for (const named of [organizationsOn, { ...tokensOn, organizations: testOrganizations }]) {
+      const dir = await newProject()
+      await migrate(dir, { auth: organizationsOn })
+      // The snapshot as an upgrade without a default organization leaves it.
+      const before = (await readSnapshot(dir))!
+      await writeSnapshot(dir, { ...before, decisions: { ...before.decisions, organizations: { everOn: true, defaultOrganization: null } } })
+      const written = await migrate(dir, { auth: named })
+      expect(stepsText(written)).toContain('-- The default organization, which organizations were on without: made where the store lacks it.')
+      expect(stepsText(written)).toContain('insert into "auth"."organization"')
+      expect(stepsText(written)).not.toContain('insert into "auth"."member"')
+      expect(stepsText(written)).not.toContain('update "auth"."personal_access_token"')
+      expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
+      expect((await migrate(dir, { auth: named })).change).toBeUndefined()
+    }
   })
 
   it('stays required once organizations were on, though they are off, without asking the role again', async () => {

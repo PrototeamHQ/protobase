@@ -1,4 +1,4 @@
-import { forgetStepsSql, keepSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal'
+import { forgetStepsSql, keepSql, missingDefaultSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal'
 import type { AuthTarget } from './auth-target'
 import { keptAfter, moduleChanges } from './module-changes'
 import { sameJson } from './same-json'
@@ -80,6 +80,15 @@ const externalUser = (snapshot: Snapshot | undefined, target: AuthTarget) => {
   return snapshot?.decisions.external?.includes(userName) ?? false
 }
 
+// The default organization of a store whose organizations step 3 made none in, as the snapshot records none once they
+// were on, once the config names one (`missingDefaultSql`): the snapshot records it then, so it is written once.
+const namedDefault = (snapshot: Snapshot | undefined, target: AuthTarget) => {
+  const decisions = snapshot?.decisions.organizations
+  const madeIn = snapshotStore(snapshot)?.lastSteps.organizations ?? 0
+  if (!decisions?.everOn || decisions.defaultOrganization !== null || !target.organizations || madeIn < 3) return []
+  return [missingDefaultSql(target.names, target.organizations.default)]
+}
+
 /** The steps the store lacks after the snapshot's, which leave alone a user table the snapshot records as external. */
 export const stepsAfter = (snapshot: Snapshot | undefined, target: AuthTarget) => offlineStepsMigration(target.names, snapshotStore(snapshot), target.organizations, externalUser(snapshot, target))
 
@@ -157,6 +166,7 @@ export const authDifference = (snapshot: Snapshot | undefined, target: AuthTarge
     ...changes.off.map(({ module }) => keepSql(target.names, module, existing, external)),
     ...changes.revived.flatMap(({ module, step }) => [revivalCheckSql(target.names, module, step), ...[unwatchSql(target.names, module, existing, external)].filter((text) => text !== undefined)]),
     ...(steps ? [steps.sql] : []),
+    ...namedDefault(snapshot, target),
     ...turnedOn(snapshot, before, target).flatMap((module) => [restoredKeysSql(target.names, module, existing)].filter((text) => text !== undefined)),
   ]
   const model = storeModel(target.names, steps || !before ? latestSteps(target.names.names.modules) : snapshotStore(snapshot)!.lastSteps)

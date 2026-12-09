@@ -419,21 +419,49 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     expect(await authSchemaMigration(auth)).toBeUndefined()
   })
 
-  it('brings an app of 0.127.5 whose config says organizations: true through migrate-release and serves it', async () => {
+  // A bundle whose config has `organizations`, served at this release.
+  const bundleWith = async (bundle: string, organizations: unknown) => {
+    const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell: { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html'] } }
+    await writeFile(path.join(bundle, manifestFile), JSON.stringify(manifest))
+    const config = { url: 'http://localhost:1', secret, auth: { ...storeAuth, organizations } }
+    await writeFile(path.join(bundle, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)
+    return path.join(bundle, 'protobase.config.js')
+  }
+
+  // A store as 0.127.5 left it with organizations on and one organization, brought to this release by a bundle whose
+  // config has auth.organizations as 0.127.5 took it, with no default organization.
+  const upgradedWithoutDefault = async () => {
     const databaseUrl = await createDatabase()
     await storeOf0127(databaseUrl, await authWith(databaseUrl, { organizations: allOn.organizations }))
     await query(databaseUrl, "insert into organization (id, name, slug, created_at) values ('1', 'ERP', 'erp', now())")
-    // A bundle whose config has auth.organizations as 0.127.5 took it, with no default organization.
     const bundle = await createProject()
-    const manifest = { version: 3, protobase: protobaseVersion, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell: { protobase: protobaseVersion, pluginApi: 1, paths: ['/index.html'] } }
-    await writeFile(path.join(bundle, manifestFile), JSON.stringify(manifest))
-    const config = { url: 'http://localhost:1', secret, auth: { ...storeAuth, organizations: true } }
-    await writeFile(path.join(bundle, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)
-
+    await bundleWith(bundle, true)
     await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)
+    return { databaseUrl, bundle }
+  }
+
+  const mainOrganization = { id: 'main', name: 'Main', slug: 'main' }
+
+  it('brings an app of 0.127.5 whose config says organizations: true through migrate-release and serves it', async () => {
+    const { databaseUrl, bundle } = await upgradedWithoutDefault()
     expect(await query(databaseUrl, 'select id from organization')).toEqual([{ id: '1' }])
     const server = await startServe({ config: await loadBundle(path.join(bundle, 'protobase.config.js')), env: { port: 0, databaseUrl, requestLog: false, filesCleanupMinutes: 0, runJobs: false, startupChecks: true, trustedProxies: [] } })
     await server.close()
+  })
+
+  it('makes the default organization a config names after such an upgrade, once, with organizations on or off', async () => {
+    for (const enabled of [true, false]) {
+      const { databaseUrl } = await upgradedWithoutDefault()
+      // Another bundle, as a config module is imported once per path.
+      const bundle = await createProject()
+      await bundleWith(bundle, { enabled, default: mainOrganization })
+      await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, () => {}, false)
+      expect(await query(databaseUrl, 'select id from organization order by id')).toEqual([{ id: '1' }, { id: 'main' }])
+      expect(await query(databaseUrl, "select count(*)::int as members from member where organization_id = 'main'")).toEqual([{ members: 0 }])
+      const planned: string[] = []
+      await migrateRelease(bundle, { DATABASE_URL: databaseUrl }, (text) => planned.push(text), true)
+      expect(planned.join('')).not.toContain('The default organization, which organizations were on without')
+    }
   })
 
   it('refuses a store a newer Protobase migrated', async () => {

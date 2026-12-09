@@ -1,5 +1,6 @@
 import { sql, type RawBuilder } from 'kysely'
 import { generatedName } from '../../../names/identifier-length'
+import { defaultId, defaultMade, defaultSlugCheck } from '../../default-organization-made'
 import { ddl } from '../../ddl'
 import type { MigrationNames, OrganizationsInput, Step, StepInput } from '../step'
 
@@ -11,10 +12,8 @@ const settings = ({ organizations }: Pick<StepInput, 'organizations'>): Organiza
   return organizations
 }
 
-const defaultId = ({ idRef }: MigrationNames, input: Pick<StepInput, 'organizations'>) => ddl`cast(${sql.lit(settings(input).default.id)} as ${idRef})`
-
 // Whether the config names no default organization for a store whose organizations were on before, as one a Protobase
-// before 0.130 left, which had none: no organization is made, until the config names one.
+// before 0.130 left, which had none: no organization is made, until the config names one (`missingDefault`).
 const noDefault = (input: StepInput) => !input.organizations && !input.firstOn
 
 // The check that keeps the tokens' organization set while it is validated, named after their table.
@@ -37,31 +36,18 @@ export const defaultOrganization: Step = {
   version: 18,
   title: 'The default organization, its members, and the organization of every personal access token',
   tables: [],
-  check: ({ table, idRef }, input) => {
+  check: (names, input) => {
     if (noDefault(input)) return
-    const organization = table('organization')
-    const o = organization.columns
-    const { id, slug } = settings(input).default
-    return ddl`do $check$
-begin
-  if exists (select from ${organization} where ${o.slug} = ${sql.lit(slug)} and id <> cast(${sql.lit(id)} as ${idRef})) then
-    raise exception 'The auth store has an organization with the slug % under another id than the default organization''s, %: give organizations.default the id of that organization, or another slug.', ${sql.lit(slug)}, ${sql.lit(id)};
-  end if;
-end
-$check$`
+    return defaultSlugCheck(names, settings(input).default)
   },
   statements: (names, input) => {
     if (noDefault(input)) return []
     const { table, user, idRef } = names
-    const organization = table('organization')
-    const o = organization.columns
     const member = table('member')
     const m = member.columns
-    const { default: { name, slug }, existingUsersRole } = settings(input)
-    const id = defaultId(names, input)
-    const made = ddl`insert into ${organization} (id, ${o.name}, ${o.slug}, ${o.created_at})
-select ${id}, ${sql.lit(name)}, ${sql.lit(slug)}, now()
-where not exists (select from ${organization} where id = ${id})`
+    const { default: organization, existingUsersRole } = settings(input)
+    const id = defaultId(names, organization)
+    const made = defaultMade(names, organization)
     if (!input.firstOn || (!input.usersThere && existingUsersRole === undefined)) return [made]
     if (existingUsersRole === undefined) throw new Error('organizations.existingUsersRole is not set: name the app role every user there already holds in the default organization as organizations turn on')
     return [
@@ -121,7 +107,7 @@ end
 $fill$`
           : ddl`update ${token} set ${t.organization_id} = ${id} where ${t.organization_id} is null`
       return [
-        ...(input.firstOn ? [fill(defaultId(names, input))] : []),
+        ...(input.firstOn ? [fill(defaultId(names, settings(input).default))] : []),
         // Run again, as after a stopped run, once the check is gone and the column required, it does nothing.
         ddl`do $required$
 begin
