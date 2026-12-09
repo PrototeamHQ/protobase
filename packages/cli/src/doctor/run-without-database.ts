@@ -1,7 +1,13 @@
+import path from 'node:path'
 import { configExports } from '@protobase/server'
 import { projectResources } from '../config/project-parts'
 import { userTablesOn } from '../config/user-tables-config'
+import { migrationsDir } from '../migration/migrate-project'
+import { authCheck } from '../migration/snapshot/auth-check'
+import { authTarget } from '../migration/snapshot/auth-target'
+import { readMigrationFiles } from '../migration/snapshot/migration-files'
 import { readSnapshot } from '../migration/snapshot/snapshot-file'
+import type { Issue } from './check'
 import { captureFileIssues } from './capture-files'
 import { readMigrationSql } from './migration-sql'
 import { formatIssue, loadDoctorProject, unplannedNotes } from './project'
@@ -13,7 +19,8 @@ import { checkServerBuild } from './startup'
 
 /**
  * The checks `protobase doctor --without-database` makes from the project alone: relations and sorts against the
- * config, the change capture of the app `serve` runs against the project's migrations and snapshot (`captureFileIssues`), and once
+ * config, the change capture of the app `serve` runs against the project's migrations and snapshot (`captureFileIssues`), the auth
+ * store the snapshot records against the config's, as `protobase migration check` compares them (`authCheck`), and once
  * those pass, the server's build of the app (`checkServerBuild`), whose refusal ends the run with the server's message.
  * It lists the checks it skipped, which only a database answers.
  */
@@ -24,8 +31,11 @@ export const runDoctorWithoutDatabase = async (options: { configDir: string; pro
   const read = lookupReadModels(models)
   const shapes = readShapes({ models: read, views: [...builtIn.views, ...config.views], pages: config.pages })
   const served = configExports(await projectResources(source)).resources.map((resource) => resource.toModel())
-  const capture = captureFileIssues(served, source.events, (await readMigrationSql(options.projectDir)) ?? '', (await readSnapshot(options.projectDir))?.model.modules)
-  const issues = [...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues]
+  const snapshot = await readSnapshot(options.projectDir)
+  const capture = captureFileIssues(served, source.events, (await readMigrationSql(options.projectDir)) ?? '', snapshot?.model.modules)
+  const files = await readMigrationFiles(path.join(options.projectDir, migrationsDir))
+  const auth = authCheck(snapshot, files, await authTarget(source)).map((message): Issue => ({ severity: 'error', resource: 'sign-in', message }))
+  const issues = [...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
   const errors = issues.filter((i) => i.severity === 'error').length
