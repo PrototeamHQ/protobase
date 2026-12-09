@@ -21,7 +21,11 @@ const tracker = async () => {
 }
 
 let server: Server | undefined
-afterEach(() => server?.close())
+let other: Server | undefined
+afterEach(() => {
+  server?.close()
+  other?.close()
+})
 
 describe('startErrorReporting', () => {
   it('sends a reported error with its request to the DSN project, without the secrets', async () => {
@@ -49,5 +53,35 @@ describe('startErrorReporting', () => {
     reporter.report(new Error('job failed'))
     expect(await reporter.flush(2000)).toBe(true)
     expect(fake.received[0]!.items[2]).toMatchObject({ exception: { values: [{ value: 'job failed' }] } })
+  })
+
+  it('sends an error reported to two DSNs to each of them', async () => {
+    const app = await tracker()
+    const framework = await tracker()
+    server = app.server
+    other = framework.server
+    const appReporter = await startErrorReporting({ dsn: app.dsn })
+    const frameworkReporter = await startErrorReporting({ dsn: framework.dsn })
+    const error = new Error('pool closed', { cause: new Error('socket hang up') })
+    frameworkReporter.report(error)
+    appReporter.report(error)
+    expect(await frameworkReporter.flush(2000)).toBe(true)
+    expect(await appReporter.flush(2000)).toBe(true)
+
+    for (const { received } of [app, framework]) {
+      expect(received).toHaveLength(1)
+      expect(received[0]!.items[2]).toMatchObject({ level: 'error', exception: { values: expect.arrayContaining([expect.objectContaining({ value: 'pool closed', stacktrace: { frames: expect.any(Array) } })]) } })
+    }
+  })
+
+  it('sends an error reported twice to the same DSN once', async () => {
+    const fake = await tracker()
+    server = fake.server
+    const reporter = await startErrorReporting({ dsn: fake.dsn })
+    const error = new Error('job failed')
+    reporter.report(error)
+    reporter.report(error)
+    expect(await reporter.flush(2000)).toBe(true)
+    expect(fake.received).toHaveLength(1)
   })
 })

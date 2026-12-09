@@ -1,4 +1,4 @@
-import { createStackParser, createTransport, dedupeIntegration, eventFiltersIntegration, functionToStringIntegration, linkedErrorsIntegration, requestDataIntegration, Scope, winterCGRequestToRequestData, type BaseTransportOptions } from '@sentry/core'
+import { createStackParser, createTransport, dedupeIntegration, eventFiltersIntegration, eventFromUnknownInput, functionToStringIntegration, linkedErrorsIntegration, requestDataIntegration, Scope, winterCGRequestToRequestData, type BaseTransportOptions } from '@sentry/core'
 import { nodeStackLineParser, ServerRuntimeClient } from '@sentry/core/server'
 import { redactSecrets } from '@protobase/schema/internal'
 import type { ErrorReportingSettings } from './error-reporting-settings'
@@ -29,23 +29,32 @@ const runtime = () => {
  * the process, every event without its secrets (see `redactSecrets`).
  */
 export const sentryReporter = ({ dsn, environment }: ErrorReportingSettings): ErrorReporter => {
+  const stackParser = createStackParser(nodeStackLineParser())
   const client = new ServerRuntimeClient({
     dsn,
     ...(environment && { environment }),
     platform: 'node',
     runtime: runtime(),
     traceLifecycle: 'static',
-    stackParser: createStackParser(nodeStackLineParser()),
+    stackParser,
     integrations: [eventFiltersIntegration(), functionToStringIntegration(), linkedErrorsIntegration(), dedupeIntegration(), requestDataIntegration()],
     transport: fetchTransport,
     beforeSend: (event) => redactSecrets(event),
   })
   client.init()
+  // Errors this client sent. `captureException` marks the error itself as sent, which would stop every other client,
+  // such as the framework's DSN's beside the app's, from sending it too; so each reporter keeps its own.
+  const sent = new WeakSet<object>()
   return {
     report: (error, request) => {
+      if (typeof error === 'object' && error !== null) {
+        if (sent.has(error)) return
+        sent.add(error)
+      }
       const scope = new Scope()
       if (request) scope.setSDKProcessingMetadata({ normalizedRequest: winterCGRequestToRequestData(request) })
-      client.captureException(error, { mechanism: { type: 'protobase', handled: false } }, scope)
+      const hint = { mechanism: { type: 'protobase', handled: false } }
+      client.captureEvent({ ...eventFromUnknownInput(client, stackParser, error, hint), level: 'error' }, hint, scope)
     },
     flush: async (timeoutMs) => client.flush(timeoutMs),
   }
