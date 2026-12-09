@@ -13,7 +13,8 @@ export type DefaultOrganization = { id: string; name: string; slug: string }
 export type OrganizationsOptions = {
   /**
    * The organization that stands in for every organization while they are off, which `protobase migration` makes when
-   * they turn on and gives the rows of an organization that were there already. Required once they were ever on.
+   * they turn on and gives the rows of an organization that were there already. Required as they turn on for the first
+   * time and while they are off after being on.
    */
   default?: DefaultOrganization
   /** The app role each user there already holds in `default` when organizations turn on the first time. */

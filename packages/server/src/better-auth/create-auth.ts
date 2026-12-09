@@ -862,6 +862,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
      * server's startup checks ask first.
      */
     pinnedOrganization: pin ?? (async () => undefined),
+    /** The default organization the config names while organizations are off, which the store's migration makes where it lacks it. */
+    defaultWhileOff: options.organizations ? undefined : options.organizationsOff?.default,
     /** The tables of organizations that sign-in reads while they are off, when the store holds them only after they were on. */
     keptTables: kept ? [kept.table('member').name] : [],
     defaultRole,

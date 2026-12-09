@@ -77,7 +77,8 @@
         ["user.last_organization_id"]
       ]}},
       {"sql":"select to_regclass($1) is not null as found","params":["\"auth_steps\""],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"repeated":0}
+      {"repeated":0},
+      {"sql":"select exists (select from \"organization\" where id = cast('default' as text)) as made","result":{"command":"SELECT","rowCount":1,"columns":[["made",16]],"rows":[["t"]]}}
     ]
   },
   "the auth schema with organizations > writes no step once organizations are off, the store keeping their tables": {

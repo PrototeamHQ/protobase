@@ -1,4 +1,4 @@
-import { forgetStepsSql, keepSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal'
+import { forgetStepsSql, keepSql, missingDefaultSql, restoredKeysSql, latestSteps, nameChanges, resolveNames, offlineStepsMigration, retiredNames, revivalCheckSql, stepRecordOf, storeModel, unwatchSql, type KeptModule, type LastSteps, type ModuleId, type OffChoice, type SnapshotStore, type StoreModel } from '@protobase/server/internal'
 import type { AuthTarget } from './auth-target'
 import { keptAfter, moduleChanges } from './module-changes'
 import { sameJson } from './same-json'
@@ -39,17 +39,23 @@ export const authRefusals = (snapshot: Snapshot | undefined, target: AuthTarget 
   return nameChanges(stillOn(withRevived(snapshot, before, target), target), widerModel(snapshot, before, target)).map((change) => `the auth store's ${change}`)
 }
 
+/** The line that asks for the default organization, as organizations `state`: turn on, or were on. */
+export const defaultRefusal = (state: string) =>
+  `organizations.default is not set, and organizations ${state}: give the config the organization that stands in while they are off, such as default: { id: 'main', name: 'Main', slug: 'main' }`
+
 /**
- * What the config lacks of organizations, one line each: the default organization, once they are on or were ever on,
- * which stands in for every one while they are off; and the role of the users there already, as they turn on for the
- * first time over a store that may hold users, which each becomes a member of the default organization with.
+ * What the config lacks of organizations, one line each: the default organization, as they turn on for the first time
+ * or are off after being on, which stands in for every one while they are off; organizations that stay on do without
+ * it. And the role of the users there already, as they turn on for the first time over a store that may hold users,
+ * which each becomes a member of the default organization with.
  */
 export const organizationRefusals = (snapshot: Snapshot | undefined, target: AuthTarget) => {
   const everOn = snapshot?.decisions.organizations.everOn ?? false
   if (!target.organizationsOn && !everOn) return []
-  if (!target.organizations) return [`organizations.default is not set, and organizations ${target.organizationsOn ? 'are on' : 'were on'}: give the config the organization that stands in while they are off, such as default: { id: 'main', name: 'Main', slug: 'main' }`]
   const store = snapshotStore(snapshot)
   const firstOn = target.organizationsOn && store?.lastSteps.organizations === undefined
+  if (!target.organizations && target.organizationsOn && !firstOn) return []
+  if (!target.organizations) return [defaultRefusal(target.organizationsOn ? 'turn on' : 'were on')]
   // A new store with its own user table holds no users yet.
   const usersThere = store !== undefined || target.names.users.keyTable !== undefined || externalUser(snapshot, target)
   if (firstOn && usersThere && target.organizations.existingUsersRole === undefined) return ['organizations.existingUsersRole is not set, and organizations turn on: name the app role every user there already holds in the default organization']
@@ -72,6 +78,15 @@ const externalUser = (snapshot: Snapshot | undefined, target: AuthTarget) => {
   const user = target.names.names.table('user')
   const userName = target.names.schema === undefined ? user.name : `${target.names.schema}.${user.name}`
   return snapshot?.decisions.external?.includes(userName) ?? false
+}
+
+// The default organization of a store whose organizations step 3 made none in, as the snapshot records none once they
+// were on, once the config names one (`missingDefaultSql`): the snapshot records it then, so it is written once.
+const namedDefault = (snapshot: Snapshot | undefined, target: AuthTarget) => {
+  const decisions = snapshot?.decisions.organizations
+  const madeIn = snapshotStore(snapshot)?.lastSteps.organizations ?? 0
+  if (!decisions?.everOn || decisions.defaultOrganization !== null || !target.organizations || madeIn < 3) return []
+  return [missingDefaultSql(target.names, target.organizations.default)]
 }
 
 /** The steps the store lacks after the snapshot's, which leave alone a user table the snapshot records as external. */
@@ -151,6 +166,7 @@ export const authDifference = (snapshot: Snapshot | undefined, target: AuthTarge
     ...changes.off.map(({ module }) => keepSql(target.names, module, existing, external)),
     ...changes.revived.flatMap(({ module, step }) => [revivalCheckSql(target.names, module, step), ...[unwatchSql(target.names, module, existing, external)].filter((text) => text !== undefined)]),
     ...(steps ? [steps.sql] : []),
+    ...namedDefault(snapshot, target),
     ...turnedOn(snapshot, before, target).flatMap((module) => [restoredKeysSql(target.names, module, existing)].filter((text) => text !== undefined)),
   ]
   const model = storeModel(target.names, steps || !before ? latestSteps(target.names.names.modules) : snapshotStore(snapshot)!.lastSteps)

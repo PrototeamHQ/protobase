@@ -3,6 +3,7 @@ import { allModules } from './names/modules-on'
 import { recordedSteps } from './store/offline/baseline-store'
 import { keptModule } from './store/offline/store-model'
 import { planAdoption, storeHasTables, adoptionSql } from './store/adoption'
+import { missingDefault } from './store/default-organization-made'
 import { recordedVersions, stepsOfVersions } from './store/legacy-record'
 import { statementsSql, stepRecordSql, stepsSql } from './store/migration-sql'
 import { appliedSteps, hadOf, recordSteps } from './store/step-record'
@@ -27,14 +28,19 @@ const pendingSql = (auth: AdminAuth, names: StoreNames, had: Had) => {
  * applied, each followed by its row in `auth_steps`; for a store without that table, the table first. A store that
  * records versions of the former chain instead gets the parts of those versions recorded there (`recordedVersions`);
  * one an earlier Protobase made without any record is adopted: the versions it matches are recorded as applied (`planAdoption`), the
- * others' steps follow. `undefined` when the store is current. The SQL drops nothing but the former record of versions
+ * others' steps follow. A store that applied organizations step 3 without a default organization gets the one the
+ * config names since (`missingDefault`). `undefined` when the store is current. The SQL drops nothing but the former record of versions
  * (`steps/auth/006-drop-version-record.ts`).
  */
 export const authSchemaMigration = async (auth: AdminAuth) => {
   const names = storeNames(auth)
   const db = plainStoreDb(auth)
   const applied = await appliedSteps(db, names)
-  if (applied !== undefined) return pendingSql(auth, names, hadOf(applied))[0]
+  if (applied !== undefined) {
+    const had = hadOf(applied)
+    const parts = [...pendingSql(auth, names, had), ...(await missingDefault(db, names, had, auth.organizations?.options.default ?? auth.defaultWhileOff))]
+    return parts.length === 0 ? undefined : parts.join('\n\n')
+  }
   const record = stepRecordSql(names)
   const versions = await recordedVersions(db, names)
   if (versions !== undefined) {

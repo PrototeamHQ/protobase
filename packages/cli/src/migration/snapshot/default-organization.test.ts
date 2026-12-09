@@ -5,7 +5,7 @@ import { authDifference, redescribedSql } from './auth-difference'
 import { checkMigrations } from './check'
 import { authOf, cleanProjects, counterIds, migrationsOf, newProject, stepsText, testOrganizations } from './project-fixture'
 import { recordMigration, type MigrationRun } from './run-migration'
-import { readSnapshot } from './snapshot-file'
+import { readSnapshot, writeSnapshot } from './snapshot-file'
 
 afterEach(cleanProjects)
 
@@ -25,7 +25,7 @@ describe('the default organization', () => {
   it('is required to turn organizations on, and the role of the users there already with it', async () => {
     const dir = await newProject()
     await migrate(dir, {})
-    await expect(migrate(dir, { auth: { ...organizationsOn, organizations: undefined } })).rejects.toThrow('organizations.default is not set, and organizations are on')
+    await expect(migrate(dir, { auth: { ...organizationsOn, organizations: undefined } })).rejects.toThrow('organizations.default is not set, and organizations turn on')
     const roleless = { ...organizationsOn, organizations: { ...testOrganizations, existingUsersRole: undefined } }
     await expect(migrate(dir, { auth: roleless })).rejects.toThrow('organizations.existingUsersRole is not set, and organizations turn on')
     expect(await checkMigrations(dir, migrationsOf(dir), roleless, {})).toEqual(['organizations.existingUsersRole is not set, and organizations turn on: name the app role every user there already holds in the default organization'])
@@ -52,6 +52,31 @@ describe('the default organization', () => {
     expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
     expect((await migrate(dir, { auth: renamed, modules: { jobs: noInput } })).change).toBeDefined()
     expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
+  })
+
+  it('is not required while organizations stay on, as for a config written for a Protobase before 0.130, which had none', async () => {
+    const dir = await newProject()
+    await migrate(dir, { auth: organizationsOn })
+    const noDefault = { ...organizationsOn, organizations: undefined }
+    expect(await checkMigrations(dir, migrationsOf(dir), noDefault, {})).toEqual([])
+    expect((await migrate(dir, { auth: noDefault })).change).toBeUndefined()
+  })
+
+  it('named after organizations were on without one, is made once, without members or a fill, on or off', async () => {
+    for (const named of [organizationsOn, { ...tokensOn, organizations: testOrganizations }]) {
+      const dir = await newProject()
+      await migrate(dir, { auth: organizationsOn })
+      // The snapshot as an upgrade without a default organization leaves it.
+      const before = (await readSnapshot(dir))!
+      await writeSnapshot(dir, { ...before, decisions: { ...before.decisions, organizations: { everOn: true, defaultOrganization: null } } })
+      const written = await migrate(dir, { auth: named })
+      expect(stepsText(written)).toContain('-- The default organization, which organizations were on without: made where the store lacks it.')
+      expect(stepsText(written)).toContain('insert into "auth"."organization"')
+      expect(stepsText(written)).not.toContain('insert into "auth"."member"')
+      expect(stepsText(written)).not.toContain('update "auth"."personal_access_token"')
+      expect((await readSnapshot(dir))!.decisions.organizations.defaultOrganization).toEqual(testOrganizations.default)
+      expect((await migrate(dir, { auth: named })).change).toBeUndefined()
+    }
   })
 
   it('stays required once organizations were on, though they are off, without asking the role again', async () => {

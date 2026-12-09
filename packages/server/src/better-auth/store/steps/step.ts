@@ -46,7 +46,7 @@ export type StepInput = { organizations: OrganizationsInput | undefined; firstOn
 
 type Statements = (names: MigrationNames, input: StepInput) => RawBuilder<unknown>[]
 
-type Check = (names: MigrationNames, input: StepInput) => RawBuilder<unknown>
+type Check = (names: MigrationNames, input: StepInput) => RawBuilder<unknown> | undefined
 
 /**
  * Statements that run once the migration's transaction commits: with `concurrent`, outside any transaction, from the
