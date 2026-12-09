@@ -20,13 +20,13 @@ const jobs = [
   job('plan', 20, 40),
   job('check / check', 20, 300),
   waiting('publish', 380, 620, 625),
-  job('image / build (linux/amd64, ubuntu-latest)', 625, 690),
-  job('image-dev / build (linux/arm64, ubuntu-24.04-arm)', 625, 700),
+  waiting('image / build (linux/amd64, ubuntu-latest)', 625, 650, 690),
+  waiting('image-dev / build (linux/arm64, ubuntu-24.04-arm)', 625, 645, 700),
   job('image / manifest', 690, 720),
   job('release-speed', 721, 730),
 ]
 
-// The same release from before the publish job waited, when each image leg did.
+// The same release from before the publish job waited, when only each image leg did.
 const legJobs = [
   job('plan', 20, 40),
   job('check / check', 20, 300),
@@ -46,7 +46,7 @@ describe('published', () => {
 })
 
 describe('serveTimings', () => {
-  it("ends at the publish job's npm wait and times the images first job to last", () => {
+  it("ends at the publish job's npm wait, before the image legs check again, and times the images first job to last", () => {
     expect(serveTimings(run, jobs)).toMatchObject({ wall: 620, queue: 20, run: 600, images: 700 })
   })
 

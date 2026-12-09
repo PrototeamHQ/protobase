@@ -338,7 +338,7 @@ jobs:
   # packages as npm serves them: ghcr.io/prototeamhq/protobase, the serve runtime and the shell of @protobase/cli and
   # @protobase/ui, and ghcr.io/prototeamhq/protobase-dev, Bun and the presets, whose bun.lock files resolve the packages
   # from npm. Both wait for publish, which ends once npm serves the packages, so a release without them on npm has no
-  # images.
+  # images; each build leg checks again on its own runner.
   image:
     needs: [release, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}

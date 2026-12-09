@@ -4,7 +4,8 @@
 // release run 39261718830), and its CDN then caches each package's metadata for up to 5 minutes per Accept header, so a
 // version can be on npm for one package and one request and not yet for another: the image contexts, which bun installs
 // from npm, need them all as `bun install` sees them. release.yml's publish job runs it after publishing, under Node,
-// before the image jobs start: `node scripts/wait-for-npm.mjs v0.1.0`.
+// before the image jobs start: `node scripts/wait-for-npm.mjs v0.1.0`, and each build leg of image.yml again before
+// `bun run images:context`, as its runner may reach another CDN edge. It asks at once and waits only between tries.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 

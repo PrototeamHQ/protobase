@@ -1,10 +1,10 @@
 // The release workflow's clock over a run that published: from its start until npm serves the release's @protobase
-// packages, the moment they can be installed. The publish job waits for that in its npm-wait step (release.yml), as
-// each image leg did before (image.yml), so the earliest of those steps to complete marks it. The images get a figure of
-// their own: from the run's first job to its last but the report job.
+// packages, the moment they can be installed. The publish job waits for that in its npm-wait step (release.yml), and
+// each image leg checks it again after (image.yml), so the earliest of those steps to complete marks it. The images get
+// a figure of their own: from the run's first job to its last but the report job.
 import { reportJob, runTimings, seconds, type ApiJob, type ApiRun, type RunTimings } from './timings'
 
-/** The step that waits for npm to serve the packages: in the publish job, or in older runs each image leg's. */
+/** The step that waits for npm to serve the packages: in the publish job and each image leg, in older runs the legs. */
 export const npmWaitStep = 'Wait for npm to serve the @protobase packages'
 
 const waitsForNpm = (job: ApiJob) => job.name === 'publish' || /^image(-dev)? \//.test(job.name)
