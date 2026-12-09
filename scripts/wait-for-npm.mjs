@@ -1,9 +1,11 @@
 // Waits until npm serves every published package (the @protobase packages and
-// create-protobase, packages/* but the private ones) at the version in package.json, metadata and tarball, as `bun install` asks for them, then exits; after 30 minutes it fails, naming the packages still missing.
-// npm's CDN caches each package's metadata for up to 5 minutes per Accept header, so a version can be on npm for one
-// package and one request and not yet for another, and npm itself can take minutes to register a version it accepted
-// (17 for 0.23.0 in release run 39261718830): the image contexts, which bun installs from npm, need them all
-// as `bun install` sees them. Each build leg of image.yml runs it after its setup, before `bun run images:context`.
+// create-protobase, packages/* but the private ones) at a release tag's version, metadata and tarball, as `bun install` asks for them, then exits; after 30 minutes it fails, naming the packages still missing.
+// npm itself takes minutes to register a version it accepted (1 to 6 after the publish of 0.144.1, 17 for 0.23.0 in
+// release run 39261718830), and its CDN then caches each package's metadata for up to 5 minutes per Accept header, so a
+// version can be on npm for one package and one request and not yet for another: the image contexts, which bun installs
+// from npm, need them all as `bun install` sees them. release.yml's publish job runs it after publishing, under Node,
+// before the image jobs start: `node scripts/wait-for-npm.mjs v0.1.0`, and each build leg of image.yml again before
+// `bun run images:context`, as its runner may reach another CDN edge. It asks at once and waits only between tries.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -13,9 +15,10 @@ const headers = {
   'accept-encoding': 'gzip, deflate, br, zstd',
 }
 const timeoutMs = 30 * 60 * 1000
-const intervalMs = 10 * 1000
+const intervalMs = 5 * 1000
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+const version = /^v(\d+\.\d+\.\d+)$/.exec(process.argv[2] ?? '')?.[1]
+if (!version) throw new Error('usage: node scripts/wait-for-npm.mjs v<x.y.z>')
 const names = readdirSync('packages')
   .map((dir) => JSON.parse(readFileSync(path.join('packages', dir, 'package.json'), 'utf8')))
   .filter((manifest) => !manifest.private)

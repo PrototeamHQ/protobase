@@ -45,11 +45,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # Each image's context comes from the release's @protobase packages on npm, which can take minutes to serve a
-      # version it just published: the wait comes after the setup above, so the two overlap, and returns at once for a
-      # version npm already serves.
+      # Each image's context comes from the release's @protobase packages on npm, which release.yml's publish job waits
+      # for before calling this workflow. npm's CDN caches per edge, and this runner may reach another edge than publish
+      # did, so the leg checks again, which costs one round of requests when its edge serves them already.
       - name: Wait for npm to serve the @protobase packages
-        run: bun scripts/wait-for-npm.mjs
+        env:
+          TAG: ${{ inputs.tag }}
+        run: bun scripts/wait-for-npm.mjs "$TAG"
       - run: bun run images:context ${{ inputs.image }}
       - name: Build and push the image by digest
         env:

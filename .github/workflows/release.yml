@@ -296,8 +296,9 @@ jobs:
 
   # Trusted publishing: npm trusts this workflow file of this repository for every @protobase package, so there is no
   # npm token; npm 11.5.1 or newer exchanges the job's OIDC token and adds provenance, which Bun's publish cannot yet, so
-  # npm publishes, under Node, the tarballs the pack job packed. A run that cut no release has no tag and publishes
-  # nothing, and a tag other than the version the tarballs were stamped with fails before anything is uploaded.
+  # npm publishes, under Node, the tarballs the pack job packed, then waits for npm to serve them. A run that cut no
+  # release has no tag and publishes nothing, and a tag other than the version the tarballs were stamped with fails
+  # before anything is uploaded.
   publish:
     needs: [release, pack]
     if: ${{ !cancelled() && needs.pack.result == 'success' && (inputs.tag || needs.release.outputs.tag != '') }}
@@ -326,11 +327,18 @@ jobs:
           NPM_CONFIG_PROVENANCE: 'true'
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: node scripts/publish.mjs --from "$RUNNER_TEMP/packages" --tag "$TAG"
+      # The image jobs build from the packages as npm serves them, which can take minutes after a publish, so they start
+      # only once npm serves them all. It returns at once for a version npm already serves.
+      - name: Wait for npm to serve the @protobase packages
+        env:
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: node scripts/wait-for-npm.mjs "$TAG"
 
   # The images, on GitHub's registry at the release's version (see image.yml), built from the release's @protobase
   # packages as npm serves them: ghcr.io/prototeamhq/protobase, the serve runtime and the shell of @protobase/cli and
   # @protobase/ui, and ghcr.io/prototeamhq/protobase-dev, Bun and the presets, whose bun.lock files resolve the packages
-  # from npm. Each build leg waits for npm to serve the packages, so a release without them on npm has no images.
+  # from npm. Both wait for publish, which ends once npm serves the packages, so a release without them on npm has no
+  # images; each build leg checks again on its own runner.
   image:
     needs: [release, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
