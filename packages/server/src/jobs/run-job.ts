@@ -6,6 +6,7 @@ import type { SendNotification } from '../notifications/send-input'
 import { isStatementTimeout, statementTimeoutDetail } from '../statement-timeout'
 import { readJobData } from './job-data'
 import type { JobDefinition } from './job-types'
+import { refusesWrites } from './writes-refused'
 
 /** Thrown from a job's `run`, it fails the job now: the attempts it has left are not used. */
 export class FatalJobError extends Error {
@@ -32,9 +33,6 @@ const checkPayload = async (definition: JobDefinition, payload: unknown) => {
   return checked.value
 }
 
-// SQLSTATE 25006: the database is read-only, as during a deploy's write freeze. That is a reason to wait, not a failure.
-const readOnly = (error: unknown) => (error as { code?: unknown })?.code === '25006'
-
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     if (signal.aborted) return resolve()
@@ -51,7 +49,7 @@ export const throughWriteFreeze = async (run: () => Promise<void> | void, signal
     try {
       return await run()
     } catch (error) {
-      if (!readOnly(error) || signal.aborted) throw error
+      if (!refusesWrites(error) || signal.aborted) throw error
       await pause(waitMs, signal)
     }
   }
