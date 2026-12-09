@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { checkMigrations } from './check'
 import { refuseInconsistent } from './consistency'
 import { writeCustomMigration } from './custom'
-import { earlierMigrate } from './earlier-fixture'
 import { authOf, cleanProjects, migrate, migrationsOf, newProject } from './project-fixture'
 import { readMigrationFiles } from './migration-files'
 import { readSnapshot, writeSnapshot } from './snapshot-file'
@@ -36,9 +35,10 @@ describe('protobase migration check', () => {
 
   it('reports two files that share a number, both stating the framework\'s model, as from two merged branches', async () => {
     const dir = await newProject()
-    const first = await earlierMigrate(dir, authOf())
-    await writeFile(path.join(migrationsOf(dir), '001_auth_other.sql'), await readFile(first, 'utf8'))
-    expect(await check(dir)).toEqual(['001_auth_other.sql and 001_auth.sql share a number'])
+    await migrate(dir, authOf())
+    const first = await rename(dir, 'rename_sessions')
+    await writeFile(path.join(migrationsOf(dir), '001_rename_other.sql'), await readFile(first, 'utf8'))
+    expect(await check(dir, renamed)).toEqual(['001_rename_other.sql and 001_rename_sessions.sql share a number'])
   })
 
   it("says to move this branch's model-stating migration onto the other's snapshot even when no number is shared", async () => {
@@ -50,13 +50,6 @@ describe('protobase migration check', () => {
     await writeSnapshot(dir, theirs)
     const files = await readMigrationFiles(migrationsOf(dir))
     expect(() => refuseInconsistent(theirs, files)).toThrow("copying the statements of a custom one out first. Run `protobase migration` again, with the config as it was before a custom one renamed what it renames; then put its statements in a new one that `protobase migration --custom <name> --record-config` writes with the config as it is now")
-  })
-
-  it('accepts an app migration with the number of one an earlier Protobase wrote', async () => {
-    const dir = await newProject()
-    await earlierMigrate(dir, authOf())
-    await writeFile(path.join(migrationsOf(dir), '001_message_search.sql'), '-- protobase:id own\n-- protobase:custom\n-- protobase:additive\ncreate table messages (id int);\n')
-    expect(await check(dir)).toEqual([])
   })
 
   it('accepts files that share a number when none states the framework\'s model, as the app\'s own', async () => {
@@ -96,13 +89,24 @@ describe('protobase migration check', () => {
     expect((await readSnapshot(dir))!.endsAt).toEqual({ id: 'organizations-id', after: 'id-rename_sessions' })
     expect(await check(dir, organizations)).toEqual([])
 
-    // A newer one after it, as from a merged branch, or none left of it.
+    // A newer one after it, as from a merged branch.
     await rename(dir, 'rename_again')
     await writeSnapshot(dir, { ...(await readSnapshot(dir))!, endsAt: { id: 'organizations-id', after: 'id-rename_sessions' } })
     expect(await check(dir, organizations)).toContain("protobase.snapshot.json was written before 002_rename_again.sql, the newest migration that records the framework's schema")
+  })
+
+  it('leaves a snapshot whose files that record the framework\'s schema are all deleted, as those an earlier Protobase wrote', async () => {
+    const dir = await newProject()
+    await migrate(dir, authOf())
+    await rename(dir, 'rename_sessions')
+    expect((await readSnapshot(dir))!.endsAt.file).toBe('001_rename_sessions.sql')
     await rm(path.join(migrationsOf(dir), '001_rename_sessions.sql'))
-    await rm(path.join(migrationsOf(dir), '002_rename_again.sql'))
-    expect(await check(dir, organizations)).toContain("protobase.snapshot.json comes after a migration that records the framework's schema, which the project no longer has")
+    expect(await check(dir, renamed)).toEqual([])
+
+    const organizations = authOf({ tables: { session: { name: 'sessions' } }, organizations: { enabled: true } }, true)
+    await migrate(dir, organizations, () => 'organizations-id')
+    await writeSnapshot(dir, { ...(await readSnapshot(dir))!, endsAt: { id: 'organizations-id', after: 'id-rename_sessions' } })
+    expect(await check(dir, organizations)).toEqual([])
   })
 
   it('reports a model edited by hand', async () => {

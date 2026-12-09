@@ -1,7 +1,6 @@
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import { Command, InvalidArgumentError } from 'commander'
-import { registerAuth } from './auth/register'
 import { registerBuckets } from './buckets/register'
 import { defaultConnectionEnv, isConnectionString, resolveConnectionUrl } from './db/connection-url'
 import { parseHosts } from './dev/hosts'
@@ -273,7 +272,6 @@ program
 registerUsers(program)
 registerOrganizations(program)
 registerToken(program)
-registerAuth(program)
 registerMigration(program)
 registerBuckets(program)
 registerEject(program)

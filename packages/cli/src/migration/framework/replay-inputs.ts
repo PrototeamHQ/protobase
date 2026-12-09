@@ -8,19 +8,8 @@ import { snapshotFile, type Snapshot } from '../snapshot/snapshot-file'
 // What `migrate` replays the project's snapshot with, beside the config: the choices it recorded, the modules it keeps
 // that the config no longer needs, and what of its model and decisions the database can be held to.
 
-const noDecisions: Snapshot['decisions'] = { modules: { kept: [], archived: [] }, organizations: { everOn: false, defaultOrganization: null } }
-
-/**
- * What a row of the record decided, for one that records none, as a row of a file Protobase wrote before it applied its
- * own steps: the snapshot's decisions, but for the modules the row has on, which it neither keeps nor archives, and those
- * it keeps whose tables the database lacks (`present`), as a module turned on and off again since without a migrate.
- */
-export const rowDecisions = (model: Snapshot['model'], committed: Snapshot | undefined, present: (kept: KeptModule) => boolean): Snapshot['decisions'] => {
-  const decisions = committed?.decisions ?? noDecisions
-  const on = Object.keys(model.auth?.modules ?? {})
-  const off = <T extends { module: ModuleId }>(entries: readonly T[]) => entries.filter(({ module }) => !on.includes(module))
-  return { ...decisions, modules: { kept: off(decisions.modules.kept).filter(present), archived: off(decisions.modules.archived) } }
-}
+/** The decisions of a row that records none, such as the first, inherited by a file of the app's own on an empty record. */
+export const noDecisions: Snapshot['decisions'] = { modules: { kept: [], archived: [] }, organizations: { everOn: false, defaultOrganization: null } }
 
 /**
  * What the snapshot chose for the tables of each sign-in module the config turns off since `before`, with the change

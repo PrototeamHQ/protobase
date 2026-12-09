@@ -12,7 +12,7 @@ import { planAuthConfig, sharedUsersConfig, sharedUsersSchema } from './auth-con
 import { writeMigration } from './migration-files'
 import { sharedUsersMigration } from './shared-users-migration'
 import { freshMigrationConfig } from './load-phase'
-import { authStoreMigrations, removeStoreMigrations } from './store-migrations'
+import { removeStoreSnapshot } from './store-snapshot'
 
 // Supabase's users are there before any store of Protobase's own, and the conversion removes the snapshot that may
 // record organizations on already: organizations on need what turning them on over users there needs, and what the
@@ -39,24 +39,21 @@ const keepOrganizations = async (projectDir: string, removed: Snapshot | undefin
 /**
  * Signs the project in `projectDir`, made on a Supabase database, in on Supabase's own users, changing nothing in
  * Supabase's `auth` schema: points its Better Auth setup at a view over auth.users in a schema of its own, removes the
- * migrations of Protobase's own user table and the snapshot that records it, records in a snapshot started again
- * Better Auth's tables in that schema, with what the removed one recorded of organizations, and writes, in
- * `db/migrations`, the view, its side table and trigger, and the users' accounts with their Supabase passwords and
- * social providers. It only reads the database, which the project's auth keeps a connection pool open on, so the
+ * snapshot that records Protobase's own user table, records in a snapshot started again Better Auth's tables in that
+ * schema, with what the removed one recorded of organizations, and writes, in `db/migrations`, the view, its side
+ * table and trigger, and the users' accounts with their Supabase passwords and social providers. It only reads the database, which the project's auth keeps a connection pool open on, so the
  * process must end itself.
  */
 export const useSupabaseUsers = async (projectDir: string, out: (text: string) => void) => {
   const migrationsDir = path.join(projectDir, 'db', 'migrations')
   const authConfig = await planAuthConfig(projectDir, sharedUsersConfig)
-  const storeMigrations = await authStoreMigrations(migrationsDir)
   const relative = (to: string) => path.relative(projectDir, to)
 
   const removed = await readSnapshot(projectDir)
   await refuseOrganizations(projectDir, removed)
-  await removeStoreMigrations(projectDir, migrationsDir, storeMigrations)
+  await removeStoreSnapshot(projectDir, migrationsDir)
   await mkdir(migrationsDir, { recursive: true })
   await authConfig.write()
-  if (storeMigrations.length > 0) out(`removed ${storeMigrations.length} migrations of Protobase's own user table: Supabase's users replace it\n`)
   out(`pointed ${relative(authConfig.file)} at ${sharedUsersSchema}.users, a view over auth.users\n`)
 
   // Better Auth's tables and the schema modules the config needs, such as the limits schema sign-in counts its tries in,

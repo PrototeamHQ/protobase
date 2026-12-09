@@ -6,7 +6,7 @@ import postgres from 'postgres'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { legacyVersions, offlineStepsMigration, recordTable, settingsStoreNames, stepsOfVersions } from '@protobase/server/internal'
 import { stepsText, testOrganizations } from '../../src/migration/snapshot/project-fixture'
-import { migrationText } from '../../src/auth/migration-file'
+import { authMigrationTitle } from '../../src/auth/migration-file'
 import { writeBaseline } from '../../src/migration/baseline/write-baseline'
 import { textBeforeRecord } from '../../src/migration/record/record-block'
 import { checkMigrations } from '../../src/migration/snapshot/check'
@@ -87,7 +87,7 @@ const olderStore = async (last: number) => {
   dirs.push(projectDir)
   const dir = path.join(projectDir, 'db/migrations')
   await mkdir(dir, { recursive: true })
-  const file = migrationText(offlineStepsMigration(auth.names, undefined, auth.organizations)!.sql)
+  const file = `-- ${authMigrationTitle}, as Protobase 0.130 wrote it.\n\n${offlineStepsMigration(auth.names, undefined, auth.organizations)!.sql}\n`
   await writeFile(path.join(dir, '001_auth.sql'), file)
   const later = stepsOfVersions(shipped.filter((version) => version > last))
   const skip = later.length === 0 ? '' : `insert into auth.auth_steps (module, step, target) values ${later.map(({ module, step, target }) => `('${module}', ${step}, '${target}')`).join(', ')};`

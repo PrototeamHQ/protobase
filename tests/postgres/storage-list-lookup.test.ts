@@ -1,10 +1,10 @@
 import { Kysely } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
-import { listFolder, type ListQuery } from '../src/storage/list-sql'
-import { asCaller } from '../src/storage/storage-db'
-import { storageUsers } from '../../../test-support/fixtures/storage-ddl'
-import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
-import { largeTable, seqScansOf, watchStatements } from '../../../test-support/query-plans'
+import { listFolder, type ListQuery } from '../../packages/server/src/storage/list-sql'
+import { asCaller } from '../../packages/server/src/storage/storage-db'
+import { storageUsers } from '../../test-support/fixtures/storage-ddl'
+import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
+import { largeTable, seqScansOf, watchStatements } from '../../test-support/query-plans'
 
 // A folder level of a bucket as big as a busy app's, listed as a signed-in person under the bucket's policies: walked
 // entry by entry on the index, never by reading every object below the folder. Too many rows for a recording to hold.

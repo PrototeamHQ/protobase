@@ -311,7 +311,7 @@ export type CreateAuthOptions = {
    * itself, the person signs in on the app's own pages and allows it on the connect page, and the client gets tokens
    * for the MCP endpoint only, with the role and organization the person worked in when they allowed it. `true` for the
    * defaults, or the endpoint's `path` (default `/api/mcp`) and the `connectPage` (default `/-/connect`). Needs an
-   * https `baseURL`, or localhost, and the OAuth tables from `protobase auth migration`. Off by default.
+   * https `baseURL`, or localhost, and the OAuth tables from `protobase migrate`. Off by default.
    */
   mcp?: true | McpAuthOptions
   /** What the OAuth provider of `mcp` serves besides MCP: `api` lets clients get tokens for the app's API (see `OAuthApiOptions`). Needs `mcp`. */
