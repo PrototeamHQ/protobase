@@ -270,6 +270,7 @@ export {
 export { definePdf, type PdfComponent, type PdfOptions, type PdfTemplate } from './pdf/define-pdf'
 export { startJobs, type DrainResult, type JobsRuntime, type StartJobsOptions } from './jobs/runtime'
 export { retireSchedules } from './jobs/retire-schedules'
+export { writeWhenAllowed } from './jobs/writes-refused'
 export { jobsDrainApp } from './jobs/drain-route'
 export { jobsSchema } from './jobs/schema'
 export { jobsSchemaSql } from './jobs/jobs-module'

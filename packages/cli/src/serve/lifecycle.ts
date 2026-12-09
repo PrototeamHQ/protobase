@@ -2,7 +2,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import pg from 'pg'
-import { backgroundSettled, checkAi, configExports, createFileCleanup, retireSchedules, startJobs, type ErrorReporter } from '@protobase/server'
+import { backgroundSettled, checkAi, configExports, createFileCleanup, retireSchedules, startJobs, writeWhenAllowed, type ErrorReporter } from '@protobase/server'
 import { servedAdmin } from '../project/served-admin'
 import { openAppDatabase } from '../project/pg-db'
 import { buildProject, type AppDatabase } from '../config/build-project'
@@ -74,8 +74,8 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     const { admin, jobs: definitions } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket)
     const jobs = definitions.length > 0 ? await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, work: env.runJobs, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) : undefined
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
-    // no jobs at all, as it may serve with a role that changes nothing.
-    if (!jobs && env.runJobs) await retireSchedules(db, builtAt)
+    // no jobs at all, as it may serve with a role that changes nothing; while an update holds the writes, once they return.
+    const retiring = !jobs && env.runJobs ? await writeWhenAllowed(() => retireSchedules(db, builtAt), (error) => console.error(error)) : undefined
     const release = project.mobile ? await servedRelease({ site, mobile: project.mobile, issuer: project.auth?.issuer, signingKey: env.mobileSigningKey, serverVersion: protobaseVersion, push: Boolean(project.notifications) }) : undefined
     const mobile = project.mobile && { ...(release && { release }), serverVersion: protobaseVersion }
     const app = createServeApp({ admin, requestLog: env.requestLog, site, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }), ...(mobile && { mobile }) })
@@ -85,16 +85,16 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     const server = createAdaptorServer({ fetch: withClientAddress(app.fetch, env.trustedProxies), overrideGlobalObjects: false, websocket: { server: sockets } }) as Server
     const closeServer = serverCloser(server)
     await listen(server, env.port, env.host).catch(async (error: Error) => {
+      await retiring?.stop()
       await jobs?.stop()
       throw error
     })
-    // The old rows of the realtime tables, pruned while this process serves, whether or not a socket is open. A process
-    // that runs no jobs writes nothing at start, as it may start while an update's migrations hold the writes: it
-    // prunes first after one interval.
-    const prune = admin.startRealtimePrune({ waitFirst: !env.runJobs })
-    return { server, closeServer, admin, sockets, jobs, prune, resources, files: project.files }
+    // The old rows of the realtime tables, pruned while this process serves, whether or not a socket is open. The
+    // process writes nothing at start, as it may start while an update holds the writes: it prunes first after one interval.
+    const prune = admin.startRealtimePrune({ waitFirst: true })
+    return { server, closeServer, admin, sockets, jobs, retiring, prune, resources, files: project.files }
   }
-  const { server, closeServer, admin, sockets, jobs, prune, resources, files } = await startJobsAndListen().catch(async (error: Error) => {
+  const { server, closeServer, admin, sockets, jobs, retiring, prune, resources, files } = await startJobsAndListen().catch(async (error: Error) => {
     await db.destroy()
     throw error
   })
@@ -108,6 +108,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     await backgroundSettled()
     await timer?.stop()
     await prune.stop()
+    await retiring?.stop()
     await jobs?.stop()
     await db.destroy()
   }

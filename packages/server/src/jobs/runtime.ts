@@ -23,6 +23,7 @@ import { runJob, validatePayload } from './run-job'
 import { scheduleKey } from './schedule'
 import { createSchedules } from './schedules'
 import { jobsSchema } from './schema'
+import { refusesWrites, writeWhenAllowed } from './writes-refused'
 
 export type StartJobsOptions = {
   db: Db
@@ -106,8 +107,9 @@ const createBoss = (db: BossDb, work: boolean) =>
 /**
  * Starts the app's jobs in this process: their queues, a worker per job unless `work` is false, and the maintenance
  * that retries jobs whose worker died. It reads the jobs schema, never changes it: the startup checks the
- * record of migrations for it first (`checkMigrationRecord`). With `work` false it writes nothing at start, so it starts
- * while the database refuses writes, as it does while an update applies its migrations. Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
+ * record of migrations for it first (`checkMigrationRecord`). It starts while the database refuses writes, as it does
+ * while an update holds them: with `work` false it writes nothing at start, and with `work` it only enqueues until its
+ * queues, schedules and workers can be set up, which it tries again every few seconds. Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
  */
 export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
   const base = mailer === undefined ? platformMailer() : mailer || undefined
@@ -115,7 +117,13 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   let decrypter = decryptField
   const database = busyDatabase(jobsDatabase(db))
   const boss = createBoss(database.db, work)
-  boss.on('error', onError)
+  // Whether this process runs the jobs now: one that runs them only enqueues while the database refuses the writes
+  // that set them up. Its maintenance meets the same refusal meanwhile, which the setup's tries stand for.
+  let working = false
+  boss.on('error', (error: unknown) => {
+    if (work && !working && refusesWrites(error)) return
+    onError(error)
+  })
   await boss.start()
   const schedules = createSchedules(boss, db, now, () => builtAt ?? now().getTime())
   // A job works in the organization it was enqueued in, if any.
@@ -132,7 +140,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   const ensureQueue = async (definition: JobDefinition) => {
     const wanted = queueOptions(definition.options)
     const queue = await boss.getQueue(definition.name)
-    if (!queue && !work) {
+    if (!queue && !working) {
       unmade.add(definition.name)
       return
     }
@@ -142,7 +150,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         `Job "${definition.name}" ${definition.options.ordered ? 'became' : 'is no longer'} ordered, but its queue keeps the old order. Let its jobs finish or delete them, drop the queue with \`select ${jobsSchema}.delete_queue('${definition.name}')\`, then start again.`,
       )
     }
-    if (work && queueSettingsDiffer(wanted, queue)) {
+    if (working && queueSettingsDiffer(wanted, queue)) {
       const { policy, ...settings } = wanted
       await boss.updateQueue(definition.name, settings)
     }
@@ -192,10 +200,23 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     }
     for (const definition of next) definitions.set(definition.name, definition)
     // A process that only enqueues writes no schedules, as it may serve with a role that changes nothing: the processes
-    // of its version that run the jobs store them.
-    if (!work) return
-    for (const definition of next) await startWorker(definition)
+    // of its version that run the jobs store them. The writes come before the workers, so a refused one leaves none.
+    if (!working) return
     await schedules.sync(next)
+    for (const definition of next) await startWorker(definition)
+  }
+
+  // The jobs as last taken, which a try to run them takes.
+  let wanted = jobs
+  // Runs the jobs: their queues made and set, their schedules stored and their workers started. While the database
+  // refuses those writes it takes them as a process that only enqueues does, and the refusal goes to the caller.
+  const takeWork = async () => {
+    working = true
+    await update(wanted).catch(async (error: unknown) => {
+      working = false
+      if (refusesWrites(error)) await update(wanted)
+      throw error
+    })
   }
 
   const enqueue = async (definition: JobDefinition, target: Db, payload: unknown, options: EnqueueOptions = {}) => {
@@ -332,22 +353,28 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     await afterCommit(target, () => wake(name))
   }
 
+  let setup: Awaited<ReturnType<typeof writeWhenAllowed>> | undefined
   const runtime: JobsRuntime = {
     works: work,
     enqueue,
     enqueueMany,
     definition: (name) => definitions.get(name),
     wake,
-    update,
+    update: async (next, nextDecrypter) => {
+      wanted = next
+      await update(next, nextDecrypter)
+    },
     drain,
     nextDue,
     stop: async () => {
+      await setup?.stop()
       await boss.stop({ graceful: true, timeout: shutdownSeconds * 1000 })
       clearCurrentJobs(runtime)
     },
   }
   try {
-    await update(jobs)
+    if (work) setup = await writeWhenAllowed(takeWork, onError)
+    else await update(jobs)
     setCurrentJobs(runtime)
   } catch (error) {
     await boss.stop({ graceful: false })
