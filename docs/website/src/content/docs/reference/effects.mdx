@@ -1,0 +1,122 @@
+---
+title: Effects
+description: Outside objects, such as DNS records, keys or containers, kept in step with the records they belong to, in batches, retried per record, and removed once the record is gone.
+---
+
+import { Code } from '@astrojs/starlight/components'
+import domains from '../../../../../../docs-examples/effects/config/domains.ts?raw'
+import dns from '../../../../../../docs-examples/effects/dns.ts?raw'
+
+:::caution[Experimental]
+Effects may change in any release. They cannot order changes between records, remove what a record that is already gone left behind when they run again, or take changes from a source other than the outbox yet; [Limits](#limits) has the detail.
+:::
+
+An **effect** keeps an object outside the database in step with a record: a DNS record for each domain, a storage key for each move, a container for each app. You write what brings the objects in step with a batch of changed records; Protobase calls it after a record is inserted, after an update of the fields it names, and once the record is gone, whether it went through the API, through SQL or by a cascade. There is no call to make after a save, and no sweep that finds what was missed.
+
+<Code code={domains} lang="ts" title="config/domains.ts" />
+
+<Code code={dns} lang="ts" title="dns.ts" />
+
+## Declaring an effect
+
+`effect<typeof resource>({ ... })` of `@protobase/schema` builds an effect. Put it on the field that holds what the outside object is known by, its handle, with `.effect()`, or on the resource with [`.effects([...])`](/api/schema/interfaces/resourcebuilder/#effects) when no field holds one, such as a key named from the record. A field with an effect is read-only: Protobase writes the handle back.
+
+| Key | |
+| --- | --- |
+| `name` | Its name across the app: letters, digits and `_`, starting with a letter. [`protobase effects rerun`](#running-it-again) and the dead letters know it by it. |
+| `on` | The fields whose change runs it on an update. An insert and a delete always do. Neither its own field nor a sensitive field, nor one `.history({ ignore })` leaves out of the capture. |
+| `when` | A filter on the record, written as an [event's](/reference/events/#declaring-events) `when` is: the record owns its outside objects only while it holds. |
+| `maxAttempts` | Tries of one change before it becomes a [dead letter](#retries-and-dead-letters); default 10. |
+| `run(changes, { db, signal })` | Brings the objects in step with a batch of changes, and answers one result per change, in their order. `db` is the app's database, with no access rules or organization scope; `signal` aborts when the run times out or the worker shuts down. |
+
+Give the effect the type `Effect` where the resource that holds it is the one it is typed by, as in the example: TypeScript cannot work out the type of a value that refers to itself. `on` and `run` stay typed by the resource. Declare the effect before the resource, or in a file of its own the resource's file imports.
+
+### Changes
+
+Each change is one record's net change since the effect last acted on it:
+
+| | |
+| --- | --- |
+| `key` | The record's key as its URL has it. |
+| `before` | The record as the effect last acted on it, by field name; `null` when it owned no object then, as before it was inserted or while `when` did not hold. |
+| `after` | The record now; `null` once it is deleted, soft deleted, or `when` stopped holding. |
+| `value` | The handle the effect wrote back last, from `before`; `null` for an effect on the resource. |
+
+A `before` of `null` is a create, an `after` of `null` a delete, and both an update. Sensitive fields are in neither.
+
+### Results
+
+| Result | |
+| --- | --- |
+| `{ ok: true, value }` | In step: `value` is written into the effect's field. Without `value`, the field stays as it is. |
+| `{ ok: false, error }` | Not in step: that change is tried again alone, after a wait. |
+
+A `run` that throws, or answers other than one result per change, fails every change of its batch, and each is tried again alone, so one record the outside system refuses never holds back the others twice.
+
+### One change at a time
+
+`effect.each<typeof resource>({ name, on, when, create, update, delete })` is an effect whose `run` calls one handler per change, in order: `create(change)` returns the handle to write back, `update(change)` the new handle or nothing to keep it, and `delete(change)` clears it. Without `update`, an update runs `delete`, then `create`. A handler that throws fails its own change alone. Use it for objects with no batch call to make.
+
+```ts
+export const moveKey: Effect = effect.each<typeof app_moves>({
+  name: 'move_key',
+  on: ['state'],
+  when: 'source_slot != null AND state = "copying"',
+  async delete({ before }) {
+    await plane(before.from_plane).deleteMoveKey(before.id, before.source_slot)
+  },
+})
+```
+
+## When it runs
+
+- **After an insert**, of a record that meets `when`.
+- **After an update** of a field in `on`, and when `when` comes to hold, as a create, or stops holding, as a delete. The handle Protobase writes back changes no field in `on`, so it runs nothing again.
+- **Once the record is gone**, by an API delete, a SQL delete, an `ON DELETE CASCADE` or a soft delete. A delete in a transaction that set [`changes.capture`](/reference/events/#how-changes-are-captured) to `off` is captured all the same on a table with effects, and reaches events and history like any delete.
+- **Not for a truncate**: `TRUNCATE` deletes no row the capture sees, so a table with effects refuses it. Delete its rows instead.
+
+Changes are taken in the dispatch of [captured changes](/reference/events/#how-changes-are-captured), in the transaction that removes them from the outbox, so a change reaches the effect exactly once. A record's changes that wait for a run fold into one, from what the effect last acted on to the record now: a record inserted and deleted before its run runs nothing, and a change delivered late is dropped. A change that lands while a run holds its record waits for that run, then runs from what it acted on.
+
+Runs are `effects.run` jobs, four at a time per worker. One run takes up to 100 changes not tried yet; a change tried before runs alone. A run holds its changes for up to 5 minutes: those of a worker that died mid-run run again once the hold ends.
+
+## Retries and dead letters
+
+A failed change waits 2 seconds, doubling with each try up to an hour, then runs alone again. One that used its `maxAttempts` becomes a **dead letter**: the admin app's **Dead letters** page, for admins only, lists each with its effect, record, last error and the change, kept until someone acts on it, never pruned. **Retry** puts the change back, under any newer change of its record, and runs it; **Delete** drops it.
+
+## Waiting for an effect
+
+```ts
+import { effects } from '@protobase/server'
+
+await effects.settled(db, apps, appId)
+```
+
+`effects.settled(db, resource, key, { timeoutMs })` waits until the record's effects have acted on every change it had when called, for code that must not go on before, such as a new app's DNS records before anyone opens it. It awaits the app's workers and runs nothing itself. It throws when a change of the record becomes a dead letter, and when `timeoutMs` (default 30 seconds) passes first, with the last error of a change that failed.
+
+## Running it again
+
+```sh
+bun run protobase effects rerun domain_dns
+```
+
+Queues every record that owns the effect's objects as an update from the record to itself, then the effect's run, for objects that depend on more than the records: config such as an address or a time to live that changed, or a record changed by hand at the provider. A change of a record that lands meanwhile still wins. Run it at a deploy that changes such config, or on a schedule as a check.
+
+## State
+
+`protobase migration` records the `effects` schema in the project's snapshot once a resource has effects, which `protobase migrate` applies with the project's migrations, with the triggers of each table with effects. `protobase dev` and `protobase serve` do not start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks them. The change capture comes with it, as for [events](/reference/events/#how-changes-are-captured).
+
+| | |
+| --- | --- |
+| `effects.pending` | A row per effect and record with a change it has still to act on: `before`, `after`, the change's `sequence`, `attempts`, `next_at` and the last `error`. |
+| `effects.dead` | A row per dead letter, with the change as it was when it failed; `effects.dead_letters` is the page's view of it. |
+| `<table>_effects_truncate` | The trigger that refuses a truncate. |
+| `<table>_effects_deletes` | The trigger that captures a delete while `changes.capture` is `off`, which `changes.capture()` skips. |
+
+The changes come through one small interface, `EffectsIntake` of `@protobase/server`: a source of changes calls it with a batch, in the transaction that records how far it got. The outbox's dispatch is the only source today.
+
+## Limits
+
+- <gap>An effect cannot order changes between records, such as a parent's before its child's, because ordering across records is not implemented.</gap> Objects that must change in a fixed order belong to one record.
+- <gap>An effect cannot remove the objects of a record deleted while it was not declared, because a rerun only reads the records that exist.</gap> Its `run` can sweep for such objects itself during a rerun.
+- <gap>An effect cannot take changes from a source other than the outbox, because no other source is implemented.</gap>
+- <gap>An effect's pending changes cannot be dropped once the config no longer declares it, because cleaning up a removed effect is not implemented; they run if it is declared again.</gap>

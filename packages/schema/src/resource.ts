@@ -8,7 +8,8 @@ import type { BucketMeasure } from './buckets/buckets-model'
 import { bucketsState } from './buckets/buckets-of'
 import type { CheckModel, ParentAccess, PositionAfterModel, ResourceModel, SearchMatch } from './model'
 import type { DerivedModel, DerivedTarget } from './derived/derived-model'
-import { buildResourceModel, ignoredColumns, type ResourceState } from './resource-model'
+import type { Effect } from './effects/effect-types'
+import { buildResourceModel, effectsOf, ignoredColumns, type ResourceState } from './resource-model'
 import type { Access, Issue, KeyRefs, RecordOf } from './resource-types'
 import type { Preparer } from './prepare'
 import { createRefs, type FieldRefs, type FieldsInput, type Ref } from './refs'
@@ -342,6 +343,21 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   }
 
   /**
+   * Effects that keep outside objects in step with its records, for objects whose handle no field holds, such as a key
+   * named from the record: each runs after an insert, after an update of a field in its `on`, and once the record is
+   * gone. Each call adds effects. For an object with a handle, put the effect on the field that holds it with
+   * `.effect()`. See [Effects](docs/website/src/content/docs/reference/effects.mdx).
+   *
+   * @example
+   * ```ts
+   * .effects([moveKey])
+   * ```
+   */
+  effects(effects: readonly Effect[]) {
+    return this.next({ effects: [...(this.state.effects ?? []), ...effects] })
+  }
+
+  /**
    * Leaves it out of role wildcards over resources such as `*.read`: with roles, only `*` itself and capabilities that
    * name it, such as `webhook_subscriptions.read`, grant it. For resources whose records hold secrets, which a role
    * written as "read everything" should not reach. See [Resources that need named grants](docs/website/src/content/docs/reference/access.mdx#resources-that-need-named-grants).
@@ -362,6 +378,11 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   /** The code predicates (`match`) of its events, by event name. */
   eventMatches() {
     return eventMatches(this.toModel(), this.state.events ?? [])
+  }
+
+  /** Its effects, its fields' and its own, by name. */
+  effectDefinitions(): Record<string, Effect> {
+    return Object.fromEntries(effectsOf(this.state).map(({ effect }) => [effect.name, effect]))
   }
 
   /**

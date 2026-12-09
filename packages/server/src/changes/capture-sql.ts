@@ -25,10 +25,11 @@ export const identifier = (name: string, bytes = 63) => {
 export const tableSql = (model: ResourceModel) => qualified(model.table)
 
 /**
- * Whether a resource's own declarations need its changes captured: its events, history, live updates or derived values.
- * Live updates from the resources it reads (`.live({ reads })`) need theirs instead, as a view takes no trigger.
+ * Whether a resource's own declarations need its changes captured: its events, history, live updates, derived values or
+ * effects. Live updates from the resources it reads (`.live({ reads })`) need theirs instead, as a view takes no trigger.
  */
-export const isCaptured = (model: ResourceModel) => (model.events ?? []).length > 0 || model.history === true || (model.live === true && !model.liveReads) || (model.derived ?? []).length > 0
+export const isCaptured = (model: ResourceModel) =>
+  (model.events ?? []).length > 0 || model.history === true || (model.live === true && !model.liveReads) || (model.derived ?? []).length > 0 || (model.effects ?? []).length > 0
 
 /**
  * Whether the triggers capture a resource's changes among `models`: for its own declarations, or as a resource another's
@@ -44,6 +45,27 @@ export const dispatchJobName = 'changes.dispatch'
 
 /** Every dispatch job's group in its ordered queue, so only one runs at a time, across processes too. */
 export const dispatchGroup = 'changes'
+
+/**
+ * The statements of a trigger function that put the row of `TG_OP` into the outbox, from `old_row`, `new_row`, `changed`
+ * and the columns `kept`, and enqueue a dispatch job once per transaction.
+ */
+export const outboxInsert = (schema: string) => `  insert into ${quoteIdent(schema)}."outbox" ("transaction", "resource", "op", "old", "new", "changed", "actor", "database_role")
+  values (
+    pg_current_xact_id()::text::bigint,
+    TG_ARGV[0],
+    TG_OP,
+    (select jsonb_object_agg(o.key, o.value) from jsonb_each(old_row) as o where o.key = any(kept)),
+    (select jsonb_object_agg(n.key, n.value) from jsonb_each(new_row) as n where n.key = any(kept)),
+    changed,
+    nullif(current_setting('${schema}.actor', true), '')::jsonb,
+    coalesce(nullif(current_setting('role'), 'none'), session_user)
+  );
+  if current_setting('${schema}.dispatch', true) is distinct from 'queued' then
+    perform ${jobsSchema}.enqueue('${dispatchJobName}', null, null, null, '${dispatchGroup}');
+    perform set_config('${schema}.dispatch', 'queued', true);
+  end if;
+`
 
 /**
  * The body of `capture()`: its arguments are the resource, the columns to keep and the sensitive columns, whose names
@@ -78,22 +100,7 @@ begin
       return null;
     end if;
   end if;
-  insert into ${quoteIdent(schema)}."outbox" ("transaction", "resource", "op", "old", "new", "changed", "actor", "database_role")
-  values (
-    pg_current_xact_id()::text::bigint,
-    TG_ARGV[0],
-    TG_OP,
-    (select jsonb_object_agg(o.key, o.value) from jsonb_each(old_row) as o where o.key = any(kept)),
-    (select jsonb_object_agg(n.key, n.value) from jsonb_each(new_row) as n where n.key = any(kept)),
-    changed,
-    nullif(current_setting('${schema}.actor', true), '')::jsonb,
-    coalesce(nullif(current_setting('role'), 'none'), session_user)
-  );
-  if current_setting('${schema}.dispatch', true) is distinct from 'queued' then
-    perform ${jobsSchema}.enqueue('${dispatchJobName}', null, null, null, '${dispatchGroup}');
-    perform set_config('${schema}.dispatch', 'queued', true);
-  end if;
-  return null;
+${outboxInsert(schema)}  return null;
 end
 `
 
@@ -129,13 +136,23 @@ export const triggerNames = (table: { name: string }) => [suffixed(table.name, '
 const cutNames = (table: { name: string }) => [...new Set([identifier(`${table.name}_changes`), identifier(`${table.name}_changes_update`)])].filter((name) => !triggerNames(table).includes(name))
 
 /**
+ * The arguments `capture()` takes for a resource: its name, the columns to keep and the sensitive columns, the fields
+ * history ignores left out of both.
+ */
+export const captureArgs = (model: ResourceModel) => {
+  const ignored = model.historyIgnore ?? []
+  const fields = Object.values(model.fields).filter((field) => !ignored.includes(field.name))
+  return [model.name, textArray(columnsOf(fields.filter((field) => !field.sensitive))), textArray(columnsOf(fields.filter((field) => field.sensitive)))]
+}
+
+/**
  * The two triggers of a resource whose changes are captured: inserts and deletes, and updates that change the row. The
  * fields history ignores are left out of both, and an update fires only when it changes another's columns.
  */
 export const resourceTriggers = (model: ResourceModel): TriggerSpec[] => {
   const ignored = model.historyIgnore ?? []
   const fields = Object.values(model.fields).filter((field) => !ignored.includes(field.name))
-  const args = [model.name, textArray(columnsOf(fields.filter((field) => !field.sensitive))), textArray(columnsOf(fields.filter((field) => field.sensitive)))]
+  const args = captureArgs(model)
   const [insertDelete, updateName] = triggerNames(model.table)
   const update = { name: updateName!, type: 1 | 16, args }
   return [

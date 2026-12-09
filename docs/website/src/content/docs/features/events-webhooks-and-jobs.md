@@ -18,4 +18,5 @@ description: React to changes, deliver them to other systems, and run work in th
 - [Failed jobs page](/reference/jobs/#failed-jobs-page): Admins see jobs that failed for good and retry or delete them.
 - [Worker process](/reference/jobs/#where-jobs-run): Jobs and event deliveries run beside the API, or in a worker process of their own from the same bundle.
 - [Derived values](/reference/derived/) (experimental): A TypeScript function's result stays current by itself; Protobase records what it read and recomputes it when that changes or when a time rule flips.
+- [Effects](/reference/effects/) (experimental): Outside objects such as DNS records stay in step with the records they belong to, in batches, retried per record, and removed once the record is gone, however it went.
 - [Jobs on hosts that sleep](/reference/jobs/#hosts-that-sleep): A host that stops idle apps can wake them when a job is due.

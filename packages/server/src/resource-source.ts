@@ -1,7 +1,7 @@
 import { isMailTemplate } from './mail/template/define-template'
 import type { z } from 'zod'
 import { isDialogDefinition, isLocaleFiles, isPageDefinition, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type PageDefinition } from '@protobase/layout'
-import type { AccessSource, BottomBarSource, ComputedReveal, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'
+import type { AccessSource, BottomBarSource, ComputedReveal, Effect, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'
 import { isSubscription } from './webhooks/subscription'
 
 type FieldSource = { schema: z.ZodType; meta: { readOnly: boolean; nullable: boolean; file?: { derive?: Record<string, FileProcessor> } } }
@@ -17,6 +17,8 @@ export type ResourceSource = AccessSource & {
   readonly computedReveals?: Readonly<Record<string, ComputedReveal<any>>>
   /** The code predicates of its events, by event name. */
   eventMatches?(): Record<string, EventMatch<any>>
+  /** Its effects, its fields' and its own, by name. */
+  effectDefinitions?(): Record<string, Effect>
 }
 
 /**

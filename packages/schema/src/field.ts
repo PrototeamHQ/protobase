@@ -6,6 +6,7 @@ import type { FileOptions } from './files/file-options'
 import { parseFormula } from './computed/formula'
 import type { Rollup } from './computed/rollup'
 import type { Encrypted } from './encrypted-value'
+import type { Effect } from './effects/effect-types'
 import type { Lookup } from './lookup/lookup'
 
 /** A check on the value that only some field types take: `.min()`, `.max()` and `.regex()`. */
@@ -81,6 +82,8 @@ export type FieldMeta = {
   formula?: string
   /** The linked record's field it shows (`.lookup()`). */
   lookup?: Lookup
+  /** The effect whose outside object's handle it holds (`.effect()`). */
+  effect?: Effect
 }
 
 /** A field type: its name, the constraints it takes and how it builds the schema that checks a value. */
@@ -275,6 +278,20 @@ export class Field<V> {
    */
   lookup(o: Lookup) {
     return this.with({ lookup: { ...o }, readOnly: true, nullable: true }) as unknown as Field<V | null>
+  }
+
+  /**
+   * Holds the handle of an outside object the effect keeps in step with the record, such as the ids of its DNS records:
+   * what the effect's run gives back is written here, which runs no effect again. It must be read-only. See
+   * [Effects](docs/website/src/content/docs/reference/effects.mdx).
+   *
+   * @example
+   * ```ts
+   * dns_records: f.json().optional().readOnly().effect(appDns),
+   * ```
+   */
+  effect(definition: Effect) {
+    return this.with({ effect: definition })
   }
 
   /** A copy of the field with `patch` applied, which every option returns. */

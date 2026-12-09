@@ -12,6 +12,9 @@ import type { FieldsInput } from './refs'
 import type { BucketsModel } from './buckets/buckets-model'
 import type { DerivedModel } from './derived/derived-model'
 import { derivedProblems } from './derived/derived-problems'
+import type { Effect } from './effects/effect-types'
+import type { EffectModel } from './effects/effect-model'
+import { effectProblems } from './effects/effect-problems'
 import { lookupProblems } from './lookup/lookup-problems'
 
 export type ResourceState = {
@@ -41,6 +44,7 @@ export type ResourceState = {
   checks?: Record<string, CheckModel>
   buckets?: BucketsModel
   derived?: DerivedModel[]
+  effects?: Effect[]
 }
 
 export const parseTable = (table: string) => {
@@ -141,8 +145,23 @@ const assembleModel = (state: ResourceState): ResourceModel => {
     ...(state.checks && { checks: Object.fromEntries(Object.entries(state.checks).map(([name, check]) => [name, { ...check }])) }),
     ...(state.buckets && { buckets: structuredClone(state.buckets) }),
     ...(state.derived && { derived: state.derived.map((value) => ({ ...value, reads: [...value.reads] })) }),
+    ...(effectsOf(state).length > 0 && { effects: effectsOf(state).map(({ effect, field }) => effectModel(effect, field)) }),
   }
 }
+
+/** The resource's effects: each field's, with its name, in the order of the fields, then the resource's own. */
+export const effectsOf = (state: ResourceState) => [
+  ...Object.entries(state.fields ?? {}).flatMap(([name, field]) => (field?.meta.effect ? [{ effect: field.meta.effect, field: name }] : [])),
+  ...(state.effects ?? []).map((effect) => ({ effect, field: undefined })),
+]
+
+const effectModel = ({ name, on, when, maxAttempts }: Effect, field: string | undefined): EffectModel => ({
+  name,
+  ...(field !== undefined && { field }),
+  on: [...on],
+  ...(when !== undefined && { when }),
+  ...(maxAttempts !== undefined && { maxAttempts }),
+})
 
 // A sensitive value must not be findable through the list API either: no filter, sort, search or key may use it.
 const sensitiveProblems = (model: ResourceModel) =>
@@ -310,7 +329,7 @@ const liveReadsProblems = (model: ResourceModel) => {
 export const buildResourceModel = (state: ResourceState): ResourceModel => {
   const model = assembleModel(state)
   const events = state.events && buildEventModels(model, state.events)
-  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...(events?.problems ?? [])]
+  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...(events?.problems ?? [])]
   if (problems.length > 0) throw new Error(`Resource "${model.name}": ${problems.join('; ')}`)
   return events && events.events.length > 0 ? { ...model, events: events.events } : model
 }
