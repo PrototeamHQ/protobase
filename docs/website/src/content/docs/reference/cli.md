@@ -145,6 +145,7 @@ Without a connection string, `--env` or `DATABASE_URL`, doctor stops and names `
 | --- | --- | --- |
 | Relations to a resource the config does not declare, sorts by a field that is not `.sortable()`, page components without reads | yes | yes |
 | The triggers, `capture()`, outbox, history and notices tables of resources with events, history or live updates | from `db/migrations/*.sql`, for each resource whose table a migration creates | from the record of migrations |
+| The sign-in store `protobase.snapshot.json` records against the config's, as [`migration check`](#migration) compares them | yes | from the store itself |
 | The server's build of the app, such as an owner field that must hold sign-in's user ids | yes | yes |
 | Tables, columns, types and keys; indexes for the reads; [user tables](/reference/user-tables/); the other startup checks of the database | skipped | yes |
 
