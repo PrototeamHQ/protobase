@@ -1,4 +1,4 @@
-import { Kysely, sql } from 'kysely'
+import { Kysely, PostgresDialect, sql } from 'kysely'
 import { scopedDb } from '@protobase/query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -282,10 +282,43 @@ describe.skipIf(!ready)('the runtime', () => {
     const job = defineJob({ name: 'later', maxAttempts: 4, run: () => {} })
     await start(db, [job], { work: false })
     expect(await queue()).toBeUndefined()
+    expect(await job.enqueueMany(db, [])).toEqual([])
+    expect(await queue()).toBeUndefined()
     const id = await job.enqueue(db)
     expect(await queue()).toEqual({ retry_limit: 3 })
-    expect((await row(db, id))!.state).toBe('created')
+    expect(await row(db, id)).toMatchObject({ state: 'created', retry_count: 0 })
     expect(await job.enqueueMany(db, [{}, {}])).toHaveLength(2)
+  })
+
+  it("makes the missing queue on the caller's connection alone, in its transaction, which a rollback leaves unmade", async () => {
+    const database = await openPostgresDatabase('jobs')
+    // The pool's one connection, which the caller's transaction holds.
+    const db = new Kysely<any>({ dialect: new PostgresDialect({ pool: database.pool({ max: 1 }) }) })
+    const queue = async () => (await sql<{ retry_limit: number }>`select retry_limit from jobs.queue where name = 'held'`.execute(db)).rows[0]
+    const job = defineJob({ name: 'held', maxAttempts: 4, payload: z.object({ v: z.number() }), run: () => {} })
+    await start(db, [job], { work: false })
+    await expect(db.transaction().execute(async (trx) => {
+      await job.enqueue(trx, { v: 1 })
+      throw new Error('rolled back')
+    })).rejects.toThrow('rolled back')
+    expect(await queue()).toBeUndefined()
+
+    const first = await db.transaction().execute((trx) => job.enqueue(trx, { v: 2 }, { key: 'k' }))
+    expect(await queue()).toEqual({ retry_limit: 3 })
+    expect(await job.enqueue(db, { v: 3 }, { key: 'k' })).toBe(first)
+    expect(await db.transaction().execute((trx) => job.enqueue(trx, { v: 4 }, { key: 'k', mode: 'replace', priority: 5 }))).toBe(first)
+    expect(await row(db, first)).toMatchObject({ data: { v: 4 }, priority: 5, singleton_key: 'k' })
+    expect(await db.transaction().execute((trx) => job.enqueueMany(trx, [{ payload: { v: 5 } }, { payload: { v: 6 }, options: { key: 'k' } }]))).toEqual([expect.any(String), first])
+  })
+
+  it("enqueues an ordered job's group into a queue it found missing, ordered", async () => {
+    const db = await jobsDb()
+    const job = defineJob({ name: 'in-order', ordered: true, run: () => {} })
+    await start(db, [job], { work: false })
+    const ids = await job.enqueueMany(db, [{ options: { group: 'g' } }, { options: { group: 'g' } }])
+    expect((await sql<{ policy: string }>`select policy from jobs.queue where name = 'in-order'`.execute(db)).rows[0]).toEqual({ policy: 'key_strict_fifo' })
+    expect([...ids].sort()).toEqual(ids)
+    expect((await row(db, ids[0]!))!.singleton_key).toBe('g')
   })
 })
 
