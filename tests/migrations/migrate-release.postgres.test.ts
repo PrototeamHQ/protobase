@@ -12,7 +12,6 @@ import { applyMigrations } from '../../packages/cli/src/migration/apply-migratio
 import { loadMigrationConfig } from '../../packages/cli/src/migration/load-project'
 import { authTarget, organizationsNow } from '../../packages/cli/src/migration/snapshot/auth-target'
 import { frameworkChange } from '../../packages/cli/src/migration/snapshot/framework-change'
-import { earlierIntro } from '../../packages/cli/src/migration/snapshot/earlier-fixture'
 import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import { writeMigrationFile } from '../../packages/cli/src/migration/snapshot/write-file'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -48,7 +47,7 @@ const writeReleaseN = async (projectDir: string) => {
   model.auth!.modules.auth!.lastStep = 5
   model.auth!.modules.mail_senders!.lastStep = 2
   const sections = [...change.tables, ...change.objects]
-  const content = { name: sections.map(({ name }) => name).join('_'), body: withoutNewSteps(`${[earlierIntro, ...sections.map(({ text }) => text)].join('\n')}\n`), additive: true }
+  const content = { name: sections.map(({ name }) => name).join('_'), body: withoutNewSteps(`${sections.map(({ text }) => text).join('\n')}\n`), additive: true }
   const draft = { previous: undefined, auth: model.auth, modules: model.modules, organizations: organizationsNow(auth), protobaseVersion: '1.0.0', decisions: change.next.decisions }
   await writeMigrationFile(projectDir, path.join(projectDir, 'db/migrations'), content, draft, 'release-n')
 }

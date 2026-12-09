@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the app in the current directory as a deploy does, each step in a log group of its own, and stops at the first
 # that fails, naming it: the install from the lockfile, the app's typecheck and tests, `protobase build`, then on a
-# fresh Postgres of its own the app's migrations, the auth schema's migration and `protobase doctor`, which runs the
+# fresh Postgres of its own the app's migrations with Protobase's own steps and `protobase doctor`, which runs the
 # server's startup checks too. An app without migrations brings its own database, which a fresh one cannot stand for:
 # it gets `protobase doctor --without-database` and no Postgres. Every protobase command is the app's own installed CLI.
 set -Eeuo pipefail
@@ -88,14 +88,9 @@ SQL
 port=$(docker port "$container" 5432/tcp | head -n 1 | sed 's/.*://')
 export DATABASE_URL="postgres://app:$password@127.0.0.1:$port/app"
 
+# The app's migrations with Protobase's own steps that protobase.snapshot.json records, the auth store's among them.
 begin 'Migrations'
 if has_script db:migrate; then bun run db:migrate; else protobase migrate; fi
-
-# What the auth store still needs after the app's migrations, applied as the deploy applies it. Sign-in is built only to
-# write the file, so it gets stand-ins for the app's URL and secret when the workflow sets none.
-begin 'Auth schema migration'
-PROTOBASE_URL=${PROTOBASE_URL:-http://localhost} PROTOBASE_SECRET=${PROTOBASE_SECRET:-$(openssl rand -base64 32)} protobase auth migration
-protobase migrate
 
 begin 'Doctor'
 protobase doctor --env DATABASE_URL

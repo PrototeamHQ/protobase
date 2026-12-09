@@ -7,7 +7,6 @@ import postgres from 'postgres'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { checkMigrationRecord, createUser, limitsSchemaSql, setUserBanned, setUserRole, type AdminAuth } from '@protobase/server'
 import { betterAuthAuthenticator, createAuth, organizationsInput, plainStoreDb, runtimeModel, storeNames } from '@protobase/server/internal'
-import { writeAuthMigration } from '../../src/auth/write-migration'
 import { applyMigrations } from '../../src/migration/apply-migrations'
 import { trialContractions } from '../../src/migration/older-code/trial'
 import type { AuthTarget } from '../../src/migration/snapshot/auth-target'
@@ -210,7 +209,7 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     await expect(checkMigrationRecord(plainStoreDb(again), runtimeModel(again, {}), '1.0.0')).resolves.toBeUndefined()
   })
 
-  it('writes no auth migration for organizations kept off, from the default organization the config keeps', async () => {
+  it('records nothing more for organizations kept off, from the default organization the config keeps', async () => {
     const databaseUrl = await createDatabase()
     const where = await project()
     const organizations = organizationsInput({ default: { id: 'main', name: 'Main', slug: 'main' } })!
@@ -224,7 +223,7 @@ describe.skipIf(!reachable)('a sign-in module turned off and on again', () => {
     await migrate(databaseUrl, where)
 
     // The sign-in has no organizations while they are off; the config still gives their default.
-    await expect(writeAuthMigration({ projectDir: where.projectDir, dir: where.dir, name: 'auth', auth: off })).rejects.toThrow('organizations.default is not set, and organizations were on')
-    expect(await writeAuthMigration({ projectDir: where.projectDir, dir: where.dir, name: 'auth', auth: off, organizations })).toBeUndefined()
+    await expect(migrationFor(where, { names: storeNames(off), organizationsOn: false, organizations: undefined })).rejects.toThrow('organizations.default is not set, and organizations were on')
+    expect((await migrationFor(where, { names: storeNames(off), organizationsOn: false, organizations })).snapshot).toBeUndefined()
   })
 })

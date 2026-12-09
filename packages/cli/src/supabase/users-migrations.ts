@@ -2,8 +2,8 @@ import { accountIdSql, accountProviderSql, carriesAccountSql, confirmedOwnerSql 
 
 // On the copy of a Supabase database `protobase import supabase` makes, Better Auth signs in on auth.users itself, so
 // every foreign key, trigger and policy naming it keeps working. Its planner cannot add a required column to a table
-// with rows, so the import writes two migrations of its own around the one `protobase auth migration` writes: the
-// columns first, nullable, and after it what fills them and makes each user's accounts. `create protobase`, on a
+// with rows, so the import writes two migrations of its own around Better Auth's tables, which `protobase migrate` makes
+// from the snapshot: the columns first, nullable, and after them what fills them and makes each user's accounts. `create protobase`, on a
 // Supabase database it shares with Supabase Auth, writes `sharedUsersMigration` instead.
 
 /** The user columns Better Auth needs that GoTrue's auth.users lacks, empty for now. */

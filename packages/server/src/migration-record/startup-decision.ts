@@ -40,11 +40,8 @@ const waysOut = (matches: string, running: string) =>
 const neededParts = (runtime: RecordModel) => {
   const modules = Object.keys(runtime.modules ?? {}) as (keyof NonNullable<RecordModel['modules']>)[]
   const parts = [...(runtime.auth ? ['the auth store'] : []), ...modules.map((id) => schemaModules[id].label)]
-  const already = [
-    ...(runtime.auth ? ['with `protobase auth migration` for a store whose tables are there already'] : []),
-    ...(modules.length > 0 ? ['with `protobase migration baseline` for a schema a migration of an earlier version made'] : []),
-  ]
-  return `this version of Protobase needs ${parts.join(' and ')}. Record ${parts.length > 1 ? 'them' : 'it'} in protobase.snapshot.json with \`protobase migration\`, or ${already.join(', or ')}`
+  const already = [...(runtime.auth ? ['a store whose tables are there already'] : []), ...(modules.length > 0 ? ['a schema a migration of an earlier version made'] : [])]
+  return `this version of Protobase needs ${parts.join(' and ')}. Record ${parts.length > 1 ? 'them' : 'it'} in protobase.snapshot.json with \`protobase migration\`, or with \`protobase migration baseline\` for ${already.join(' or ')}`
 }
 
 /**
