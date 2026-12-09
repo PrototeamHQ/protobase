@@ -408,6 +408,8 @@ With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/regi
 
 `.protobase/` ignores itself in git: the paths are this machine's. Write the file again after installing another CLI; `dev` and `build` do it on every run.
 
+A new app type-checks with TypeScript 7, whose `tsc` its `typecheck` script runs; the generated file works with TypeScript 6 too, so an app made earlier can keep it. TypeScript 7 ships no `tsserver.js`, so an editor told to use the workspace's TypeScript version needs its TypeScript 7 language support.
+
 ## `run`
 
 ```sh
