@@ -255,14 +255,15 @@ program
     // The bundle's jobs get the host modules as `serve` gives them.
     const { provideHostModules } = await import('./serve/host-modules')
     provideHostModules()
-    const [{ loadWorkerBundle, startWorker }, { projectErrorReporter }, { reportCrashes }, { closeOnSignals }] = await Promise.all([
+    const [{ loadWorkerBundle, startWorker }, { projectErrorReporter }, { appFilesIn }, { reportCrashes }, { closeOnSignals }] = await Promise.all([
       import('./worker/start-worker'),
       import('./project/error-reporter'),
+      import('./project/app-files'),
       import('./serve/crash-reports'),
       import('./serve/signals'),
     ])
     const { config, builtAt } = await loadWorkerBundle(bundle)
-    const reporter = await projectErrorReporter(config, process.env)
+    const reporter = await projectErrorReporter(config, process.env, appFilesIn(bundle))
     if (reporter) reportCrashes(reporter)
     const worker = await startWorker({ config, databaseUrl: process.env.DATABASE_URL || undefined, ...(builtAt !== undefined && { builtAt }) })
     closeOnSignals(worker.stop)

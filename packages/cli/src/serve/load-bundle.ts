@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ConfigCommand, ConfigInput } from '@protobase/config'
+import { AppError } from '@protobase/server'
 import { bundleBasePath } from '../bundle/manifest'
 import { withDefaults } from '../config/config-defaults'
 import { mergeConfig, type MergedConfig } from '../config/merge-config'
@@ -21,7 +22,7 @@ export type BundleModule = { own: BundledConfig; extensions: BundledConfig[]; pa
 /** Checks a bundle's config module: one `protobase build` wrote. */
 export const bundleModule = (module: Record<string, unknown>, file: string): BundleModule => {
   if (typeof module.own !== 'object' || module.own === null || !Array.isArray(module.extensions) || typeof module.packages !== 'object') {
-    throw new Error(`${file} is not a config module of \`protobase build\`; build the project again`)
+    throw new AppError(`${file} is not a config module of \`protobase build\`; build the project again`)
   }
   return module as unknown as BundleModule
 }
@@ -33,7 +34,7 @@ const projectFiles = ({ resources, functions, modules }: BundleFiles, packages: 
   folder: (folder) => Object.keys(modules).filter((file) => file.startsWith(`${folder}/`) && !file.slice(folder.length + 1).includes('/')).sort(),
   package: async (name) => {
     const load = packages[name]
-    if (!load) throw new Error(`The bundle carries no ${name}; build it again`)
+    if (!load) throw new AppError(`The bundle carries no ${name}; build it again`)
     return load()
   },
 })
@@ -49,7 +50,7 @@ export const bundledConfig = async (bundle: BundleModule, command: ConfigCommand
   const config = checkUserTables(withDefaults(mergeConfig(...sources), command, process.env))
   const basePath = config.apiPath
   if (basePath !== undefined && basePath !== bundleBasePath) {
-    throw new Error(`apiPath is ${JSON.stringify(basePath)}; a bundle's UI and manifest expect the API at ${bundleBasePath}, so remove it (see https://docs.protobase.net/reference/cli/#the-manifest)`)
+    throw new AppError(`apiPath is ${JSON.stringify(basePath)}; a bundle's UI and manifest expect the API at ${bundleBasePath}, so remove it (see https://docs.protobase.net/reference/cli/#the-manifest)`)
   }
   return config
 }

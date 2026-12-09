@@ -1,5 +1,5 @@
 import type { FilesConfig, ProtobaseConfig } from '@protobase/config'
-import type { JobDeclaration } from '@protobase/server'
+import { AppError, type JobDeclaration } from '@protobase/server'
 import type { ProjectFiles } from './project-files'
 
 /** A config, with the folder whose code its conventions find and the name errors give it. */
@@ -32,7 +32,7 @@ export const checkUnique = (kind: string, entries: Array<{ name: string; value: 
   for (const { name, value, label } of entries) {
     const first = seen.get(name)
     if (first && first.value !== value) {
-      throw new Error(`${kind} "${name}" is defined twice, ${first.label === label ? `in ${label}` : `by ${first.label} and by ${label}`}; rename one of them`)
+      throw new AppError(`${kind} "${name}" is defined twice, ${first.label === label ? `in ${label}` : `by ${first.label} and by ${label}`}; rename one of them`)
     }
     if (!first) seen.set(name, { value, label })
   }

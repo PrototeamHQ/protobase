@@ -2,6 +2,7 @@ import type { ResourceModel, ViewModel } from '@protobase/schema'
 import type { AssistantOptions } from '../assistant/assistant-settings'
 import { aiModel } from './ai-model'
 import { hasAiActions, hasAiFields } from './ai-fields'
+import { AppError } from '../app-error'
 
 export type CheckAiInput = {
   models: readonly ResourceModel[]
@@ -15,5 +16,5 @@ export type CheckAiInput = {
 export const checkAi = ({ models, views, assistant, env }: CheckAiInput) => {
   if (!hasAiFields(models) && !hasAiActions(views)) return
   if (aiModel(assistant, env)) return
-  throw new Error('AI fields and actions need a model: set PROTOBASE_ASSISTANT_API_KEY (and PROTOBASE_ASSISTANT_MODEL when PROTOBASE_ASSISTANT_BASE_URL is not OpenRouter), or options.assistant.apiKey')
+  throw new AppError('AI fields and actions need a model: set PROTOBASE_ASSISTANT_API_KEY (and PROTOBASE_ASSISTANT_MODEL when PROTOBASE_ASSISTANT_BASE_URL is not OpenRouter), or options.assistant.apiKey')
 }

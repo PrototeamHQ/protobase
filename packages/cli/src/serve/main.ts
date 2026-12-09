@@ -2,16 +2,28 @@
 // `migrate <bundle>`, `migrate-release <bundle>` and `create-admin <bundle> <email>` (runtime-program.ts). It owns the
 // process: environment, database pool, HTTP server and shutdown; the bundle only carries the config, the app and its
 // migrations.
+import type { IsAppFile } from '@protobase/server'
+import { appFilesIn } from '../project/app-files'
 import { createAdminInBundle } from './create-admin'
 import { provideHostModules } from './host-modules'
 import { migrateBundle } from './migrate-bundle'
 import { migrateRelease } from './migrate-release'
 import { runtimeProgram } from './runtime-program'
 import { serveBundlePath } from './serve-bundle-path'
+import { startFailure } from './start-failure'
 
-const fail = (message: string) => {
-  process.stderr.write(`error: ${message}\n`)
-  process.exit(1)
+// The bundle's own files, once a command names it: an error thrown there is the app's.
+let isAppFile: IsAppFile | undefined
+const ofApp = (bundle: string) => {
+  isAppFile = appFilesIn(bundle)
+  return bundle
+}
+
+// Exits with 78 for a failure the app must fix, and 1 for any other (see startFailure).
+const fail = (error: unknown) => {
+  const { code, text } = startFailure(error, isAppFile)
+  process.stderr.write(text)
+  process.exit(code)
 }
 
 const out = (text: string) => process.stdout.write(text)
@@ -23,19 +35,19 @@ provideHostModules()
 await runtimeProgram({
   // The server runs until SIGTERM or SIGINT.
   serve: async (bundle) => {
-    await serveBundlePath(bundle, process.env, out)
+    await serveBundlePath(ofApp(bundle), process.env, out)
   },
-  migrate: (bundle) => migrateBundle(bundle, process.env, out),
+  migrate: (bundle) => migrateBundle(ofApp(bundle), process.env, out),
   // The auth store keeps a connection pool open, so the command ends the process itself.
   migrateRelease: async (bundle, { plan }) => {
-    await migrateRelease(bundle, process.env, out, plan)
+    await migrateRelease(ofApp(bundle), process.env, out, plan)
     exitWhenWritten()
   },
   // The auth store keeps a connection pool open, so the command ends the process itself.
   createAdmin: async (bundle, email, options) => {
-    await createAdminInBundle(bundle, email, options, out)
+    await createAdminInBundle(ofApp(bundle), email, options, out)
     exitWhenWritten()
   },
 })
   .parseAsync(process.argv)
-  .catch((error: Error) => fail(error.message))
+  .catch(fail)
