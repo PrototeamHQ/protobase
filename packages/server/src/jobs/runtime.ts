@@ -380,6 +380,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     else await update(jobs)
     setCurrentJobs(runtime)
   } catch (error) {
+    await setup?.stop()
     await boss.stop({ graceful: false })
     throw error
   }

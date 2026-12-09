@@ -263,6 +263,23 @@ describe.skipIf(!ready)('the runtime', () => {
     runtime = undefined
   })
 
+  it('leaves no try to set its jobs up behind when it fails to start while the database refuses writes', async () => {
+    const db = await jobsDb()
+    await start(db, [defineJob({ name: 'first', run: () => {} })])
+    const queue = async () => (await sql`select name from jobs.queue where name = 'second'`.execute(db)).rows[0]
+    await sql`create function public.write_freeze() returns trigger language plpgsql as $$
+      begin raise exception 'the app is read-only while it is being updated' using errcode = 'read_only_sql_transaction'; end $$`.execute(db)
+    await sql`create trigger write_freeze before insert or update or delete on jobs.queue for each statement execute function public.write_freeze()`.execute(db)
+    const errors: unknown[] = []
+    // A second runtime in the process, refused once its first try at the setup was.
+    await expect(startJobs({ db, jobs: [defineJob({ name: 'second', run: () => {} })], pollSeconds: 0.5, onError: (error) => errors.push(error) }))
+      .rejects.toThrow('Jobs are already running in this process')
+    await sql`drop trigger write_freeze on jobs.queue`.execute(db)
+    await new Promise((resolve) => setTimeout(resolve, 6_000))
+    expect(await queue()).toBeUndefined()
+    expect(errors).toEqual([])
+  })
+
   it('updates the queue when retry settings change, in a process that runs the jobs', async () => {
     const db = await jobsDb()
     const queue = async () => (await sql<{ retry_limit: number; expire_seconds: number }>`select retry_limit, expire_seconds from jobs.queue where name = 'tuned'`.execute(db)).rows[0]
