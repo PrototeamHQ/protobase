@@ -7,11 +7,11 @@ import { bucketsBody, bucketsComment, bucketsCommentPrefix, bucketsFunctionName,
 import { qualifiedTable, type FormulaInput, type RollupInput } from './computed-input'
 import { columnType } from './column-sql'
 import { formulaComment, isFormulaComment } from './formula-sql'
-import { rollupBody, rollupFunctionName, rollupsSchema, rollupTriggerName } from './rollup-sql'
+import { rollupBody, rollupDefault, rollupFunctionName, rollupsSchema, rollupTriggerName } from './rollup-sql'
 
 const rowsOf = async <R>(db: Db, query: ReturnType<typeof sql<R>>) => (await query.execute(db)).rows
 
-type FoundColumn = { table: string; column: string; generated: boolean; type: string; comment: string | null }
+type FoundColumn = { table: string; column: string; generated: boolean; type: string; comment: string | null; default: string | null }
 type FoundFunction = { name: string; source: string; definer: boolean; triggers: { table: string; name: string; enabled: string }[] }
 type FoundTable = { table: string; catalogue: string; comment: string | null }
 
@@ -29,9 +29,11 @@ const readTables = async (db: Db, tables: readonly string[]) =>
 const readColumns = async (db: Db, places: readonly { table: string; column: string }[]) =>
   rowsOf(
     db,
-    sql<FoundColumn>`select p.table, p.column, a.attgenerated <> '' as generated, format_type(a.atttypid, a.atttypmod) as type, col_description(a.attrelid, a.attnum) as comment
+    sql<FoundColumn>`select p.table, p.column, a.attgenerated <> '' as generated, format_type(a.atttypid, a.atttypmod) as type, col_description(a.attrelid, a.attnum) as comment,
+        pg_get_expr(d.adbin, d.adrelid) as "default"
       from unnest(${places.map(({ table }) => table)}::text[], ${places.map(({ column }) => column)}::text[]) as p("table", "column")
       join pg_attribute a on a.attrelid = to_regclass(p.table) and a.attname = p.column
+      left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
       where a.attnum > 0 and not a.attisdropped`,
   )
 
@@ -95,7 +97,9 @@ export const readComputed = async (db: Db, input: ModuleInput, replaceables: rea
     // Fired on every write but those of replication alone: 'O' fires in the origin and local roles, 'A' always.
     const [trigger] = fn.triggers
     const triggered = fn.triggers.length === 1 && trigger!.name === rollupTriggerName(target) && trigger!.table === from && ['O', 'A'].includes(trigger!.enabled)
-    record(rollups, key, entry, fn.definer && body && triggered)
+    // Its column's default, which an earlier version did not set, is the rollup's value without records.
+    const defaulted = (columns.get(placeKey(qualifiedTable(entry.table), entry.column!))?.default ?? undefined) === rollupDefault(target)
+    record(rollups, key, entry, fn.definer && body && triggered && defaulted)
   }
   for (const [key, entry] of given('time_rollups')) {
     const target = entry.input as BucketsTarget

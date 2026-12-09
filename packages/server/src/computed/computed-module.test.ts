@@ -33,6 +33,7 @@ describe('the rollups and formulas module', () => {
     ])
     expect(first.sql).toContain('alter table "public"."orders" add column "total" numeric(12,2);')
     expect(first.sql).toContain('create trigger "orders_total_rollup" after insert or delete or update of "order_id", "amount" on "public"."lines"')
+    expect(first.sql).toContain('alter table "public"."orders" alter column "total" set default 0;')
     expect(first.breaks).toEqual([])
   })
 
