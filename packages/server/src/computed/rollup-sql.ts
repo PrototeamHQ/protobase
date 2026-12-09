@@ -93,3 +93,13 @@ export const backfillSql = (target: RollupTarget) => refreshSql(target, 'true')
 
 /** The statement that adds the rollup's column, empty until the backfill sets it. */
 export const addRollupColumnSql = ({ table, field }: RollupTarget) => `alter table ${table} add column ${quoteIdent(field.column)} ${columnType(field)}`
+
+/** The rollup's value without records, as its column's default reads it: 0 for `count` and `sum`, as `aggregateSql` gives them, else none. */
+export const rollupDefault = ({ field }: RollupTarget) => (field.rollup!.fn === 'count' || field.rollup!.fn === 'sum' ? '0' : undefined)
+
+/** Sets the column's default to the rollup's value without records, so a record inserted without any has it too. */
+export const rollupDefaultSql = (target: RollupTarget) => {
+  const column = `alter table ${target.table} alter column ${quoteIdent(target.field.column)}`
+  const empty = rollupDefault(target)
+  return empty === undefined ? `${column} drop default` : `${column} set default ${empty}`
+}

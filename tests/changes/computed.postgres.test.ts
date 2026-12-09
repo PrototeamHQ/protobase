@@ -76,6 +76,28 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('rollup and formula fiel
     expect(moduleDifference(schemaModules.computed, input, await schemaModules.computed.read(db, input)).sql).toBeUndefined()
   })
 
+  // A record inserted reads what its rollups are without records, as one whose records are all gone does.
+  const inserted = async () => {
+    const [row] = (await sql<{ id: number }>`insert into orders default values returning id`.execute(db)).rows
+    const [read] = (await sql<{ total: string | null; line_count: number | null }>`select total, line_count from orders where id = ${row!.id}`.execute(db)).rows
+    await sql`delete from orders where id = ${row!.id}`.execute(db)
+    return read
+  }
+
+  it('gives a new record 0 for its count and sum rollups', async () => {
+    expect(await inserted()).toEqual({ total: '0.00', line_count: 0 })
+  })
+
+  it("makes a rollup an earlier version made without its column's default again, setting it", async () => {
+    await pg.exec('alter table orders alter column total drop default')
+    const input = neededModules({ models: models(), views: [], jobs: [], signIn: false }).computed!
+    const { sql: text } = moduleDifference(schemaModules.computed, input, await schemaModules.computed.read(db, input))
+    expect(text).toContain('alter table "public"."orders" alter column "total" set default 0;')
+    expect(text).not.toContain('orders_line_count')
+    await pg.exec(text!)
+    expect(await inserted()).toEqual({ total: '0.00', line_count: 0 })
+  })
+
   it('keeps rollups as records are written, moved, soft deleted and deleted, by any writer', async () => {
     await pg.exec('insert into lines (order_id, quantity, price) values (2, 3, 1.10)')
     expect(await totals()).toEqual(['1:15.00:2', '2:3.30:1'])
@@ -102,6 +124,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('rollup and formula fiel
     const { text } = await migrate(orders(f.decimal({ precision: 12, scale: 2 }).optional().rollup({ from: 'lines', via: 'order_id', fn: 'max', field: 'amount' })), lines('quantity * price * 2'))
     expect(text).toMatch(/drop function if exists "rollups"\."orders_total"\(\) cascade;[\s\S]*alter table "public"\."lines" drop column "amount";[\s\S]*add column "amount"/)
     expect(await totals()).toEqual(['1:null:0', '2:20.00:2'])
+    expect(await inserted()).toEqual({ total: null, line_count: 0 })
   })
 
   it("drops a removed rollup's function and trigger, and keeps its column", async () => {

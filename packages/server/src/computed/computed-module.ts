@@ -5,7 +5,7 @@ import { qualifiedTable, type FormulaInput, type RollupInput } from './computed-
 import { columnType } from './column-sql'
 import { addFormulaSql } from './formula-sql'
 import { readComputed } from './read-computed'
-import { addRollupColumnSql, backfillSql, dropRollupSql, rollupFunctionSql, rollupsSchema, rollupTriggerSql } from './rollup-sql'
+import { addRollupColumnSql, backfillSql, dropRollupSql, rollupDefaultSql, rollupFunctionSql, rollupsSchema, rollupTriggerSql } from './rollup-sql'
 
 const statements = (list: readonly string[]) => list.map((statement) => `${statement};`).join('\n')
 
@@ -48,7 +48,7 @@ const keeps = (target: RollupInput) =>
   `-- It keeps ${target.table}.${quoteIdent(target.field.column)}, ${columnType(target.field)}${target.readsFormula === undefined ? '' : `, from the formula ${target.readsFormula}`}.`
 
 /**
- * The function and trigger that keep each rollup, made again by dropping the function, which takes its trigger with
+ * The function and trigger that keep each rollup, and its column's default, made again by dropping the function, which takes its trigger with
  * it, and gone with the rollup; its values are set from the records once the transaction commits.
  */
 const rollups: ResourceReplaceable = {
@@ -58,7 +58,7 @@ const rollups: ResourceReplaceable = {
   compatibleFrom: 1,
   sql: (_names, input) => {
     const target = input as RollupInput
-    return `${keeps(target)}\n${statements([rollupFunctionSql(target), rollupTriggerSql(target)])}`
+    return `${keeps(target)}\n${statements([rollupFunctionSql(target), rollupTriggerSql(target), rollupDefaultSql(target)])}`
   },
   replace: (_names, table, column) => `${dropRollupSql(table, column!)};`,
   drop: (_names, table, column) => `${dropRollupSql(table, column!)};`,
