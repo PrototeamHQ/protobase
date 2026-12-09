@@ -284,9 +284,9 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     })
 
     it("never serves the bundle's migrations, config module or manifest", async () => {
-      const migration = (await readFile(path.join(dir, 'app/migrations/009_auth.sql'), 'utf8')).slice(0, 40)
+      const migration = (await readFile(path.join(dir, 'app/migrations/001_core.sql'), 'utf8')).slice(0, 40)
       const config = (await readFile(path.join(dir, 'app/protobase.config.js'), 'utf8')).slice(0, 40)
-      for (const pathname of ['/migrations/009_auth.sql', '/%2e%2e/migrations/009_auth.sql', '/..%2fmigrations/009_auth.sql', '/%2e%2e%2fprotobase.config.js', '/protobase.config.js', '/protobase.bundle.json', '/..%2fprotobase.bundle.json']) {
+      for (const pathname of ['/migrations/001_core.sql', '/%2e%2e/migrations/001_core.sql', '/..%2fmigrations/001_core.sql', '/%2e%2e%2fprotobase.config.js', '/protobase.config.js', '/protobase.bundle.json', '/..%2fprotobase.bundle.json']) {
         const response = await fetch(`${base}${pathname}`)
         const body = await response.text()
         expect(response.status, pathname).toBe(404)

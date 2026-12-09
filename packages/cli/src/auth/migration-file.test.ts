@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { migrationText, nextMigrationName } from './migration-file'
+import { nextMigrationName } from './migration-file'
 
 describe('nextMigrationName', () => {
   it('numbers one past the highest migration, as wide as the others', () => {
@@ -12,13 +12,5 @@ describe('nextMigrationName', () => {
   it('refuses a name that is not a plain file name', () => {
     expect(() => nextMigrationName([], '../auth')).toThrow(/Invalid migration name/)
     expect(() => nextMigrationName([], 'Auth Changes')).toThrow(/Invalid migration name/)
-  })
-})
-
-describe('migrationText', () => {
-  it('says where the statements come from', () => {
-    expect(migrationText('create table "a" ("id" text);')).toBe(
-      "-- The auth schema changes this version of Protobase needs, written by `protobase auth migration`.\n-- Applied with the project's other migrations; edit or remove statements the project handles differently.\n\ncreate table \"a\" (\"id\" text);\n",
-    )
   })
 })

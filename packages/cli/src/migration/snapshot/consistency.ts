@@ -12,14 +12,16 @@ export const inconsistencies = (snapshot: Snapshot | undefined, files: Migration
   const newest = modelFiles(files).at(-1)
   if (!snapshot) return newest ? [...shared, `${newest.file} records the framework's schema, and the project has no ${snapshotFile}`] : shared
   const { id, file, after } = snapshot.endsAt
-  const ends = file
-    ? newest?.header.id === id ? [] : [`${snapshotFile} ends at ${file}, which is not the newest migration that records the framework's schema${newest ? `, ${newest.file}` : ''}`]
-    : // A snapshot written without a file names the newest one it comes after.
-      newest?.header.id === after
-      ? []
-      : newest
-        ? [`${snapshotFile} was written before ${newest.file}, the newest migration that records the framework's schema`]
-        : [`${snapshotFile} comes after a migration that records the framework's schema, which the project no longer has`]
+  // Without a file that records the framework's schema, such as once those an earlier Protobase wrote are deleted, the
+  // snapshot is where the framework's schema stands, whichever file it ends at or comes after.
+  const ends = !newest
+    ? []
+    : file
+      ? newest.header.id === id ? [] : [`${snapshotFile} ends at ${file}, which is not the newest migration that records the framework's schema, ${newest.file}`]
+      : // A snapshot written without a file names the newest one it comes after.
+        newest.header.id === after
+        ? []
+        : [`${snapshotFile} was written before ${newest.file}, the newest migration that records the framework's schema`]
   const edited = modelHash(snapshot.model) === snapshot.modelHash ? [] : [`${snapshotFile}'s model does not match its modelHash: it was edited or merged by hand`]
   return [...shared, ...ends, ...edited]
 }

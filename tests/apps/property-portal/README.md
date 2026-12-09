@@ -75,7 +75,7 @@ A saved search's filter is checked against the listings when it is written (`con
 | --- | --- |
 | `market` | `places` (centre as `latitude`, `longitude`), `agencies`, `listings`, `listing_photos` |
 | `members` | `saved_searches` (the listings' filter, unique per member, how often it mails and when it was last looked at), `alerts` (unique per search and listing), `favorites` (unique per member and listing), `notes` |
-| `auth`, `jobs` | Better Auth's accounts and the job queue, written by `protobase migration` |
+| `auth`, `jobs` | Better Auth's accounts and the job queue, recorded in `protobase.snapshot.json` by `protobase migration` |
 
 Postgres keeps these rules itself:
 

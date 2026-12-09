@@ -1,5 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { jobsSchemaSql } from '@protobase/server'
+import { offlineStepsMigration, settingsStoreNames } from '@protobase/server/internal'
 import { connectServer, databaseUrl, serverReachable } from '../../../scripts/test-db/templates'
 import postgres from 'postgres'
 
@@ -20,6 +22,9 @@ beforeAll(async () => {
   await server.unsafe(`create database "${database}"`)
   await server.end()
   sql = postgres(databaseUrl(database), { max: 1, onnotice: () => {} })
+  // The sign-in store and the jobs schema the files use, as the framework's steps the snapshot records make them first.
+  await sql.unsafe(offlineStepsMigration(settingsStoreNames({ schema: 'auth' }), undefined, undefined)!.sql)
+  await sql.unsafe(jobsSchemaSql())
   const files = (await readdir(directory)).filter((file) => file.endsWith('.sql')).sort()
   await migrate(files.filter((file) => file < '006'))
   await sql`

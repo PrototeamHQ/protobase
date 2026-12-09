@@ -3,7 +3,7 @@ import { noInput } from '@protobase/server/internal'
 import { authDifference } from '../snapshot/auth-difference'
 import { authOf, testOrganizations } from '../snapshot/project-fixture'
 import type { Snapshot } from '../snapshot/snapshot-file'
-import { neededModel, reconciledKept, recordedOff, replayedModules, rowDecisions, sameDecisions } from './replay-inputs'
+import { neededModel, reconciledKept, recordedOff, replayedModules, sameDecisions } from './replay-inputs'
 
 // A snapshot of a store with organizations and personal access tokens on, as `protobase migration` records it.
 const storeWith = (): Snapshot => {
@@ -13,23 +13,6 @@ const storeWith = (): Snapshot => {
 }
 
 const kept = (module: 'organizations' | 'personal_access_tokens', off?: { choice: 'archive' | 'delete'; file: string }) => ({ module, step: 1, tables: {}, ...(off && { off: { ...off, columns: [] } }) })
-
-describe('rowDecisions', () => {
-  it("takes the snapshot's decisions for a row that records none, but for the modules the row has on", () => {
-    const before = storeWith()
-    const committed = { ...before, decisions: { ...before.decisions, modules: { kept: [kept('organizations'), kept('personal_access_tokens')], archived: [] } } }
-    const { auth } = before.model
-    delete auth!.modules.personal_access_tokens
-    expect(rowDecisions(before.model, committed, () => true).modules.kept.map(({ module }) => module)).toEqual(['personal_access_tokens'])
-  })
-
-  it('keeps no module whose tables the database lacks, as one turned on and off again without a migrate between', () => {
-    const before = storeWith()
-    const committed = { ...before, decisions: { ...before.decisions, modules: { kept: [kept('personal_access_tokens')], archived: [] } } }
-    delete before.model.auth!.modules.personal_access_tokens
-    expect(rowDecisions(before.model, committed, () => false).modules.kept).toEqual([])
-  })
-})
 
 describe('recordedOff and reconciledKept', () => {
   it('gives each module the config turns off the choice the snapshot recorded for it, with the change that did', () => {
