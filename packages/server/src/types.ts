@@ -134,13 +134,14 @@ export type DialogSource = { toModel(): DialogModel }
 
 /**
  * The admin API, the jobs it needs a worker to run (the delivery of resource events), the pruning of the realtime
- * tables a serving process starts once it listens and stops as it closes, the answer of the requests it holds open
+ * tables a serving process starts once it listens and stops as it closes, its first round after one interval with
+ * `waitFirst`, for a process that writes nothing at start, the answer of the requests it holds open
  * waiting, such as runners' claims, which a closing process gives at once (`stopHolding`), and the read of encrypted
  * fields that `startJobs` gives the jobs' context, and the path it answers `/meta` at.
  */
 export type Admin = Hono<AdminEnv> & {
   jobs: JobDefinition[]
-  startRealtimePrune: () => RealtimePrune
+  startRealtimePrune: (options?: { waitFirst?: boolean }) => RealtimePrune
   stopHolding: () => Promise<void>
   decryptField: FieldDecrypter
   metaPath: string

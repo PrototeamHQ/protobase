@@ -17,6 +17,7 @@ import { clearCurrentJobs, setCurrentJobs, type JobsEnqueuer } from './current'
 import { jobsDatabase } from './database'
 import { jobData, organizationOf } from './job-data'
 import type { EnqueuedJob, EnqueueOptions, JobDefinition } from './job-types'
+import { enqueueInNewQueue, replaceInNewQueue, type NewQueueJob } from './new-queue'
 import { queueOptions, queueSettingsDiffer, sendOptions, workOptions } from './options'
 import { runJob, validatePayload } from './run-job'
 import { scheduleKey } from './schedule'
@@ -105,7 +106,8 @@ const createBoss = (db: BossDb, work: boolean) =>
 /**
  * Starts the app's jobs in this process: their queues, a worker per job unless `work` is false, and the maintenance
  * that retries jobs whose worker died. It reads the jobs schema, never changes it: the startup checks the
- * record of migrations for it first (`checkMigrationRecord`). Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
+ * record of migrations for it first (`checkMigrationRecord`). With `work` false it writes nothing at start, so it starts
+ * while the database refuses writes, as it does while an update applies its migrations. Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
  */
 export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
   const base = mailer === undefined ? platformMailer() : mailer || undefined
@@ -122,16 +124,25 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   const definitions = new Map<string, JobDefinition>()
   const workers = new Map<string, { id: string; concurrency: number }>()
 
+  // The queues a process that only enqueues found missing: it writes nothing at start, as it may start while the
+  // database refuses writes, so each enqueue of one makes it in the caller's transaction (new-queue.ts).
+  const unmade = new Set<string>()
+
+  // A process that only enqueues reads the queue and leaves its settings to the processes that run the jobs.
   const ensureQueue = async (definition: JobDefinition) => {
     const wanted = queueOptions(definition.options)
     const queue = await boss.getQueue(definition.name)
+    if (!queue && !work) {
+      unmade.add(definition.name)
+      return
+    }
     if (!queue) return boss.createQueue(definition.name, wanted)
     if (queue.policy !== wanted.policy) {
       throw new Error(
         `Job "${definition.name}" ${definition.options.ordered ? 'became' : 'is no longer'} ordered, but its queue keeps the old order. Let its jobs finish or delete them, drop the queue with \`select ${jobsSchema}.delete_queue('${definition.name}')\`, then start again.`,
       )
     }
-    if (queueSettingsDiffer(wanted, queue)) {
+    if (work && queueSettingsDiffer(wanted, queue)) {
       const { policy, ...settings } = wanted
       await boss.updateQueue(definition.name, settings)
     }
@@ -163,8 +174,16 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     workers.set(definition.name, { id, concurrency })
   }
 
+  // A job for new-queue.ts: an ordered job's group is pg-boss's key.
+  const newQueueJob = (definition: JobDefinition, payload: unknown, options: EnqueueOptions): NewQueueJob => {
+    const { singletonKey, ...send } = sendOptions(definition.options, options)
+    if (singletonKey === undefined) return { payload, ...send }
+    return { payload, ...send, ...(definition.options.ordered ? { group: singletonKey } : { key: singletonKey }) }
+  }
+
   const update = async (next: JobDefinition[], nextDecrypter?: FieldDecrypter) => {
     if (nextDecrypter) decrypter = nextDecrypter
+    unmade.clear()
     for (const definition of next) await ensureQueue(definition)
     for (const name of definitions.keys()) {
       if (next.some((definition) => definition.name === name)) continue
@@ -186,6 +205,13 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     if ('invalid' in checked) throw new Error(checked.invalid)
     const organization = organizationOf(target)
     const data = jobData(checked.value, organization)
+    if (unmade.has(name)) {
+      const job = newQueueJob(definition, checked.value, options)
+      const queue = queueOptions(definition.options)
+      const id = options.mode === 'replace' ? await replaceInNewQueue(target, name, queue, { ...job, key: options.key!, data }, organization) : (await enqueueInNewQueue(target, name, queue, [job], organization))[0]!
+      await wakeWhenVisible(target, name)
+      return id
+    }
     // pg-boss runs a group's jobs by their transaction's start, then by id: an ordered job takes its id from the
     // database's uuidv7(), which rises within a session, so the jobs one transaction enqueues run in that order, those
     // of jobs.enqueue() among them.
@@ -213,6 +239,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   const enqueueMany = async (definition: JobDefinition, target: Db, jobs: readonly EnqueuedJob[]) => {
     const { name } = definition
     if (!definitions.has(name)) throw new Error(`Job "${name}" is not among the app's jobs; export it from the module protobase.config.ts passes as \`jobs\``)
+    if (jobs.length === 0) return []
     const organization = organizationOf(target)
     const sends = await Promise.all(
       jobs.map(async ({ payload, options = {} }) => {
@@ -222,6 +249,11 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         return { payload: checked.value, data: jobData(checked.value, organization), send: sendOptions(definition.options, options), key: options.key }
       }),
     )
+    if (unmade.has(name)) {
+      const ids = await enqueueInNewQueue(target, name, queueOptions(definition.options), jobs.map(({ options = {} }, n) => newQueueJob(definition, sends[n]!.payload, options)), organization)
+      await wakeWhenVisible(target, name)
+      return ids
+    }
     const ids: string[] = []
     const unkeyed = sends.flatMap((job, place) => (job.key === undefined ? [{ ...job, place }] : []))
     if (unkeyed.length > 0) {
@@ -244,7 +276,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         ids[keyed[n]!.place] = row.id
       })
     }
-    if (jobs.length > 0) await wakeWhenVisible(target, name)
+    await wakeWhenVisible(target, name)
     return ids
   }
 
