@@ -24,14 +24,14 @@ on:
 
 jobs:
   # The checks that read the code without running it: the branch's commits, the docs and features pages, the typecheck,
-  # and the dependency rules and lints of `bun run check:boundaries`. `pack`, `tests` and `integration` run the rest
-  # beside it.
-  check:
+  # and the dependency rules and lints of `bun run check:boundaries`. `pack-packages`, `unit-tests`, `snapshot-tests` and
+  # `integration` run the rest beside it.
+  lint:
     if: github.event_name != 'schedule'
     # A second push to a pull request replaces the run still queued or running for it, so a stale run holds no runner.
     # Every other run gets a group of its own, so main and the release workflow's call are never cancelled.
     concurrency:
-      group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      group: lint-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
     # Pushes to main run on the runner the CHECK_RUNNER variable names, when it is set; pull requests, which forks can
     # open, always run on GitHub's runners. See docs/ci.md.
@@ -74,10 +74,10 @@ jobs:
   # release: every package built, declarations included, and packed as the release workflow publishes it, and
   # protobase-try.exe (packages/try), which every release attaches. The tests run on the sources, so nothing builds
   # earlier.
-  pack:
+  pack-packages:
     if: github.event_name != 'schedule'
     concurrency:
-      group: pack-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      group: pack-packages-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     steps:
@@ -98,11 +98,11 @@ jobs:
           grep -qx 'package/skills/protobase/references/reference/access.md' "$RUNNER_TEMP/cli-files.txt"
       - run: bun run --cwd packages/try build
 
-  # The tests of `bun run check:unit`, as 2 jobs: `unit`, the unit tests (the Vitest projects unit and unit-isolated),
-  # and `snapshot`, the snapshot tests replaying their recorded SQL (snapshot and snapshot-isolated).
+  # The tests of `bun run check:unit`, as 2 jobs: `unit-tests`, the Vitest projects unit and unit-isolated, and
+  # `snapshot-tests`, the snapshot tests replaying their recorded SQL (snapshot and snapshot-isolated).
   tests:
     if: github.event_name != 'schedule'
-    name: ${{ matrix.suite }}
+    name: ${{ matrix.suite }}-tests
     strategy:
       matrix:
         suite: [unit, snapshot]
@@ -134,7 +134,7 @@ jobs:
           echo "CHECK_BASE=$base" >> "$GITHUB_ENV"
       - run: bun scripts/affected-tests.mjs --project '${{ matrix.suite }}*'
 
-  # The integration, smoke and end-to-end tests, on Postgres, beside check, as 2 legs that each run about half of the
+  # The integration, smoke and end-to-end tests, on Postgres, beside lint, as 2 legs that each run about half of the
   # selected test files (scripts/affected-tests.mjs --shard); the first also runs the smoke test on Node.
   integration:
     if: github.event_name != 'schedule'
@@ -217,7 +217,7 @@ jobs:
         run: node --run test:smoke
 
   # Storybook built, its play tests and layout snapshots, and the documentation site built and checked, as two jobs
-  # beside check: a push runs them when its changes reach them (scripts/affected-site.mjs); a pull request and a run by
+  # beside lint: a push runs them when its changes reach them (scripts/affected-site.mjs); a pull request and a run by
   # hand always do. The play tests set the check phase's length, so storybook runs as 2 legs that each build Storybook
   # and play every other story; the first also takes the layout snapshots, the second checks the main pages'
   # accessibility tree and text size (scripts/a11y-tree.mjs). A leg takes about 3 minutes, at most 7 so far; a story that
@@ -339,7 +339,7 @@ jobs:
         env:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: echo "TEST_POSTGRES_URL=postgres://protobase:protobase@localhost:$POSTGRES_PORT/postgres" >> "$GITHUB_ENV"
-      # As in check: each `drop database` forces a checkpoint, here behind the medium template's writes; no fsync keeps it quick.
+      # As in integration: each `drop database` forces a checkpoint, here behind the medium template's writes; no fsync keeps it quick.
       # Lock waits past 100 ms are logged, as in integration.
       - &postgres-durability
         if: steps.postgres.outputs.run == 'true'
@@ -479,7 +479,7 @@ jobs:
   # same queries differently (a schema, fixture or Postgres change), which replay alone cannot see, and fails the job;
   # the new recordings are uploaded to commit. A push runs it when it changes what the recordings are made from
   # (scripts/affected-snapshots.mjs); a pull request, a run by hand and the weekly run, for a moved postgres:18, always do.
-  # It runs beside check and the Postgres suite, on a runner of its own, and the release waits for it before the release
+  # It runs beside lint and the Postgres suite, on a runner of its own, and the release waits for it before the release
   # is cut.
   record:
     concurrency:
