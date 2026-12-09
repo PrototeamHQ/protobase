@@ -22,8 +22,8 @@ describe('mailboxOffers', () => {
     expect(mailboxOffers([gmail], { mail: ['gmail'], providers: ['google'] }, { code: 'not_linked' })).toEqual([{ link: gmail, again: true, signInOnly: false }])
   })
 
-  it('offers nothing on a server that cannot link a mailbox', () => {
-    expect(mailboxOffers([gmail], { mail: [], providers: [] }, { code: 'not_configured', provider: 'gmail' })).toEqual([])
+  it('offers nothing when the app has no mailbox to link', () => {
+    expect(mailboxOffers([], { mail: [], providers: [] }, { code: 'not_configured' })).toEqual([])
   })
 
   it('offers an expired link again, for the provider the server named', () => {

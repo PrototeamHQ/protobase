@@ -107,7 +107,7 @@ const snapshotIsolated = [
   'packages/server/tests/mail-sender-verifications.test.ts',
   'packages/server/tests/mail-senders.test.ts',
   'packages/server/tests/many-users.test.ts',
-  'packages/server/tests/personal-mail-without-provider.test.ts',
+  'packages/server/tests/personal-mail-no-provider.test.ts',
   'packages/server/tests/mcp-app-instructions.test.ts',
   'packages/server/tests/mcp-comments.test.ts',
   'packages/server/tests/mcp-endpoint.test.ts',

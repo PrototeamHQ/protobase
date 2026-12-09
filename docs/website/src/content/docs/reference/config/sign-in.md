@@ -139,7 +139,7 @@ export default defineConfig(({ env }) => ({
 - **Type:** `'gmail'[]`
 - **Default:** none
 
-The mail providers people may link their own mailbox with, for the app's functions to send mail from it; each links through its sign-in provider in `socialProviders`, Gmail through `google`. A provider whose sign-in provider is missing, as on a server without Google's credentials, is not offered for linking, and mail through it fails with `not_configured`; the server still starts, with the same schema, so the config can name the provider everywhere and leave the credentials to each environment. It needs [`auth.encryptOAuthTokens`](#authencryptoauthtokens): without it, startup stops, since the linked mailboxes' tokens would be stored in plain text. See [From someone's own mailbox](/reference/email/#from-someones-own-mailbox).
+The mail providers people may link their own mailbox with, for the app's functions to send mail from it; each links through its sign-in provider, which `socialProviders` must have, Gmail through `google`: without it, startup stops. `[]` turns personal mail on with nothing to link: its tables are made, the account page offers no mailbox, and sending fails with `not_configured`. Naming a provider later then needs no schema change. Once it names a provider, it needs [`auth.encryptOAuthTokens`](#authencryptoauthtokens): without it, startup stops, since the linked mailboxes' tokens would be stored in plain text. See [From someone's own mailbox](/reference/email/#from-someones-own-mailbox).
 
 ```ts
 export default defineConfig(({ env }) => ({

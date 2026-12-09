@@ -3,7 +3,7 @@ import { text } from './messages'
 
 /**
  * Why a message could not go out from the person's own mailbox, and the mail provider at fault when the server names
- * one: `not_configured` when the server cannot link any of the app's mailboxes, so there is nothing to connect.
+ * one: `not_configured` when the app names no mail provider to link, so there is nothing to connect.
  */
 export type MailboxProblem = { code: 'not_linked' | 'link_expired' | 'not_configured'; provider?: string }
 

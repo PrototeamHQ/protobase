@@ -7,8 +7,8 @@ import { useMailboxOffers } from './use-mailbox-offers'
  * The mailbox part of an action's dialog: for an action that sends from the person's own mailbox (`mailbox: true`),
  * an offer to connect one while none is linked; for any action whose run failed for want of a mailbox, or as its link
  * expired, the same offer for that. `notice` is the offer, which stands in for the failure's banner (`explained`), and
- * `blocked` keeps the action from running while the mailbox is checked or still needs connecting. A server that cannot
- * link a mailbox at all has nothing to offer: its notice says so in the reader's language.
+ * `blocked` keeps the action from running while the mailbox is checked or still needs connecting. An app with no mail
+ * provider to link has nothing to offer: its notice says so in the reader's language.
  */
 export const useActionMailbox = (action: ActionModel, failure: unknown) => {
   const problem = mailboxProblem(failure)

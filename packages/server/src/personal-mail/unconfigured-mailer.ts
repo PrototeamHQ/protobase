@@ -1,14 +1,12 @@
 import { PersonalMailError } from './personal-mail-error'
 import type { PersonalMail } from './personal-mailer'
-import type { PersonalMailProvider } from './personal-mail-provider'
 
 /**
- * Mail from someone's own mailbox on a server where none of the app's mail providers can be linked, as their sign-in
- * providers are not set up there (see `resolvePersonalMail`): sending and reading the senders reject with a
- * `PersonalMailError` of `not_configured` naming the first of `providers`, and nothing is sent. A refresh lists nothing,
- * as no mailbox can be connected.
+ * Mail from someone's own mailbox while personal mail is on with no provider to link (`personalMail: []`): sending and
+ * reading the senders reject with a `PersonalMailError` of `not_configured`, and nothing is sent. A refresh lists
+ * nothing, as no mailbox can be connected.
  */
-export const unconfiguredMailer = (providers: PersonalMailProvider[]): PersonalMail => {
-  const refuse = () => Promise.reject(new PersonalMailError('not_configured', providers[0]?.id))
+export const unconfiguredMailer = (): PersonalMail => {
+  const refuse = () => Promise.reject(new PersonalMailError('not_configured'))
   return { send: refuse, sender: refuse, senders: refuse, refresh: async () => [] }
 }

@@ -14,7 +14,7 @@ const gmail = { id: 'gmail', name: 'Gmail', provider: 'google', scopes: ['https:
 const mailboxFailure = (slug: string, extras: Record<string, string>) => new ApiError({ type: `urn:protobase:problem:${slug}`, title: 'Conflict', status: 409, ...extras })
 const notLinked = mailboxFailure('personal-mail-not-linked', { code: 'not_linked', detail: 'Link a mailbox to send mail from it' })
 const expired = mailboxFailure('personal-mail-link-expired', { code: 'link_expired', provider: 'gmail', detail: 'The link to your mailbox has expired: link it again to send mail from it' })
-const notConfigured = mailboxFailure('personal-mail-not-configured', { code: 'not_configured', provider: 'gmail', detail: 'Sending from your own mailbox is not set up on this server' })
+const notConfigured = mailboxFailure('personal-mail-not-configured', { code: 'not_configured', detail: 'Sending from your own mailbox is not set up in this app' })
 const refused = new ApiError({ type: 'urn:protobase:problem:send-failed', title: 'Cannot send', status: 502, detail: 'The mailbox did not take the message' })
 
 // Refuses to start, so the story stays on the page instead of leaving for Google; it records where the link comes back to.
@@ -24,7 +24,7 @@ const linkPersonalMail = fn(async () => {
 
 /**
  * Signed in on an app that sends from people's own Gmail: `mail` the mailboxes linked with leave to send, `providers`
- * the sign-ins linked, and `links` the mailboxes the server offers, none on one without Google sign-in.
+ * the sign-ins linked, and `links` the mailboxes the app offers, none with `personalMail: []`.
  */
 const mailboxSession = (mail: string[], providers: string[], links = [gmail]): AuthSession => {
   const base = createStaticSession('story-token', { id: 'u-ana', email: 'ana@shop.example', name: 'Ana de Vries', role: 'admin' })
@@ -129,15 +129,15 @@ export const FailedLinkExpired: StoryObj = {
   },
 }
 
-/** A send refused as the server cannot link a mailbox says so in the reader's language, with nothing to connect. */
+/** A send refused as the app has no mailbox to link says so in the reader's language, with nothing to connect. */
 export const FailedNotConfigured: StoryObj = {
   tags: ['play'],
   render: () => <MailboxApp links={[]} failure={notConfigured} />,
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement, 'Resend')
     await userEvent.click(dialog.getByRole('button', { name: 'Resend' }))
-    expect(await dialog.findByText("Sending from your own mailbox is not set up on this server, so no mailbox can be connected here. Ask the app's administrator.")).toBeVisible()
-    expect(dialog.queryByText('Sending from your own mailbox is not set up on this server')).toBeNull()
+    expect(await dialog.findByText("Sending from your own mailbox is not set up in this app, so no mailbox can be connected. Ask the app's administrator.")).toBeVisible()
+    expect(dialog.queryByText('Sending from your own mailbox is not set up in this app')).toBeNull()
     expect(dialog.queryByRole('button', { name: /Connect Gmail/ })).toBeNull()
   },
 }

@@ -15,10 +15,10 @@ describe('mailboxProblem', () => {
     expect(mailboxProblem(problem('personal-mail-link-expired', { code: 'link_expired', provider: 'gmail' }))).toEqual({ code: 'link_expired', provider: 'gmail' })
   })
 
-  it('reads a server that cannot link a mailbox, with its text in the reader\'s language', () => {
-    const notConfigured = problem('personal-mail-not-configured', { code: 'not_configured', provider: 'gmail' })
-    expect(mailboxProblem(notConfigured)).toEqual({ code: 'not_configured', provider: 'gmail' })
-    expect(mailboxProblemText(notConfigured)).toBe("Sending from your own mailbox is not set up on this server, so no mailbox can be connected here. Ask the app's administrator.")
+  it('reads an app with no mailbox to link, with its text in the reader\'s language', () => {
+    const notConfigured = problem('personal-mail-not-configured', { code: 'not_configured' })
+    expect(mailboxProblem(notConfigured)).toEqual({ code: 'not_configured' })
+    expect(mailboxProblemText(notConfigured)).toBe("Sending from your own mailbox is not set up in this app, so no mailbox can be connected. Ask the app's administrator.")
     expect(mailboxProblemText(problem('personal-mail-not-linked', { code: 'not_linked' }))).toBeUndefined()
   })
 

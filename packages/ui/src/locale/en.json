@@ -2196,7 +2196,7 @@
     "expiredTitle": "Connect your mailbox again",
     "missing": "Mail goes out from your own mailbox, and none is connected yet. Connecting {names} asks you to sign in there and allow sending mail, then brings you back here.",
     "expired": "{names} no longer accepts mail from this app, as when the link was removed or ran out. Connecting it again asks you to sign in there, then brings you back here.",
-    "notConfigured": "Sending from your own mailbox is not set up on this server, so no mailbox can be connected here. Ask the app's administrator.",
+    "notConfigured": "Sending from your own mailbox is not set up in this app, so no mailbox can be connected. Ask the app's administrator.",
     "signInOnly": "You sign in with {provider}, but that sign-in does not allow sending mail: connect {name} to send from it.",
     "connect": "Connect {name}",
     "connectAgain": "Connect {name} again",

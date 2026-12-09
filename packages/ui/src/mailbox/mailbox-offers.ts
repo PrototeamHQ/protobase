@@ -12,8 +12,8 @@ export type LinkedAccounts = { mail: string[]; providers: string[] }
 
 /**
  * The mailboxes to offer for `problem`, or before a send while none is linked (no `problem`): an expired link offers its
- * provider's mailbox again, or every one when the server named none; a missing one offers each the app has. A server
- * that cannot link one offers none.
+ * provider's mailbox again, or every one when the server named none; a missing one offers each the app has. An app with
+ * no mail provider to link offers none.
  */
 export const mailboxOffers = (links: PersonalMailLink[], linked: LinkedAccounts, problem?: MailboxProblem): MailboxOffer[] => {
   if (problem?.code === 'not_configured') return []
