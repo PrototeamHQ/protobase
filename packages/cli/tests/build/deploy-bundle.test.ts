@@ -152,8 +152,9 @@ export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'N
     await expectDebugIdMap(path.join(outDir, 'public/plugins/app', plugin.entry))
   })
 
-  // Last, as it changes the project: a build without the parts, of a theme that is more than tokens.
-  it('replaces the node_modules and migrations it wrote, and refuses a theme that sets more than tokens', async () => {
+  // Last, as it changes the project: a build without the parts, of a theme that is more than tokens. The theme is checked
+  // after the plugins are built, so the stripped project, with neither protobase.ui.tsx nor classes, shows it gets none.
+  it('replaces the node_modules and migrations it wrote, builds no plugin without protobase.ui.tsx or classes, and refuses a theme that sets more than tokens', async () => {
     await writeFile(path.join(projectDir, 'protobase.config.ts'), 'export default {}\n')
     await writeFile(path.join(projectDir, 'config/index.ts'), things)
     await writeFile(path.join(projectDir, 'protobase.theme.css'), '.sidebar { background: red; }\n')
@@ -161,6 +162,7 @@ export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'N
     await expect(buildDeployBundle({ projectDir, outDir })).rejects.toThrow('protobase.theme.css is not a theme:')
     expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)
     expect(existsSync(path.join(outDir, 'migrations'))).toBe(false)
+    expect(existsSync(path.join(outDir, 'public/plugins'))).toBe(false)
   }, buildTimeout)
 })
 
