@@ -117,11 +117,13 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
   let decrypter = decryptField
   const database = busyDatabase(jobsDatabase(db))
   const boss = createBoss(database.db, work)
-  // Whether this process runs the jobs now: one that runs them only enqueues while the database refuses the writes
-  // that set them up. Its maintenance meets the same refusal meanwhile, which the setup's tries stand for.
+  // Whether this process runs the jobs now, or is trying to: one that runs them only enqueues while the database
+  // refuses the writes that set them up.
   let working = false
+  // Whether those writes passed. Until then its maintenance meets the same refusal, which the setup's tries stand for.
+  let setUp = false
   boss.on('error', (error: unknown) => {
-    if (work && !working && refusesWrites(error)) return
+    if (work && !setUp && refusesWrites(error)) return
     onError(error)
   })
   await boss.start()
@@ -217,6 +219,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       if (refusesWrites(error)) await update(wanted)
       throw error
     })
+    setUp = true
   }
 
   const enqueue = async (definition: JobDefinition, target: Db, payload: unknown, options: EnqueueOptions = {}) => {
