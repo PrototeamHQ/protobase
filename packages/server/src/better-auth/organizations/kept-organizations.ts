@@ -3,6 +3,7 @@ import type { TenantValue } from '../../types'
 import { allModules } from '../names/modules-on'
 import { NameClash, resolveNames, type ResolvedNames } from '../names/resolve-names'
 import type { DefaultOrganization } from './options'
+import { AppError } from '../../app-error'
 
 // Organizations turned off after being on: the store keeps their tables, and the default organization stands in for
 // every one of them, pinned by `authenticate.tenant`.
@@ -55,7 +56,7 @@ export const pinnedOrganization = async (db: Kysely<any>, kept: ResolvedNames, o
   const [rows] = (await sql<{ held: boolean }>`select exists (select from ${organization}) as held`.execute(db)).rows
   if (!rows?.held) return
   const refusal = pinRefusal(off)
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new AppError(refusal)
   return { id: off.default!.id, ...(off.existingUsersRole !== undefined && { existingUsersRole: off.existingUsersRole }) }
 }
 

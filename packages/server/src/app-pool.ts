@@ -1,5 +1,6 @@
 import { handleDroppedConnections } from './dropped-connections'
 import { longQueryTimeoutMs } from './statement-timeout'
+import { AppError } from './app-error'
 
 /** How long a query waits for a free connection of the app's pool before it fails with `ConnectionsBusy`. */
 export const poolWaitMs = 2_000
@@ -14,7 +15,7 @@ export const connectTimeoutMs = 30_000
 export const readDbConnections = (env: Record<string, string | undefined>) => {
   if (!env.PROTOBASE_DB_CONNECTIONS) return 10
   const connections = Number(env.PROTOBASE_DB_CONNECTIONS)
-  if (!Number.isInteger(connections) || connections < 1) throw new Error(`PROTOBASE_DB_CONNECTIONS must be a whole number of connections, at least 1, not "${env.PROTOBASE_DB_CONNECTIONS}"`)
+  if (!Number.isInteger(connections) || connections < 1) throw new AppError(`PROTOBASE_DB_CONNECTIONS must be a whole number of connections, at least 1, not "${env.PROTOBASE_DB_CONNECTIONS}"`)
   return connections
 }
 

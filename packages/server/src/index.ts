@@ -185,6 +185,10 @@ export { runtimeUrl, runtimeVariable, seesRuntime, type RuntimeOptions } from '.
 export { mapSettings, mapStyleUrl, mapStyleVariable, type MapLayer, type MapOptions, type MapSettings } from './maps/map-settings'
 export { errorReportingSettings, errorReportingVariable, type ErrorReportingOptions, type ErrorReportingSettings } from './error-reporting/error-reporting-settings'
 export { startErrorReporting, type ErrorReporter } from './error-reporting/error-reporter'
+export { frameworkReportingSettings, frameworkReportingVariable, frameworkErrorsToAppVariable, type FrameworkReportingSettings } from './error-reporting/framework-reporting-settings'
+export { appFilesUnder, errorOrigin, throwingFile, type ErrorOrigin, type IsAppFile } from './error-reporting/error-origin'
+export { routedReporter, type ReporterRoutes } from './error-reporting/routed-reporter'
+export { AppError } from './app-error'
 export { beforeSignInPluginsVariable, pluginOptions, pluginsBeforeSignIn, pluginsFor, pluginsVariable, type PluginOption, type PluginRef } from './plugins/plugin-settings'
 export { checkSourceNames, sourceOptions, sourcesFor, sourcesVariable, type SourceOption, type SourceRef } from './sources/source-settings'
 export {

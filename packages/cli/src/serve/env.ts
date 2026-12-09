@@ -1,6 +1,6 @@
 import type { KeyObject } from 'node:crypto'
 import { isIP } from 'node:net'
-import { readDbConnections } from '@protobase/server'
+import { AppError, readDbConnections } from '@protobase/server'
 import { readSigningKey } from '@protobase/server/mobile-release'
 import { readTrustedProxies } from './client-address'
 
@@ -37,17 +37,17 @@ export const defaultPort = 8787
 const readBoolean = (env: Record<string, string | undefined>, name: string, fallback: boolean) => {
   const value = env[name]
   if (!value) return fallback
-  if (value !== 'true' && value !== 'false') throw new Error(`${name} must be true or false, not "${value}"`)
+  if (value !== 'true' && value !== 'false') throw new AppError(`${name} must be true or false, not "${value}"`)
   return value === 'true'
 }
 
 export const readServeEnv = (env: Record<string, string | undefined>): ServeEnv => {
   const port = env.PORT ? Number(env.PORT) : defaultPort
-  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error(`PORT must be a port number, not "${env.PORT}"`)
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new AppError(`PORT must be a port number, not "${env.PORT}"`)
   const host = env.PROTOBASE_HOST || undefined
-  if (host && isIP(host) === 0) throw new Error(`PROTOBASE_HOST must be an IP address, such as 127.0.0.1, not "${host}"`)
+  if (host && isIP(host) === 0) throw new AppError(`PROTOBASE_HOST must be an IP address, such as 127.0.0.1, not "${host}"`)
   const minutes = env.PROTOBASE_FILES_CLEANUP_MINUTES ? Number(env.PROTOBASE_FILES_CLEANUP_MINUTES) : 60
-  if (!Number.isInteger(minutes) || minutes < 0) throw new Error(`PROTOBASE_FILES_CLEANUP_MINUTES must be a whole number of minutes, not "${env.PROTOBASE_FILES_CLEANUP_MINUTES}"`)
+  if (!Number.isInteger(minutes) || minutes < 0) throw new AppError(`PROTOBASE_FILES_CLEANUP_MINUTES must be a whole number of minutes, not "${env.PROTOBASE_FILES_CLEANUP_MINUTES}"`)
   const mobileSigningKey = readSigningKey(env)
   const connections = env.PROTOBASE_DB_CONNECTIONS ? readDbConnections(env) : undefined
   return {

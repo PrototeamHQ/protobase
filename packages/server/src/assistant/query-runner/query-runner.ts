@@ -2,6 +2,7 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { regclassText } from './grants-sql'
 import { queryRunnerSignature } from './runner-sql'
+import { AppError } from '../../app-error'
 
 /** A table as config names it: the search path decides when it names no schema. */
 export type TableName = { schema?: string; name: string }
@@ -17,7 +18,7 @@ const guardedRelations = ({ tables, schemas }: GuardedTables) =>
     where c.oid in (select to_regclass(t.name) from unnest(${tables.map(regclassText)}::text[]) as t(name)) or n.nspname = any(${[...schemas]}::text[])`
 
 // What a migration does not take back: a grant or an owner changed by hand.
-const refusal = (state: string) => new Error(`The query role of read-only queries ${state}. Take back by hand what it was given, then start again.`)
+const refusal = (state: string) => new AppError(`The query role of read-only queries ${state}. Take back by hand what it was given, then start again.`)
 
 // Security-definer functions the query role may call that run as a role able to read an auth table: the statement
 // would read the auth store through them. Trigger functions cannot be called.
@@ -59,7 +60,7 @@ export const checkQueryRoleSafety = async (db: Db, authTables: GuardedTables) =>
   if (runner.reads_auth) throw refusal('can read the auth schema')
   const leaking = await leakingFunctions(db, authTables)
   if (leaking.length === 0) return
-  throw new Error(
+  throw new AppError(
     `The query role of read-only queries can read the auth schema through the security-definer functions ${leaking.map((found) => found.name).join(', ')}. Revoke execute on them from PUBLIC, or move them to a schema without a resource, then start again.`,
   )
 }

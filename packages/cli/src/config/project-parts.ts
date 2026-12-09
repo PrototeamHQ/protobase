@@ -1,4 +1,5 @@
 import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
+import { AppError } from '@protobase/server'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, NotificationsOptions, PipelineHook, PushSender, Sharp, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, webhooksModule, workflowsModule } from '@protobase/server/internal'
 import { checkUnique, type MergedConfig } from './merge-config'
@@ -19,7 +20,7 @@ export const mergedModule = (modules: LabeledModule[]) => {
   checkUnique('The dialog', exports.filter(({ value }) => isDialogDefinition(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   checkUnique('The subscription', exports.filter(({ value }) => isSubscription(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   const menus = values.filter(({ value }) => typeof value?.toUserMenuModel === 'function')
-  if (new Set(menus.map(({ value }) => value)).size > 1) throw new Error(`Only one config may export a user menu; ${menus.map(({ label }) => label).join(' and ')} each do`)
+  if (new Set(menus.map(({ value }) => value)).size > 1) throw new AppError(`Only one config may export a user menu; ${menus.map(({ label }) => label).join(' and ')} each do`)
 
   const merged: Record<string, unknown> = {}
   const own = modules.at(-1)?.label
@@ -42,7 +43,7 @@ export const projectResources = async (config: MergedConfig) => {
 export const projectJobs = (config: MergedConfig): JobDefinition[] =>
   Object.entries(config.jobs).map(([name, { declaration, files, label }]) => {
     const load = files.module(`jobs/${name}.ts`)
-    if (!load) throw new Error(`The job "${name}" of ${label} has no jobs/${name}.ts: write what it does there, as its default export`)
+    if (!load) throw new AppError(`The job "${name}" of ${label} has no jobs/${name}.ts: write what it does there, as its default export`)
     const timezone = declaration.timezone ?? config.timezone
     return declaredJob(name, { ...declaration, ...(timezone && { timezone }) }, async () => (await load()).default as JobRun)
   })
@@ -77,7 +78,7 @@ export const projectFunctions = async (config: MergedConfig): Promise<Record<str
 export const projectWriteHooks = (config: MergedConfig): PipelineHook[] =>
   config.writeHooks.map(({ name, files, label }) => {
     const load = files.module(`hooks/${name}.ts`)
-    if (!load) throw new Error(`The write hook "${name}" of ${label} has no hooks/${name}.ts: write it there, as its default export`)
+    if (!load) throw new AppError(`The write hook "${name}" of ${label} has no hooks/${name}.ts: write it there, as its default export`)
     let hook: Promise<PipelineHook> | undefined
     return async (event, trx) => (await (hook ??= load().then((module) => module.default as PipelineHook)))(event, trx)
   })
@@ -144,7 +145,7 @@ export const projectOptions = async (config: MergedConfig): Promise<AdminOptions
 // A provider of `kind: 'custom'` is the default export of files/<name>.ts in a config's folder.
 const customProvider = async (config: MergedConfig, name: string) => {
   const provider = await lastDefault<FileProvider>(config, `files/${name}.ts`)
-  if (!provider) throw new Error(`The file provider "${name}" is custom but no config's folder has files/${name}.ts: export the provider there, as its default export`)
+  if (!provider) throw new AppError(`The file provider "${name}" is custom but no config's folder has files/${name}.ts: export the provider there, as its default export`)
   return provider
 }
 

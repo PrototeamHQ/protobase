@@ -5,6 +5,7 @@ import { modelHash } from '@protobase/server/internal'
 import { projectIcons } from '../build/app-icons'
 import { projectResources } from '../config/project-parts'
 import { projectErrorReporter } from '../project/error-reporter'
+import { appFilesIn } from '../project/app-files'
 import { servedAdmin } from '../project/served-admin'
 import { buildProject } from '../config/build-project'
 import { builtRuntimeModel } from '../config/project-modules'
@@ -65,7 +66,7 @@ setMissing(process.env, supabaseEnv({
 
 // With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its `/api/sb/realtime/v1`
 // sockets are upgraded by run.ts's `apiWebSockets`.
-const reporter = await projectErrorReporter(config, process.env)
+const reporter = await projectErrorReporter(config, process.env, appFilesIn(projectDir))
 // The plugins come from Vite here, not a bundle; the icons are the project's files, which the dev server answers.
 const ui = { plugins: [], fieldTypes: {}, icons: projectIcons(projectDir) }
 const { admin, jobs } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket)

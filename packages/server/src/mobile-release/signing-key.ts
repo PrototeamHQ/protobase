@@ -1,4 +1,5 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto'
+import { AppError } from '../app-error'
 
 /**
  * The environment variable holding the RSA private key, PEM, that signs every file of the mobile release, for an app
@@ -17,9 +18,9 @@ export const readSigningKey = (env: Record<string, string | undefined>): KeyObje
   const value = env[mobileSigningKeyVariable]?.trim()
   if (!value) return undefined
   const key = parsePrivateKey(value.replace(/\\n/g, '\n'))
-  if (key.asymmetricKeyType !== 'rsa') throw new Error(`${mobileSigningKeyVariable} must be an RSA private key, which the app's updater verifies, not ${key.asymmetricKeyType ?? 'another kind of key'}`)
+  if (key.asymmetricKeyType !== 'rsa') throw new AppError(`${mobileSigningKeyVariable} must be an RSA private key, which the app's updater verifies, not ${key.asymmetricKeyType ?? 'another kind of key'}`)
   const bits = key.asymmetricKeyDetails?.modulusLength ?? 0
-  if (bits < minimumBits) throw new Error(`${mobileSigningKeyVariable} must be an RSA key of at least ${minimumBits} bits, not ${bits}`)
+  if (bits < minimumBits) throw new AppError(`${mobileSigningKeyVariable} must be an RSA key of at least ${minimumBits} bits, not ${bits}`)
   return key
 }
 
@@ -29,7 +30,7 @@ const parsePrivateKey = (pem: string) => {
     return createPrivateKey(pem)
   } catch (error) {
     if (error instanceof Error && String((error as NodeJS.ErrnoException).code).startsWith('ERR_OSSL_')) {
-      throw new Error(`${mobileSigningKeyVariable} is no PEM private key: give the whole key, from -----BEGIN PRIVATE KEY----- to its END line`)
+      throw new AppError(`${mobileSigningKeyVariable} is no PEM private key: give the whole key, from -----BEGIN PRIVATE KEY----- to its END line`)
     }
     throw error
   }

@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { AppError } from '../app-error'
 
 /** One root key, as the AES key derived from it and the id envelopes name it by. */
 export type EncryptionKey = { id: string; aes: Buffer }
@@ -24,10 +25,10 @@ type Entry = { text: string; where: string }
 // Padded standard base64 of exactly 32 bytes, as `openssl rand -base64 32` prints: decoding is lenient, so the decoded
 // bytes must encode back to the same text.
 const rootOf = ({ text, where }: Entry) => {
-  if (text === '') throw new Error(`${where} is empty`)
+  if (text === '') throw new AppError(`${where} is empty`)
   const bytes = Buffer.from(text, 'base64')
-  if (bytes.toString('base64') !== text || bytes.length !== 32) throw new Error(`${where} is not 32 bytes in standard base64, such as the output of openssl rand -base64 32`)
-  if (bytes.every((byte) => byte === bytes[0])) throw new Error(`${where} is 32 identical bytes, not a random key`)
+  if (bytes.toString('base64') !== text || bytes.length !== 32) throw new AppError(`${where} is not 32 bytes in standard base64, such as the output of openssl rand -base64 32`)
+  if (bytes.every((byte) => byte === bytes[0])) throw new AppError(`${where} is 32 identical bytes, not a random key`)
   return bytes
 }
 

@@ -1,6 +1,7 @@
 import type { OrganizationOptions } from 'better-auth/plugins/organization'
 import { membershipRoles, type RoleDefinitions } from './role-definitions'
 import type { StoredMember, StoredOrganization } from './store'
+import { AppError } from '../../app-error'
 
 type OrganizationHooks = NonNullable<OrganizationOptions['organizationHooks']>
 
@@ -67,32 +68,32 @@ export type ResolvedOrganizations = {
 export const organizationsEnabled = (organizations: unknown) => {
   if (organizations === undefined) return false
   const enabled = typeof organizations === 'object' && organizations !== null ? (organizations as { enabled?: unknown }).enabled : undefined
-  if (typeof enabled !== 'boolean') throw new Error("auth.organizations takes { enabled: true, default: { id, name, slug }, existingUsersRole }; set enabled: false to turn them off")
+  if (typeof enabled !== 'boolean') throw new AppError("auth.organizations takes { enabled: true, default: { id, name, slug }, existingUsersRole }; set enabled: false to turn them off")
   return enabled
 }
 
 /** Refuses a default organization without its id, name or slug. */
 export const checkDefaultOrganization = (organization: DefaultOrganization) => {
   const missing = (['id', 'name', 'slug'] as const).filter((key) => typeof organization[key] !== 'string' || organization[key].trim() === '')
-  if (missing.length > 0) throw new Error(`organizations.default needs ${missing.join(', ')}, such as { id: 'main', name: 'Main', slug: 'main' }`)
+  if (missing.length > 0) throw new AppError(`organizations.default needs ${missing.join(', ')}, such as { id: 'main', name: 'Main', slug: 'main' }`)
 }
 
 export const resolveOrganizations = (options: OrganizationsOptions, definitions: RoleDefinitions): ResolvedOrganizations => {
   const holdable = membershipRoles(definitions)
   const creatorAppRoles = options.creatorAppRoles === undefined || options.creatorAppRoles === 'all' ? holdable : options.creatorAppRoles
   const unknown = creatorAppRoles.find((name) => !holdable.includes(name))
-  if (unknown !== undefined) throw new Error(`creatorAppRoles names "${unknown}", which a member cannot hold: ${holdable.join(', ')}`)
+  if (unknown !== undefined) throw new AppError(`creatorAppRoles names "${unknown}", which a member cannot hold: ${holdable.join(', ')}`)
   const names = options.names
   if (names !== undefined && (typeof names.singular !== 'string' || names.singular.trim() === '' || typeof names.plural !== 'string' || names.plural.trim() === '')) {
-    throw new Error('organizations.names needs a singular and a plural, such as { singular: "Workspace", plural: "Workspaces" }')
+    throw new AppError('organizations.names needs a singular and a plural, such as { singular: "Workspace", plural: "Workspaces" }')
   }
-  if (options.createDescription !== undefined && options.createDescription.trim() === '') throw new Error('organizations.createDescription cannot be empty')
+  if (options.createDescription !== undefined && options.createDescription.trim() === '') throw new AppError('organizations.createDescription cannot be empty')
   if (options.default !== undefined) checkDefaultOrganization(options.default)
   if (options.existingUsersRole !== undefined && !holdable.includes(options.existingUsersRole)) {
-    throw new Error(`organizations.existingUsersRole is "${options.existingUsersRole}", which a member cannot hold: ${holdable.join(', ')}`)
+    throw new AppError(`organizations.existingUsersRole is "${options.existingUsersRole}", which a member cannot hold: ${holdable.join(', ')}`)
   }
   const days = options.invitationDays ?? 7
-  if (!(days > 0)) throw new Error('invitationDays must be more than 0')
+  if (!(days > 0)) throw new AppError('invitationDays must be more than 0')
   return {
     definitions,
     creatorAppRoles,

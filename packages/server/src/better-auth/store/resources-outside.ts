@@ -3,6 +3,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { authStoreTables, type TableName } from '../auth-tables'
 import type { AdminAuth } from '../create-auth'
 import { plainStoreDb } from './store-db'
+import { AppError } from '../../app-error'
 
 // The admin store holds password hashes, sessions, tokens and signing keys. Every route that reads tables, the API,
 // the Supabase-compatible endpoints, realtime and MCP, reads them through the app's resources only, so a store no
@@ -33,5 +34,5 @@ export const checkResourcesOutsideAuthStore = async (db: Kysely<any>, models: re
   const over = (await resolve(db, models.map((model) => model.table))).filter(guarded)
   if (over.length === 0) return
   const named = over.map((table) => `${models[table.n - 1]!.name} (${table.schema}.${table.name})`).join(', ')
-  throw new Error(`Resources over the auth store's tables, which hold password hashes, sessions and tokens: ${named}. Remove them from the config; the auth store is read through Better Auth alone.`)
+  throw new AppError(`Resources over the auth store's tables, which hold password hashes, sessions and tokens: ${named}. Remove them from the config; the auth store is read through Better Auth alone.`)
 }
