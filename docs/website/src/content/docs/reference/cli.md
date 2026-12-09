@@ -145,6 +145,7 @@ Without a connection string, `--env` or `DATABASE_URL`, doctor stops and names `
 | --- | --- | --- |
 | Relations to a resource the config does not declare, sorts by a field that is not `.sortable()`, page components without reads | yes | yes |
 | The triggers, `capture()`, outbox, history and notices tables of resources with events, history or live updates | from `db/migrations/*.sql`, for each resource whose table a migration creates | from the record of migrations |
+| The sign-in store `protobase.snapshot.json` records against the config's, as [`migration check`](#migration) compares them | yes | from the store itself |
 | The server's build of the app, such as an owner field that must hold sign-in's user ids | yes | yes |
 | Tables, columns, types and keys; indexes for the reads; [user tables](/reference/user-tables/); the other startup checks of the database | skipped | yes |
 
@@ -406,6 +407,8 @@ Writes `.protobase/tsconfig.json`, which the project's `tsconfig.json` extends (
 With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/register.d.ts`, which registers that module's type and the keys of each [namespace](/reference/languages/#namespaces) of `locales/` with `@protobase/layout`, so [typed layouts](/reference/layouts/#typed-layouts), `<Trans>` and `useTranslation` check the app's resource names, fields and text keys, and the generated `tsconfig.json` includes it beside the project's own files (`"include": ["../**/*", "register.d.ts"]`). A project `tsconfig.json` with an `include` of its own replaces that one, so it lists `.protobase/register.d.ts` there too. With `locales/`, the generated `tsconfig.json` sets `resolveJsonModule`, since a namespace's keys are its JSON file's.
 
 `.protobase/` ignores itself in git: the paths are this machine's. Write the file again after installing another CLI; `dev` and `build` do it on every run.
+
+A new app type-checks with TypeScript 7, whose `tsc` its `typecheck` script runs; the generated file works with TypeScript 6 too, so an app made earlier can keep it. TypeScript 7 ships no `tsserver.js`, so an editor told to use the workspace's TypeScript version needs its TypeScript 7 language support.
 
 ## `run`
 

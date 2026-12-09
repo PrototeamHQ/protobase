@@ -5,7 +5,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { writeProjectTypes } from '../../src/project/project-types'
 
-const tsc = path.resolve(__dirname, '../../../../node_modules/typescript/bin/tsc')
+// The TypeScript apps type-check with, the scratch preset's, which may differ from the one this repository uses.
+const tsc = path.resolve(__dirname, '../../../../tests/apps/scratch/node_modules/typescript/bin/tsc')
 
 // A project with nothing installed whose tsconfig.json extends the generated one, type-checked by TypeScript.
 describe('.protobase/tsconfig.json', () => {
@@ -59,7 +60,7 @@ describe('.protobase/tsconfig.json', () => {
     expect(await readFile(path.join(projectDir, '.protobase/.gitignore'), 'utf8')).toBe('*\n')
     expect(typecheck()).toMatchObject({ status: 0, stdout: '' })
 
-    // The mistakes in one check: each run type-checks the whole CLI's types afresh, which takes most of a minute on CI.
+    // The mistakes in one check: each run type-checks the whole CLI's types afresh, the slowest part of this test.
     await writeFile(path.join(projectDir, 'data.ts'), `${data}export const wrong: string = defineConfig({ name: 'Shop' })\nimport 'left-pad'\n`)
     await writeFile(path.join(projectDir, 'config/index.ts'), config('nope'))
     const mistakes = typecheck().stdout
