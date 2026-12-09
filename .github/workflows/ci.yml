@@ -3,8 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    # fm/** are the task branches that workers push to have the checks run on CHECK_RUNNER's runner.
-    branches: [production, 'fm/**']
+    branches: [production]
   # The release workflow runs these checks before it releases, with the Postgres suite in full.
   workflow_call:
     inputs:
@@ -28,14 +27,14 @@ jobs:
   # Postgres. `integration` runs the rest of `bun run check` beside it.
   check:
     if: github.event_name != 'schedule'
-    # A second push of an fm/** branch replaces the run still queued or running for it, so a stale run holds no runner.
-    # Every other run gets a group of its own, so main, pull requests and the release workflow's call are never cancelled.
+    # A second push to a pull request replaces the run still queued or running for it, so a stale run holds no runner.
+    # Every other run gets a group of its own, so main and the release workflow's call are never cancelled.
     concurrency:
-      group: check-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    # Pushes to main and to fm/** branches run on the runner the CHECK_RUNNER variable names, when it is set; pull
-    # requests, which forks can open, always run on GitHub's runners. See docs/ci.md.
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    # Pushes to main run on the runner the CHECK_RUNNER variable names, when it is set; pull requests, which forks can
+    # open, always run on GitHub's runners. See docs/ci.md.
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,20 +44,17 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      # A branch's commits reach main as they are, where the release workflow refuses any that commitlint does, so they
-      # are linted here first: a pull request's from its base, a task branch's from where it forked from main, so main's
-      # own squash merges are not linted again. A branch whose head main already holds has no commits of its own, and
-      # commitlint refuses a range from a commit to itself.
+      # A pull request's commits reach main as they are, where the release workflow refuses any that commitlint does, so
+      # they are linted here first, from its base, so main's own squash merges are not linted again. A branch whose head
+      # main already holds has no commits of its own, and commitlint refuses a range from a commit to itself.
       - name: Lint the branch's commits
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/'))
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          from="$BASE"
-          if [ -z "$from" ]; then from="$(git merge-base origin/main "$HEAD")"; fi
-          if [ "$(git rev-parse "$from")" = "$(git rev-parse "$HEAD")" ]; then exit 0; fi
-          bun x --bun commitlint --config commitlint.branch.config.mjs --from "$from" --to "$HEAD" --verbose
+          if [ "$(git rev-parse "$BASE")" = "$(git rev-parse "$HEAD")" ]; then exit 0; fi
+          bun x --bun commitlint --config commitlint.branch.config.mjs --from "$BASE" --to "$HEAD" --verbose
       # bunfig.toml has `bun run` put a node that is Bun first on PATH, so the checks run on Bun. Bun skips that without a
       # word when another user owns its /tmp/bun-node-* directory, as on a shared server, and they would run on Node.
       - &bun-node
@@ -70,21 +66,17 @@ jobs:
       # Features and docs), and --release-rule refuses unreleased `feat` commits that change no docs page, counted from the
       # last release tag, which the checkout's full history and tags hold.
       - run: bun run features:check --release-rule
-      # A push to main, which the release workflow checks, or to an fm/** branch runs only the tests and steps its
-      # changes affect (scripts/affected-tests.mjs, see docs/ci.md): on main the changes since the last release, on
-      # a branch those since it left main. Without CHECK_BASE, as on a pull request or a run by hand, everything runs.
+      # A push to main, which the release workflow checks, runs only the tests and steps its changes since the last
+      # release affect (scripts/affected-tests.mjs, see docs/ci.md). Without CHECK_BASE, as on a pull request or a run
+      # by hand, everything runs.
       - &check-base
         name: Find the commit the push's changes count from
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/'))
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true)
-            if [ -z "$base" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then base=$BEFORE; fi
-          else
-            base=$(git merge-base origin/main HEAD)
-          fi
+          base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true)
+          if [ -z "$base" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then base=$BEFORE; fi
           echo "CHECK_BASE=$base" >> "$GITHUB_ENV"
       - run: bun run check:unit
       - &setup-node
@@ -109,13 +101,13 @@ jobs:
       matrix:
         shard: [1, 2]
     concurrency:
-      group: integration-${{ matrix.shard }}-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: integration-${{ matrix.shard }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     # On a hosted runner, one whose label starts with `ubuntu-` (CHECK_RUNNER may name one too), the job runs in the
     # Playwright image of the lockfile's Playwright version, which carries Chromium's system packages, so no run depends
     # on reaching the apt mirrors. A self-hosted runner's server provides them. Raise the tag with Playwright in bun.lock.
-    container: &playwright-image ${{ startsWith(github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest', 'ubuntu-') && 'mcr.microsoft.com/playwright:v1.63.0-noble' || '' }}
+    container: &playwright-image ${{ startsWith(github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest', 'ubuntu-') && 'mcr.microsoft.com/playwright:v1.63.0-noble' || '' }}
     # The integration tests' Postgres, as docker-compose.yml runs it locally: same image and user. Its host port is a free
     # one Docker picks, not docker-compose.yml's fixed one, so each job's database is its own and one left behind by an
     # earlier job cannot hold the port this one needs.
@@ -196,9 +188,9 @@ jobs:
       matrix:
         shard: [1, 2]
     concurrency:
-      group: storybook-${{ matrix.shard }}-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: storybook-${{ matrix.shard }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     container: *playwright-image
     steps:
       - uses: actions/checkout@v4
@@ -229,9 +221,9 @@ jobs:
   docs:
     if: github.event_name != 'schedule'
     concurrency:
-      group: docs-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: docs-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     container: *playwright-image
     steps:
       - uses: actions/checkout@v4
@@ -256,9 +248,9 @@ jobs:
   try:
     if: github.event_name != 'schedule'
     concurrency:
-      group: try-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: try-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -276,9 +268,9 @@ jobs:
   postgres:
     if: ${{ !inputs.postgres }}
     concurrency:
-      group: postgres-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: postgres-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     services: &postgres-services
       postgres:
         image: postgres:18
@@ -373,7 +365,7 @@ jobs:
     concurrency:
       group: postgres-full-${{ github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     services: *postgres-services
     steps:
       - uses: actions/checkout@v4
@@ -404,9 +396,9 @@ jobs:
   older-code:
     if: github.event_name != 'schedule'
     concurrency:
-      group: older-code-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: older-code-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     services: *postgres-services
     steps:
       - uses: actions/checkout@v4
@@ -465,9 +457,9 @@ jobs:
   # is cut.
   record:
     concurrency:
-      group: record-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: record-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgres:18
@@ -556,9 +548,9 @@ jobs:
   supabase-move:
     if: github.event_name != 'schedule'
     concurrency:
-      group: supabase-move-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: supabase-move-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:18
@@ -615,9 +607,9 @@ jobs:
   supabase-auth:
     if: github.event_name != 'schedule'
     concurrency:
-      group: supabase-auth-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fm/') && github.ref || github.run_id }}
+      group: supabase-auth-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
-    runs-on: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/')) && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -634,10 +626,10 @@ jobs:
         name: Remove Supabase's Postgres and Supabase Auth
         run: tests/supabase-auth/stack.sh stop "supabase-auth-${{ github.run_id }}-${{ github.run_attempt }}"
 
-  # The upgrade check (upgrade.yml) for a push to main or an fm/** branch, when its changes reach it, the nightly run and
-  # a run by hand. A pull request runs it as a workflow of its own, which an edit of its title or description runs again.
+  # The upgrade check (upgrade.yml) for a push to main, when its changes reach it, the nightly run and a run by hand. A
+  # pull request runs it as a workflow of its own, which an edit of its title or description runs again.
   upgrade:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fm/'))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/upgrade.yml
     with:
       release: ${{ inputs.release || false }}
