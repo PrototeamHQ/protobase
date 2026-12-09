@@ -10,9 +10,12 @@ export const bin = path.join(root, 'packages/cli/bin/protobase-source.mjs')
 // through tsx.
 export const typescriptArgs = (file: string) => (process.versions.bun ? [file] : ['--import', 'tsx', file])
 
-export const run = (args: string[], cwd: string, env: Record<string, string>, stdin?: string) =>
+export const run = (args: string[], cwd: string, env: Record<string, string>, stdin?: string) => runFile(process.execPath, args, cwd, env, stdin)
+
+// An executable of its own, such as the compiled serve runtime, rather than the test's runtime.
+export const runFile = (file: string, args: string[], cwd: string, env: Record<string, string>, stdin?: string) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env } })
+    const child = spawn(file, args, { cwd, env: { ...process.env, ...env } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (chunk) => (stdout += chunk))

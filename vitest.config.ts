@@ -65,6 +65,9 @@ const realPostgres = ['packages/*/tests/**/*.postgres.test.ts', 'tests/{changes,
 // The CLI building and serving the ERP on the runtime that runs Vitest, Bun or Node: `bun run test:smoke` and
 // `node --run test:smoke`.
 const smoke = ['tests/smoke/**/*.test.ts']
+// What a deployed app runs, the serve runtime and its commands: with the smoke test, project `integration-serve`, which
+// CI runs on the executable the image runs, compiled once per run (packages/cli/tests/support/serve-runtime.ts).
+const serveRuntime = ['packages/cli/tests/serve/start-failure.integration.test.ts', 'packages/cli/tests/serve/migrate-command.integration.test.ts', 'tests/migrations/migrate-release.postgres.test.ts']
 // Real Postgres beyond what every push needs: the ERP's medium seed and the planner's statistics on its million rows,
 // reads by an index past more rows than a recording holds, and the job queue and event delivery through PgBouncer.
 // `bun run test:postgres`, after `bun run test:db postgres`; CI runs it when SQL or the Postgres setup changes, and
@@ -225,9 +228,21 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'integration',
-          include: ['tests/examples/erp/**/*.test.ts', ...integration, ...smoke, ...realPostgres],
+          include: ['tests/examples/erp/**/*.test.ts', ...integration, ...realPostgres],
+          exclude: [...configDefaults.exclude, ...serveRuntime],
           globalSetup: [testDatabase],
           env: runEnvironment('erp', runId),
+          maxWorkers: integrationWorkers,
+          sequence: integrationGroup,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'integration-serve',
+          include: [...smoke, ...serveRuntime],
+          globalSetup: [testDatabase],
+          env: runEnvironment('erp', `${runId}_serve`),
           maxWorkers: integrationWorkers,
           sequence: integrationGroup,
         },
