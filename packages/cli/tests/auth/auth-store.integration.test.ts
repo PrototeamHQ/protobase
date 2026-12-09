@@ -358,7 +358,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     expect(await query(databaseUrl, "select nspname from pg_namespace where nspname = 'protobase_auth_adoption'")).toEqual([])
   })
 
-  it('drops the former record of versions of a store Protobase 0.130 left, once, and refuses a store that records versions alone', async () => {
+  it('drops the former record of versions of a store Protobase 0.130 left, once', async () => {
     const databaseUrl = await createDatabase()
     const auth = authOn(databaseUrl)
     await migrateStore(databaseUrl, auth)
@@ -371,12 +371,45 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
     expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
     await expect(checkRecord(auth)).resolves.toBeUndefined()
     expect(await versions(databaseUrl)).toEqual(everyOf(auth))
+  })
 
-    const older = await createDatabase()
-    await query(older, versionRecord)
-    await expect(authSchemaMigration(authOn(older))).rejects.toThrow(
-      /^The auth store records its migrations by version in auth_migrations, without auth_steps, as a Protobase before 0\.130 left it, which no step of this version of Protobase reads$/,
+  it('brings a store Protobase 0.127.5 left, recording versions alone, straight to every step', async () => {
+    const databaseUrl = await createDatabase()
+    const auth = await authWith(databaseUrl, allOn)
+    // The store at versions 1 to 17, the last 0.127.5 shipped: the parts those versions made, applied, and recorded in
+    // auth_migrations alone, made as 0.127.5 made it.
+    const released = legacyVersions.filter(({ version }) => version <= 17)
+    const parts = new Set(stepsOfVersions(released.map(({ version }) => version)).map(label))
+    const sections = (await authSchemaMigration(auth))!.split(/\n\n(?=-- )/)
+    // Each part's statements record it in auth_steps, so the record they start with stays until they ran.
+    const older = sections.filter((section) => {
+      const part = section.match(/^-- (\w+) (\d+) \w+(?:, on the tables of (\w+))?:/)
+      if (!part) return true
+      const [, module, step, target] = part
+      return parts.has(label({ module: module!, step: Number(step), target: target ?? module! }))
+    })
+    await applyText(
+      databaseUrl,
+      `${older.join('\n\n')}
+      drop table auth_steps;
+      create table auth_migrations (version integer primary key, name text not null, applied_at timestamptz default current_timestamp not null);
+      insert into auth_migrations (version, name) values ${released.map(({ version, name }) => `(${version}, '${name}')`).join(', ')}`,
     )
+
+    const text = (await authSchemaMigration(auth))!
+    expect(text.match(/^-- \w+ \d+ \w+/gm)).toEqual([
+      '-- auth 6 drop_version_record',
+      '-- auth 7 token_revocations',
+      '-- auth 7 token_revocations',
+      '-- auth 8 organization_revocations',
+      '-- auth 8 organization_revocations',
+      '-- organizations 3 default_organization',
+      '-- organizations 3 default_organization',
+    ])
+    await applyText(databaseUrl, text)
+    expect(await query(databaseUrl, "select to_regclass('auth_migrations') is null as gone")).toEqual([{ gone: true }])
+    expect(await versions(databaseUrl)).toEqual(everyOf(auth))
+    expect(await authSchemaMigration(auth)).toBeUndefined()
   })
 
   it('refuses a store a newer Protobase migrated', async () => {

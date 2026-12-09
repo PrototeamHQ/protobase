@@ -10,8 +10,8 @@ import type { StoreNames } from './store-names'
 
 // The versions of the former single chain (`steps/legacy-versions.ts`) mapped onto the parts of the steps, as adopting
 // a store an earlier Protobase made without any record finds them. A store that recorded those versions in a table of
-// its own, before `auth_steps`, had them moved there by the migrations of Protobase 0.130, the release before the one
-// that drops that table (`steps/auth/006-drop-version-record.ts`); one that was never migrated through it is refused.
+// its own, before `auth_steps`, has them recorded there by the store's migration (`recordedVersions`), before the step
+// that drops that table (`steps/auth/006-drop-version-record.ts`).
 
 /** Every part of every step with the version of the former chain that made it, as that chain made them, every module on. */
 export const legacyParts = () =>
@@ -35,9 +35,14 @@ export const versionRecordTable = (names: StoreNames) => migrationNames(names).f
 export const versionRecordRefusal = (table: string) =>
   `The auth store records its migrations by version in ${table}, without auth_steps, as a Protobase before 0.130 left it, which no step of this version of Protobase reads`
 
-/** Refuses a store without `auth_steps` that has the former record of versions. */
-export const refuseVersionRecord = async (db: Kysely<any>, names: StoreNames) => {
+/**
+ * The versions a store that has the former record of versions and no `auth_steps` records there, as a Protobase before
+ * 0.130 left it; `undefined` when it has none. Compatibility, to remove at 1.0: the store's migration records their
+ * parts in `auth_steps` (`stepsOfVersions`), and `auth` step 6 drops the former record.
+ */
+export const recordedVersions = async (db: Kysely<any>, names: StoreNames) => {
   const table = versionRecordTable(names)
   const [found] = (await sql<{ found: boolean }>`select to_regclass(${String(table)}) is not null as found`.execute(db)).rows
-  if (found?.found) throw new Error(versionRecordRefusal(table.name))
+  if (!found?.found) return
+  return (await sql<{ version: number }>`select version from ${table}`.execute(db)).rows.map((row) => Number(row.version))
 }
