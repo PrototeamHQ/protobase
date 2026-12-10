@@ -91,6 +91,7 @@ Reference:
 - When letting people without an account create records → read [Public forms](references/reference/forms.md)
 - When running background jobs → read [Jobs](references/reference/jobs.md)
 - When a value worked out from other records should stay current by itself, recomputed when what it read changes or a time rule flips → read [Derived values](references/reference/derived.md)
+- When an object outside the database, such as a DNS record, a key or a container, should follow a record: made, changed and removed with it, without calls after each save or a sweep → read [Effects](references/reference/effects.md)
 - When writing a workflow for the app, over MCP or the REST API, from its trigger to going live → read [Writing workflows](workflows.md)
 - When writing or running workflows, their steps and their runs → read [Workflows](references/reference/workflows.md)
 - When adding trigger or step types to workflows → read [Workflow plugins](references/reference/workflow-plugins.md)

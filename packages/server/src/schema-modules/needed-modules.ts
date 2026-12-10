@@ -8,6 +8,7 @@ import { hasBuckets } from '../computed/buckets-targets'
 import { computedInput, computedOn } from '../computed/computed-input'
 import { derivedInput } from '../derived/derived-module'
 import { derivedNames } from '../derived/derived-sql'
+import { effectsInput, hasEffects } from '../effects/effects-module'
 import { mailFeedbackResource } from '../mail/feedback/mail-feedback-resource'
 import type { NotificationsOptions } from '../notifications/options'
 import { notificationsTargets } from '../notifications/notifications-targets'
@@ -81,6 +82,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.events?.stream && { change_stream: events }),
     ...(app.models.some((model) => model.history) && { history: events }),
     ...(derivedNames(app.models).length > 0 && { derived: derivedInput(app.models) }),
+    ...(app.models.some(hasEffects) && { effects: effectsInput(app.models, app.events) }),
     ...((app.models.some((model) => model.live) || Boolean(app.calls)) && { notices: events }),
     ...(comments && { comments: noInput }),
     ...(app.webhooks && webhooksTargets(app.webhooks, app.events)),

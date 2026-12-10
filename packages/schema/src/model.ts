@@ -1,6 +1,7 @@
 import type { Rollup } from './computed/rollup'
 import type { Lookup } from './lookup/lookup'
 import type { DerivedModel } from './derived/derived-model'
+import type { EffectModel } from './effects/effect-model'
 import type { BucketsModel } from './buckets/buckets-model'
 import type { ImageVariant } from './files/file-options'
 import type { BadgeTone } from './badge-tones'
@@ -201,6 +202,8 @@ export type ResourceModel = {
   buckets?: BucketsModel
   /** The values worked out from other records for each of its records, kept current by Protobase (`.derive()`). */
   derived?: DerivedModel[]
+  /** The effects that keep outside objects in step with its records (`.effects()`, and `.effect()` on a field). */
+  effects?: EffectModel[]
 }
 
 /** What happened to a record: `delete` and `undelete` include setting and clearing a soft delete field. */

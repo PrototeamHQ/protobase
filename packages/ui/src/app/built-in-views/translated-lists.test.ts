@@ -15,7 +15,7 @@ afterEach(() => setAppLocale(undefined))
 
 describe('translatedView of the lists Protobase adds', () => {
   it('gives the English the server sends, text for text', () => {
-    for (const name of ['failed_jobs', 'record_history', 'record_comments', 'mail_unsubscribes', 'mail_feedback']) expect(translated(name)).toEqual(views[name])
+    for (const name of ['failed_jobs', 'record_history', 'record_comments', 'effect_dead_letters', 'mail_unsubscribes', 'mail_feedback']) expect(translated(name)).toEqual(views[name])
   })
 
   it('puts Failed jobs in Dutch: names, help, labels, sections and actions', () => {
@@ -51,6 +51,19 @@ describe('translatedView of the lists Protobase adds', () => {
     expect(view.help).toMatch(/^Elke opmerking/)
     expect(labels(view)).toEqual({ resource: 'Onderdeel', record_key: 'Record', author_id: 'Door', body: 'Opmerking', mentions: 'Vermeldingen', created_at: 'Wanneer' })
     expect(titles(view)).toEqual(['Opmerking', undefined])
+  })
+
+  it('puts Dead letters in Dutch: names, help, labels, sections and actions', () => {
+    setAppLocale('nl')
+    const view = translated('effect_dead_letters')
+    expect(view.names).toEqual({ singular: 'Onbestelbare wijziging', plural: 'Onbestelbare wijzigingen' })
+    expect(view.help).toMatch(/^Wijzigingen die een effect/)
+    expect(labels(view)).toEqual({ effect: 'Effect', key: 'Record', error: 'Laatste fout', attempts: 'Pogingen', failed_at: 'Mislukt', before: 'Ervoor', after: 'Erna' })
+    expect(titles(view)).toEqual(['Fout', 'Wijziging', undefined])
+    expect(view.actions.map((action) => [action.label, action.confirm])).toEqual([
+      ['Opnieuw proberen', 'Deze wijziging vanaf nu nog één keer uitvoeren?'],
+      ['Verwijderen', 'Deze onbestelbare wijziging verwijderen? Ze wordt niet meer uitgevoerd.'],
+    ])
   })
 
   it('puts Unsubscribes in Dutch', () => {

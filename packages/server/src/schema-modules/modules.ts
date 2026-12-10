@@ -2,6 +2,7 @@ import { callsModule } from '../calls/calls-module'
 import { channelSendsModule } from '../channels/sends-module'
 import { computedModule } from '../computed/computed-module'
 import { derivedModule } from '../derived/derived-module'
+import { effectsModule } from '../effects/effects-module'
 import { changesModule } from '../changes/changes-module'
 import { streamModule } from '../changes/stream/stream-module'
 import { commentsModule } from '../comments/comments-module'
@@ -30,7 +31,8 @@ import { latestModel } from './module-difference'
 // The built-in schemas that are modules with step chains, in the order their statements are written: the mail feedback
 // table and the rollups and formulas before the change capture, whose triggers go on the one and may name the others' columns, the webhooks
 // schema after the jobs schema its view reads, an option's own tables after the module whose tables they point at,
-// the derived schema after the jobs schema its fill enqueues into, and the relay after the jobs schema whose enqueue
+// the derived schema after the jobs schema its fill enqueues into, the effects schema after the tables its triggers go
+// on, and the relay after the jobs schema whose enqueue
 // its trigger calls. Every module goes after the auth store's steps, so the relay's trigger finds the sessions table.
 export const schemaModules = {
   jobs: jobsModule,
@@ -40,6 +42,7 @@ export const schemaModules = {
   change_stream: streamModule,
   history: historyModule,
   derived: derivedModule,
+  effects: effectsModule,
   notices: noticesModule,
   comments: commentsModule,
   webhooks: webhooksSchemaModule,
