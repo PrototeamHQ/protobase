@@ -4,6 +4,7 @@ import { useClient } from './api-provider'
 import { MetaContext } from './meta-context'
 import type { MetaData } from './meta-data'
 import { keys } from './query-keys'
+import { metaRefreshInterval } from './replica-refresh'
 import { isRestored, ClientStartContext } from './start-cache/restored-state'
 import { keepOnVersionChange } from './version-freeze'
 
@@ -12,7 +13,8 @@ import { keepOnVersionChange } from './version-freeze'
  * `/meta` costs a 304, and the cached object keeps its identity. Once the server runs another Protobase version than
  * the page started with, it keeps the `/meta` it has and stops reading it (see `keepOnVersionChange`). Below the app's
  * `MetaGate`, `data` holds the resources of its sources too, as every page of the app reads them. A `/meta` from the start
- * cache is replaced by the first one read, whatever its version.
+ * cache is replaced by the first one read, whatever its version. On a read replica it is read every 15 seconds too,
+ * while the page is in view (see `metaRefreshInterval`), so a replication that stops shows without a reload.
  */
 export const useMeta = (): UseQueryResult<MetaData> => {
   const client = useClient()
@@ -23,6 +25,7 @@ export const useMeta = (): UseQueryResult<MetaData> => {
     queryKey: keys.meta,
     staleTime: 0,
     refetchOnWindowFocus: 'always',
+    refetchInterval: (current) => metaRefreshInterval(current.state.data),
     enabled: (current) => !current.state.data?.versionChange,
     queryFn: async (): Promise<MetaData> => {
       const previous = queryClient.getQueryData<MetaData>(keys.meta)
@@ -59,6 +62,7 @@ export const useMeta = (): UseQueryResult<MetaData> => {
         ...(result.meta.texts && { texts: result.meta.texts }),
         ...(result.meta.files && { files: result.meta.files }),
         ...(result.meta.plugins && { plugins: result.meta.plugins }),
+        ...(result.meta.replica && { replica: result.meta.replica }),
         // The sources' own `/meta` is read below `MetaGate` (see `withSources`).
         ...(result.meta.sources && { sources: result.meta.sources.map((source) => ({ source, state: 'loading' as const })) }),
       })

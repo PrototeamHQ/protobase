@@ -21,6 +21,7 @@ import type { ScopedHook } from './hook-scope'
 import type { CallsService } from './calls/calls-service-type'
 import type { MailSender } from './personal-mail/mail-sender'
 import type { LiveTokens } from './live/token/live-tokens'
+import type { ReplicaWatch } from './replica/watch-replica'
 
 /** Everything a route needs, built once by `createAdmin` and passed down explicitly. */
 export type Deps = {
@@ -69,6 +70,8 @@ export type Deps = {
   bell?: boolean
   /** Whether people set their own status (`status: {}`), which `/meta` names to everyone. */
   status?: boolean
+  /** The replication of the database when it is a read replica, which `/meta` names to everyone. */
+  replica?: ReplicaWatch
   /** The VAPID public key browsers subscribe for Web Push with, when notifications have a web sender, which `/meta` names to everyone. */
   webPushKey?: string
   /** The language the admin app's screens are in for everyone, which `/meta` names to everyone. */

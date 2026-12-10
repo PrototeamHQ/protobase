@@ -1766,6 +1766,12 @@
   "app/related-dots": {
     "none": "Geen {plural}"
   },
+  "app/replica-notice": {
+    "outdated": "Verouderde gegevens",
+    "disconnected": "Deze gegevens zijn mogelijk verouderd: de replicatie vanaf de hoofddatabase is verbroken, dus wijzigingen sindsdien zie je hier niet.",
+    "behind": "Deze gegevens zijn mogelijk verouderd: de replicatie vanaf de hoofddatabase loopt ver achter, dus recente wijzigingen zie je hier nog niet.",
+    "newest": "De nieuwste wijziging hier is van {at}."
+  },
   "app/runtime": {
     "immediate": "Werkt bij zodra er een release is",
     "weekly": "Werkt elke week op een vast moment bij",

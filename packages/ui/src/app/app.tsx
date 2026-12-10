@@ -62,6 +62,7 @@ import { Router, useRouter } from './router'
 import { InResource } from './pages/in-resource'
 import { preloadPages, AccountPage, AssistantPanel, CallRings, ComposedPage, ConnectRoute, CreateRoute, FirstOrganizationPage, GuestCallPage, InvitationsPage, ListPage, MembersPage, OrganizationPage, OrganizationsPage, PublicFormPage, RecordPage, RuntimeUpdateButton, SignInPolicyPage } from './lazy-routes'
 import { StaffBanner } from './staff-banner'
+import { ReplicaNotice } from './replica-notice/replica-notice'
 import { useNavRecent } from './use-nav-recent'
 import { useAppAddress, type CurrentAddress } from './use-app-address'
 import { userMenuFromMeta } from './user-menu-from-meta'
@@ -304,6 +305,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // Staff signed in as the user: their banner shows below the top bar until they stop or the session ends. Below it,
   // the plugins that are off, for an admin.
   const pluginNotice = admin && pluginsOff.length > 0
+  // On a read replica whose replication is disconnected or far behind, that the data may be outdated, for everyone.
+  const outdated = meta.replica !== undefined && meta.replica.replication !== 'streaming'
   const signOutDialog = signingOut && (
     <Dialog
       title={appText('signOutQuestion')}
@@ -371,7 +374,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       onBack={back}
       backIsHistory={backIsHistory}
       sidebarNotice={<NewVersionBanner />}
-      banner={(staff || pluginNotice) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{pluginNotice && <PluginNotice off={pluginsOff} />}</>}
+      banner={(staff || pluginNotice || outdated) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{pluginNotice && <PluginNotice off={pluginsOff} />}{outdated && <ReplicaNotice />}</>}
       search={search.available && inOrganization ? { placeholder: search.placeholder, text: search.text, onTextChange: search.setText, query: search.query, loading: search.loading, groups: search.groups, onSelect: open } : undefined}
       actions={(Actions || bell || reloadButton || runtimeButton || assistantButton) && <>{Actions && <CustomBoundary name="shell.actions" fallback={null}><Actions /></CustomBoundary>}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
       overlays={

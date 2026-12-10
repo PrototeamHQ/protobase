@@ -4,6 +4,7 @@ import { defineRoles, f, resource, view } from '@protobase/schema'
 import { companies } from '../../../test-support/server'
 import { as, createFixtureDb, createTestApp, testAuthenticator, type TestApp } from '../../../test-support/server'
 import { createAdmin } from '../src/create-admin'
+import type { ReplicaState } from '../src/replica/replica-state'
 import { memoryDeviceStore } from '../src/notifications/testing/memory-store'
 import { generateVapidKeys } from '../src/notifications/web-push/keys'
 import packageJson from '../package.json' with { type: 'json' }
@@ -43,6 +44,18 @@ describe('GET /meta', () => {
     expect(await (await app.request('/api/meta', { headers: as(1) })).json()).not.toHaveProperty('appIcon')
     const own = createAdmin({ resources: [companies], db: fixture.db, authenticate: testAuthenticator, icons: { favicon: true, png: [] } })
     expect((await (await own.request('/api/meta', { headers: as(1) })).json()).appIcon).toBe('/protobase.favicon.svg')
+  })
+
+  it('names how the replication of a read replica stands, and its change misses the ETag', async () => {
+    expect(await (await app.request('/api/meta', { headers: as(1) })).json()).not.toHaveProperty('replica')
+    let state: ReplicaState = { replication: 'streaming' }
+    const onReplica = createAdmin({ resources: [companies], db: fixture.db, authenticate: testAuthenticator, replica: { state: () => state, stop: async () => {} } })
+    const streaming = await onReplica.request('/api/meta', { headers: as(1) })
+    expect((await streaming.json()).replica).toEqual({ replication: 'streaming' })
+    state = { replication: 'disconnected', replayedAt: '2026-08-01T12:00:00.000Z' }
+    const disconnected = await onReplica.request('/api/meta', { headers: as(1, 'admin', { 'if-none-match': streaming.headers.get('etag')! }) })
+    expect(disconnected.status).toBe(200)
+    expect((await disconnected.json()).replica).toEqual({ replication: 'disconnected', replayedAt: '2026-08-01T12:00:00.000Z' })
   })
 
   it('answers 304 when If-None-Match matches, and still sends X-Meta-Version', async () => {

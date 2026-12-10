@@ -13,6 +13,7 @@ import { pluginsFor, type PluginRef } from './plugins/plugin-settings'
 import { metaModel } from './meta-model'
 import { withCurrentTenant } from './nav-tenant'
 import { protobaseVersion } from './protobase-version'
+import type { ReplicaState } from './replica/replica-state'
 import { requestAccess, writeOnlyFields } from './request-access'
 import { seesRuntime } from './runtime/runtime-settings'
 import { sourcesFor, type SourceRef } from './sources/source-settings'
@@ -67,6 +68,11 @@ export type CallerMeta = {
   notifications?: { bell?: true; webPushKey?: string }
   /** With `status: {}`: people set their own status, and see the statuses of those they share an organization with. */
   status?: true
+  /**
+   * On a read replica: how its replication stands, and, while it is behind or disconnected, when the newest change it
+   * has was made on the primary, so the admin app says its data is outdated.
+   */
+  replica?: ReplicaState
   /** With `calls`: the app's calls ring people, on any page they have open, through the live stream. */
   calls?: true
   /**
@@ -150,6 +156,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const barItems = bar?.items.filter(shown) ?? []
     const plugins = pluginsFor(deps.plugins, session.user.roles)
     const sources = sourcesFor(deps.sources, session.user.roles)
+    const replica = deps.replica?.state()
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -176,6 +183,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...((deps.bell || deps.webPushKey) && { notifications: { ...(deps.bell && { bell: true as const }), ...(deps.webPushKey && { webPushKey: deps.webPushKey }) } }),
       ...(deps.status && { status: true as const }),
       ...(deps.calls && { calls: true as const }),
+      ...(replica && { replica }),
       ...(relay && { relay }),
       ...(deps.locale && { locale: deps.locale }),
       ...(texts && { texts }),

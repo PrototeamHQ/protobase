@@ -1766,6 +1766,12 @@
   "app/related-dots": {
     "none": "No {plural}"
   },
+  "app/replica-notice": {
+    "outdated": "Outdated data",
+    "disconnected": "This data may be outdated: replication from the main database is disconnected, so changes made since then do not show here.",
+    "behind": "This data may be outdated: replication from the main database is far behind, so recent changes do not show here yet.",
+    "newest": "The newest change here is from {at}."
+  },
   "app/runtime": {
     "immediate": "Updates as soon as a release is out",
     "weekly": "Updates at a set time every week",

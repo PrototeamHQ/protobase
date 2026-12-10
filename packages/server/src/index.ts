@@ -275,6 +275,8 @@ export { definePdf, type PdfComponent, type PdfOptions, type PdfTemplate } from 
 export { startJobs, type DrainResult, type JobsRuntime, type StartJobsOptions } from './jobs/runtime'
 export { retireSchedules } from './jobs/retire-schedules'
 export { writeWhenAllowed } from './jobs/writes-refused'
+export { watchReplica, type ReplicaWatch } from './replica/watch-replica'
+export type { ReplicaState } from './replica/replica-state'
 export { jobsDrainApp } from './jobs/drain-route'
 export { jobsSchema } from './jobs/schema'
 export { jobsSchemaSql } from './jobs/jobs-module'

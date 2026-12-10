@@ -555,6 +555,18 @@ The runtime's exit code says whose a failed command is to fix, so a host can tel
 
 An error is the app's when the frame that threw it, the first past the runtime's own, is in a file of the bundle's folder outside its `node_modules`, as error trackers tell an app's frames from the rest; Protobase's checks throw an `AppError` (exported by `@protobase/server`), which counts as the app's wherever it is thrown. The same rule decides which DSN [an error is reported to](/reference/api/#whose-an-error-is). A crash after the server started still exits with 1.
 
+### Read replicas
+
+The runtime may serve from a read replica of the app's database, such as one on another server with its own address. At start it asks Postgres once whether the database is in recovery (`pg_is_in_recovery()`); on a primary that is all it reads. On a replica it reads how its replication stands every 15 seconds while it serves, from views and functions any database role may read:
+
+| State | |
+| --- | --- |
+| `streaming` | its WAL receiver streams the primary's changes, and it applied all it received, or the newest change it applied is at most 5 minutes old |
+| `behind` | its WAL receiver streams, but it has changes yet to apply and the newest one it applied is more than 5 minutes old |
+| `disconnected` | no WAL receiver streams: it is gone, or starting, waiting or stopping, so the replica gets no changes |
+
+`/api/meta` names it to everyone as `replica`: `{ "replication": "streaming" }`, or `{ "replication": "disconnected", "replayedAt": "2026-08-01T12:00:00.000Z" }`, `replayedAt` being when the newest change the replica applied was made on the primary, left out before it applied any. A page of the admin app on a replica reads `/meta` every 15 seconds while it is in view, and while the replica is behind or disconnected it shows a notice below the top bar that its data may be outdated, and why, with the time of that newest change. A replica that only restores archived WAL, without streaming, counts as disconnected.
+
 ### Mobile releases
 
 :::caution[In development]
