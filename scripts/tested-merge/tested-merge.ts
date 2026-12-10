@@ -6,9 +6,10 @@
 // A pull request's checks run on its head merged into its base as the base stood then, not on the head alone. When the
 // head holds main's previous commit, every base main had before it is already in the head, so that merge holds the
 // head's tree. That holds only for a base on main: a pull request whose base was ever changed, such as one moved from
-// production to main without a new push, may have passed on another branch, so it is checked on main. So is a head
-// any other pull request holds, now or as an earlier head, such as one stacked on it, as the runs of a head do not say
-// which pull request started them.
+// production to main without a new push, may have passed on another branch, so it is checked on main. A head's runs
+// do not say which pull request started them, so only the runs of the pull request's own branch count, and a branch
+// that ever had another pull request, open, merged or closed, is checked on main too. Main's ruleset refuses
+// force-pushes, so main only moves forward and an older base is always in its previous commit.
 //
 // The checks are read per workflow, as the Actions runs of the head's pull request events, not as single check runs: a
 // workflow run a newer one replaced, such as the upgrade check an edited title starts again, stays on the head as a
@@ -18,7 +19,7 @@ import type { Api } from '../release-speed/github'
 interface Pull {
   number: number
   merge_commit_sha: string | null
-  head: { sha: string }
+  head: { sha: string; ref: string; label: string; repo: { full_name: string } | null }
 }
 
 interface Run {
@@ -26,6 +27,8 @@ interface Run {
   path: string
   status: string
   conclusion: string | null
+  head_branch: string | null
+  head_repository: { full_name: string } | null
 }
 
 // The workflow every pull request runs; a head without its run was never tested.
@@ -58,15 +61,19 @@ export const testedMerge = (sha: string, parent: string, tree: string, get: Api,
   const { status } = get<{ status: string }>(`compare/${parent}...${head}?per_page=1`)
   if (status !== 'ahead' && status !== 'identical') return { tested: false, reason: `Pull request #${pull.number}'s head ${head} does not hold main's previous commit ${parent}` }
   if (baseChanges(pull.number) > 0) return { tested: false, reason: `Pull request #${pull.number}'s base branch was changed` }
+  const repository = pull.head.repo?.full_name
+  if (!repository) return { tested: false, reason: `Pull request #${pull.number}'s head repository is gone` }
   // Any other pull request, so a full page needs no next one.
-  const others = get<Pull[]>(`commits/${head}/pulls?per_page=100`).filter((other) => other.number !== pull.number)
-  if (others.length > 0) return { tested: false, reason: `Pull request #${pull.number}'s head ${head} is also in #${others[0]!.number}` }
+  const branchPulls = get<Pull[]>(`pulls?head=${encodeURIComponent(pull.head.label)}&state=all&per_page=100`)
+  const other = branchPulls.find((candidate) => candidate.number !== pull.number)
+  if (other) return { tested: false, reason: `Pull request #${pull.number}'s branch ${pull.head.label} also had #${other.number}` }
 
   const { total_count: total, workflow_runs: runs } = get<{ total_count: number; workflow_runs: Run[] }>(
     `actions/runs?head_sha=${head}&event=pull_request&per_page=100`,
   )
   if (total > runs.length) return { tested: false, reason: `Pull request #${pull.number}'s head ${head} has more workflow runs than one page holds` }
-  const newest = newestPerWorkflow(runs)
+  const own = runs.filter((run) => run.head_branch === pull.head.ref && run.head_repository?.full_name === repository)
+  const newest = newestPerWorkflow(own)
   if (!newest.some((run) => run.path === ciWorkflow)) return { tested: false, reason: `Pull request #${pull.number}'s head ${head} has no ${ciWorkflow} run` }
   const failed = newest.filter((run) => !passed(run))
   if (failed.length > 0) {

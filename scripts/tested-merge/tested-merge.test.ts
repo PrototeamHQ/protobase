@@ -7,11 +7,19 @@ const parent = 'parent-sha'
 const tree = 'main-tree'
 const head = 'head-sha'
 
-type Run = { id: number; path: string; status: string; conclusion: string | null }
+type Run = { id: number; path: string; status: string; conclusion: string | null; head_branch: string; head_repository: { full_name: string } }
 
-const run = (id: number, path: string, conclusion: string | null, status = 'completed'): Run => ({ id, path, status, conclusion })
+const run = (id: number, path: string, conclusion: string | null, status = 'completed', branch = 'feature'): Run => ({
+  id,
+  path,
+  status,
+  conclusion,
+  head_branch: branch,
+  head_repository: { full_name: 'owner/repo' },
+})
 
-const merged = { number: 7, merge_commit_sha: sha, head: { sha: head } }
+const pullHead = { sha: head, ref: 'feature', label: 'owner:feature', repo: { full_name: 'owner/repo' } }
+const merged = { number: 7, merge_commit_sha: sha, head: pullHead }
 
 // An API with the pull requests of `sha`, the head commit's tree, how the head compares with `parent` and the head's
 // pull request workflow runs.
@@ -19,14 +27,14 @@ const github = ({
   pulls,
   headTree = tree,
   compared = 'ahead',
-  headPulls = [merged],
+  branchPulls = [merged],
   runs = [],
   total = runs.length,
 }: {
   pulls: unknown[]
   headTree?: string
   compared?: string
-  headPulls?: unknown[]
+  branchPulls?: unknown[]
   runs?: Run[]
   total?: number
 }) =>
@@ -34,7 +42,7 @@ const github = ({
     if (requested === `commits/${sha}/pulls`) return pulls
     if (requested === `git/commits/${head}`) return { tree: { sha: headTree } }
     if (requested === `compare/${parent}...${head}?per_page=1`) return { status: compared }
-    if (requested === `commits/${head}/pulls?per_page=100`) return headPulls
+    if (requested === `pulls?head=owner%3Afeature&state=all&per_page=100`) return branchPulls
     if (requested === `actions/runs?head_sha=${head}&event=pull_request&per_page=100`) return { total_count: total, workflow_runs: runs }
     throw new Error(`Unexpected path ${requested}`)
   }) as Api
@@ -62,7 +70,7 @@ describe('testedMerge', () => {
   })
 
   it('takes only the pull request merged as the commit', () => {
-    const other = { number: 8, merge_commit_sha: 'other-sha', head: { sha: head } }
+    const other = { number: 8, merge_commit_sha: 'other-sha', head: pullHead }
     expect(testedMerge(sha, parent, tree, github({ pulls: [other] }), unchanged).tested).toBe(false)
   })
 
@@ -81,14 +89,19 @@ describe('testedMerge', () => {
     })
   })
 
-  it('runs the checks when another pull request holds the head, now or as an earlier head, as its runs may be the ones that passed', () => {
-    const sibling = { number: 9, merge_commit_sha: null, head: { sha: head } }
-    const movedOn = { number: 10, merge_commit_sha: null, head: { sha: 'later-sha' } }
-    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, sibling], runs: green }), unchanged)).toEqual({
+  it('runs the checks when the branch ever had another pull request, open, merged or closed', () => {
+    const closed = { number: 9, merge_commit_sha: null, head: pullHead }
+    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], branchPulls: [closed, merged], runs: green }), unchanged)).toEqual({
       tested: false,
-      reason: `Pull request #7's head ${head} is also in #9`,
+      reason: `Pull request #7's branch owner:feature also had #9`,
     })
-    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, movedOn], runs: green }), unchanged).tested).toBe(false)
+  })
+
+  it("counts only the runs of the pull request's own branch, as another branch can push the same head", () => {
+    const elsewhere = [run(9, ciWorkflow, 'failure', 'completed', 'other'), ...green]
+    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], runs: elsewhere }), unchanged).tested).toBe(true)
+    const onlyElsewhere = [run(9, ciWorkflow, 'success', 'completed', 'other')]
+    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], runs: onlyElsewhere }), unchanged).tested).toBe(false)
   })
 
   it('runs the checks when a workflow failed or is still running', () => {
