@@ -132,13 +132,13 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
    * turned push on here before is registered again.
    */
   const adopt = async (signedIn: PushUser) => {
-    if (!(await provider.detect())) return
     const record = await records.read()
     if (record && record.userId !== signedIn.id) return drop()
     if (!signedIn.own) return
     const choice = choices.of(signedIn.id)
     if (record && choice === 'off') return removeHere(record)
     if (!record && choice !== 'on') return
+    if (!(await provider.detect())) return
     if ((await provider.permission()) !== 'granted') {
       if (record) await drop()
       return

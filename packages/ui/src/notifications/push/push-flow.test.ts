@@ -38,6 +38,7 @@ const setup = (options: Options = {}) => {
   let generation = 1
   let attempts = 0
   let signedIn: PushUser | undefined = alice
+  let detected = 0
   const stored = new Map<string, string>()
   const choices = storagePushChoices(() => ({
     getItem: (key) => stored.get(key) ?? null,
@@ -48,7 +49,10 @@ const setup = (options: Options = {}) => {
   }))
   for (const [id, choice] of Object.entries(options.choices ?? {})) choices.set(id, choice)
   const provider: PushProvider = {
-    detect: async () => options.detect ?? true,
+    detect: async () => {
+      detected += 1
+      return options.detect ?? true
+    },
     permission: async () => permission,
     requestPermission: async () => {
       log.push('ask')
@@ -91,7 +95,7 @@ const setup = (options: Options = {}) => {
     report: (error) => reported.push(error),
     waitMs: 10,
   })
-  return { flow, log, reported, record: () => record, choices, signIn: (user: PushUser | undefined) => (signedIn = user) }
+  return { flow, log, reported, record: () => record, choices, detects: () => detected, signIn: (user: PushUser | undefined) => (signedIn = user) }
 }
 
 describe('pushFlow turning push on', () => {
@@ -184,10 +188,11 @@ describe('pushFlow turning push off', () => {
 })
 
 describe('pushFlow taking a user in', () => {
-  it('registers no one by itself who never turned push on here', async () => {
-    const { flow, log } = setup()
+  it('registers no one by itself who never turned push on here, without asking the provider anything', async () => {
+    const { flow, log, detects } = setup()
     await flow.adopt(alice)
     expect(log).toEqual([])
+    expect(detects()).toBe(0)
   })
 
   it('registers by itself, never asking, a user who turned push on here before', async () => {
