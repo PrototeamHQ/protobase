@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import type { RecordCall } from '@protobase/client'
-import { useAdminMeta } from '../app/meta-gate'
 import { useClient } from '../data/api-provider'
+import { MetaContext } from '../data/meta-context'
 import { keys } from '../data/query-keys'
 import { useRelay } from '../relay/relay-context'
 import { followRecordCalls } from './follow-record-calls'
@@ -16,7 +16,8 @@ import { followRecordCalls } from './follow-record-calls'
 export const useRecordCalls = (resource: string, recordKey: string) => {
   const client = useClient()
   const queryClient = useQueryClient()
-  const app = Boolean(useAdminMeta().relay)
+  // Outside the admin app, as under an `ApiProvider` of its own, there is no `/meta`, so no relay.
+  const app = Boolean(useContext(MetaContext)?.relay)
   const context = useRelay()
   const key = keys.recordCalls(resource, recordKey)
   const query = useQuery({ queryKey: key, queryFn: () => client.calls(resource, recordKey) })
