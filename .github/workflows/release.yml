@@ -1,13 +1,14 @@
 name: release
 
-# Every push to main is released when it holds a fix, feature or breaking change: the checks pass, the pushed commits
-# follow Conventional Commits, then scripts/release.mjs tags the pushed commit vx.y.z, without a commit to main, the
-# tag is pushed with a GitHub release, and the packages are published to npm and the images to GitHub's registry at the
-# tag's version, which scripts/stamp-version.mjs writes into the package.json files in the runner. Run by hand
-# without a tag, it releases main's head as a push does: a push made with GITHUB_TOKEN, such as an auto-merge, starts
-# no workflow, but a dispatch always does. Run by hand with a tag, it publishes the packages at that existing tag,
-# skipping versions npm already has, and the images, to repeat a missed publish. The checks run the Postgres suite in
-# full on every release of main. See docs/website/src/content/docs/reference/versioning.md.
+# Every push to main is released when it holds a fix, feature or breaking change: the checks pass, on main or as the
+# merged pull request's head when it holds the same tree, the pushed commits follow Conventional Commits, then
+# scripts/release.mjs tags the pushed commit vx.y.z, without a commit to main, the tag is pushed with a GitHub release,
+# and the packages are published to npm and the images to GitHub's registry at the tag's version, which
+# scripts/stamp-version.mjs writes into the package.json files in the runner. Run by hand without a tag, it releases
+# main's head as a push does: a push made with GITHUB_TOKEN, such as an auto-merge, starts no workflow, but a dispatch
+# always does. Run by hand with a tag, it publishes the packages at that existing tag, skipping versions npm already
+# has, and the images, to repeat a missed publish. The checks that run on main run the Postgres suite in full. See
+# docs/website/src/content/docs/reference/versioning.md.
 on:
   push:
     branches: [main]
@@ -20,13 +21,14 @@ on:
         required: false
         default: ''
 
-# Plan, pack and the checks of every run start at once. From the tag onward each job has a concurrency group of its
-# own, so one run at a time cuts a tag, publishes or builds an image, while another run's earlier jobs go on
-# beside it. GitHub starts a group's jobs in the order they began to wait, and queue: max keeps every one waiting
-# instead of cancelling all but the newest, so no run that cut a tag misses its publish. A run's job waits only once
-# the same run's previous job ended, and that job ran after the older run's, so every stage keeps the order of the
-# tags: a newer run reads the tags after the older run pushed its own, and npm and the registry get the releases
-# oldest first. A run whose plan predicted a tag an older run took meanwhile packs again in its release job.
+# Plan, pack and tested of every run start at once, and the checks once tested found them needed. From the tag onward
+# each job has a concurrency group of its own, so one run at a time cuts a tag, publishes or builds an image, while
+# another run's earlier jobs go on beside it. GitHub starts a group's jobs in the order they began to wait, and queue:
+# max keeps every one waiting instead of cancelling all but the newest, so no run that cut a tag misses its publish. A
+# run's job waits only once the same run's previous job ended, and that job ran after the older run's, so every stage
+# keeps the order of the tags: a newer run reads the tags after the older run pushed its own, and npm and the registry
+# get the releases oldest first. A run whose plan predicted a tag an older run took meanwhile packs again in its release
+# job.
 jobs:
   # The tag this push would cut (scripts/release.mjs --dry-run prints it), or none, so the pack job can start at once.
   # A run by hand without a tag is a release of main's head, so it runs every job a push does, and only from main.
@@ -150,10 +152,34 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The checks start at once, without plan's answer, so they run the Postgres suite in full, as the last fail-safe, on
-  # every push, whether or not it cuts a release.
-  check:
+  # Whether main's head is a pull request's squash merge whose head holds the same tree and passed every check
+  # (scripts/tested-merge): its checks then ran on exactly this code, and the release skips them.
+  tested:
     if: ${{ !inputs.tag }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.tested.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Find whether the merged pull request's head was tested on this tree
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/tested-merge/main.ts
+
+  # The checks of a commit no pull request tested on its tree, such as one merged while behind main or a push without a
+  # pull request. They start without plan's answer, so they run the Postgres suite in full, as the last fail-safe,
+  # whether or not the push cuts a release.
+  check:
+    needs: tested
+    if: ${{ !inputs.tag && needs.tested.outputs.tested != 'true' }}
     uses: ./.github/workflows/ci.yml
     with:
       postgres: true
@@ -207,7 +233,7 @@ jobs:
   # It waits for pack too, though only publish uses the packages, so a slow pack cannot let a newer run publish first.
   # A run that packs nothing, as plan found nothing to release, still runs it, which then tags nothing.
   release:
-    needs: [plan, pack, try, runner, check, commits]
+    needs: [plan, pack, try, runner, tested, check, commits]
     if: ${{ !cancelled() && !failure() && !inputs.tag }}
     concurrency:
       group: release-tag
@@ -372,7 +398,7 @@ jobs:
   # itself. It runs for releases of main only, a failed dispatch neither fails nor holds up the release, and the report
   # measures a release up to its last job before this one (scripts/release-speed/timings.ts).
   release-speed:
-    needs: [plan, pack, try, runner, check, commits, release, publish, image, image-dev]
+    needs: [plan, pack, try, runner, tested, check, commits, release, publish, image, image-dev]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     continue-on-error: true

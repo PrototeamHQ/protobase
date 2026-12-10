@@ -72,7 +72,7 @@ Every push to `main` with a fix, feature or breaking change is released by `.git
 
 ## CI
 
-Pushes to `main` run what they affect, on `CHECK_RUNNER`. Pull requests check all on GitHub's; a branch without one has no checks. Before 1.0 a breaking change skips the upgrade check on its pull request, and on each push to `main` until the next release.
+Pushes to `main` run what they affect, on `CHECK_RUNNER`, unless the merged pull request's head passed on the same tree. Pull requests check all on GitHub's; a branch without one has no checks. Before 1.0 a breaking change skips the upgrade check on its pull request, and on each push to `main` until the next release.
 
 - A test that reads a file or starts a process by path needs a rule in `scripts/affected/rules.mjs`, or a change to that file skips it.
 - `CHECK_BASE=main bun run check` runs only what the branch's changes, uncommitted ones too, affect.

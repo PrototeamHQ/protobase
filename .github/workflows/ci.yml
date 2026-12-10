@@ -4,7 +4,8 @@ on:
   pull_request:
   push:
     branches: [production]
-  # The release workflow runs these checks before it releases, with the Postgres suite in full.
+  # The release workflow runs these checks before it releases, with the Postgres suite in full, unless the merged pull
+  # request's head passed them on the same tree.
   workflow_call:
     inputs:
       postgres:
