@@ -15,6 +15,3 @@ reviews:
   # Generated SQL recordings: the check job's replay proves them, and one large recording made the review skip a whole PR.
   path_filters:
     - "!**/*.sql.json"
-  auto_review:
-    # Reviews are requested by a scheduled '@coderabbitai review' once CI is green, so none runs on open or push.
-    enabled: false
