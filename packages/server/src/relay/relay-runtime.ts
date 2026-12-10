@@ -75,7 +75,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const tellPeople = (db: Db, userIds: readonly string[], event: PeopleEvent) => jobs.queue(db, peopleCommands(crypto.randomUUID(), userIds, event))
 
   // Tells the pages on a record's channel its calls changed, through the relay's ordered sends.
-  const announceCalls = (db: Db, record: { resource: string; key: string }, items: readonly unknown[]) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record, items))
+  const announceCalls = (db: Db, record: { resource: string; key: string }) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record))
 
   return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, routes: () => ticketRoutes({ deps, options, models, organizations, jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
 }

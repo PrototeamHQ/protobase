@@ -450,25 +450,33 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(await bob.joinWith('live:resealed', { live: await seal(keys.ticketKey, ahead) })).toBe('ok')
   })
 
-  it("publishes a conversation's calls on its channel as they change, to the pages of its members", async () => {
+  it("tells a conversation's members on its channel that its calls changed, without the calls, which only its readers read", async () => {
+    // Alice is a member of the conversation whose role reads no conversations: she hears that its calls changed, and
+    // nothing of them.
     const alice = await connect((await signIn('alice@example.com')).token)
     expect(await alice.join('conversations/1')).toBe('ok')
-    const calls = () => alice.frames.filter((frame) => frame[2] === 'conversations/1' && frame[3] === 'calls').map((frame) => (frame[4] as { items: { started_by: string; ended_at: string | null }[] }).items)
+    const told = () => alice.frames.filter((frame) => frame[2] === 'conversations/1' && frame[3] === 'calls').map((frame) => frame[4])
 
-    // Bob starts the call from his member socket: Alice's page hears it going on, then over once he leaves.
+    // Bob starts the call from his member socket, then leaves it; he reads it through the record's calls endpoint.
     const { token } = await signIn('bob@example.com')
+    const calls = async () => ((await (await app.request(`${origin}/api/v1/conversations/1:calls`, { headers: { authorization: `Bearer ${token}`, origin } })).json()) as { items: { started_by: string; ended_at: string | null }[] }).items
     const member = new npmWs.WebSocket(`${appUrl.replace(/^http/, 'ws')}/api/functions/call`, { headers: { authorization: `Bearer ${token}` } })
-    await new Promise((resolve, reject) => (member.once('open', resolve), member.once('error', reject)))
-    member.send(JSON.stringify({ type: 'join' }))
-    await vi.waitFor(async () => {
-      await drained()
-      expect(calls().at(-1)).toEqual([expect.objectContaining({ started_by: people.bob, ended_at: null })])
-    })
-    member.send(JSON.stringify({ type: 'leave' }))
-    await vi.waitFor(async () => {
-      await drained()
-      expect(calls().at(-1)).toEqual([expect.objectContaining({ started_by: people.bob, ended_at: expect.any(String) })])
-    })
-    member.close()
+    try {
+      await new Promise((resolve, reject) => (member.once('open', resolve), member.once('error', reject)))
+      member.send(JSON.stringify({ type: 'join' }))
+      await vi.waitFor(async () => {
+        await drained()
+        expect(told()).toEqual([{}])
+      })
+      expect(await calls()).toEqual([expect.objectContaining({ started_by: people.bob, ended_at: null })])
+      member.send(JSON.stringify({ type: 'leave' }))
+      await vi.waitFor(async () => {
+        await drained()
+        expect(told()).toEqual([{}, {}])
+      })
+      expect(await calls()).toEqual([expect.objectContaining({ started_by: people.bob, ended_at: expect.any(String) })])
+    } finally {
+      member.close()
+    }
   })
 })

@@ -30,27 +30,21 @@ const setup = (transport: 'record' | 'relay' | 'visitor') => {
 }
 
 describe('followRecordCalls', () => {
-  it("follows the calls on the record's relay channel in an app with the relay, and joins no record channel", () => {
+  it("reads the calls again as the record's relay channel says they changed in an app with the relay, and joins no record channel", () => {
     const { client, relay, leave, store, follower, stop } = setup('relay')
-    expect(relay.join).toHaveBeenCalledWith('conversations/7')
-    store.handlers.onPublished!({ channel: 'conversations/7', event: 'calls', payload: { items: calls } })
-    expect(follower.set).toHaveBeenCalledWith(calls)
+    expect(relay.join).toHaveBeenCalledWith('conversations/7', follower.reread)
+    store.handlers.onPublished!({ channel: 'conversations/7', event: 'calls', payload: {} })
+    expect(follower.reread).toHaveBeenCalledTimes(1)
     // Another channel's calls, or another event on this one, are not this record's calls.
-    store.handlers.onPublished!({ channel: 'conversations/8', event: 'calls', payload: { items: [] } })
-    store.handlers.onPublished!({ channel: 'conversations/7', event: 'presence_changed', payload: { items: [] } })
-    expect(follower.set).toHaveBeenCalledTimes(1)
+    store.handlers.onPublished!({ channel: 'conversations/8', event: 'calls', payload: {} })
+    store.handlers.onPublished!({ channel: 'conversations/7', event: 'presence_changed', payload: {} })
+    expect(follower.reread).toHaveBeenCalledTimes(1)
+    expect(follower.set).not.toHaveBeenCalled()
     stop()
     expect(leave).toHaveBeenCalled()
-    expect(client.channel).not.toHaveBeenCalled()
-  })
-
-  it('reads the calls again after the relay was down, or once the page joined the channel it was added to', () => {
-    const { store, follower } = setup('relay')
-    store.handlers.onResync!()
-    store.handlers.onJoined!('conversations/8')
+    store.handlers.onPublished!({ channel: 'conversations/7', event: 'calls', payload: {} })
     expect(follower.reread).toHaveBeenCalledTimes(1)
-    store.handlers.onJoined!('conversations/7')
-    expect(follower.reread).toHaveBeenCalledTimes(2)
+    expect(client.channel).not.toHaveBeenCalled()
   })
 
   it("follows nothing for a visitor in an app with the relay, who has none: never the record's own channel", () => {

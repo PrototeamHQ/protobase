@@ -22,17 +22,14 @@ const overRecordChannel = (client: Client, resource: string, key: string, follow
   }
 }
 
-// The record's channel of the relay, `<resource>/<key>`, joined while followed; only the app publishes there. Read again
-// after the socket was down, or once the person was added to the channel.
+// The record's channel of the relay, `<resource>/<key>`, joined while followed. Only the app publishes there, and with no
+// calls, as a channel's members need not read its record: the calls are read again through the record's calls
+// endpoint, which checks that they do, as they are each time the socket joins the channel, after a reconnect too.
 const overRelay = ({ relay, store }: RelayContextValue, channel: string, follower: CallsFollower) => {
-  const leave = relay.join(channel)
-  const offCalls = store.onPublished((published) => published.channel === channel && published.event === callsChannelEvent && follower.set((published.payload as { items: RecordCall[] }).items))
-  const offResync = store.onResync(follower.reread)
-  const offJoined = store.onJoined((joined) => joined === channel && follower.reread())
+  const leave = relay.join(channel, follower.reread)
+  const offCalls = store.onPublished((published) => published.channel === channel && published.event === callsChannelEvent && follower.reread())
   return () => {
     offCalls()
-    offResync()
-    offJoined()
     leave()
   }
 }

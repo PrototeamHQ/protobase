@@ -8,10 +8,10 @@ import { useRelay } from '../relay/relay-context'
 import { followRecordCalls } from './follow-record-calls'
 
 /**
- * A record's latest calls, the one going on first, kept current as the server sends them whenever they change: over the
- * record's channel of the app's realtime relay when it has one, else over the record's own channel, on the one socket
- * the page shares for every channel it holds. Either way, following a record's calls opens no connection of its own
- * on a page that holds a channel already.
+ * A record's latest calls, the one going on first, kept current whenever they change: read again as the record's channel
+ * of the app's realtime relay says they changed when the app has one, else as the server sends them on the record's
+ * own channel, on the one socket the page shares for every channel it holds. Either way, following a record's calls
+ * opens no connection of its own on a page that holds a channel already.
  */
 export const useRecordCalls = (resource: string, recordKey: string) => {
   const client = useClient()
