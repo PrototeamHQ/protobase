@@ -31,6 +31,7 @@ const mocking = [
   'packages/cli/src/project/project-admin.test.ts',
   'packages/cli/src/runner.test.ts',
   'packages/cli/src/serve/crash-reports.test.ts',
+  'packages/cli/src/serve/lifecycle.test.ts',
   'packages/cli/src/serve/signals.test.ts',
   'packages/cli/src/supabase/register.test.ts',
   'packages/cli/src/supabase/functions/samples.test.ts',

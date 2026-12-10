@@ -2,7 +2,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import pg from 'pg'
-import { backgroundSettled, checkAi, configExports, createFileCleanup, retireSchedules, startJobs, watchReplica, writeWhenAllowed, type ErrorReporter } from '@protobase/server'
+import { backgroundSettled, checkAi, configExports, createFileCleanup, retireSchedules, startJobs, watchReplica, writeWhenAllowed, type ErrorReporter, type ReplicaWatch } from '@protobase/server'
 import { servedAdmin } from '../project/served-admin'
 import { openAppDatabase } from '../project/pg-db'
 import { buildProject, type AppDatabase } from '../config/build-project'
@@ -66,6 +66,8 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
   if (!env.databaseUrl) throw new Error('No database: set DATABASE_URL')
   const database = openDb(env.databaseUrl)
   const { db } = database
+  // The replica watch once it started, which a start that fails after it stops before it drains the pool.
+  let watching: ReplicaWatch | undefined
   const startJobsAndListen = async () => {
     // The app, built from its config at serve time: its references loaded, auth and the authenticator made.
     const project = await buildProject(config, database)
@@ -74,6 +76,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     if (env.startupChecks) checkAi({ models: resources.map((resource) => resource.toModel()), views: views.map((source) => source.toModel()), assistant: project.options?.assistant, env: process.env })
     // Whether the database is a read replica, read once; on one, how its replication stands, read again while it serves
     const replica = await watchReplica(db, (error) => console.error(error))
+    watching = replica
     const { admin, jobs: definitions } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket, replica)
     const jobs = definitions.length > 0 ? await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, work: env.runJobs, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) : undefined
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
@@ -88,7 +91,6 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     const server = createAdaptorServer({ fetch: withClientAddress(app.fetch, env.trustedProxies), overrideGlobalObjects: false, websocket: { server: sockets } }) as Server
     const closeServer = serverCloser(server)
     await listen(server, env.port, env.host).catch(async (error: Error) => {
-      await replica.stop()
       await retiring?.stop()
       await jobs?.stop()
       throw error
@@ -99,6 +101,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     return { server, closeServer, admin, sockets, jobs, retiring, prune, replica, resources, files: project.files }
   }
   const { server, closeServer, admin, sockets, jobs, retiring, prune, replica, resources, files } = await startJobsAndListen().catch(async (error: Error) => {
+    await watching?.stop()
     await db.destroy()
     throw error
   })
