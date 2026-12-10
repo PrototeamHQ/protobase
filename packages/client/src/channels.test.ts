@@ -184,6 +184,22 @@ describe('channelsClient', () => {
     expect(server.sockets).toHaveLength(2)
   })
 
+  it('joins a channel taken again by a listener of the refusal on a new socket', async () => {
+    const { client, socket, openAndJoin, server } = setup()
+    let room = client.channel('rooms', 1)
+    await openAndJoin()
+    const off = room.onStatus(() => {
+      off()
+      room.leave()
+      room = client.channel('rooms', 1)
+    })
+    socket().drop(1008, 'Refused')
+    expect(room.status()).toEqual({ state: 'joining' })
+    await openAndJoin()
+    expect(server.sockets).toHaveLength(2)
+    expect(room.status()).toEqual({ state: 'joined' })
+  })
+
   it('backs off a socket that closes as soon as it opens, and connects again at once after a steady one drops', async () => {
     const { client, socket, server } = setup(undefined, (attempt) => 1000 * 2 ** attempt)
     client.channel('rooms', 1)

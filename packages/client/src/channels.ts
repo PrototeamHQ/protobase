@@ -133,10 +133,12 @@ export const channelsClient = (options: Omit<ConnectionOptions, 'onOpen' | 'onDo
       byName.clear()
       for (const channel of joined.values()) if (channel.status.state === 'joined') setStatus(channel, { state: 'joining' })
     },
-    // A refused socket ends every channel on it, like a refused join or a channel the server closed.
+    // A refused socket ends every channel on it, like a refused join or a channel the server closed. A listener may
+    // leave one and take another meanwhile, which a later `start` joins, so only the channels of the socket are ended.
     onRefused: (error) => {
       byName.clear()
-      for (const [id, channel] of joined) {
+      for (const [id, channel] of [...joined]) {
+        if (joined.get(id) !== channel) continue
         if (channel.holders === 0) {
           forget(id)
           continue
