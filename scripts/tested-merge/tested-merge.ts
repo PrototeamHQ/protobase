@@ -3,6 +3,11 @@
 // them. A pull request merged while behind main holds another tree, and a push without a pull request has no checks,
 // so both are checked on main first.
 //
+// A pull request's checks run on its head merged into its base as the base stood then, not on the head alone. When the
+// head holds main's previous commit, every base main had before it is already in the head, so that merge holds the
+// head's tree. That holds only for a base on main: a pull request whose base was ever changed, such as one moved from
+// production to main without a new push, may have passed on another branch, so it is checked on main.
+//
 // The checks are read per workflow, as the Actions runs of the head's pull request events, not as single check runs: a
 // workflow run a newer one replaced, such as the upgrade check an edited title starts again, stays on the head as a
 // cancelled check run, while the newest run of each workflow says how the head fared.
@@ -36,14 +41,21 @@ const newestPerWorkflow = (runs: Run[]) => {
   return [...newest.values()]
 }
 
-/** Whether `sha`, whose tree is `tree`, was tested as a pull request's head, and why. */
-export const testedMerge = (sha: string, tree: string, get: Api) => {
+/** The number of times a pull request's base branch was changed. */
+export type BaseChanges = (pull: number) => number
+
+/** Whether `sha`, whose tree is `tree` and whose parent on main is `parent`, was tested as a pull request's head. */
+export const testedMerge = (sha: string, parent: string, tree: string, get: Api, baseChanges: BaseChanges) => {
   const pull = get<Pull[]>(`commits/${sha}/pulls`).find((candidate) => candidate.merge_commit_sha === sha)
   if (!pull) return { tested: false, reason: `No pull request was merged as ${sha}` }
 
   const head = pull.head.sha
   const headTree = get<{ tree: { sha: string } }>(`git/commits/${head}`).tree.sha
   if (headTree !== tree) return { tested: false, reason: `Pull request #${pull.number}'s head ${head} holds another tree than ${sha}: it was behind main` }
+  // `ahead` or `identical`: the head holds main's previous commit.
+  const { status } = get<{ status: string }>(`compare/${parent}...${head}?per_page=1`)
+  if (status !== 'ahead' && status !== 'identical') return { tested: false, reason: `Pull request #${pull.number}'s head ${head} does not hold main's previous commit ${parent}` }
+  if (baseChanges(pull.number) > 0) return { tested: false, reason: `Pull request #${pull.number}'s base branch was changed` }
 
   const { total_count: total, workflow_runs: runs } = get<{ total_count: number; workflow_runs: Run[] }>(
     `actions/runs?head_sha=${head}&event=pull_request&per_page=100`,

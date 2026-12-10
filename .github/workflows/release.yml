@@ -153,7 +153,8 @@ jobs:
           retention-days: 1
 
   # Whether main's head is a pull request's squash merge whose head holds the same tree and passed every check
-  # (scripts/tested-merge): its checks then ran on exactly this code, and the release skips them.
+  # (scripts/tested-merge): its checks then ran on exactly this code, and the release skips them, all but the upgrade
+  # from the last release below.
   tested:
     if: ${{ !inputs.tag }}
     runs-on: ubuntu-latest
@@ -165,6 +166,9 @@ jobs:
       tested: ${{ steps.tested.outputs.tested }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pushed commit's parent, which the head must hold.
+          fetch-depth: 2
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -173,6 +177,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/tested-merge/main.ts
+
+  # The pull request upgraded an app from its base, while main upgrades one from the last release, which can be older
+  # than that base, so a tested merge still runs this upgrade check, as the checks below would (ci.yml's upgrade job).
+  serve-executable:
+    needs: tested
+    if: ${{ !inputs.tag && needs.tested.outputs.tested == 'true' }}
+    uses: ./.github/workflows/serve-executable.yml
+
+  upgrade:
+    needs: [tested, serve-executable]
+    if: ${{ !inputs.tag && needs.tested.outputs.tested == 'true' }}
+    uses: ./.github/workflows/upgrade.yml
+    with:
+      release: true
 
   # The checks of a commit no pull request tested on its tree, such as one merged while behind main or a push without a
   # pull request. They start without plan's answer, so they run the Postgres suite in full, as the last fail-safe,
@@ -233,7 +251,7 @@ jobs:
   # It waits for pack too, though only publish uses the packages, so a slow pack cannot let a newer run publish first.
   # A run that packs nothing, as plan found nothing to release, still runs it, which then tags nothing.
   release:
-    needs: [plan, pack, try, runner, tested, check, commits]
+    needs: [plan, pack, try, runner, tested, check, serve-executable, upgrade, commits]
     if: ${{ !cancelled() && !failure() && !inputs.tag }}
     concurrency:
       group: release-tag
@@ -398,7 +416,8 @@ jobs:
   # itself. It runs for releases of main only, a failed dispatch neither fails nor holds up the release, and the report
   # measures a release up to its last job before this one (scripts/release-speed/timings.ts).
   release-speed:
-    needs: [plan, pack, try, runner, tested, check, commits, release, publish, image, image-dev]
+    needs:
+      [plan, pack, try, runner, tested, check, serve-executable, upgrade, commits, release, publish, image, image-dev]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     continue-on-error: true
