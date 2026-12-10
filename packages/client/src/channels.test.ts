@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decodeBinaryFrame, encodeBinaryFrame } from './channel-binary-frame'
-import { pingMs, type SocketLike } from './channel-connection'
+import { pingMs, steadyMs, type SocketLike } from './channel-connection'
 import type { PresenceEntry, ServerMessage } from './channel-types'
 import { channelsClient } from './channels'
 
 // A server end of the sockets the client opens: what each was sent, a binary frame as its message with its bytes as
 // `payload`, and a way to answer.
 const fakeServer = () => {
-  const sockets: Array<SocketLike & { sent: Record<string, unknown>[]; protocols: string[]; reply: (message: ServerMessage) => void; replyBytes: (header: Record<string, unknown>, bytes: number[]) => void; drop: () => void; opened: () => void }> = []
+  const sockets: Array<SocketLike & { sent: Record<string, unknown>[]; protocols: string[]; reply: (message: ServerMessage) => void; replyBytes: (header: Record<string, unknown>, bytes: number[]) => void; drop: (code?: number, reason?: string) => void; opened: () => void }> = []
   const open = (_url: string, protocols: string[]) => {
     const socket = {
       readyState: 0,
@@ -21,10 +21,10 @@ const fakeServer = () => {
       close: vi.fn(() => socket.drop()),
       reply: (message: ServerMessage) => socket.onmessage?.({ data: JSON.stringify(message) }),
       replyBytes: (header: Record<string, unknown>, bytes: number[]) => socket.onmessage?.({ data: encodeBinaryFrame(header, new Uint8Array(bytes)) }),
-      drop: () => {
+      drop: (code?: number, reason?: string) => {
         if (socket.readyState === 3) return
         socket.readyState = 3
-        socket.onclose?.({})
+        socket.onclose?.({ code, reason })
       },
       opened: () => {
         socket.readyState = 1
@@ -39,9 +39,9 @@ const fakeServer = () => {
 
 const entry = (id: string, user: string, state: unknown): PresenceEntry => ({ id, user, state })
 
-const setup = (token?: () => Promise<string | undefined>) => {
+const setup = (token?: () => Promise<string | undefined>, retryDelay: (attempt: number) => number = () => 1000) => {
   const server = fakeServer()
-  const client = channelsClient({ url: () => 'ws://app.test/api/channels', socket: server.open, retryDelay: () => 1000, ...(token && { token }) })
+  const client = channelsClient({ url: () => 'ws://app.test/api/channels', socket: server.open, retryDelay, ...(token && { token }) })
   const socket = () => server.sockets.at(-1)!
   // Opens the latest socket and answers its joins with the channels' names.
   const openAndJoin = async () => {
@@ -163,6 +163,47 @@ describe('channelsClient', () => {
     expect(socket().close).toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1000)
     expect(server.sockets).toHaveLength(3)
+  })
+
+  it('does not connect again after the server refuses the socket, and ends its channels with the reason', async () => {
+    const { client, socket, openAndJoin, server } = setup()
+    const room = client.channel('rooms', 1)
+    await openAndJoin()
+    const waiting = client.channel('rooms', 2)
+    socket().drop(1008, "This app's realtime goes through the platform's realtime relay")
+    const error = { code: 'connection-refused', message: "This app's realtime goes through the platform's realtime relay" }
+    expect(room.status()).toEqual({ state: 'closed', error })
+    expect(waiting.status()).toEqual({ state: 'refused', error })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(server.sockets).toHaveLength(1)
+
+    room.leave()
+    waiting.leave()
+    client.channel('rooms', 3)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.sockets).toHaveLength(2)
+  })
+
+  it('backs off a socket that closes as soon as it opens, and connects again at once after a steady one drops', async () => {
+    const { client, socket, server } = setup(undefined, (attempt) => 1000 * 2 ** attempt)
+    client.channel('rooms', 1)
+    await vi.advanceTimersByTimeAsync(0)
+    socket().opened()
+    socket().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(server.sockets).toHaveLength(2)
+    socket().opened()
+    socket().drop()
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(server.sockets).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(server.sockets).toHaveLength(3)
+
+    socket().opened()
+    await vi.advanceTimersByTimeAsync(steadyMs)
+    socket().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(server.sockets).toHaveLength(4)
   })
 
   it('shares a channel between its holders, and closes the socket after the last channel is left', async () => {
