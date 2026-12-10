@@ -4,7 +4,7 @@ import type { Locale } from '@protobase/schema/internal'
 import { nativeAuthFetch, type NativeBridge } from '../app/native-auth-fetch'
 import { nativeSignInBridge } from './native-sign-in'
 import { pushNotifications, type PushNotifications } from '../notifications/push/push-notifications'
-import type { PushUser } from '../notifications/push/web-push'
+import type { PushUser } from '../notifications/push/push-flow'
 import { useStartCache } from '../data/start-cache/start-cache'
 import { customSchemeAuth, isHttpOrigin } from './custom-scheme-auth'
 import { enterAfterUpdate } from './enter-after-update'
@@ -206,7 +206,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       if (answer.status !== 'modified') throw new Error('The app answered /meta without its content')
       return { appName: answer.meta.appName, ...(answer.meta.notifications?.webPushKey && { webPushKey: answer.meta.notifications.webPushKey }) }
     }
-    return pushNotifications({ ...(nativeBridge && { nativeBridge }), devices: client.devices, meta, user: () => pushUser.current })
+    return pushNotifications({ inApp: nativeBridge !== undefined, devices: client.devices, meta, user: () => pushUser.current })
   }, [session, origin, nativeBridge])
 
   forgetPush.current = push.forget

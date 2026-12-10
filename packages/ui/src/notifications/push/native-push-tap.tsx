@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { reportError } from '../../app/error-reporting'
 import { pageKept } from '../../app/live-update/kept-page'
 import type { NativeBridge } from '../../app/native-auth-fetch'
 import { useRouter } from '../../app/router'
 import { useAuth } from '../../auth/auth-provider'
 import { guarded } from '../../lib/guarded'
-import { pushPluginName } from './native-push'
 import { nativeTapGate } from './native-tap-gate'
 import { nativeTapTarget, type NativeTapTarget } from './native-tap'
 import { reloadTap } from './reload-tap'
@@ -23,23 +23,19 @@ export const openNativeTap = async (target: NativeTapTarget, { bridge, navigate 
   await bridge.nativePromise(externalPlugin, 'open', { url: target.url })
 }
 
-// The data the phone hands the app with a tap, `{ notification: { data } }`: FCM's data on Android, the whole APNs
-// payload on iOS.
-const tapData = (action: unknown) => (typeof action === 'object' && action !== null ? (action as { notification?: { data?: unknown } }).notification?.data : undefined)
-
 /**
- * Listens for taps on a push in the iOS and Android app, warm or from a cold start, which the plugin keeps for this first
- * listener, and opens each once the sign-in is known, for the user signed in then (`nativeTapTarget`). A tap that
- * arrives while the app reloads into a live update is opened by the page it reloads into (`reloadTap`). Renders nothing.
+ * Listens for taps on a push in the iOS and Android app through the page's push provider, warm or from a cold start,
+ * and opens each once the sign-in is known, for the user signed in then (`nativeTapTarget`). A tap that arrives while
+ * the app reloads into a live update is opened by the page it reloads into (`reloadTap`). Renders nothing.
  */
 export const NativePushTap = ({ nativeBridge, apiOrigin }: { nativeBridge: NativeBridge; apiOrigin: string }) => {
-  const { state } = useAuth()
+  const { state, push } = useAuth()
   const { navigate, basePath } = useRouter()
   const userId = state.kind === 'signed-in' ? state.user.id : undefined
   const open = useRef<(data: unknown) => void>(() => {})
   open.current = (data) => {
     const target = nativeTapTarget(data, { apiOrigin, userId, basePath })
-    if (target) void openNativeTap(target, { bridge: nativeBridge, navigate })
+    if (target) openNativeTap(target, { bridge: nativeBridge, navigate }).catch(reportError)
   }
   const [gate] = useState(() => nativeTapGate((data) => open.current(data)))
   const [carry] = useState(() => {
@@ -50,11 +46,10 @@ export const NativePushTap = ({ nativeBridge, apiOrigin }: { nativeBridge: Nativ
   useEffect(() => gate.settle(state.kind !== 'loading'), [gate, state.kind, userId])
 
   useEffect(() => {
-    if (!nativeBridge.isPluginAvailable(pushPluginName)) return
-    const listener = nativeBridge.addListener(pushPluginName, 'pushNotificationActionPerformed', (action) => (carry ? carry.receive(tapData(action), gate.tap) : gate.tap(tapData(action))))
+    const stop = push.taps((data) => (carry ? carry.receive(data, gate.tap) : gate.tap(data)))
     carry?.resume(gate.tap)
-    return () => void listener.remove()
-  }, [nativeBridge, gate, carry])
+    return stop
+  }, [push, gate, carry])
 
   return null
 }
