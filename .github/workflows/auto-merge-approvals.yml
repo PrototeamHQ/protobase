@@ -12,10 +12,8 @@ on:
   pull_request_review:
     types: [submitted, dismissed]
   # The repository's CI workflows, by name: each run that finishes tries again. Never list auto-merge-approvals itself.
-  # coderabbit-follow-up writes its verdict and dismisses with GITHUB_TOKEN, which starts no workflow, so its run's end
-  # is what tries again.
   workflow_run:
-    workflows: [ci, coderabbit-follow-up, docs, image, pr-title, release-speed]
+    workflows: [ci, docs, image, pr-title, release-speed]
     types: [completed]
   # Another app's check suite or commit status that finishes tries again too, as its completion starts no workflow_run.
   check_suite:
