@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { ReplicaState } from '@protobase/client'
 import { AppShell } from '../../app-shell/app-shell'
 import type { ShellUser } from '../../app-shell/profile-menu'
@@ -18,11 +18,12 @@ const user: ShellUser = { name: 'Sample User', email: 'sample@example.test', ini
 
 /** Answers `/meta` as a server on a read replica, with how its replication stands, which a story changes. */
 const fakeServer = () => {
-  const state: { replica: ReplicaState } = { replica: { replication: 'streaming' } }
+  const state: { replica: ReplicaState; down: boolean } = { replica: { replication: 'streaming' }, down: false }
   const fetch = async (input: RequestInfo | URL) => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     const url = String(input)
     if (!url.endsWith('/api/meta')) throw new Error(`Unexpected request ${url}`)
+    if (state.down) return Response.json({ title: 'Database restarting', status: 503, slug: 'database-restarting' }, { status: 503, headers: { 'content-type': 'application/problem+json' } })
     const body = { appName: 'Shop', protobaseVersion: '0.14.2', resources: [], views: [], permissions: {}, replica: state.replica }
     return Response.json(body, { headers: { etag: `"${state.replica.replication}"` } })
   }
@@ -71,6 +72,44 @@ export const ShowsWhileDisconnected: StoryObj = {
     server.state.replica = { replication: 'streaming' }
     focusWindow()
     await waitFor(() => expect(canvas.queryByRole('region', { name: 'Outdated data' })).toBeNull())
+  },
+}
+
+const failing = fakeServer()
+failing.state.replica = { replication: 'disconnected' }
+
+/** A form holding input, which a page drawn anew would lose. */
+const Draft = () => (
+  <label className="flex items-center gap-2 p-6">
+    Notes <input className="border" />
+  </label>
+)
+
+/** A read of `/meta` that fails, as a replica's poll may, keeps the app and what it holds, with the notice it had. */
+export const KeepsTheAppWhenAReadFails: StoryObj = {
+  tags: ['play'],
+  render: () => (
+    <Router initialUrl="/">
+      <ApiProvider fetch={failing.fetch}>
+        <MetaGate>
+          <AppShell navGroups={sampleNavGroups} sidebarMode="text-small" activeItem="orders" breadcrumb={['Orders']} user={user} banner={<ReplicaNotice />}>
+            <Draft />
+          </AppShell>
+        </MetaGate>
+      </ApiProvider>
+    </Router>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Notes' }), 'Half a thought')
+    await canvas.findByRole('region', { name: 'Outdated data' })
+
+    failing.state.down = true
+    focusWindow()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(canvas.queryByText('Cannot reach the API')).toBeNull()
+    expect(canvas.getByRole('textbox', { name: 'Notes' })).toHaveValue('Half a thought')
+    expect(canvas.getByRole('region', { name: 'Outdated data' })).toBeVisible()
   },
 }
 
