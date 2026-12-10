@@ -83,6 +83,7 @@ import { checkGoLive, mayIssueWebhook } from './workflows/hooks/create-workflow'
 import { issueWebhook } from './workflows/hooks/issue-webhook'
 import type { WorkflowsOptions } from './workflows/options'
 import type { NotificationsOptions } from './notifications/options'
+import { announceCalls } from './calls/announce-calls'
 import type { CallsOptions } from './calls/calls-options'
 import { callsService } from './calls/calls-service'
 import { ringRoutes } from './calls/ring-routes'
@@ -444,7 +445,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(calls && {
       calls: callsService(() => deps, calls, {
         tellRings: (ringDb: Db, userIds: readonly string[]) => personPages.rings(ringDb, userIds),
-        channels: () => channels,
+        announce: (callsDb, record, items) => recordCalls(callsDb, record, items),
         notifications: Boolean(notifications),
         organizations: Boolean(auth?.organizations),
         ...(auth?.origins[0] && { origin: auth.origins[0] }),
@@ -457,6 +458,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const relay = relaySettings && relayRuntime(relaySettings, auth, deps)
   // A person's pages hear that their access or rings changed on the relay's `people` channel, or from the live stream without the relay.
   const personPages = pageNotices(changes, relay ? relay.tellPeople : undefined)
+  // A record's readers hear its calls changed on its relay channel, or on its own channel without the relay.
+  const recordCalls = announceCalls(relay?.announceCalls, () => channels)
   // Sign-outs queue the close of their sockets once the app's database has the relay's trigger, the relay on or not.
   const relayJobList = relay ? relay.jobs : appRelayChannels(realtime?.relay, relayApp) ? idleRelayJobs() : []
   const typingErrors = typingViewErrors(viewModels, relaySettings && new Set(Object.keys(relaySettings.channels)))
