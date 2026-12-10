@@ -81,14 +81,14 @@ describe('testedMerge', () => {
     })
   })
 
-  it('runs the checks when another pull request shares the head, as its runs may be the ones that passed', () => {
+  it('runs the checks when another pull request holds the head, now or as an earlier head, as its runs may be the ones that passed', () => {
     const sibling = { number: 9, merge_commit_sha: null, head: { sha: head } }
-    const stacked = { number: 10, merge_commit_sha: null, head: { sha: 'later-sha' } }
+    const movedOn = { number: 10, merge_commit_sha: null, head: { sha: 'later-sha' } }
     expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, sibling], runs: green }), unchanged)).toEqual({
       tested: false,
-      reason: `Pull request #7's head ${head} is also the head of #9`,
+      reason: `Pull request #7's head ${head} is also in #9`,
     })
-    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, stacked], runs: green }), unchanged).tested).toBe(true)
+    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, movedOn], runs: green }), unchanged).tested).toBe(false)
   })
 
   it('runs the checks when a workflow failed or is still running', () => {
