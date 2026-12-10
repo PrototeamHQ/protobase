@@ -27,6 +27,7 @@ describe('pushNotifications in the app', () => {
     const calls: string[] = []
     const push = pushNotifications({ nativeBridge: bridge('android', ['PushNotifications'], calls), devices, meta, user })
     expect(await push.state()).toBe('blocked')
+    expect(push.inApp).toBe(true)
     expect(calls).toEqual(['PushNotifications.checkPermissions'])
   })
 
@@ -39,6 +40,10 @@ describe('pushNotifications in the app', () => {
     expect(calls).toEqual(['PushNotifications.checkPermissions'])
   })
 
+  it('is not in the app without a native bridge', () => {
+    expect(pushNotifications({ devices, meta, user }).inApp).toBe(false)
+  })
+
   // Registering without Firebase set up, the build's google-services.json, crashes the Android app; an iOS build from
   // before push names no APNs environment.
   it('offers none, calling no plugin, without the push plugin, or on iOS without ProtobasePush', async () => {
@@ -47,6 +52,7 @@ describe('pushNotifications in the app', () => {
       const calls: string[] = []
       const push = pushNotifications({ nativeBridge: bridge(platform, [...plugins], calls), devices, meta, user })
       expect(await push.state()).toBe('unsupported')
+      expect(push.inApp).toBe(true)
       expect(await push.turnOn()).toBe('unsupported')
       await push.turnOff()
       await push.adopt({ id: 'alice', own: true })

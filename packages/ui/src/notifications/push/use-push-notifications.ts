@@ -8,7 +8,8 @@ import { watchNotificationPermission } from './watch-permission'
 /**
  * Push in this browser, or the Android app, for the signed-in user, for a bell or an app's own button: `state` is
  * `loading` until known, then `unsupported` (hide the button: no Web Push here, such as a tab on iPhone and iPad, the
- * app has no VAPID key, or the Android app was built without google-services.json),
+ * app has no VAPID key, or the Android app was built without google-services.json; `inApp` tells the iOS or Android app,
+ * where the bell says so instead),
  * `off`, `on` or `blocked` (the user refused notifications in the browser's settings). Call `turnOn` straight from a
  * click: the browser asks for permission only then, and without a click by someone signed in as themselves nothing
  * happens. `busy` is true while either is under way, and `failure` says why the last `turnOn` or `turnOff` failed,
@@ -47,5 +48,5 @@ export const usePushNotifications = () => {
     [push],
   )
 
-  return { state, busy, failure, turnOn, turnOff, refresh }
+  return { state, inApp: push.inApp, busy, failure, turnOn, turnOff, refresh }
 }
