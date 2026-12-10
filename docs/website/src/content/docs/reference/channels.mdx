@@ -39,7 +39,7 @@ room.leave()
 | `on(event, listener)` | Hears the channel's broadcasts of `event`, each `{ event, payload, user }`, and `server: true` for one the app's own code sent. The payload of bytes is an `ArrayBuffer`. |
 | `leave()` | Lets the channel go. |
 
-Every channel of one client shares one WebSocket, opened with the first channel and closed after the last, and connects again by itself after a drop, joining its channels again. With [live updates](/reference/live/#the-stream), a page holds two connections however many live views and channels it has.
+Every channel of one client shares one WebSocket, opened with the first channel and closed after the last, and connects again by itself after a drop, joining its channels again. It waits longer after each drop in a row, up to 30 seconds, and a connection that drops within 10 seconds of opening counts as one more. A connection the server closes with `1008` is not opened again: its channels get `closed`, or `refused` while still joining, with `connection-refused` and the server's reason. A channel taken afterwards opens a new connection, but taking a record whose ended channel someone still holds returns that same ended channel, until every holder left it. With [live updates](/reference/live/#the-stream), a page holds two connections however many live views and channels it has.
 
 ## Access
 

@@ -16,7 +16,8 @@ export type ChannelMessage = { event: string; payload: unknown; user: ChannelUse
 /**
  * Where a channel stands: `joining`, also while the connection is down; `joined`; `refused`, never joined, as for a
  * record there is none of or the caller may not read; `closed`, left by the server, as once the caller may no longer
- * read the record. A refused or closed channel is not joined again: leave it and take a new one.
+ * read the record. A connection the server refuses (`connection-refused`) refuses or closes every channel on it. A
+ * refused or closed channel is not joined again: leave it and take a new one.
  */
 export type ChannelStatus = { state: 'joining' | 'joined' } | { state: 'refused' | 'closed'; error: ChannelError }
 

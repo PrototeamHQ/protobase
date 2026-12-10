@@ -54,7 +54,7 @@ const notJoined = () => new ChannelRefusal('not-joined', 'The channel is not joi
  * The client's channels of records (`/api/channels`), all on one socket, opened with the first channel and closed
  * after the last. A dropped socket connects again by itself, joins every channel again and tracks their states again.
  */
-export const channelsClient = (options: Omit<ConnectionOptions, 'onOpen' | 'onDown' | 'onMessage'>) => {
+export const channelsClient = (options: Omit<ConnectionOptions, 'onOpen' | 'onDown' | 'onRefused' | 'onMessage'>) => {
   const joined = new Map<string, Joined>()
   const byName = new Map<string, Joined>()
 
@@ -132,6 +132,22 @@ export const channelsClient = (options: Omit<ConnectionOptions, 'onOpen' | 'onDo
     onDown: () => {
       byName.clear()
       for (const channel of joined.values()) if (channel.status.state === 'joined') setStatus(channel, { state: 'joining' })
+    },
+    // A refused socket ends every channel on it, like a refused join or a channel the server closed. A listener may
+    // leave one and take another meanwhile, which a later `start` joins, so only the channels of the socket are ended.
+    onRefused: (error) => {
+      byName.clear()
+      for (const [id, channel] of [...joined]) {
+        if (joined.get(id) !== channel) continue
+        if (channel.holders === 0) {
+          forget(id)
+          continue
+        }
+        if (channel.status.state !== 'joining' && channel.status.state !== 'joined') continue
+        channel.presence.clear()
+        tellPresence(channel)
+        setStatus(channel, { state: channel.status.state === 'joined' ? 'closed' : 'refused', error })
+      }
     },
     onMessage: hear,
   })

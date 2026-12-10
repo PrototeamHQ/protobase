@@ -1,5 +1,5 @@
 import { decodeBinaryFrame, encodeBinaryFrame } from './channel-binary-frame'
-import { ChannelRefusal, type ServerMessage } from './channel-types'
+import { ChannelRefusal, type ChannelError, type ServerMessage } from './channel-types'
 
 /** The part of the browser's `WebSocket` a connection uses, which a test hands its own of. */
 export type SocketLike = {
@@ -24,23 +24,32 @@ export type ConnectionOptions = {
   onOpen: () => void
   /** The socket dropped; it connects again by itself. */
   onDown: () => void
+  /** The server refused the socket (close code 1008); it does not connect again until the next `start`. */
+  onRefused: (error: ChannelError) => void
   onMessage: (message: ServerMessage) => void
 }
 
 /** How often the client pings, the server's `channelBounds.pingMs`; no pong in twice that drops the connection. */
 export const pingMs = 5_000
 
+/** How long a socket stays open before its close no longer counts as one more failure in a row: two pings. */
+export const steadyMs = 2 * pingMs
+
 const openState = 1
+const policyViolation = 1008
 const protocol = 'protobase.channels'
+
+const closeOf = (event: unknown) => (event ?? {}) as { code?: unknown; reason?: unknown }
 
 type Pending = { resolve: (reply: Extract<ServerMessage, { type: 'reply'; ok: true }>) => void; reject: (error: unknown) => void }
 
 /**
  * The one socket of a client's channels: opened on `start`, connected again after a pause that grows with each failure
- * while it is wanted, closed on `stop`. It pings every `pingMs`, hands the server a token that changed, and drops a
+ * while it is wanted, closed on `stop`. A socket that closes within `steadyMs` of opening counts as a failure too, and
+ * one the server refuses is not connected again. It pings every `pingMs`, hands the server a token that changed, and drops a
  * socket that answered no ping in twice that, as one whose network went away.
  */
-export const channelConnection = ({ url, token, socket: open, retryDelay, onOpen, onDown, onMessage }: ConnectionOptions) => {
+export const channelConnection = ({ url, token, socket: open, retryDelay, onOpen, onDown, onRefused, onMessage }: ConnectionOptions) => {
   let socket: SocketLike | undefined
   let wanted = false
   let failures = 0
@@ -70,9 +79,10 @@ export const channelConnection = ({ url, token, socket: open, retryDelay, onOpen
     const current = open(url(), offered === undefined ? [protocol] : [protocol, `bearer.${offered}`])
     socket = current
     current.binaryType = 'arraybuffer'
+    let openedAt: number | undefined
     current.onopen = () => {
-      failures = 0
-      heardAt = Date.now()
+      openedAt = Date.now()
+      heardAt = openedAt
       ping = setInterval(() => {
         if (Date.now() - heardAt > 2 * pingMs) return current.close()
         current.send(JSON.stringify({ type: 'ping' }))
@@ -90,12 +100,18 @@ export const channelConnection = ({ url, token, socket: open, retryDelay, onOpen
       if (message.ok) waiting?.resolve(message)
       else waiting?.reject(new ChannelRefusal(message.error.code, message.error.message))
     }
-    current.onclose = () => {
+    current.onclose = (event) => {
       if (socket !== current) return
       clearInterval(ping)
       socket = undefined
       dropPending()
       if (!wanted) return
+      const { code, reason } = closeOf(event)
+      if (code === policyViolation) {
+        wanted = false
+        return onRefused({ code: 'connection-refused', message: typeof reason === 'string' && reason !== '' ? reason : 'The server refused the connection' })
+      }
+      if (openedAt !== undefined && Date.now() - openedAt >= steadyMs) failures = 0
       onDown()
       retry = setTimeout(() => {
         retry = undefined
