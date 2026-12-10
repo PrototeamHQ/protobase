@@ -59,6 +59,7 @@ export type {
   ResourcePermissions,
   AppTexts,
   MetaResult,
+  ReplicaState,
   PluginRef,
   SourceRef,
   Stored,

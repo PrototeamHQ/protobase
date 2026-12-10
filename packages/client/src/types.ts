@@ -222,8 +222,16 @@ export type ResourcePermissions = { read?: boolean; create: boolean; update: boo
  * `files`: the hosts besides the page's own whose images the admin app draws with the page's referrer.
  * `plugins`: the plugins the admin app loads for the caller, each by its plugin.json.
  * `sources`: the other APIs whose resources the admin app draws for the caller.
+ * `replica`: on a read replica, how its replication stands (see `ReplicaState`).
  */
-export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; dialogs?: DialogModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; plugins?: PluginRef[]; sources?: SourceRef[] }
+export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; dialogs?: DialogModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; plugins?: PluginRef[]; sources?: SourceRef[]; replica?: ReplicaState }
+
+/**
+ * How the replication of a read replica stands: `streaming` while it keeps up with the primary, `behind` while it
+ * receives the primary's changes but is far behind, `disconnected` while it receives none. `replayedAt`, when known, is
+ * when the newest change it has was made on the primary.
+ */
+export type ReplicaState = { replication: 'streaming' } | { replication: 'behind' | 'disconnected'; replayedAt?: string }
 
 /**
  * A map of raster tiles a map may switch to in place of the style's: `tiles` is its URL with `{z}`, `{x}` and `{y}`,

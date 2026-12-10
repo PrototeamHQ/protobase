@@ -1,4 +1,4 @@
-import type { AppTexts, MapLayerModel, PluginRef, ResourcePermissions, SourceRef } from '@protobase/client'
+import type { AppTexts, MapLayerModel, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
 import type { BottomBarModel, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
@@ -57,6 +57,8 @@ export type MetaData = {
   files?: { trustedHosts: string[] }
   /** The plugins the app loads for the user (see `PluginGate`). */
   plugins?: PluginRef[]
+  /** On a read replica, how its replication stands, which `/meta` is read again for (see `ReplicaNotice`). */
+  replica?: ReplicaState
   /** The other APIs the app draws resources from for the user, and how far their `/meta` has loaded (see `withSources`). */
   sources?: SourceStatus[]
 }

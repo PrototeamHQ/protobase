@@ -3,6 +3,7 @@ import { UserRoundCog } from 'lucide-react'
 import { AuthError, type StaffSignIn } from '@protobase/client'
 import { authMessage } from '../auth/auth-messages'
 import { formatDateTime } from '../format'
+import { ShellBanner } from '../app-shell/shell-banner'
 import { Button } from '../primitives/button'
 import { text as appText } from './messages'
 
@@ -28,8 +29,7 @@ export const StaffBanner = ({ signIn, onStop }: StaffBannerProps) => {
     }
   }
   return (
-    <div role="region" aria-label={appText('staffSession')} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-warning/40 bg-warning-soft px-4 py-2 text-warning-text">
-      <UserRoundCog aria-hidden className="size-4 shrink-0" />
+    <ShellBanner label={appText('staffSession')} icon={UserRoundCog}>
       <p className="min-w-64 flex-1 break-words">
         {appText.rich('staffSignedIn', { staff: <span className="font-semibold">{signIn.staffName ?? signIn.staff}</span>, user: <span className="font-semibold">{signIn.user}</span>, until: formatDateTime(Date.parse(signIn.expiresAt)), reason: signIn.reason })}
       </p>
@@ -41,6 +41,6 @@ export const StaffBanner = ({ signIn, onStop }: StaffBannerProps) => {
       <Button size="sm" loading={stopping} onClick={() => void stop()}>
         {appText('stopStaffSession')}
       </Button>
-    </div>
+    </ShellBanner>
   )
 }

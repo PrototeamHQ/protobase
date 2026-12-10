@@ -36,6 +36,7 @@
     "account/two-factor-setup#TwoFactorSetup",
     "account/use-account-page#useAccountPage",
     "activity-chart/activity-chart-fixtures#SampleActivityChart",
+    "app-shell/shell-banner#ShellBanner",
     "app-shell/sidebar-notice#useSidebarNoticeShown",
     "app-shell/status-dot#StatusDot",
     "app/charts/lazy-charts#PeriodChart",

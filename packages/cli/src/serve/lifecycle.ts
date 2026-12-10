@@ -2,7 +2,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import pg from 'pg'
-import { backgroundSettled, checkAi, configExports, createFileCleanup, retireSchedules, startJobs, writeWhenAllowed, type ErrorReporter } from '@protobase/server'
+import { backgroundSettled, checkAi, configExports, createFileCleanup, retireSchedules, startJobs, watchReplica, writeWhenAllowed, type ErrorReporter } from '@protobase/server'
 import { servedAdmin } from '../project/served-admin'
 import { openAppDatabase } from '../project/pg-db'
 import { buildProject, type AppDatabase } from '../config/build-project'
@@ -60,7 +60,8 @@ export const closeGraceMs = 30_000
 // reads: the project's migrations change them, before the new version serves. `startupChecks` false skips those reads,
 // for a restart of a bundle that already started on this database. With jobs it runs them too, unless
 // `runJobs` is off; with file fields it runs their scheduled deletes every `filesCleanupMinutes`, and it prunes the realtime tables (startRealtimePrune). With a mobile section
-// it serves the app's files to the mobile app's live updater, composed once here (see servedRelease).
+// it serves the app's files to the mobile app's live updater, composed once here (see servedRelease). On a read replica,
+// `/meta` names how its replication stands (watchReplica).
 export const startServe = async ({ config, env, openDb = (url) => openAppDatabase(pg, url, env.dbConnections), site, ui, builtAt, reporter, closeGraceMs: graceMs = closeGraceMs }: ServeOptions): Promise<RunningServer> => {
   if (!env.databaseUrl) throw new Error('No database: set DATABASE_URL')
   const database = openDb(env.databaseUrl)
@@ -71,7 +72,9 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     if (env.startupChecks) await checkStartup(project, db)
     const { resources, views } = configExports(project.config)
     if (env.startupChecks) checkAi({ models: resources.map((resource) => resource.toModel()), views: views.map((source) => source.toModel()), assistant: project.options?.assistant, env: process.env })
-    const { admin, jobs: definitions } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket)
+    // Whether the database is a read replica, read once; on one, how its replication stands, read again while it serves
+    const replica = await watchReplica(db, (error) => console.error(error))
+    const { admin, jobs: definitions } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket, replica)
     const jobs = definitions.length > 0 ? await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, work: env.runJobs, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) : undefined
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
     // no jobs at all, as it may serve with a role that changes nothing; while an update holds the writes, once they return.
@@ -85,6 +88,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     const server = createAdaptorServer({ fetch: withClientAddress(app.fetch, env.trustedProxies), overrideGlobalObjects: false, websocket: { server: sockets } }) as Server
     const closeServer = serverCloser(server)
     await listen(server, env.port, env.host).catch(async (error: Error) => {
+      await replica.stop()
       await retiring?.stop()
       await jobs?.stop()
       throw error
@@ -92,9 +96,9 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     // The old rows of the realtime tables, pruned while this process serves, whether or not a socket is open. The
     // process writes nothing at start, as it may start while an update holds the writes: it prunes first after one interval.
     const prune = admin.startRealtimePrune({ waitFirst: true })
-    return { server, closeServer, admin, sockets, jobs, retiring, prune, resources, files: project.files }
+    return { server, closeServer, admin, sockets, jobs, retiring, prune, replica, resources, files: project.files }
   }
-  const { server, closeServer, admin, sockets, jobs, retiring, prune, resources, files } = await startJobsAndListen().catch(async (error: Error) => {
+  const { server, closeServer, admin, sockets, jobs, retiring, prune, replica, resources, files } = await startJobsAndListen().catch(async (error: Error) => {
     await db.destroy()
     throw error
   })
@@ -108,6 +112,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     await backgroundSettled()
     await timer?.stop()
     await prune.stop()
+    await replica.stop()
     await retiring?.stop()
     await jobs?.stop()
     await db.destroy()

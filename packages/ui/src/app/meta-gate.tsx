@@ -76,8 +76,9 @@ const TranslatedMeta = ({ meta, children }: { meta: MetaData; children: ReactNod
 }
 
 /**
- * Renders its children once `/meta` has loaded, with the resources of the app's sources as they load. The sources'
- * layer is always there, also without sources, so `/meta` gaining or losing them never draws the app anew.
+ * Renders its children once `/meta` has loaded, with the resources of the app's sources as they load, and keeps them
+ * when a later read of it fails. The sources' layer is always there, also without sources, so `/meta` gaining or
+ * losing them never draws the app anew.
  */
 export const MetaGate = ({ children }: { children: ReactNode }) => {
   const meta = useMeta()
@@ -89,7 +90,8 @@ export const MetaGate = ({ children }: { children: ReactNode }) => {
       </div>
     )
   }
-  if (meta.error) {
+  // A read that fails once the app has a `/meta`, such as on focus or a replica's poll, keeps the app as it is
+  if (meta.data === undefined) {
     return <Notice title={text('cannotReach')}>{isApiError(meta.error) ? meta.error.message : text('noAnswer')}</Notice>
   }
   return <WithSources meta={meta.data}>{children}</WithSources>
