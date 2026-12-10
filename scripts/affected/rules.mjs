@@ -52,7 +52,9 @@ export const edges = [
   { from: ['tests/supabase-move/client/source-database.ts'], reads: ['tests/supabase-move/client/source.sql', 'packages/cli/tests/supabase/fixtures/supabase-schema.sql', 'packages/cli/tests/supabase/fixtures/gotrue-users.sql'] },
   // The test of protobase dev's own relay serves a copy of its chat app with `protobase dev`.
   { from: ['tests/realtime/dev-relay.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles, reads: ['tests/realtime/app/**'] },
-  // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime's sources on it.
+  // The tests of the serve runtime start its sources, or in CI the executable scripts/serve-executable compiles from them.
+  { from: ['packages/cli/tests/support/serve-runtime.ts'], starts: ['packages/cli/src/serve/main.ts', 'scripts/serve-executable/main.ts'] },
+  // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
   { from: ['packages/cli/tests/project/command-exit.integration.test.ts'], starts: ['packages/cli/tests/support/exit-check.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
@@ -128,9 +130,10 @@ export const site = {
 }
 
 // The upgrade check (tests/upgrade/upgrade.sh, scripts/affected-upgrade.mjs): the CLI it runs from source, through what
-// it imports, and the app it upgrades, whose config the CLI loads.
+// it imports, the executable it serves the app with, through the sources it is compiled from, and the app it upgrades,
+// whose config the CLI loads.
 export const upgradeCheck = {
-  starts: ['packages/cli/bin/protobase-source.mjs', 'tests/upgrade/app/protobase.config.ts', 'tests/upgrade/app/config/index.ts'],
+  starts: ['packages/cli/bin/protobase-source.mjs', 'scripts/serve-executable/main.ts', 'tests/upgrade/app/protobase.config.ts', 'tests/upgrade/app/config/index.ts'],
   reads: ['tests/upgrade/**'],
 }
 

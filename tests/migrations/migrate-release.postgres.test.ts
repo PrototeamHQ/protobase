@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bin, root, run, typescriptArgs } from '../../packages/cli/tests/support/auth-project'
+import { bin, root, run, runFile } from '../../packages/cli/tests/support/auth-project'
 import { serveOnFreePort, stopProcess } from '../../packages/cli/tests/support/serve-process'
+import { serveRuntime } from '../../packages/cli/tests/support/serve-runtime'
 import { configModules } from '../../packages/cli/src/config/project-modules'
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { loadMigrationConfig } from '../../packages/cli/src/migration/load-project'
@@ -23,7 +24,6 @@ import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } fr
 // that record as Protobase 0.130 left it, and a trigger of the workflows schema gone; release N wrote the framework's
 // schema as a migration of the project. CLI processes take seconds each.
 
-const runtime = path.join(root, 'packages/cli/src/serve/main.ts')
 // Personal mail on, so the store has the mail_senders module.
 const configFile = `export default {
   url: 'http://localhost:1',
@@ -62,7 +62,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
     if (result.status !== 0) throw new Error(`protobase ${args.join(' ')} failed:\n${result.stderr}`)
     return result
   }
-  const migrateRelease = (url: string, ...args: string[]) => run([...typescriptArgs(runtime), 'migrate-release', path.join(projectDir, 'dist'), ...args], root, { DATABASE_URL: url })
+  // The runtime as a host runs it, the image's executable in CI (serve-runtime.ts).
+  const migrateRelease = (url: string, ...args: string[]) => {
+    const { file, args: runtimeArgs } = serveRuntime(['migrate-release', path.join(projectDir, 'dist'), ...args])
+    return runFile(file, runtimeArgs, root, { DATABASE_URL: url })
+  }
   const rows = async (url: string, query: string) => {
     const sql = postgres(url, { max: 1, onnotice: () => {} })
     const result = [...(await sql.unsafe(query))]
@@ -136,7 +140,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))("protobase-serve migrat
   it('serves the bundle on the database it brought to the release', async () => {
     let child: ChildProcess | undefined
     const served = await serveOnFreePort((port) => {
-      child = spawn(process.execPath, [...typescriptArgs(runtime), 'serve', path.join(projectDir, 'dist')], { cwd: root, env: { ...process.env, DATABASE_URL: database.url, PORT: String(port), PROTOBASE_SECRET: 'release-steps-test-secret-release-steps' } })
+      const { file, args } = serveRuntime(['serve', path.join(projectDir, 'dist')])
+      child = spawn(file, args, { cwd: root, env: { ...process.env, DATABASE_URL: database.url, PORT: String(port), PROTOBASE_SECRET: 'release-steps-test-secret-release-steps' } })
       return child
     }, 60_000)
     expect((await fetch(`${served.base}/api/v1/`)).status).toBeLessThan(500)

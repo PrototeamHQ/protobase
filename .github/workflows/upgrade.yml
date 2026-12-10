@@ -2,10 +2,11 @@ name: upgrade
 
 # A change cannot break an app's upgrade unnoticed: tests/upgrade/app, with every feature that keeps a schema on, is
 # seeded on Postgres with an earlier Protobase, then upgraded to the change's as an app upgrades, and the job fails when
-# a migration fails or `protobase doctor` then reports an error (tests/upgrade/upgrade.sh). A pull request upgrades from
-# its base and runs it again when the title or description is edited, which can mark the change breaking or take the
-# mark away. The ci workflow calls it for a push to main, the nightly run and a run by hand: main upgrades from the last
-# release, a branch from where it left main, and a push runs it only when its changes reach it
+# a migration fails, `protobase doctor` then reports an error, or the executable the image runs, compiled from the
+# change (serve-executable.yml), does not find the database current or start on it (tests/upgrade/upgrade.sh). A pull
+# request upgrades from its base and runs it again when the title or description is edited, which can mark the change
+# breaking or take the mark away. The ci workflow calls it for a push to main, the nightly run and a run by hand: main
+# upgrades from the last release, a branch from where it left main, and a push runs it only when its changes reach it
 # (scripts/affected-upgrade.mjs).
 on:
   pull_request:
@@ -21,7 +22,16 @@ permissions:
   contents: read
 
 jobs:
+  # A pull request's run builds the executable itself; the ci workflow, which calls this one for every other run, builds
+  # it once for its whole run.
+  serve-executable:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/serve-executable.yml
+
   upgrade:
+    needs: serve-executable
+    # Also when serve-executable was skipped, as the ci workflow built it.
+    if: ${{ !cancelled() && needs.serve-executable.result != 'failure' }}
     concurrency:
       group: upgrade-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
@@ -104,7 +114,14 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/base" "$UPGRADE_FROM"
           cd "$RUNNER_TEMP/base" && bun install --frozen-lockfile
       - if: steps.gate.outputs.run == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: protobase-serve
+          path: ${{ runner.temp }}/serve
+      - if: steps.gate.outputs.run == 'true'
         name: Upgrade the app from that commit's Protobase to this one's
         env:
           DATABASE_URL: postgres://protobase:protobase@localhost:${{ job.services.postgres.ports['5432'] }}/protobase
-        run: tests/upgrade/upgrade.sh "$RUNNER_TEMP/base"
+        run: |
+          chmod +x "$RUNNER_TEMP/serve/protobase-serve"
+          tests/upgrade/upgrade.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/serve/protobase-serve"

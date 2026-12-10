@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { root, run, typescriptArgs } from '../support/auth-project'
+import { root, runFile } from '../support/auth-project'
+import { serveRuntime } from '../support/serve-runtime'
 
-const main = path.join(root, 'packages/cli/src/serve/main.ts')
 const manifest = { version: 3, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell: { protobase: '0.0.0', pluginApi: 1, paths: [] } }
 const env = { PROTOBASE_URL: 'http://localhost:1', PROTOBASE_SECRET: 'start-failure-test-secret-start-failure', DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none', PORT: '0' }
 
@@ -15,7 +15,7 @@ export const extensions = []
 export const packages = {}
 `
 
-// The runtime from source, as a host runs it, on a bundle folder of its own: a failed start says by its exit code who
+// The runtime as a host runs it, the image's executable in CI (support/serve-runtime.ts), on a bundle folder of its own: a failed start says by its exit code who
 // must fix it, 78 for the app, any other for Protobase or the host.
 describe('a failed start of protobase-serve', () => {
   let dir = ''
@@ -30,7 +30,8 @@ describe('a failed start of protobase-serve', () => {
     await mkdir(bundle)
     await writeFile(path.join(bundle, 'protobase.bundle.json'), JSON.stringify(manifest))
     await writeFile(path.join(bundle, 'protobase.config.js'), configModule(config, code))
-    return run([...typescriptArgs(main), 'serve', path.join(bundle, 'protobase.config.js')], root, { ...env, ...extra })
+    const { file, args } = serveRuntime(['serve', path.join(bundle, 'protobase.config.js')])
+    return runFile(file, args, root, { ...env, ...extra })
   }
 
   it("exits 78 with the error's stack when the app's own code throws as the bundle loads", async () => {

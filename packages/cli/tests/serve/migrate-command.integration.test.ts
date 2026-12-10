@@ -6,16 +6,16 @@ import postgres from 'postgres'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { manifestFile } from '../../src/bundle/manifest'
 import { protobaseVersion } from '../../src/version/version'
-import { root, run, typescriptArgs } from '../support/auth-project'
+import { root, runFile } from '../support/auth-project'
 import { databaseReachable, testDatabaseUrl } from '../support/database'
 import { withDatabase } from '../support/serve-process'
+import { serveRuntime } from '../support/serve-runtime'
 
 // afterAll drops every database the tests made, one at a time, and a loaded Postgres takes seconds for some drops.
 vi.setConfig({ hookTimeout: 30_000, testTimeout: 60_000 })
 
 const url = testDatabaseUrl()
 const reachable = await databaseReachable(url)
-const runtime = path.join(root, 'packages/cli/src/serve/main.ts')
 
 const maintenance = () => postgres(withDatabase(url, 'postgres'), { max: 1, onnotice: () => {} })
 
@@ -52,8 +52,11 @@ const createBundle = async (migrations: Record<string, string> | undefined, vers
   return dir
 }
 
-// The runtime's command line on the test's own runtime, with only the environment given.
-const migrate = (bundle: string, env: Record<string, string>) => run([...typescriptArgs(runtime), 'migrate', bundle], root, { DATABASE_URL: '', ...env })
+// The runtime's command line, the image's executable in CI (support/serve-runtime.ts), with only the environment given.
+const migrate = (bundle: string, env: Record<string, string>) => {
+  const { file, args } = serveRuntime(['migrate', bundle])
+  return runFile(file, args, root, { DATABASE_URL: '', ...env })
+}
 
 const tables = async (databaseUrl: string) => {
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })

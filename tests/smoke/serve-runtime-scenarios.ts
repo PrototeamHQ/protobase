@@ -7,10 +7,12 @@ import postgres from 'postgres'
 import semver from 'semver'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildServeRuntime } from '../../packages/cli/src/build/serve-runtime'
+import { compileServeRuntime } from '../../scripts/serve-executable/compile'
 import { pdfText } from '../../test-support/pdf-text'
 import { protobaseVersion } from '../../packages/cli/src/version/version'
 import { bin, root, run } from '../../packages/cli/tests/support/auth-project'
 import { sendPastDueInvoice, serveOnFreePort, signIn, stopProcess } from '../../packages/cli/tests/support/serve-process'
+import { serveExecutable } from '../../packages/cli/tests/support/serve-runtime'
 
 /** A plain ERP bundle `protobase build` wrote, and what serving it takes: its database's environment, a user. */
 export type BuiltErp = { bundle: string; env: Record<string, string>; email: string; password: string }
@@ -33,7 +35,7 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
   let base: string
   let output = ''
   let token = ''
-  let compiled: ReturnType<typeof run>
+  let compiled: Promise<string>
 
   beforeAll(async () => {
     const { bundle, env } = erp()
@@ -45,9 +47,10 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-serve-'))
     await cp(bundle, path.join(dir, 'app'), { recursive: true })
     await buildServeRuntime({ outFile: path.join(dir, 'opt/protobase-serve.js'), bun: true })
-    // The executable the image runs, compiled as docker/protobase/Dockerfile compiles it, while the scenarios before
-    // `given the bundle folder` run.
-    compiled = run(['build', '--compile', '--bytecode', '--format=esm', '--target=bun', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', '--compile-autoload-package-json', '--outfile', 'opt/protobase-serve', 'opt/protobase-serve.js'], dir, {})
+    // The executable the image runs: the one CI compiled for the run, or else compiled here as docker/protobase/Dockerfile
+    // compiles it, while the scenarios before `given the bundle folder` run.
+    const executable = path.join(dir, 'opt/protobase-serve')
+    compiled = serveExecutable ? Promise.resolve(serveExecutable) : compileServeRuntime(path.join(dir, 'opt/protobase-serve.js'), executable).then(() => executable)
 
     const served = await serveOnFreePort((port) => {
       output = ''
@@ -275,10 +278,9 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
   // a file Bun embeds rather than one on disk.
   describe('given the bundle folder, by the compiled runtime', () => {
     beforeAll(async () => {
-      const { status, stderr } = await compiled
-      if (status !== 0) throw new Error(`bun build --compile failed:\n${stderr}`)
+      const executable = await compiled
       const served = await serveOnFreePort((port) => {
-        child = spawn(path.join(dir, 'opt/protobase-serve'), ['app'], { cwd: dir, env: { PATH: process.env.PATH, ...erp().env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}` } })
+        child = spawn(executable, ['app'], { cwd: dir, env: { PATH: process.env.PATH, ...erp().env, PORT: String(port), PROTOBASE_URL: `http://localhost:${port}` } })
         return child
       }, startupTimeout - 10_000)
       base = served.base

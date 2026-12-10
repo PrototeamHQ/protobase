@@ -134,8 +134,8 @@ jobs:
           echo "CHECK_BASE=$base" >> "$GITHUB_ENV"
       - run: bun scripts/affected-tests.mjs --project '${{ matrix.suite }}*'
 
-  # The integration, smoke and end-to-end tests, on Postgres, beside lint, as 2 legs that each run about half of the
-  # selected test files (scripts/affected-tests.mjs --shard); the first also runs the smoke test on Node.
+  # The integration and end-to-end tests, on Postgres, beside lint, as 2 legs that each run about half of the selected
+  # test files (scripts/affected-tests.mjs --shard). `integration-serve` runs the rest of `bun run check:integration`.
   integration:
     if: github.event_name != 'schedule'
     name: integration ${{ matrix.shard }}/2
@@ -208,13 +208,74 @@ jobs:
       # In the image, Chromium is already installed when its Playwright version matches the lockfile's.
       - run: bun x --bun playwright install chromium
       - *check-base
-      # `bun run check:integration`, each command on this leg's shard.
-      - run: bun scripts/affected-tests.mjs --project 'integration*' --shard ${{ matrix.shard }}/2
+      # `bun run check:integration` but `integration-serve`, each command on this leg's shard.
+      - run: bun scripts/affected-tests.mjs --project 'integration*' --project '!integration-serve' --shard ${{ matrix.shard }}/2
       - run: bun scripts/affected-tests.mjs --project e2e --shard ${{ matrix.shard }}/2
-      # A leg ran the smoke test on Bun; the CLI is supported on Node as well, so it runs there too.
+
+  # The executable the image runs, compiled once for the run (serve-executable.yml), for `integration-serve` and the
+  # upgrade check.
+  serve-executable:
+    uses: ./.github/workflows/serve-executable.yml
+
+  # What a deployed app runs, on Postgres, beside the integration legs (`integration-serve`, vitest.config.ts): the ERP
+  # smoke test and the serve runtime's commands, on the executable the image runs rather than its sources, as a runtime
+  # can break only once compiled. It waits for that executable, so it needs no browser and runs without the Playwright
+  # image, which takes longer to start. It then runs the smoke test on Node, as the CLI is supported there as well.
+  integration-serve:
+    if: github.event_name != 'schedule'
+    needs: serve-executable
+    concurrency:
+      group: integration-serve-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    services: &postgres-services
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: protobase
+          POSTGRES_PASSWORD: protobase
+          POSTGRES_DB: protobase
+        ports:
+          - 5432
+        options: >-
+          --shm-size 1g
+          --health-cmd "pg_isready -U protobase -d protobase"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: protobase-serve
+          path: ${{ runner.temp }}/serve
+      - name: Point the tests at the executable
+        run: |
+          chmod +x "$RUNNER_TEMP/serve/protobase-serve"
+          echo "PROTOBASE_SERVE_EXECUTABLE=$RUNNER_TEMP/serve/protobase-serve" >> "$GITHUB_ENV"
+      - name: Point the tests at the service's Postgres
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: echo "TEST_POSTGRES_URL=postgres://protobase:protobase@localhost:$POSTGRES_PORT/postgres" >> "$GITHUB_ENV"
+      # As in integration: no fsync for the clones' drops, and lock waits past 100 ms logged.
+      - name: Turn off the service Postgres' durability
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -U protobase -d protobase -v ON_ERROR_STOP=1
+          -c "alter system set fsync = off" -c "alter system set synchronous_commit = off"
+          -c "alter system set full_page_writes = off" -c "alter system set log_lock_waits = on"
+          -c "alter system set deadlock_timeout = '100ms'" -c "select pg_reload_conf()"
+      - *bun-node
+      - run: bun run test:db
+      - *check-base
+      - run: bun scripts/affected-tests.mjs --project integration-serve
       - *setup-node
-      - if: matrix.shard == 1
-        run: node --run test:smoke
+      - run: node --run test:smoke
 
   # Storybook built, its play tests and layout snapshots, and the documentation site built and checked, as two jobs
   # beside lint: a push runs them when its changes reach them (scripts/affected-site.mjs); a pull request and a run by
@@ -297,21 +358,7 @@ jobs:
       group: postgres-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
-    services: &postgres-services
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: protobase
-          POSTGRES_PASSWORD: protobase
-          POSTGRES_DB: protobase
-        ports:
-          - 5432
-        options: >-
-          --shm-size 1g
-          --health-cmd "pg_isready -U protobase -d protobase"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
+    services: *postgres-services
     steps:
       - uses: actions/checkout@v4
         with:
@@ -656,6 +703,7 @@ jobs:
   # pull request runs it as a workflow of its own, which an edit of its title or description runs again.
   upgrade:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: serve-executable
     uses: ./.github/workflows/upgrade.yml
     with:
       release: ${{ inputs.release || false }}

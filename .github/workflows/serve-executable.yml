@@ -1,0 +1,35 @@
+name: serve-executable
+
+# The executable the image runs, built once per run from the checkout as docker/protobase/Dockerfile builds it from a
+# release (scripts/serve-executable/main.ts), and uploaded as the `protobase-serve` artifact for the jobs that test what a
+# deployed app runs: the ci workflow's `integration-serve` and the upgrade check. Called by both, the upgrade workflow
+# calling it only for a pull request, as the ci workflow builds it for every other run.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    concurrency:
+      group: serve-executable-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.workflow, github.ref) || github.run_id }}
+      cancel-in-progress: true
+    # Pushes to main run on the runner the CHECK_RUNNER variable names, as the ci workflow's jobs do (docs/ci.md).
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/serve-executable/main.ts "$RUNNER_TEMP/serve/protobase-serve"
+      # An artifact keeps no file mode, so the jobs that download it make it executable again.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: protobase-serve
+          path: ${{ runner.temp }}/serve/protobase-serve
+          if-no-files-found: error
+          retention-days: 1

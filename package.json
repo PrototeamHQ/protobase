@@ -15,7 +15,7 @@
     "record:fcm": "bun scripts/fcm-recording/record.ts",
     "test:record": "bun run test:db snapshots && SQL_SNAPSHOT=record vitest run --project 'snapshot*'",
     "test:integration": "vitest run --project 'integration*'",
-    "test:smoke": "vitest run --project integration tests/smoke",
+    "test:smoke": "vitest run --project integration-serve tests/smoke",
     "test:presets": "vitest run --project presets",
     "test:postgres": "vitest run --project postgres",
     "test:e2e": "vitest run --project e2e",
