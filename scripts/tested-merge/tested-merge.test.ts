@@ -11,18 +11,22 @@ type Run = { id: number; path: string; status: string; conclusion: string | null
 
 const run = (id: number, path: string, conclusion: string | null, status = 'completed'): Run => ({ id, path, status, conclusion })
 
+const merged = { number: 7, merge_commit_sha: sha, head: { sha: head } }
+
 // An API with the pull requests of `sha`, the head commit's tree, how the head compares with `parent` and the head's
 // pull request workflow runs.
 const github = ({
   pulls,
   headTree = tree,
   compared = 'ahead',
+  headPulls = [merged],
   runs = [],
   total = runs.length,
 }: {
   pulls: unknown[]
   headTree?: string
   compared?: string
+  headPulls?: unknown[]
   runs?: Run[]
   total?: number
 }) =>
@@ -30,12 +34,12 @@ const github = ({
     if (requested === `commits/${sha}/pulls`) return pulls
     if (requested === `git/commits/${head}`) return { tree: { sha: headTree } }
     if (requested === `compare/${parent}...${head}?per_page=1`) return { status: compared }
+    if (requested === `commits/${head}/pulls?per_page=100`) return headPulls
     if (requested === `actions/runs?head_sha=${head}&event=pull_request&per_page=100`) return { total_count: total, workflow_runs: runs }
     throw new Error(`Unexpected path ${requested}`)
   }) as Api
 
 const unchanged = () => 0
-const merged = { number: 7, merge_commit_sha: sha, head: { sha: head } }
 const green = [run(3, '.github/workflows/upgrade.yml', 'success'), run(2, ciWorkflow, 'success'), run(1, '.github/workflows/pr-title.yml', 'skipped')]
 
 describe('testedMerge', () => {
@@ -75,6 +79,16 @@ describe('testedMerge', () => {
       tested: false,
       reason: `Pull request #7's base branch was changed`,
     })
+  })
+
+  it('runs the checks when another pull request shares the head, as its runs may be the ones that passed', () => {
+    const sibling = { number: 9, merge_commit_sha: null, head: { sha: head } }
+    const stacked = { number: 10, merge_commit_sha: null, head: { sha: 'later-sha' } }
+    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, sibling], runs: green }), unchanged)).toEqual({
+      tested: false,
+      reason: `Pull request #7's head ${head} is also the head of #9`,
+    })
+    expect(testedMerge(sha, parent, tree, github({ pulls: [merged], headPulls: [merged, stacked], runs: green }), unchanged).tested).toBe(true)
   })
 
   it('runs the checks when a workflow failed or is still running', () => {

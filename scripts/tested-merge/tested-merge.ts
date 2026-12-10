@@ -6,7 +6,8 @@
 // A pull request's checks run on its head merged into its base as the base stood then, not on the head alone. When the
 // head holds main's previous commit, every base main had before it is already in the head, so that merge holds the
 // head's tree. That holds only for a base on main: a pull request whose base was ever changed, such as one moved from
-// production to main without a new push, may have passed on another branch, so it is checked on main.
+// production to main without a new push, may have passed on another branch, so it is checked on main. So is a head
+// that another pull request shares, as the runs of a head do not say which of its pull requests started them.
 //
 // The checks are read per workflow, as the Actions runs of the head's pull request events, not as single check runs: a
 // workflow run a newer one replaced, such as the upgrade check an edited title starts again, stays on the head as a
@@ -56,6 +57,8 @@ export const testedMerge = (sha: string, parent: string, tree: string, get: Api,
   const { status } = get<{ status: string }>(`compare/${parent}...${head}?per_page=1`)
   if (status !== 'ahead' && status !== 'identical') return { tested: false, reason: `Pull request #${pull.number}'s head ${head} does not hold main's previous commit ${parent}` }
   if (baseChanges(pull.number) > 0) return { tested: false, reason: `Pull request #${pull.number}'s base branch was changed` }
+  const sharing = get<Pull[]>(`commits/${head}/pulls?per_page=100`).filter((other) => other.head.sha === head && other.number !== pull.number)
+  if (sharing.length > 0) return { tested: false, reason: `Pull request #${pull.number}'s head ${head} is also the head of #${sharing[0]!.number}` }
 
   const { total_count: total, workflow_runs: runs } = get<{ total_count: number; workflow_runs: Run[] }>(
     `actions/runs?head_sha=${head}&event=pull_request&per_page=100`,
