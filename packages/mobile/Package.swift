@@ -16,6 +16,8 @@ let package = Package(
         .target(
             name: "ProtobaseMobile",
             dependencies: [.product(name: "Capacitor", package: "capacitor-swift-pm")],
-            path: "ios/Sources/ProtobaseMobile")
+            path: "ios/Sources/ProtobaseMobile",
+            // The push provider ProtobasePush runs before the page's own scripts, which the Android app takes from here too.
+            resources: [.copy("Resources/public/protobase-push-provider.js")])
     ]
 )

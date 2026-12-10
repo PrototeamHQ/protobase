@@ -23,7 +23,7 @@
     "icon",
     "splash"
   ],
-  "nativeContract": 17,
+  "nativeContract": 18,
   "capacitor": {
     "ios": {
       "src": "ios"

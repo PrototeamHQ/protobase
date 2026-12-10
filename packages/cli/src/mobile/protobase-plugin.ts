@@ -2,10 +2,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 /**
- * The classes of Protobase's native plugin that keep page script away from the session, and ProtobaseExternal, which
- * opens a url outside the app, by Java class name.
+ * The classes of Protobase's native plugin that keep page script away from the session, ProtobaseExternal, which
+ * opens a url outside the app, and ProtobasePush, which gives the page its push provider, by Java class name.
  */
-export const protobasePluginClasses = ['ProtobaseAuth', 'RefusedHttp', 'RefusedCookies', 'RefusedWebView', 'LocalServerGuard', 'ProtobaseExternal'].map((name) => `net.protobase.mobile.${name}`)
+export const protobasePluginClasses = ['ProtobaseAuth', 'RefusedHttp', 'RefusedCookies', 'RefusedWebView', 'LocalServerGuard', 'ProtobaseExternal', 'ProtobasePush'].map((name) => `net.protobase.mobile.${name}`)
 
 const liveUpdatePackage = '@capawesome/capacitor-live-update'
 const stockLiveUpdate = 'io.capawesome.capacitorjs.plugins.liveupdate.LiveUpdatePlugin'
@@ -45,8 +45,8 @@ export const checkProtobasePlugin = async (ws: string) => {
 
 /**
  * The classes of Protobase's iOS plugin, by `@objc` name: the bounce Capacitor turns off, ProtobaseAuth, which keeps
- * page script away from the session, ProtobaseExternal, which opens a url outside the app, ProtobasePush, which names
- * what the app registers its APNs token with, and ProtobaseTabBar, the shell's mobile bottom bar as the system tab bar.
+ * page script away from the session, ProtobaseExternal, which opens a url outside the app, ProtobasePush, which gives
+ * the page its push provider, and ProtobaseTabBar, the shell's mobile bottom bar as the system tab bar.
  */
 export const protobaseIosPluginClasses = ['ProtobaseBounce', 'ProtobaseAuthPlugin', 'ProtobaseExternal', 'ProtobasePush', 'ProtobaseTabBar']
 

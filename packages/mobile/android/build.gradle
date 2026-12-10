@@ -35,6 +35,9 @@ android {
     lintOptions {
         abortOnError = false
     }
+    // Protobase's push provider, kept once for both platforms with the iOS sources, as public/protobase-push-provider.js,
+    // where Capacitor reads the scripts it runs before the page's own (ProtobasePush).
+    sourceSets.main.assets.srcDirs += '../ios/Sources/ProtobaseMobile/Resources'
     // GuardedLiveUpdate extends the live updater's plugin, so it compiles only beside it. Outside src/main, the Capacitor
     // CLI never lists it on its own (@capacitor/cli android/update.js:63).
     if (liveUpdate != null) {
