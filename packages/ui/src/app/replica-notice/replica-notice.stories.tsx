@@ -43,9 +43,12 @@ const focusWindow = () => window.dispatchEvent(new Event('focus'))
 
 const server = fakeServer()
 
+/** The status region that announces the notice, mounted on a replica before the notice shows. */
+const announcer = (canvasElement: HTMLElement) => canvasElement.querySelector('p[role="status"]')
+
 /**
  * On a read replica, the notice shows while its replication is disconnected, with how new the newest change is, and
- * goes once it streams again, each as the page reads `/meta` again.
+ * goes once it streams again, each as the page reads `/meta` again. A status region, there all along, announces it.
  */
 export const ShowsWhileDisconnected: StoryObj = {
   tags: ['play'],
@@ -62,16 +65,21 @@ export const ShowsWhileDisconnected: StoryObj = {
     const canvas = within(canvasElement)
     await canvas.findByText('Page content')
     expect(canvas.queryByRole('region', { name: 'Outdated data' })).toBeNull()
+    const status = announcer(canvasElement)
+    expect(status).toHaveTextContent(/^$/)
 
     server.state.replica = { replication: 'disconnected', replayedAt: '2026-08-01T12:00:00.000Z' }
     focusWindow()
     const notice = await canvas.findByRole('region', { name: 'Outdated data' })
     expect(notice).toHaveTextContent('This data may be outdated: replication from the main database is disconnected')
     expect(notice).toHaveTextContent('The newest change here is from')
+    expect(announcer(canvasElement)).toBe(status)
+    expect(status).toHaveTextContent('This data may be outdated: replication from the main database is disconnected')
 
     server.state.replica = { replication: 'streaming' }
     focusWindow()
     await waitFor(() => expect(canvas.queryByRole('region', { name: 'Outdated data' })).toBeNull())
+    expect(status).toHaveTextContent(/^$/)
   },
 }
 
