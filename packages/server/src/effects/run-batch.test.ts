@@ -6,7 +6,7 @@ import { actedOn, runBatch } from './run-batch'
 const model: EffectModel = { name: 'domain_dns', field: 'records', on: ['target'] }
 const context = (signal = new AbortController().signal): EffectContext => ({ db: undefined as never, signal })
 
-const claimed = (key: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null): ClaimedChange => ({ key, before, after, sequence: key, attempts: 0 })
+const claimed = (key: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null): ClaimedChange => ({ key, before, after, sequence: key, attempts: 0, claim: 'c' })
 
 const batch = [claimed('1', null, { id: 1, target: 'a' }), claimed('2', { id: 2, target: 'a', records: ['r-2'] }, { id: 2, target: 'b' })]
 
@@ -26,6 +26,13 @@ describe('runBatch', () => {
     expect(await runBatch(withRun(async () => [{ ok: true }]), model, batch, context())).toEqual(batch.map((change) => ({ change, ok: false, error })))
   })
 
+  it('fails every change of a run that throws before it returns a promise', async () => {
+    const throws = withRun(() => {
+      throw new Error('down')
+    })
+    expect(await runBatch(throws, model, batch, context())).toEqual(batch.map((change) => ({ change, ok: false, error: 'down' })))
+  })
+
   it('throws what a run cut off by the job threw, failing none of its changes', async () => {
     const stop = new AbortController()
     stop.abort()
@@ -38,5 +45,10 @@ describe('actedOn', () => {
     expect(actedOn(model, { change: batch[0]!, ok: true, value: ['r-1'] })).toEqual({ id: 1, target: 'a', records: ['r-1'] })
     expect(actedOn(model, { change: batch[0]!, ok: true })).toEqual({ id: 1, target: 'a' })
     expect(actedOn(model, { change: claimed('3', { id: 3 }, null), ok: true, value: null })).toBeNull()
+  })
+
+  it('keeps the handle the run was given without a value, though its after was captured before that handle was written', () => {
+    const stale = claimed('2', { id: 2, target: 'a', records: ['r-2'] }, { id: 2, target: 'b', records: null })
+    expect(actedOn(model, { change: stale, ok: true })).toEqual({ id: 2, target: 'b', records: ['r-2'] })
   })
 })

@@ -17,8 +17,9 @@ const functionsComment = `Protobase effects ${effectsFunctionsVersion}`
  * Step 1, frozen once released. `pending`, a row per effect and record with a change the effect has not acted on yet:
  * `before` the record as it last acted on it and `after` the record now, by field name, `null` where the record owns no
  * outside object; `sequence` the change's place in commit order, so an older change delivered late is dropped;
- * `attempts`, `next_at` and `error` its retries; `claimed_until` the end of the run that holds it. `dead`, a row per
- * change that used up its attempts, as it was when it failed.
+ * `attempts`, `next_at` and `error` its retries; `claimed_until` the end of the run that holds it and `claim` that
+ * run's own mark, so a run whose hold ended and was taken over writes nothing; `rerun` that a rerun came while a run
+ * held it, so it runs again after. `dead`, a row per change that used up its attempts, as it was when it failed.
  */
 export const effectsTablesSql = () => `create schema if not exists "${effectsSchema}";
 
@@ -31,6 +32,8 @@ create table if not exists "${effectsSchema}"."pending" (
   "attempts" integer not null default 0,
   "next_at" timestamptz not null default now(),
   "claimed_until" timestamptz,
+  "claim" uuid,
+  "rerun" boolean not null default false,
   "error" text,
   primary key ("effect", "key")
 );
@@ -72,9 +75,10 @@ end
 /**
  * `dead_letters`, the dead letters for the admin app's page: updating `retry` to true puts the change back among the
  * pending ones, under the pending change of the same record when there is one, which keeps its newer `after`, and
- * queues the effect's run; deleting a row deletes the dead letter. `refuse_truncate()`, the trigger that refuses to truncate a table with
- * effects, which no row trigger sees. `capture_deletes()`, run as its owner like `capture()`, in `changes`, the schema of
- * the change capture.
+ * queues the effect's run; deleting a row deletes the dead letter. A later change of the record the effect brings in
+ * step deletes its dead letter, so a retry never runs a change that was overtaken. `refuse_truncate()`, the trigger
+ * that refuses to truncate a table with effects, which no row trigger sees. `capture_deletes()`, run as its owner like
+ * `capture()`, in `changes`, the schema of the change capture.
  */
 export const effectsFunctionsSql = (changes: string) => `create or replace view "${effectsSchema}"."dead_letters" as
 select "id", "effect", "key", "before", "after", "attempts", "error", "failed_at", false as "retry" from "${effectsSchema}"."dead";

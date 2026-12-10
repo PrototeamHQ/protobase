@@ -5,10 +5,10 @@ import { defineJob } from '../jobs/define-job'
 import type { Entry } from '../registry'
 import { runJobName } from './effects-sql'
 import { ownership, pendingChanges, type EffectsIntake, type WatchedEffect } from './pending-changes'
-import { claimPending, failPending, settlePending, takePending, type ClaimedChange } from './pending-store'
+import { claimPending, failPending, settlePending, stillHeld, takePending, type ClaimedChange } from './pending-store'
 import { actedOn, runBatch, type Outcome } from './run-batch'
 import { settle } from './settled'
-import { writeHandles } from './write-back'
+import { writeOutcomes } from './write-back'
 
 /** Changes one run of an effect takes at once; a change tried before runs alone. */
 const batchSize = 100
@@ -65,13 +65,15 @@ export const createEffects = ({ deps, schema }: { deps: Deps; schema: string }) 
   const queueRetries = async (db: Db, effect: string, due: readonly { key: string; at: Date }[]) =>
     run.enqueueMany(db, due.map(({ key, at }) => ({ payload: { effect }, options: { key: `${effect}:${key}`, runAt: at } })))
 
-  // Writes the handles of the changes in step, lets them go, and keeps the failed ones for their retry, in one transaction.
+  // Writes the handles of the changes in step, lets them go, and keeps the failed ones for their retry, in one
+  // transaction, for the changes the run still holds.
   const finish = async (db: Db, { effect, entry, definition }: DeclaredEffect, outcomes: readonly Outcome[]) => {
-    const done = outcomes.filter((outcome): outcome is Outcome & { ok: true } => outcome.ok)
-    const failed = outcomes.filter((outcome): outcome is Outcome & { ok: false } => !outcome.ok)
     await db.transaction().execute(async (trx) => {
-      const handles = done.filter((outcome) => outcome.value !== undefined).map((outcome) => ({ key: outcome.change.key, value: outcome.value }))
-      if (effect.field !== undefined) await writeHandles(trx, entry, effect.field, handles)
+      const held = await stillHeld(trx, effect.name, outcomes.map((outcome) => outcome.change))
+      const mine = outcomes.filter((outcome) => held.has(outcome.change.key))
+      const written = effect.field === undefined ? mine : await writeOutcomes(trx, entry, effect.field, mine)
+      const done = written.filter((outcome): outcome is Outcome & { ok: true } => outcome.ok)
+      const failed = written.filter((outcome): outcome is Outcome & { ok: false } => !outcome.ok)
       const kept = await settlePending(trx, effect.name, done.map((outcome) => ({ key: outcome.change.key, sequence: outcome.change.sequence, before: actedOn(effect, outcome) })))
       const due = await failPending(trx, effect.name, failed.map((outcome) => ({ key: outcome.change.key, error: outcome.error })), effect.maxAttempts ?? definition.maxAttempts ?? defaultMaxAttempts)
       if (kept > 0) await queueRuns(trx, [effect.name])

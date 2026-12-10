@@ -11,7 +11,9 @@ export const domainDns: Effect = effect<typeof domains>({
     const deletes = changes.flatMap(({ value }) => ((value as DnsRecord[] | null) ?? []).map((record) => record.id))
     const posts = changes.flatMap(({ after }) => (after ? [{ type: 'CNAME' as const, name: after.name, content: after.target }] : []))
     const made = await dns.batch({ deletes, posts })
-    return changes.map(({ after }) => ({ ok: true, value: after ? made.filter((record) => record.name === after.name) : null }))
+    // The new records come back in the order of the posts: one for each domain that still has one.
+    let next = 0
+    return changes.map(({ after }) => ({ ok: true, value: after ? [made[next++]] : null }))
   },
 })
 

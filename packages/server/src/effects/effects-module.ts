@@ -58,7 +58,8 @@ const readEffects = async (db: Db, input: ModuleInput): Promise<ModuleModel | un
   const entries: Record<string, ResourceEntry> = {}
   for (const one of found) {
     const [key, wanted] = given.find(([, resource]) => resource.table.name === one.table && (resource.table.schema ?? 'public') === one.schema) ?? []
-    entries[key ?? one.table] = { ...(wanted ? resourceEntry(triggers, input.names, wanted) : { version: triggers.version, table: { schema: one.schema, name: one.table } }), digest: '' }
+    // A table no resource with effects has any more is known by its schema and name, which no resource's name holds.
+    entries[key ?? `${one.schema}.${one.table}`] = { ...(wanted ? resourceEntry(triggers, input.names, wanted) : { version: triggers.version, table: { schema: one.schema, name: one.table } }), digest: '' }
   }
   return { lastStep: 1, replaceables: version === undefined ? {} : { functions: version }, names: input.names, ...(Object.keys(entries).length > 0 && { resources: { [triggers.name]: entries } }) }
 }

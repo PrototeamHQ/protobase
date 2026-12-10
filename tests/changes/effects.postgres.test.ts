@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { effect, f, resource, type Effect, type EffectChange } from '@protobase/schema'
 import { captureSchemaSql, createAdmin, effects, startJobs, type JobsRuntime } from '@protobase/server'
 import { rerunEffect } from '@protobase/server/internal'
-import { takePending } from '../../packages/server/src/effects/pending-store'
+import { effectsInput, effectsModule } from '../../packages/server/src/effects/effects-module'
+import { effectTriggers, effectTriggersSql } from '../../packages/server/src/effects/effects-sql'
+import { claimPending, settlePending, stillHeld, takePending, takeRerun } from '../../packages/server/src/effects/pending-store'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // Workers poll on real timers, which a busy machine stretches.
@@ -11,9 +13,10 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 type Domain = { id: number; name: string; target: string; records: unknown }
 
-// Every batch the effect's run got, and the names whose changes it refuses.
+// Every batch the effect's run got, the names whose changes it refuses, and those it gives a handle the table refuses.
 const runs: EffectChange<Domain>[][] = []
 const refused = new Set<string>()
+const badHandles = new Set<string>()
 
 // Points each domain's name at its target, as one handle per domain; a domain that no longer owns one has none.
 const domainDns: Effect = effect<typeof domains>({
@@ -26,6 +29,7 @@ const domainDns: Effect = effect<typeof domains>({
     return changes.map((change) => {
       const name = (change.after ?? change.before)!.name
       if (refused.has(name)) return { ok: false, error: `refused ${name}` }
+      if (badHandles.has(name)) return { ok: true, value: { wrong: name } }
       return { ok: true, value: change.after ? { record: `${change.after.name}->${change.after.target}` } : null }
     })
   },
@@ -64,7 +68,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('effects on Postgres', (
     db = pg.db
     await pg.exec(`create table zones (id integer generated always as identity primary key, name text not null);
       create table domains (id integer generated always as identity primary key, zone_id integer not null references zones on delete cascade, name text not null,
-        target text not null, note text, active boolean not null, records jsonb)`)
+        target text not null, note text, active boolean not null, records jsonb check (records is null or records ? 'record'))`)
     await pg.exec(captureSchemaSql(models))
     admin = createAdmin({ resources: [zones, domains], db, authenticate: () => ({ user: { id: 'u1', roles: ['admin'] } }), options: { statementTimeoutMs } })
     runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
@@ -155,6 +159,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('effects on Postgres', (
     expect((await sql`select 1 from effects.dead where key = ${String(bad)}`.execute(db)).rows).toEqual([])
   })
 
+  it('fails alone a change whose handle the table refuses, and writes back the others of its run', async () => {
+    badHandles.add('bad-handle.test')
+    const { rows } = await sql<{ id: number; name: string }>`insert into domains (zone_id, name, target, active) values (${zone}, 'bad-handle.test', 'x', true), (${zone}, 'good-handle.test', 'x', true) returning id, name`.execute(db)
+    const bad = rows.find((row) => row.name === 'bad-handle.test')!.id
+    const good = rows.find((row) => row.name === 'good-handle.test')!.id
+    await settled(good)
+    expect(await records(good)).toEqual({ record: 'good-handle.test->x' })
+    await expect(settled(bad)).rejects.toThrow(`The effects of domains ${bad} failed for good: domain_dns: The handle could not be written back: new row for relation "domains" violates check constraint`)
+    expect(await records(bad)).toBeNull()
+    badHandles.delete('bad-handle.test')
+    await sql`delete from domains where id = ${bad}`.execute(db)
+    await settled(bad)
+  })
+
+  it('keeps a dead letter that settled reports until a later change of its record is brought in step, which deletes it', async () => {
+    refused.add('overtaken.test')
+    const id = await insert('overtaken.test')
+    await expect(settled(id)).rejects.toThrow('failed for good: domain_dns: refused overtaken.test')
+    // Waiting after the change failed reports it too.
+    await expect(settled(id)).rejects.toThrow('failed for good: domain_dns: refused overtaken.test')
+    refused.delete('overtaken.test')
+    await sql`update domains set target = 'y' where id = ${id}`.execute(db)
+    await settled(id)
+    expect(await records(id)).toEqual({ record: 'overtaken.test->y' })
+    expect((await sql`select 1 from effects.dead where key = ${String(id)}`.execute(db)).rows).toEqual([])
+  })
+
   it('creates as when comes to hold and deletes as it stops holding, clearing the handle', async () => {
     const id = await insert('when.test', { active: false })
     await settled(id)
@@ -180,6 +211,23 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('effects on Postgres', (
     await expect(rerunEffect(db, models, 'nope')).rejects.toThrow('The project has no effect "nope": it has domain_dns')
   })
 
+  it('reads each page of a rerun locked, so a change being made to one of its records lands after it', async () => {
+    const id = await insert('locked.test')
+    await settled(id)
+    let finished = false
+    let rerun: Promise<number> | undefined
+    await db.transaction().execute(async (trx) => {
+      await sql`update domains set target = 'later' where id = ${id}`.execute(trx)
+      rerun = rerunEffect(db, models, 'domain_dns').then((count) => ((finished = true), count))
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(finished).toBe(false)
+    })
+    await rerun
+    await settled(id)
+    expect(changesOf(id).at(-1)!.after).toMatchObject({ target: 'later' })
+    expect(await records(id)).toEqual({ record: 'locked.test->later' })
+  })
+
   it('refuses to truncate a table with effects', async () => {
     await expect(sql`truncate domains`.execute(db)).rejects.toThrow('Cannot truncate public.domains, which has effects')
   })
@@ -196,5 +244,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('effects on Postgres', (
     await takePending(db, [{ effect: 'folds', key: '2', before: null, after: a, sequence: '12' }])
     await takePending(db, [{ effect: 'folds', key: '2', before: a, after: null, sequence: '13' }])
     expect(await pending()).toEqual([{ key: '1', before: a, after: c, sequence: '11' }])
+  })
+
+  it('lets a run finish only the changes its claim still holds, not those another run took over after its hold', async () => {
+    await takePending(db, [{ effect: 'fenced', key: '1', before: null, after: { id: 1 }, sequence: '20' }])
+    const [first] = await claimPending(db, 'fenced', { retries: false, limit: 1, seconds: 0 })
+    const [second] = await claimPending(db, 'fenced', { retries: false, limit: 1, seconds: 60 })
+    expect(second!.claim).not.toBe(first!.claim)
+    expect(await stillHeld(db, 'fenced', [first!])).toEqual(new Set())
+    expect(await stillHeld(db, 'fenced', [second!])).toEqual(new Set(['1']))
+  })
+
+  it('runs a change once more after its run when a rerun comes while the run holds it', async () => {
+    const record = { id: 1, target: 'a' }
+    await takePending(db, [{ effect: 'held', key: '1', before: null, after: record, sequence: '30' }])
+    const [claimed] = await claimPending(db, 'held', { retries: false, limit: 1, seconds: 60 })
+    await takeRerun(db, [{ effect: 'held', key: '1', before: record, after: record, sequence: '0' }])
+    expect(await settlePending(db, 'held', [{ key: '1', sequence: claimed!.sequence, before: record }])).toBe(1)
+    const { rows } = await sql`select before, after, claimed_until, rerun from effects.pending where effect = 'held'`.execute(db)
+    expect(rows).toEqual([{ before: record, after: record, claimed_until: null, rerun: false }])
+  })
+
+  it('reads the triggers of tables no resource with effects has by their schema and name', async () => {
+    const items = (schema: string) =>
+      resource(`${schema}_items`).table(`${schema}.items`).fields({ id: f.integer(), name: f.text() }).primaryKey((r) => r.id).effects([effect.each({ name: `${schema}_sync`, on: ['name'], delete: () => undefined })]).toModel()
+    await pg.exec(`create schema a; create schema b; create table a.items (id integer primary key, name text); create table b.items (id integer primary key, name text);
+      ${effectTriggersSql(effectTriggers(items('a')))} ${effectTriggersSql(effectTriggers(items('b')))}`)
+    const read = await effectsModule.read(db, effectsInput([]))
+    expect(Object.keys(read!.resources!.triggers!)).toEqual(expect.arrayContaining(['a.items', 'b.items']))
   })
 })

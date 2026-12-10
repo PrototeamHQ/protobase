@@ -356,6 +356,108 @@
       ]
     },
     {
+      "name": "effect_dead_letters",
+      "table": {
+        "schema": "effects",
+        "name": "dead_letters"
+      },
+      "fields": {
+        "id": {
+          "name": "id",
+          "column": "id",
+          "type": "bigint",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": true,
+          "sortable": false,
+          "aliases": []
+        },
+        "effect": {
+          "name": "effect",
+          "column": "effect",
+          "type": "text",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": true,
+          "sortable": true,
+          "aliases": []
+        },
+        "key": {
+          "name": "key",
+          "column": "key",
+          "type": "text",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": true,
+          "sortable": false,
+          "aliases": []
+        },
+        "before": {
+          "name": "before",
+          "column": "before",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "after": {
+          "name": "after",
+          "column": "after",
+          "type": "json",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "attempts": {
+          "name": "attempts",
+          "column": "attempts",
+          "type": "integer",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "error": {
+          "name": "error",
+          "column": "error",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "failed_at": {
+          "name": "failed_at",
+          "column": "failed_at",
+          "type": "timestamp",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": true,
+          "sortable": true,
+          "aliases": []
+        },
+        "retry": {
+          "name": "retry",
+          "column": "retry",
+          "type": "boolean",
+          "nullable": false,
+          "readOnly": false,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        }
+      },
+      "primaryKey": [
+        "id"
+      ]
+    },
+    {
       "name": "mail_unsubscribes",
       "table": {
         "schema": "mail",
@@ -804,6 +906,105 @@
           "record_key",
           "author_id",
           "body"
+        ]
+      }
+    },
+    {
+      "resource": "effect_dead_letters",
+      "fields": {
+        "effect": {
+          "label": "Effect"
+        },
+        "key": {
+          "label": "Record"
+        },
+        "error": {
+          "label": "Last error"
+        },
+        "attempts": {
+          "label": "Attempts"
+        },
+        "failed_at": {
+          "label": "Failed"
+        },
+        "before": {
+          "label": "Before"
+        },
+        "after": {
+          "label": "After"
+        }
+      },
+      "filters": [],
+      "layout": [
+        {
+          "kind": "section",
+          "title": "Failure",
+          "fields": [
+            "error"
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Change",
+          "fields": [
+            "effect",
+            "key",
+            "before",
+            "after"
+          ]
+        },
+        {
+          "kind": "sidebar",
+          "fields": [
+            "attempts",
+            "failed_at"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "retry",
+          "label": "Retry",
+          "bulk": false,
+          "icon": "rotate-ccw",
+          "confirm": "Run this change once more, from now?",
+          "run": {
+            "kind": "update",
+            "values": {
+              "retry": true
+            }
+          }
+        },
+        {
+          "name": "delete",
+          "label": "Delete",
+          "bulk": false,
+          "icon": "trash-2",
+          "confirm": "Delete this dead letter? Its change will not run again.",
+          "run": {
+            "kind": "delete"
+          }
+        }
+      ],
+      "names": {
+        "singular": "Dead letter",
+        "plural": "Dead letters"
+      },
+      "icon": "mail-x",
+      "title": "effect",
+      "help": "Changes an effect could not bring in step with their record after every attempt. Retry one once its cause is fixed: it runs again, from what the effect last acted on to the record now.",
+      "list": {
+        "sort": [
+          [
+            "failed_at",
+            "desc"
+          ]
+        ],
+        "columns": [
+          "effect",
+          "key",
+          "error",
+          "failed_at"
         ]
       }
     },

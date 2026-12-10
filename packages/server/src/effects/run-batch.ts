@@ -22,7 +22,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  */
 export const runBatch = async (definition: Effect, effect: EffectModel, claimed: readonly ClaimedChange[], context: EffectContext): Promise<Outcome[]> => {
   const failAll = (error: string): Outcome[] => claimed.map((change) => ({ change, ok: false, error }))
-  const ran = await definition.run(claimed.map((change) => effectChange(effect, change)), context).then(
+  // Called inside a promise, so a run that throws before it returns one fails its batch the same way.
+  const ran = await Promise.resolve().then(() => definition.run(claimed.map((change) => effectChange(effect, change)), context)).then(
     (results) => ({ results }),
     (error: unknown) => {
       if (context.signal.aborted) throw error
@@ -44,10 +45,12 @@ export const runBatch = async (definition: Effect, effect: EffectModel, claimed:
 
 /**
  * What a change the run brought in step leaves as `before` for a change that landed meanwhile: the record it acted on,
- * with the handle it wrote back.
+ * with the handle its field holds now: the one it wrote back, or without one the handle it had, which an `after`
+ * captured before an earlier write-back may lack.
  */
 export const actedOn = (effect: EffectModel, outcome: Outcome & { ok: true }): Row | null => {
-  const { after } = outcome.change
-  if (!after || effect.field === undefined || outcome.value === undefined) return after
-  return { ...after, [effect.field]: outcome.value }
+  const { before, after } = outcome.change
+  if (!after || effect.field === undefined) return after
+  if (outcome.value !== undefined) return { ...after, [effect.field]: outcome.value }
+  return before ? { ...after, [effect.field]: before[effect.field] ?? null } : after
 }

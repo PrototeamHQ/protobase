@@ -62,13 +62,15 @@ const eachRun = <R>(spec: EachSpec<R>): EffectSpec<R>['run'] => {
     await spec.delete?.(change, context)
     return { ok: true, value: null }
   }
-  const one = async (change: EffectChange<R>, context: EffectContext) => {
+  const one = async (change: EffectChange<R>, context: EffectContext): Promise<EffectResult> => {
     const { before, after } = change
     if (!before) return create({ ...change, after: after! }, context)
     if (!after) return remove({ ...change, before }, context)
     if (spec.update) return handle(await spec.update({ ...change, before, after }, context))
     await remove({ ...change, before }, context)
-    return create({ ...change, before: null, value: null, after }, context)
+    // The old object is gone, so its handle is cleared when create gives none.
+    const created = await create({ ...change, before: null, value: null, after }, context)
+    return created.ok && created.value === undefined ? { ok: true, value: null } : created
   }
   // One change at a time, so a handler's failure is its change's alone.
   return async (changes, context) => {
