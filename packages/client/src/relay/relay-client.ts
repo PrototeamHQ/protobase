@@ -39,6 +39,8 @@ export const relayClient = (options: Options) => {
   // The channels the socket joined, and those asked for beyond the ticket's, with how many ask.
   const joined = new Set<string>()
   const asked = new Map<string, number>()
+  // Who `join` asked to hear each time the socket joins a channel.
+  const onJoins = new Map<string, Set<() => void>>()
   const viewing = new Map<string, readonly string[]>()
   let status: RelayStatus = 'connecting'
   let presence: OwnPresence = 'online'
@@ -59,6 +61,7 @@ export const relayClient = (options: Options) => {
       .then(() => {
         joined.add(topic)
         then?.()
+        for (const listener of [...(onJoins.get(topic) ?? [])]) listener()
       })
       .catch(quietly)
   }
@@ -134,15 +137,21 @@ export const relayClient = (options: Options) => {
     /**
      * Joins a channel the ticket did not list, such as one the person was added to after connecting, and joins it again
      * after each reconnect until the returned function is called. The socket stays in the channel until it next
-     * connects, so its notices keep coming meanwhile. A channel the relay refuses stays unjoined.
+     * connects, so its notices keep coming meanwhile. A channel the relay refuses stays unjoined. `onJoin` is called
+     * each time the socket joins the channel until then, whether the ticket listed it or not, such as after a reconnect:
+     * what came on it while it was not joined went by unheard.
      */
-    join: (channel: string) => {
+    join: (channel: string, onJoin?: () => void) => {
       asked.set(channel, (asked.get(channel) ?? 0) + 1)
+      const listener = onJoin && (() => onJoin())
+      if (listener) onJoins.set(channel, new Set([...(onJoins.get(channel) ?? []), listener]))
       if (status === 'open' && !joined.has(channel)) join(channel)
       return () => {
         const left = (asked.get(channel) ?? 1) - 1
         if (left > 0) asked.set(channel, left)
         else asked.delete(channel)
+        if (listener) onJoins.get(channel)?.delete(listener)
+        if (onJoins.get(channel)?.size === 0) onJoins.delete(channel)
       }
     },
     /** Sends a declared event to the channel's other sockets; rejects with the relay's `RelayRefusal`, such as `rate_limited`. */

@@ -147,6 +147,30 @@ describe('relayClient', () => {
     expect(relay.latest().sent.some((frame) => frame.topic === 'conversations/9')).toBe(false)
   })
 
+  it('tells a caller of join each time the socket joins the channel, the ticket listing it or not, until it is left', async () => {
+    const { relay, client, open } = setup(['conversations/7'])
+    const listed = vi.fn()
+    const asked = vi.fn()
+    client.follow({})
+    client.join('conversations/7', listed)
+    const leave = client.join('conversations/9', asked)
+    await open(['conversations/9'])
+    expect(listed).toHaveBeenCalledTimes(1)
+    // The relay refused it: nothing was joined.
+    expect(asked).not.toHaveBeenCalled()
+    relay.latest().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    await open()
+    expect(listed).toHaveBeenCalledTimes(2)
+    expect(asked).toHaveBeenCalledTimes(1)
+    leave()
+    relay.latest().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    await open()
+    expect(listed).toHaveBeenCalledTimes(3)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
   it('joins the channel a joined event on people names, tells followers once joined, and hears its notices', async () => {
     const { relay, client, open, follower } = setup(['people', 'conversations/7'])
     const one = follower()
