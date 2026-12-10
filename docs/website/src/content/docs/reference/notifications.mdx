@@ -194,7 +194,7 @@ Each message is encrypted for its browser and signed with the key. It goes only 
 
 ### In the browser
 
-`usePushNotifications()` from `@protobase/ui` turns push on and off for the signed-in user in this browser, or in the iOS or Android app, for your own button or menu item. Its `state` tells whether push is `on`, `off`, `blocked` because the user refused notifications in the browser's or the phone's settings, or `unsupported`, and `loading` until it knows. Hide the button while it is `unsupported`: the browser has no Web Push, the app has no VAPID keys, or the Android app was built without `google-services.json`. `inApp` is true in the iOS or Android app, where the bell keeps its switched-off offer and says the app cannot get notifications yet.
+`usePushNotifications()` from `@protobase/ui` turns push on and off for the signed-in user in this browser, or in the iOS or Android app, for your own button or menu item. Its `state` tells whether push is `on`, `off`, `blocked` because the user refused notifications in the browser's or the phone's settings, or `unsupported`, and `loading` until it knows. Hide the button while it is `unsupported`: the browser has no Web Push, the app has no VAPID keys, or the iOS or Android app was built without push, such as an Android app without `google-services.json`. `inApp` is true in the iOS or Android app, where the bell keeps its switched-off offer and says the app cannot get notifications yet.
 
 ```tsx
 import { Button, usePushNotifications } from '@protobase/ui'
@@ -214,9 +214,9 @@ export const PushButton = () => {
 }
 ```
 
-- Call `turnOn` straight from a click. The browser asks for permission then, and only then: without a click nothing happens, and push is never turned on when a page loads. Once the user said no, `turnOn` does not ask again and answers `blocked`. `state` is read again on a return to the page and when the browser says the permission changed, so it turns from `blocked` to `off` once the user allows notifications.
-- `busy` is true while push is being turned on or off. When turning it on or off fails, `failure` says why until the next try, and the error goes to the console: the reason iOS or Android gave for not registering (`registration`), no push token from Apple's or Google's push service within 15 seconds (`no-token`), the server refusing the device (`refused`), a turn-off the device could not store, which may not outlast the app closing (`off-not-stored`), or anything else (`other`). The bell shows it, with a way to try again after a failed turn-on.
-- In the iOS and Android app, a user who allowed notifications when the phone asked gets push on by itself when the app opens or they sign in. The app never asks on its own. Android before 13 grants the permission without asking, so there this happens only for a user who turned push on in the app on that phone before. Turning push off with `turnOff` keeps it off on that phone until they turn it on again; signing out does not. Releases from before the app turned push on by itself did not store a turn-off, so a user who turned push off in one of them, and allowed notifications when the phone asked, gets push on again once after the update; turning it off again keeps it off. `refresh` reads `state` again, as the bell does when it opens.
+- Call `turnOn` from a click: the browser asks for permission only during one. Once the user said no, `turnOn` does not ask again and answers `blocked`. `state` is read again on a return to the page and when the browser says the permission changed, so it turns from `blocked` to `off` once the user allows notifications.
+- `busy` is true while push is being turned on or off. When turning it on or off fails, `failure` says why until the next try, and the error goes to the console: the reason iOS or Android gave for not registering (`registration`), no push token from the push service within 15 seconds (`no-token`), the server refusing the device (`refused`), a turn-off the device could not store, which may not outlast the app closing (`off-not-stored`), or anything else (`other`). The bell shows it, with a way to try again after a failed turn-on.
+- Push comes on by itself, when the app opens or they sign in, only for a user who turned it on on this device before, while the permission stands. The app never asks on its own, and an allowed permission alone turns push on for no one, so each user turns it on for each app on each device. Turning push off with `turnOff` keeps it off on that device until they turn it on again; signing out does not. `refresh` reads `state` again, as the bell does when it opens.
 - Only someone signed in as themselves can turn push on: a visitor's click and staff signed in as the user do nothing.
 - On iPhone and iPad, push works in the app added to the Home Screen; a browser tab answers `unsupported`.
 - Signing out turns push off in this browser, and so does someone else signing in on it: what the browser showed is closed, the app's badge cleared, and the device removed. Signing in again as the same user keeps it on. Each push names the user its device is registered for, and the browser shows nothing of a push for another user than the one it holds push for.
@@ -270,6 +270,25 @@ A message's title and body are the notification. Its `data` and `url` reach the 
 Any other field is refused, such as `token`, `topic`, `webpush` or `click_action`, so a message cannot reach another device or act on tap beyond its `url`. After the merge, the data's `url` and every `image` are checked as the message's `url` is, and a data key FCM keeps for itself, such as `from` or one starting with `google`, is refused. <gap>A message over FCM's 4096-byte limit cannot be refused before it is sent because checking its size for FCM is not implemented, so FCM refuses it and the device is retried.</gap>
 
 `fcmSender(readFcmSettings(process.env)!)` from `@protobase/server` is the built-in sender, to list beside [your own senders](#senders).
+
+## Push providers
+
+A page's push comes from a push provider. In a browser it is Web Push. A host app, a native app that opens your app's pages, supplies its own: Protobase's [iOS](#ios) and [Android](#android) app supplies one for APNs and FCM, and an app that opens many apps' pages may supply one that registers [relay devices](#push-relay). The bell and `usePushNotifications()` go through it, and the server stores whatever device it registers.
+
+A host app sets its provider as `window.protobasePushProvider` before the page's own scripts run, such as in a script the WebView runs at document start. Without one, the page uses Web Push. A provider that lacks one of the methods below stops the page with an error naming what it lacks. The `PushProvider` type from `@protobase/ui` describes it:
+
+| Method | |
+| --- | --- |
+| `detect()` | resolves to whether push works here at all; when it does not, `state` is `unsupported` |
+| `permission()` | resolves to `prompt`, `granted` or `denied` |
+| `requestPermission()` | asks the person when they have not answered yet, and resolves to the answer as `permission()` does |
+| `register()` | registers at the push service and resolves to `{ token, device }`: `token` names the registration on this device, and `device` is what the server sends to, as [Devices](#devices) takes it, without `userAgent` and `userId` |
+| `unregister()` | ends the registration at the push service, so nothing more reaches this device, and clears the notifications it showed |
+| `taps(receive)` | optional: calls `receive` with each tapped notification's data, which holds the message's `url` and `user`, and returns a function that stops |
+
+A `register()` the push service refused rejects with an error named `PushRegistrationError`, whose message is the service's reason: push stays off, the bell shows the reason and the app's [error reporting](/reference/config/api/#errorreporting) receives it. One that got no answer in time rejects with an error named `PushTokenTimeout`. Any other rejection shows its message.
+
+The page decides who push is on for. It calls `register()` only for a user who turned push on on this device, after `requestPermission()` on their click, or by itself when they turned it on before. Signing out, someone else signing in and turning push off call `unregister()`.
 
 ## Push relay
 
