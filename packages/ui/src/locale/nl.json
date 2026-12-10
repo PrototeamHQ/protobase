@@ -2261,6 +2261,7 @@
     "turnOn": "Inschakelen",
     "pushOn": "Meldingen staan op dit apparaat aan.",
     "turnOff": "Uitschakelen",
+    "pushUnavailable": "Deze app kan op dit apparaat nog geen meldingen ontvangen.",
     "pushBlocked": "Meldingen zijn op dit apparaat geblokkeerd. Je kunt ze voor deze site toestaan in de instellingen van je browser of apparaat.",
     "pushRegistrationFailed": "Meldingen konden niet worden ingeschakeld: het apparaat kon zich niet aanmelden bij zijn pushdienst ({reason}).",
     "pushNoTokenApns": "Meldingen konden niet worden ingeschakeld: de telefoon kreeg geen antwoord van de pushdienst van Apple. Controleer of hij online is; zo ja, dan mist de build van deze app mogelijk push in zijn ondertekening.",

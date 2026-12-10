@@ -96,6 +96,26 @@ export const PushFailed: StoryObj = {
   },
 }
 
+/** In an app whose build has no push: the offer stays, switched off, with why. */
+export const PushUnavailableInApp: StoryObj = {
+  tags: ['play'],
+  render: panel({ items: [], footer: <PushControl state="unsupported" inApp onTurnOn={() => undefined} onTurnOff={() => undefined} /> }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByText("This app can't get notifications on this device yet.")).toBeVisible()
+    expect(canvas.getByRole('button', { name: 'Turn on' })).toBeDisabled()
+  },
+}
+
+/** In a browser without push, the panel ends without it. */
+export const PushUnsupportedInBrowser: StoryObj = {
+  tags: ['play'],
+  render: panel({ items: [], footer: <PushControl state="unsupported" onTurnOn={() => undefined} onTurnOff={() => undefined} /> }),
+  play: async ({ canvasElement }) => {
+    expect(within(canvasElement).queryByRole('button', { name: 'Turn on' })).toBeNull()
+  },
+}
+
 /** The history could not be read. */
 export const Failed: StoryObj = {
   render: panel({ items: [], failed: true }),

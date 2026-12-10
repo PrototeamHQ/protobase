@@ -194,7 +194,7 @@ Each message is encrypted for its browser and signed with the key. It goes only 
 
 ### In the browser
 
-`usePushNotifications()` from `@protobase/ui` turns push on and off for the signed-in user in this browser, or in the iOS or Android app, for your own button or menu item. Its `state` tells whether push is `on`, `off`, `blocked` because the user refused notifications in the browser's or the phone's settings, or `unsupported`, and `loading` until it knows. Hide the button while it is `unsupported`: the browser has no Web Push, the app has no VAPID keys, or the Android app was built without `google-services.json`.
+`usePushNotifications()` from `@protobase/ui` turns push on and off for the signed-in user in this browser, or in the iOS or Android app, for your own button or menu item. Its `state` tells whether push is `on`, `off`, `blocked` because the user refused notifications in the browser's or the phone's settings, or `unsupported`, and `loading` until it knows. Hide the button while it is `unsupported`: the browser has no Web Push, the app has no VAPID keys, or the Android app was built without `google-services.json`. `inApp` is true in the iOS or Android app, where the bell keeps its switched-off offer and says the app cannot get notifications yet.
 
 ```tsx
 import { Button, usePushNotifications } from '@protobase/ui'

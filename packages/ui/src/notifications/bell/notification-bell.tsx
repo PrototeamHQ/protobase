@@ -68,7 +68,7 @@ export const NotificationBell = () => {
                 markRead(item)
                 setOpen(false)
               }}
-              footer={<PushControl state={push.state} busy={push.busy} failure={push.failure} onTurnOn={() => void push.turnOn()} onTurnOff={() => void push.turnOff()} />}
+              footer={<PushControl state={push.state} inApp={push.inApp} busy={push.busy} failure={push.failure} onTurnOn={() => void push.turnOn()} onTurnOff={() => void push.turnOff()} />}
               now={now}
             />
           </div>
