@@ -7,6 +7,7 @@ import { anonymousSession } from '../anonymous'
 import { readableKeys } from '../channels/records-readable'
 import type { Deps } from '../deps'
 import { runningJobs } from '../jobs/current'
+import { callsCommands } from './calls-commands'
 import { audienceChannels, changeCommands, openChannels } from './change-commands'
 import { channelMembers, coMembers } from './members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
@@ -73,5 +74,8 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   // Tells these people's pages on `people` that their access or rings changed, through the relay's ordered sends.
   const tellPeople = (db: Db, userIds: readonly string[], event: PeopleEvent) => jobs.queue(db, peopleCommands(crypto.randomUUID(), userIds, event))
 
-  return { jobs: jobs.jobs, onChanges, meta, tellPeople, routes: () => ticketRoutes({ deps, options, models, organizations, jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
+  // Tells the pages on a record's channel its calls changed, through the relay's ordered sends.
+  const announceCalls = (db: Db, record: { resource: string; key: string }) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record))
+
+  return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, routes: () => ticketRoutes({ deps, options, models, organizations, jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
 }

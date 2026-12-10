@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createAdaptorServer } from '@hono/node-server'
+import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import { EncryptJWT, jwtDecrypt } from 'jose'
 import { sql } from 'kysely'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -16,11 +16,13 @@ import { createUser } from '../src/better-auth/users'
 import { captureSchemaSql } from '../src/changes/capture-schema-sql'
 import { withAnonymous } from '../src/anonymous'
 import { createAdmin } from '../src/create-admin'
+import { defineFunction } from '../src/functions/define-function'
+import { honorSocketMessageCaps } from '../src/functions/socket-message-cap'
 import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
 import { relayClientEvents } from '../src/relay/client-events'
-import { relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
+import { callsSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { subscription, type SubscriptionEvent } from '../src/webhooks/subscription'
 import { npmWs } from './support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
@@ -29,8 +31,9 @@ import { realtimeBinary } from '../../../test-support/realtime-binary'
 // The app's side of the realtime relay against a real relay process and real Postgres: tickets, change notices to a
 // conversation's members, membership that follows the members table, open channels of public records only, and a
 // sign-out closing that session's sockets, and presence the relay reports, kept in the app's own resource, raising its
-// events and published to those who share a conversation, client events the config declares on a channel resource, and
-// a person added to a conversation told alone which one, so their socket joins it.
+// events and published to those who share a conversation, client events the config declares on a channel resource, a
+// person added to a conversation told alone which one, so their socket joins it, and a conversation's calls published
+// on its channel.
 // The relay is the Protobase Realtime release protobase dev runs (test-support/realtime-binary.ts).
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
 
@@ -63,7 +66,7 @@ const resources = [
 ]
 
 // Signed-in people read every room, visitors only the public ones.
-const roles = defineRoles<'rooms'>({ user: ['rooms.read'], anonymous: [{ 'rooms.read': { fields: ['id', 'name'], filter: 'public = true' } }] })
+const roles = defineRoles<'rooms' | 'conversations'>({ user: ['rooms.read', 'conversations.read'], anonymous: [{ 'rooms.read': { fields: ['id', 'name'], filter: 'public = true' } }] })
 
 const tables = `
 create table conversations (id integer generated always as identity primary key, title text not null);
@@ -176,6 +179,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(resources.map((entry) => entry.toModel())))
     await pg.exec(relaySchemaSql(auth, channels, resources.map((entry) => entry.toModel())))
+    await pg.exec(callsSchemaSql())
     // The changes service's table of ended sessions, without which reads give no live token.
     await pg.exec('create table changes.revocations (sid text not null, exp bigint not null)')
 
@@ -210,10 +214,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
           presence: { resource: 'presences', user: 'user_id', status: 'status', at: 'since', key: presenceKey },
         },
       },
+      // A member's socket in the call on the first conversation, as an app's function admits them.
+      functions: { call: defineFunction({ roles: ['user'] }, async (_request, { session, acceptWebSocket, calls }) => acceptWebSocket(await calls.join({ record: { resource: 'conversations', key: 1 }, member: String(session.user.id), publish: true }))) },
+      calls: { backend: { kind: 'peer' } },
+      upgradeWebSocket,
       subscriptions: [subscription('went_offline', { events: ['presences.wentOffline'], run: (event) => void wentOffline.push(event) })],
       options: { roles, onUnhandledError: (error) => errors.push(error) },
     })
-    server = createAdaptorServer({ fetch: app.fetch }) as Server
+    // The sockets of the app's functions, such as a call's members, capped as protobase serve caps them.
+    const functionSockets = new npmWs.WebSocketServer({ noServer: true })
+    honorSocketMessageCaps(functionSockets)
+    server = createAdaptorServer({ fetch: app.fetch, websocket: { server: functionSockets } }) as Server
     await new Promise<void>((resolve) => server.listen(appPort, '127.0.0.1', resolve))
     runtime = await startJobs({ db: pg.db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     await sql`insert into rooms (name, public) values ('Lobby', true), ('Staff', false)`.execute(pg.db)
@@ -437,5 +448,35 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(await bob.joinWith('live:expired', { live: await seal(keys.ticketKey, Math.floor(Date.now() / 1000) - 60) })).toBe('invalid_live_token')
     // Sealed again as it was, it is taken: the refusals came of the key and the expiry alone.
     expect(await bob.joinWith('live:resealed', { live: await seal(keys.ticketKey, ahead) })).toBe('ok')
+  })
+
+  it("tells a conversation's members on its channel that its calls changed, without the calls, which only its readers read", async () => {
+    // Alice is a member of the conversation whose role reads no conversations: she hears that its calls changed, and
+    // nothing of them.
+    const alice = await connect((await signIn('alice@example.com')).token)
+    expect(await alice.join('conversations/1')).toBe('ok')
+    const told = () => alice.frames.filter((frame) => frame[2] === 'conversations/1' && frame[3] === 'calls').map((frame) => frame[4])
+
+    // Bob starts the call from his member socket, then leaves it; he reads it through the record's calls endpoint.
+    const { token } = await signIn('bob@example.com')
+    const calls = async () => ((await (await app.request(`${origin}/api/v1/conversations/1:calls`, { headers: { authorization: `Bearer ${token}`, origin } })).json()) as { items: { started_by: string; ended_at: string | null }[] }).items
+    const member = new npmWs.WebSocket(`${appUrl.replace(/^http/, 'ws')}/api/functions/call`, { headers: { authorization: `Bearer ${token}` } })
+    try {
+      await new Promise((resolve, reject) => (member.once('open', resolve), member.once('error', reject)))
+      member.send(JSON.stringify({ type: 'join' }))
+      await vi.waitFor(async () => {
+        await drained()
+        expect(told()).toEqual([{}])
+      })
+      expect(await calls()).toEqual([expect.objectContaining({ started_by: people.bob, ended_at: null })])
+      member.send(JSON.stringify({ type: 'leave' }))
+      await vi.waitFor(async () => {
+        await drained()
+        expect(told()).toEqual([{}, {}])
+      })
+      expect(await calls()).toEqual([expect.objectContaining({ started_by: people.bob, ended_at: expect.any(String) })])
+    } finally {
+      member.close()
+    }
   })
 })
