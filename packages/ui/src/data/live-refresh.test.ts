@@ -106,6 +106,20 @@ describe('liveRefresh', () => {
     expect(queryClient.getQueryState(order)?.isInvalidated).toBe(true)
   })
 
+  it('leaves a record as it is when a form holds it by the time its first fetch finishes', async () => {
+    const order = keys.record('orders', '1')
+    vi.useFakeTimers()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+    let reads = 0
+    new QueryObserver(queryClient, { queryKey: order, queryFn: () => new Promise<number>((resolve) => setTimeout(() => resolve(++reads), 100)) }).subscribe(() => {})
+    let held = false
+    liveRefresh(queryClient, () => held).changed(['orders'])
+    held = true
+    await vi.advanceTimersByTimeAsync(gatherMs)
+    expect(reads).toBe(1)
+    expect(queryClient.getQueryState(order)?.isInvalidated).toBe(true)
+  })
+
   it("reads again exactly the planned reads of the resource that changed, a nested one with the records around it", async () => {
     const tasks = keys.planRead(['tasks'], { block: '/children/0', kind: 'list', resource: 'tasks', pageSize: 10, etag: false })
     const claims = keys.planRead(['task_claims', 'tasks'], { block: '/children/0/children/0', kind: 'list', resource: 'task_claims', filter: 'related(task_id, tasks.id, (), "", 10)', etag: false })

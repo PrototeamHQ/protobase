@@ -15,14 +15,13 @@ export const liveRefresh = (queryClient: QueryClient, paused: () => boolean) => 
   let timer: ReturnType<typeof setTimeout> | undefined
 
   // A query's first fetch is shared with any refetch asked while it runs, so it would show the records from before the change:
-  // it is left to finish, then read again once.
+  // it is left to finish, then read again once, unless a form has come to hold its record by then.
   const awaited = new WeakSet<Promise<unknown>>()
   const flush = () => {
     const resources = new Set(pending)
     pending.clear()
-    const held = paused()
     const shown = (key: readonly unknown[]) => readsResource(key, resources)
-    const refetchType = (key: readonly unknown[]) => (held && key[0] === 'record' ? 'none' : 'active')
+    const refetchType = (key: readonly unknown[]) => (key[0] === 'record' && paused() ? 'none' : 'active')
     for (const query of queryClient.getQueryCache().findAll({ predicate: (query) => shown(query.queryKey) })) {
       const { promise } = query
       if (query.state.data !== undefined || !promise || awaited.has(promise)) continue
@@ -31,7 +30,7 @@ export const liveRefresh = (queryClient: QueryClient, paused: () => boolean) => 
       promise.then(again, again)
     }
     void queryClient.invalidateQueries({ predicate: (query) => shown(query.queryKey) && query.queryKey[0] !== 'record' })
-    void queryClient.invalidateQueries({ predicate: (query) => shown(query.queryKey) && query.queryKey[0] === 'record', refetchType: held ? 'none' : 'active' })
+    void queryClient.invalidateQueries({ predicate: (query) => shown(query.queryKey) && query.queryKey[0] === 'record', refetchType: paused() ? 'none' : 'active' })
   }
 
   const windowEnded = () => {
