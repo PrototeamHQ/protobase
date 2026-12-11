@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from 'better-auth'
-import { createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { base64url, decodeJwt } from 'jose'
 import { storedToken } from '../mcp/refresh-reuse'
 import { addressSubject } from './session-ids'
@@ -39,6 +39,14 @@ export const signIdToken = async (ctx: Context, payload: Record<string, unknown>
 /** `idToken`, which the provider signed, signed again with `sub` and the `extra` claims in place of its own. */
 export const resignedIdToken = async (ctx: Context, idToken: string, sub: string, extra: Record<string, unknown> = {}) => signIdToken(ctx, { ...decodeJwt(idToken), ...extra, sub })
 
+// The address an ID token's subject is made from: its `email` claim, so `sub` and `email` name one address, else that
+// of the person its `sub` names, the provider's user id; `undefined` once they are gone.
+const addressOf = async (ctx: { context: { internalAdapter: { findUserById: (id: string) => Promise<{ email: string } | null> } } }, idToken: string) => {
+  const { sub, email } = decodeJwt(idToken)
+  if (typeof email === 'string') return email
+  return (await ctx.context.internalAdapter.findUserById(String(sub)))?.email
+}
+
 type TokenBody = { grant_type?: unknown; code?: unknown; refresh_token?: unknown }
 
 // The token endpoint's answer as it is, or `ctx.json` of it as a hook returned it.
@@ -52,7 +60,8 @@ const answerOf = (returned: unknown) => {
  * person's id. With `grant`, the subject of its grant (`grantSubject`): a fresh sign-in at the provider is a new grant
  * with a new subject, and its refresh tokens keep it. The grant of a code is the code itself, and of a refresh token the
  * one it was issued for, read before the provider rotates it. With `address`, the subject of the person's address
- * (`addressSubject`), read by the id the provider put in `sub`. The token exchange sets its own (`exchangeIdToken`).
+ * (`addressSubject`): of its `email` claim, else read by the id the provider put in `sub`; a person gone meanwhile gets
+ * no token. The token exchange sets its own (`exchangeIdToken`).
  */
 export const subjectsPlugin = (subject: 'grant' | 'address') => {
   // The grant each request's refresh token belongs to, by the request's context, which both hooks share.
@@ -83,9 +92,9 @@ export const subjectsPlugin = (subject: 'grant' | 'address') => {
             const answer = answerOf(ctx.context.returned)
             if (!answer) return
             if (subject === 'address') {
-              const user = await ctx.context.internalAdapter.findUserById(String(decodeJwt(answer.id_token).sub))
-              if (!user) return
-              return ctx.json({ ...answer, id_token: await resignedIdToken(ctx, answer.id_token, await addressSubject(user.email)) })
+              const email = await addressOf(ctx, answer.id_token)
+              if (email === undefined) throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'the person is gone' })
+              return ctx.json({ ...answer, id_token: await resignedIdToken(ctx, answer.id_token, await addressSubject(email)) })
             }
             const grant = grants.get(ctx.context)
             if (!grant) return

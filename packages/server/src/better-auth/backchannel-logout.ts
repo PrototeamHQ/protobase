@@ -2,8 +2,8 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint } from 'better-auth/api'
 import { decodeJwt } from 'jose'
 import * as z from 'zod'
-import { endSid, spendLogoutToken } from './ended-sids'
-import { backchannelLogoutPath, verifyLogoutToken } from './logout-token'
+import { endSids } from './ended-sids'
+import { backchannelLogoutPath, verifyLogoutToken, type LogoutClaims } from './logout-token'
 import type { IdTokenVerification } from './sign-in-token'
 
 type Provider = { id: string; idToken?: IdTokenVerification | { verify: unknown } }
@@ -26,10 +26,9 @@ const endpointOptions = { method: 'POST' as const, body: z.object({ logout_token
 /**
  * OpenID Connect Back-Channel Logout for the providers whose ID tokens sign in (`tokenSignIn`): the provider posts a
  * logout token to `POST /api/auth/backchannel-logout` as the form field `logout_token` when one of its sessions ends,
- * and every session here that began with a token sign-in in that session (its `sid`) ends, at once (`endSid`). The
+ * and every session here that began with a token sign-in in that session (its `sid`) ends, at once (`endSids`). The
  * token must come from one of those providers, verified against its own issuer, keys and client id
- * (`verifyLogoutToken`), and is taken once, by its `jti` (`spendLogoutToken`); otherwise the answer is `400`, and
- * nothing ends.
+ * (`verifyLogoutToken`), and is taken once, by its `jti`; otherwise the answer is `400`, and nothing ends.
  */
 export const backchannelLogoutPlugin = (tokenSignIn: { provider: string; clientId: string }[]) =>
   ({
@@ -40,17 +39,19 @@ export const backchannelLogoutPlugin = (tokenSignIn: { provider: string; clientI
         const token = ctx.body.logout_token
         const issuer = claimedIssuer(token)
         const providers = ctx.context.socialProviders as Provider[]
-        // Each provider with that issuer, as two may share one with different client ids, until one takes the token.
+        // Every provider with that issuer whose keys and client id take the token, as two may share an issuer and a client id.
+        const taken: { provider: string; claims: LogoutClaims }[] = []
         for (const signIn of tokenSignIn) {
           const verification = providers.find(({ id }) => id === signIn.provider)?.idToken
           if (!verification || 'verify' in verification || verification.issuer !== issuer) continue
           const claims = await verifyLogoutToken(token, verification, signIn.clientId)
-          if (!claims) continue
-          if (!(await spendLogoutToken(ctx.context, { issuer: claims.iss, jti: claims.jti, exp: claims.exp }))) throw invalid()
-          await endSid(ctx.context, signIn.provider, claims.sid)
-          return ctx.json({})
+          if (claims) taken.push({ provider: signIn.provider, claims })
         }
-        throw invalid()
+        const [first] = taken
+        if (!first) throw invalid()
+        const ended = taken.map(({ provider, claims }) => ({ provider, sid: claims.sid }))
+        if (!(await endSids(ctx.context, { issuer: first.claims.iss, jti: first.claims.jti, exp: first.claims.exp }, ended))) throw invalid()
+        return ctx.json({})
       }),
     },
   }) satisfies BetterAuthPlugin

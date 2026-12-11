@@ -47,7 +47,7 @@ const postedClaims = (body: unknown) => decodeJwt((body as { idToken: { token: s
  * app from that provider alone, verified against its own issuer, keys and client id (`verifySignInToken`), else `401
  * INVALID_TOKEN`, and signs in once, else `401 TOKEN_USED`; a device the person signed out never signs in again, `403
  * DEVICE_SIGNED_OUT`; a token of a session the provider signed out moments ago (`isEndedSid`), `401
- * PROVIDER_SESSION_ENDED`. Then Better Auth signs in the person it links to, never signing anyone up. The session it starts is noted as a token session, which never
+ * PROVIDER_SESSION_ENDED`, also when it ends while the sign-in waits for its second step. Then Better Auth signs in the person it links to, never signing anyone up. The session it starts is noted as a token session, which never
  * counts as recently signed in (`isRecentlyConfirmed`), and records the provider, the token's `sid` and its
  * `device_name` (`sessionSignIn`), also when it starts only once the second step is taken.
  */
@@ -87,7 +87,13 @@ export const idTokenSignInPlugin = ({ tokenSignIn = [] }: IdTokenSignInOptions, 
             if (ctx.path !== '/sign-in/social') {
               const identifier = session && (await ctx.getSignedCookie(cookieName, ctx.context.secret))
               const signIn = identifier ? await pendingSignIn.take(ctx.context, identifier) : undefined
-              if (signIn) await saveSessionSignIn(ctx.context, session!.token, signIn)
+              if (!signIn) return
+              // The provider may have signed its session out while the second step waited: its new session ends at once.
+              if (signIn.signInSid && (await isEndedSid(ctx.context, signIn.signInProvider, signIn.signInSid))) {
+                await ctx.context.internalAdapter.deleteSession(session!.token)
+                throw new APIError('UNAUTHORIZED', providerSessionEnded)
+              }
+              await saveSessionSignIn(ctx.context, session!.token, signIn)
               return
             }
             const provider = postsIdToken(ctx.path, ctx.body) ? tokenSignInWith(ctx.path, ctx.body, tokenSignIn) : undefined

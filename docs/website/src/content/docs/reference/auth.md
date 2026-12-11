@@ -712,7 +712,7 @@ The client posts `POST /api/auth/sign-in/social` with `{ "provider": "<provider 
 
 #### Back-channel logout
 
-A provider whose ID tokens carry `sid` can end the sessions they began, as OpenID Connect Back-Channel Logout 1.0 describes: when its session ends, it posts a logout token to the app, and every session here that began with a [token sign-in](#token-sign-in) in that session ends at once, with its API tokens. A Protobase app that is an [OpenID provider](#back-channel-logout-to-the-origins) sends them to the origins its token exchange issued ID tokens for.
+A provider whose ID tokens carry `sid` can end the sessions they began, as OpenID Connect Back-Channel Logout 1.0 describes: when its session ends, it posts a logout token to the app, and every session here that began with a [token sign-in](#token-sign-in) in that session ends as it arrives, with its API tokens. Sessions live on until a logout token arrives, so one the provider never sends, or fails to deliver, ends nothing. A Protobase app that is an [OpenID provider](#back-channel-logout-to-the-origins) sends them to the origins its token exchange issued ID tokens for.
 
 ```http
 POST /api/auth/backchannel-logout
@@ -724,8 +724,9 @@ logout_token=<logout token>
 
 - **On with token sign-in:** the endpoint answers for the providers that take [token sign-in](#token-sign-in), and is not there without them (`404`).
 - **A logout token, not an ID token:** it is verified against the keys and issuer of the provider whose issuer it names, as a sign-in token is, with this app's client id as its one audience. Its header's `typ` must be `logout+jwt`, and it must carry the logout event in `events`, a `sid` and a `jti`, and no `nonce` or `email`, so neither kind of token passes as the other. It lives at most 2 minutes and was issued within the last 2 minutes (30 seconds of clock skew allowed). Anything else answers `400 invalid_request`, and nothing ends.
-- **Once:** each `jti` is taken once, kept in the `verification` table until the token expires; a second use answers `400`.
-- **What ends:** every session with that provider and `sid`, in one statement the `session_sign_in_sid_idx` index serves. For the next 5 and a half minutes, the longest a sign-in token minted just before could still be used, a token sign-in in that `sid` is refused with `401 PROVIDER_SESSION_ENDED`.
+- **Once:** each `jti` is taken once, kept in the `verification` table until the token expires; a second use answers `400`. Taking it and ending the sessions are one transaction, so a failure leaves the token unused, to be posted again.
+- **Providers that share an issuer:** the sessions of every provider whose keys and client id take the token end.
+- **What ends:** every session with that provider and `sid`, in one statement the `session_sign_in_sid_idx` index serves. For the next 10 minutes, the longest a sign-in token minted just before could still be used or a sign-in waiting for its [second step](#two-factor-authentication) could finish, a token sign-in in that `sid` is refused with `401 PROVIDER_SESSION_ENDED`, also one whose second step is taken then.
 
 ### Self-hosting with Dex or Keycloak
 
