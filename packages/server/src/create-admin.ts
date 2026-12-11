@@ -151,7 +151,8 @@ import { createEncryptionRuntime } from './encryption/runtime'
 import { toApiFunction, type FunctionSource } from './functions/define-function'
 import { callerRecords } from './functions/records'
 import { functionGate, shownGate } from './functions/function-gate'
-import { functionRoutes } from './functions/routes'
+import { functionRoutes, noPersonalMail } from './functions/routes'
+import { functionCalls } from './functions/function-calls'
 import { supabaseFunctionRoutes } from './functions/supabase-routes'
 import { upgradeAuthenticator } from './functions/upgrade-caller'
 import { localeSetting } from './locale/locale-option'
@@ -544,8 +545,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const approvals = mcpApprovals({ secret: async () => currentSecret(await auth.secretKey()), used: createSingleUse()(withoutAppPlugins(db, 'the single-use keys of every organization are in one table')) })
     const { resource } = auth.mcp
     const info = { name: appName, version: '1.0.0', icons: mcpIcons(resource, icons) }
+    // Built per request, once the functions' routes below made what they call with
     const server = (session: Session, request: Request | undefined) => {
-      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, requestURL: request?.url ?? resource })
+      const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls })
       return mcpServer({ info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes), approvals })
     }
     mcpRoutes(app, { path: auth.mcp.path, handler: mcpHandler({ authenticate: mcpAuthenticate, resource: auth.mcp.resource, scope: auth.mcp.scope, server }) })
@@ -559,7 +561,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // With the relay, pages take live updates over it and follow no live stream.
   const noticed = appModels.some((model) => model.live) || deps.calls !== undefined
   const refresh = liveRefresh(noticed ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  app.route('/', functionRoutes({ basePath: `${systemPath}/functions`, functions: apiFunctions, authenticate, access: deps.accessOptions, db, scope, records: (session) => callerRecords(deps, session), channels, live: refresh, decryptField, ...(auth && auth.personalMailOn && { personalMailer: auth.personalMailer }), onError, wake: () => wakeDispatch(deps), upgradeWebSocket, upgradeAuthenticate, ...(deps.calls && { calls: deps.calls }), report }))
+  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
+  const ownCalls = functionCalls(functionInput)
+  app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, report }))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.
   if (upgradeWebSocket) {
     const visitors = (caller: Authenticator) => withAnonymous(caller, options.roles)
@@ -646,5 +650,5 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { startRealtimePrune: prune, stopHolding, decryptField, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined)] : [])] })
+  return Object.assign(app, { startRealtimePrune: prune, stopHolding, decryptField, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined)] : [])] })
 }

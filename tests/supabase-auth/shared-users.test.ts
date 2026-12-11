@@ -8,21 +8,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { authSchemaDrift, authStoreTables, checkQueryRoleSafety, checkResourcesOutsideAuthStore, createUser, deleteUser, neededModules, querySchemaSql, setUserBanned, type AdminAuth } from '@protobase/server'
 import { betterAuthAuthenticator, moduleDifference, schemaModules, storeNames } from '@protobase/server/internal'
+import { connectServer, serverUrl } from '../../scripts/test-db/templates'
 import { authCatalogue } from './auth-catalogue'
 import { authOn, importedUsers, kyselyOn, over, publicKeyTable } from './guard-layouts'
+import { readRecording } from './recording'
+import { loadReplica } from './replica/load'
+import { supabaseAuthReplica } from './replica/supabase-auth'
 import { createSharedProject } from './shared-project'
-import { supabaseBan, supabaseCodeSignIn, supabasePasswordSignIn, supabaseSignUp, supabaseUpdateOwnUser } from './supabase-auth'
 
 // A project `npm create protobase` made on a Supabase database, migrated as `postgres` with `protobase migrate`, and
-// Supabase Auth beside it on the same users: Supabase's Postgres image with its own init and Supabase Auth's own
-// migrations (tests/supabase-auth/stack.sh). The test changes the database for good, so it needs a fresh stack.
-
-const stackUrl = process.env.TEST_SUPABASE_STACK_URL
-const asRole = (role: string) => {
-  const url = new URL(stackUrl!)
-  url.username = role
-  return url.toString()
-}
+// Supabase Auth beside it on the same users. Both are replayed on the tests' Postgres from what
+// tests/supabase-auth/record.sh recorded of Supabase's Postgres image and Supabase Auth: Supabase's roles and its
+// `auth` schema with their owners and grants, in a new database, and the statements Supabase Auth runs for each action.
 
 const origin = 'http://localhost:5173'
 // Better Auth's rate limits are per client address, so every request comes from an address of its own.
@@ -32,7 +29,10 @@ const cookies = (response: Response) => response.headers.getSetCookie().map((lin
 const secretColumns = ['encrypted_password', 'confirmation_token', 'recovery_token', 'email_change_token_current', 'email_change_token_new', 'reauthentication_token', 'phone_change_token']
 const tokenColumns = ['confirmation_token', 'recovery_token', 'email_change_token_current', 'email_change_token_new', 'email_change', 'phone_change_token', 'reauthentication_token']
 
-describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supabase Auth', () => {
+describe('a project on a Supabase database it shares with Supabase Auth', () => {
+  let replica: Awaited<ReturnType<typeof loadReplica>>
+  let supabaseAuth: ReturnType<typeof supabaseAuthReplica>
+  const asRole = (role: string) => replica.urlAs(role)
   let admin: postgres.Sql
   let app: postgres.Sql
   let project: Awaited<ReturnType<typeof createSharedProject>>
@@ -64,16 +64,17 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
   const viewColumns = async () => (await app<{ column_name: string }[]>`select column_name from information_schema.columns where table_schema = 'app_auth' and table_name = 'users'`).map((row) => row.column_name)
 
   beforeAll(async () => {
-    admin = postgres(stackUrl!, { max: 2, onnotice: () => {} })
+    const recording = await readRecording()
+    replica = await loadReplica(serverUrl, recording)
+    supabaseAuth = supabaseAuthReplica(asRole('supabase_auth_admin'), recording)
+    admin = postgres(asRole('supabase_admin'), { max: 2, onnotice: () => {} })
     app = postgres(asRole('postgres'), { max: 2, onnotice: () => {} })
-    const [fresh] = await admin`select to_regnamespace('app_auth') is null as fresh`
-    if (!fresh!.fresh) throw new Error('The stack is not fresh: start a new one with tests/supabase-auth/stack.sh')
 
-    const signUp = await supabaseSignUp('ada@example.com', 'ada-supabase-password', { full_name: 'Ada Lovelace', theme: 'dark' })
+    const signUp = await supabaseAuth.signUp('ada@example.com', 'ada-supabase-password', { full_name: 'Ada Lovelace', theme: 'dark' })
     expect(signUp.status).toBe(200)
     ada = (await authUser('ada@example.com'))! as { id: string }
     // A user to delete softly later, a phone-only user and an anonymous one.
-    expect((await supabaseSignUp('hedy@example.com', 'hedy-supabase-password', { full_name: 'Hedy Lamarr' })).status).toBe(200)
+    expect((await supabaseAuth.signUp('hedy@example.com', 'hedy-supabase-password', { full_name: 'Hedy Lamarr' })).status).toBe(200)
     await admin`insert into auth.users (instance_id, id, aud, role, phone, phone_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
       values ('00000000-0000-0000-0000-000000000000', ${randomUUID()}, 'authenticated', 'authenticated', '15550001', now(), '{"provider":"phone"}', '{}', now(), now())`
     await admin`insert into auth.users (instance_id, id, aud, role, is_anonymous, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -90,6 +91,12 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
     await project?.dispose()
     await admin?.end()
     await app?.end()
+    if (!replica) return
+    await replica.drop()
+    // The query role the project's migrations made is the server's, named after the database.
+    const server = connectServer(15, serverUrl)
+    await server.unsafe(`drop role if exists "${replica.database}_query"`)
+    await server.end()
   })
 
   it("runs on Supabase's own ownership of auth, which postgres may not change", async () => {
@@ -121,7 +128,7 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
     const { body, cookie } = await signedIn('ada@example.com', 'ada-supabase-password')
     expect(body.user).toMatchObject({ id: ada.id, name: 'Ada Lovelace' })
     expect((await sessionUser(cookie))?.id).toBe(ada.id)
-    expect((await supabasePasswordSignIn('ada@example.com', 'ada-supabase-password')).status).toBe(200)
+    expect((await supabaseAuth.passwordSignIn('ada@example.com', 'ada-supabase-password')).status).toBe(200)
   })
 
   it("shows a name changed in Supabase's user metadata at once", async () => {
@@ -137,9 +144,9 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
     expect(Object.fromEntries(tokenColumns.map((column) => [column, row[column]]))).toEqual(Object.fromEntries(tokenColumns.map((column) => [column, ''])))
     expect(row).toMatchObject({ role: 'authenticated', aud: 'authenticated', is_super_admin: null, is_sso_user: false, raw_app_meta_data: { provider: 'email', providers: ['email'] } })
     expect(row.raw_user_meta_data).toEqual({ full_name: 'Grace Hopper' })
-    const code = await supabaseCodeSignIn('grace@example.com')
+    const code = await supabaseAuth.codeSignIn('grace@example.com')
     expect(code.status).toBe(200)
-    expect(code.body.user.id).toBe(grace.id)
+    expect(code.user?.id).toBe(grace.id)
   })
 
   describe('security', () => {
@@ -276,7 +283,7 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
     })
 
     it('refuses a password to a user who signed up through Supabase Auth later, who is a user of the project at once', async () => {
-      expect((await supabaseSignUp('linus@example.com', 'linus-supabase-password', { full_name: 'Linus' })).status).toBe(200)
+      expect((await supabaseAuth.signUp('linus@example.com', 'linus-supabase-password', { full_name: 'Linus' })).status).toBe(200)
       const [shown] = await app`select name from app_auth.users where email = 'linus@example.com'`
       expect(shown).toEqual({ name: 'Linus' })
       expect((await signIn('linus@example.com', 'linus-supabase-password')).status).toBe(401)
@@ -328,18 +335,18 @@ describe.skipIf(!stackUrl)('a project on a Supabase database it shares with Supa
     it("holds a ban set in Supabase, which the project's unban does not lift, and ends the existing token", async () => {
       const { cookie } = await signedIn('ada@example.com', 'ada-supabase-password')
       const token = await tokenOf(cookie)
-      expect((await supabaseBan(ada.id, '24h')).status).toBe(200)
+      expect((await supabaseAuth.ban(ada.id, '24h')).status).toBe(200)
       expect(await tokenStands(token)).toBeUndefined()
       expect((await signIn('ada@example.com', 'ada-supabase-password')).status).toBe(403)
       await setUserBanned(auth, { email: 'ada@example.com', banned: false })
       expect((await signIn('ada@example.com', 'ada-supabase-password')).status).toBe(403)
-      expect((await supabaseBan(ada.id, 'none')).status).toBe(200)
+      expect((await supabaseAuth.ban(ada.id, 'none')).status).toBe(200)
       expect((await signIn('ada@example.com', 'ada-supabase-password')).status).toBe(200)
     })
 
     it('gives nothing to a role a user writes into their own Supabase metadata', async () => {
-      const supabase = await supabasePasswordSignIn('ada@example.com', 'ada-supabase-password')
-      expect((await supabaseUpdateOwnUser(supabase.body.access_token, { role: 'admin', app_role: 'admin' })).status).toBe(200)
+      const { session } = await supabaseAuth.passwordSignIn('ada@example.com', 'ada-supabase-password')
+      expect((await supabaseAuth.updateOwnUser(session!, { role: 'admin', app_role: 'admin' })).status).toBe(200)
       const { cookie } = await signedIn('ada@example.com', 'ada-supabase-password')
       expect(await tokenStands(await tokenOf(cookie))).not.toContain('admin')
       const [extra] = await app`select app_role from app_auth.user_extra where id = ${ada.id}`

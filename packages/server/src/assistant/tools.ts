@@ -1,5 +1,6 @@
 import type { AssistantPart, ResourceModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
+import type { ToolActions } from './actions/tool-actions'
 import type { ToolComments } from '../comments/tool-comment-types'
 import type { Session } from '../types'
 import type { ApprovalAnswer, ApprovalRequest } from './approval'
@@ -25,6 +26,8 @@ export type ToolContext = {
   resources: () => Promise<ReadableResources>
   /** Records' comments as the session's user, which the MCP endpoint gives its tools; absent elsewhere. */
   comments?: ToolComments
+  /** The caller's named actions and what runs them, which the MCP endpoint gives its tools; absent elsewhere. */
+  actions?: ToolActions
 }
 
 /** MCP's tool hints, which an MCP client may show or act on; the dock ignores them. */

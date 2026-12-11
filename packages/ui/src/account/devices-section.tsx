@@ -14,6 +14,8 @@ export type DevicesSectionProps = {
   sessions: DeviceSession[]
   /** The operator provider's name, which names a staff session; `undefined` when the app has none. */
   operator?: string
+  /** The sign-in providers with their names, which name the provider a session signed in through. */
+  providers?: { id: string; name: string }[]
   /** The devices the platform links, each listed once with the sessions it began. */
   links?: DeviceLink[]
   /** Each rejects with `AuthError`, which the section shows. */
@@ -27,8 +29,10 @@ export type DevicesSectionProps = {
 const linkName = (link: DeviceLink) => (link.device ? text('deviceThrough', { device: link.device, provider: link.name }) : link.name)
 
 // A staff session is named for the operator alone: the person sees that its staff signed in and when, not who.
+// A session a provider's token began is named by the device's own name, when the token gave one.
 const nameOf = (session: DeviceSession, operator: string | undefined) => {
   if (session.staff) return operator ? text('staffOf', { operator }) : text('staff')
+  if (session.device) return session.device
   const { browser, system } = deviceOf(session.userAgent)
   if (browser && system) return text('browserOn', { browser, system })
   if (system) return text('aBrowserOn', { system })
@@ -40,6 +44,8 @@ const iconOf = (session: DeviceSession) => {
   const { system } = deviceOf(session.userAgent)
   if (system === 'iPhone' || system === 'Android') return Smartphone
   if (system === 'iPad') return Tablet
+  // A device that names itself signs in from an app, as on a phone.
+  if (!system && session.device) return Smartphone
   return Laptop
 }
 
@@ -54,13 +60,24 @@ const titleOf = (what: Confirming, operator: string | undefined) => {
   return text('signOutOthersTitle')
 }
 
-const descriptionOf = (what: Confirming) => text(what.kind === 'one' ? 'signOutDeviceDescription' : what.kind === 'link' ? 'signOutLinkedDeviceDescription' : 'signOutOthersDescription')
+// A session a provider's token began signs in again through it, at the device's next launch, until it is signed out
+// there too: the dialog says so, naming the provider when the app knows its name.
+const sessionDescription = (session: DeviceSession, providers: { id: string; name: string }[]) => {
+  if (!session.provider) return text('signOutDeviceDescription')
+  const provider = providers.find(({ id }) => id === session.provider)?.name
+  return provider ? text('signOutProviderSessionDescription', { provider }) : text('signOutProviderSessionDescriptionUnnamed')
+}
+
+const descriptionOf = (what: Confirming, providers: { id: string; name: string }[]) => {
+  if (what.kind === 'one') return sessionDescription(what.session, providers)
+  return text(what.kind === 'link' ? 'signOutLinkedDeviceDescription' : 'signOutOthersDescription')
+}
 
 /**
  * The devices signed in to the person's account, this one marked, each other one of which they can sign out; and the
  * devices the platform links, each of which they can sign out for good, with the sessions it began.
  */
-export const DevicesSection = ({ sessions: all, operator, links = [], onSignOut, onSignOutOthers, onSignOutLink }: DevicesSectionProps) => {
+export const DevicesSection = ({ sessions: all, operator, providers = [], links = [], onSignOut, onSignOutOthers, onSignOutLink }: DevicesSectionProps) => {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [confirming, setConfirming] = useState<Confirming>()
@@ -151,7 +168,7 @@ export const DevicesSection = ({ sessions: all, operator, links = [], onSignOut,
       {confirming && (
         <Dialog
           title={titleOf(confirming, operator)}
-          description={descriptionOf(confirming)}
+          description={descriptionOf(confirming, providers)}
           onClose={() => setConfirming(undefined)}
           actions={
             <>

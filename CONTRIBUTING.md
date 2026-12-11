@@ -60,6 +60,7 @@ The database tests in `packages/*/tests/` and `tests/` replay SQL recorded from 
 - A test opens its databases with `openSnapshotDb(template)` (`test-support/sql-snapshot.ts`) or a helper on it, such as `createTestDb` or `createFixtureDb`.
 - Commit the recordings with the change that made them, taken from CI's record job (the `sql-snapshots` artifact), not from a local run: `version()` names the CPU, so a Mac's differ.
 - A stale recording fails with `stale snapshot: run bun run test:record`.
+- `tests/supabase-auth/recording/` is the exception: Supabase's database and Supabase Auth's SQL, recorded by hand from Supabase's images with `tests/supabase-auth/record.sh` ([its README](tests/supabase-auth/README.md)), not by the record job.
 - Templates hold nothing Postgres makes up itself: clock times, random UUIDs, created objects' OIDs or the clone's name.
 - Files that replace a module, change a global or create a Better Auth instance run in the `snapshot-isolated` project.
 - A test that depends on timing or several connections at once (polling, real backoff, advisory locks, a statement timeout firing, `LISTEN`), or sends to SQL randomness not drawn from `crypto` (an ECDSA signature, the server's transaction ids), cannot be replayed. It is a `*.postgres.test.ts` file that opens a clone with `openPostgresDatabase(template)` (`test-support/postgres-database.ts`). Jobs a test drains with `runtime.drain` do replay.

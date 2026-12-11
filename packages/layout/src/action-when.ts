@@ -1,4 +1,4 @@
-import { evaluateCondition, parseCondition } from '@protobase/layout'
+import { evaluateCondition, parseCondition } from './condition'
 import type { ActionModel } from '@protobase/schema'
 
 /**
