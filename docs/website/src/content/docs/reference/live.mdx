@@ -79,6 +79,12 @@ In an app with the relay, each page follows its live resources on the relay's on
 
 A resource the relay cannot keep live is read again every 30 seconds instead, and whenever the window gets the focus again, as every query is. That happens when the read gives no token, when the relay has no changes service or lost it, and while the socket is down. Polling stops at the resource's next change. A token read that got no answer is tried again at each poll, until the join succeeds. A resource live from others, given in `polled`, is always polled this way. <gap>A resource live from others (`.live({ reads })`) cannot update at once over the relay because live queries of the resources it reads are not implemented.</gap> <gap>Pages under `protobase dev` cannot take live updates over its relay, and poll instead, because running a change stream for that relay is not implemented.</gap>
 
+### List queries
+
+A page can also follow one list query rather than a whole resource, and change what it shows from the rows that come, with no read. [`client.list(resource, { live: true })`](/reference/client/) reads with `Prefer: live` and gives the read's token as the page's `liveToken`; `client.relay.query({ topic, token, onRows, onStale })` joins the live topic `live:<topic>` with it, so the relay registers the query from that read's snapshot. Each transaction's changes then come to `onRows` as rows of the query: `{ key, values, effect }`, with `values` by column as Postgres writes them in text, and `effect` `enter` or `update` for a row the query keeps with those values and `leave` for one it no longer holds, a deleted one too. `onStale` asks for a new read, with a new token, when the topic cannot carry on from the read the page holds: it was refused or closed, or the socket connected again after a drop.
+
+The admin app's conversation pages follow their messages and each open thread this way. A new message goes on top, a changed one takes its values and a deleted one goes, without reading the conversation again; a row with a field the change stream cannot give, such as a lookup, reads it again. Those pages' resource is then not followed as a whole too.
+
 ## Resources backed by a view
 
 :::caution[Experimental]

@@ -10,6 +10,7 @@ import { sharedLive } from './shared-live'
 import { channelsClient } from './channels'
 import { relayClient } from './relay/relay-client'
 import { relayLive } from './relay/relay-live'
+import { relayQuery, type RelayQueryOptions } from './relay/relay-query'
 import { readLiveToken } from './relay/live-token-read'
 import { fetchTicket, ticketRefused } from './relay/relay-ticket'
 import { sseSocket } from './relay/sse-socket'
@@ -57,6 +58,7 @@ const toPage = <T>(body: Json, response: Response, origin: string | undefined): 
   ...(body.labels !== undefined && { labels: body.labels }),
   ...(body.photos !== undefined && { photos: photosWithOrigin(body.photos, origin) }),
   ...(response.headers.get('x-protobase-warning') && { warning: response.headers.get('x-protobase-warning')! }),
+  ...(response.headers.get('protobase-live') && { liveToken: response.headers.get('protobase-live')! }),
 })
 
 /** How `invoke` calls a function: GET without a body, POST with one, unless `method` says otherwise. */
@@ -125,6 +127,7 @@ export const createClient = (options: ClientOptions = {}) => {
       method: 'POST',
       path: `/${nameOf(resource)}:search`,
       body: { ...wire, fields: params?.fields, labels: labelEntries(params?.labels) },
+      ...(params?.live && { headers: { prefer: 'live' } }),
     })
     return toPage<RecordOf<R>>(await response.json(), response, origin)
   }
@@ -132,7 +135,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const list = async <R extends ResourceRef>(resource: R, params?: ListParams) => {
     const query = queryString(listWire(params))
     if (query.length > longestListQuery) return search(resource, params)
-    const response = await send({ method: 'GET', path: `/${nameOf(resource)}`, query })
+    const response = await send({ method: 'GET', path: `/${nameOf(resource)}`, query, ...(params?.live && { headers: { prefer: 'live' }, cache: 'no-store' as const }) })
     return toPage<RecordOf<R>>(await response.json(), response, origin)
   }
 
@@ -447,7 +450,12 @@ export const createClient = (options: ClientOptions = {}) => {
    * In an app with the relay, `client.live` is `relay.live`: the changes of the `.live()` resources it names, over
    * live queries on the relay's socket, which serves no `GET /api/live` (see `relayLive`).
    */
-  const relay = { ...relaySocket, live: relayLive({ relay: relaySocket, token: (resource) => readLiveToken(send, resource) }) }
+  const relay = {
+    ...relaySocket,
+    live: relayLive({ relay: relaySocket, token: (resource) => readLiveToken(send, resource) }),
+    /** Follows one list query read with `live: true` on its own live topic, by the rows that change (see `relayQuery`). */
+    query: (options: Omit<RelayQueryOptions, 'relay'>) => relayQuery({ relay: relaySocket, ...options }),
+  }
 
   /** The app's TCP bridges, to services only its server reaches, over a WebSocket each (see `bridgesClient`). */
   const bridges = bridgesClient({ send, socketUrl: (path) => systemSocketUrl(options.baseUrl, path, options.socketOrigin), socket: openSocket })

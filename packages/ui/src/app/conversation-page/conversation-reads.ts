@@ -21,6 +21,15 @@ export const messagesRequest = (page: Pick<ConversationPageModel, 'field' | 'tim
   pageSize: conversationPageSize,
 })
 
+/**
+ * The fields a conversation shows of each message, which its reads ask for alone, so a live read's rows carry what the
+ * page draws: the key, the conversation and thread relations, the sender, time, text, edit time and mentions, and the
+ * thread's count and last reply. A condition such as `delete.unless` reads only these.
+ */
+export const messageFields = (page: Pick<ConversationPageModel, 'field' | 'sender' | 'time' | 'text' | 'edited' | 'mentions' | 'thread'>, primaryKey: readonly string[]) => [
+  ...new Set([...primaryKey, page.field, page.sender, page.time, page.text, page.edited, page.mentions, page.thread?.field, page.thread?.count, page.thread?.last].filter((name) => name !== undefined)),
+]
+
 /** The read of the replies in the thread of the message keyed `first`, newest first, a page at a time. */
 export const repliesRequest = (page: Pick<ConversationPageModel, 'time'>, thread: NonNullable<ConversationPageModel['thread']>, first: string) => ({
   filter: printFilter(where.eq(thread.field, first)),
