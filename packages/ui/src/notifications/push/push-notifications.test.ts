@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { deviceUserAgent, pushNotifications } from './push-notifications'
+import { deviceUserAgent, pushNotifications, sharedMeta } from './push-notifications'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -43,5 +43,15 @@ describe('pushNotifications', () => {
 describe('deviceUserAgent', () => {
   it('names the device as the server takes it, without control characters', () => {
     expect(deviceUserAgent('Test\u0007/1')).toBe('Test/1')
+  })
+})
+
+describe('sharedMeta', () => {
+  it('reads /meta once for every caller, and again after a read that failed', async () => {
+    const meta = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ appName: 'Shop' })
+    const appMeta = sharedMeta(meta)
+    await expect(appMeta()).rejects.toThrow('Offline')
+    expect(await Promise.all([appMeta(), appMeta()])).toEqual([{ appName: 'Shop' }, { appName: 'Shop' }])
+    expect(meta).toHaveBeenCalledTimes(2)
   })
 })

@@ -23,6 +23,16 @@ export type PushNotificationsOptions = Pick<PushFlowOptions, 'devices' | 'user' 
   inApp: boolean
 }
 
+/** `meta`, read once and shared, and read again after a read that failed. */
+export const sharedMeta = (meta: PushNotificationsOptions['meta']) => {
+  let read: ReturnType<typeof meta> | undefined
+  const forgetFailed = (error: unknown) => {
+    read = undefined
+    throw error
+  }
+  return () => (read ??= meta().catch(forgetFailed))
+}
+
 /** The user agent a device registers with, as the server takes it: no control characters, at most 512 characters. */
 export const deviceUserAgent = (userAgent: string) => userAgent.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 512)
 
@@ -43,8 +53,7 @@ const noPush: PushNotifications = {
  */
 export const pushNotifications = ({ meta, inApp, ...options }: PushNotificationsOptions): PushNotifications => {
   if (typeof window === 'undefined') return noPush
-  let metaRead: ReturnType<typeof meta> | undefined
-  const appMeta = () => (metaRead ??= meta())
+  const appMeta = sharedMeta(meta)
   const provider: PushProvider = hostPushProvider(window) ?? webPushProvider(window, async () => (await appMeta()).webPushKey)
   const flow = pushFlow({
     ...options,
