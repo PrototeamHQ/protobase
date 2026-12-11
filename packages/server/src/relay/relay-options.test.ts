@@ -24,6 +24,12 @@ describe('checkRelayOptions', () => {
     expect(() => checkRelayOptions({ ...chatRelay, ticketKey: 'short' })).toThrow('realtime.relay.ticketKey or PROTOBASE_REALTIME_RELAY_TICKET_KEY must be a string of at least 32 characters')
   })
 
+  it("takes the relay's request limit as a whole number of bytes up to 524288, and refuses any other", () => {
+    for (const requestBytes of [1, 65536, 524288]) expect(checkRelayOptions({ ...chatRelay, requestBytes }).requestBytes).toBe(requestBytes)
+    expect(checkRelayOptions({ ...chatRelay, requestBytes: '131072' as never }).requestBytes).toBe(131072)
+    for (const requestBytes of [0, 1.5, 524289, 'lots']) expect(() => checkRelayOptions({ ...chatRelay, requestBytes: requestBytes as number })).toThrow('realtime.relay.requestBytes must be a whole number from 1 to 524288')
+  })
+
   it('refuses options without channel resources', () => {
     expect(() => checkRelayOptions({ ...chatRelay, channels: {} })).toThrow('realtime.relay.channels must name at least one channel resource')
   })

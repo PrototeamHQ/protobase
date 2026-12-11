@@ -6876,6 +6876,17 @@
         "presence": {
           "description": "Turns on presence: the relay reports who is online, away or offline, and the app keeps it in this resource.",
           "$ref": "#/definitions/RelayPresence"
+        },
+        "requestBytes": {
+          "description": "The relay's request limit for the app, its `limits.request_bytes`: a command over it, which the relay would refuse,\nis dropped and reported where it is queued. 65536 by default, at most 524288.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
         }
       },
       "additionalProperties": false

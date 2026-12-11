@@ -98,6 +98,11 @@ export type RealtimeRelayOptions = {
   channels?: Record<string, RelayChannelOptions>
   /** Turns on presence: the relay reports who is online, away or offline, and the app keeps it in this resource. */
   presence?: RelayPresence
+  /**
+   * The relay's request limit for the app, its `limits.request_bytes`: a command over it, which the relay would refuse,
+   * is dropped and reported where it is queued. 65536 by default, at most 524288.
+   */
+  requestBytes?: number
 }
 
 /** `realtime.relay` with its address, id and keys, the presence key included, from the config or the environment. */
@@ -124,6 +129,12 @@ const appPattern = /^[a-z0-9_-]{1,64}$/
 const minKeyLength = 32
 
 const maxEventBytes = 65536
+
+/** The relay's request limit for an app unless `realtime.relay.requestBytes` says otherwise, as the relay's own example sets it. */
+export const defaultRequestBytes = 64 * 1024
+
+/** The highest `realtime.relay.requestBytes`, half the largest job payload, so one command always fits in a job. */
+export const maxRequestBytes = 512 * 1024
 // Names the relay keeps for its own frames.
 const reservedEvents = new Set(['heartbeat', 'interest', 'presence', 'client_event'])
 
@@ -176,12 +187,15 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
     if (channel?.mentions !== undefined && !nonEmpty(channel.mentions)) throw new Error(`realtime.relay.channels.${name}.mentions must name a field`)
     if (channel?.events !== undefined) checkEvents(`realtime.relay.channels.${name}.events`, channel.events)
   }
+  // Text from the environment counts as the number it writes, as an event's limits do.
+  const requestBytes = eventLimit(options.requestBytes)
+  if (requestBytes !== undefined && (!Number.isInteger(requestBytes) || (requestBytes as number) < 1 || (requestBytes as number) > maxRequestBytes)) throw new Error(`realtime.relay.requestBytes must be a whole number from 1 to ${maxRequestBytes}, not ${JSON.stringify(requestBytes)}`)
   const presence = options.presence
   if (presence !== undefined) {
     if (!(nonEmpty(presence?.resource) && nonEmpty(presence.user) && nonEmpty(presence.status) && nonEmpty(presence.at))) throw new Error('realtime.relay.presence must be { resource, user, status, at, key }')
     if (typeof presence.key !== 'string' || presence.key.length < minKeyLength) throw new Error(`realtime.relay.presence.key or ${realtimeVariables.presenceKey} must be a string of at least ${minKeyLength} characters`)
   }
-  return { ...options, socketUrl } as RealtimeRelaySettings
+  return { ...options, socketUrl, ...(requestBytes !== undefined && { requestBytes }) } as RealtimeRelaySettings
 }
 
 /**
