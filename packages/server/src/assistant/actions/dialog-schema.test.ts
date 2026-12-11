@@ -9,7 +9,7 @@ describe('dialogSchema', () => {
     const schema = dialogSchema([
       input('name', { label: 'Type Shop to confirm', required: true, help: 'The app is gone for good after 30 days.' }),
       input('cc', { type: 'email' }),
-      input('seats', { type: 'number', default: '3' }),
+      input('seats', { type: 'number', default: 3 }),
       input('plan', { block: 'Segmented', choices: [{ id: 'pro', name: 'Pro' }, { id: 'free', name: 'free' }] }),
     ], 'en')
     expect(schema).toEqual({
@@ -17,7 +17,7 @@ describe('dialogSchema', () => {
       properties: {
         name: { type: 'string', title: 'Type Shop to confirm', description: 'The app is gone for good after 30 days.' },
         cc: { type: 'string', format: 'email', pattern: emailPattern, title: 'cc' },
-        seats: { type: 'string', pattern: numberPattern, title: 'seats', default: '3', examples: ['3'] },
+        seats: { type: ['string', 'number'], pattern: numberPattern, title: 'seats', default: 3, examples: [3] },
         plan: { type: 'string', enum: ['pro', 'free'], title: 'plan', description: 'Choices: pro (Pro).' },
       },
       required: ['name'],
@@ -44,6 +44,20 @@ describe('dialogSchema', () => {
     expect(select({})).toMatchObject({ description: 'Shows "legacy", which is none of its choices and no answer: answer with one of its choices.' })
     expect(select({ shows: 'new' })).toMatchObject({ description: 'Shows "new" until another is chosen; that is no answer: pass it to answer with it.' })
     expect(select({ default: 'new' })).not.toHaveProperty('description')
+    expect(select({ default: '' })).not.toHaveProperty('description')
+  })
+
+  it("names a shown choice by its own id, so the answer it suggests is one of the enum's", () => {
+    const schema = dialogSchema([input('count', { block: 'Select', choices: [{ id: 1, name: 'One' }], shows: '1' })], 'en')
+    expect(schema.properties.count).toMatchObject({ enum: [1], description: expect.stringContaining('Shows 1 until another is chosen') })
+  })
+
+  it('offers no default a read that waits for an answer has yet to fill, and needs an answer to it', () => {
+    const schema = dialogSchema([input('to', { type: 'email', default: '{{email}}', settled: false, waits: true })], 'en')
+    expect(schema.required).toEqual(['to'])
+    expect(schema.properties.to).not.toHaveProperty('default')
+    expect(schema.properties.to).not.toHaveProperty('examples')
+    expect(schema.properties.to).toMatchObject({ description: 'Its default comes from a read of the answers before it, so it is not known yet: answer it.' })
   })
 
   it('takes an answer the email and number patterns of the browser take', () => {

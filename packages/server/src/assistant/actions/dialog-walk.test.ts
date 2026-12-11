@@ -55,6 +55,11 @@ describe('walkDialog', () => {
     expect(walked.inputs[1]).toMatchObject({ label: 'Note for Ann' })
   })
 
+  it('marks a default a read that waits for an answer fills as not known yet', async () => {
+    const tree = node('Dialog', { title: 'Send' }, node('FunctionData', { name: 'kind', function: 'kind', query: { kind: '{{@form.kind}}' } }, node('Input', { name: 'to', label: 'To', type: 'email', defaultValue: '{{email}}' })))
+    expect((await walkDialog(tree, { record, data: {} }, reader())).inputs[0]).toMatchObject({ name: 'to', settled: false, waits: true })
+  })
+
   it('names a read that answers with a problem, and keeps the slots of what it holds', async () => {
     const read = vi.fn<DialogRead>(async () => ({ ok: false, slug: 'not-found', message: 'No invoice', errors: [] }))
     const walked = await walkDialog(sendInvoice, { record, data: {} }, read)

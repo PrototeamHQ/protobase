@@ -22,6 +22,8 @@ export type DialogInput = {
   default?: unknown
   /** Whether its default is written in the dialog, with no slot, so it is the same on every run. */
   settled: boolean
+  /** Its default has a slot a read that waits for an answer fills, so the walk does not know it yet. */
+  waits?: true
   /** A choice's choices; absent on a choice whose list a read that waits gives. */
   choices?: FormChoice[]
   /** A `Select`'s `value`: what it shows, without holding it, until another is chosen. */
@@ -91,7 +93,7 @@ const transText = (node: LayoutNode, walk: Walk, at: At) => {
 
 const textOf = (value: LayoutValue | undefined) => (typeof value === 'string' ? value : value === undefined || value === null ? undefined : valueText(value))
 
-const inputOf = (node: LayoutNode, props: Record<string, LayoutValue>, at: At): DialogInput => {
+const inputOf = (node: LayoutNode, props: Record<string, LayoutValue>, walk: Walk, at: At): DialogInput => {
   const type = node.type === 'Input' && (props.type === 'email' || props.type === 'number') ? props.type : 'text'
   const help = textOf(props.help)
   const choices = node.type === 'Input' ? undefined : props.choices
@@ -105,6 +107,7 @@ const inputOf = (node: LayoutNode, props: Record<string, LayoutValue>, at: At): 
     required: props.required === true,
     ...(props.defaultValue !== undefined && { default: props.defaultValue }),
     settled: written === undefined || !String(written).includes('{{'),
+    ...(written !== undefined && !queryKnown(written, walk, at) && { waits: true as const }),
     // A list still in its slot waits for a read; any other is the choices as the browser reads them
     ...(choices !== undefined && !(typeof choices === 'string' && choices.includes('{{')) && { choices: formChoices(choices) }),
     ...(props.value !== undefined && { shows: props.value }),
@@ -201,7 +204,7 @@ const walkNode = async (node: LayoutNode, walk: Walk, at: At): Promise<LayoutChi
   const when = node.type === 'Show' ? String(node.props.when) : undefined
   const holding = when === undefined ? undefined : holds(when, walk, at)
   const props = await walkProps(node, walk, at, (name) => (when !== undefined && name === 'fallback' ? within(at, not(holding), `NOT (${when})`) : at))
-  if (formInputTypes.has(node.type)) walk.inputs.push(inputOf(node, props, at))
+  if (formInputTypes.has(node.type)) walk.inputs.push(inputOf(node, props, walk, at))
   const inner = node.type === 'FunctionData' ? await readOf(node, walk, at) : recordBlocks.has(node.type) || node.props.select !== undefined ? { ...at, unknown: true } : when !== undefined ? within(at, holding, when) : at
   return { ...node, props, children: await walkChildren(node.children, walk, inner) }
 }

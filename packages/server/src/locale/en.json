@@ -55,6 +55,7 @@
     "choices": "Choices: {choices}.",
     "choicesLater": "Its choices come from a read of the answers before it; run_action checks the answer against them.",
     "readDefault": "Its default, {value}, comes from the record or a read: pass it, or another value.",
+    "readDefaultLater": "Its default comes from a read of the answers before it, so it is not known yet: answer it.",
     "shows": "Shows {value} until another is chosen; that is no answer: pass it to answer with it.",
     "showsNoChoice": "Shows {value}, which is none of its choices and no answer: answer with one of its choices.",
     "askedWhile": "Asked only while {when} holds.",

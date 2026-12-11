@@ -18,20 +18,23 @@ const isEmpty = (value: unknown) => value === undefined || value === null || val
 /** Whether the input's default answers it on every run: written in the dialog, and not empty. */
 export const settledAnswer = (input: DialogInput) => input.settled && !isEmpty(input.default)
 
+// A default from the record or a read the walk filled: one still waiting for an answer is no value to offer
+const readDefault = (input: DialogInput) => !input.settled && !input.waits && !isEmpty(input.default)
+
 /**
  * Whether a client must answer the input: one the dialog requires, without a default that answers it, and one whose
  * default comes from the record or a read, which may change before the run, so the person approves the value it posts.
  * One that may not be asked, inside a condition the server cannot tell about yet, need not be.
  */
-export const mustAnswer = (input: DialogInput) => input.when.length === 0 && ((input.required && !settledAnswer(input)) || (!input.settled && !isEmpty(input.default)))
+export const mustAnswer = (input: DialogInput) => input.when.length === 0 && ((input.required && !settledAnswer(input)) || input.waits === true || readDefault(input))
 
-// What a Select shows without holding it, while no default replaces it: an answer to pass to keep it, unless it is none
-// of the choices, which no answer can be
+// What a Select shows without holding it, while no default, an empty one included, replaces it: the choice's own id to
+// pass to keep it, unless it is none of the choices, which no answer can be
 const shownNote = (input: DialogInput, locale: Locale) => {
-  if (isEmpty(input.shows) || !isEmpty(input.default)) return
-  const value = JSON.stringify(input.shows)
-  const offered = input.choices === undefined || input.choices.some((choice) => String(choice.id) === String(input.shows))
-  return text(locale)(offered ? 'shows' : 'showsNoChoice', { value })
+  if (isEmpty(input.shows) || (input.default !== undefined && input.default !== null)) return
+  if (input.choices === undefined) return text(locale)('shows', { value: JSON.stringify(input.shows) })
+  const choice = input.choices.find((candidate) => String(candidate.id) === String(input.shows))
+  return choice ? text(locale)('shows', { value: JSON.stringify(choice.id) }) : text(locale)('showsNoChoice', { value: JSON.stringify(input.shows) })
 }
 
 const notes = (input: DialogInput, locale: Locale) => {
@@ -41,7 +44,8 @@ const notes = (input: DialogInput, locale: Locale) => {
     input.help,
     named.length > 0 ? words('choices', { choices: named.map((choice) => `${String(choice.id)} (${choice.name})`).join(', ') }) : undefined,
     input.block !== 'Input' && input.choices === undefined ? words('choicesLater') : undefined,
-    !input.settled && !isEmpty(input.default) ? words('readDefault', { value: JSON.stringify(input.default) }) : undefined,
+    readDefault(input) ? words('readDefault', { value: JSON.stringify(input.default) }) : undefined,
+    input.waits ? words('readDefaultLater') : undefined,
     shownNote(input, locale),
     input.when.length > 0 ? words('askedWhile', { when: input.when.join(' AND ') }) : undefined,
   ].filter((note): note is string => note !== undefined && note !== '')
@@ -55,7 +59,8 @@ const typed = (input: DialogInput) => {
   // A choice whose list a read gives later may be of texts or numbers
   if (input.block !== 'Input') return { type: ['string', 'number'] }
   if (input.type === 'email') return { type: 'string', format: 'email', pattern: emailPattern }
-  if (input.type === 'number') return { type: 'string', pattern: numberPattern }
+  // A number as the browser's form posts it, as text, or as a JSON number, as a default may be written
+  if (input.type === 'number') return { type: ['string', 'number'], pattern: numberPattern }
   return { type: 'string' }
 }
 
@@ -67,7 +72,7 @@ export const dialogSchema = (inputs: readonly DialogInput[], locale: Locale) => 
     properties: Object.fromEntries(
       asked.map((input) => {
         const description = notes(input, locale).join(' ')
-        const value = input.default
+        const value = input.waits ? undefined : input.default
         return [input.name, { ...typed(input), title: input.label, ...(description && { description }), ...(!isEmpty(value) && { default: value, examples: [value] }) }]
       }),
     ),
