@@ -24,12 +24,14 @@ export const actionParameter = { type: 'string', description: "The action's name
 
 const usage = 'Pass the resource, key and action as { "resource": "<name>", "key": "<key>", "action": "<name>" }.'
 
-// Why a record does not offer the action: its condition does not hold, or, as its page leaves the button out, an update
-// that would change nothing or a link with nowhere to go
-const refusalOn = (action: ActionModel, record: Record<string, unknown>, catalog: ActionCatalog) => {
+// The action as the record shows it, such as a link labelled by the host it opens, or why the record does not offer
+// it: its condition does not hold, or, as its page leaves the button out, an update that would change nothing or a link
+// with nowhere to go
+const actionOn = (action: ActionModel, record: Record<string, unknown>, catalog: ActionCatalog) => {
   const known = Object.fromEntries(catalog.models.map((model) => [model.name, true]))
-  if (actionFor(action, record, known) && actionApplies(action, record)) return
-  return action.reason ?? `${action.label} does not apply to this record`
+  const shown = actionFor(action, record, known)
+  if (shown && actionApplies(shown, record)) return { action: shown }
+  return { action, refusal: action.reason ?? `${action.label} does not apply to this record` }
 }
 
 /**
@@ -50,6 +52,6 @@ export const actionTarget = async (args: Record<string, unknown>, context: ToolC
   const read = await recordBefore(context, resource, key, etag)
   if (typeof read === 'string') return read
   if (!read) return refused(notFound(`No ${resource} record ${JSON.stringify(key)} you may read`))
-  const refusal = refusalOn(action, read.record, catalog)
-  return { resource, key, action, catalog, read, actions: context.actions, ...(refusal !== undefined && { refusal }) }
+  const on = actionOn(action, read.record, catalog)
+  return { resource, key, catalog, read, actions: context.actions, ...on }
 }

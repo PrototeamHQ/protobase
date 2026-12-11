@@ -4,7 +4,7 @@ import { everyField, listFields } from './list-fields'
 import { belongsToOf, belongsToParameter, filterParameter, invalidBelongsTo, invalidShowDeleted, keyOf, keyParameter, refused, resourceOf, resourceParameter, showDeletedOf, showDeletedParameter } from './record-tool-args'
 import { countRecordsTool } from './count-records-tool'
 import { defineTool, type ReadableResources, type ToolContext } from './tools'
-import { describedActions, offeredActions } from './actions/offered-actions'
+import { describedActions, recordWithActions } from './actions/offered-actions'
 
 const readOnly = { readOnlyHint: true, openWorldHint: false }
 const defaultPageSize = 20
@@ -170,8 +170,9 @@ export const getRecordTool = () =>
       const showDeleted = showDeletedOf(args)
       if (showDeleted === undefined) return invalidShowDeleted
       const fields = fieldsOf(args.fields)
-      const narrowed = Array.isArray(fields)
-      return context.records.get(resource, key, { show_deleted: showDeleted, ...(narrowed && { fields }) }).then(async (read) => JSON.stringify({ ...read, ...(await offeredActions(context, resource, key, read, narrowed, showDeleted)) }), refused)
+      const named = Array.isArray(fields) ? fields : undefined
+      const read = () => recordWithActions(context, resource, key, named, showDeleted).then((found) => found ?? context.records.get(resource, key, { show_deleted: showDeleted, ...(named && { fields: named }) }))
+      return read().then((found) => JSON.stringify(found), refused)
     },
   })
 

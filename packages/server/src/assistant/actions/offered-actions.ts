@@ -1,4 +1,5 @@
-import type { RecordKeyInput, ToolRecord } from '../records'
+import { recordFields } from '../record-fields'
+import type { RecordKeyInput } from '../records'
 import type { ToolContext } from '../tools'
 import { actionEntry, recordActions, resourceActions } from './action-entries'
 
@@ -10,15 +11,16 @@ export const describedActions = async (context: ToolContext, resource: string) =
 }
 
 /**
- * The actions a record offers the caller, for `get_record`: `read` is the record as it was read, which holds every field
- * unless `narrowed`, when the record is read again whole, as an action's condition reads any of its fields.
+ * The record `get_record` returns with the actions it offers the caller, from one read of the whole record, as an
+ * action's condition reads any of its fields, then kept to `fields`; `undefined` without actions to offer, when the
+ * record is read as asked.
  */
-export const offeredActions = async (context: ToolContext, resource: string, key: RecordKeyInput, read: ToolRecord, narrowed: boolean, showDeleted: boolean) => {
-  if (!context.actions) return {}
+export const recordWithActions = async (context: ToolContext, resource: string, key: RecordKeyInput, fields: string[] | undefined, showDeleted: boolean) => {
+  if (!context.actions) return
   const catalog = await context.actions.catalog()
   const found = resourceActions(catalog, resource)
-  if (!found || found.actions.length === 0) return {}
-  const record = narrowed ? (await context.records.get(resource, key, { show_deleted: showDeleted })).record : read.record
-  const offered = recordActions(found.actions, record, new Set(catalog.models.map((model) => model.name)))
-  return offered.length > 0 ? { actions: offered } : {}
+  if (!found || found.actions.length === 0) return
+  const read = await context.records.get(resource, key, { show_deleted: showDeleted })
+  const offered = recordActions(found.actions, read.record, new Set(catalog.models.map((model) => model.name)))
+  return { record: recordFields(found.model, read.record, fields), etag: read.etag, ...(offered.length > 0 && { actions: offered }) }
 }
