@@ -153,7 +153,8 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
    * Takes the signed-in user in, on every load and sign-in, never asking for the permission. A registration here for
    * anyone else is dropped. The user's own is registered again, as the provider may have renewed its token, and the
    * device of an older token removed; one left behind after they turned push off is removed. Without one, a user who
-   * turned push on here before is registered again. A turn-off while it registers wins.
+   * turned push on here before is registered again. A turn-off while it registers wins. When push cannot stay on, its
+   * device on the server goes with the record, so nothing keeps sending to a device the record no longer names.
    */
   const adopt = async (signedIn: PushUser) => {
     const record = await records.read()
@@ -164,7 +165,7 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
     if (!record && choice !== 'on') return
     if (!(await provider.detect())) return
     if ((await provider.permission()) !== 'granted') {
-      if (record) await drop()
+      if (record) await endHere(removeRecord())
       return
     }
     try {
@@ -177,7 +178,7 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
       }
       if (!dropsPush(error)) throw error
       if (isRegistrationError(error)) report(error)
-      await drop()
+      await endHere(removeRecord())
     }
   }
 

@@ -26,6 +26,8 @@ type Options = {
   serverAnswers?: Array<Error | undefined>
   /** The provider never answers `unregister`. */
   silentUnregister?: boolean
+  /** The provider's `unregister` fails. */
+  unregisterFails?: boolean
   /** The provider's `register` waits for this. */
   registerWaits?: Promise<void>
   /** The record cannot be written once it names a device it did not name before. */
@@ -74,6 +76,7 @@ const setup = (options: Options = {}) => {
     unregister: () => {
       log.push('unregister')
       generation += 1
+      if (options.unregisterFails) return Promise.reject(new Error('The plugin is gone'))
       return options.silentUnregister ? new Promise(() => {}) : Promise.resolve()
     },
   }
@@ -261,17 +264,18 @@ describe('pushFlow taking a user in', () => {
     expect(record()).toBeUndefined()
   })
 
-  it('drops the registration when the permission was taken back', async () => {
+  it('drops the registration and its device when the permission was taken back', async () => {
     const { flow, log } = setup({ permission: 'denied', record: { userId: 'alice', endpoint: 'token-1', deviceId: 'device-1' } })
     await flow.adopt(alice)
-    expect(log).toEqual(['unregister'])
+    expect(log).toEqual(['unregister', 'remove device-1'])
   })
 
-  it('drops the registration when the push service refuses the app, reporting it', async () => {
+  it('drops the registration and its device when the push service refuses the app, reporting it, even when unregistering fails', async () => {
     const refusal = refusedByService()
-    const { flow, reported, record } = setup({ registerError: refusal, choices: { alice: 'on' } })
+    const { flow, log, reported, record } = setup({ registerError: refusal, unregisterFails: true, record: { userId: 'alice', endpoint: 'token-0', deviceId: 'device-0' } })
     await flow.adopt(alice)
     expect(reported).toEqual([refusal])
+    expect(log).toContain('remove device-0')
     expect(record()).toBeUndefined()
   })
 })
