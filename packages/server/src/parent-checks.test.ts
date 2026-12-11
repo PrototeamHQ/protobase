@@ -48,7 +48,7 @@ describe('parent checks in a write batch', () => {
 
   it('check the parents of the row as written, one decided in code only as decided, its ETag unchanged', async () => {
     const { access, chain } = await setup()
-    const [team, , , , vault, vaultRaise, vaultAllowed, vaultRefused] = compiled(parentsWritten(chain, access, new Map([[decidedKey({ key: pathKey('vaults', [7]), access: 'update' }), { resource: 'vaults', need: 'update' as const, value: 7, etag: '"v1"' }]])))
+    const [team, , , , vault, vaultRaise, vaultAllowed, vaultRefused] = compiled(parentsWritten(chain, access, [], new Map([[decidedKey({ key: pathKey('vaults', [7]), access: 'update' }), { resource: 'vaults', need: 'update' as const, value: 7, etag: '"v1"' }]])))
     expect(team!.sql).toContain(`case when (select t."team_id" from "people" as t where (t."id") = (select w."id" from json_populate_record(null::"people", `)
     expect(vault!.sql).toMatch(/case when \(select t\."vault_id" from "people" as t where .+\) is null or \(\(select t\."vault_id" .+\) = \$\d+ and exists \(select from "vaults" as t where "id" = \$\d+ and left\(encode\(sha256.+ in \(\$\d+\) for no key update\)\) then/)
     expect(vaultRaise!.sql).toContain(`errcode = '${parentRewritten}'`)
@@ -64,8 +64,29 @@ describe('parent checks in a write batch', () => {
     const access = await requestAccess({ ...deps, registry: scoped } as Deps, scoped.find('notes')!, ann)
     const chain = (await parentChain(access, { operation: 'create', body: { space_id: 5 } }))!
     const [named] = compiled(parentsBefore(chain, access, [{ space_id: 5 }], new Map()))
-    expect(named!.sql).toContain(`exists (select from "spaces" as t where "id" = $2 and false for no key update)`)
-    const [written] = compiled(parentsWritten(chain, access, new Map()))
-    expect(written!.sql).toMatch(/case when \(select t\."space_id" from "notes" as t where .+\) is null or exists \(select from "spaces" as t where .+ and false for no key update\) then/)
+    expect(named!.sql).toContain(`exists (select from "spaces" as t where "id" = $2 and false for key share)`)
+    const [written] = compiled(parentsWritten(chain, access, [], new Map()))
+    expect(written!.sql).toMatch(/case when \(select t\."space_id" from "notes" as t where .+\) is null or exists \(select from "spaces" as t where .+ and false for key share\) then/)
+  })
+
+  it('lock a parent the records only read FOR KEY SHARE, unless it has a rollup over them', async () => {
+    const spaces = resource('spaces').table('spaces').fields({ id, note_count: f.integer().rollup({ from: 'notes', via: 'space_id', fn: 'count' }), version }).primaryKey((r) => r.id)
+    const child = (name: string) => resource(name).table(name).fields({ id, space_id: f.relation('spaces'), version }).primaryKey((r) => r.id).parent((r) => r.space_id, 'read')
+    const registry = buildRegistry([spaces, child('notes'), child('tags')])
+    const lockOf = async (name: string) => {
+      const access = await requestAccess({ ...deps, registry } as Deps, registry.find(name)!, ann)
+      const chain = (await parentChain(access, { operation: 'create', body: { space_id: 5 } }))!
+      return compiled(parentsBefore(chain, access, [{ space_id: 5 }], new Map()))[0]!.sql.match(/for (key share|no key update)\)/)![0]
+    }
+    expect(await lockOf('tags')).toBe('for key share)')
+    expect(await lockOf('notes')).toBe('for no key update)')
+  })
+
+  it('pass a parent of the row as written that the checks before the write checked, and check one in its place', async () => {
+    const { access, chain } = await setup()
+    const [team] = compiled(parentsWritten(chain, access, [{ team_id: 3 }, { team_id: 4 }], new Map()))
+    expect(team!.sql).toMatch(/^select set_config\(\$1, case when nullif\(nullif\(\(select t\."team_id" from "people" as t where .+\), \$\d+\), \$\d+\) is null or exists \(select from "teams" as t where "id" = nullif\(nullif\(/)
+    expect(team!.parameters).toContain(3)
+    expect(team!.parameters).toContain(4)
   })
 })
