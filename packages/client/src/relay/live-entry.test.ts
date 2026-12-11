@@ -17,6 +17,11 @@ describe('liveChangesOf', () => {
     const entry = { id: 'r1', cursor: 'c2', changes: [{ resource: 'seats', operation: 'update' as const, key: { row: 'a', seat: 4 } }] }
     expect(liveChangesOf('seats', entry)[0]!.key).toBe('a,4')
   })
+
+  it('tells a change that comes without its key as one of any record', () => {
+    const entry = { id: 'r1', cursor: 'c2', changes: [{ resource: 'messages', operation: 'insert' as const }] }
+    expect(liveChangesOf('messages', entry)).toEqual([{ resource: 'messages', key: '', operation: 'create' }])
+  })
 })
 
 describe('isLiveEntry', () => {
