@@ -8,8 +8,8 @@ import { readableKeys } from '../channels/records-readable'
 import type { Deps } from '../deps'
 import { runningJobs } from '../jobs/current'
 import { callsCommands } from './calls-commands'
-import { audienceChannels, changeCommands, openChannels } from './change-commands'
-import { channelMembers, coMembers } from './members-sql'
+import { changeCommands, openChannels } from './change-commands'
+import { coMembers } from './members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
 import { organizationMembersOf } from './organization-members'
 import { organizationMoves, type MemberPair } from './organization-moves'
@@ -40,17 +40,15 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const moves = async (db: Db, pairs: readonly MemberPair[], id: string) => (organizations ? organizationMoves(db, models, organizations, pairs, id) : [])
   const jobs = relayJobs({ client: relayClient(options), sessionEnd: ends, report: (error) => deps.report(error), moves })
 
-  // The batch's commands, each change's audience read once in the dispatch's transaction: the members tables and the
-  // organizations' members, and which open channels' records the anonymous role reads as they stand now, after every
-  // change of the batch.
+  // The batch's commands, read once in the dispatch's transaction: the members of the organizations a channel record
+  // reaches, which move with it, and which open channels' records the anonymous role reads as they stand now, after
+  // every change of the batch.
   const onChanges = async (trx: Db, changes: readonly ResourceChange[]) => {
-    const channels = audienceChannels(models, changes)
-    const wide = await organizationAudience(trx, models, organizations, changes, channels)
-    const members = mergedAudience(await channelMembers(trx, models, channels), wide.channels)
+    const reached = await organizationAudience(trx, models, organizations, changes)
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, changes))
     const people = presencePeople(models, changes)
     const present = mergedAudience(await coMembers(trx, models, people), await organizationCoMembers(trx, models, organizations, people))
-    await jobs.queue(trx, [...changeCommands(models, changes, members, open, wide.organizations), ...presenceCommands(models, changes, present)])
+    await jobs.queue(trx, [...changeCommands(models, changes, open, reached), ...presenceCommands(models, changes, present)])
   }
 
   // A report's records are written, then this process's dispatcher raises their events at once rather than at its next poll.

@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { channelMembers, memberships } from '../src/relay/members-sql'
+import { memberships } from '../src/relay/members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers, organizationMemberships } from '../src/relay/organization-audience'
 import { memberTableSql, organizationMembersJob } from '../src/relay/organization-members-sql'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
@@ -51,12 +51,6 @@ const queued = async (): Promise<MemberPair[]> => {
   return rows.flatMap((row) => row.data.members)
 }
 
-const audience = async (channels: string[]) => {
-  const wide = await organizationAudience(pg.db, models, store, [], channels)
-  const members = mergedAudience(await channelMembers(pg.db, models, channels), wide.channels)
-  return Object.fromEntries([...members].map(([channel, people]) => [channel, [...people].sort()]))
-}
-
 describe.skipIf(!ready)('channels that reach their whole organization', () => {
   it('list a public channel in the tickets of its organization alone, beside the private ones a person is listed in', async () => {
     const ticket = async (user: string) => [...(await memberships(pg.db, models, user)), ...(await organizationMemberships(pg.db, models, store, user))].sort()
@@ -66,14 +60,10 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(await ticket('nobody')).toEqual([])
   })
 
-  it("notice a public channel to each member of its organization and nobody of another, a private one to whom it lists, and an empty list to nobody", async () => {
-    expect(await audience(['channels/1', 'channels/2', 'channels/3', 'channels/4', 'channels/5'])).toEqual({ 'channels/1': ['ann', 'bob'], 'channels/2': ['ann'], 'channels/4': ['carl'] })
-  })
-
   it("read the members of the organizations a batch's records reach before or after their change", async () => {
     const closed = { resource: 'channels', key: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: ['ann'] } } as never
-    const wide = await organizationAudience(pg.db, models, store, [closed], [])
-    expect(Object.fromEntries([...wide.organizations].map(([organization, people]) => [organization, people.sort()]))).toEqual({ a: ['ann', 'bob'] })
+    const reached = await organizationAudience(pg.db, models, store, [closed])
+    expect(Object.fromEntries([...reached].map(([organization, people]) => [organization, people.sort()]))).toEqual({ a: ['ann', 'bob'] })
   })
 
   it('share a public channel for presence with everyone in its organization', async () => {
@@ -97,7 +87,8 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     const left = await queued()
     expect(left).toEqual([{ organization: 'a', user: 'bob' }])
     expect(await organizationMoves(pg.db, models, store, left, 'job-2')).toEqual([{ kind: 'remove', channel: 'channels/1', users: ['bob'] }])
-    expect(await audience(['channels/1'])).toEqual({ 'channels/1': ['ann', 'dora'] })
+    const touched = { resource: 'channels', key: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: null } } as never
+    expect((await organizationAudience(pg.db, models, store, [touched])).get('a')?.sort()).toEqual(['ann', 'dora'])
   })
 
   it("move someone a statement moves to another organization out of the old one's public channels and into the new one's", async () => {
