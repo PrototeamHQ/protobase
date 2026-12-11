@@ -1,5 +1,5 @@
 import { actionApplies, actionFor } from '@protobase/layout'
-import type { ActionModel, ResourceModel, ViewModel } from '@protobase/schema'
+import type { ActionModel } from '@protobase/schema'
 import { notFound } from '../../problem'
 import { recordBefore } from '../record-before'
 import { keyOf, refused, resourceOf } from '../record-tool-args'
@@ -14,8 +14,6 @@ export type ActionTarget = {
   key: RecordKeyInput
   action: ActionModel
   catalog: ActionCatalog
-  model: ResourceModel
-  view?: ViewModel
   read: ToolRecord
   actions: ToolActions
   /** Why the action does not apply to the record, as its button says; absent when it does. */
@@ -53,5 +51,5 @@ export const actionTarget = async (args: Record<string, unknown>, context: ToolC
   if (typeof read === 'string') return read
   if (!read) return refused(notFound(`No ${resource} record ${JSON.stringify(key)} you may read`))
   const refusal = refusalOn(action, read.record, catalog)
-  return { resource, key, action, catalog, model: found.model, ...(found.view && { view: found.view }), read, actions: context.actions, ...(refusal !== undefined && { refusal }) }
+  return { resource, key, action, catalog, read, actions: context.actions, ...(refusal !== undefined && { refusal }) }
 }
