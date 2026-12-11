@@ -35,20 +35,18 @@ const loadRoles = async (server: postgres.Sql, roles: string) => {
 }
 
 /** Fails, naming the role, when a role the tests sign in as kept a password of its own that the tests do not know. */
-const checkLogins = async (serverUrl: string) => {
+const checkLogins = async (urlAs: (role: string) => string) => {
   for (const role of loginRoles) {
-    const url = new URL(serverUrl)
-    url.username = role
-    url.password = password
-    const sql = connectServer(15, url.toString())
-    const refused = await sql`select 1`.then(
-      () => false,
-      (error: { code?: string }) => {
-        if (error.code !== '28P01') throw error
-        return true
-      },
-    )
-    await sql.end()
+    const sql = connectServer(15, urlAs(role))
+    const refused = await sql`select 1`
+      .then(
+        () => false,
+        (error: { code?: string }) => {
+          if (error.code !== '28P01') throw error
+          return true
+        },
+      )
+      .finally(() => sql.end())
     if (refused) throw new Error(`The role ${role} on the tests' Postgres has a password of its own, which the replica leaves as it is: use a server without that login, such as the docker-compose one`)
   }
 }
@@ -63,12 +61,19 @@ const createDatabase = async (server: postgres.Sql, database: string, { owner, g
 /** Loads the recording into a new database; one this call created is dropped again when loading fails. */
 export const loadReplica = async (serverUrl: string, recording: Recording) => {
   const database = `supabase_auth_${randomBytes(4).toString('hex')}`
+  /** The database's URL, signed in as `role`. */
+  const urlAs = (role: string) => {
+    const url = new URL(databaseUrl(database, serverUrl))
+    url.username = role
+    url.password = password
+    return url.toString()
+  }
   const server = connectServer(15, serverUrl)
   let loaded = false
   try {
     await loadRoles(server, recording.roles)
-    await checkLogins(serverUrl)
     await createDatabase(server, database, recording.database)
+    await checkLogins(urlAs)
     // The dump creates `public` as Supabase has it, owned by pg_database_owner, so the database's own goes first.
     const sql = postgres(databaseUrl(database, serverUrl), { max: 1, onnotice: () => {} })
     await sql.unsafe(`drop schema public; ${recording.schema}`).simple().finally(() => sql.end())
@@ -76,14 +81,6 @@ export const loadReplica = async (serverUrl: string, recording: Recording) => {
   } finally {
     await server.end()
     if (!loaded) await dropDatabase(database, serverUrl)
-  }
-
-  /** The database's URL, signed in as `role`. */
-  const urlAs = (role: string) => {
-    const url = new URL(databaseUrl(database, serverUrl))
-    url.username = role
-    url.password = password
-    return url.toString()
   }
   return { database, urlAs, drop: () => dropDatabase(database, serverUrl) }
 }
