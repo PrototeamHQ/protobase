@@ -286,7 +286,7 @@ A host app sets its provider as `window.protobasePushProvider` before the page's
 | `unregister()` | ends the registration at the push service, so nothing more reaches this device, and clears the notifications it showed |
 | `taps(receive)` | optional: calls `receive` with each tapped notification's data, which holds the message's `url` and `user`, and returns a function that stops |
 
-A `register()` the push service refused rejects with an error named `PushRegistrationError`, whose message is the service's reason: push stays off, the bell shows the reason and the app's [error reporting](/reference/config/api/#errorreporting) receives it. One that got no answer in time rejects with an error named `PushTokenTimeout`. Any other rejection shows its message.
+A `register()` the push service refused rejects with an error named `PushRegistrationError`, whose message is the service's reason: push stays off and the app's [error reporting](/reference/config/api/#errorreporting) receives it. After the user pressed Turn on, the bell shows the reason too; registering by itself on launch or sign-in shows nothing in the bell. One that got no answer in time rejects with an error named `PushTokenTimeout`. Any other rejection shows its message.
 
 The page decides who push is on for. It calls `register()` only for a user who turned push on on this device, after `requestPermission()` on their click, or by itself when they turned it on before. Signing out, someone else signing in and turning push off call `unregister()`.
 
