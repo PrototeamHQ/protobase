@@ -45,6 +45,13 @@ describe('relayModels', () => {
     const channels = { conversations: { ...chatRelay.channels.conversations!, mentions: 'tagged' } }
     expect(() => relayModels({ ...chatRelay, channels }, chatModels())).toThrow('no captured resource noticed on the channel has a field "tagged"')
   })
+
+  it('places no record on a channel without notices, and so takes a mentions field no captured resource has', () => {
+    const channels = { conversations: { ...chatRelay.channels.conversations!, mentions: 'tagged' } }
+    const models = relayModels({ ...chatRelay, channels, notices: false }, chatModels())
+    expect(models.placements.size).toBe(0)
+    expect(models.channels.get('conversations')).toMatchObject({ mentions: 'tagged' })
+  })
 })
 
 describe("relayModels of a channel whose records reach their organization when their members field is null", () => {
