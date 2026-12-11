@@ -40,7 +40,7 @@ import { enqueueJob } from '@protobase/server'
 await enqueueJob(db, 'send-invoice', { invoiceId: 7 }, { delay: '5 minutes', key: 'invoice:7', priority: 10 })
 ```
 
-`db` is the app's database, or the transaction of a write hook or an [API function](/guides/api-functions/): there, the job commits with the caller's writes, or not at all. It returns the job's id. A write hook is named in the config's `writeHooks` and is the default export of `hooks/<name>.ts`:
+`db` is the app's database, or the transaction of a write hook or an [API function](/guides/api-functions/): there, the job commits with the caller's writes, or not at all. It returns the job's id. A payload over 1 MB as JSON is refused with an error naming the job: a job's row is written and read whole, and a large one holds up every other write of the database while it goes to disk, so store the data in a table and pass its key instead. A write hook is named in the config's `writeHooks` and is the default export of `hooks/<name>.ts`:
 
 <Code code={queueSentInvoice} lang="ts" title="hooks/queue-sent-invoice.ts" />
 
