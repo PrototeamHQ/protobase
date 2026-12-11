@@ -154,15 +154,31 @@ APP_DB_PASSWORD=...     # openssl rand -hex 24
 PROTOBASE_SECRET=...                  # openssl rand -base64 32
 PROTOBASE_URL=http://localhost:8787
 PROTOBASE_TRUSTED_PROXIES=172.30.87.1
+PROTOBASE_REALTIME_RELAY_ENABLED=true
+PROTOBASE_REALTIME_RELAY_URL=http://relay:4000
+PROTOBASE_REALTIME_RELAY_APP=app
+PROTOBASE_REALTIME_RELAY_SOCKET_URL=ws://localhost:4000/socket
+PROTOBASE_REALTIME_RELAY_API_KEY=...      # openssl rand -hex 24
+PROTOBASE_REALTIME_RELAY_TICKET_KEY=...   # openssl rand -hex 24
 ```
 
 `PROTOBASE_URL` is the address the browser opens, exactly: sign-in from `http://127.0.0.1:8787` is refused as another origin. `PROTOBASE_TRUSTED_PROXIES` is the compose network's gateway, which every connection through the published port comes from, a reverse proxy's included; trusting it lets the sign-in limits count each client by the proxy's `X-Forwarded-For` (see [Client addresses](/reference/auth/#client-addresses)). Add the app's other variables to `app.env` too.
+
+The [realtime relay](/reference/realtime-relay/) and its changes service, [protobase-changes](https://github.com/PrototeamHQ/protobase-changes), keep the pages people have open [live](/reference/live/); without them, pages read what they show again every 30 seconds. They take three more files beside `compose.yaml`, written once from the project's source with `app.env`'s variables set:
+
+- `relay-apps.json`, the relay's apps file: `{ "apps": [<entry>], "changes": [{ "id": "changes", "url": "ws://changes:4100/relay", "key_file": "/run/secrets/relay_key" }] }`, where `<entry>` is what [`protobase relay app`](/reference/cli/#relay-app) prints, with `"changes": "changes"` and `"limits": { "connections": 1000, "channels_per_ticket": 200, "request_bytes": 1048576 }` added;
+- `changes.key`, what [`protobase relay changes-key`](/reference/cli/#relay-changes-key) prints, with which protobase-changes opens the app's live tokens;
+- `relay.key`, the key the relay connects to protobase-changes with: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`.
+
+Compose mounts these files as they are, and the relay runs as a user of its own, so they must be readable by others (`chmod 644`): keep the folder that holds them and `.env` closed to other people instead (`chmod 700`). `PROTOBASE_REALTIME_RELAY_SOCKET_URL` points pages at the relay's own port while only this machine opens the app; once a reverse proxy is in front, remove it, and have the proxy pass `/api/realtime/socket/` to `127.0.0.1:4000/socket/` (see [Behind a reverse proxy](/reference/realtime-relay/#behind-a-reverse-proxy)), with the relay's port no longer published.
 
 ```yaml
 services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    # Logical replication, which protobase-changes follows.
+    command: postgres -c wal_level=logical
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set it in .env}
@@ -198,12 +214,62 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  changes-migrate:
+    <<: &changes
+      image: protobase-changes:0.1.1
+      build:
+        dockerfile_inline: |
+          FROM debian:trixie-slim
+          ARG TARGETARCH
+          ADD --chmod=0755 https://github.com/PrototeamHQ/protobase-changes/releases/download/v0.1.1/protobase-changes-linux-$${TARGETARCH} /usr/local/bin/protobase-changes
+          ENTRYPOINT ["/usr/local/bin/protobase-changes", "--config", "/etc/protobase-changes/changes.json"]
+      configs:
+        - source: changes
+          target: /etc/protobase-changes/changes.json
+      secrets: [changes_key, relay_key]
+    command: ["--migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  changes:
+    <<: *changes
+    restart: unless-stopped
+    depends_on:
+      changes-migrate:
+        condition: service_completed_successfully
+
+  relay:
+    image: ghcr.io/prototeamhq/protobase-realtime:0.2.1
+    restart: unless-stopped
+    environment:
+      PROTOBASE_REALTIME_APPS_FILE: /run/secrets/relay_apps
+    secrets: [relay_apps, relay_key]
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on: [changes]
+
 configs:
   app-database:
     content: |
       \getenv app_password APP_DB_PASSWORD
-      create role app login password :'app_password';
+      create role app login replication password :'app_password';
       create database app owner app;
+      \connect app
+      create publication protobase_changes for all tables;
+  changes:
+    content: |
+      { "listen": ":4100", "apps": [{ "name": "app", "database_url": "postgres://app:${APP_DB_PASSWORD}@postgres:5432/app",
+        "slot": "protobase_changes", "publication": "protobase_changes", "tail_transactions": 10000, "issuer": "app",
+        "key_files": ["/run/secrets/changes_key"], "relay_key_files": ["/run/secrets/relay_key"] }] }
+
+secrets:
+  relay_apps:
+    file: relay-apps.json
+  changes_key:
+    file: changes.key
+  relay_key:
+    file: relay.key
 
 volumes:
   db:
@@ -216,7 +282,7 @@ networks:
           gateway: 172.30.87.1
 ```
 
-`docker compose up -d` starts Postgres, runs `migrate` once and starts the app only when it succeeded. The app and `migrate` read `app.env`, as the config `migrate` loads may need the app's settings, and connect as `app`, which owns its database but is no superuser (see the [assistant](/reference/assistant/) on why that matters); the superuser's password stays in `.env` and the `postgres` service. Postgres runs the init file only on an empty volume. `configs` with `content` needs a recent Compose v2 (tested with 2.39.4). The network's addresses are fixed so that `app.env` can name its gateway: if `172.30.87.0/24` is taken on the host, `up` stops with "Pool overlaps", so pick another range and change the gateway in `app.env` to match.
+`docker compose up -d` starts Postgres, runs `migrate` once and starts the app only when it succeeded, and runs protobase-changes' own migration, `changes.revocations` among it, before protobase-changes and the relay start. Postgres has logical replication on and a publication of every table, `protobase_changes`, which protobase-changes follows through its replication slot as `app`, a role with `REPLICATION`; Postgres refuses an update or delete on a table without a primary key or replica identity once the publication is there. The app and `migrate` read `app.env`, as the config `migrate` loads may need the app's settings, and connect as `app`, which owns its database but is no superuser (see the [assistant](/reference/assistant/) on why that matters); the superuser's password stays in `.env` and the `postgres` service. Postgres runs the init file only on an empty volume. `configs` with `content` needs a recent Compose v2 (tested with 2.39.4). The network's addresses are fixed so that `app.env` can name its gateway: if `172.30.87.0/24` is taken on the host, `up` stops with "Pool overlaps", so pick another range and change the gateway in `app.env` to match.
 
 ### Local only by default
 
@@ -248,6 +314,7 @@ docker compose pull
 docker compose stop app          # the old version stops, so nothing writes
 docker compose exec -T postgres pg_dump -U app app > backup.sql
 docker compose run --rm migrate
+docker compose run --rm changes-migrate
 docker compose up -d
 ```
 

@@ -7,30 +7,29 @@ import { Code } from '@astrojs/starlight/components'
 import tasks from '../../../../../../docs-examples/live/tasks.ts?raw'
 import thread from '../../../../../../docs-examples/live/thread.ts?raw'
 
-A resource with [`.live()`](/api/schema/interfaces/resourcebuilder/#live) keeps the pages people have open on its records current: when a record changes, every open list, record page, count and chart of the resource reads it again within a second or two, without a reload. The changes are captured by the same database triggers as [events](/reference/events/), so writes from psql, other services and cron SQL show up too, not only those through the API.
+A resource with [`.live()`](/api/schema/interfaces/resourcebuilder/#live) keeps the pages people have open on its records current: when a record changes, every open list, record page, count and chart of the resource reads it again, without a reload. The changes come from the database's write-ahead log, so writes from psql, other services and cron SQL show up too, not only those through the API.
 
 <Code code={tasks} lang="ts" title="config/tasks.ts" />
 
+## What it takes
+
+Pages hear of changes over the [realtime relay](/reference/realtime-relay/), the open source [protobase-realtime](https://github.com/PrototeamHQ/protobase-realtime) server, from its changes service, the open source [protobase-changes](https://github.com/PrototeamHQ/protobase-changes) server, which follows the app's database by logical replication. An app needs all of it:
+
+- its own [sign-in](/reference/auth/), whose sessions the relay's tickets and the [live tokens](#live-tokens) name;
+- the relay, with [`realtime.relay`](/reference/realtime-relay/#config) or [the platform's switch](/reference/realtime-relay/#from-the-platform);
+- protobase-changes as the relay's changes service, on a database with `wal_level = logical` and a publication of every table, as [protobase-changes' requirements](https://github.com/PrototeamHQ/protobase-changes#postgres-requirements) list them.
+
+[`protobase dev`](/reference/realtime-relay/#local-development) runs the relay and protobase-changes itself for an app with sign-in and a live resource, and a new project's Postgres has logical replication on. [A self-hosted image](/guides/deploy/#compose-template) runs both beside the app.
+
+Without them, open pages read what they show of each live resource again every 30 seconds, and whenever the window gets the focus again, as every query does: no change reaches them at once. A visitor of an app without sign-in is such a page.
+
 ## What a page hears
 
-The server tells each open app which records changed, by resource and key, never their values. The app then reads again what it shows of that resource through the regular API, as its user, so the same tenant, row filters and field rules apply as to any other read. A page only hears of the live resources its user may list or read, in their tenant.
+The relay tells each open page which records changed, by resource and key, never their values. The page then reads again what it shows of that resource through the regular API, as its user, so the same tenant, row filters and field rules apply as to any other read. A page only hears of the records its user's [live token](#live-tokens) covers: those of the live resources they may list or read, in their tenant.
 
 Changes that come close together are read once: a page gathers them for 300 milliseconds. A form with unsaved changes keeps the record it was opened with, so its Save still finds a conflict when someone else changed the record; the record is read again once the form is saved or left.
 
 It is live data, not multiplayer editing: two people editing the same record still see a conflict on Save, as without `.live()`.
-
-## The stream
-
-An app with the [relay](/reference/realtime-relay/) serves no stream: its pages hear the same [over the relay](#over-the-relay). `GET /api/live` answers a `text/event-stream` to anyone who may read a live resource, a visitor of the anonymous role too. Each event's data is JSON with a `cursor`:
-
-| `type` | |
-| --- | --- |
-| `current` | Nothing new up to `cursor`. Sent first, and every 25 seconds. |
-| `changes` | `changes`: `[{ resource, key, operation }]` in commit order, `operation` being `create`, `update`, `delete` or `undelete`. |
-| `resync` | Changes went by that are no longer kept: read everything shown again. |
-| `refresh` | The caller's access changed, through [`live.refresh`](#refreshing-access): read everything shown again. The stream then ends, so the page connects again with `?after=<cursor>` and hears what its access allows now. |
-
-Connecting again with `?after=<cursor>` catches up on what was missed while disconnected. [`client.live({ onChanges, onResync })`](/reference/client/) of `@protobase/client` follows the stream and connects again by itself, as the app does. However many callers of one client follow it, they share one stream, so a page with many live views holds one connection, which matters under HTTP/1.1, where a browser opens at most six to a host.
 
 ## Live tokens
 
@@ -51,7 +50,7 @@ The token is a JWE (`dir`, A256GCM), so its holder can neither read nor change i
 | `anonymous` | `true` for a visitor's token, which is bound to no session. |
 | `iat`, `exp` | When it was issued and when it expires. |
 
-A signed-in person's token expires when their session ends, after an hour at most. A visitor's token lasts an hour, longer than any cache time of the API, which lets none. An API key, an outside app acting for a person and a caller without a session of the app get no token. The token is sealed with a key derived from the [relay](/reference/realtime-relay/)'s ticket key, so an app without a relay gives none.
+A signed-in person's token expires when their session ends, after an hour at most. A visitor's token lasts an hour, longer than any cache time of the API, which lets none. An API key, an outside app acting for a person and a caller without a session of the app get no token. The token is sealed with a key derived from the [relay](/reference/realtime-relay/)'s ticket key, so an app without a relay gives none; [`protobase relay changes-key`](/reference/cli/#relay-changes-key) prints that key for protobase-changes.
 
 When a session ends, by a sign-out, a revoke, a ban or a delete in SQL, its tokens stop getting changes committed after it. The trigger on the sessions table that closes the session's [relay sockets](/reference/realtime-relay/) also writes a row `(sid, exp)` to `changes.revocations`, in the transaction that deletes the session. `exp` is the latest expiry a token of the session can have: an hour after the session ends, or the session's own expiry if that comes first. The same statement deletes the rows past their `exp`. The relay's changes service creates `changes.revocations` with its own migration and reads it; Protobase writes no migration for it. A read gives no token while the table is missing, since no sign-out would end the token. The trigger finds the table in the catalog, so a role that may not insert into it makes the sign-out fail rather than leaving the token live. <gap>A token issued while a sign-out's transaction is still open cannot be revoked for the few moments it outlives the row's `exp` because locking the session row when a token is issued is not implemented.</gap>
 
@@ -64,34 +63,32 @@ The server gives no token, and no `Preference-Applied`, when it cannot write the
 ### Refreshing access
 
 :::caution[In development]
-Pages read again on a refresh. Only pages of an app with the relay join with the new tokens; under `protobase dev`, and in an app without the relay, nothing takes them yet.
+Pages read again on a refresh and join with the new tokens.
 :::
 
-`live.refresh({ user })`, on the context of an [API function](/guides/api-functions/), also one served for supabase-js, and of a function a webhook subscription calls, tells the open pages of the user with that id to read everything they show again, which gives them new tokens for their access as it is now. Call it once a change of their roles or memberships has committed. It writes a notice in its own transaction, so a page that reconnects with `?after=` still gets it; with the relay, it publishes `refresh` to the user on the relay's `people` channel, and the page also reads again each time its socket connects again. In an app without a live resource or calls it does nothing.
+`live.refresh({ user })`, on the context of an [API function](/guides/api-functions/), also one served for supabase-js, and of a function a webhook subscription calls, tells the open pages of the user with that id to read everything they show again, which gives them new tokens for their access as it is now. Call it once a change of their roles or memberships has committed. It publishes `refresh` to the user on the relay's `people` channel, and the page also reads again each time its socket connects again. In an app without the relay it does nothing.
 
 ### Over the relay
 
-In an app with the relay, each page follows its live resources on the relay's one socket, with the socket its other relay features use. [`client.relay.live({ resources, polled?, onChanges, onResync })`](/reference/client/) of `@protobase/client` does the same from code, sharing one socket however many callers follow it. For each resource it reads a token of every record the caller may read, `GET /api/v1/<resource>?limit=1` with `Prefer: live`, and joins the relay's live query `live:<resource>` with it. It then hears the changes as `onChanges` does above, and reads the resource again once, since what the page read came before the token.
+Each page follows its live resources on the relay's one socket, with the socket its other relay features use. [`client.relay.live({ resources, polled?, onChanges, onResync })`](/reference/client/) of `@protobase/client` does the same from code, sharing one socket however many callers follow it. For each resource it reads a token of every record the caller may read, `GET /api/v1/<resource>?limit=1` with `Prefer: live`, and joins the relay's live query `live:<resource>` with it. It then hears the changes, `onChanges` with `[{ resource, key, operation }]` in commit order, `operation` being `create`, `update`, `delete` or `undelete`, and reads the resource again once, since what the page read came before the token.
 
 - Each change carries a cursor. When the token expires, or the socket connects again, it joins with a fresh token after the last cursor, so nothing in between is missed.
 - When the relay's changes service no longer has every change since the cursor, the live query starts again from a new read, and the resource is read again.
 - The relay's `people` channel carries `refresh`, which reads everything again with new tokens, and `rings`, for the calls that ring the person.
 
-A resource the relay cannot keep live is read again every 30 seconds instead, and whenever the window gets the focus again, as every query is. That happens when the read gives no token, when the relay has no changes service or lost it, and while the socket is down. Polling stops at the resource's next change. A token read that got no answer is tried again at each poll, until the join succeeds. A resource live from others, given in `polled`, is always polled this way. <gap>A resource live from others (`.live({ reads })`) cannot update at once over the relay because live queries of the resources it reads are not implemented.</gap> <gap>Pages under `protobase dev` cannot take live updates over its relay, and poll instead, because running a change stream for that relay is not implemented.</gap>
+A resource the relay cannot keep live is read again every 30 seconds instead, and whenever the window gets the focus again, as every query is. That happens when the read gives no token, when the relay has no changes service or lost it, and while the socket is down. Polling stops at the resource's next change. A token read that got no answer is tried again at each poll, until the join succeeds. A resource live from others, given in `polled`, is always polled this way.
 
 ## Resources backed by a view
 
 :::caution[Experimental]
-A view's change names no record, so the [Realtime socket](/reference/supabase-realtime/) does not send it.
+A view's open pages read it again on a poll, not at once.
 :::
 
-A resource backed by a database view, such as a chat thread that merges messages and replies, updates live when the tables it reads change. A view takes no trigger, so name the resources it reads with `.live({ reads })`: a change in any of them refreshes the view's open lists, record pages and related lists, and a change in another table does not. <gap>`protobase migration` cannot refuse a trigger on a resource backed by a view before Postgres refuses it as the file applies because reading which tables are views without a database is not implemented.</gap>
+A resource backed by a database view, such as a chat thread that merges messages and replies, names the resources it reads with `.live({ reads })`. A view has no rows of its own in the write-ahead log, so its open lists, record pages and related lists read it again every 30 seconds, and whenever the window gets the focus again. <gap>A resource live from others (`.live({ reads })`) cannot update at once because live queries of the resources it reads are not implemented.</gap>
 
 <Code code={thread} lang="ts" title="config/thread.ts" />
 
-Each resource it names is captured like a live one, needs no `.live()` of its own and still needs a resource of its own; `protobase dev` and `protobase serve` do not start when a name is not a resource, or is another resource backed by a view: name the tables that view reads instead. The stream sends the view a change with an empty key, `{ resource, key: '', operation: 'update' }`, once for writes that come close together: any of its records may have changed, so the page reads what it shows of the view again. A reader hears of it in the tenant of the record that changed, or in every tenant when that resource has no tenant.
-
-<gap>A view cannot update live from a table without a resource because the capture of plain tables is not implemented.</gap>
+Each resource it names still needs a resource of its own; `protobase dev` and `protobase serve` do not start when a name is not a resource, or is another resource backed by a view: name the tables that view reads instead.
 
 ## Polling, then a socket
 
@@ -99,8 +96,6 @@ Each resource it names is captured like a live one, needs no `.live()` of its ow
 
 Who is on a record's page and what they send each other, which no change of a record says, goes over the record's [channel](/reference/channels/).
 
-## The table
+## The notices table of earlier versions
 
-[`protobase migration`](/reference/cli/#migration) adds the table `changes.notices` to the `changes` schema of the event capture (renamed with `events: { schema }`), and the capture triggers of each live resource and of each resource a live view reads, in the project's snapshot; `protobase migrate` applies it with the project's migrations. `protobase dev` and `protobase serve` do not start while the record of migrations lacks the table or a trigger.
-
-A notice is a resource, a record key, the record's tenant and the operation, written by the `changes.dispatch` job in the transaction that removes the change from the outbox; a live resource therefore needs the [`jobs` schema](/reference/jobs/#the-jobs-schema) and the app's workers. Notices are kept for 10 minutes. Each serving process with at least one page open reads the table once a second, however many pages it serves, so live updates work with several serving processes, with `PROTOBASE_JOBS=false` and through a pooler in transaction mode.
+Earlier versions served `GET /api/live`, a stream each serving process fed by reading a table of the changes' keys, `changes.notices`, once a second. Protobase no longer writes or reads it, and `protobase migration` no longer records it. A database that has it keeps it until a migration of the project's own drops it, once the version that stopped using it serves: [`protobase migration --custom drop_notices`](/reference/cli/#migration) with `drop table if exists changes.notices;` (in the schema `events: { schema }` names) and `-- protobase:breaks-older-code` among its `-- protobase:` lines.
