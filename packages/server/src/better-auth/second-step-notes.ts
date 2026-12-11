@@ -4,6 +4,12 @@ import type { AuthContext } from './organizations/store'
 export const twoFactorCookie = 'two_factor'
 export const secondStepSeconds = 600
 
+/**
+ * How long a note about a sign-in waiting for its second step lasts: past its challenge by a minute, so a step that
+ * spent the challenge just before it expired still finds the note when its session starts.
+ */
+export const secondStepNoteSeconds = secondStepSeconds + 60
+
 /** The endpoints that take the second step and start the session it was waiting for. */
 export const secondStepPaths = ['/two-factor/verify-totp', '/two-factor/verify-otp', '/two-factor/verify-backup-code']
 
@@ -18,11 +24,12 @@ type Stores = Pick<AuthContext['internalAdapter'], 'createVerificationValue' | '
 
 /**
  * A note about a sign-in waiting for its second step, kept under `prefix` and the identifier of its two-factor cookie
- * until the step is taken: `save` writes it, and `take` reads it once and forgets it.
+ * until the step is taken: `identifier` names it, `save` writes it, and `take` reads it once and forgets it.
  */
 export const secondStepNote = <Value>(prefix: string) => {
   const identifier = (twoFactorIdentifier: string) => `${prefix}${twoFactorIdentifier}`
   return {
+    identifier,
     save: async ({ internalAdapter }: { internalAdapter: Stores }, twoFactorIdentifier: string, value: Value, expiresAt: Date) => {
       await internalAdapter.createVerificationValue({ identifier: identifier(twoFactorIdentifier), value: JSON.stringify(value), expiresAt })
     },
