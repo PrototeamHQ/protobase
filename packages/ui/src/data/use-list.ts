@@ -13,21 +13,23 @@ export type UseListParams = {
   /** Start at this page token instead of the first page, for example one from `useAnchors`. */
   startToken?: string
   enabled?: boolean
+  /** Asks for a live token of each page's read (`client.list`'s `live`), which `useLiveList` follows the query with. */
+  live?: true
   /** TanStack Query's `refetchInterval`: refetch every so many milliseconds, `false` to stop, or a function of the query. */
   refetchInterval?: UseInfiniteQueryOptions<ListPage<Row>, Error, InfiniteData<ListPage<Row>>, QueryKey, string>['refetchInterval']
 }
 
 type Row = Record<string, unknown>
 
-type ListRequest = Pick<UseListParams, 'filter' | 'orderBy' | 'pageSize' | 'fields' | 'labels' | 'startToken'>
+type ListRequest = Pick<UseListParams, 'filter' | 'orderBy' | 'pageSize' | 'fields' | 'labels' | 'startToken' | 'live'>
 
 /** Infinite pages of a resource, following `next_page_token`, as `useList` reads them. */
-export const listPagesQuery = (client: Client, resource: string, { filter, orderBy, pageSize = 50, fields, labels, startToken = '' }: ListRequest) => {
+export const listPagesQuery = (client: Client, resource: string, { filter, orderBy, pageSize = 50, fields, labels, startToken = '', live }: ListRequest) => {
   const text = filterText(filter) ?? ''
   return {
-    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : [])],
+    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : []), ...(live ? ['live'] : [])],
     initialPageParam: startToken,
-    queryFn: ({ pageParam }: { pageParam: string }): Promise<ListPage<Row>> => client.list(resource, { filter: text, orderBy, pageSize, fields, labels, pageToken: pageParam }),
+    queryFn: ({ pageParam }: { pageParam: string }): Promise<ListPage<Row>> => client.list(resource, { filter: text, orderBy, pageSize, fields, labels, pageToken: pageParam, ...(live && { live }) }),
     getNextPageParam: (last: ListPage<Row>) => last.nextPageToken || undefined,
   }
 }

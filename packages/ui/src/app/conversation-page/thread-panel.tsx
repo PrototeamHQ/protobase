@@ -1,6 +1,6 @@
 import type { ConversationPageModel, ResourceModel } from '@protobase/schema'
 import { ChatDivider, ChatThread } from '../../chat'
-import { useList } from '../../data/use-list'
+import { useLiveList } from '../../data/use-live-list'
 import { recordKey as keyOf } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
 import { MentionedText, type PeopleSearch } from '../../mentions'
@@ -15,7 +15,7 @@ import { TypingNames } from '../../typing/typing-names'
 import { useTypingBox } from '../../typing/use-typing-box'
 import { Quiet } from '../pages/blocks/card-frame'
 import { ConversationMessage } from './conversation-message'
-import { repliesRequest } from './conversation-reads'
+import { messageFields, repliesRequest } from './conversation-reads'
 import { conversationRows } from './conversation-rows'
 import { useMessageSetup } from './use-message-setup'
 import { useOnceReady } from './use-once-ready'
@@ -49,7 +49,7 @@ export const ThreadPanel = ({ page, owner, recordKey, first, me, searchPeople, t
   const typed = useTypingBox(typing, keyValue(model, first))
   const senders = [page.sender]
   const head = useThreadHead(page, model, recordKey, first)
-  const list = useList(page.resource, { ...repliesRequest(page, page.thread, first), labels: listLabels(resources, views, model, senders) })
+  const list = useLiveList(page.resource, { ...repliesRequest(page, page.thread, first), fields: messageFields(page, model.primaryKey), labels: listLabels(resources, views, model, senders) })
   const oldestFirst = withLabels(resources, model, senders, list.items, list.labels).reverse()
   const key = (row: Record<string, unknown>) => String(keyOf(model, row))
   const { setup, reading, reactionsError, attachmentsError } = useMessageSetup({ page, me, pages: [[first], ...(list.data?.pages ?? []).map((read) => read.items.map(key))], searchPeople })
