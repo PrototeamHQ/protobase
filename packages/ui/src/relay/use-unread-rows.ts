@@ -1,4 +1,4 @@
-import type { ConversationPageModel } from '@protobase/schema'
+import type { ConversationPageModel, UnreadsModel } from '@protobase/schema'
 import { useAdminMeta } from '../app/meta-gate'
 import { useLiveList } from '../data/use-live-list'
 
@@ -41,11 +41,21 @@ export const useUnreadMarks = (page: ConversationPageModel | undefined) => {
     enabled: Boolean(latest && latestModel),
   })
   if (!unreads || !marks.data) return
-  const newestOf: Record<string, number> = {}
-  for (const row of latest ? newest.items : []) newestOf[String(row[latest!.field])] = keyNumber(row[latest!.message])
+  return unreadMarksOf(unreads, marks.items, latest ? newest.items : [])
+}
 
+type Row = Record<string, unknown>
+
+/**
+ * The marks by record key from the reader's own mark rows and, with `latest`, the newest message rows of the records:
+ * unread while the newest message is past the reader's last read one, or, without `latest`, while it has mentions.
+ */
+export const unreadMarksOf = (unreads: UnreadsModel, marks: readonly Row[], newest: readonly Row[]) => {
+  const latest = unreads.latest
+  const newestOf: Record<string, number> = {}
+  for (const row of latest ? newest : []) newestOf[String(row[latest!.field])] = keyNumber(row[latest!.message])
   const out: Record<string, UnreadMark> = {}
-  for (const row of marks.items) {
+  for (const row of marks) {
     if (row[unreads.field] === null || row[unreads.field] === undefined) continue
     const key = String(row[unreads.field])
     const mentions = Number(row[unreads.mentions] ?? 0)

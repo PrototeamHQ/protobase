@@ -5,6 +5,7 @@ import { recordKey as keyOf } from '../../live/model-helpers'
 import { keyValue } from '../create/create-values'
 import { ownPositionFilter } from './conversation-reads'
 import { moveReadPosition, type PositionStore, type SavedPosition } from './read-position-write'
+import { readThrottle } from './read-throttle'
 
 /**
  * How often a reader's position is written at most, in milliseconds: each write reaches every page of theirs that
@@ -39,10 +40,6 @@ export const useReadPosition = ({ position, model, owner, recordKey, me }: Props
   const [error, setError] = useState<unknown>()
   const saved = useRef<SavedPosition>(undefined)
   const writing = useRef<Promise<void>>(Promise.resolve())
-  // The furthest move asked for, when the last write went, and the write that waits for its turn.
-  const wanted = useRef(0)
-  const wroteAt = useRef(0)
-  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const find = useCallback(async (): Promise<SavedPosition | undefined> => {
     if (!kept) return
@@ -73,24 +70,15 @@ export const useReadPosition = ({ position, model, owner, recordKey, me }: Props
     },
   }), [client, position, owner, recordKey, model, find])
 
-  const readTo = useCallback(
-    (lastRead: number) => {
-      wanted.current = Math.max(wanted.current, lastRead)
-      if (waiting.current) return
-      const write = () => {
-        waiting.current = undefined
-        wroteAt.current = Date.now()
-        const furthest = wanted.current
+  const readTo = useMemo(
+    () =>
+      readThrottle(readPositionEvery, (lastRead) => {
         writing.current = writing.current
           .then(async () => {
-            saved.current = await moveReadPosition(store, saved.current, furthest)
+            saved.current = await moveReadPosition(store, saved.current, lastRead)
           })
           .catch(setError)
-      }
-      const wait = wroteAt.current + readPositionEvery - Date.now()
-      if (wait <= 0) write()
-      else waiting.current = setTimeout(write, wait)
-    },
+      }),
     [store],
   )
 
