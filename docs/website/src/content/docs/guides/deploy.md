@@ -259,7 +259,7 @@ configs:
       create publication protobase_changes for all tables;
   changes:
     content: |
-      { "listen": ":4100", "apps": [{ "name": "app", "database_url": "postgres://app:${APP_DB_PASSWORD}@postgres:5432/app",
+      { "listen": ":4100", "apps": [{ "name": "app", "database_url": "postgres://app:${APP_DB_PASSWORD:?set it in .env}@postgres:5432/app",
         "slot": "protobase_changes", "publication": "protobase_changes", "tail_transactions": 10000, "issuer": "app",
         "key_files": ["/run/secrets/changes_key"], "relay_key_files": ["/run/secrets/relay_key"] }] }
 
