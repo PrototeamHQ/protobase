@@ -2,7 +2,8 @@ import { pickView } from '@protobase/schema'
 import { promptFields } from '@protobase/schema/internal'
 import { ModelError } from '../assistant/chat-completions'
 import type { Deps } from '../deps'
-import { badRequest, forbidden, HttpProblem, notFound } from '../problem'
+import { ifMatchSatisfied } from '../etag'
+import { badRequest, forbidden, HttpProblem, notFound, preconditionFailed } from '../problem'
 import { readRecord } from '../read-service'
 import type { Entry } from '../registry'
 import type { Session } from '../types'
@@ -33,13 +34,15 @@ const unavailable = () => new HttpProblem(502, 'ai-unavailable', 'Bad Gateway', 
  * the model answered fails the write with 412 instead of being overwritten. Only a signed-in user whose view has the
  * action, who may read the fields its prompt names and update the field it writes, runs it; nothing is asked of the
  * model before those checks pass. A model that fails is reported to the app and answers 502, without its message.
+ * With `ifMatch`, a record that changed since that ETag fails with 412 before the model is asked.
  */
-export const generateField = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], body: unknown, signal: AbortSignal) => {
+export const generateField = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], body: unknown, signal: AbortSignal, ifMatch?: string) => {
   if (session.anonymous) throw forbidden('ai-needs-user', 'Sign in to run an AI action')
   const run = aiRun(deps, entry, session, actionName(body))
   const model = deps.ai?.model
   if (!model) throw new HttpProblem(503, 'ai-not-configured', 'Service Unavailable', 'AI actions need a model: set PROTOBASE_ASSISTANT_API_KEY')
   const { record, etag, permissions } = await readRecord(deps, entry, session, key)
+  if (ifMatch !== undefined && !ifMatchSatisfied(ifMatch, etag)) throw preconditionFailed('The record changed since it was read; fetch it again')
   const readable = promptFields(run.prompt).every((name) => Object.hasOwn(record, name))
   if (!readable || permissions.fields[run.writes] !== 'edit') throw forbidden('ai-forbidden', `You may not run this AI action on this ${entry.name} record`)
 

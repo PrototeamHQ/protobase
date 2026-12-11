@@ -1,0 +1,1670 @@
+{
+  "signUp": [
+    {
+      "startedAt": "2026-12-11T03:23:21.970Z",
+      "context": {
+        "email": "recorded-a@example.com",
+        "password": "recorded-password-a",
+        "data": {
+          "full_name": "Recorded A"
+        },
+        "userId": "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE email = $1",
+          "params": [
+            "recorded-a@example.com"
+          ]
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-a@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"users\" (\"aud\", \"banned_until\", \"confirmation_sent_at\", \"confirmation_token\", \"created_at\", \"deleted_at\", \"email\", \"email_change\", \"email_change_confirm_status\", \"email_change_sent_at\", \"email_change_token_current\", \"email_change_token_new\", \"email_confirmed_at\", \"encrypted_password\", \"id\", \"instance_id\", \"invited_at\", \"is_anonymous\", \"is_sso_user\", \"last_sign_in_at\", \"phone\", \"phone_change\", \"phone_change_sent_at\", \"phone_change_token\", \"phone_confirmed_at\", \"raw_app_meta_data\", \"raw_user_meta_data\", \"reauthentication_sent_at\", \"reauthentication_token\", \"recovery_sent_at\", \"recovery_token\", \"role\", \"updated_at\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)",
+          "params": [
+            "authenticated",
+            null,
+            null,
+            "",
+            "2026-12-11 03:23:22.082349+00",
+            null,
+            "recorded-a@example.com",
+            "",
+            "0",
+            null,
+            "",
+            "",
+            null,
+            "$2a$10$c7OD20RAvvT0OAkg6zEtZege23WO9qhf9AEFaNUTjBX6k/U/Tyosy",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "f",
+            null,
+            null,
+            "",
+            null,
+            "",
+            null,
+            "{\"provider\": \"email\", \"providers\": [\"email\"]}",
+            "{\"full_name\": \"Recorded A\"}",
+            null,
+            "",
+            null,
+            "",
+            "",
+            "2026-12-11 03:23:22.082349+00"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"role\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "authenticated",
+            "2026-12-11 03:23:22.084991+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE users.id = $1 LIMIT 1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE provider_id = $1 AND provider = $2 LIMIT 1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+            "email"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"identities\" (\"created_at\", \"id\", \"identity_data\", \"last_sign_in_at\", \"provider\", \"provider_id\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+          "params": [
+            "2026-12-11 03:23:22.087264+00",
+            "7800277e-03cf-4fdc-8ec6-ee0c64e14990",
+            "{\"sub\": \"3f4d1a87-f467-407b-a2a8-65afde03bcdc\", \"email\": \"recorded-a@example.com\", \"full_name\": \"Recorded A\", \"email_verified\": false, \"phone_verified\": false}",
+            "2026-12-11 03:23:22.087238+00",
+            "email",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+            "2026-12-11 03:23:22.087264+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_user_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"sub\": \"3f4d1a87-f467-407b-a2a8-65afde03bcdc\", \"email\": \"recorded-a@example.com\", \"full_name\": \"Recorded A\", \"email_verified\": false, \"phone_verified\": false}",
+            "2026-12-11 03:23:22.089494+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT provider FROM identities AS identities WHERE user_id = $1 ORDER BY created_at asc",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_app_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"provider\": \"email\", \"providers\": [\"email\"]}",
+            "2026-12-11 03:23:22.090875+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:22.091369+00",
+            "1a8aff0a-cd65-47af-ac44-1bc9cc1b30c0",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_signedup\",\"actor_id\":\"3f4d1a87-f467-407b-a2a8-65afde03bcdc\",\"actor_name\":\"Recorded A\",\"actor_username\":\"recorded-a@example.com\",\"actor_via_sso\":false,\"log_type\":\"team\",\"traits\":{\"provider\":\"email\"}}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"confirmation_token\" = $1, \"email_confirmed_at\" = $2, \"updated_at\" = $3 WHERE users.id = $4",
+          "params": [
+            "",
+            "2026-12-11 03:23:22.092918+00",
+            "2026-12-11 03:23:22.093006+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_user_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"sub\": \"3f4d1a87-f467-407b-a2a8-65afde03bcdc\", \"email\": \"recorded-a@example.com\", \"full_name\": \"Recorded A\", \"email_verified\": true, \"phone_verified\": false}",
+            "2026-12-11 03:23:22.093613+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "DELETE FROM one_time_tokens AS one_time_tokens WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:22.21268+00",
+            "211f6938-56e1-43bd-8541-9bbfb6a6a2b8",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"login\",\"actor_id\":\"3f4d1a87-f467-407b-a2a8-65afde03bcdc\",\"actor_name\":\"Recorded A\",\"actor_username\":\"recorded-a@example.com\",\"actor_via_sso\":false,\"log_type\":\"account\",\"traits\":{\"provider\":\"email\"}}"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"sessions\" (\"aal\", \"created_at\", \"factor_id\", \"id\", \"ip\", \"not_after\", \"oauth_client_id\", \"refresh_token_counter\", \"refresh_token_hmac_key\", \"refreshed_at\", \"scopes\", \"tag\", \"updated_at\", \"user_agent\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+          "params": [
+            "aal1",
+            "2026-12-11 03:23:22.213897+00",
+            null,
+            "113616ab-4b1b-4601-a698-d0309327a7c1",
+            "172.18.0.1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "2026-12-11 03:23:22.213897+00",
+            "Bun/1.4.4",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"refresh_tokens\" (\"created_at\", \"instance_id\", \"parent\", \"revoked\", \"session_id\", \"token\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+          "params": [
+            "2026-12-11 03:23:22.216151+00",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "113616ab-4b1b-4601-a698-d0309327a7c1",
+            "bbo5i5jq3dy7",
+            "2026-12-11 03:23:22.216151+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"last_sign_in_at\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-11 03:23:22.21383+00",
+            "2026-12-11 03:23:22.217161+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO mfa_amr_claims(id, session_id, created_at, updated_at, authentication_method) values ($1, $2, $3, $4, $5)\n\t\t\tON CONFLICT ON CONSTRAINT mfa_amr_claims_session_id_authentication_method_pkey\n\t\t\tDO UPDATE SET updated_at = $6;",
+          "params": [
+            "0f9d3899-a1b3-4504-9992-d7c3497dff9a",
+            "113616ab-4b1b-4601-a698-d0309327a7c1",
+            "2026-12-11 03:23:22.217615+00",
+            "2026-12-11 03:23:22.217615+00",
+            "password",
+            "2026-12-11 03:23:22.217615+00"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "113616ab-4b1b-4601-a698-d0309327a7c1"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "113616ab-4b1b-4601-a698-d0309327a7c1"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:32.453Z",
+      "context": {
+        "email": "recorded-b@example.com",
+        "password": "recorded-password-b",
+        "data": {
+          "full_name": "Recorded B"
+        },
+        "userId": "56558821-ebdd-467c-b8e1-61e0a33679fa"
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE email = $1",
+          "params": [
+            "recorded-b@example.com"
+          ]
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-b@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"users\" (\"aud\", \"banned_until\", \"confirmation_sent_at\", \"confirmation_token\", \"created_at\", \"deleted_at\", \"email\", \"email_change\", \"email_change_confirm_status\", \"email_change_sent_at\", \"email_change_token_current\", \"email_change_token_new\", \"email_confirmed_at\", \"encrypted_password\", \"id\", \"instance_id\", \"invited_at\", \"is_anonymous\", \"is_sso_user\", \"last_sign_in_at\", \"phone\", \"phone_change\", \"phone_change_sent_at\", \"phone_change_token\", \"phone_confirmed_at\", \"raw_app_meta_data\", \"raw_user_meta_data\", \"reauthentication_sent_at\", \"reauthentication_token\", \"recovery_sent_at\", \"recovery_token\", \"role\", \"updated_at\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)",
+          "params": [
+            "authenticated",
+            null,
+            null,
+            "",
+            "2026-12-11 03:23:32.597793+00",
+            null,
+            "recorded-b@example.com",
+            "",
+            "0",
+            null,
+            "",
+            "",
+            null,
+            "$2a$10$ZwC4Dgx8XpCRx2BgQo1PHuSs942OsLFop5Fqk3uCw0UNn003LjPgC",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "f",
+            null,
+            null,
+            "",
+            null,
+            "",
+            null,
+            "{\"provider\": \"email\", \"providers\": [\"email\"]}",
+            "{\"full_name\": \"Recorded B\"}",
+            null,
+            "",
+            null,
+            "",
+            "",
+            "2026-12-11 03:23:32.597793+00"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"role\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "authenticated",
+            "2026-12-11 03:23:32.60102+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE users.id = $1 LIMIT 1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE provider_id = $1 AND provider = $2 LIMIT 1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa",
+            "email"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"identities\" (\"created_at\", \"id\", \"identity_data\", \"last_sign_in_at\", \"provider\", \"provider_id\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+          "params": [
+            "2026-12-11 03:23:32.607624+00",
+            "66be7f56-c196-42d4-85ec-1645ce730f75",
+            "{\"sub\": \"56558821-ebdd-467c-b8e1-61e0a33679fa\", \"email\": \"recorded-b@example.com\", \"full_name\": \"Recorded B\", \"email_verified\": false, \"phone_verified\": false}",
+            "2026-12-11 03:23:32.607583+00",
+            "email",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa",
+            "2026-12-11 03:23:32.607624+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_user_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"sub\": \"56558821-ebdd-467c-b8e1-61e0a33679fa\", \"email\": \"recorded-b@example.com\", \"full_name\": \"Recorded B\", \"email_verified\": false, \"phone_verified\": false}",
+            "2026-12-11 03:23:32.608658+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT provider FROM identities AS identities WHERE user_id = $1 ORDER BY created_at asc",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_app_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"provider\": \"email\", \"providers\": [\"email\"]}",
+            "2026-12-11 03:23:32.610299+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:32.613909+00",
+            "438b4d7f-291f-416d-b01d-19451167333b",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_signedup\",\"actor_id\":\"56558821-ebdd-467c-b8e1-61e0a33679fa\",\"actor_name\":\"Recorded B\",\"actor_username\":\"recorded-b@example.com\",\"actor_via_sso\":false,\"log_type\":\"team\",\"traits\":{\"provider\":\"email\"}}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"confirmation_token\" = $1, \"email_confirmed_at\" = $2, \"updated_at\" = $3 WHERE users.id = $4",
+          "params": [
+            "",
+            "2026-12-11 03:23:32.615394+00",
+            "2026-12-11 03:23:32.615556+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_user_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"sub\": \"56558821-ebdd-467c-b8e1-61e0a33679fa\", \"email\": \"recorded-b@example.com\", \"full_name\": \"Recorded B\", \"email_verified\": true, \"phone_verified\": false}",
+            "2026-12-11 03:23:32.616166+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "DELETE FROM one_time_tokens AS one_time_tokens WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:32.633911+00",
+            "68e242b9-d54c-41ae-8d52-c11e3e1db9fe",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"login\",\"actor_id\":\"56558821-ebdd-467c-b8e1-61e0a33679fa\",\"actor_name\":\"Recorded B\",\"actor_username\":\"recorded-b@example.com\",\"actor_via_sso\":false,\"log_type\":\"account\",\"traits\":{\"provider\":\"email\"}}"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"sessions\" (\"aal\", \"created_at\", \"factor_id\", \"id\", \"ip\", \"not_after\", \"oauth_client_id\", \"refresh_token_counter\", \"refresh_token_hmac_key\", \"refreshed_at\", \"scopes\", \"tag\", \"updated_at\", \"user_agent\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+          "params": [
+            "aal1",
+            "2026-12-11 03:23:32.636081+00",
+            null,
+            "2834b367-eb7a-4771-a929-9265d48d9159",
+            "172.18.0.1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "2026-12-11 03:23:32.636081+00",
+            "Bun/1.4.4",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"refresh_tokens\" (\"created_at\", \"instance_id\", \"parent\", \"revoked\", \"session_id\", \"token\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+          "params": [
+            "2026-12-11 03:23:32.639312+00",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "2834b367-eb7a-4771-a929-9265d48d9159",
+            "qyusldbfe4d5",
+            "2026-12-11 03:23:32.639312+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"last_sign_in_at\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-11 03:23:32.63597+00",
+            "2026-12-11 03:23:32.641701+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO mfa_amr_claims(id, session_id, created_at, updated_at, authentication_method) values ($1, $2, $3, $4, $5)\n\t\t\tON CONFLICT ON CONSTRAINT mfa_amr_claims_session_id_authentication_method_pkey\n\t\t\tDO UPDATE SET updated_at = $6;",
+          "params": [
+            "a977f4a7-67ba-42a4-9f26-85843b706aa6",
+            "2834b367-eb7a-4771-a929-9265d48d9159",
+            "2026-12-11 03:23:32.64275+00",
+            "2026-12-11 03:23:32.64275+00",
+            "password",
+            "2026-12-11 03:23:32.64275+00"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "2834b367-eb7a-4771-a929-9265d48d9159"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "2834b367-eb7a-4771-a929-9265d48d9159"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    }
+  ],
+  "passwordSignInRefused": [
+    {
+      "startedAt": "2026-12-11T03:23:23.304Z",
+      "context": {
+        "email": "recorded-a@example.com",
+        "userId": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+        "password": "wrong-password-a",
+        "before": {
+          "sub": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+          "email": "recorded-a@example.com",
+          "full_name": "Recorded A",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 400,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-a@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:33.685Z",
+      "context": {
+        "email": "recorded-b@example.com",
+        "userId": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+        "password": "wrong-password-b",
+        "before": {
+          "sub": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+          "email": "recorded-b@example.com",
+          "full_name": "Recorded B",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 400,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-b@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        }
+      ]
+    }
+  ],
+  "passwordSignIn": [
+    {
+      "startedAt": "2026-12-11T03:23:24.484Z",
+      "context": {
+        "email": "recorded-a@example.com",
+        "userId": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+        "password": "recorded-password-a",
+        "before": {
+          "sub": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+          "email": "recorded-a@example.com",
+          "full_name": "Recorded A",
+          "email_verified": true,
+          "phone_verified": false
+        },
+        "sessionId": "fee49570-a553-4a69-a8c9-6edb7708fc86"
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-a@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:24.631272+00",
+            "64a98ecb-2ca7-4d37-987c-add98c4bacbc",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"login\",\"actor_id\":\"3f4d1a87-f467-407b-a2a8-65afde03bcdc\",\"actor_name\":\"Recorded A\",\"actor_username\":\"recorded-a@example.com\",\"actor_via_sso\":false,\"log_type\":\"account\",\"traits\":{\"provider\":\"email\"}}"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"sessions\" (\"aal\", \"created_at\", \"factor_id\", \"id\", \"ip\", \"not_after\", \"oauth_client_id\", \"refresh_token_counter\", \"refresh_token_hmac_key\", \"refreshed_at\", \"scopes\", \"tag\", \"updated_at\", \"user_agent\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+          "params": [
+            "aal1",
+            "2026-12-11 03:23:24.632921+00",
+            null,
+            "fee49570-a553-4a69-a8c9-6edb7708fc86",
+            "172.18.0.1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "2026-12-11 03:23:24.632921+00",
+            "Bun/1.4.4",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"refresh_tokens\" (\"created_at\", \"instance_id\", \"parent\", \"revoked\", \"session_id\", \"token\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+          "params": [
+            "2026-12-11 03:23:24.635279+00",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "fee49570-a553-4a69-a8c9-6edb7708fc86",
+            "h6pgck7lrgn7",
+            "2026-12-11 03:23:24.635279+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"last_sign_in_at\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-11 03:23:24.632817+00",
+            "2026-12-11 03:23:24.637723+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO mfa_amr_claims(id, session_id, created_at, updated_at, authentication_method) values ($1, $2, $3, $4, $5)\n\t\t\tON CONFLICT ON CONSTRAINT mfa_amr_claims_session_id_authentication_method_pkey\n\t\t\tDO UPDATE SET updated_at = $6;",
+          "params": [
+            "6c6af3e4-0a7d-4643-aca7-7786ca2a2e57",
+            "fee49570-a553-4a69-a8c9-6edb7708fc86",
+            "2026-12-11 03:23:24.638846+00",
+            "2026-12-11 03:23:24.638846+00",
+            "password",
+            "2026-12-11 03:23:24.638846+00"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "fee49570-a553-4a69-a8c9-6edb7708fc86"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "fee49570-a553-4a69-a8c9-6edb7708fc86"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:34.837Z",
+      "context": {
+        "email": "recorded-b@example.com",
+        "userId": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+        "password": "recorded-password-b",
+        "before": {
+          "sub": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+          "email": "recorded-b@example.com",
+          "full_name": "Recorded B",
+          "email_verified": true,
+          "phone_verified": false
+        },
+        "sessionId": "f374069b-1aac-44d0-ba8c-d9e101a040df"
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-b@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:34.952081+00",
+            "b4caad52-b925-40a8-95a0-c30c3f307b5e",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"login\",\"actor_id\":\"56558821-ebdd-467c-b8e1-61e0a33679fa\",\"actor_name\":\"Recorded B\",\"actor_username\":\"recorded-b@example.com\",\"actor_via_sso\":false,\"log_type\":\"account\",\"traits\":{\"provider\":\"email\"}}"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"sessions\" (\"aal\", \"created_at\", \"factor_id\", \"id\", \"ip\", \"not_after\", \"oauth_client_id\", \"refresh_token_counter\", \"refresh_token_hmac_key\", \"refreshed_at\", \"scopes\", \"tag\", \"updated_at\", \"user_agent\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+          "params": [
+            "aal1",
+            "2026-12-11 03:23:34.953122+00",
+            null,
+            "f374069b-1aac-44d0-ba8c-d9e101a040df",
+            "172.18.0.1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "2026-12-11 03:23:34.953122+00",
+            "Bun/1.4.4",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"refresh_tokens\" (\"created_at\", \"instance_id\", \"parent\", \"revoked\", \"session_id\", \"token\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+          "params": [
+            "2026-12-11 03:23:34.95539+00",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "f374069b-1aac-44d0-ba8c-d9e101a040df",
+            "2ubwvclpjymi",
+            "2026-12-11 03:23:34.95539+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"last_sign_in_at\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-11 03:23:34.953061+00",
+            "2026-12-11 03:23:34.95649+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO mfa_amr_claims(id, session_id, created_at, updated_at, authentication_method) values ($1, $2, $3, $4, $5)\n\t\t\tON CONFLICT ON CONSTRAINT mfa_amr_claims_session_id_authentication_method_pkey\n\t\t\tDO UPDATE SET updated_at = $6;",
+          "params": [
+            "d5733697-81b4-428a-885e-69ed94dbcfab",
+            "f374069b-1aac-44d0-ba8c-d9e101a040df",
+            "2026-12-11 03:23:34.957038+00",
+            "2026-12-11 03:23:34.957038+00",
+            "password",
+            "2026-12-11 03:23:34.957038+00"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "f374069b-1aac-44d0-ba8c-d9e101a040df"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "f374069b-1aac-44d0-ba8c-d9e101a040df"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    }
+  ],
+  "updateOwnUser": [
+    {
+      "startedAt": "2026-12-11T03:23:25.696Z",
+      "context": {
+        "email": "recorded-a@example.com",
+        "userId": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+        "sessionId": "fee49570-a553-4a69-a8c9-6edb7708fc86",
+        "data": {
+          "role": "admin",
+          "app_role": "admin"
+        },
+        "before": {
+          "sub": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+          "email": "recorded-a@example.com",
+          "full_name": "Recorded A",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and id = $2 LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "fee49570-a553-4a69-a8c9-6edb7708fc86"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "fee49570-a553-4a69-a8c9-6edb7708fc86"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_user_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"sub\": \"3f4d1a87-f467-407b-a2a8-65afde03bcdc\", \"role\": \"admin\", \"email\": \"recorded-a@example.com\", \"app_role\": \"admin\", \"full_name\": \"Recorded A\", \"email_verified\": true, \"phone_verified\": false}",
+            "2026-12-11 03:23:25.787599+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:25.789772+00",
+            "a47ed1c4-ded8-480a-b7c4-bd56aebb4006",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_modified\",\"actor_id\":\"3f4d1a87-f467-407b-a2a8-65afde03bcdc\",\"actor_name\":\"Recorded A\",\"actor_username\":\"recorded-a@example.com\",\"actor_via_sso\":false,\"log_type\":\"user\"}"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:36.106Z",
+      "context": {
+        "email": "recorded-b@example.com",
+        "userId": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+        "sessionId": "f374069b-1aac-44d0-ba8c-d9e101a040df",
+        "data": {
+          "role": "editor",
+          "app_role": "editor"
+        },
+        "before": {
+          "sub": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+          "email": "recorded-b@example.com",
+          "full_name": "Recorded B",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and id = $2 LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "f374069b-1aac-44d0-ba8c-d9e101a040df"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "f374069b-1aac-44d0-ba8c-d9e101a040df"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_user_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"sub\": \"56558821-ebdd-467c-b8e1-61e0a33679fa\", \"role\": \"editor\", \"email\": \"recorded-b@example.com\", \"app_role\": \"editor\", \"full_name\": \"Recorded B\", \"email_verified\": true, \"phone_verified\": false}",
+            "2026-12-11 03:23:36.253526+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:36.256198+00",
+            "a171c1ba-12a8-4552-a7dc-155f6cff57ae",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_modified\",\"actor_id\":\"56558821-ebdd-467c-b8e1-61e0a33679fa\",\"actor_name\":\"Recorded B\",\"actor_username\":\"recorded-b@example.com\",\"actor_via_sso\":false,\"log_type\":\"user\"}"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    }
+  ],
+  "ban:24h": [
+    {
+      "startedAt": "2026-12-11T03:23:26.862Z",
+      "context": {
+        "email": "recorded-a@example.com",
+        "userId": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+        "before": {
+          "sub": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+          "role": "admin",
+          "email": "recorded-a@example.com",
+          "app_role": "admin",
+          "full_name": "Recorded A",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and id = $2 LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"banned_until\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-12 03:23:26.933725+00",
+            "2026-12-11 03:23:26.934081+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:26.938049+00",
+            "8e17f74e-1d0b-455d-af13-01a1541502d6",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_modified\",\"actor_id\":\"00000000-0000-0000-0000-000000000000\",\"actor_username\":\"service_role\",\"actor_via_sso\":false,\"log_type\":\"user\",\"traits\":{\"user_email\":\"recorded-a@example.com\",\"user_id\":\"3f4d1a87-f467-407b-a2a8-65afde03bcdc\",\"user_phone\":\"\"}}"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:37.371Z",
+      "context": {
+        "email": "recorded-b@example.com",
+        "userId": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+        "before": {
+          "sub": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+          "role": "editor",
+          "email": "recorded-b@example.com",
+          "app_role": "editor",
+          "full_name": "Recorded B",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and id = $2 LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"banned_until\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-12 03:23:37.486616+00",
+            "2026-12-11 03:23:37.486831+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:37.489521+00",
+            "01628b70-e152-43af-902e-88f62841b96e",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_modified\",\"actor_id\":\"00000000-0000-0000-0000-000000000000\",\"actor_username\":\"service_role\",\"actor_via_sso\":false,\"log_type\":\"user\",\"traits\":{\"user_email\":\"recorded-b@example.com\",\"user_id\":\"56558821-ebdd-467c-b8e1-61e0a33679fa\",\"user_phone\":\"\"}}"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    }
+  ],
+  "ban:none": [
+    {
+      "startedAt": "2026-12-11T03:23:28.082Z",
+      "context": {
+        "email": "recorded-a@example.com",
+        "userId": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+        "before": {
+          "sub": "3f4d1a87-f467-407b-a2a8-65afde03bcdc",
+          "role": "admin",
+          "email": "recorded-a@example.com",
+          "app_role": "admin",
+          "full_name": "Recorded A",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and id = $2 LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"banned_until\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            null,
+            "2026-12-11 03:23:28.230948+00",
+            "3f4d1a87-f467-407b-a2a8-65afde03bcdc"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:28.232895+00",
+            "89945290-8f7d-4b3b-b592-b7f33c7e96f7",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_modified\",\"actor_id\":\"00000000-0000-0000-0000-000000000000\",\"actor_username\":\"service_role\",\"actor_via_sso\":false,\"log_type\":\"user\",\"traits\":{\"user_email\":\"recorded-a@example.com\",\"user_id\":\"3f4d1a87-f467-407b-a2a8-65afde03bcdc\",\"user_phone\":\"\"}}"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:38.537Z",
+      "context": {
+        "email": "recorded-b@example.com",
+        "userId": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+        "before": {
+          "sub": "56558821-ebdd-467c-b8e1-61e0a33679fa",
+          "role": "editor",
+          "email": "recorded-b@example.com",
+          "app_role": "editor",
+          "full_name": "Recorded B",
+          "email_verified": true,
+          "phone_verified": false
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and id = $2 LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"banned_until\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            null,
+            "2026-12-11 03:23:38.614414+00",
+            "56558821-ebdd-467c-b8e1-61e0a33679fa"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:38.620765+00",
+            "ee4157b7-e3cb-4c8e-a640-80eda684f08e",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_modified\",\"actor_id\":\"00000000-0000-0000-0000-000000000000\",\"actor_username\":\"service_role\",\"actor_via_sso\":false,\"log_type\":\"user\",\"traits\":{\"user_email\":\"recorded-b@example.com\",\"user_id\":\"56558821-ebdd-467c-b8e1-61e0a33679fa\",\"user_phone\":\"\"}}"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    }
+  ],
+  "codeSignIn": [
+    {
+      "startedAt": "2026-12-11T03:23:31.292Z",
+      "context": {
+        "email": "recorded-code-a@example.com",
+        "userId": "8cb2d164-26e9-45ec-bb89-365621dbd5d9",
+        "before": {
+          "full_name": "Recorded Code A",
+          "email_verified": true
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-code-a@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:31.365224+00",
+            "9363926c-7565-47e2-b6cc-0a6f51a86e73",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_recovery_requested\",\"actor_id\":\"8cb2d164-26e9-45ec-bb89-365621dbd5d9\",\"actor_name\":\"Recorded Code A\",\"actor_username\":\"recorded-code-a@example.com\",\"actor_via_sso\":false,\"log_type\":\"user\"}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"recovery_sent_at\" = $1, \"recovery_token\" = $2, \"updated_at\" = $3 WHERE users.id = $4",
+          "params": [
+            "2026-12-11 03:23:31.357811+00",
+            "15893874618c4d9d1e1739b14917fa9121f82b1a19d40be6b4229b55",
+            "2026-12-11 03:23:31.366662+00",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "DELETE FROM one_time_tokens AS one_time_tokens WHERE token_type = $1 and user_id = $2",
+          "params": [
+            "recovery_token",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"one_time_tokens\" (\"created_at\", \"id\", \"relates_to\", \"token_hash\", \"token_type\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          "params": [
+            "2026-12-11 03:23:31.369274",
+            "10f6741a-0995-433c-b641-cde1c7c2776d",
+            "recorded-code-a@example.com",
+            "15893874618c4d9d1e1739b14917fa9121f82b1a19d40be6b4229b55",
+            "recovery_token",
+            "2026-12-11 03:23:31.369274",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-code-a@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"recovery_token\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "",
+            "2026-12-11 03:23:31.39073+00",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "DELETE FROM one_time_tokens AS one_time_tokens WHERE user_id = $1",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:31.395574+00",
+            "dcd4a3c3-d168-45b5-b6bf-f5dccdbd3176",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"login\",\"actor_id\":\"8cb2d164-26e9-45ec-bb89-365621dbd5d9\",\"actor_name\":\"Recorded Code A\",\"actor_username\":\"recorded-code-a@example.com\",\"actor_via_sso\":false,\"log_type\":\"account\"}"
+          ]
+        },
+        {
+          "sql": "SELECT provider FROM identities AS identities WHERE user_id = $1 ORDER BY created_at asc",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_app_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"provider\": \"email\", \"providers\": [\"email\"]}",
+            "2026-12-11 03:23:31.399009+00",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE users.id = $1 LIMIT 1",
+          "params": [
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"sessions\" (\"aal\", \"created_at\", \"factor_id\", \"id\", \"ip\", \"not_after\", \"oauth_client_id\", \"refresh_token_counter\", \"refresh_token_hmac_key\", \"refreshed_at\", \"scopes\", \"tag\", \"updated_at\", \"user_agent\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+          "params": [
+            "aal1",
+            "2026-12-11 03:23:31.400345+00",
+            null,
+            "ec1916d3-5ea5-4de3-8ac3-35c6bcdb4ddb",
+            "172.18.0.1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "2026-12-11 03:23:31.400345+00",
+            "Bun/1.4.4",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"refresh_tokens\" (\"created_at\", \"instance_id\", \"parent\", \"revoked\", \"session_id\", \"token\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+          "params": [
+            "2026-12-11 03:23:31.401629+00",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "ec1916d3-5ea5-4de3-8ac3-35c6bcdb4ddb",
+            "m4ypbdhzwqb7",
+            "2026-12-11 03:23:31.401629+00",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"last_sign_in_at\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-11 03:23:31.40027+00",
+            "2026-12-11 03:23:31.402955+00",
+            "8cb2d164-26e9-45ec-bb89-365621dbd5d9"
+          ]
+        },
+        {
+          "sql": "INSERT INTO mfa_amr_claims(id, session_id, created_at, updated_at, authentication_method) values ($1, $2, $3, $4, $5)\n\t\t\tON CONFLICT ON CONSTRAINT mfa_amr_claims_session_id_authentication_method_pkey\n\t\t\tDO UPDATE SET updated_at = $6;",
+          "params": [
+            "8a3e5ded-68fe-4777-84b2-9c6df79cafa8",
+            "ec1916d3-5ea5-4de3-8ac3-35c6bcdb4ddb",
+            "2026-12-11 03:23:31.403423+00",
+            "2026-12-11 03:23:31.403423+00",
+            "otp",
+            "2026-12-11 03:23:31.403423+00"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "ec1916d3-5ea5-4de3-8ac3-35c6bcdb4ddb"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "ec1916d3-5ea5-4de3-8ac3-35c6bcdb4ddb"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    },
+    {
+      "startedAt": "2026-12-11T03:23:39.836Z",
+      "context": {
+        "email": "recorded-code-b@example.com",
+        "userId": "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df",
+        "before": {
+          "full_name": "Recorded Code B",
+          "email_verified": true
+        }
+      },
+      "status": 200,
+      "statements": [
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-code-b@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:39.909926+00",
+            "a3de55a4-8c42-443a-836e-4a5d10da3249",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"user_recovery_requested\",\"actor_id\":\"85aebe2b-b2ec-4c66-a3e5-856c2b60f9df\",\"actor_name\":\"Recorded Code B\",\"actor_username\":\"recorded-code-b@example.com\",\"actor_via_sso\":false,\"log_type\":\"user\"}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"recovery_sent_at\" = $1, \"recovery_token\" = $2, \"updated_at\" = $3 WHERE users.id = $4",
+          "params": [
+            "2026-12-11 03:23:39.90257+00",
+            "869a3c75f3a078253d23391da537c5f2176d34dbc277014936136fc2",
+            "2026-12-11 03:23:39.911717+00",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "DELETE FROM one_time_tokens AS one_time_tokens WHERE token_type = $1 and user_id = $2",
+          "params": [
+            "recovery_token",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"one_time_tokens\" (\"created_at\", \"id\", \"relates_to\", \"token_hash\", \"token_type\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          "params": [
+            "2026-12-11 03:23:39.914986",
+            "cd2674c3-d742-4fa9-9398-273b9dc57fd8",
+            "recorded-code-b@example.com",
+            "869a3c75f3a078253d23391da537c5f2176d34dbc277014936136fc2",
+            "recovery_token",
+            "2026-12-11 03:23:39.914986",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        },
+        {
+          "sql": "begin",
+          "params": []
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE instance_id = $1 and LOWER(email) = $2 and aud = $3 and is_sso_user = false LIMIT 1",
+          "params": [
+            "00000000-0000-0000-0000-000000000000",
+            "recorded-code-b@example.com",
+            "authenticated"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_factors.created_at, mfa_factors.factor_type, mfa_factors.friendly_name, mfa_factors.id, mfa_factors.last_challenged_at, mfa_factors.last_webauthn_challenge_data, mfa_factors.phone, mfa_factors.secret, mfa_factors.status, mfa_factors.updated_at, mfa_factors.user_id, mfa_factors.web_authn_aaguid, mfa_factors.web_authn_credential FROM mfa_factors AS mfa_factors WHERE user_id = $1",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "SELECT identities.created_at, identities.email, identities.id, identities.identity_data, identities.last_sign_in_at, identities.provider, identities.provider_id, identities.updated_at, identities.user_id FROM identities AS identities WHERE user_id = $1",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"recovery_token\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "",
+            "2026-12-11 03:23:39.931217+00",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "DELETE FROM one_time_tokens AS one_time_tokens WHERE user_id = $1",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"audit_log_entries\" (\"created_at\", \"id\", \"instance_id\", \"ip_address\", \"payload\") VALUES ($1, $2, $3, $4, $5)",
+          "params": [
+            "2026-12-11 03:23:39.932608+00",
+            "d46dc037-c584-487c-92ae-094c9de7feaf",
+            "00000000-0000-0000-0000-000000000000",
+            "",
+            "{\"action\":\"login\",\"actor_id\":\"85aebe2b-b2ec-4c66-a3e5-856c2b60f9df\",\"actor_name\":\"Recorded Code B\",\"actor_username\":\"recorded-code-b@example.com\",\"actor_via_sso\":false,\"log_type\":\"account\"}"
+          ]
+        },
+        {
+          "sql": "SELECT provider FROM identities AS identities WHERE user_id = $1 ORDER BY created_at asc",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"raw_app_meta_data\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "{\"provider\": \"email\", \"providers\": [\"email\"]}",
+            "2026-12-11 03:23:39.933925+00",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "SELECT users.aud, users.banned_until, users.confirmation_sent_at, users.confirmation_token, users.confirmed_at, users.created_at, users.deleted_at, users.email, users.email_change, users.email_change_confirm_status, users.email_change_sent_at, users.email_change_token_current, users.email_change_token_new, users.email_confirmed_at, users.encrypted_password, users.id, users.instance_id, users.invited_at, users.is_anonymous, users.is_sso_user, users.last_sign_in_at, users.phone, users.phone_change, users.phone_change_sent_at, users.phone_change_token, users.phone_confirmed_at, users.raw_app_meta_data, users.raw_user_meta_data, users.reauthentication_sent_at, users.reauthentication_token, users.recovery_sent_at, users.recovery_token, users.role, users.updated_at FROM users AS users WHERE users.id = $1 LIMIT 1",
+          "params": [
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"sessions\" (\"aal\", \"created_at\", \"factor_id\", \"id\", \"ip\", \"not_after\", \"oauth_client_id\", \"refresh_token_counter\", \"refresh_token_hmac_key\", \"refreshed_at\", \"scopes\", \"tag\", \"updated_at\", \"user_agent\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+          "params": [
+            "aal1",
+            "2026-12-11 03:23:39.935069+00",
+            null,
+            "05416058-52eb-41df-ac83-a05f7ca5a6e1",
+            "172.18.0.1",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "2026-12-11 03:23:39.935069+00",
+            "Bun/1.4.4",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "INSERT INTO \"refresh_tokens\" (\"created_at\", \"instance_id\", \"parent\", \"revoked\", \"session_id\", \"token\", \"updated_at\", \"user_id\") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+          "params": [
+            "2026-12-11 03:23:39.936542+00",
+            "00000000-0000-0000-0000-000000000000",
+            null,
+            "f",
+            "05416058-52eb-41df-ac83-a05f7ca5a6e1",
+            "6zy4qpvv4qhv",
+            "2026-12-11 03:23:39.936542+00",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" AS users SET \"last_sign_in_at\" = $1, \"updated_at\" = $2 WHERE users.id = $3",
+          "params": [
+            "2026-12-11 03:23:39.935009+00",
+            "2026-12-11 03:23:39.937397+00",
+            "85aebe2b-b2ec-4c66-a3e5-856c2b60f9df"
+          ]
+        },
+        {
+          "sql": "INSERT INTO mfa_amr_claims(id, session_id, created_at, updated_at, authentication_method) values ($1, $2, $3, $4, $5)\n\t\t\tON CONFLICT ON CONSTRAINT mfa_amr_claims_session_id_authentication_method_pkey\n\t\t\tDO UPDATE SET updated_at = $6;",
+          "params": [
+            "8ad3e5ac-d090-45c4-951e-1d2b88fa45ac",
+            "05416058-52eb-41df-ac83-a05f7ca5a6e1",
+            "2026-12-11 03:23:39.937699+00",
+            "2026-12-11 03:23:39.937699+00",
+            "otp",
+            "2026-12-11 03:23:39.937699+00"
+          ]
+        },
+        {
+          "sql": "SELECT sessions.aal, sessions.created_at, sessions.factor_id, sessions.id, sessions.ip, sessions.not_after, sessions.oauth_client_id, sessions.refresh_token_counter, sessions.refresh_token_hmac_key, sessions.refreshed_at, sessions.scopes, sessions.tag, sessions.updated_at, sessions.user_agent, sessions.user_id FROM sessions AS sessions WHERE id = $1 LIMIT 1",
+          "params": [
+            "05416058-52eb-41df-ac83-a05f7ca5a6e1"
+          ]
+        },
+        {
+          "sql": "SELECT mfa_amr_claims.authentication_method, mfa_amr_claims.created_at, mfa_amr_claims.id, mfa_amr_claims.session_id, mfa_amr_claims.updated_at FROM mfa_amr_claims AS mfa_amr_claims WHERE session_id = $1",
+          "params": [
+            "05416058-52eb-41df-ac83-a05f7ca5a6e1"
+          ]
+        },
+        {
+          "sql": "commit",
+          "params": []
+        }
+      ]
+    }
+  ]
+}

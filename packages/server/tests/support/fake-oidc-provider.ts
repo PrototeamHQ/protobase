@@ -11,8 +11,8 @@ const startingFetch = globalThis.fetch
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const challengeOf = (verifier: string) => createHash('sha256').update(verifier).digest('base64url')
 
-/** How the provider signs one ID token: with a key it does not publish, as another issuer, or for another sign-in. */
-export type TokenTwist = { foreignKey?: boolean; issuer?: string; nonce?: string }
+/** How the provider signs one ID token: with a key it does not publish, as another issuer, for another sign-in, or as another type of token (`typ`). */
+export type TokenTwist = { foreignKey?: boolean; issuer?: string; nonce?: string; typ?: string }
 
 export type FakeOidcProviderOptions = {
   issuer: string
@@ -79,7 +79,7 @@ export const startFakeOidcProvider = async ({ issuer, client, discoveredIssuer =
      */
     idToken: (claims: Record<string, unknown>, { audience = client.clientId, lifetime = '5m', ...twist }: TokenTwist & { audience?: string | string[]; lifetime?: string } = {}) =>
       new SignJWT({ ...claims, ...(twist.nonce !== undefined && { nonce: twist.nonce }) })
-        .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid })
+        .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid, ...(twist.typ !== undefined && { typ: twist.typ }) })
         .setIssuer(twist.issuer ?? discoveredIssuer)
         .setAudience(audience)
         .setIssuedAt()

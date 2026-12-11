@@ -8,12 +8,14 @@ import { userNameSearch } from './auth/005-user-name-search'
 import { dropVersionRecord } from './auth/006-drop-version-record'
 import { tokenRevocations } from './auth/007-token-revocations'
 import { organizationRevocations } from './auth/008-organization-revocations'
+import { sessionSignIns } from './auth/009-session-sign-ins'
 import { mailSenders } from './mail-senders/001-mail-senders'
 import { mailSenderNames } from './mail-senders/002-mail-sender-names'
 import { senderAddressEvidence } from './mail-senders/003-sender-address-evidence'
 import { senderVerifications } from './mail-senders/004-sender-verifications'
 import { senderSharing } from './mail-senders/005-sender-sharing'
 import { mcp } from './mcp/001-mcp'
+import { sessionAudiences } from './mcp/002-session-audiences'
 import { organizations } from './organizations/001-organizations'
 import { organizationIndex } from './organizations/002-organization-index'
 import { defaultOrganization } from './organizations/003-default-organization'
@@ -29,13 +31,13 @@ import { migrationNames, type Step } from './step'
 
 /** Each module's chain of steps, the only source of its tables: a new step goes last in its module's chain, with the next number. */
 export const moduleSteps: Record<ModuleId, Step[]> = {
-  auth: [core, accountKeys, userIndexes, verificationPatternIndex, userNameSearch, dropVersionRecord, tokenRevocations, organizationRevocations],
+  auth: [core, accountKeys, userIndexes, verificationPatternIndex, userNameSearch, dropVersionRecord, tokenRevocations, organizationRevocations, sessionSignIns],
   two_factor: [twoFactor],
   passkeys: [passkeys, rpIdIndex],
   sign_in_policy: [signInPolicy],
   staff_sign_in: [staffSignIn, staffSignInIndexes],
   organizations: [organizations, organizationIndex, defaultOrganization],
-  mcp: [mcp],
+  mcp: [mcp, sessionAudiences],
   personal_access_tokens: [personalAccessTokens],
   mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing],
   platform_devices: [platformDevices],

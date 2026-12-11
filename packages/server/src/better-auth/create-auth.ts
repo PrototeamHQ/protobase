@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api'
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
-import { admin, emailOTP, genericOAuth, jwt, type JwtOptions } from 'better-auth/plugins'
+import { admin, emailOTP, genericOAuth, jwt, signJWT, type JwtOptions } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
 import { appNameOver, defaultAppName } from '../app-name'
 import { goTrueIssuer, goTrueKeyPair } from '../gotrue/keys'
@@ -88,6 +88,9 @@ import { signInPolicyPlugin } from './policy-plugin'
 import { defaultSignInPolicy, type SignInPolicy } from './sign-in-policy'
 import { assertNoEndpointKeyClashes } from './endpoint-key-clashes'
 import { idTokenSignInPlugin } from './id-token-sign-in'
+import { backchannelLogoutPlugin } from './backchannel-logout'
+import { logoutTokenType } from './logout-token'
+import { logoutDeliveryJob, type SignLogoutToken } from './openid-provider/logout-delivery'
 import type { samlPlugin } from './saml-plugin'
 import { emailInDomains, resolveSamlProviders, samlDisabledPaths, samlGuardPlugin, type ResolvedSamlProvider, type SsoOptions } from './saml-sign-in'
 import { noAccountMailPlugin } from './no-account-mail'
@@ -639,7 +642,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
       signInPolicyPlugin(policy),
       // After the policy's plugin, so an emailed code it refuses makes no account.
       ...(mail && codeSignUp ? [codeSignUpPlugin({ role: codeSignUp, ...(signUpDomains && { domains: signUpDomains }), mail })] : []),
-      idTokenSignInPlugin({ tokenSignIn: signIns.filter(({ tokenSignIn }) => tokenSignIn).map(({ provider, clientId, devices }) => ({ provider, clientId, devices })) }),
+      idTokenSignInPlugin({ tokenSignIn: signIns.filter(({ tokenSignIn }) => tokenSignIn).map(({ provider, clientId, devices }) => ({ provider, clientId, devices })) }, named),
+      ...(signIns.some(({ tokenSignIn }) => tokenSignIn) ? [backchannelLogoutPlugin(signIns.filter(({ tokenSignIn }) => tokenSignIn).map(({ provider, clientId }) => ({ provider, clientId })))] : []),
       passwordChecksPlugin(limiter),
       setPasswordPlugin(),
       passwordChangePlugin(mail),
@@ -806,6 +810,12 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
   // The organization hooks and the MCP provider read the store through the instance made below; they run only once it exists.
   let instance: { $context: Promise<AuthContext> } | undefined
   const context = () => instance?.$context ?? Promise.reject(new Error('The auth instance is not made yet'))
+  // Signs a logout token with the JWT plugin's keys, as it signs the ID tokens, outside any request.
+  const signLogoutToken: SignLogoutToken = async (claims) => {
+    const authContext = await context()
+    const { options: jwtOptions } = authContext.getPlugin('jwt') as unknown as { options: JwtOptions }
+    return signJWT({ context: authContext } as never, { options: jwtOptions, payload: claims, header: { typ: logoutTokenType } })
+  }
   const mobile = mobileRequests()
   const deletion = userDeletion()
   const senderUse = mailSenderUseCheck()
@@ -936,6 +946,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     personalAccessTokens,
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
+    /** The job that delivers the OpenID provider's logout tokens to the origins its sessions got ID tokens for, when it is one. */
+    backchannelLogoutJobs: openId ? [logoutDeliveryJob(signLogoutToken)] : [],
     /** Deletes the token revocations no token outlives, which nothing else deletes: a step of the serving process's prune. */
     cleanTokenRevocations: async () => cleanRevocations(storeSqlOf(await context())),
   })
