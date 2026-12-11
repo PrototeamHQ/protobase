@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { channelMembers, coMembers, memberships } from '../src/relay/members-sql'
+import { coMembers, memberships } from '../src/relay/members-sql'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql, type ListedTable } from '../src/relay/realtime-members-sql'
 import { relayModule } from '../src/relay/relay-module'
 import { relayModels } from '../src/relay/relay-models'
@@ -54,10 +54,9 @@ describe('realtime.members', () => {
     expect(await rows()).toEqual(['1:bob', '1:dora'])
   })
 
-  it("serves a person's channels, a channel's members and who shares one with whom", async () => {
+  it("serves a person's channels and who shares one with whom", async () => {
     await sql`insert into directs values (4, '["dora", "eve"]', null)`.execute(db)
     expect((await memberships(db, models, 'dora')).sort()).toEqual(['directs/1', 'directs/4'])
-    expect(await channelMembers(db, models, ['directs/1', 'directs/9'])).toEqual(new Map([['directs/1', ['bob', 'dora']]]))
     const shared = await coMembers(db, models, ['eve'])
     expect(shared.get('eve')?.sort()).toEqual(['dora', 'eve'])
   })
