@@ -46,7 +46,7 @@ export type DialogRead = (fn: string, query: Record<string, string>) => Promise<
 // back, and whether it draws at all.
 type At = { frames: ValueFrame[]; unknown: boolean; when: string[]; hidden: boolean }
 
-type Walk = { values: DialogValues; texts?: ReaderTexts; read: DialogRead; inputs: DialogInput[]; failed: FailedRead[] }
+type Walk = { values: DialogValues; texts?: ReaderTexts; read?: DialogRead; inputs: DialogInput[]; failed: FailedRead[] }
 
 // The blocks whose children draw inside a record of their own, which the walk does not read.
 const recordBlocks = new Set(['RecordCard', 'CardRow', 'ReferenceField', 'ReferenceManyField', 'ReferenceArrayField', 'ArrayField', 'RecordsIterator'])
@@ -128,6 +128,7 @@ const readOf = async (node: LayoutNode, walk: Walk, at: At): Promise<At> => {
   const name = String(node.props.name)
   const query = (node.props.query ?? {}) as Record<string, LayoutValue>
   if (at.hidden || at.when.length > 0 || !queryKnown(query, walk, at)) return { ...at, unknown: true }
+  if (!walk.read) return { ...at, unknown: true }
   const answer = await walk.read(String(node.props.function), queryText(filledValue(query, walk, at) as Record<string, LayoutValue>))
   if (!answer.ok) {
     walk.failed.push({ read: name, answer })
@@ -223,8 +224,8 @@ export const settledDefaults = (tree: LayoutNode) => {
  * Walks a dialog's tree on `values`: fills what it knows, makes the function reads it can, which add their answers to
  * `values.data`, and collects the inputs in the order they sit. A read that answers with a problem is in `failed`.
  */
-export const walkDialog = async (tree: LayoutNode, values: DialogValues, read: DialogRead, texts?: ReaderTexts): Promise<WalkedDialog> => {
-  const walk: Walk = { values, ...(texts && { texts }), read, inputs: [], failed: [] }
+export const walkDialog = async (tree: LayoutNode, values: DialogValues, read: DialogRead | undefined, texts?: ReaderTexts): Promise<WalkedDialog> => {
+  const walk: Walk = { values, ...(texts && { texts }), ...(read && { read }), inputs: [], failed: [] }
   const walked = await walkNode(tree, walk, { frames: [], unknown: false, when: [], hidden: false })
   return { tree: walked as LayoutNode, inputs: walk.inputs, data: values.data, failed: walk.failed }
 }

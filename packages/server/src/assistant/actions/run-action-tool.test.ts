@@ -35,11 +35,20 @@ describe('run_action', () => {
     expect(setup.context.approve).not.toHaveBeenCalled()
   })
 
-  it("answers each dialog of a flow apart, and walks a later dialog only after the calls before it ran", async () => {
-    const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } }, reserve: { ok: true, value: { reserved: true } }, transfer: { ok: true, value: { moved: true } } })
+  it("answers each dialog of a flow apart, and reads in a later dialog only after the calls before it ran", async () => {
+    const setup = actionContext({ reserve: { ok: true, value: { reserved: true } }, transfer: { ok: true, value: { moved: true } } })
+    // The reservation exists only once reserve made it: a read of it before fails as the function would
+    const reserved = () => setup.call.mock.calls.some(([name]) => name === 'reserve')
+    setup.call.mockImplementation(async (name) => {
+      if (name === 'reservation') {
+        if (!reserved()) throw new Error('No reservation yet')
+        return { ok: true, value: { owners: ['bo'] } }
+      }
+      return name === 'reserve' ? { ok: true, value: { reserved: true } } : { ok: true, value: { moved: true } }
+    })
     const answers = { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'bo' } }
     expect(await run({ action: 'transfer', inputs: answers }, setup)).toEqual({ ran: [{ call: 'reserve', answer: { reserved: true } }, { call: 'transfer', answer: { moved: true } }] })
-    expect(setup.call.mock.calls.map(([name]) => name).slice(-3)).toEqual(['reserve', 'reservation', 'transfer'])
+    expect(setup.call.mock.calls.map(([name]) => name)).toEqual(['reserve', 'reservation', 'transfer'])
     expect(setup.call).toHaveBeenCalledWith('reserve', { method: 'POST', body: { owner: 'ann' } })
     expect(setup.call).toHaveBeenLastCalledWith('transfer', { method: 'POST', body: { owner: 'bo' } })
     expect(setup.context.approve).toHaveBeenCalledWith(expect.objectContaining({ fields: [{ label: 'Pick an owner › Owner', value: 'Ann' }, { label: 'Confirm › Owner', value: 'bo' }] }))
