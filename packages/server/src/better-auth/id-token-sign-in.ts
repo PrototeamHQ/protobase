@@ -2,10 +2,10 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { decodeJwt } from 'jose'
 import type { BetterAuthNames } from './names/better-auth-names'
-import { isEndedSid } from './ended-sids'
+import { isEndedSid, saveSessionSignIn } from './ended-sids'
 import { deviceSignedOut, isRefusedAccount } from './platform-devices'
 import { secondStepPaths, secondStepSeconds, setTwoFactorIdentifier, twoFactorCookie } from './second-step-notes'
-import { pendingSignIn, saveSessionSignIn, sessionSignIn, sidOf } from './session-sign-in'
+import { pendingSignIn, sessionSignIn, sidOf } from './session-sign-in'
 import type { SignInRefusal } from './sign-in-enforcement'
 import { invalidSignInToken, verifySignInToken, type IdTokenVerification } from './sign-in-token'
 import { saveTokenSession, useSignInToken } from './sign-in-token-uses'
@@ -87,13 +87,8 @@ export const idTokenSignInPlugin = ({ tokenSignIn = [] }: IdTokenSignInOptions, 
             if (ctx.path !== '/sign-in/social') {
               const identifier = session && (await ctx.getSignedCookie(cookieName, ctx.context.secret))
               const signIn = identifier ? await pendingSignIn.take(ctx.context, identifier) : undefined
-              if (!signIn) return
               // The provider may have signed its session out while the second step waited: its new session ends at once.
-              if (signIn.signInSid && (await isEndedSid(ctx.context, signIn.signInProvider, signIn.signInSid))) {
-                await ctx.context.internalAdapter.deleteSession(session!.token)
-                throw new APIError('UNAUTHORIZED', providerSessionEnded)
-              }
-              await saveSessionSignIn(ctx.context, session!.token, signIn)
+              if (signIn && !(await saveSessionSignIn(ctx.context, session!.token, signIn))) throw new APIError('UNAUTHORIZED', providerSessionEnded)
               return
             }
             const provider = postsIdToken(ctx.path, ctx.body) ? tokenSignInWith(ctx.path, ctx.body, tokenSignIn) : undefined
@@ -102,7 +97,8 @@ export const idTokenSignInPlugin = ({ tokenSignIn = [] }: IdTokenSignInOptions, 
             // No new session when it was refused, or while the second step is due (the two-factor plugin ended it).
             if (session) {
               await saveTokenSession(ctx.context, session)
-              await saveSessionSignIn(ctx.context, session.token, signIn)
+              // A logout of its provider session since the check before may have committed: the session ends at once.
+              if (!(await saveSessionSignIn(ctx.context, session.token, signIn))) throw new APIError('UNAUTHORIZED', providerSessionEnded)
               return
             }
             const identifier = setTwoFactorIdentifier(ctx.context.responseHeaders, cookieName)

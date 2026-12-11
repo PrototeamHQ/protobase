@@ -37,11 +37,13 @@ const signedInPhone = async () => {
 }
 
 describe('address subjects', () => {
-  it("name the person by a hash of their address in every ID token, whatever the client or app", async () => {
+  it("name the person by a hash of their address in every ID token, whatever the sign-in, client or app", async () => {
     const { app, shop, phone, signIn, exchanged } = await signedInPhone()
     const sub = await addressSubject('ana@example.com')
     const tokens = await signIn()
     expect(decodeJwt(tokens.id_token).sub).toBe(sub)
+    // A fresh sign-in, with a grant and a session of its own, names the same person.
+    expect(decodeJwt((await signIn()).id_token).sub).toBe(sub)
     const refreshed = await app.token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token!, client_id: phone.clientId })
     expect(refreshed.status, await refreshed.clone().text()).toBe(200)
     expect((await app.verified(((await refreshed.json()) as { id_token: string }).id_token, phone.clientId)).sub).toBe(sub)

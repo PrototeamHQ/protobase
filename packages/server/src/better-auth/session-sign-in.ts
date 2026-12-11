@@ -1,5 +1,4 @@
 import type { JWTPayload } from 'jose'
-import type { AuthContext } from './organizations/store'
 import { secondStepNote } from './second-step-notes'
 
 /** The claims of an ID token that name the provider's own session and the device it signed in on. */
@@ -26,11 +25,6 @@ export const sessionSignIn = (provider: string, claims: JWTPayload): SessionSign
   const sid = sidOf(claims)
   const deviceName = deviceNameOf(claims)
   return { signInProvider: provider, ...(sid && { signInSid: sid }), ...(deviceName && { deviceName }) }
-}
-
-/** Writes what the session with `token` records of its token sign-in. */
-export const saveSessionSignIn = async ({ internalAdapter }: Pick<AuthContext, 'internalAdapter'>, token: string, signIn: SessionSignIn) => {
-  await internalAdapter.updateSession(token, signIn)
 }
 
 /** A token sign-in that waits for its second step, until the step is taken and its session starts. */
