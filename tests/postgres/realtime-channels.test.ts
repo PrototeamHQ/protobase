@@ -1,0 +1,194 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import type { Server } from 'node:http'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createAdaptorServer } from '@hono/node-server'
+import { sql } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { RealtimeChangePayload, RealtimeSubscribeStatus } from '@protobase/client/realtime'
+import { defineRoles, f, resource } from '@protobase/schema'
+import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
+import { createAuth } from '../../packages/server/src/better-auth/create-auth'
+import { createUser } from '../../packages/server/src/better-auth/users'
+import { createAdmin } from '../../packages/server/src/create-admin'
+import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
+import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
+import { changesBinary } from '../../test-support/changes-binary'
+import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
+import { realtimeBinary } from '../../test-support/realtime-binary'
+
+// supabase-js style channels from @protobase/client/realtime, loaded on demand, against a real app, relay and changes
+// service on real Postgres with logical replication: a listener with a filter hears inserts, updates and deletes of the
+// rows its filter and the reader's access rule keep, typed as realtime-js hands them on, and nothing of the others.
+// The relay is the Protobase Realtime release protobase dev runs, the changes service the release
+// test-support/changes-binary.ts pins.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
+
+const origin = 'http://localhost:5173'
+const secret = 'realtime-channels-secret-0123456789abc'
+const password = 'correct horse battery'
+const keys = { apiKey: 'channels-test-api-key-0123456789abcd', ticketKey: 'channels-test-ticket-key-0123456789a' }
+
+// Each person reads only their own todos: the access rule a live token carries as a condition on the row.
+const todos = resource('todos')
+  .table('todos')
+  .fields({ id: f.integer().readOnly(), owner_id: f.text().filterable(), title: f.text(), done: f.boolean().filterable() })
+  .primaryKey((r) => r.id)
+  .owner((r) => r.owner_id)
+  .live()
+// The relay serves an app with at least one channel resource: an open one, which this test joins none of.
+const rooms = resource('rooms').table('rooms').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id)
+const roles = defineRoles<'todos'>({ user: ['todos.read.own'] })
+
+// Replica identity full, so a delete names the owner the access rule's condition reads, and the changes service sends it.
+const tables = `
+create table todos (id integer generated always as identity primary key, owner_id text not null, title text not null, done boolean not null);
+create index on todos (owner_id);
+create index on todos (done);
+alter table todos replica identity full;
+create table rooms (id integer generated always as identity primary key, name text not null);
+`
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const server = createServer()
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+
+// Whether the server keeps logical replication, which the changes service reads; in CI a server without it fails the run.
+const logicalReplication = async () => {
+  if (!(await postgresTemplateReady('auth'))) return false
+  const database = await openPostgresDatabase('auth')
+  const { rows } = await sql<{ wal_level: string }>`show wal_level`.execute(database.db)
+  await database.close()
+  if (rows[0]!.wal_level === 'logical') return true
+  if (process.env.CI) throw new Error('The tests\' Postgres runs without wal_level = logical, which the changes service needs')
+  return false
+}
+
+describe.skipIf(!(await logicalReplication()))('realtime channels over the relay', () => {
+  let pg: PostgresDatabase
+  let dir: string
+  let changes: ChildProcess
+  let relay: ChildProcess
+  let server: Server
+  let runtime: JobsRuntime
+  let appUrl: string
+  const people: Record<'alice' | 'bob', string> = {} as never
+  const tokens: Record<string, string> = {}
+  const errors: unknown[] = []
+
+  const signIn = async (app: ReturnType<typeof createAdmin>, email: string) => {
+    const signedIn = await app.request(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ email, password }) })
+    expect(signedIn.status).toBe(200)
+    const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
+    return ((await (await app.request(`${origin}/api/auth/token`, { headers: { cookie, origin } })).json()) as { token: string }).token
+  }
+
+  beforeAll(async () => {
+    pg = await openPostgresDatabase('auth')
+    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false })
+    await auth.$context
+    // The first user is an admin; the people after it read under the access rule.
+    await createUser(auth, { email: 'admin@example.com', password })
+    for (const name of ['alice', 'bob'] as const) people[name] = String((await createUser(auth, { email: `${name}@example.com`, name, password })).id)
+    await pg.exec(jobsSchemaSql())
+    await pg.exec(tables)
+    await pg.exec('create publication protobase_changes for all tables')
+
+    dir = await mkdtemp(path.join(tmpdir(), 'realtime-channels-'))
+    const changesPort = await freePort()
+    const relayPort = await freePort()
+    const appPort = await freePort()
+    const relayUrl = `http://127.0.0.1:${relayPort}`
+    appUrl = `http://127.0.0.1:${appPort}`
+    await writeFile(path.join(dir, 'cursor.key'), randomBytes(32).toString('base64url'))
+    await writeFile(path.join(dir, 'relay.key'), randomBytes(32).toString('base64url'))
+    const app = { name: 'chat', database_url: pg.url, slot: 'protobase_changes', publication: 'protobase_changes', tail_transactions: 1000, issuer: 'chat', key_files: [path.join(dir, 'cursor.key')], relay_key_files: [path.join(dir, 'relay.key')] }
+    await writeFile(path.join(dir, 'changes.json'), JSON.stringify({ listen: `127.0.0.1:${changesPort}`, apps: [app] }))
+    await writeFile(
+      path.join(dir, 'apps.json'),
+      JSON.stringify({
+        changes: [{ id: 'changes', url: `ws://127.0.0.1:${changesPort}/relay`, key_file: path.join(dir, 'relay.key') }],
+        apps: [{ id: 'chat', api_keys: [keys.apiKey], ticket_keys: [keys.ticketKey], origins: [origin], changes: 'changes', limits: { connections: 100, channels_per_ticket: 200, request_bytes: 65536 } }],
+      }),
+    )
+
+    // The changes service's own schema, its table of ended sessions among it, without which reads give no live token.
+    const binary = await changesBinary()
+    const migrated = spawn(binary, ['--config', path.join(dir, 'changes.json'), '--migrate'], { stdio: 'inherit' })
+    expect(await new Promise((resolve) => migrated.once('exit', resolve))).toBe(0)
+    changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: 'ignore' })
+    await vi.waitFor(async () => expect((await fetch(`http://127.0.0.1:${changesPort}/relay`).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
+    relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: 'ignore' })
+    await vi.waitFor(async () => expect((await fetch(`${relayUrl}/health`).catch(() => undefined))?.status).toBe(200), { timeout: 10_000, interval: 100 })
+
+    const admin = createAdmin({
+      resources: [todos, rooms],
+      db: pg.db,
+      authenticate: betterAuthAuthenticator({ auth }),
+      auth,
+      // No proxy in front of the app here: pages connect to the relay itself.
+      realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'chat', ...keys, channels: { rooms: {} } } },
+      options: { roles, onUnhandledError: (error) => errors.push(error) },
+    })
+    server = createAdaptorServer({ fetch: admin.fetch }) as Server
+    await new Promise<void>((resolve) => server.listen(appPort, '127.0.0.1', resolve))
+    // A ticket queues the job that closes its session's sockets once the session expires.
+    runtime = await startJobs({ db: pg.db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
+    tokens.alice = await signIn(admin, 'alice@example.com')
+  })
+
+  afterAll(async () => {
+    await runtime?.stop()
+    server?.close()
+    relay?.kill()
+    if (changes && changes.exitCode === null) {
+      const exited = new Promise((resolve) => changes.once('exit', resolve))
+      changes.kill()
+      await exited
+    }
+    // The slot holds the clone open: it goes before the database does.
+    await pg?.exec("select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = 'protobase_changes' and database = current_database()")
+    if (dir) await rm(dir, { recursive: true, force: true })
+    await pg?.close()
+    expect(errors).toEqual([])
+  })
+
+  it("hears the inserts, updates and deletes of the rows its filter and the reader's access keep", async () => {
+    const { createRealtimeClient } = await import('@protobase/client/realtime')
+    const realtime = createRealtimeClient({ baseUrl: `${appUrl}/api/v1`, token: async () => tokens.alice, headers: () => ({ origin }) })
+    const heard: RealtimeChangePayload[] = []
+    const statuses: string[] = []
+    const channel = realtime
+      .channel('my-todos')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'todos', filter: 'done=eq.false' }, (payload) => heard.push(payload))
+      .subscribe((status: RealtimeSubscribeStatus, error?: Error) => statuses.push(error ? `${status}: ${error.message}` : status))
+    await vi.waitFor(() => expect(statuses).toEqual(['SUBSCRIBED']), { timeout: 20_000, interval: 100 })
+
+    // Bob's todo, and Alice's done one, are not hers to hear: only the changes after them show they went by unheard.
+    await sql`insert into todos (owner_id, title, done) values (${people.bob}, 'bob''s', false)`.execute(pg.db)
+    await sql`insert into todos (owner_id, title, done) values (${people.alice}, 'done already', true)`.execute(pg.db)
+    const { rows } = await sql<{ id: number }>`insert into todos (owner_id, title, done) values (${people.alice}, 'milk', false) returning id`.execute(pg.db)
+    const id = rows[0]!.id
+    await sql`update todos set title = 'oat milk' where id = ${id}`.execute(pg.db)
+    await sql`delete from todos where id = ${id}`.execute(pg.db)
+
+    const row = { id, owner_id: people.alice, done: false }
+    await vi.waitFor(() => expect(heard).toHaveLength(3), { timeout: 20_000, interval: 100 })
+    expect(heard.map(({ eventType, schema, table, new: after, old, errors: failed }) => ({ eventType, schema, table, new: after, old, errors: failed }))).toEqual([
+      { eventType: 'INSERT', schema: 'public', table: 'todos', new: { ...row, title: 'milk' }, old: {}, errors: null },
+      { eventType: 'UPDATE', schema: 'public', table: 'todos', new: { ...row, title: 'oat milk' }, old: { ...row, title: 'milk' }, errors: null },
+      { eventType: 'DELETE', schema: 'public', table: 'todos', new: {}, old: { ...row, title: 'oat milk' }, errors: null },
+    ])
+
+    expect(await realtime.removeChannel(channel)).toBe('ok')
+    expect(statuses).toEqual(['SUBSCRIBED', 'CLOSED'])
+  })
+})

@@ -168,6 +168,11 @@ export const postgresSuite = [
   'tests/postgres/**',
   // The database's broadcasts as logical messages, which the suite reads from a slot.
   'packages/server/src/realtime/broadcasts-*.ts',
+  // The realtime channels against a real relay and changes service, and the releases of those the suite runs.
+  'packages/client/src/{realtime,relay}/**',
+  'packages/server/src/live/token/**',
+  'packages/cli/src/dev/realtime-release.json',
+  'test-support/changes-binary.ts',
   'tests/jobs/**',
   'tests/changes/{delivery-*,capture-scenarios}.ts',
   'tests/changes/receiver.ts',

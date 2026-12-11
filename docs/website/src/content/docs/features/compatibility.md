@@ -12,6 +12,7 @@ description: Apps written for other systems that keep working on Protobase, and 
 - [Supabase Auth](/reference/auth/#supabase-js-and-supabasessr) (beta): `supabase.auth` and `@supabase/ssr` calls keep working.
 - [Supabase Storage](/reference/supabase-storage/) (beta): supabase-js storage calls keep working, over the app's file storage.
 - [Supabase Realtime](/reference/supabase-realtime/) (beta): Database changes, broadcast and presence through supabase-js channels, private ones authorized by the policies on `realtime.messages`, broadcasts sent from a server without joining a channel, and broadcasts from the database with `realtime.send()` and `realtime.broadcast_changes()`, across [several processes](/reference/supabase-realtime/#several-processes) serving one app.
+- [Supabase Realtime on the relay](/reference/supabase-realtime-client/) (in development): supabase-js style channels, loaded on demand, whose `postgres_changes` listeners follow live queries over the app's relay, with their filters and the reader's access, so the app and its database can sleep while pages stay subscribed.
 - [Edge Functions](/guides/api-functions/#functions-moved-from-supabase): Functions moved from Supabase answer at their old addresses.
 
 ## AWS Step Functions

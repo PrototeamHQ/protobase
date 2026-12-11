@@ -97,7 +97,7 @@ export const referenceGroups = [
   },
   { label: 'Navigation', items: ['reference/sidebar', 'reference/user-menu', 'reference/bottom-bar'] },
   { label: 'Look and language', items: ['reference/theme', 'reference/app-identity', 'reference/languages', 'reference/installable-app'] },
-  { label: 'Migrating to Protobase', items: ['reference/supabase-rest', 'reference/supabase-storage', 'reference/supabase-realtime'] },
+  { label: 'Migrating to Protobase', items: ['reference/supabase-rest', 'reference/supabase-storage', 'reference/supabase-realtime', 'reference/supabase-realtime-client'] },
   { label: 'Command line', items: ['reference/cli'] },
 ]
 

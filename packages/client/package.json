@@ -16,7 +16,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./calls": "./src/calls/index.ts"
+    "./calls": "./src/calls/index.ts",
+    "./realtime": "./src/realtime/index.ts"
   },
   "types": "./src/index.ts",
   "files": [
@@ -30,7 +31,8 @@
     "access": "public",
     "exports": {
       ".": "./dist/index.js",
-      "./calls": "./dist/calls/index.js"
+      "./calls": "./dist/calls/index.js",
+      "./realtime": "./dist/realtime/index.js"
     },
     "types": "./dist/index.d.ts"
   },
