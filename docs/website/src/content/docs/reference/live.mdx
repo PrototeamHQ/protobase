@@ -45,7 +45,7 @@ The token is a JWE (`dir`, A256GCM), so its holder can neither read nor change i
 | Claim | |
 | --- | --- |
 | `subs` | One subscription, `{ resource, where }`. `resource` is the table read, as `schema.table` outside the public schema; a table or schema whose name holds a dot gets no token, since the change stream never takes one. `where` is what the read keeps to, as a condition on the row's columns alone: the soft delete, the tenant, the access row filter, the parents the caller must read, the caller's own filter, and a record read's key. Left out when nothing is kept out. |
-| `fields` | The fields the read returned. |
+| `fields` | The columns of the fields the read returned, by which the change stream projects a changed row: a field's own column, such as `SAL_AMT` for a field `salary` with `.column('SAL_AMT')`. A lookup field has no column, so it is left out and never comes with a change. |
 | `snapshot` | The read's `pg_current_snapshot()`. The whole read runs in one REPEATABLE READ snapshot, so the token tells exactly which transactions the rows include. |
 | `sub`, `sid` | The signed-in person and their sign-in session, which the token is bound to. |
 | `anonymous` | `true` for a visitor's token, which is bound to no session. |
