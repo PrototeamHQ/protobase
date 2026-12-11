@@ -1,4 +1,5 @@
 import Capacitor
+import ProtobasePageScripts
 import WebKit
 
 /**
@@ -17,8 +18,7 @@ public class ProtobasePush: CAPPlugin, CAPBridgedPlugin {
     // The bridge loads plugins once the WebView exists and before any page script runs.
     override public func load() {
         guard let webView = bridge?.webView else { fatalError("ProtobasePush needs Capacitor's WebView") }
-        guard let url = Bundle.module.url(forResource: "protobase-push-provider", withExtension: "js") else { fatalError("ProtobasePush was built without protobase-push-provider.js") }
-        let source = try! String(contentsOf: url, encoding: .utf8)
+        let source = PageScripts.source("protobase-push-provider")
         webView.configuration.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 

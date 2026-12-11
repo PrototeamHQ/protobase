@@ -7,8 +7,8 @@ import { runEnvironment } from './scripts/test-db/templates'
 const runId = randomBytes(4).toString('hex')
 const testDatabase = 'scripts/test-db/global-setup.ts'
 // Unit tests sit next to the code; tests that start a database, a subprocess or the network live in each package's
-// tests/, and the examples' in tests/examples. The mobile app's page scripts ship inside its native sources, so their
-// tests sit outside them, in packages/mobile/page-script-tests.
+// tests/, and the examples' in tests/examples. Everything in the mobile app's page-scripts folder ships in the app, so
+// their tests sit beside it, in packages/mobile/page-script-tests.
 const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/mobile/page-script-tests/**/*.test.ts', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/older-code/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/ui-exports/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/org-scope-lint/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
 // Unit tests share one module registry per worker (`isolate: false`), which saves most of their time. These replace a
 // module with `vi.mock`, change a global, the environment or the console without always putting it back, or send the

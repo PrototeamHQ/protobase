@@ -17,6 +17,7 @@
     "LICENSE",
     "Package.swift",
     "ios/Sources/",
+    "page-scripts/",
     "android/src/main/",
     "android/src/liveupdate/",
     "android/build.gradle",

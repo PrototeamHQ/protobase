@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const source = readFileSync(path.join(import.meta.dirname, '../ios/Sources/ProtobaseMobile/Resources/public/protobase-push-provider.js'), 'utf8')
+const source = readFileSync(path.join(import.meta.dirname, '../page-scripts/assets/public/protobase-push-provider.js'), 'utf8')
 
 afterEach(() => vi.useRealTimers())
 
