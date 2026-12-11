@@ -18,7 +18,7 @@ const shownQueries = async (...queryKeys: (readonly unknown[])[]) => {
 }
 
 describe('liveRefresh', () => {
-  it('reads again, once per burst, every query of the resources that changed', async () => {
+  it('reads again at once every query of the resources that changed', async () => {
     const orders = keys.list('orders', '', '', 50, '')
     const order = keys.record('orders', '1')
     const count = keys.count('orders', 'customer_id = 7')
@@ -26,13 +26,41 @@ describe('liveRefresh', () => {
     const customers = keys.list('customers', '', '', 50, '')
     const { queryClient, reads } = await shownQueries(orders, order, count, trend, customers)
     vi.useFakeTimers()
-    const refresh = liveRefresh(queryClient, () => false)
-    refresh.changed(['orders'])
-    refresh.changed(['orders'])
-    expect(reads(orders)).toBe(1)
-    await vi.advanceTimersByTimeAsync(gatherMs)
+    liveRefresh(queryClient, () => false).changed(['orders'])
+    await vi.advanceTimersByTimeAsync(0)
     vi.useRealTimers()
     await vi.waitFor(() => expect([reads(orders), reads(order), reads(count), reads(trend), reads(customers)]).toEqual([2, 2, 2, 2, 1]))
+  })
+
+  it('gathers the changes that follow a refresh and reads them again once, when the window ends', async () => {
+    const orders = keys.list('orders', '', '', 50, '')
+    const { queryClient, reads } = await shownQueries(orders)
+    vi.useFakeTimers()
+    const refresh = liveRefresh(queryClient, () => false)
+    refresh.changed(['orders'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reads(orders)).toBe(2)
+    refresh.changed(['orders'])
+    refresh.changed(['orders'])
+    await vi.advanceTimersByTimeAsync(gatherMs - 1)
+    expect(reads(orders)).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reads(orders)).toBe(3)
+    await vi.advanceTimersByTimeAsync(gatherMs * 2)
+    expect(reads(orders)).toBe(3)
+  })
+
+  it('reads again at once a change that follows a quiet window', async () => {
+    const orders = keys.list('orders', '', '', 50, '')
+    const { queryClient, reads } = await shownQueries(orders)
+    vi.useFakeTimers()
+    const refresh = liveRefresh(queryClient, () => false)
+    refresh.changed(['orders'])
+    await vi.advanceTimersByTimeAsync(gatherMs)
+    expect(reads(orders)).toBe(2)
+    refresh.changed(['orders'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reads(orders)).toBe(3)
   })
 
   it('leaves a record under a form with unsaved changes as it is, only marked stale', async () => {
