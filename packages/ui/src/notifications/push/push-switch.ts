@@ -1,6 +1,6 @@
 import { pushFailure, type PushFailure } from './push-failure'
 import type { PushNotifications } from './push-notifications'
-import type { PushState } from './web-push'
+import type { PushState } from './push-flow'
 
 /** What turning push on or off changes for a button: its state, why it failed, and whether it is under way. */
 export type PushSwitchUpdate = { state?: PushState; failure?: PushFailure | undefined; busy?: boolean }

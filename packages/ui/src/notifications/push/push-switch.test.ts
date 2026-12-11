@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PushChoiceNotStored, PushRegistrationError } from './push-failure'
+import { PushChoiceNotStored } from './push-failure'
 import { pushSwitch, type PushSwitchUpdate } from './push-switch'
-import type { PushState } from './web-push'
+import type { PushState } from './push-flow'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -21,10 +21,10 @@ describe('pushSwitch', () => {
   })
 
   it('tells why turning push on failed, logs it, and stops being busy', async () => {
-    const refusal = new PushRegistrationError('no valid aps-environment entitlement string found for application')
+    const refusal = Object.assign(new Error('no valid aps-environment entitlement string found for application'), { name: 'PushRegistrationError' })
     const { turnOn, changes } = setup({ turnOn: () => Promise.reject(refusal) })
     await turnOn()
-    expect(changes.slice(1)).toEqual([{ failure: { kind: 'registration', reason: refusal.reason } }, { busy: false }])
+    expect(changes.slice(1)).toEqual([{ failure: { kind: 'registration', reason: refusal.message } }, { busy: false }])
     expect(console.error).toHaveBeenCalledWith('Notifications could not be turned on:', refusal)
   })
 
