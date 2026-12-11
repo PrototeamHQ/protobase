@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Supabase's Postgres image with its own init, so `auth` is owned as on a Supabase project (the schema by
 # supabase_admin, its tables by supabase_auth_admin, no CREATE on it for postgres), and Supabase Auth on it, which
-# migrates `auth` as supabase_auth_admin. For tests/supabase-auth/: `stack.sh start <name>` prints the variables the
-# test reads, as NAME=value lines; `stack.sh stop <name>` removes both containers and their network.
+# migrates `auth` as supabase_auth_admin. For record.sh: `stack.sh start <name>` prints the variables the recorder
+# reads, as NAME=value lines; `stack.sh stop <name>` removes both containers and their network.
 set -euo pipefail
 
 action=${1:?start or stop}

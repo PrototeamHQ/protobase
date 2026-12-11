@@ -293,8 +293,8 @@ export default defineConfig({
         },
       },
       {
-        // A project made by `npm create protobase` on a Supabase database it shares with Supabase Auth, on Supabase's
-        // Postgres image with its own init and Supabase Auth: `tests/supabase-auth/stack.sh start <name>` starts them.
+        // A project made by `npm create protobase` on a Supabase database it shares with Supabase Auth, both replayed on
+        // the tests' Postgres from tests/supabase-auth/recording/: `bun run test:supabase-auth`.
         extends: true,
         test: {
           name: 'supabase-auth',
