@@ -110,6 +110,19 @@ A client connects to the relay with a ticket from `POST /api/relay/ticket`, with
 - **supabase-js callers:** in an app with API keys, a request with the `apikey` header is admitted as `/api/sb/rest/v1` admits it: a person's access token from [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr) gets a ticket of the sign-in session it names, the publishable key alone a visitor's, and the secret key, which is no one's, is refused with `403`.
 - **Open channels:** both list the channels they ask for in `channels` of resources without `members` whose records are public: the `anonymous` role may read them, as `GET /api/v1/<resource>/<key>` decides it for a visitor. Someone's own access to a record never makes its channel open, so no one's access to one can end while their socket stays open. A channel there is none of, one whose record is not public and one of a resource with members are refused alike with `404`; a record only some people may read takes `members`. A ticket lists at most 200 channels (`400`, or `422` when the memberships are more).
 
+## supabase-js topics
+
+:::caution[In development]
+The relay's side of these channels, receive-only members among them, is in development.
+:::
+
+In an app with API keys, a page that connected to the relay with a [ticket](#tickets) of supabase-js's key and access token joins the channel of a Supabase Realtime topic through the app: `POST /api/sb/realtime/v1/relay/join` with `{ "topic": "room:1", "private": true }`, the `apikey` header and the access token, as `/api/sb/rest/v1` takes them. A visitor, with the publishable key alone, also sends `joinKey`, which a visitor's ticket answer carries beside the ticket, as proof of the anonymous session the ticket named. The topic's channel is `sb:<topic>` for a public channel and `sb-private:<topic>` for a private one, so the two stay apart as on Supabase; a topic is at most 245 bytes.
+
+- **Public topics** always join.
+- **Private topics** join as [Supabase Realtime Authorization](/reference/supabase-realtime/#private-channels) decides: the policies on `realtime.messages` must let the caller read the topic's broadcasts or presence, checked once, at the join. One they may not send broadcasts on joins to receive only. One they may read nothing of, also on a database without `realtime.messages`, is taken off their sockets and refused with `403` and Supabase's message, `Unauthorized: You do not have permissions to read from this Channel topic: room:1`. A page joins again with each new access token, so a token that took access away takes the page off the channel.
+
+The answer is `{ channel, broadcast: { read, write }, presence: { read, write } }`, what the caller may do there. The app adds the caller's sign-in session to the channel with the relay's `channels/add` before it answers, so the page joins it at once. The secret key, which is no one's, is refused with `403`.
+
 ## Notices
 
 The [dispatch](/reference/events/) that turns each transaction's changes into events also hands them to the relay: in its own transaction it reads each change's audience once, from the members tables, and queues one `relay.send` job with the commands for the batch. A record of a channel resource is noticed on its own channel, and a record of a resource with a relation to one on the channel it points at, both where it was and where it moved. Each notice is one `change` event to the channel, the same bytes to every socket it reaches:

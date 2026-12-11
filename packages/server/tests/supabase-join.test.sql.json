@@ -1,0 +1,84 @@
+{
+  "the join of a supabase-js topic on a database without realtime.messages > joins any public topic, a visitor by their join key, and refuses every private one with Supabase’s message": {
+    "(hooks)#0": [
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["f"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "(hooks)": {
+    "(hooks)#1": [
+      {"sql":"\ndo $$ begin create role anon nologin; exception when duplicate_object then null; end $$;\ndo $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;\ncreate schema auth;\ncreate function auth.uid() returns text language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub', true), '') $f$;\ngrant usage on schema auth to anon, authenticated;\ncreate schema realtime;\ncreate table realtime.messages (topic text not null, extension text not null, payload jsonb, event text, private boolean,\n  updated_at timestamp not null default now(), inserted_at timestamp not null default now(), id uuid not null default gen_random_uuid(), primary key (id, inserted_at));\ncreate function realtime.topic() returns text language sql stable as $f$ select nullif(current_setting('realtime.topic', true), '')::text $f$;\nalter table realtime.messages enable row level security;\ngrant usage on schema realtime to anon, authenticated;\ngrant select, insert on realtime.messages to anon, authenticated;\ncreate policy \"members hear the room\" on realtime.messages for select to authenticated using (realtime.topic() = 'room' and (select auth.uid()) in ('alice', 'bob'));\ncreate policy \"alice sends to the room\" on realtime.messages for insert to authenticated with check (realtime.topic() = 'room' and (select auth.uid()) = 'alice');\n","result":[{"command":"DO","rowCount":null,"columns":[],"rows":[]},{"command":"DO","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"GRANT","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"ALTER","rowCount":null,"columns":[],"rows":[]},{"command":"GRANT","rowCount":null,"columns":[],"rows":[]},{"command":"GRANT","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
+    ]
+  },
+  "the join of a private supabase-js topic > adds a reader as the policies on realtime.messages say, to receive only when they may not send, and refuses the rest": {
+    "(hooks)#1": [
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"insert into realtime.messages (id, topic, extension, private)\n          select id, $1, extension, true from jsonb_to_recordset($2::jsonb) as p(id uuid, extension text)","params":["room","[{\"id\":\"49678aff-1674-40b0-970b-5703008efd1c\",\"extension\":\"broadcast\"},{\"id\":\"65615e95-6fed-4d7e-affd-bd77be4e8a0a\",\"extension\":\"presence\"}]"],"result":{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","alice","request.jwt.claims","{\"sub\":\"alice\",\"session_id\":\"session-alice\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","alice","{\"sub\":\"alice\",\"session_id\":\"session-alice\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"select id::text as id from realtime.messages where id = any($1::uuid[])","params":["{\"49678aff-1674-40b0-970b-5703008efd1c\",\"65615e95-6fed-4d7e-affd-bd77be4e8a0a\"}"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25]],"rows":[
+        ["49678aff-1674-40b0-970b-5703008efd1c"],
+        ["65615e95-6fed-4d7e-affd-bd77be4e8a0a"]
+      ]}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","alice","request.jwt.claims","{\"sub\":\"alice\",\"session_id\":\"session-alice\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","alice","{\"sub\":\"alice\",\"session_id\":\"session-alice\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"insert into realtime.messages (topic, extension, private) values ($1, $2, true)","params":["room","broadcast"],"result":{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","alice","request.jwt.claims","{\"sub\":\"alice\",\"session_id\":\"session-alice\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","alice","{\"sub\":\"alice\",\"session_id\":\"session-alice\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"insert into realtime.messages (topic, extension, private) values ($1, $2, true)","params":["room","presence"],"result":{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"insert into realtime.messages (id, topic, extension, private)\n          select id, $1, extension, true from jsonb_to_recordset($2::jsonb) as p(id uuid, extension text)","params":["room","[{\"id\":\"f0d1d05a-cbc8-4a5a-b7cb-7af11846f146\",\"extension\":\"broadcast\"},{\"id\":\"2c6c2e48-c6e4-42ab-a928-54ce34c5c22b\",\"extension\":\"presence\"}]"],"result":{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","bob","request.jwt.claims","{\"sub\":\"bob\",\"session_id\":\"session-bob\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","bob","{\"sub\":\"bob\",\"session_id\":\"session-bob\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"select id::text as id from realtime.messages where id = any($1::uuid[])","params":["{\"f0d1d05a-cbc8-4a5a-b7cb-7af11846f146\",\"2c6c2e48-c6e4-42ab-a928-54ce34c5c22b\"}"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",25]],"rows":[
+        ["f0d1d05a-cbc8-4a5a-b7cb-7af11846f146"],
+        ["2c6c2e48-c6e4-42ab-a928-54ce34c5c22b"]
+      ]}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","bob","request.jwt.claims","{\"sub\":\"bob\",\"session_id\":\"session-bob\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","bob","{\"sub\":\"bob\",\"session_id\":\"session-bob\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"insert into realtime.messages (topic, extension, private) values ($1, $2, true)","params":["room","broadcast"],"error":{"message":"new row violates row-level security policy for table \"messages\"","severity":"ERROR","code":"42501"}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","bob","request.jwt.claims","{\"sub\":\"bob\",\"session_id\":\"session-bob\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","bob","{\"sub\":\"bob\",\"session_id\":\"session-bob\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"insert into realtime.messages (topic, extension, private) values ($1, $2, true)","params":["room","presence"],"error":{"message":"new row violates row-level security policy for table \"messages\"","severity":"ERROR","code":"42501"}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select to_regclass('realtime.messages') is not null as found","result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
+      {"sql":"savepoint access_probe","result":{"command":"SAVEPOINT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"insert into realtime.messages (id, topic, extension, private)\n          select id, $1, extension, true from jsonb_to_recordset($2::jsonb) as p(id uuid, extension text)","params":["room","[{\"id\":\"4635704c-349e-49e5-9e3a-00523fb64357\",\"extension\":\"broadcast\"},{\"id\":\"7dcf16ef-16df-42ed-ad67-51de1559935a\",\"extension\":\"presence\"}]"],"result":{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true)","params":["role","authenticated","request.jwt.claim.sub","carol","request.jwt.claims","{\"sub\":\"carol\",\"session_id\":\"session-carol\",\"role\":\"authenticated\"}","realtime.topic","room"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","carol","{\"sub\":\"carol\",\"session_id\":\"session-carol\",\"role\":\"authenticated\"}","room"]]}},
+      {"sql":"select id::text as id from realtime.messages where id = any($1::uuid[])","params":["{\"4635704c-349e-49e5-9e3a-00523fb64357\",\"7dcf16ef-16df-42ed-ad67-51de1559935a\"}"],"result":{"command":"SELECT","rowCount":0,"columns":[["id",25]],"rows":[]}},
+      {"sql":"rollback to savepoint access_probe","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  }
+}

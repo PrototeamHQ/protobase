@@ -54,7 +54,7 @@ import { statusRoute } from './better-auth/status-route'
 import { betterAuthSessionToken } from './better-auth/session-token'
 import { goTrueTokens } from './gotrue/access-tokens'
 import { goTruePath } from './gotrue/keys'
-import { realtimePath, restPath, storagePath, supabaseFunctionsPath, supabasePath } from './supabase-paths'
+import { realtimePath, relayJoinPath, restPath, storagePath, supabaseFunctionsPath, supabasePath } from './supabase-paths'
 import { goTrueRoutes } from './gotrue/routes'
 import { wakeDispatch } from './changes/actor'
 import { capturedBy } from './changes/capture-sql'
@@ -593,6 +593,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const supabaseCaller = servesKeys ? apiKeyCaller({ keys: apiKeys, verify: verifyToken ?? verifyGoTrue }) : undefined
   const ticketCaller = withAnonymous(authenticate, options.roles)
   if (relay) app.route(relayTicketPath(systemPath), guarded((routes) => void routes.route('/', relay.routes()), supabaseCaller ? withSupabaseCallers(ticketCaller, supabaseCaller) : ticketCaller))
+  if (relay && supabaseCaller) app.route(relayJoinPath, relay.supabaseJoin(supabaseCaller))
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
   if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))

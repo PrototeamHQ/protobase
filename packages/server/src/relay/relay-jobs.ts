@@ -9,7 +9,7 @@ import { closeSessionsJob } from './sessions-sql'
 const sendGroup = 'relay'
 
 type RelayJobsInput = {
-  client: RelayClient
+  client: Pick<RelayClient, 'send' | 'closeSession'>
   /** When a sign-in session ends now, or `undefined` once it is gone. */
   sessionEnd: (session: string) => Promise<Date | undefined>
   /** Where a command the relay refused goes: sending it again would not change the answer. */
