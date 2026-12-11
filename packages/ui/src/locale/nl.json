@@ -139,6 +139,8 @@
     "signOut": "Uitloggen",
     "signOutDevice": "{name} uitloggen?",
     "signOutDeviceDescription": "Dat moet opnieuw inloggen om je account te gebruiken.",
+    "signOutProviderSessionDescription": "Het kan de volgende keer dat het opent opnieuw inloggen via {provider}. Log het ook uit bij {provider} om het buiten te houden.",
+    "signOutProviderSessionDescriptionUnnamed": "Het kan de volgende keer dat het opent opnieuw inloggen via de dienst waarmee het inlogde. Log het daar ook uit om het buiten te houden.",
     "signOutLinkedDeviceDescription": "Het is voorgoed uitgelogd: het kan niet meer inloggen op je account.",
     "deviceThrough": "{device} ({provider})",
     "linkedOn": "Gekoppeld {date}",

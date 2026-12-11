@@ -3,8 +3,9 @@ import { mcpSetupGate } from '../mcp/setup-gate'
 import { mcpSignedQueryGuard } from '../mcp/signed-query-guard'
 import type { SignInPolicy } from '../sign-in-policy'
 import type { BetterAuthNames } from '../names/better-auth-names'
+import { backchannelLogoutPlugin } from './backchannel-logout'
 import { declaredClients } from './declared-client-discovery'
-import { grantSubjectsPlugin } from './grant-subjects'
+import { subjectsPlugin } from './grant-subjects'
 import { idTokenClaims } from './id-token-claims'
 import { operatorClientsOnly, operatorClientsPlugin } from './operator-clients'
 import { accessTokenSeconds, idTokenSeconds, openIdScopes, tokenExchangeGrant, type ResolvedOpenIdProvider } from './openid-provider-options'
@@ -26,8 +27,8 @@ export const exactRedirectUri = (uri: string, registered: readonly string[]) => 
 /**
  * The Better Auth plugins of an OpenID provider for the operator's clients and the declared ones, after the `jwt` plugin, in this order: the
  * guard on signed queries, the setup gate, the refusal of every client the operator did not register, the provider,
- * and the operator's client API, with `grantSubjectsPlugin` last when `subject` is `grant`. A client gets the person's
- * `sub` (their id here, or its grant's subject), `email`, `email_verified` and
+ * the operator's client API and the back-channel logout to the origins, with `subjectsPlugin` last when `subject` is `grant` or `address`. A client gets the
+ * person's `sub` (their id here, its grant's subject, or their address's), `email`, `email_verified` and
  * `name` in an ID token for its own client id, living `idTokenSeconds`, after the person signs in on the app's own
  * pages; it is never asked to allow the client. A client the operator lets exchange also gets refresh tokens, and ID
  * tokens for other clients, and for the origins of `audiences`, through the token exchange.
@@ -56,5 +57,6 @@ export const openIdProviderPlugins = ({ openId, mail, defaultPolicy, names }: Op
     schema: names.moduleSchema('mcp'),
   }),
   operatorClientsPlugin(openId.audiences),
-  ...(openId.subject === 'grant' ? [grantSubjectsPlugin()] : []),
+  backchannelLogoutPlugin(),
+  ...(openId.subject === 'user' ? [] : [subjectsPlugin(openId.subject)]),
 ]
