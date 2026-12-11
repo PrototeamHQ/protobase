@@ -29,7 +29,7 @@ import { realtimeBinary } from '../../test-support/realtime-binary'
 // again instead, each said once in the console, and their new rows still arrive.
 // The relay is the Protobase Realtime release protobase dev runs, the changes service the release
 // test-support/changes-binary.ts pins.
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 })
 
 const origin = 'http://localhost:5173'
 const secret = 'realtime-channels-secret-0123456789abc'
@@ -142,6 +142,10 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: ['ignore', 'ignore', 'pipe'] })
     keep('changes', changes)
     await vi.waitFor(async () => expect((await fetch(`http://127.0.0.1:${changesPort}/relay`).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
+    // Its stream starts once its slot is made, which waits for every transaction open on the server, other tests' too,
+    // and has no confirmed position until then: until then it registers no live query.
+    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = 'protobase_changes' and database = current_database()`.execute(pg.db)).rows[0]?.made
+    await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
     relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: ['ignore', 'ignore', 'pipe'] })
     keep('relay', relay)
     await vi.waitFor(async () => expect((await fetch(`${relayUrl}/health`).catch(() => undefined))?.status).toBe(200), { timeout: 10_000, interval: 100 })
