@@ -30,7 +30,9 @@ describe('the change capture module', () => {
     const all = targets([orders.events((e) => e.crud()).history().live().toModel()])
     const now = targetIds(all).filter((id) => id !== 'jobs').map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
     const upgrade = 'alter table "changes"."outbox" add column if not exists "database_role" text'
-    expect(statements(now)).toEqual(new Set([...statements(before)].filter((statement) => statement !== upgrade)))
+    // A live table logs its old rows whole since, which the change capture did not write before.
+    const replica = 'alter table "sales"."orders" replica identity full'
+    expect(statements(now)).toEqual(new Set([...[...statements(before)].filter((statement) => statement !== upgrade), replica]))
   })
 
   it("names its schema from events, and holds each captured resource's triggers at a digest of their statements", () => {

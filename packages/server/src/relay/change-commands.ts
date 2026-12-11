@@ -108,17 +108,15 @@ const mentionsOf = (record: Row | undefined, field: string | undefined) => {
   return present(value) ? [String(value)] : []
 }
 
-// One notice of the change on a channel: the same bytes to everyone it reaches, the people who join or leave that channel included.
-const notice = (models: RelayModels, change: ResourceChange, channel: string, members: ChannelMembers, moved: MembersCommand[]): PublishCommand => {
+// One notice of the change on a channel: the same bytes to every socket joined to it. Who is joined is the channel's
+// membership on the relay, which tickets and `channels/add` and `channels/remove` keep, so no notice lists its people.
+const notice = (models: RelayModels, change: ResourceChange, channel: string): PublishCommand => {
   const options = models.channels.get(channel.slice(0, channel.indexOf('/')))!
   const mentions = mentionsOf(change.after ?? change.before, options.mentions)
-  const extra = moved.filter((command) => command.channel === channel).flatMap((command) => command.users)
-  const users = hasMembers(options) ? [...new Set([...(members.get(channel) ?? []), ...extra])] : undefined
   return {
     kind: 'publish',
     id: `${change.sequence}:${channel}`,
     channel,
-    ...(users && { users }),
     event: changeEvent,
     payload: { kind: change.operation, resource: change.resource, key: change.key, channel, ...(mentions !== undefined && { mentions }) },
   }
@@ -134,24 +132,24 @@ export const joinedCommand = (sequence: string, add: MembersCommand): PublishCom
   payload: { channel: add.channel },
 })
 
-// A notice to everyone joined goes out only on a channel whose record is public (`open`); one to people, to someone.
-const reaches = (command: PublishCommand, open: ReadonlySet<string>) => (command.users === undefined ? open.has(command.channel) : command.users.length > 0)
+// A notice goes out on a channel with members, which only they joined, and on an open one only while its record is public (`open`).
+const reaches = (models: RelayModels, command: PublishCommand, open: ReadonlySet<string>) =>
+  hasMembers(models.channels.get(command.channel.slice(0, command.channel.indexOf('/')))) || open.has(command.channel)
 
 /**
  * The relay's commands for a dispatched batch, in commit order: for each change, a person who joins a channel joins it
  * first and hears `joined` of it on `people`, then each channel the record was or is on hears one notice, then a person
- * who left it leaves. A channel with members hears it only through its members as the app's database has them
- * (`members`), and the person who joined or left; an open one through everyone joined to it, and only while its record is public (`open`), so sockets that joined
- * it before hear nothing once it is not. A record that reaches its whole organization, before or after its change,
+ * who left it leaves. A notice reaches every socket joined to its channel: one with members only its members joined, and
+ * an open one hears it only while its record is public (`open`), so sockets that joined it before hear nothing once it is not. A record that reaches its whole organization, before or after its change,
  * moves its organization's members (`organizations`) as a list moves the people it lists. A notice of a channel with no
  * one to reach is left out.
  */
-export const changeCommands = (models: RelayModels, changes: readonly ResourceChange[], members: ChannelMembers, open: ReadonlySet<string>, organizations: OrganizationMembership = new Map()): RelayCommand[] =>
+export const changeCommands = (models: RelayModels, changes: readonly ResourceChange[], open: ReadonlySet<string>, organizations: OrganizationMembership = new Map()): RelayCommand[] =>
   changes.flatMap((change) => {
     const moved = [...membersCommands(models, change), ...listedCommands(models, change, organizations)]
     const notices = noticedChannels(models, change)
-      .map((channel) => notice(models, change, channel, members, moved))
-      .filter((command) => reaches(command, open))
+      .map((channel) => notice(models, change, channel))
+      .filter((command) => reaches(models, command, open))
     const adds = moved.filter((command) => command.kind === 'add')
     return [...adds.flatMap((add) => [add, joinedCommand(change.sequence, add)]), ...notices, ...moved.filter((command) => command.kind === 'remove')]
   })
