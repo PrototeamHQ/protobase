@@ -80,6 +80,19 @@ describe('liveRefresh', () => {
     await vi.waitFor(() => expect(queryClient.getQueryData(orders)).toBe(2))
   })
 
+  it('lets a first fetch finish while changes keep coming', async () => {
+    const orders = keys.list('orders', '', '', 50, '')
+    vi.useFakeTimers()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+    new QueryObserver(queryClient, { queryKey: orders, queryFn: () => new Promise<number>((resolve) => setTimeout(() => resolve(1), gatherMs + 100)) }).subscribe(() => {})
+    const refresh = liveRefresh(queryClient, () => false)
+    for (let notice = 0; notice < 4; notice++) {
+      refresh.changed(['orders'])
+      await vi.advanceTimersByTimeAsync(gatherMs)
+    }
+    expect(queryClient.getQueryData(orders)).toBe(1)
+  })
+
   it('leaves a record under a form with unsaved changes as it is, only marked stale', async () => {
     const orders = keys.list('orders', '', '', 50, '')
     const order = keys.record('orders', '1')
