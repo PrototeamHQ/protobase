@@ -21,6 +21,7 @@
   },
   "exports": {
     "./auth": "./src/project-auth.ts",
+    "./postgres": "./src/postgres/index.ts",
     "./runner": "./src/runner.ts",
     "./scaffold": "./src/scaffold-api.ts"
   },
@@ -43,6 +44,7 @@
     },
     "exports": {
       "./auth": "./dist/project-auth.js",
+      "./postgres": "./dist/postgres/index.js",
       "./runner": "./dist/runner.js",
       "./scaffold": "./dist/scaffold-api.js",
       "./host-modules.json": "./dist/host-modules.json"
