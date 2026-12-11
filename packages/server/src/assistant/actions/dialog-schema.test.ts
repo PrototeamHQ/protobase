@@ -39,6 +39,13 @@ describe('dialogSchema', () => {
     expect(schema.properties.to).toMatchObject({ description: 'De standaardwaarde, "ap@acme.example", komt uit het record of een lezing: geef die door, of een andere waarde.' })
   })
 
+  it("says what a Select shows only while no default replaces it, and that a shown value none of its choices is no answer", () => {
+    const select = (rest: Partial<DialogInput>) => dialogSchema([input('from', { block: 'Select', choices: [{ id: 'new', name: 'new' }], shows: 'legacy', ...rest })], 'en').properties.from
+    expect(select({})).toMatchObject({ description: 'Shows "legacy", which is none of its choices and no answer: answer with one of its choices.' })
+    expect(select({ shows: 'new' })).toMatchObject({ description: 'Shows "new" until another is chosen; that is no answer: pass it to answer with it.' })
+    expect(select({ default: 'new' })).not.toHaveProperty('description')
+  })
+
   it('takes an answer the email and number patterns of the browser take', () => {
     expect(['ann@shop.example', 'a b@shop'].map((value) => new RegExp(emailPattern).test(value))).toEqual([true, false])
     expect(['12', '-1.5', '.5', '1e3', 'twelve', ''].map((value) => new RegExp(numberPattern).test(value))).toEqual([true, true, true, true, false, false])

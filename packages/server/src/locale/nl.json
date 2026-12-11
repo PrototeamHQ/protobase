@@ -56,6 +56,7 @@
     "choicesLater": "De keuzes komen uit een lezing van de antwoorden ervoor; run_action toetst het antwoord eraan.",
     "readDefault": "De standaardwaarde, {value}, komt uit het record of een lezing: geef die door, of een andere waarde.",
     "shows": "Toont {value} tot er een andere gekozen wordt; dat is geen antwoord: geef het door om ermee te antwoorden.",
+    "showsNoChoice": "Toont {value}, dat geen van de keuzes en geen antwoord is: antwoord met een van de keuzes.",
     "askedWhile": "Alleen gevraagd zolang {when} geldt.",
     "recordKey": "De sleutel van een {resource}-record.",
     "tickAll": "Vink elk vakje aan: noem ze allemaal."

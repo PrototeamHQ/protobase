@@ -25,6 +25,15 @@ export const settledAnswer = (input: DialogInput) => input.settled && !isEmpty(i
  */
 export const mustAnswer = (input: DialogInput) => input.when.length === 0 && ((input.required && !settledAnswer(input)) || (!input.settled && !isEmpty(input.default)))
 
+// What a Select shows without holding it, while no default replaces it: an answer to pass to keep it, unless it is none
+// of the choices, which no answer can be
+const shownNote = (input: DialogInput, locale: Locale) => {
+  if (isEmpty(input.shows) || !isEmpty(input.default)) return
+  const value = JSON.stringify(input.shows)
+  const offered = input.choices === undefined || input.choices.some((choice) => String(choice.id) === String(input.shows))
+  return text(locale)(offered ? 'shows' : 'showsNoChoice', { value })
+}
+
 const notes = (input: DialogInput, locale: Locale) => {
   const words = text(locale)
   const named = input.choices?.filter((choice) => String(choice.id) !== choice.name) ?? []
@@ -33,7 +42,7 @@ const notes = (input: DialogInput, locale: Locale) => {
     named.length > 0 ? words('choices', { choices: named.map((choice) => `${String(choice.id)} (${choice.name})`).join(', ') }) : undefined,
     input.block !== 'Input' && input.choices === undefined ? words('choicesLater') : undefined,
     !input.settled && !isEmpty(input.default) ? words('readDefault', { value: JSON.stringify(input.default) }) : undefined,
-    !isEmpty(input.shows) ? words('shows', { value: JSON.stringify(input.shows) }) : undefined,
+    shownNote(input, locale),
     input.when.length > 0 ? words('askedWhile', { when: input.when.join(' AND ') }) : undefined,
   ].filter((note): note is string => note !== undefined && note !== '')
 }
