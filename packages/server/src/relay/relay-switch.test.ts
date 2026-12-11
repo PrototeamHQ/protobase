@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import type { ViewModel } from '@protobase/schema'
+import { describe, expect, it, vi } from 'vitest'
+import { f, resource, type ViewModel } from '@protobase/schema'
 import { appRelaySettings, readRelaySwitch } from './relay-switch'
 import { chatRelay, conversationView, directsModel } from './testing/chat-models'
 
@@ -17,40 +17,46 @@ describe('readRelaySwitch', () => {
 })
 
 describe('appRelaySettings', () => {
+  const noLog = () => {}
   const appOf = (views: ViewModel[]) => ({ views, models: [directsModel()], signIn: true })
   const { url, app, apiKey, ticketKey, ...ownOptions } = chatRelay
   const env = { PROTOBASE_REALTIME_RELAY_URL: url, PROTOBASE_REALTIME_RELAY_APP: app, PROTOBASE_REALTIME_RELAY_API_KEY: apiKey, PROTOBASE_REALTIME_RELAY_TICKET_KEY: ticketKey }
 
   it("leaves the relay off without the config's realtime.relay or the switch, the platform's address set or not", () => {
-    expect(appRelaySettings(undefined, env, appOf([]))).toBeUndefined()
-    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'false' }, appOf([conversationView('directs', { members: 'members' })]))).toBeUndefined()
+    expect(appRelaySettings(undefined, env, appOf([]), noLog)).toBeUndefined()
+    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'false' }, appOf([conversationView('directs', { members: 'members' })]), noLog)).toBeUndefined()
   })
 
   it("keeps a config's realtime.relay on whatever the switch says", () => {
-    for (const PROTOBASE_REALTIME_RELAY_ENABLED of [undefined, 'true', 'false']) expect(appRelaySettings(ownOptions, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED }, appOf([]))).toEqual({ ...chatRelay, socketUrl: '/api/realtime/socket' })
+    for (const PROTOBASE_REALTIME_RELAY_ENABLED of [undefined, 'true', 'false']) expect(appRelaySettings(ownOptions, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED }, appOf([]), noLog)).toEqual({ ...chatRelay, socketUrl: '/api/realtime/socket' })
   })
 
   it('moves an app without realtime.relay on the switch, with the channels its conversation pages derive', () => {
     const views = [conversationView('directs', { members: 'members', typing: true })]
-    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf(views))).toEqual({ url, socketUrl: '/api/realtime/socket', app, apiKey, ticketKey, channels: { directs: { members: { field: 'members' } } } })
+    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf(views), noLog)).toEqual({ url, socketUrl: '/api/realtime/socket', app, apiKey, ticketKey, channels: { directs: { members: { field: 'members' } } } })
   })
 
   it('derives the channels of a realtime.relay without them, as the switch does', () => {
     const views = [conversationView('directs', { members: 'members' })]
-    expect(appRelaySettings({}, env, appOf(views))?.channels).toEqual({ directs: { members: { field: 'members' } } })
+    expect(appRelaySettings({}, env, appOf(views), noLog)?.channels).toEqual({ directs: { members: { field: 'members' } } })
   })
 
   it('moves an app with sign-in and a live resource on the switch, without channels', () => {
-    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf([conversationView('directs')]))?.channels).toEqual({})
+    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf([conversationView('directs')]), noLog)?.channels).toEqual({})
   })
 
-  it('stops on the switch for an app the relay cannot serve, naming the switch', () => {
+  it('leaves the relay off on the switch for an app the relay cannot serve, and says why', () => {
     const on = { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }
-    const stops = 'PROTOBASE_REALTIME_RELAY_ENABLED is true, but the app has no realtime.relay, and neither sign-in with a live resource'
-    expect(() => appRelaySettings(undefined, on, { ...appOf([conversationView('directs', { members: 'members' })]), signIn: false })).toThrow(stops)
+    const log = vi.fn()
+    expect(appRelaySettings(undefined, on, { ...appOf([conversationView('directs', { members: 'members' })]), signIn: false }, log)).toBeUndefined()
+    expect(log).toHaveBeenCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no sign-in of its own for the relay to serve')
+    const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id)
+    expect(appRelaySettings(undefined, on, { views: [], models: [notes.toModel()], signIn: true }, log)).toBeUndefined()
+    expect(log).toHaveBeenLastCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no live resource for the relay to serve')
+    expect(log).toHaveBeenCalledTimes(2)
   })
 
   it('refuses a switch that is neither true nor false, with realtime.relay too', () => {
-    expect(() => appRelaySettings(ownOptions, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'on' }, appOf([]))).toThrow('PROTOBASE_REALTIME_RELAY_ENABLED must be true or false, not "on"')
+    expect(() => appRelaySettings(ownOptions, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'on' }, appOf([]), noLog)).toThrow('PROTOBASE_REALTIME_RELAY_ENABLED must be true or false, not "on"')
   })
 })

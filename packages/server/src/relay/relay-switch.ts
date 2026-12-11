@@ -14,14 +14,17 @@ export const readRelaySwitch = (env: Record<string, string | undefined>) => {
 
 /**
  * The app's relay settings, or undefined without a relay: a config's `realtime.relay` turns it on whatever the switch
- * says, and the switch turns it on without one; either way the channels are `appRelayChannels`', and the address and
- * keys default to the platform's variables (`relaySettings`). The switch on for an app the relay cannot serve stops the
- * server.
+ * says, and the switch turns it on without one where the relay can serve the app; either way the channels are
+ * `appRelayChannels`', and the address and keys default to the platform's variables (`relaySettings`). The switch on
+ * for an app the relay cannot serve leaves the relay off, and `log` says why.
  */
-export const appRelaySettings = (declared: RealtimeRelayOptions | undefined, env: Record<string, string | undefined>, app: RelayApp) => {
+export const appRelaySettings = (declared: RealtimeRelayOptions | undefined, env: Record<string, string | undefined>, app: RelayApp, log: (line: string) => void) => {
   const on = readRelaySwitch(env)
   if (!declared && !on) return
   const channels = appRelayChannels(declared, app)
-  if (!channels) throw new Error(`${realtimeSwitchVariable} is true, but the app has no realtime.relay, and neither sign-in with a live resource nor a live conversation resource whose page has members, with sign-in, for the relay to serve`)
+  if (!channels) {
+    log(`${realtimeSwitchVariable} is true, but the relay stays off: the app has no realtime.relay, and ${app.signIn ? 'no live resource' : 'no sign-in of its own'} for the relay to serve`)
+    return
+  }
   return relaySettings({ ...declared, channels }, env)
 }
