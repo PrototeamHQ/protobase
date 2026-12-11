@@ -10,7 +10,7 @@ description: Apps written for other systems that keep working on Protobase, and 
 - [Supabase client API](/reference/supabase-rest/) (beta): supabase-js `from()` and `rpc()` calls keep working, under the tables' RLS policies.
 - [Supabase Auth](/reference/auth/#supabase-js-and-supabasessr) (beta): `supabase.auth` and `@supabase/ssr` calls keep working.
 - [Supabase Storage](/reference/supabase-storage/) (beta): supabase-js storage calls keep working, over the app's file storage.
-- [Supabase Realtime](/reference/supabase-realtime/#channels-over-the-relay) (coming soon): supabase-js channels over the realtime relay: database changes, broadcast and presence.
+- [Supabase Realtime](/reference/supabase-realtime/): A project moved from Supabase keeps its live tables, `realtime.messages` with its policies and `realtime.send()`, and its realtime goes through the realtime relay.
 - [Edge Functions](/guides/api-functions/#functions-moved-from-supabase): Functions moved from Supabase answer at their old addresses.
 
 ## AWS Step Functions

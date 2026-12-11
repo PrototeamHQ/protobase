@@ -1,17 +1,9 @@
 ---
 title: Supabase Realtime
-description: supabase-js's channel() over the realtime relay, for database changes, broadcast and presence.
+description: What a project moved from Supabase keeps for Realtime, which goes through the realtime relay.
 ---
 
 The app serves no Realtime-compatible socket of its own: `/api/sb/realtime/v1` is gone. Realtime goes through the [realtime relay](/reference/realtime-relay/), as the admin app's own [live updates](/reference/live/) do.
-
-## Channels over the relay
-
-:::caution[Coming soon]
-supabase-js channels over the realtime relay are being built.
-:::
-
-supabase-js's `channel()` joins its channels on the relay, for database changes, broadcast and presence.
 
 ## Moved projects
 
