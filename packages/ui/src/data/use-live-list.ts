@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import type { ListPage, QueryRowChange } from '@protobase/client'
 import { useAdminMeta } from '../app/meta-gate'
 import { useRelay } from '../relay/relay-context'
 import { useClient } from './api-provider'
 import { applyRows } from './live-rows'
+import { useHiddenFor } from './use-hidden-for'
 import { listPagesQuery, useList, type UseListParams } from './use-list'
 
 type Row = Record<string, unknown>
@@ -19,6 +20,9 @@ const topicOf = (queryKey: readonly unknown[]) => {
   return `list-${(hash >>> 0).toString(36)}`
 }
 
+/** `useLiveList`'s parameters: `useList`'s, the fields it reads, and how often it hears (`every`) and stops (`hiddenFor`). */
+export type LiveListParams = UseListParams & { fields: string[]; every?: number; hiddenFor?: number }
+
 /**
  * `useList` of a live resource that follows its own query on the app's realtime relay: it reads with a live token, of
  * the fields it declares that the reader may read, and joins the read's own live topic with it, which carries the rows
@@ -26,8 +30,12 @@ const topicOf = (queryKey: readonly unknown[]) => {
  * row goes on top of a list newest first, a changed one takes its values, one that left goes. What they cannot
  * change, such as a row with a field the stream cannot give, the topic ending or the socket coming back, reads the
  * list again, with a new token. Without the relay, or for a resource that is not live, it is `useList`.
+ *
+ * `every` asks to hear at most once per that many milliseconds, the latest change of each row, as a list that only
+ * shows what changed needs. `hiddenFor` stops following the query once the tab has been hidden that many milliseconds,
+ * and reads it again, with a new token, when the tab shows again.
  */
-export const useLiveList = (resource: string, { fields, ...params }: UseListParams & { fields: string[] }) => {
+export const useLiveList = (resource: string, { fields, every, hiddenFor, ...params }: LiveListParams) => {
   const client = useClient()
   const relay = useRelay()
   const queryClient = useQueryClient()
@@ -35,15 +43,24 @@ export const useLiveList = (resource: string, { fields, ...params }: UseListPara
   const live = Boolean(relay && model?.live)
   // Only the fields the reader may read, which the read would refuse otherwise.
   const readable = useMemo(() => fields.filter((name) => model?.fields[name]), [fields, model])
-  const request = { ...params, fields: readable, ...(live && { live: true as const }) }
+  const request = { ...params, fields: readable, ...(live && { live: every ? { every } : (true as const) }) }
   const list = useList(resource, request)
   const token = list.data?.pages[0]?.liveToken
   const { queryKey } = listPagesQuery(client, resource, request)
   const topic = topicOf(queryKey)
   const newestFirst = /^\s*\S+\s+desc\s*$/i.test(params.orderBy ?? '')
+  // Away: the token the query was left with, which it does not follow again; back, a new read gives the next one.
+  const away = useHiddenFor(hiddenFor)
+  const [leftWith, setLeftWith] = useState<string>()
+  useEffect(() => {
+    if (away) setLeftWith(token)
+    else if (leftWith) void queryClient.invalidateQueries({ queryKey, exact: true })
+    // Only a change of `away` leaves or comes back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [away])
 
   useEffect(() => {
-    if (!live || !token || !model) return
+    if (!live || !token || !model || away || token === leftWith) return
     const topics = joined.get(queryClient) ?? new Map<string, { lists: number; leave: () => void }>()
     joined.set(queryClient, topics)
     const known = topics.get(topic)
@@ -67,7 +84,7 @@ export const useLiveList = (resource: string, { fields, ...params }: UseListPara
     }
     // The query key is the topic's, so the topic and the token say when to join again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, token, topic, client, queryClient, model])
+  }, [live, token, topic, client, queryClient, model, away, leftWith])
 
   return list
 }
