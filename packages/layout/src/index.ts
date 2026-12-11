@@ -139,6 +139,7 @@ export { planReadId, type PlanRead, type PlanReadKind, type PlanReadPart, type P
 export { fillPlanRead, plannedRows, planReadResources, runReadPlan, type PlanResult, type PlanValues } from './run-plan'
 export { parseCondition, evaluateCondition, countedResource } from './condition'
 export { actionApplies } from './action-when'
+export { actionFor } from './action-for'
 export { resolveFieldPath, type PathStep } from './field-path'
 export { mapTree, walkTree, type Location } from './walk'
 export { renderText } from './text/render-text'
