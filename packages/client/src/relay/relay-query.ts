@@ -34,7 +34,18 @@ export type RelayQueryOptions = {
    * socket connected again after a drop. Read the query again, which gives a fresh token to follow it with.
    */
   onStale: () => void
+  /**
+   * The relay's changes service refused the query, as it will refuse the same query read again, such as one it cannot
+   * look up: the page follows it some other way, such as by reading it again from time to time. Without it, a refused
+   * query is stale too.
+   */
+  onRefused?: () => void
 }
+
+// The reason the relay closes a live topic with when its changes service refused the query.
+const refusedReason = 'refused'
+
+const reasonOf = (payload: unknown) => (payload && typeof payload === 'object' && 'reason' in payload ? (payload as { reason: unknown }).reason : undefined)
 
 /**
  * Follows one list query on the relay's socket: joins its own live topic with the token of its read, which the relay
@@ -42,14 +53,15 @@ export type RelayQueryOptions = {
  * Unlike `relay.live`, which reads a resource again on any change, the page changes what it shows from the rows. Ends
  * with the returned function, which leaves the topic.
  */
-export const relayQuery = ({ relay, topic, token, onRows, onStale }: RelayQueryOptions) => {
+export const relayQuery = ({ relay, topic, token, onRows, onStale, onRefused = onStale }: RelayQueryOptions) => {
   const name = `${liveTopicPrefix}${topic}`
   let current = true
-  const stale = () => {
+  const end = (then: () => void) => {
     if (!current) return
     current = false
-    onStale()
+    then()
   }
+  const stale = () => end(onStale)
   let joined = false
   // Joins once the socket is open; a refusal, such as one while it went down, leaves the read the page holds behind.
   const join = () => {
@@ -63,6 +75,7 @@ export const relayQuery = ({ relay, topic, token, onRows, onStale }: RelayQueryO
     onLive: ({ topic: heard, event, payload }) => {
       if (heard !== name || !current) return
       if (event === 'change' && isLiveEntry(payload)) return onRows(queryRowChanges(payload.changes as EntryChange[]))
+      if (event === 'phx_close' && reasonOf(payload) === refusedReason) return end(onRefused)
       if (event === 'phx_close' || event === 'phx_error') stale()
     },
     onStatus: (status) => {

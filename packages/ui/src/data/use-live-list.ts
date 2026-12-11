@@ -12,6 +12,12 @@ type Row = Record<string, unknown>
 // The topics joined, per query cache, by name: how many lists follow each, and how to leave it with the last of them.
 const joined = new WeakMap<QueryClient, Map<string, { lists: number; leave: () => void }>>()
 
+// The topics whose query the relay refused, per query cache, which their lists read again on a poll instead.
+const refused = new WeakMap<QueryClient, Set<string>>()
+
+/** How often a list whose query the relay refused is read again, as a resource the relay cannot keep live is. */
+export const refusedPollMs = 30_000
+
 // A topic's name of its own for one query: its key as text, which several lists of the same query share.
 const topicOf = (queryKey: readonly unknown[]) => {
   let hash = 0
@@ -25,7 +31,8 @@ const topicOf = (queryKey: readonly unknown[]) => {
  * that enter, change or leave the query from that read on. They change the pages held at once, with no read: a new
  * row goes on top of a list newest first, a changed one takes its values, one that left goes. What they cannot
  * change, such as a row with a field the stream cannot give, the topic ending or the socket coming back, reads the
- * list again, with a new token. Without the relay, or for a resource that is not live, it is `useList`.
+ * list again, with a new token. A query the relay's changes service refuses, as it will each time, is read again
+ * every `refusedPollMs` instead. Without the relay, or for a resource that is not live, it is `useList`.
  */
 export const useLiveList = (resource: string, { fields, ...params }: UseListParams & { fields: string[] }) => {
   const client = useClient()
@@ -36,14 +43,15 @@ export const useLiveList = (resource: string, { fields, ...params }: UseListPara
   // Only the fields the reader may read, which the read would refuse otherwise.
   const readable = useMemo(() => fields.filter((name) => model?.fields[name]), [fields, model])
   const request = { ...params, fields: readable, ...(live && { live: true as const }) }
-  const list = useList(resource, request)
-  const token = list.data?.pages[0]?.liveToken
   const { queryKey } = listPagesQuery(client, resource, request)
   const topic = topicOf(queryKey)
+  const polled = refused.get(queryClient)?.has(topic) ?? false
+  const list = useList(resource, { ...request, ...(polled && { refetchInterval: refusedPollMs }) })
+  const token = list.data?.pages[0]?.liveToken
   const newestFirst = /^\s*\S+\s+desc\s*$/i.test(params.orderBy ?? '')
 
   useEffect(() => {
-    if (!live || !token || !model) return
+    if (!live || !token || !model || polled) return
     const topics = joined.get(queryClient) ?? new Map<string, { lists: number; leave: () => void }>()
     joined.set(queryClient, topics)
     const known = topics.get(topic)
@@ -57,7 +65,11 @@ export const useLiveList = (resource: string, { fields, ...params }: UseListPara
         if (applied) queryClient.setQueryData(queryKey, applied)
         else reread()
       }
-      topics.set(topic, { lists: 1, leave: client.relay.query({ topic, token, onRows, onStale: reread }) })
+      const onRefused = () => {
+        refused.set(queryClient, (refused.get(queryClient) ?? new Set()).add(topic))
+        reread()
+      }
+      topics.set(topic, { lists: 1, leave: client.relay.query({ topic, token, onRows, onStale: reread, onRefused }) })
     }
     return () => {
       const entry = topics.get(topic)
@@ -67,7 +79,7 @@ export const useLiveList = (resource: string, { fields, ...params }: UseListPara
     }
     // The query key is the topic's, so the topic and the token say when to join again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, token, topic, client, queryClient, model])
+  }, [live, token, topic, client, queryClient, model, polled])
 
   return list
 }
