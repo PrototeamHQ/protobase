@@ -54,10 +54,10 @@
     return { token, device: await devices[capacitor().getPlatform()](token) }
   }
 
-  // Deletes the token, so the next registration gets a new one, and clears what the app shows.
+  // Deletes the token, so the next registration gets a new one, and clears what the app shows, each whether or not the
+  // other works.
   const unregister = async () => {
-    await call(pushPlugin, 'removeAllDeliveredNotifications')
-    await call(pushPlugin, 'unregister')
+    await Promise.all([call(pushPlugin, 'removeAllDeliveredNotifications'), call(pushPlugin, 'unregister')])
   }
 
   // A tap hands the app `{ notification: { data } }`: FCM's data on Android, the whole APNs payload on iOS.
