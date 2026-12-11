@@ -1,5 +1,5 @@
 import { sql, type RawBuilder, type SqlBool } from 'kysely'
-import type { CheckedFilter, FieldModel, Literal, ResourceModel } from '@protobase/schema'
+import type { CheckedFilter, FieldModel, FilterValue, Literal, ResourceModel } from '@protobase/schema'
 import { columnRef, tableSource } from './columns'
 import { compileFilter } from './compile-filter'
 import type { Db } from './db'
@@ -20,6 +20,28 @@ const numeric = (field: FieldModel) => field.type === 'integer' || field.type ==
 const literalOf = (value: string, number: boolean): Literal => (number ? { kind: 'number', value: Number(value), raw: value, span } : { kind: 'string', value, span })
 
 const and = (args: CheckedFilter[]): CheckedFilter => (args.length === 1 ? args[0]! : { kind: 'and', args, span })
+
+const literalText = (value: FilterValue) => (value.kind === 'number' ? value.raw : value.kind === 'string' ? value.value : undefined)
+
+/**
+ * What a filter's top-level terms fix `field` to: `null` for `field = null`, the keys of `field = <key>` or `field in
+ * (<keys>)` as text, or undefined when it fixes nothing there. Every row the filter keeps has one of those values.
+ */
+const fixedBy = (filter: CheckedFilter | undefined, field: string): string[] | null | undefined => {
+  const terms = filter?.kind === 'and' ? filter.args : filter ? [filter] : []
+  for (const term of terms) {
+    if (term.kind === 'isNull' && term.field.name === field) return null
+    if (term.kind === 'compare' && term.op === '=' && term.field.name === field) {
+      const text = literalText(term.value)
+      if (text !== undefined && !(term.value.kind === 'string' && text.includes('*'))) return [text]
+    }
+    if (term.kind === 'in' && term.field.name === field) {
+      const texts = term.values.map(literalText)
+      if (texts.every((text) => text !== undefined)) return texts as string[]
+    }
+  }
+  return
+}
 
 /**
  * The read's filter with every condition that reads another row (a parent the caller must read, a `related()` term, a
@@ -67,12 +89,17 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
 
   const parent = (read: ParentRead): Part => {
     if (!read.parent) return () => (read.field.nullable && !read.related ? { kind: 'isNull', field: read.field, span } : none)
+    const fixed = read.related ? undefined : fixedBy(filter, read.field.name)
+    // The filter keeps only rows without a parent here, which the filter itself already says.
+    if (fixed === null) return () => ({ kind: 'isNull', field: read.field, span })
     const subfilter = read.related?.filter ? [compileFilter(read.related.model, read.related.filter)] : []
     const index = pending(parentKeys(read.parent, read.related?.page, [...readConditions(read.parent.model, read.parent.scope), ...subfilter]))
     return (resolved) => {
       const keys = read.parent!.items ? read.parent!.items === 'integer' || read.parent!.items === 'bigint' : numeric(read.parent!.key)
-      const within = among(read.field, resolved[index]!, keys)
-      return read.field.nullable && !read.related ? { kind: 'or', args: [{ kind: 'isNull', field: read.field, span }, within], span } : within
+      // The filter keeps the rows of these parents alone: of them, only those the caller reads count.
+      const readable = fixed ? resolved[index]!.filter((key) => fixed.includes(key)) : resolved[index]!
+      const within = among(read.field, readable, keys)
+      return read.field.nullable && !read.related && !fixed ? { kind: 'or', args: [{ kind: 'isNull', field: read.field, span }, within], span } : within
     }
   }
 

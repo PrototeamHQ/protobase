@@ -48,6 +48,17 @@ describe('sameRowPlan', () => {
     expect(text(planned, [['1', '2']])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND in(channel_id, 1, 2)')
   })
 
+  it('narrows a parent to the keys the filter fixes it to, and drops it where the filter keeps it null', () => {
+    const posts = resource('posts').table('posts')
+      .fields({ id: f.integer(), tenant_id: f.integer(), channel_id: f.relation('channels').filterable(), thread_id: f.relation('channels').optional().filterable(), deleted_at: f.timestamp().optional() })
+      .primaryKey((r) => r.id).tenant((r) => r.tenant_id).softDelete((r) => r.deleted_at).toModel()
+    const parents = [{ field: posts.fields.channel_id!, parent: channelsParent }, { field: posts.fields.thread_id!, parent: channelsParent }]
+    const planned = sameRowPlan(posts, { tenantValue: 7, parents }, checked(posts, where.and(where.eq('channel_id', 2), where.isNull('thread_id'))))
+    expect(planned!.subqueries).toHaveLength(1)
+    expect(text(planned, [['1', '2']])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND (channel_id = 2 AND isNull(thread_id)) AND in(channel_id, 2) AND isNull(thread_id)')
+    expect(text(planned, [['1']])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND (channel_id = 2 AND isNull(thread_id)) AND isNull(id) AND isNull(thread_id)')
+  })
+
   it('keeps the rows naming no parent of a nullable relation, and none when no parent is read', () => {
     const planned = sameRowPlan(messages, { tenantValue: 7, parents: [{ field: messages.fields.thread_id!, parent: channelsParent }] }, undefined)
     expect(text(planned, [[]])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND (isNull(thread_id) OR isNull(id))')
