@@ -8,11 +8,24 @@ import type { MetaData } from './meta-data'
 import { sourceStatusOf } from './with-sources'
 
 /**
+ * The resources whose pages follow each query they show on a live topic of its own (`useLiveList`) over the relay:
+ * a conversation's messages and the unread marks of its sidebar, so none of them is followed as a whole too.
+ */
+const ownQueryResources = (meta: MetaData) =>
+  new Set(
+    Object.values(meta.views).flatMap((view) => {
+      const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
+      return conversation ? [conversation.resource, ...(conversation.unreads ? [conversation.unreads.resource] : [])] : []
+    }),
+  )
+
+/**
  * Keeps what the page shows of the app's `.live()` resources current: hears which records change and reads again the
  * lists, records and counts of their resources. With the app's realtime relay, the resources it notices are heard of
  * from it, only those of the channel an open conversation shows while one is open, and all of them read again once
  * after it reconnects or joins a channel the person was added to, such as a new direct message; the others over live
- * queries on the relay, or from `client.live` without it (`useFollowLive`). One live from others (`.live({ reads })`)
+ * queries on the relay, or from `client.live` without it (`useFollowLive`); with the relay, those a conversation page
+ * shows only over the live topics of its own queries (`ownQueryResources`). One live from others (`.live({ reads })`)
  * is read again on a poll with the relay, whose live queries follow tables only.
  */
 export const useLiveUpdates = (meta: MetaData) => {
@@ -21,7 +34,8 @@ export const useLiveUpdates = (meta: MetaData) => {
   const queryClient = useQueryClient()
   const focusRefresh = useContext(FocusRefreshContext)
   const noticed = useMemo(() => (relay ? new Set(meta.relay?.resources ?? []) : new Set<string>()), [relay, meta.relay])
-  const followed = useMemo(() => Object.values(meta.resources).filter((model) => model.live && !noticed.has(model.name) && !sourceStatusOf(meta, model.name)), [meta, noticed])
+  const own = useMemo(() => (relay ? ownQueryResources(meta) : new Set<string>()), [relay, meta])
+  const followed = useMemo(() => Object.values(meta.resources).filter((model) => model.live && !noticed.has(model.name) && !own.has(model.name) && !sourceStatusOf(meta, model.name)), [meta, noticed, own])
   const live = useMemo(() => followed.filter((model) => !model.liveReads).map((model) => model.name).sort().join(','), [followed])
   const polled = useMemo(() => followed.filter((model) => model.liveReads).map((model) => model.name).sort().join(','), [followed])
 

@@ -1950,6 +1950,11 @@ export type ConversationPageModel = {
   members?: string
   /** Where each reader's read position in the record is kept: the conversation opens on a "New messages" line and moves it as they read to the end. */
   readPosition?: ReadPositionModel
+  /**
+   * Where each reader's unread mark of the record is kept, which the sidebar follows as one live query of the reader's
+   * own marks instead of counting messages: bold while it is unread, with the count of mentions.
+   */
+  unreads?: UnreadsModel
   /** Emoji reactions under each message, kept in a resource of their own. */
   reactions?: ReactionsModel
   /** The author changes their message's text and mentions in place, as the resource's update access allows. */
@@ -1983,6 +1988,21 @@ export type ConversationPageModel = {
    * channel of the app's realtime relay, which declares them.
    */
   typing?: true
+}
+
+/**
+ * The resource that keeps each reader's unread mark of a record's conversation, one record per reader and record, which
+ * only the reader reads, such as one the database keeps as messages come and read positions move.
+ */
+export type UnreadsModel = {
+  /** The unread marks' resource, a live one. */
+  resource: string
+  /** The relation of `resource` that holds the record's key. */
+  field: string
+  /** The boolean field that is true while the record has a message the reader has not read. */
+  unread: string
+  /** The integer field that counts the unread messages that mention the reader. */
+  mentions: string
 }
 
 /**

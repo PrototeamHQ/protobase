@@ -1,6 +1,6 @@
 import type { AppAddress, ConversationPageModel, ResourceModel } from '@protobase/schema'
 import { ChatDivider, ChatThread } from '../../chat'
-import { useList } from '../../data/use-list'
+import { useLiveList } from '../../data/use-live-list'
 import { recordKey as keyOf } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
 import { MentionedText, type PeopleSearch } from '../../mentions'
@@ -9,7 +9,7 @@ import { useAdminMeta } from '../meta-gate'
 import { Quiet } from '../pages/blocks/card-frame'
 import { retryOf, showsErrorAbove, threadState } from '../conversation/thread-state'
 import { ConversationMessage } from './conversation-message'
-import { messagesRequest } from './conversation-reads'
+import { messageFields, messagesRequest } from './conversation-reads'
 import { conversationRows, firstUnreadKey, highestKey } from './conversation-rows'
 import { useMessageSetup } from './use-message-setup'
 import { useNewLine } from './use-new-line'
@@ -42,7 +42,7 @@ type Props = {
 export const ConversationMessages = ({ page, empty, model, recordKey, me, position, threadTo, searchPeople }: Props) => {
   const { resources, views } = useAdminMeta()
   const senders = [page.sender]
-  const list = useList(model.name, { ...messagesRequest(page, recordKey), labels: listLabels(resources, views, model, senders) })
+  const list = useLiveList(model.name, { ...messagesRequest(page, recordKey), fields: messageFields(page, model.primaryKey), labels: listLabels(resources, views, model, senders) })
   const oldestFirst = withLabels(resources, model, senders, list.items, list.labels).reverse()
   const key = (row: Record<string, unknown>) => String(keyOf(model, row))
   const { setup, reading, reactionsError, attachmentsError } = useMessageSetup({ page, me, pages: (list.data?.pages ?? []).map((read) => read.items.map(key)), threadTo, searchPeople })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messagesRequest, ownPositionFilter, recordsPageSize, readOfMessages, repliesRequest } from './conversation-reads'
+import { messageFields, messagesRequest, ownPositionFilter, recordsPageSize, readOfMessages, repliesRequest } from './conversation-reads'
 
 describe('messagesRequest', () => {
   it("reads only the record's messages, newest first, a page at a time", () => {
@@ -50,5 +50,13 @@ describe('the files of a page of messages', () => {
     const client = { list: async (resource: string, params: unknown) => (calls.push([resource, params]), { items: [{ id: 1 }, { id: 2 }], nextPageToken: '' }) }
     expect(await readOfMessages(client as never, { resource: 'attachments', field: 'message_id' }, ['5', '6', '7'])).toEqual([{ id: 1 }, { id: 2 }])
     expect(calls).toEqual([['attachments', { filter: 'in(message_id, "5", "6", "7")', pageSize: recordsPageSize, pageToken: '' }]])
+  })
+})
+
+describe('messageFields', () => {
+  it('names the key and every field the conversation shows of a message, each once', () => {
+    const page = { field: 'channel_id', sender: 'author_id', time: 'sent_at', text: 'body', edited: 'edited_at', mentions: 'mentions', thread: { field: 'thread_id', count: 'reply_count', last: 'last_reply_at' } }
+    expect(messageFields(page, ['id'])).toEqual(['id', 'channel_id', 'author_id', 'sent_at', 'body', 'edited_at', 'mentions', 'thread_id', 'reply_count', 'last_reply_at'])
+    expect(messageFields({ field: 'channel_id', sender: 'author_id', time: 'sent_at', text: 'body' }, ['id'])).toEqual(['id', 'channel_id', 'author_id', 'sent_at', 'body'])
   })
 })
