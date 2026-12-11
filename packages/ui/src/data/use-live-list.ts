@@ -35,8 +35,8 @@ export const useLiveList = (resource: string, { fields, ...params }: UseListPara
   const live = Boolean(relay && model?.live)
   // Only the fields the reader may read, which the read would refuse otherwise.
   const readable = useMemo(() => fields.filter((name) => model?.fields[name]), [fields, model])
-  const request = { ...params, fields: readable }
-  const list = useList(resource, { ...request, ...(live && { live: true }) })
+  const request = { ...params, fields: readable, ...(live && { live: true as const }) }
+  const list = useList(resource, request)
   const token = list.data?.pages[0]?.liveToken
   const { queryKey } = listPagesQuery(client, resource, request)
   const topic = topicOf(queryKey)
