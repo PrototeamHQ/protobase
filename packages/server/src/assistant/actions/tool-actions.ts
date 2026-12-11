@@ -26,6 +26,9 @@ export type ToolActions = {
   catalog: () => Promise<ActionCatalog>
   /** Calls an API function as the caller, through its gate, as its route does. */
   call: (name: string, request: FunctionRequest) => Promise<FunctionAnswer>
-  /** Runs the AI action `action` on a record as the caller, as `POST /{resource}/{key}:generate` does. */
-  generate: (resource: string, key: RecordKeyInput, action: string) => Promise<ToolRecord>
+  /**
+   * Runs the AI action `action` on a record as the caller, as `POST /{resource}/{key}:generate` does, refusing with 412
+   * a record that changed since `etag`.
+   */
+  generate: (resource: string, key: RecordKeyInput, action: string, etag: string) => Promise<ToolRecord>
 }

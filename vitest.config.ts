@@ -44,6 +44,7 @@ const mocking = [
   'packages/server/src/functions/require-env.test.ts',
   'packages/server/src/mail/define-email.test.ts',
   'packages/server/src/mail/smtp-mailer.test.ts',
+  'packages/server/src/mcp/mcp-actions.test.ts',
   'packages/server/src/mcp/mcp-server.test.ts',
   'packages/server/src/notifications/senders-of-connect.test.ts',
   'packages/server/src/workflows/workflow-trace-route.test.ts',

@@ -27,6 +27,6 @@ export const prepareRecordAction = (target: ActionTarget, records: ToolRecords, 
   }
   const errors = Object.keys(answers).map((name) => ({ input: name, message: text(locale)('noSuchInput', { name }) }))
   if (run?.kind === 'delete') return { errors, fields: [], run: () => records.delete(resource, key, { etag: read.etag }).then(() => JSON.stringify({ ran: action.name, deleted: true }), refused) }
-  if (run?.kind === 'ai') return { errors, fields: [], run: () => actions.generate(resource, key, action.name).then((record) => ran(target, record.etag), refused) }
+  if (run?.kind === 'ai') return { errors, fields: [], run: () => actions.generate(resource, key, action.name, read.etag).then((record) => ran(target, record.etag), refused) }
   throw new Error(`The action "${action.name}" is no update, delete or AI action`)
 }
