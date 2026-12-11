@@ -1,9 +1,9 @@
 import type { Db, ScopedDb } from '@protobase/query'
 import { capturedBy, dispatchJobName } from '../changes/capture-sql'
-import { coalesce } from '../changes/coalesce'
+import { coalesce, type CapturedRow } from '../changes/coalesce'
 import { EventCodeError } from '../changes/event-code-error'
 import { eventMatcher } from '../changes/match-events'
-import { deleteOutbox, readOutbox } from '../changes/outbox'
+import { deleteOutbox, readOutboxBatch } from '../changes/outbox'
 import { currentChange, resourceChange, type ResourceChange } from '../changes/resource-change'
 import type { Deps } from '../deps'
 import type { ApiFunction } from '../functions/define-function'
@@ -13,7 +13,9 @@ import { defineJob } from '../jobs/define-job'
 import { liveNotices } from '../live/live-notices'
 import { writeNotices } from '../live/notices-sql'
 import { FatalJobError } from '../jobs/run-job'
+import { PayloadTooLarge } from '../jobs/payload-size'
 import { attemptDelivery, type AttemptResult } from './attempt'
+import { recurs } from './recurring-error'
 import { maxTries, nextRetryDelay } from './retry-schedule'
 import { subscriptionProblems, subscriptionRouter } from './route-events'
 import { eventChange, subscriberEvents } from './subscriber-view'
@@ -66,6 +68,9 @@ type Failure = { change: ResourceChange; subscription: string; error: EventCodeE
 /** Outbox rows one dispatch reads at a time. */
 const batchSize = 500
 
+/** The most their old and new columns take as stored, past which a dispatch reads no more rows; a larger row is read alone. */
+const batchBytes = 4 * 1024 * 1024
+
 /** Receivers tried at once by one worker process, for each of the delivery jobs. */
 const parallelAttempts = 16
 
@@ -82,7 +87,9 @@ const deliveryGroup = ({ subscription, change }: Delivery) => `${subscription.na
  *   time: it turns the committed outbox rows into events and, in one transaction, queues a job for every delivery,
  *   keeps the changes of resources with history, writes the live notices and deletes the rows. It never waits on a
  *   receiver, so a slow one holds back no notice. A process that dies before that commits leaves the rows and queues
- *   nothing, and the job's retry queues them, under the same `webhook-id`.
+ *   nothing, and the job's retry queues them, under the same `webhook-id`. A batch is bounded by rows and bytes, and one
+ *   that fails with an error that would recur is dispatched a row at a time, a row that still fails set aside, so one
+ *   change never holds back the later ones.
  * - `webhooks.dispatch-change`, one change whose app code threw in dispatch: an event's `match` or filter, a
  *   subscription's `when`, or an access rule of its roles. Kept as failed, so dispatch moves on to later changes; a
  *   retry after the fix queues the change's deliveries. An access rule's failure keeps the change for that subscription
@@ -276,13 +283,14 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     },
   })
 
-  const dispatchBatch = async (db: Db) => {
-    const rows = await readOutbox(db, schema, models, batchSize)
-    if (rows.length === 0) return 0
-    const changes = coalesce(rows, keyColumns).flatMap((change) => {
+  const changesOf = (rows: readonly CapturedRow[]) =>
+    coalesce(rows, keyColumns).flatMap((change) => {
       const entry = deps.registry.find(change.resource)
       return entry ? [resourceChange(entry.model, change)] : []
     })
+
+  const dispatchRows = async (db: Db, rows: readonly CapturedRow[]) => {
+    const changes = changesOf(rows)
     const deliveriesOf = await changeDeliveries(db)
     const deliveries: Delivery[] = []
     const failures: (Omit<Failure, 'subscription'> & { subscription?: string })[] = []
@@ -305,7 +313,57 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       await deleteOutbox(trx, schema, rows.map((row) => row.id))
     })
     for (const { error } of failures) log(`events kept as failed (webhooks.dispatch-change): ${error.message}`)
-    return rows.length
+  }
+
+  // A row that fails alone as well, taken out of the outbox so later changes flow: its change queued on its own, which
+  // queues its deliveries and is kept as failed when that fails too, or reported and dropped when it is too large to
+  // keep as a job. Its history, notices and relay commands are not written.
+  const setAside = async (db: Db, row: CapturedRow, error: Error) => {
+    const [change] = changesOf([row])
+    const kept = await db.transaction().execute(async (trx) => {
+      await deleteOutbox(trx, schema, [row.id])
+      if (!change) return false
+      // Refused before it writes anything, so the transaction goes on.
+      return dispatchChange.enqueue(trx, { change }).then(
+        () => true,
+        (refusal: unknown) => {
+          if (!(refusal instanceof PayloadTooLarge)) throw refusal
+          return false
+        },
+      )
+    })
+    const what = change ? `The change of ${change.resource} ${change.key}` : `The ${row.resource} change`
+    if (kept) log(`change set aside (webhooks.dispatch-change): ${what} could not be dispatched: ${error.message}`)
+    else deps.report(new Error(`${what} (outbox row ${row.id}) could not be dispatched and was dropped: ${error.message}`))
+  }
+
+  // The error of a dispatch of these rows that would recur, or none when it went through; any other error throws.
+  const recurringError = (db: Db, rows: readonly CapturedRow[], attempt: number) =>
+    dispatchRows(db, rows).then(
+      () => undefined,
+      (error: unknown) => {
+        if (!recurs(error, attempt)) throw error
+        return error as Error
+      },
+    )
+
+  // A batch, bounded by rows and bytes; one that fails with an error that would recur is tried one row at a time, and
+  // a row that still fails is set aside. Rows of one transaction are then dispatched as changes of their own.
+  const dispatchBatch = async (db: Db, attempt: number, signal: AbortSignal) => {
+    const { rows, more } = await readOutboxBatch(db, schema, models, batchSize, batchBytes)
+    if (rows.length === 0) return false
+    const error = await recurringError(db, rows, attempt)
+    if (!error) return more
+    if (rows.length === 1) {
+      await setAside(db, rows[0]!, error)
+      return more
+    }
+    for (const row of rows) {
+      if (signal.aborted) return false
+      const alone = await recurringError(db, [row], attempt)
+      if (alone) await setAside(db, row, alone)
+    }
+    return more
   }
 
   const dispatch = defineJob({
@@ -316,8 +374,8 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     retryDelay: '1 second',
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
-    run: async (_payload, { db, signal }) => {
-      while ((await dispatchBatch(db)) === batchSize && !signal.aborted);
+    run: async (_payload, { db, signal, job }) => {
+      while ((await dispatchBatch(db, job.attempt, signal)) && !signal.aborted);
     },
   })
 
