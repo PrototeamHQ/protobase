@@ -40,8 +40,8 @@ describe('parentCondition of a related() term', () => {
 describe('parentCondition', () => {
   it("keeps the rows whose parent is inside the caller's scope on it, by one subquery on its key", () => {
     const { sql: query, parameters } = text(parentCondition({ field: messages.fields.channel_id!, parent }))
-    expect(query).toBe('"t"."channel_id" in (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1 and (jsonb_exists("t"."member_ids"::jsonb, $2) or "t"."member_ids"::jsonb @> to_jsonb($3::text)))')
-    expect(parameters).toEqual([7, 'alice', 'alice'])
+    expect(query).toBe('"t"."channel_id" in (select "t"."id" from "chat"."channels" as "t" where "t"."deleted_at" is null and "t"."tenant_id" = $1 and ("t"."member_ids"::jsonb ? $2))')
+    expect(parameters).toEqual([7, 'alice'])
   })
 
   it('keeps the rows naming no parent when the relation is nullable', () => {

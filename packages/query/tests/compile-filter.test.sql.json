@@ -295,13 +295,13 @@
   },
   "operators > json key": {
     "(hooks)#0": [
-      {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (jsonb_exists(\"t\".\"attrs\"::jsonb, $1) or \"t\".\"attrs\"::jsonb @> to_jsonb($2::text))","params":["tag","tag"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["2500"]]}},
+      {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (\"t\".\"attrs\"::jsonb ? $1)","params":["tag"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["2500"]]}},
       {"sql":"select count(*)::text as n from items where attrs ? 'tag'","result":{"command":"SELECT","rowCount":1,"columns":[["n",25]],"rows":[["2500"]]}}
     ]
   },
   "operators > json array element": {
     "(hooks)#0": [
-      {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (jsonb_exists(\"t\".\"attrs\"::jsonb, $1) or \"t\".\"attrs\"::jsonb @> to_jsonb($2::text))","params":["x","x"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["2500"]]}},
+      {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (\"t\".\"attrs\"::jsonb ? $1)","params":["x"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["2500"]]}},
       {"sql":"select count(*)::text as n from items where attrs ? 'x'","result":{"command":"SELECT","rowCount":1,"columns":[["n",25]],"rows":[["2500"]]}}
     ]
   },
@@ -367,7 +367,7 @@
       {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where \"t\".\"name\" ~* $1","params":["'; drop table items; --"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["0"]]}},
       {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (((\"t\".\"name\"::text is not null and \"t\".\"name\"::text ilike $1) or (\"t\".\"note\"::text is not null and \"t\".\"note\"::text ilike $2)) and ((\"t\".\"name\"::text is not null and \"t\".\"name\"::text ilike $3) or (\"t\".\"note\"::text is not null and \"t\".\"note\"::text ilike $4)) and ((\"t\".\"name\"::text is not null and \"t\".\"name\"::text ilike $5) or (\"t\".\"note\"::text is not null and \"t\".\"note\"::text ilike $6)) and ((\"t\".\"name\"::text is not null and \"t\".\"name\"::text ilike $7) or (\"t\".\"note\"::text is not null and \"t\".\"note\"::text ilike $8)) and ((\"t\".\"name\"::text is not null and \"t\".\"name\"::text ilike $9) or (\"t\".\"note\"::text is not null and \"t\".\"note\"::text ilike $10)))","params":["%';%","%';%","%drop%","%drop%","%table%","%table%","%items;%","%items;%","%--%","%--%"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["0"]]}},
       {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (\"t\".\"name\" % $1 and similarity(\"t\".\"name\", $2) >= $3)","params":["'; drop table items; --","'; drop table items; --","0.3"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["0"]]}},
-      {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (jsonb_exists(\"t\".\"attrs\"::jsonb, $1) or \"t\".\"attrs\"::jsonb @> to_jsonb($2::text))","params":["'; drop table items; --","'; drop table items; --"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["0"]]}},
+      {"sql":"select count(*) as \"n\" from \"items\" as \"t\" where (\"t\".\"attrs\"::jsonb ? $1)","params":["'; drop table items; --"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",20]],"rows":[["0"]]}},
       {"sql":"select count(*)::text as n from items where true","result":{"command":"SELECT","rowCount":1,"columns":[["n",25]],"rows":[["10000"]]}}
     ]
   }
