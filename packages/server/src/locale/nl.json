@@ -35,6 +35,21 @@
     "runnerBody": "De opdracht bevat een eenmalig token, een uur geldig en eenmalig aan deze client getoond: wie hem ermee uitvoert, registreert een machine die je eigen stappen draait.",
     "createNamedAction": "{resource} \"{title}\" aanmaken"
   },
+  "assistant/action": {
+    "asked": "{action} op {record}?",
+    "cannotUndo": "Dit kan niet ongedaan worden gemaakt.",
+    "reject": "Annuleren",
+    "noSuchInput": "{name} is geen invoer van deze actie",
+    "required": "{label} is verplicht",
+    "invalidValue": "{label} neemt tekst of een getal",
+    "invalidEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
+    "invalidNumber": "Vul een getal in",
+    "invalidChoice": "{label} neemt een van zijn keuzes",
+    "tickEvery": "Vink elk vakje van {label} aan",
+    "wholeNumber": "{label} neemt een geheel getal",
+    "dateFormat": "{label} neemt een datum als JJJJ-MM-DD",
+    "atMost": "{label} neemt hoogstens {max} tekens"
+  },
   "assistant/approval": {
     "approve": "Goedkeuren",
     "reject": "Afwijzen",

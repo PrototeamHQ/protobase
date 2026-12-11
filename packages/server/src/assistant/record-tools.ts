@@ -4,6 +4,7 @@ import { everyField, listFields } from './list-fields'
 import { belongsToOf, belongsToParameter, filterParameter, invalidBelongsTo, invalidShowDeleted, keyOf, keyParameter, refused, resourceOf, resourceParameter, showDeletedOf, showDeletedParameter } from './record-tool-args'
 import { countRecordsTool } from './count-records-tool'
 import { defineTool, type ReadableResources, type ToolContext } from './tools'
+import { describedActions, offeredActions } from './actions/offered-actions'
 
 const readOnly = { readOnlyHint: true, openWorldHint: false }
 const defaultPageSize = 20
@@ -70,7 +71,7 @@ export const listResourcesTool = () =>
 export const describeResourceTool = () =>
   defineTool({
     name: 'describe_resource',
-    description: 'Describes one resource you may read, as JSON: its name, label, help, key fields, whether it soft deletes (soft_delete) and fields (name, type, label, help, enum values, the resource a relation links to, and whether it is optional, read-only, filterable and sortable), linked_from, the relations of other resources that point at this one, and list_fields, the fields list_records returns when not told which. Filters and order_by in list_records take only fields marked filterable or sortable.',
+    description: 'Describes one resource you may read, as JSON: its name, label, help, key fields, whether it soft deletes (soft_delete) and fields (name, type, label, help, enum values, the resource a relation links to, and whether it is optional, read-only, filterable and sortable), linked_from, the relations of other resources that point at this one, and list_fields, the fields list_records returns when not told which. Filters and order_by in list_records take only fields marked filterable or sortable. Over MCP it also lists the actions you may run on its records (actions: name, label, kind, confirm, danger and when, the condition a record must meet); get_action describes one, and run_action, offered with writes, runs it.',
     parameters: { type: 'object', properties: { resource: resourceParameter }, required: ['resource'] },
     annotations: readOnly,
     run: async (args, context) => {
@@ -79,7 +80,7 @@ export const describeResourceTool = () =>
       const resources = await context.resources()
       const model = resources.models.find((candidate) => candidate.name === name)
       if (!model) return refused(notFound(`No resource ${name} you may read; list_resources lists them.`))
-      return JSON.stringify(resourceDetail(model, viewOf(resources, model), resources.models))
+      return JSON.stringify({ ...resourceDetail(model, viewOf(resources, model), resources.models), ...(await describedActions(context, name)) })
     },
   })
 
@@ -150,7 +151,7 @@ export const listRecordsTool = () =>
 export const getRecordTool = () =>
   defineTool({
     name: 'get_record',
-    description: 'Reads one record of a resource by its key and returns it as JSON ({ record, etag }). Name the fields you need in fields, such as ["id", "status"]; without it, or with ["*"], the record has every field, long texts included. show_deleted: true also finds a soft-deleted record.',
+    description: 'Reads one record of a resource by its key and returns it as JSON ({ record, etag }). Name the fields you need in fields, such as ["id", "status"]; without it, or with ["*"], the record has every field, long texts included. show_deleted: true also finds a soft-deleted record. Over MCP it also lists the actions the record offers you (actions: name, label, kind, danger, and disabled with the reason when its condition does not hold); get_action describes one, and run_action, offered with writes, runs it.',
     parameters: {
       type: 'object',
       properties: {
@@ -169,7 +170,8 @@ export const getRecordTool = () =>
       const showDeleted = showDeletedOf(args)
       if (showDeleted === undefined) return invalidShowDeleted
       const fields = fieldsOf(args.fields)
-      return context.records.get(resource, key, { show_deleted: showDeleted, ...(Array.isArray(fields) && { fields }) }).then((record) => JSON.stringify(record), refused)
+      const narrowed = Array.isArray(fields)
+      return context.records.get(resource, key, { show_deleted: showDeleted, ...(narrowed && { fields }) }).then(async (read) => JSON.stringify({ ...read, ...(await offeredActions(context, resource, key, read, narrowed, showDeleted)) }), refused)
     },
   })
 

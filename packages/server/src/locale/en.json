@@ -35,6 +35,21 @@
     "runnerBody": "The command holds a one-time token, valid for an hour and shown to this client once: whoever runs it with it registers a machine that runs your custom steps.",
     "createNamedAction": "Create {resource} \"{title}\""
   },
+  "assistant/action": {
+    "asked": "{action} on {record}?",
+    "cannotUndo": "This cannot be undone.",
+    "reject": "Cancel",
+    "noSuchInput": "{name} is no input of this action",
+    "required": "{label} is required",
+    "invalidValue": "{label} takes text or a number",
+    "invalidEmail": "Enter one email address, such as name@example.com",
+    "invalidNumber": "Enter a number",
+    "invalidChoice": "{label} takes one of its choices",
+    "tickEvery": "Tick every box of {label}",
+    "wholeNumber": "{label} takes a whole number",
+    "dateFormat": "{label} takes a date as YYYY-MM-DD",
+    "atMost": "{label} takes at most {max} characters"
+  },
   "assistant/approval": {
     "approve": "Approve",
     "reject": "Reject",
