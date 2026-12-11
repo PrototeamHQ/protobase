@@ -26,8 +26,8 @@ const topicOf = (queryKey: readonly unknown[]) => {
   return `list-${(hash >>> 0).toString(36)}`
 }
 
-/** `useLiveList`'s parameters: `useList`'s, the fields it reads, and when it stops while the tab is hidden (`hiddenFor`). */
-export type LiveListParams = UseListParams & { fields: string[]; hiddenFor?: number }
+/** `useLiveList`'s parameters: `useList`'s, the fields it reads, how often it hears (`every`) and when it stops while the tab is hidden (`hiddenFor`). */
+export type LiveListParams = UseListParams & { fields: string[]; every?: number; hiddenFor?: number }
 
 /**
  * `useList` of a live resource that follows its own query on the app's realtime relay: it reads with a live token, of
@@ -38,10 +38,11 @@ export type LiveListParams = UseListParams & { fields: string[]; hiddenFor?: num
  * list again, with a new token. A query the relay's changes service refuses, as it will each time, is read again
  * every `refusedPollMs` instead. Without the relay, or for a resource that is not live, it is `useList`.
  *
- * `hiddenFor` stops following the query once the tab has been hidden that many milliseconds, and reads it again, with
- * a new token, when the tab shows again.
+ * `every` asks to hear at most once per that many milliseconds, the latest change of each row, as a list that only
+ * shows what changed needs. `hiddenFor` stops following the query once the tab has been hidden that many milliseconds,
+ * and reads it again, with a new token, when the tab shows again.
  */
-export const useLiveList = (resource: string, { fields, hiddenFor, ...params }: LiveListParams) => {
+export const useLiveList = (resource: string, { fields, every, hiddenFor, ...params }: LiveListParams) => {
   const client = useClient()
   const relay = useRelay()
   const queryClient = useQueryClient()
@@ -49,7 +50,7 @@ export const useLiveList = (resource: string, { fields, hiddenFor, ...params }: 
   const live = Boolean(relay && model?.live)
   // Only the fields the reader may read, which the read would refuse otherwise.
   const readable = useMemo(() => fields.filter((name) => model?.fields[name]), [fields, model])
-  const request = { ...params, fields: readable, ...(live && { live: true as const }) }
+  const request = { ...params, fields: readable, ...(live && { live: every ? { every } : (true as const) }) }
   const { queryKey } = listPagesQuery(client, resource, request)
   const topic = topicOf(queryKey)
   const polled = refused.get(queryClient)?.has(topic) ?? false

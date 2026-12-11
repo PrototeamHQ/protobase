@@ -9,13 +9,15 @@ import { sourceStatusOf } from './with-sources'
 
 /**
  * The resources whose pages follow each query they show on a live topic of its own (`useLiveList`) over the relay: a
- * conversation's messages, so they are not followed as a whole too.
+ * conversation's messages, and the reader's marks and the newest messages its sidebar shows, so none of them is
+ * followed as a whole too.
  */
 const ownQueryResources = (meta: MetaData) =>
   new Set(
     Object.values(meta.views).flatMap((view) => {
       const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
-      return conversation ? [conversation.resource] : []
+      const unreads = conversation?.unreads
+      return conversation ? [conversation.resource, ...(unreads ? [unreads.resource, ...(unreads.latest ? [unreads.latest.resource] : [])] : [])] : []
     }),
   )
 

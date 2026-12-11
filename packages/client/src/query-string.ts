@@ -25,8 +25,11 @@ export type ListParams = {
   limitPer?: { field: string; count: number }
   /** `false` leaves each item's `etag` out, so the server reads only the selected `fields`. */
   etag?: false
-  /** Asks for a live token of the read (`Prefer: live`), which the page's `liveToken` holds when the server gives one. */
-  live?: true
+  /**
+   * Asks for a live token of the read (`Prefer: live`), which the page's `liveToken` holds when the server gives one; with
+   * `every`, one that hears at most once per that many milliseconds (`Prefer: live; every=1000`).
+   */
+  live?: true | { every: number }
 }
 
 /** What `map` asks for: the fields of the position, the map's zoom, and the bounding box in `filter`. */
