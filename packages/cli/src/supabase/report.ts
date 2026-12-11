@@ -86,7 +86,7 @@ const liveTables = (live: string[]) => {
   return [
     `## Live tables
 
-The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the app has the realtime relay with its changes service, protobase-changes (\`realtime.relay.changesUrl\`), which follows the database by logical replication.
+The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`, whose open pages hear of their changes over the realtime relay.
 
 ${live.map((table) => `- ${table}`).join('\n')}
 `,
@@ -165,7 +165,7 @@ export const importReport = (manifest: ImportManifest, doctor: string | undefine
     ...liveTables(live),
     section(
       'Realtime tables',
-      "The `supabase_realtime` publication sends these tables' changes to Realtime clients, but the scaffold made no resource of them, such as for a table without a primary key or one in auth or storage, so `/api/sb/realtime/v1` refuses them. Give each a resource with `.live()` where the app listens to its changes.",
+      "The `supabase_realtime` publication sends these tables' changes to Realtime clients, but the scaffold made no resource of them, such as for a table without a primary key or one in auth or storage, so no page hears of their changes. Give each a resource with `.live()` where the app listens to its changes.",
       manifest.realtimeTables.map(tableName).filter((table) => !live.includes(table)),
     ),
     section(

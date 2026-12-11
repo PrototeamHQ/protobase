@@ -44,11 +44,6 @@ describe('appRelaySettings', () => {
     expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf([conversationView('directs')]))?.channels).toEqual({})
   })
 
-  it('takes the changes service from the platform', () => {
-    const on = { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true', PROTOBASE_REALTIME_RELAY_CHANGES_URL: 'http://changes:4100' }
-    expect(appRelaySettings(undefined, on, appOf([]))?.changesUrl).toBe('http://changes:4100')
-  })
-
   it('stops on the switch for an app the relay cannot serve, naming the switch', () => {
     const on = { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }
     const stops = 'PROTOBASE_REALTIME_RELAY_ENABLED is true, but the app has no realtime.relay, and neither sign-in with a live resource'

@@ -10,7 +10,7 @@ import type { BundleUi } from '../serve/bundle-ui'
  * types and which icons are the project's own (`protobase dev` passes the project's icons alone). `jobs` are the
  * project's own and the delivery of its events and history. With a `reporter`, every error the API turns into a 500,
  * and every stopped query, goes to the error tracker too, besides the project's `onUnhandledError` or the console. With
- * the host's `upgradeWebSocket`, it serves `/api/sb/realtime/v1` too. With `userTables`, the tables users add serve
+ * the host's `upgradeWebSocket`, it serves the record channels too. With `userTables`, the tables users add serve
  * beside the config's resources (see `readUserTables`). With `replica`, `/meta` names the replication of a read replica
  * (see `watchReplica`). `report` is what the admin does with an unhandled error.
  */

@@ -4,9 +4,6 @@ export const supabasePath = '/api/sb'
 /** The PostgREST-compatible API of `from()` and `rpc()`. */
 export const restPath = `${supabasePath}/rest/v1`
 
-/** The Realtime-compatible socket of `channel()`. */
-export const realtimePath = `${supabasePath}/realtime/v1`
-
 /** The Storage-compatible API of `storage`. */
 export const storagePath = `${supabasePath}/storage/v1`
 

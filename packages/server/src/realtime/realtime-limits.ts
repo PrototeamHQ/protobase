@@ -1,6 +1,6 @@
 /**
- * What one socket and one topic of `/api/sb/realtime/v1` may do, near Supabase Realtime's own limits so an app within
- * its Free plan works as before. Each value names its Supabase setting, or says it has none.
+ * What one socket and one channel of `/api/channels` may do, set near Supabase Realtime's own limits. Each value names
+ * its Supabase setting, or says it has none.
  */
 export const realtimeLimits = {
   /** A whole frame: the Free plan's 256 KB broadcast payload, with room for the envelope. */

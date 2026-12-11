@@ -29,11 +29,6 @@ describe('checkRelayOptions', () => {
     expect(() => checkRelayOptions({ ...chatRelay, channels: [] as never })).toThrow('realtime.relay.channels must be an object of channel resources by name')
   })
 
-  it('takes the changes service at an http address, and refuses any other', () => {
-    expect(checkRelayOptions({ ...chatRelay, changesUrl: 'http://changes:4100' }).changesUrl).toBe('http://changes:4100')
-    expect(() => checkRelayOptions({ ...chatRelay, changesUrl: 'ws://changes:4100' })).toThrow('realtime.relay.changesUrl or PROTOBASE_REALTIME_RELAY_CHANGES_URL must start with https:// or http://')
-  })
-
   it("takes a members field that reaches the record's organization when null, and refuses any other value or key", () => {
     const listed = (members: object) => ({ ...chatRelay, channels: { channels: { members } } }) as never
     expect(() => checkRelayOptions(listed({ field: 'member_ids', organization: 'when-null' }))).not.toThrow()

@@ -21,9 +21,6 @@ import { apiKeySettings } from './api-keys/api-key-settings'
 import { apiKeyCaller } from './api-keys/resolve-caller'
 import { jwtVerifier } from './auth/jwt'
 import { unauthorized } from './problem'
-import { realtimeApp, realtimeLive } from './realtime/realtime-app'
-import { changesFeed } from './realtime/changes-feed'
-import type { NoticeFeed } from './realtime/notice-feed'
 import { realtimeHubs } from './realtime/realtime-hubs'
 import { channelRoutes } from './channels/channel-routes'
 import { channelSender } from './channels/channel-sender'
@@ -55,7 +52,7 @@ import { statusRoute } from './better-auth/status-route'
 import { betterAuthSessionToken } from './better-auth/session-token'
 import { goTrueTokens } from './gotrue/access-tokens'
 import { goTruePath } from './gotrue/keys'
-import { realtimePath, restPath, storagePath, supabaseFunctionsPath, supabasePath } from './supabase-paths'
+import { restPath, storagePath, supabaseFunctionsPath, supabasePath } from './supabase-paths'
 import { goTrueRoutes } from './gotrue/routes'
 import { wakeDispatch } from './changes/actor'
 import { capturedBy } from './changes/capture-sql'
@@ -231,7 +228,7 @@ export type CreateAdminInput = {
   webhooks?: WebhooksOptions
   /** Workflows made in the admin app and run on the app's jobs, from `workflows: {}` (see `WorkflowsOptions`). */
   workflows?: WorkflowsOptions
-  /** How `/api/sb/realtime/v1` and `/api/channels` are served: by one process or several, and whether SQL sends to channels (see `RealtimeOptions`). */
+  /** How `/api/channels` is served: by one process or several, and whether SQL sends to channels (see `RealtimeOptions`). */
   realtime?: RealtimeOptions
   /** Each user's devices and the endpoints that register them, from `notifications: {}` (see `NotificationsOptions`). */
   notifications?: NotificationsOptions
@@ -279,15 +276,12 @@ export type CreateAdminInput = {
   formsDifficulty?: Difficulty
   /** @internal The users comments name, mention and mail, which tests fake; from `auth` otherwise. */
   commentUsers?: CommentUsers
-  /** @internal Where `/api/sb/realtime/v1` hears of the live resources' changes, which tests give; from the relay's changes service otherwise. */
-  changeFeed?: NoticeFeed
-  /** @internal Verifies a user's token on `/api/sb/rest/v1`, `/api/sb/realtime/v1` and `/api/sb/storage/v1` and gives its claims, which tests fake; those `/api/sb/auth/v1` signs otherwise. */
+  /** @internal Verifies a user's token on `/api/sb/rest/v1` and `/api/sb/storage/v1` and gives its claims, which tests fake; those `/api/sb/auth/v1` signs otherwise. */
   verifyToken?: (token: string) => Promise<JWTPayload>
   /**
    * The host's WebSocket upgrade, `@hono/node-server`'s `upgradeWebSocket`, the only one supported: function sockets use
-   * its `ws` socket's send callback and `bufferedAmount`. With it, functions accept sockets, and an app with keys
-   * serves supabase-js's Realtime at `/api/sb/realtime/v1/websocket`, with the live resources' changes when the relay
-   * names its changes service; without it, the app serves none.
+   * its `ws` socket's send callback and `bufferedAmount`. With it, functions accept sockets and record channels are
+   * served; without it, neither is.
    */
   upgradeWebSocket?: UpgradeWebSocket
   /**
@@ -304,7 +298,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, changeFeed, upgradeWebSocket, replica }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -554,7 +548,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   const upgradeAuthenticate = upgradeAuthenticator({ authenticate, ...(auth && { origins: auth.origins, sessionToken: betterAuthSessionToken(auth) }) })
   const decryptField = fieldDecrypter(deps)
-  // The broadcasts and presences of both realtime APIs, apart, through one relay with several processes.
+  // The broadcasts and presences of the record channels, through the database's relay with several processes.
   const hubs = realtimeHubs(deps, realtime, report)
   const channels = channelSender(registry, hubs.records.broadcasts)
   // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
@@ -603,16 +597,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const links = unsubscribe && unsubscribeLinks({ appUrl: unsubscribe.appUrl, path: unsubscribePath(systemPath), secret: unsubscribeSecret(secret) })
   if (links) app.route(unsubscribePath(systemPath), unsubscribeRoutes(links, (target) => recordUnsubscribe(db, target), locale))
   if (mailFeedback) app.route(mailFeedbackPath(systemPath), mailFeedbackApp(db, globalThis.process?.env ?? {}))
-  // The live resources' changes `/api/sb/realtime/v1` sends, pulled from the relay's changes service only while a channel listens.
-  const feed = changeFeed ?? (relaySettings?.changesUrl ? changesFeed({ url: relaySettings.changesUrl, app: relaySettings.app, ticketKey: relaySettings.ticketKey, entries: realtimeLive(registry.entries), report }) : undefined)
-  // supabase-js's `from()`, `rpc()`, `channel()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
+  // supabase-js's `from()`, `rpc()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
   if (servesKeys) {
     const verify = verifyToken ?? (auth ? jwtVerifier(goTrueTokens({ auth })) : () => Promise.reject(unauthorized('This app signs no user tokens')))
     const caller = apiKeyCaller({ keys: apiKeys, verify })
     // `from()` and `rpc()` under the tables' RLS.
     app.route(restPath, restRoutes({ deps: { ...deps, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
-    // `postgres_changes` of the live resources under the tables' RLS, broadcasts and presence.
-    if (upgradeWebSocket) app.route(realtimePath, realtimeApp({ deps, ...(feed && { feed }), upgradeWebSocket, caller, report, hubs }))
     // `storage` under the storage schema's RLS.
     if (files?.storage) {
       const storage = { db, statementTimeoutMs: deps.statementTimeoutMs, ...(deps.actorSetting && { actorSetting: deps.actorSetting }), store: files.providers[files.storage.provider]!.store, signer: files.signer, maxBytes: files.storage.maxBytes, caller }

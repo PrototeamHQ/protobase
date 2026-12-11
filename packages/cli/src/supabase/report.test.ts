@@ -70,7 +70,7 @@ describe('importReport', () => {
     const realtime = { ...manifest, realtimeTables: [{ schema: 'public', table: 'logs' }, { schema: 'public', table: 'todos' }] }
     const report = importReport(realtime, undefined, true, ['public.todos'], [])
     expect(report).toContain("## Live tables\n\nThe `supabase_realtime` publication sent these tables' changes")
-    expect(report).toContain('once the app has the realtime relay with its changes service, protobase-changes (`realtime.relay.changesUrl`), which follows the database by logical replication.\n\n- public.todos\n')
+    expect(report).toContain("whose open pages hear of their changes over the realtime relay.\n\n- public.todos\n")
     expect(report).toContain(
       "if a runner other than `protobase migrate` applied `004_supabase_schema.sql`, record it as applied, so it is not applied again",
     )

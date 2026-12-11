@@ -66,7 +66,7 @@ const serveApi = async () => {
       if (c.req.path === '/api/functions/small' || c.req.path === '/api/functions/slow') capSocketMessages(c.env.incoming, 1024)
       await next()
     })
-    .get('/api/sb/realtime/v1/websocket', record('realtime'))
+    .get('/api/channels', record('realtime'))
     .get('/api/functions/:name', record('function'))
     .get('/health', (c) => c.text('ok'))
   const http = createAdaptorServer({ fetch: app.fetch, websocket: { server: apiWebSocketServer() } })
@@ -126,9 +126,9 @@ describe('maxPayloadOf', () => {
     ['/api/functions/echo', 100 * 1024 * 1024],
     ['/api/functions/echo/more?token=x', 100 * 1024 * 1024],
     ['http://x/api/functions/echo', 100 * 1024 * 1024],
-    ['/api/sb/realtime/v1/websocket?apikey=x&vsn=1.0.0', realtimeLimits.maxFrameBytes],
-    ['/api/functions/../sb/realtime/v1/websocket', realtimeLimits.maxFrameBytes],
-    ['/api/functions/%2e%2e/sb/realtime/v1/websocket', realtimeLimits.maxFrameBytes],
+    ['/api/channels?apikey=x&vsn=1.0.0', realtimeLimits.maxFrameBytes],
+    ['/api/functions/../channels', realtimeLimits.maxFrameBytes],
+    ['/api/functions/%2e%2e/channels', realtimeLimits.maxFrameBytes],
     ['/api/%66unctions/echo', realtimeLimits.maxFrameBytes],
     ['/api/functions', realtimeLimits.maxFrameBytes],
     ['/api/calls/guests/socket', 100 * 1024 * 1024],
@@ -145,7 +145,7 @@ describe('apiWebSocketServer', () => {
   it('lets a function socket carry 1 MiB while a realtime socket opened after it still closes over its cap', async () => {
     const { received, port } = await serveApi()
     const fn = await connectTo(port, '/api/functions/echo')
-    const realtime = await connectTo(port, '/api/sb/realtime/v1/websocket?apikey=x&vsn=1.0.0')
+    const realtime = await connectTo(port, '/api/channels?apikey=x&vsn=1.0.0')
     fn.send(new Uint8Array(1 << 20))
     await vi.waitFor(() => expect(received.function).toEqual([1 << 20]))
 
@@ -155,7 +155,7 @@ describe('apiWebSocketServer', () => {
     expect(received.realtime).toEqual([])
   })
 
-  it.each(['http://localhost/api/sb/realtime/v1/websocket', '/api/sb/%72ealtime/v1/websocket', '/api/functions/../sb/realtime/v1/websocket', '/api/functions/%2e%2e/sb/realtime/v1/websocket'])(
+  it.each(['http://localhost/api/channels', '/api/%63hannels', '/api/functions/../channels', '/api/functions/%2e%2e/channels'])(
     'closes a realtime socket upgraded at %s with 1009 for a frame over its cap',
     async (target) => {
       const { received, port } = await serveApi()
@@ -201,7 +201,7 @@ describe('apiWebSocketServer', () => {
 
   it('gives each socket upgraded in the same tick its own cap', async () => {
     const { received, port } = await serveApi()
-    const [small, echo, realtime] = await Promise.all([connectTo(port, '/api/functions/small'), connectTo(port, '/api/functions/echo'), connectTo(port, '/api/sb/realtime/v1/websocket')])
+    const [small, echo, realtime] = await Promise.all([connectTo(port, '/api/functions/small'), connectTo(port, '/api/functions/echo'), connectTo(port, '/api/channels')])
     const closes = [small, realtime].map((client) => new Promise((resolve) => client.once('close', resolve)))
     small.send(new Uint8Array(1025))
     echo.send(new Uint8Array(1 << 20))
@@ -221,7 +221,7 @@ describe('apiWebSocketServer', () => {
 
   it('never raises realtime\'s cap', async () => {
     const { received, port } = await serveApi()
-    expect(await closeCodeOfRawFrame(port, '/api/sb/realtime/v1/websocket?cap=4294967296', realtimeLimits.maxFrameBytes + 1)).toBe(1009)
+    expect(await closeCodeOfRawFrame(port, '/api/channels?cap=4294967296', realtimeLimits.maxFrameBytes + 1)).toBe(1009)
     expect(received.realtime).toEqual([])
   })
 

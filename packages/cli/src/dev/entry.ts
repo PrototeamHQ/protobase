@@ -64,8 +64,8 @@ setMissing(process.env, supabaseEnv({
   withAuth: Boolean(project.auth),
 }))
 
-// With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its `/api/sb/realtime/v1`
-// sockets are upgraded by run.ts's `apiWebSockets`.
+// With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its sockets are
+// upgraded by run.ts's `apiWebSockets`.
 const reporter = await projectErrorReporter(config, process.env, appFilesIn(projectDir))
 // The plugins come from Vite here, not a bundle; the icons are the project's files, which the dev server answers.
 const ui = { plugins: [], fieldTypes: {}, icons: projectIcons(projectDir) }
