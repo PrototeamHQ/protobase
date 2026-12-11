@@ -273,6 +273,10 @@ Any other field is refused, such as `token`, `topic`, `webpush` or `click_action
 
 ## Push providers
 
+:::caution[Beta]
+Push providers are new, and the page checks only that a host app's provider has each method, not what its methods answer.
+:::
+
 A page's push comes from a push provider. In a browser it is Web Push. A host app, a native app that opens your app's pages, supplies its own: Protobase's [iOS](#ios) and [Android](#android) app supplies one for APNs and FCM, and an app that opens many apps' pages may supply one that registers [relay devices](#push-relay). The bell and `usePushNotifications()` go through it, and the server stores whatever device it registers.
 
 A host app sets its provider as `window.protobasePushProvider` before the page's own scripts run, such as in a script the WebView runs at document start. Without one, the page uses Web Push. A provider that lacks one of the methods below stops the page with an error naming what it lacks. The `PushProvider` type from `@protobase/ui` describes it:
@@ -286,7 +290,7 @@ A host app sets its provider as `window.protobasePushProvider` before the page's
 | `unregister()` | ends the registration at the push service, so nothing more reaches this device, and clears the notifications it showed |
 | `taps(receive)` | optional: calls `receive` with each tapped notification's data, which holds the message's `url` and `user`, and returns a function that stops |
 
-A `register()` the push service refused rejects with an error named `PushRegistrationError`, whose message is the service's reason: push stays off and the app's [error reporting](/reference/config/api/#errorreporting) receives it. After the user pressed Turn on, the bell shows the reason too; registering by itself on launch or sign-in shows nothing in the bell. One that got no answer in time rejects with an error named `PushTokenTimeout`. Any other rejection shows its message.
+A `register()` the push service refused rejects with an error named `PushRegistrationError`, whose message is the service's reason: push stays off and the app's [error reporting](/reference/config/api/#errorreporting) receives it. After the user pressed Turn on, the bell shows the reason too; registering by itself on launch or sign-in shows nothing in the bell. One that got no answer in time rejects with an error named `PushTokenTimeout`. After Turn on, the bell shows any other rejection's message; on launch or sign-in it shows nothing.
 
 The page decides who push is on for. It calls `register()` only for a user who turned push on on this device, after `requestPermission()` on their click, or by itself when they turned it on before. Signing out, someone else signing in and turning push off call `unregister()`.
 
