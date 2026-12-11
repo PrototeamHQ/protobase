@@ -22,12 +22,12 @@ import { setMissing, supabaseEnv } from './supabase-env'
 // Loaded by Vite's SSR module graph (see run.ts). Editing any file it imports re-evaluates this module
 // on the next request, which rebuilds the API; `/meta` then reports a new X-Meta-Version.
 const projectDir = process.env.PROTOBASE_PROJECT!
-// A `realtime.relay` without a url gets the relay protobase dev runs (see dev-relay.ts), whose apps file declares the
-// typing of the views' conversation pages.
+// An app the relay serves, whose `realtime.relay` names no url, gets the relay and changes service protobase dev runs
+// (see dev-relay.ts), whose apps file declares the typing of the views' conversation pages.
 const loaded = await loadDevConfig(projectDir, JSON.parse(process.env.PROTOBASE_EXTENSIONS ?? '[]'))
-const relayExports = loaded.realtime?.relay ? configExports(await projectResources(loaded)) : undefined
-const relayApp = { views: relayExports?.views.map((view) => view.toModel()) ?? [], models: relayExports?.resources.map((resource) => resource.toModel()) ?? [] }
-const config = await withDevRelay(loaded, process.env.PROTOBASE_DEV_URL!, relayApp)
+const relayExports = configExports(await projectResources(loaded))
+const relayApp = { views: relayExports.views.map((view) => view.toModel()), models: relayExports.resources.map((resource) => resource.toModel()), signIn: Boolean(loaded.auth) }
+const config = await withDevRelay(loaded, process.env.PROTOBASE_DEV_URL!, relayApp, process.env.PROTOBASE_DATABASE_URL!)
 const database = devDatabase(projectDir)
 const { db } = database
 // The app as it serves, built from the config: its references loaded, auth and the authenticator made.
