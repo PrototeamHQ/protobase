@@ -7,8 +7,8 @@ import type { Step } from '../step'
  * in. The entries there before this step have none: the first read of each instance takes the whole table.
  */
 export const revocationTransactions: Step = {
-  step: 9,
-  version: 22,
+  step: 10,
+  version: 24,
   name: 'revocation_transactions',
   title: 'The transaction of each token revocation, which the reads take the newly committed entries by',
   tables: [],

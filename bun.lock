@@ -37,6 +37,7 @@
         "@vitejs/plugin-react": "^6.1.2",
         "ajv": "^8.20.0",
         "altcha-lib": "^2.6.0",
+        "bcryptjs": "^3.0.3",
         "better-auth": "^1.7.12",
         "conventional-changelog": "^8.1.0",
         "conventional-changelog-conventionalcommits": "^10.2.1",

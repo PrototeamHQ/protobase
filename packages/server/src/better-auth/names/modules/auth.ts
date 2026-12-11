@@ -37,8 +37,12 @@ export const auth = {
         user_id: field('userId'),
         impersonated_by: field('impersonatedBy'),
         active_role: own('activeRole', { type: 'string', required: false, input: false }),
+        // The token sign-in a session began with: its provider, the provider's session id (`sid`) and the device's name.
+        sign_in_provider: own('signInProvider', { type: 'string', required: false, input: false }),
+        sign_in_sid: own('signInSid', { type: 'string', required: false, input: false, returned: false }),
+        device_name: own('deviceName', { type: 'string', required: false, input: false }),
       },
-      indexes: ['session_user_id_idx'],
+      indexes: ['session_user_id_idx', 'session_sign_in_sid_idx'],
     },
     account: {
       model: 'account',
@@ -72,7 +76,7 @@ export const auth = {
       columns: { public_key: field('publicKey'), private_key: field('privateKey'), created_at: field('createdAt'), expires_at: field('expiresAt'), alg: field('alg'), crv: field('crv') },
     },
     // Written by the triggers of `store/steps/auth/007-token-revocations.ts` and `008-organization-revocations.ts` alone, each
-    // stamped with its transaction (`009-revocation-transactions.ts`); read by `revocations/`.
+    // stamped with its transaction (`010-revocation-transactions.ts`); read by `revocations/`.
     token_revocation: {
       scope: 'global',
       columns: { user_id: field('userId'), session_id: field('sessionId'), organization_id: field('organizationId'), revoked_at: field('revokedAt'), rev: field('rev'), visible_since: field('visibleSince'), transaction_id: field('transactionId') },

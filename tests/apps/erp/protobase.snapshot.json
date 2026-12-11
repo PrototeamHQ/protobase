@@ -2,9 +2,9 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "id": "63271cee-7e1a-4579-87ac-3e2735f3e289"
+    "id": "3dd565be-8e39-4684-b518-870f426964d0"
   },
-  "modelHash": "5fc7ad831bb7bf98b8109addc27466cc3ecb9ea4bba2738645b0cd34538dd173",
+  "modelHash": "509b35d585abfe9aa27fac61c092e9b5cdeeea74fd0c759bc789109a2b9a2109",
   "model": {
     "auth": {
       "schema": "auth",
@@ -14,7 +14,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 9,
+          "lastStep": 10,
           "tables": {
             "user": {
               "name": "user",
@@ -55,10 +55,14 @@
                 "user_id": "user_id",
                 "impersonated_by": "impersonated_by",
                 "active_role": "active_role",
+                "sign_in_provider": "sign_in_provider",
+                "sign_in_sid": "sign_in_sid",
+                "device_name": "device_name",
                 "active_organization_id": "active_organization_id"
               },
               "indexes": {
-                "session_user_id_idx": "session_user_id_idx"
+                "session_user_id_idx": "session_user_id_idx",
+                "session_sign_in_sid_idx": "session_sign_in_sid_idx"
               }
             },
             "account": {
@@ -410,14 +414,18 @@
       "auth.session.active_organization_id",
       "auth.session.active_role",
       "auth.session.created_at",
+      "auth.session.device_name",
       "auth.session.expires_at",
       "auth.session.id",
       "auth.session.impersonated_by",
       "auth.session.ip_address",
+      "auth.session.sign_in_provider",
+      "auth.session.sign_in_sid",
       "auth.session.token",
       "auth.session.updated_at",
       "auth.session.user_agent",
       "auth.session.user_id",
+      "auth.session_sign_in_sid_idx",
       "auth.session_user_id_idx",
       "auth.sign_in_policy",
       "auth.sign_in_policy.created_at",

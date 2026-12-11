@@ -300,7 +300,7 @@ The signed-in person changes their own name and password, and signs out their ot
 | `updateName(name)` | `POST /api/auth/update-user` with `{ name }` |
 | `changePassword(current, next)` | `POST /api/auth/change-password` with `{ currentPassword, newPassword }`, for an account that has a password (a wrong one is `INVALID_PASSWORD`) |
 | `setPassword(next)` | `POST /api/auth/account/set-password` with `{ newPassword }`, for an account without a password, such as one that signs in with [emailed codes](#emailed-sign-in-codes) or [GitHub](#sign-in-with-github); one that has a password already is `PASSWORD_ALREADY_SET` |
-| `sessions()` | `GET /api/auth/list-sessions`: the devices signed in now, each `{ token, current, userAgent?, ipAddress?, createdAt, updatedAt, expiresAt, staff? }`, with `current` for this one and `staff` for a [staff session](#staff-sign-in) |
+| `sessions()` | `GET /api/auth/list-sessions`: the devices signed in now, each `{ token, current, userAgent?, ipAddress?, createdAt, updatedAt, expiresAt, staff?, provider?, device? }`, with `current` for this one, `staff` for a [staff session](#staff-sign-in), and `provider` and `device` for one a [token sign-in](#token-sign-in) began |
 | `revokeSession(token)` | `POST /api/auth/revoke-session` with `{ token }`: signs out that device |
 | `revokeOtherSessions()` | `POST /api/auth/revoke-other-sessions`: signs out every device but this one |
 
@@ -312,7 +312,7 @@ Checks of the signed-in account's current password are limited to 5 a minute for
 
 On the [account page](#account-page), the `Password` block does both: with a password, it asks for the current one and the new one twice, and says the other devices are signed out; without one, it sets the first, and nobody is signed out. While the sign-in policy turns passwords off, or in a staff session, it only says so.
 
-The [account page](#account-page)'s Devices tab lists the sessions with this one first and marked, a Sign out on each other one and Sign out of all other devices. It names each by its browser and system from the user agent, and a staff session by the operator alone, such as "Protobase staff" with when it signed in and until when, never the staff member. Devices a [platform provider of devices](#device-accounts) links are listed by their own name, each with the sessions it began.
+The [account page](#account-page)'s Devices tab lists the sessions with this one first and marked, a Sign out on each other one and Sign out of all other devices. It names each by its browser and system from the user agent, and a staff session by the operator alone, such as "Protobase staff" with when it signed in and until when, never the staff member. A session a [token sign-in](#token-sign-in) began is named by the device's own name when its token gave one, and its Sign out says that the device can sign in again through the provider, named as the app's config or environment names it, the next time it opens, and that signing it out at the provider keeps it out. Devices a [platform provider of devices](#device-accounts) links are listed by their own name, each with the sessions it began.
 
 ## Deleting the account
 
@@ -707,7 +707,26 @@ The client posts `POST /api/auth/sign-in/social` with `{ "provider": "<provider 
 - **Never recent:** the client can mint a fresh session at will, so a session a token began never counts as [recently signed in](#confirming-an-account-change). Adding a passkey, unlinking a provider, making a personal access token or deleting the account asks it to confirm it's them in place first, and it is never a [strong sign-in](#recent-strong-sign-in) until it confirms it's them.
 - **The policy:** **Sign in with ... through the platform** in the [sign-in policy](#sign-in-policy) covers it, so Off refuses it, and so do passkeys being Required. Linking a provider with a token stays refused (`403 TOKEN_SIGN_IN_OFF`).
 - **Rate limit:** `/api/auth/sign-in/social` takes `signInPerMinute` requests a minute per client, default 5, as a password sign-in does.
-- **Signing out:** signing out at the provider ends no session in the app, as with the provider's pages; the app's own sign-out, an admin, a ban or a deletion does.
+- **Its session:** the session records the provider, and the token's `sid` (the provider's own session) and `device_name` (the device's name, such as "Sanne's phone") when it carries them, in the `session` table's `sign_in_provider`, `sign_in_sid` and `device_name` columns (`auth` step 9), null when it does not. A sign-in that waits for the [second step](#two-factor-authentication) records them once the step is taken. `list-sessions` gives `signInProvider` and `deviceName`, never the `sid`.
+- **Signing out:** the app's own sign-out, an admin, a ban or a deletion ends a session, as for any other. A session signed out here alone can sign in again with the provider's next token, so the Devices tab says to sign the device out at the provider to keep it out. Signing out at the provider ends it here too, through [back-channel logout](#back-channel-logout), when the provider sends one; signing out through the provider's pages ends nothing here otherwise.
+
+#### Back-channel logout
+
+A provider whose ID tokens carry `sid` can end the sessions they began, as OpenID Connect Back-Channel Logout 1.0 describes: when its session ends, it posts a logout token to the app, and every session here that began with a [token sign-in](#token-sign-in) in that session ends as it arrives, with its API tokens. Sessions live on until a logout token arrives, so one the provider never sends, or fails to deliver, ends nothing. A Protobase app that is an [OpenID provider](#back-channel-logout-to-the-origins) sends them to the origins its token exchange issued ID tokens for.
+
+```http
+POST /api/auth/backchannel-logout
+Content-Type: application/x-www-form-urlencoded
+
+logout_token=<logout token>
+→ 200 {}
+```
+
+- **On with token sign-in:** the endpoint answers for the providers that take [token sign-in](#token-sign-in), and is not there without them (`404`).
+- **A logout token, not an ID token:** it is verified against the keys and issuer of the provider whose issuer it names, as a sign-in token is, with this app's client id as its one audience. Its header's `typ` must be `logout+jwt`, and it must carry the logout event in `events`, a `sid` and a `jti`, and no `nonce` or `email`, so neither kind of token passes as the other. It lives at most 2 minutes and was issued within the last 2 minutes (30 seconds of clock skew allowed). Anything else answers `400 invalid_request`, and nothing ends.
+- **Once:** each `jti` is taken once, kept in the `verification` table until the token expires; a second use answers `400`. Taking it and ending the sessions are one transaction, so a failure leaves the token unused, to be posted again.
+- **Providers that share an issuer:** the sessions of every provider whose keys and client id take the token end.
+- **What ends:** every session with that provider and `sid`, in one statement the `session_sign_in_sid_idx` index serves. For the next 10 minutes, the longest a sign-in token minted just before could still be used or a sign-in waiting for its [second step](#two-factor-authentication) could finish, a token sign-in in that `sid` is refused with `401 PROVIDER_SESSION_ENDED`, also one whose second step is taken then.
 
 ### Self-hosting with Dex or Keycloak
 
@@ -1016,12 +1035,14 @@ auth: { openIdProvider: { connectPage: '/-/connect', audiences: ['https://*.exam
 - **Only registered clients.** Nothing registers itself: `/api/auth/oauth2/register` is closed, and so are the provider's own client management, consent, userinfo, introspection and logout endpoints. A client the admin did not register through the API below, and the config does not [declare](#declared-clients), is refused with `400 invalid_client` at authorize and at the token endpoint, before anything else, and so is a client in the store from elsewhere, such as one an MCP client registered while the app had `mcp` on. A redirect URI must be one the client registered, character for character, so the person's browser is never sent with a code, or an error, to an address of someone else's.
 - **Not with `mcp`.** MCP clients register themselves, and the provider of this mode is separate from MCP's, so the server refuses to start with both. Serve them from separate apps.
 - **Discovery** is at `/.well-known/openid-configuration`, with the app's `url` as issuer, and the keys at `/api/auth/jwks`. A client uses the authorization code flow with PKCE, with `openid email profile`, and a `nonce`.
-- **The ID token** is signed with the app's [signing keys](#signing-keys) (EdDSA) and lives 5 minutes. It carries `iss` (the app's `url`), `aud` (the client's id, alone), `sub` (the person's user id in this app, or the [grant's subject](#grant-subjects)), `email`, `email_verified`, and `name` when the person has one. It has no `jti`. Another Protobase app takes it as its [platform sign-in provider](#platform-sign-in-providers), through its pages or by [token sign-in](#token-sign-in).
+- **The ID token** is signed with the app's [signing keys](#signing-keys) (EdDSA) and lives 5 minutes. It carries `iss` (the app's `url`), `aud` (the client's id, alone), `sub` (the person's user id in this app, or the [subject](#grant-subjects) `subject` names), `email`, `email_verified`, and `name` when the person has one. It has no `jti`. Another Protobase app takes it as its [platform sign-in provider](#platform-sign-in-providers), through its pages or by [token sign-in](#token-sign-in).
 - **Signing in** goes through the connect page (`connectPage`, default `/-/connect`), which signs the person in and goes straight on to the client. Someone who has not set up what the [sign-in policy](#sign-in-policy) requires is sent to the setup page first, and staff signed in as a person get no token.
 
 ### Grant subjects
 
 With `subject: 'grant'`, an ID token's `sub` names the client's grant, never the person's id: the client's tokens from one sign-in at the app. A fresh sign-in is a new grant with a new subject, and the grant's refresh tokens and token exchanges keep it. So each sign-in of a phone app is a device of its own to the apps that take its tokens, such as an app whose platform provider signs in [device accounts](#device-accounts), and signing one device out there leaves the others. The subject is a hash of the grant, so it says nothing of the person and stays when the app's [secret changes](#changing-the-secret); `email` and `email_verified` still say who they are. The default, `subject: 'user'`, keeps the person's user id.
+
+With `subject: 'address'`, `sub` is a hash of the person's verified address: the same for every client, sign-in and [token exchange](#token-exchange), and the same again for a person who deletes their account and signs up with the same address, so the apps that took their tokens before still know them. It changes with their address. Each phone stays apart by the [session id](#token-exchange) its exchanges carry.
 
 ### Declared clients
 
@@ -1076,9 +1097,18 @@ grant_type=urn:ietf:params:oauth:grant-type:token-exchange
 - **The subject is the caller's own person.** `subject_token` must be a live access token this app issued to the calling client itself: not an ID token, a refresh token or another client's token, not expired, revoked or from a session that ended. Otherwise it answers `400 invalid_grant`. A client without `exchange` gets `400 unauthorized_client`.
 - **The audience is another registered or [declared](#declared-clients) client, or an origin of `audiences`**: not the caller, not an unknown client and not one the admin did not register or the config does not declare (`400 invalid_target`). An origin is matched as the URL parser writes it, label by label, so `http://`, a port, a path or trailing slash, user info, upper case, an extra label (`a.b.example.app`) and look-alikes (`example.app.evil.com`, `evilexample.app`) are refused.
 - **An ID token only.** The answer is an ID token for that client or origin alone, living 5 minutes, with the claims of the client's own sign-in; one for an origin has that origin as `aud`, and a `jti`. No access or refresh token for the other client leaves the app. `requested_token_type` and `subject_token_type` take only the values above (`400 invalid_request`).
-- **The device name:** `device_name=<name>` names the device the caller runs on, such as `Ana's phone`; the ID token carries it as the `device_name` claim, trimmed and cut to 64 characters, which another app shows for a [device account](#device-accounts). Without it, or blank, the claim is left out.
+- **The session id:** the ID token carries `sid`, the caller's session at this app as that client or origin sees it: a hash of the session's id and the audience, so it is the same on every exchange in one session, never shows the session's id, and differs for each app, which cannot tell from it that they share a session. Another app's [token sign-in](#token-sign-in) keeps it on the session it starts.
+- **The device name:** `device_name=<name>` names the device the caller runs on, such as `Ana's phone`; the ID token carries it as the `device_name` claim, trimmed and cut to 64 characters, which another app shows for its session or a [device account](#device-accounts), and the caller's session at this app keeps it in its `device_name` column. Without it, or blank, the claim is left out.
 - **A banned person, or one whose address is not verified,** gets none (`400 invalid_grant`). A ban after the token was issued is caught by the other app, which checks its own account at sign-in.
 - The token endpoint takes 20 requests a minute per client address.
+
+### Back-channel logout to the origins
+
+The app sends a logout token to each origin of `audiences` the token exchange issued ID tokens for in a session, once that session ends: by signing out, revoking it or the other sessions, a password change, a ban or the person's deletion. The other app's [back-channel logout](#back-channel-logout) then ends the sessions that began there with those tokens, so signing a phone out here signs it out of every app it reached.
+
+- **Which origins:** each exchange for an origin notes it against the session, with the subject its tokens named, in the `session_audience` table (`mcp` step 2), once per session and origin. The notes go with the session. A registered client gets none.
+- **Not on expiry:** a session that expired, as from disuse, sends none: it is no device lost. The ones that end while they live do.
+- **Delivery:** each origin gets a job, `protobase.backchannel-logout`, enqueued before the session is deleted, so a failure to enqueue keeps the session rather than losing its logouts. Each try signs a fresh logout token with the app's [signing keys](#signing-keys), header `typ` `logout+jwt`, with `iss`, `aud` (the origin), `sub`, `sid`, `events`, `iat`, `exp` (2 minutes) and a `jti`, and posts it to `<origin>/api/auth/backchannel-logout`, following no redirect. Anything but `200` tries again: a minute later, doubling up to an hour, then hourly, for seven days in all. An app on a Protobase without back-channel logout keeps its sessions.
 
 
 ## Several origins
