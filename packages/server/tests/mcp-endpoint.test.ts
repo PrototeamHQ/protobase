@@ -76,7 +76,7 @@ const served = async (admin?: AdminOptions, email = 'ana@example.com') => {
   return { app, mcp: tokens.access_token, own }
 }
 
-const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record']
+const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record', 'get_action']
 
 describe('the MCP endpoint', () => {
   it('asks for a token with a challenge naming its metadata, and refuses the app\'s own tokens', async () => {
@@ -113,7 +113,7 @@ describe('the MCP endpoint', () => {
     }
     const writing = await served({ mcp: { writes: true } })
     const written = (await resultOf(await rpc(writing.app, writing.mcp, 'tools/list'))).tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>
-    expect(written.map((tool) => [tool.name, tool.annotations?.readOnlyHint])).toEqual([...records.map((name) => [name, true]), ['create_record', false], ['update_record', false], ['delete_record', false], ['batch_write', false]])
+    expect(written.map((tool) => [tool.name, tool.annotations?.readOnlyHint])).toEqual([...records.map((name) => [name, true]), ['create_record', false], ['update_record', false], ['delete_record', false], ['batch_write', false], ['run_action', false]])
   })
 
   it('refuses a write outside the resources mcp.writes lists, before asking', async () => {

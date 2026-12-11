@@ -85,6 +85,10 @@ export type ServeMcpOptions<Store extends McpStore = SnapshotDb> = {
   admin?: AdminOptions
   /** The resources the app serves, the fixture's by default. */
   resources?: CreateAdminInput['resources']
+  /** `createAdmin`'s views, dialogs and functions, such as the actions a test runs. */
+  views?: CreateAdminInput['views']
+  dialogs?: CreateAdminInput['dialogs']
+  functions?: CreateAdminInput['functions']
   /** Wraps the app's `betterAuthAuthenticator` before `createAdmin`, as a host with its own role mapping does. */
   authenticate?: (own: BetterAuthAuthenticator) => Authenticator
 }
@@ -93,7 +97,7 @@ export type ServeMcpOptions<Store extends McpStore = SnapshotDb> = {
  * An app with MCP on, on a copy of the migrated store, with Ana (sales and accountant) and Root (admin); on `existing`,
  * a store served before, with its users as they are. Without the stores, it serves on `existing` and `db`.
  */
-export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpStores | undefined, { auth: options = {}, existing, db = stores?.fixture.db, workflows, files, tenant, admin, resources = allResources, authenticate: wrap = (own) => own }: ServeMcpOptions<Store> = {}) => {
+export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpStores | undefined, { auth: options = {}, existing, db = stores?.fixture.db, workflows, files, tenant, admin, resources = allResources, views, dialogs, functions, authenticate: wrap = (own) => own }: ServeMcpOptions<Store> = {}) => {
   if (!db || !(existing ?? stores)) throw new Error('serveMcp serves on the stores, or on a store and a database of its own')
   const store: Store | SnapshotDb = existing ?? (await stores!.migrated.clone())
   const auth = await authOn(store, options)
@@ -110,7 +114,7 @@ export const serveMcp = async <Store extends McpStore = SnapshotDb>(stores: McpS
     await createUser(auth, { email: 'bo@example.com', password, role: 'sales' })
   }
   const authenticate = betterAuthAuthenticator({ auth, ...(tenant !== undefined && { tenant }) })
-  const app = createAdmin({ resources, db, authenticate: wrap(authenticate), auth, ...(workflows && { workflows }), ...(files && { files }), ...(admin && { options: admin }) })
+  const app = createAdmin({ resources, db, authenticate: wrap(authenticate), auth, ...(workflows && { workflows }), ...(files && { files }), ...(views && { views }), ...(dialogs && { dialogs }), ...(functions && { functions }), ...(admin && { options: admin }) })
   const address = `198.51.100.${++client}`
 
   type Init = { body?: unknown; form?: Record<string, string>; cookie?: string; headers?: Record<string, string>; method?: string; from?: string | null }
