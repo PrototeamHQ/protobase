@@ -33,8 +33,12 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [OpenID Connect providers](/reference/auth/#platform-sign-in-providers): A host adds OpenID Connect providers for people who already have an account, each with its own id, name and ways to sign in.
 - [Devices](/reference/auth/#device-accounts): A provider that signs in phones links each device as an account of its own, which the person signs out for good from the Devices tab.
 - [Token sign-in](/reference/auth/#token-sign-in): A client that holds a fresh ID token from that provider for this app signs in with it once, in place of an emailed code, and gets the app's own session, with the app's second step when one is on.
+- [Sessions by device](/reference/auth/#token-sign-in): A session a phone began with a provider's token is listed by the phone's own name, and signing it out says how to keep the phone out for good.
+- [Back-channel logout](/reference/auth/#back-channel-logout): Signing a phone out at the provider it signed in with ends its sessions in the app too, at once.
 - [Being an OpenID provider](/reference/auth/#openid-provider-for-other-apps): The app vouches for its people's verified addresses to other apps its admin registers, or its config declares, such as its own phone app, which sign them in without asking them to allow it, and lets a phone app get a sign-in token for each of those apps, or for any app at the origins it names by pattern, without a browser.
 - [Grant subjects](/reference/auth/#grant-subjects): Each sign-in of a phone app gets a subject of its own instead of the person's id, and names its device, so the apps it signs in to see every device apart.
+- [Address subjects](/reference/auth/#grant-subjects): The apps a person signs in to through this app know them by a hash of their verified address, which stays the same when they sign up again, and each phone by a session id of its own for each app.
+- [Back-channel logout to other apps](/reference/auth/#back-channel-logout-to-the-origins): Signing a phone out of this app signs it out of every app it signed in to with this app's tokens, retried until each app answers.
 - [Staff sign-in](/reference/auth/#staff-sign-in): The team that runs an app signs in as a person to help them, with a reason and a log entry.
 - [Roles](/reference/auth/#roles): A user holds one or more roles and switches between them without signing in again.
 - [Organizations](/reference/auth/#organizations): People work in one organization at a time, see only its records, and are invited with their own roles.

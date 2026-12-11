@@ -25,7 +25,7 @@ describe('protobase migration', () => {
       format: 1,
       protobaseVersion: '1.0.0',
       endsAt: { id: '00000000-0000-4000-8000-000000000001' },
-      model: { auth: { modules: { auth: { lastStep: 8 }, two_factor: { lastStep: 1 }, passkeys: { lastStep: 2 }, sign_in_policy: { lastStep: 1 }, staff_sign_in: { lastStep: 2 } } } },
+      model: { auth: { modules: { auth: { lastStep: 9 }, two_factor: { lastStep: 1 }, passkeys: { lastStep: 2 }, sign_in_policy: { lastStep: 1 }, staff_sign_in: { lastStep: 2 } } } },
       decisions: { modules: { kept: [], archived: [] }, organizations: { everOn: false, defaultOrganization: null } },
     })
   })
@@ -60,7 +60,7 @@ describe('protobase migration', () => {
     expect(text).toContain('-- auth 7 token_revocations:')
     expect(text).not.toContain('-- auth 3 ')
     expect(text).not.toMatch(/create table[^(]*auth_migrations/)
-    expect((await readSnapshot(dir))!).toMatchObject({ protobaseVersion: '1.1.0', model: { auth: { modules: { auth: { lastStep: 8 } } } } })
+    expect((await readSnapshot(dir))!).toMatchObject({ protobaseVersion: '1.1.0', model: { auth: { modules: { auth: { lastStep: 9 } } } } })
   })
 
   it('records that organizations were on', async () => {

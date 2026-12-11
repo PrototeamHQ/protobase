@@ -116,3 +116,22 @@ export const LinkedDevices: StoryObj<DevicesSectionProps> = {
     expect(args.onSignOutLink).toHaveBeenCalledWith('link-1')
   },
 }
+
+const providerSession: DeviceSession = { ...phoneApp, token: 'provider-phone', provider: 'central', device: "Sanne's phone" }
+
+/** A session a provider's token began is named by its device; its sign-out says the provider can sign it in again until it is signed out there. */
+export const ProviderSession: StoryObj<DevicesSectionProps> = {
+  tags: ['play'],
+  args: { sessions: [sessions[2]!, providerSession], providers: [{ id: 'central', name: 'Central' }], ...actions },
+  render: (args) => <DevicesSection {...args} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const rows = canvas.getAllByRole('listitem')
+    expect(rows.map((row) => row.querySelector('bdi')?.textContent)).toEqual(['Chrome on macOS', "Sanne's phone"])
+    await userEvent.click(within(rows[1]!).getByRole('button', { name: 'Sign out' }))
+    const dialog = within(within(document.body).getByRole('dialog', { name: "Sign out Sanne's phone?" }))
+    expect(dialog.getByText('It can sign in again through Central the next time it opens. To keep it out, sign it out at Central as well.')).toBeVisible()
+    await userEvent.click(dialog.getByRole('button', { name: 'Sign out' }))
+    expect(args.onSignOut).toHaveBeenCalledWith('provider-phone')
+  },
+}

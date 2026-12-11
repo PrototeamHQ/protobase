@@ -149,6 +149,41 @@ describe('token sign-in through the platform provider', () => {
     expect(unlinked.status).toBe(200)
   })
 
+  it("records the provider, the token's sid and the device's name on the session, which lists them but the sid", async () => {
+    const { auth, store, request, tokenSignIn } = await serve()
+    await createUser(auth, { email: 'octo@example.com', password, role: 'user' })
+    const cookie = cookiesOf(await tokenSignIn({ sid: 'phone-at-provider', device_name: " Sanne's phone " })).join('; ')
+    expect((await store.query(`select sign_in_provider, sign_in_sid, device_name from session where sign_in_provider is not null`)).rows).toEqual([
+      { sign_in_provider: 'github', sign_in_sid: 'phone-at-provider', device_name: "Sanne's phone" },
+    ])
+    const [listed] = (await (await request('/list-sessions', { cookie })).json()) as Record<string, unknown>[]
+    expect(listed).toMatchObject({ signInProvider: 'github', deviceName: "Sanne's phone" })
+    expect(listed).not.toHaveProperty('signInSid')
+  })
+
+  it('records the provider alone for a token without a sid or a device name', async () => {
+    const { auth, store, tokenSignIn } = await serve()
+    await createUser(auth, { email: 'octo@example.com', password, role: 'user' })
+    expect((await tokenSignIn()).status).toBe(200)
+    expect((await store.query(`select sign_in_provider, sign_in_sid, device_name from session where sign_in_provider is not null`)).rows).toEqual([
+      { sign_in_provider: 'github', sign_in_sid: null, device_name: null },
+    ])
+  })
+
+  it('records the sign-in on the session the second step starts', async () => {
+    const { auth, store, request, signIn, tokenSignIn } = await serve()
+    await createUser(auth, { email: 'octo@example.com', password, role: 'user' })
+    const cookie = await signIn('octo@example.com')
+    const { totpURI } = (await (await request('/two-factor/enable', { cookie, body: { password } })).json()) as { totpURI: string }
+    expect((await request('/two-factor/verify-totp', { cookie, body: { code: authenticatorCode(totpURI) } })).status).toBe(200)
+
+    const pending = cookiesOf(await tokenSignIn({ sid: 'phone-at-provider', device_name: "Sanne's phone" })).join('; ')
+    expect((await request('/two-factor/verify-totp', { cookie: pending, body: { code: authenticatorCode(totpURI) } })).status).toBe(200)
+    expect((await store.query(`select sign_in_provider, sign_in_sid, device_name from session where sign_in_provider is not null`)).rows).toEqual([
+      { sign_in_provider: 'github', sign_in_sid: 'phone-at-provider', device_name: "Sanne's phone" },
+    ])
+  })
+
   it('still refuses linking with a token from a session', async () => {
     const { auth, platform, request, signIn } = await serve()
     await createUser(auth, { email: 'sanne@example.com', password, role: 'user' })

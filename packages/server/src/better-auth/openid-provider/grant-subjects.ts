@@ -2,6 +2,7 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { base64url, decodeJwt } from 'jose'
 import { storedToken } from '../mcp/refresh-reuse'
+import { addressSubject } from './session-ids'
 
 type Context = { context: { getPlugin: (id: string) => unknown } }
 type SignEndpoint = (input: Record<string, unknown>) => Promise<{ response: { token: string } }>
@@ -47,12 +48,13 @@ const answerOf = (returned: unknown) => {
 }
 
 /**
- * Makes the `sub` of every ID token the token endpoint issues to a client the subject of its grant (`grantSubject`),
- * never the person's id: a fresh sign-in at the provider is a new grant with a new subject, and its refresh tokens keep
- * it. The grant of a code is the code itself, and of a refresh token the one it was issued for, read before the
- * provider rotates it. The token exchange sets its own (`exchangeIdToken`).
+ * Makes the `sub` of every ID token the token endpoint issues to a client the subject `subject` names, never the
+ * person's id. With `grant`, the subject of its grant (`grantSubject`): a fresh sign-in at the provider is a new grant
+ * with a new subject, and its refresh tokens keep it. The grant of a code is the code itself, and of a refresh token the
+ * one it was issued for, read before the provider rotates it. With `address`, the subject of the person's address
+ * (`addressSubject`), read by the id the provider put in `sub`. The token exchange sets its own (`exchangeIdToken`).
  */
-export const grantSubjectsPlugin = () => {
+export const subjectsPlugin = (subject: 'grant' | 'address') => {
   // The grant each request's refresh token belongs to, by the request's context, which both hooks share.
   const grants = new WeakMap<object, string>()
   const matcher = (context: { path?: string; body?: unknown }) => {
@@ -60,11 +62,11 @@ export const grantSubjectsPlugin = () => {
     return context.path === '/oauth2/token' && (grant === 'authorization_code' || grant === 'refresh_token')
   }
   return {
-    id: 'protobase-grant-subjects',
+    id: 'protobase-subjects',
     hooks: {
       before: [
         {
-          matcher,
+          matcher: (context) => subject === 'grant' && matcher(context),
           handler: createAuthMiddleware(async (ctx) => {
             const { grant_type: grant, code, refresh_token: refresh } = (ctx.body ?? {}) as TokenBody
             if (grant === 'authorization_code' && typeof code === 'string') grants.set(ctx.context, await storedToken(code))
@@ -79,8 +81,14 @@ export const grantSubjectsPlugin = () => {
           matcher,
           handler: createAuthMiddleware(async (ctx) => {
             const answer = answerOf(ctx.context.returned)
+            if (!answer) return
+            if (subject === 'address') {
+              const user = await ctx.context.internalAdapter.findUserById(String(decodeJwt(answer.id_token).sub))
+              if (!user) return
+              return ctx.json({ ...answer, id_token: await resignedIdToken(ctx, answer.id_token, await addressSubject(user.email)) })
+            }
             const grant = grants.get(ctx.context)
-            if (!answer || !grant) return
+            if (!grant) return
             return ctx.json({ ...answer, id_token: await resignedIdToken(ctx, answer.id_token, await grantSubject(grant)) })
           }),
         },

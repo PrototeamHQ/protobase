@@ -139,6 +139,8 @@
     "signOut": "Sign out",
     "signOutDevice": "Sign out {name}?",
     "signOutDeviceDescription": "It has to sign in again to use your account.",
+    "signOutProviderSessionDescription": "It can sign in again through {provider} the next time it opens. To keep it out, sign it out at {provider} as well.",
+    "signOutProviderSessionDescriptionUnnamed": "It can sign in again through the service it signed in with the next time it opens. To keep it out, sign it out there as well.",
     "signOutLinkedDeviceDescription": "It is signed out for good: it cannot sign in to your account again.",
     "deviceThrough": "{device} ({provider})",
     "linkedOn": "Linked {date}",
