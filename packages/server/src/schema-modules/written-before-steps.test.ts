@@ -22,9 +22,10 @@ const before = (path: string) => readFileSync(new URL(`../${path}/written-before
 // A resource with one derived value.
 const notes = resource('notes').table('notes').fields({ id: f.integer(), summary: f.text().optional().readOnly() }).primaryKey((r) => r.id).derived('summary', { into: (r) => r.summary, reads: [] })
 
-// The statements of a replaceable at a later version than it had then, by feature, left out of both sides: the relay's
-// sessions function, which also ends the session's live tokens since version 2.
-const replacedSince: Record<string, RegExp> = { relay: /^(create or replace|comment on) function relay\.session_ended\(\)/ }
+// The statements of a replaceable at a later version than it had then, or of a step added since, by feature, left out of
+// both sides: the relay's sessions function, which also ends the session's live tokens since version 2, and derived's
+// step 2, which gives its tables without a key a replica identity.
+const replacedSince: Record<string, RegExp> = { relay: /^(create or replace|comment on) function relay\.session_ended\(\)/, derived: /^alter table "derived"\."(reads|pending)" replica identity full$/ }
 const without = (statements: Set<string>, replaced: RegExp | undefined) => new Set([...statements].filter((statement) => !replaced?.test(statement)))
 
 describe('the schema modules that had a migration of their own before', () => {
