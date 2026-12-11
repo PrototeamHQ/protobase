@@ -61,6 +61,9 @@ const toPage = <T>(body: Json, response: Response, origin: string | undefined): 
   ...(response.headers.get('protobase-live') && { liveToken: response.headers.get('protobase-live')! }),
 })
 
+/** The `Prefer` header of a read that asks for a live token. */
+const preferLive = (live: NonNullable<ListParams['live']>) => (live === true ? 'live' : `live; every=${live.every}`)
+
 /** How `invoke` calls a function: GET without a body, POST with one, unless `method` says otherwise. */
 export type InvokeOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -127,7 +130,7 @@ export const createClient = (options: ClientOptions = {}) => {
       method: 'POST',
       path: `/${nameOf(resource)}:search`,
       body: { ...wire, fields: params?.fields, labels: labelEntries(params?.labels) },
-      ...(params?.live && { headers: { prefer: 'live' } }),
+      ...(params?.live && { headers: { prefer: preferLive(params.live) } }),
     })
     return toPage<RecordOf<R>>(await response.json(), response, origin)
   }
@@ -135,7 +138,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const list = async <R extends ResourceRef>(resource: R, params?: ListParams) => {
     const query = queryString(listWire(params))
     if (query.length > longestListQuery) return search(resource, params)
-    const response = await send({ method: 'GET', path: `/${nameOf(resource)}`, query, ...(params?.live && { headers: { prefer: 'live' }, cache: 'no-store' as const }) })
+    const response = await send({ method: 'GET', path: `/${nameOf(resource)}`, query, ...(params?.live && { headers: { prefer: preferLive(params.live) }, cache: 'no-store' as const }) })
     return toPage<RecordOf<R>>(await response.json(), response, origin)
   }
 

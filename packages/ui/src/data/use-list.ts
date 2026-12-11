@@ -14,7 +14,7 @@ export type UseListParams = {
   startToken?: string
   enabled?: boolean
   /** Asks for a live token of each page's read (`client.list`'s `live`), which `useLiveList` follows the query with. */
-  live?: true
+  live?: true | { every: number }
   /** TanStack Query's `refetchInterval`: refetch every so many milliseconds, `false` to stop, or a function of the query. */
   refetchInterval?: UseInfiniteQueryOptions<ListPage<Row>, Error, InfiniteData<ListPage<Row>>, QueryKey, string>['refetchInterval']
 }
@@ -27,7 +27,7 @@ type ListRequest = Pick<UseListParams, 'filter' | 'orderBy' | 'pageSize' | 'fiel
 export const listPagesQuery = (client: Client, resource: string, { filter, orderBy, pageSize = 50, fields, labels, startToken = '', live }: ListRequest) => {
   const text = filterText(filter) ?? ''
   return {
-    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : []), ...(live ? ['live'] : [])],
+    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : []), ...(live ? ['live', live === true ? 0 : live.every] : [])],
     initialPageParam: startToken,
     queryFn: ({ pageParam }: { pageParam: string }): Promise<ListPage<Row>> => client.list(resource, { filter: text, orderBy, pageSize, fields, labels, pageToken: pageParam, ...(live && { live }) }),
     getNextPageParam: (last: ListPage<Row>) => last.nextPageToken || undefined,
