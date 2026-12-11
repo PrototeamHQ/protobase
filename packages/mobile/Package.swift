@@ -15,7 +15,12 @@ let package = Package(
     targets: [
         .target(
             name: "ProtobaseMobile",
-            dependencies: [.product(name: "Capacitor", package: "capacitor-swift-pm")],
-            path: "ios/Sources/ProtobaseMobile")
+            dependencies: ["ProtobasePageScripts", .product(name: "Capacitor", package: "capacitor-swift-pm")],
+            path: "ios/Sources/ProtobaseMobile"),
+        // The scripts the plugins run in the page before its own, which the Android app takes from the same folder.
+        .target(
+            name: "ProtobasePageScripts",
+            path: "page-scripts",
+            resources: [.copy("assets/public/protobase-push-provider.js")])
     ]
 )

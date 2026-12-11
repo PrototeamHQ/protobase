@@ -20,11 +20,11 @@ describe('pinnedPackages', () => {
   })
 })
 
-/** A hash of the native sources @protobase/mobile publishes: its `files` under android/ and ios/ and its Package.swift, path and content. */
+/** A hash of the native sources @protobase/mobile publishes: its `files` under android/, ios/ and page-scripts/ and its Package.swift, path and content. */
 const nativeSources = () => {
   const root = path.join(import.meta.dirname, '../../../mobile')
   const walk = (file: string): string[] => (statSync(path.join(root, file)).isDirectory() ? readdirSync(path.join(root, file)).flatMap((name) => walk(path.posix.join(file, name))) : [file])
-  const files = mobilePackage.files.filter((file) => /^(android|ios)\/|^Package\.swift$/.test(file)).flatMap((file) => walk(file.replace(/\/$/, ''))).sort()
+  const files = mobilePackage.files.filter((file) => /^(android|ios|page-scripts)\/|^Package\.swift$/.test(file)).flatMap((file) => walk(file.replace(/\/$/, ''))).sort()
   const hash = createHash('sha256')
   for (const file of files) hash.update(`${file}\0`).update(readFileSync(path.join(root, file))).update('\0')
   return hash.digest('hex')
@@ -39,7 +39,7 @@ describe('pinnedNative', () => {
   })
 
   it('names the native sources @protobase/mobile publishes by its native contract', () => {
-    const recorded = { contract: 17, sources: '29649f344aab4dde073cf67765592057b88eb470219a5559da9c7cdb1755bd77' }
+    const recorded = { contract: 18, sources: '2be4f55909e617bf7a3ea4c235280e16b2d8eab1c321f9ebfb12ca9c55f372c1' }
     expect({ contract: mobilePackage.nativeContract, sources: nativeSources() }, 'the native sources of @protobase/mobile changed: raise nativeContract in its package.json, then record both here').toEqual(recorded)
   })
 })
