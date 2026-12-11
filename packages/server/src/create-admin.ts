@@ -19,6 +19,7 @@ import type { AppIdentity } from './app-identity'
 import type { AppIcons } from './web-app/app-icons'
 import { apiKeySettings } from './api-keys/api-key-settings'
 import { apiKeyCaller } from './api-keys/resolve-caller'
+import { withSupabaseCallers } from './api-keys/caller-session'
 import { jwtVerifier } from './auth/jwt'
 import { unauthorized } from './problem'
 import { realtimeApp } from './realtime/realtime-app'
@@ -588,7 +589,10 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   if (engine) app.route(workflowTypesPath(systemPath), guarded((routes) => void routes.route('/', workflowTypesRoute(deps, engine.types.types, engine.customTypes, engine.types.templates))))
   if (engine) app.route(workflowRunsPath(systemPath), guarded((routes) => void routes.route('/', workflowTraceRoute(deps, engine.readTrace))))
-  if (relay) app.route(relayTicketPath(systemPath), guarded((routes) => void routes.route('/', relay.routes()), withAnonymous(authenticate, options.roles)))
+  // A relay ticket for a page signed in with the app's own sign-in, or with supabase-js's key and access token.
+  const supabaseCaller = servesKeys ? apiKeyCaller({ keys: apiKeys, verify: verifyToken ?? verifyGoTrue }) : undefined
+  const ticketCaller = withAnonymous(authenticate, options.roles)
+  if (relay) app.route(relayTicketPath(systemPath), guarded((routes) => void routes.route('/', relay.routes()), supabaseCaller ? withSupabaseCallers(ticketCaller, supabaseCaller) : ticketCaller))
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
   if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))
@@ -606,9 +610,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The notices are read only while a page or channel listens.
   const feed = tableFeed({ db, schema: changes, report })
   // supabase-js's `from()`, `rpc()`, `channel()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
-  if (servesKeys) {
-    const verify = verifyToken ?? (auth ? jwtVerifier(goTrueTokens({ auth })) : () => Promise.reject(unauthorized('This app signs no user tokens')))
-    const caller = apiKeyCaller({ keys: apiKeys, verify })
+  if (supabaseCaller) {
+    const caller = supabaseCaller
     // `from()` and `rpc()` under the tables' RLS.
     app.route(restPath, restRoutes({ deps: { ...deps, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
     // `postgres_changes` of the live resources under the tables' RLS, broadcasts and presence.
