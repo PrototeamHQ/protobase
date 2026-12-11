@@ -5,10 +5,6 @@ description: Follow every committed change of a live resource from the database'
 
 The change feed is every committed change of the app's database, read from its write-ahead log (WAL) by [protobase-changes](https://github.com/PrototeamHQ/protobase-changes), the open source changes service. It follows one logical replication slot per app database, matches each changed row against the conditions of the [live tokens](/reference/live/#live-tokens) the app issued, and gives each match a cursor to resume after. Nothing in the app writes for it: no trigger, no outbox and no job per change.
 
-:::caution[In development]
-Live queries reach the feed through the [relay](/reference/realtime-relay/) only, from pages and from a backend signed in as a person. The service's own pull endpoints, destinations and archive are not reachable from an app yet (see [Not reachable yet](#not-reachable-yet)).
-:::
-
 ## How it fits together
 
 The app decides access, the relay holds the sockets, and the changes service reads the WAL and matches:
