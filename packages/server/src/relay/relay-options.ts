@@ -1,4 +1,4 @@
-import { peopleChannel } from './presence-commands'
+import { peopleChannel } from './people-channel'
 
 /** Where a channel resource's membership comes from: a resource whose records each put one person in one channel. */
 export type RelayMembers = {

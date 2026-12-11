@@ -3,7 +3,7 @@ import { channelName, joinedCommand } from './change-commands'
 import { usersInGroups } from './command-users'
 import { organizationChannels } from './organization-channels-sql'
 import { organizationResources, organizationsOf, type OrganizationMembers } from './organization-members'
-import { organizationPeopleChannel } from './presence-commands'
+import { organizationPeopleChannel } from './people-channel'
 import type { MembersCommand, RelayCommand } from './relay-commands'
 import type { RelayModels } from './relay-models'
 

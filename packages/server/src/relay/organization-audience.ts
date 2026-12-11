@@ -3,7 +3,7 @@ import type { ResourceChange } from '../changes/resource-change'
 import { channelName, organizationsNoticed, type ChannelMembers, type OrganizationMembership } from './change-commands'
 import { organizationChannels, organizationsReached, organizationWide } from './organization-channels-sql'
 import { membersOf, organizationResources, organizationsOf, type OrganizationMembers } from './organization-members'
-import { organizationPeopleChannel } from './presence-commands'
+import { organizationPeopleChannel } from './people-channel'
 import type { RelayModels } from './relay-models'
 
 // The channel records that reach their whole organization reach it through the auth store's member table, which
