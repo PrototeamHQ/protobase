@@ -77,6 +77,8 @@ In an app with the relay, each page follows its live resources on the relay's on
 - When the relay's changes service no longer has every change since the cursor, the live query starts again from a new read, and the resource is read again.
 - The relay's `people` channel carries `refresh`, which reads everything again with new tokens, and `rings`, for the calls that ring the person.
 
+[Change feed](/reference/change-feed/) says what serves these live queries and how a backend follows them too, such as to copy a resource into another database.
+
 A resource the relay cannot keep live is read again every 30 seconds instead, and whenever the window gets the focus again, as every query is. That happens when the read gives no token, when the relay has no changes service or lost it, and while the socket is down. Polling stops at the resource's next change. A token read that got no answer is tried again at each poll, until the join succeeds. A resource live from others, given in `polled`, is always polled this way. <gap>A resource live from others (`.live({ reads })`) cannot update at once over the relay because live queries of the resources it reads are not implemented.</gap> <gap>Pages under `protobase dev` cannot take live updates over its relay, and poll instead, because running a change stream for that relay is not implemented.</gap>
 
 ## Resources backed by a view
