@@ -15,8 +15,11 @@ const changeResource = ({ table }: ResourceModel) => {
   return table.schema && table.schema !== 'public' ? `${table.schema}.${table.name}` : table.name
 }
 
-/** What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned. */
-export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[] }
+/**
+ * What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned, and
+ * `every`, to hear at most once per that many milliseconds, the latest change of each row by the model's key.
+ */
+export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[]; every?: number }
 
 export type LiveTokens = {
   /** Whom a token would be for, before the read's transaction opens; undefined when the caller gets none. */
@@ -45,7 +48,8 @@ export const liveTokens = (options: { app: string; ticketKey: string; sessionEnd
       if (filter && !where) return
       const { rows } = await sql<{ snapshot: string; revocable: boolean }>`select pg_current_snapshot()::text as snapshot, ${sql.raw(revocationsTableExists)} as revocable`.execute(trx)
       if (!rows[0]!.revocable) return
-      const claims = { subs: [{ resource, ...(where && { where }) }], fields: read.fields, snapshot: rows[0]!.snapshot }
+      const bundle = read.every && { every: read.every, key: read.model.primaryKey.map((name) => read.model.fields[name]!.column) }
+      const claims = { subs: [{ resource, ...(where && { where }), ...bundle }], fields: read.fields, snapshot: rows[0]!.snapshot }
       return sealLiveToken(await key, options.app, claims, subject)
     },
   }

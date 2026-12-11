@@ -1,3 +1,4 @@
+import type { LiveAsk } from './live/token/live-preference'
 import type { QueryResult } from 'kysely'
 import { assertFilterRequirements, countOf, countUpToQuery, estimateOf, estimateQueries, listPage, listPerValueQuery, listPlan, perValuePage, seekToPosition } from '@protobase/query'
 import type { FilterExpr } from '@protobase/schema'
@@ -31,9 +32,10 @@ export const exactCountLimit = 10_000
  * `labels` names the records the returned relations point at, each read under the related resource's own access, and
  * `photos` brings each record's first photos, read under the photos' resource's own access. `limit_per` keeps the first
  * rows per value of a field, by value and in the list's order within each, with no further page. `live` asks for a live
- * token of the read (`token`), for a live resource when the app has one to give: the read then runs in one snapshot.
+ * token of the read (`token`), for a live resource when the app has one to give, which hears at most once per `live.every`
+ * milliseconds when it says: the read then runs in one snapshot.
  */
-export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr, live = false) => {
+export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr, live: LiveAsk | false = false) => {
   const params = jump ? parseParams(seekParams, input) : parseParams(listParams, input)
   const access = await requestAccess(deps, entry, session)
   requireOperation(access, 'list')
@@ -99,7 +101,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
       Promise.all([
         permitted ? rowPermissions(trx, access, rows) : undefined,
         params.labels !== undefined ? relatedLabels(trx, labels, rows) : undefined,
-        subject && deps.liveTokens!.seal(trx, subject, { model: queryModel, scope, ...(filter && { filter }), fields: columns ?? Object.keys(model.fields) }),
+        subject && deps.liveTokens!.seal(trx, subject, { model: queryModel, scope, ...(filter && { filter }), fields: columns ?? Object.keys(model.fields), ...(live && live.every && { every: live.every }) }),
       ]),
     )
     return {
