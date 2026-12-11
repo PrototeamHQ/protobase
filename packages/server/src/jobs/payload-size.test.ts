@@ -13,7 +13,7 @@ describe('checkPayloadSize', () => {
   it('refuses one byte more, naming the job and the way out', () => {
     expect(() => checkPayloadSize('reports.build', ofBytes(maxPayloadBytes + 1))).toThrow(PayloadTooLarge)
     expect(() => checkPayloadSize('reports.build', ofBytes(maxPayloadBytes + 1))).toThrow(
-      `Job "reports.build" has a payload of ${maxPayloadBytes + 1} bytes as JSON, over the ${maxPayloadBytes} a job may carry: store the data in a table and pass its key in the payload`,
+      `Job "reports.build" has a payload of ${maxPayloadBytes + 1} bytes as JSON, over the ${maxPayloadBytes} a job may carry: store the data in object storage, such as the app's file storage with storeFile from @protobase/server when it configures files, and pass its key in the payload`,
     )
   })
 

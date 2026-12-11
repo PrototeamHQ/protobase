@@ -13,5 +13,5 @@ export class PayloadTooLarge extends Error {
 export const checkPayloadSize = (name: string, data: unknown) => {
   const bytes = Buffer.byteLength(JSON.stringify(data) ?? 'null')
   if (bytes <= maxPayloadBytes) return
-  throw new PayloadTooLarge(`Job "${name}" has a payload of ${bytes} bytes as JSON, over the ${maxPayloadBytes} a job may carry: store the data in a table and pass its key in the payload`)
+  throw new PayloadTooLarge(`Job "${name}" has a payload of ${bytes} bytes as JSON, over the ${maxPayloadBytes} a job may carry: store the data in object storage, such as the app's file storage with storeFile from @protobase/server when it configures files, and pass its key in the payload`)
 }
