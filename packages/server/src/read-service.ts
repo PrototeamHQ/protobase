@@ -1,3 +1,4 @@
+import type { LiveAsk } from './live/token/live-preference'
 import { batchEachQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { presentFiles } from './files/present'
@@ -33,7 +34,7 @@ export const fieldModes = (access: RequestAccess, canUpdate: boolean) => {
  * record-level read rule decides it, which reads no filter: the read then runs in one snapshot. `fields`, the
  * selection of `?fields=`, is checked against the caller's readable fields and is what the token names (`columns`).
  */
-export const readRecord = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], showDeleted = false, live = false, fields?: string) => {
+export const readRecord = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], showDeleted = false, live: LiveAsk | false = false, fields?: string) => {
   const access = await requestAccess(deps, entry, session)
   requireOperation(access, 'read')
   const deleted = deletedRows(access.full, showDeleted)
