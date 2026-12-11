@@ -24,7 +24,8 @@ type Stores = Pick<AuthContext['internalAdapter'], 'createVerificationValue' | '
 
 /**
  * A note about a sign-in waiting for its second step, kept under `prefix` and the identifier of its two-factor cookie
- * until the step is taken: `identifier` names it, `save` writes it, and `take` reads it once and forgets it.
+ * until the step is taken: `identifier` names it, `save` writes it, `read` reads it, `forget` deletes it, and `take`
+ * reads it once and forgets it.
  */
 export const secondStepNote = <Value>(prefix: string) => {
   const identifier = (twoFactorIdentifier: string) => `${prefix}${twoFactorIdentifier}`
@@ -32,6 +33,13 @@ export const secondStepNote = <Value>(prefix: string) => {
     identifier,
     save: async ({ internalAdapter }: { internalAdapter: Stores }, twoFactorIdentifier: string, value: Value, expiresAt: Date) => {
       await internalAdapter.createVerificationValue({ identifier: identifier(twoFactorIdentifier), value: JSON.stringify(value), expiresAt })
+    },
+    read: async ({ internalAdapter }: { internalAdapter: Stores }, twoFactorIdentifier: string) => {
+      const note = await internalAdapter.findVerificationValue(identifier(twoFactorIdentifier))
+      return note ? (JSON.parse(note.value) as Value) : undefined
+    },
+    forget: async ({ internalAdapter }: { internalAdapter: Stores }, twoFactorIdentifier: string) => {
+      await internalAdapter.deleteVerificationByIdentifier(identifier(twoFactorIdentifier))
     },
     take: async ({ internalAdapter }: { internalAdapter: Stores }, twoFactorIdentifier: string) => {
       const note = await internalAdapter.findVerificationValue(identifier(twoFactorIdentifier))

@@ -5,7 +5,7 @@ import type { BetterAuthNames } from './names/better-auth-names'
 import { isEndedSid, savePendingSignIn, saveSessionSignIn } from './ended-sids'
 import { deviceSignedOut, isRefusedAccount } from './platform-devices'
 import { secondStepPaths, setTwoFactorIdentifier, twoFactorCookie } from './second-step-notes'
-import { pendingSignIn, sessionSignIn, sidOf } from './session-sign-in'
+import { pendingSignIn, sessionSignIn, sidOf, type SessionSignIn } from './session-sign-in'
 import type { SignInRefusal } from './sign-in-enforcement'
 import { invalidSignInToken, verifySignInToken, type IdTokenVerification } from './sign-in-token'
 import { saveTokenSession, useSignInToken } from './sign-in-token-uses'
@@ -39,6 +39,10 @@ type Provider = { id: string; idToken?: IdTokenVerification | { verify: unknown 
 
 // The claims of the token a token sign-in posted, which the hook before Better Auth signed in with it verified.
 const postedClaims = (body: unknown) => decodeJwt((body as { idToken: { token: string } }).idToken.token)
+
+// The token sign-in a second step finishes, read before the step spends its challenge, which the note outlives, so the
+// session it starts records the sign-in however late it starts: by the request's auth context, which its hooks share.
+const stepSignIns = new WeakMap<object, { identifier: string; signIn: SessionSignIn }>()
 
 /**
  * Refuses signing in or linking with a posted ID token (`403 TOKEN_SIGN_IN_OFF`), for every provider but those
@@ -76,6 +80,16 @@ export const idTokenSignInPlugin = ({ tokenSignIn = [] }: IdTokenSignInOptions, 
             if (!(await useSignInToken(ctx.context, { ...claims, iss: claims.iss!, exp: claims.exp! }))) throw new APIError('UNAUTHORIZED', signInTokenUsed)
           }),
         },
+        {
+          matcher: (context) => context.path !== undefined && secondStepPaths.includes(context.path),
+          handler: createAuthMiddleware(async (ctx) => {
+            if (tokenSignIn.length === 0) return
+            const identifier = await ctx.getSignedCookie(ctx.context.createAuthCookie(twoFactorCookie).name, ctx.context.secret)
+            if (!identifier) return
+            const signIn = await pendingSignIn.read(ctx.context, identifier)
+            if (signIn) stepSignIns.set(ctx.context, { identifier, signIn })
+          }),
+        },
       ],
       after: [
         {
@@ -85,10 +99,11 @@ export const idTokenSignInPlugin = ({ tokenSignIn = [] }: IdTokenSignInOptions, 
             const cookieName = ctx.context.createAuthCookie(twoFactorCookie).name
             const session = ctx.context.newSession?.session
             if (ctx.path !== '/sign-in/social') {
-              const identifier = session && (await ctx.getSignedCookie(cookieName, ctx.context.secret))
-              const signIn = identifier ? await pendingSignIn.take(ctx.context, identifier) : undefined
+              const step = stepSignIns.get(ctx.context)
+              if (!session || !step) return
+              await pendingSignIn.forget(ctx.context, step.identifier)
               // The provider may have signed its session out while the second step waited: its new session ends at once.
-              if (signIn && !(await saveSessionSignIn(ctx.context, session!.token, signIn))) throw new APIError('UNAUTHORIZED', providerSessionEnded)
+              if (!(await saveSessionSignIn(ctx.context, session.token, step.signIn))) throw new APIError('UNAUTHORIZED', providerSessionEnded)
               return
             }
             const provider = postsIdToken(ctx.path, ctx.body) ? tokenSignInWith(ctx.path, ctx.body, tokenSignIn) : undefined
