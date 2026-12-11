@@ -1,7 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { queryInput } from '../assistant/query-runner/query-input'
 import type { StoreNames } from '../better-auth/store/store-names'
-import { capturedBy } from '../changes/capture-sql'
+import { capturedBy, streamOnly } from '../changes/capture-sql'
 import { changesInput } from '../changes/changes-input'
 import { changesSchema, type EventsOptions } from '../changes/events-options'
 import { hasBuckets } from '../computed/buckets-targets'
@@ -67,7 +67,8 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // Events and history are captured with a dispatch job, events delivered, mentions mailed, AI fields filled and
   // notifications sent by jobs, whose waiting and failed ones webhooks lists, workflows run by them, and time rollups
   // refreshed by one.
-  const changes = captured.some(capturedBy(captured))
+  // A live table only the change stream serves takes no trigger, but the change capture's step logs its old rows whole.
+  const changes = captured.some(capturedBy(captured)) || captured.some(streamOnly)
   const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
   // The history and notices tables live in the changes schema too; rings reach open pages through the notices.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
