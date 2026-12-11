@@ -179,17 +179,29 @@ export const createTriggerSql = (schema: string, trigger: TriggerSpec, table: st
   return `create trigger ${quoteIdent(trigger.name)} ${timing} on ${table} for each row${when} execute function ${quoteIdent(schema)}."capture"(${args})`
 }
 
-/** What one resource's triggers are made from: its table as SQL, the triggers it has, and the names it drops first (`cutNames`). */
-export type ResourceCapture = { table: string; triggers: TriggerSpec[]; replaces?: string[] }
+/**
+ * What one resource's triggers are made from: its table as SQL, the triggers it has, the names it drops first
+ * (`cutNames`), and `replicaFull` for a live table, whose old rows the change stream reads whole.
+ */
+export type ResourceCapture = { table: string; triggers: TriggerSpec[]; replaces?: string[]; replicaFull?: true }
 
-/** One resource's triggers, each dropped and made again, so a trigger of an earlier shape is replaced. */
-export const resourceCaptureSql = (schema: string, { table, triggers, replaces = [] }: ResourceCapture) =>
-  [...replaces.map((name) => `${dropTriggerSql(name, table)};`), ...triggers.flatMap((trigger) => [`${dropTriggerSql(trigger.name, table)};`, `${createTriggerSql(schema, trigger, table)};`])].join('\n')
+/**
+ * One resource's triggers, each dropped and made again, so a trigger of an earlier shape is replaced. A live table logs
+ * its old rows whole (`REPLICA IDENTITY FULL`), so the change stream tells a live query of an update or delete that
+ * takes a row out of it, which the key alone cannot.
+ */
+export const resourceCaptureSql = (schema: string, { table, triggers, replaces = [], replicaFull }: ResourceCapture) =>
+  [
+    ...replaces.map((name) => `${dropTriggerSql(name, table)};`),
+    ...triggers.flatMap((trigger) => [`${dropTriggerSql(trigger.name, table)};`, `${createTriggerSql(schema, trigger, table)};`]),
+    ...(replicaFull ? [`alter table ${table} replica identity full;`] : []),
+  ].join('\n')
 
 /** What the triggers of `model` are made from. */
 export const resourceCapture = (model: ResourceModel): ResourceCapture => {
   const replaces = cutNames(model.table)
-  return { table: tableSql(model), triggers: resourceTriggers(model), ...(replaces.length > 0 && { replaces }) }
+  const live = model.live === true && !model.liveReads
+  return { table: tableSql(model), triggers: resourceTriggers(model), ...(replaces.length > 0 && { replaces }), ...(live && { replicaFull: true as const }) }
 }
 
 /** Drops the triggers a resource on `table` had. */
