@@ -270,11 +270,19 @@ describe('pushFlow taking a user in', () => {
     expect(log).toEqual(['unregister', 'remove device-1'])
   })
 
-  it('drops the registration and its device when the push service refuses the app, reporting it, even when unregistering fails', async () => {
+  it('keeps the registration it holds when the push service refuses to renew it, reporting the refusal', async () => {
     const refusal = refusedByService()
-    const { flow, log, reported, record } = setup({ registerError: refusal, unregisterFails: true, record: { userId: 'alice', endpoint: 'token-0', deviceId: 'device-0' } })
+    const held = { userId: 'alice', endpoint: 'token-0', deviceId: 'device-0' }
+    const { flow, log, reported, record } = setup({ registerError: refusal, record: held })
     await flow.adopt(alice)
     expect(reported).toEqual([refusal])
+    expect(log).toEqual(['register token-1'])
+    expect(record()).toEqual(held)
+  })
+
+  it('drops the registration and its device when the server gives the token to another user, even when unregistering fails', async () => {
+    const { flow, log, record } = setup({ serverAnswers: [conflict('device-held')], unregisterFails: true, record: { userId: 'alice', endpoint: 'token-0', deviceId: 'device-0' } })
+    await flow.adopt(alice)
     expect(log).toContain('remove device-0')
     expect(record()).toBeUndefined()
   })

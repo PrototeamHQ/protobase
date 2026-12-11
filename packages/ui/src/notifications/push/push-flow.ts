@@ -32,8 +32,8 @@ class Superseded extends Error {}
 
 const isRefusal = (error: unknown, slug: 'device-held' | 'other-user') => error instanceof ApiError && error.status === 409 && error.slug === slug
 
-// What leaves push off without a word: the push service refusing the app, or the server giving the device to another user.
-const dropsPush = (error: unknown) => isRegistrationError(error) || isRefusal(error, 'device-held') || isRefusal(error, 'other-user')
+// The server giving the device to another user, which leaves push off here without a word.
+const isTaken = (error: unknown) => isRefusal(error, 'device-held') || isRefusal(error, 'other-user')
 
 // The promise, or nothing once `ms` have passed.
 const within = (ms: number, promise: Promise<unknown>) => Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))])
@@ -153,8 +153,10 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
    * Takes the signed-in user in, on every load and sign-in, never asking for the permission. A registration here for
    * anyone else is dropped. The user's own is registered again, as the provider may have renewed its token, and the
    * device of an older token removed; one left behind after they turned push off is removed. Without one, a user who
-   * turned push on here before is registered again. A turn-off while it registers wins. When push cannot stay on, its
-   * device on the server goes with the record, so nothing keeps sending to a device the record no longer names.
+   * turned push on here before is registered again. A turn-off while it registers wins. The push service refusing the
+   * app is reported and keeps the registration the record holds, which may still deliver; the next load tries again.
+   * When push cannot stay on, its device on the server goes with the record, so nothing keeps sending to a device the
+   * record no longer names.
    */
   const adopt = async (signedIn: PushUser) => {
     const record = await records.read()
@@ -176,8 +178,11 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
         if (choices.of(signedIn.id) === 'off') await drop()
         return
       }
-      if (!dropsPush(error)) throw error
-      if (isRegistrationError(error)) report(error)
+      if (isRegistrationError(error)) {
+        report(error)
+        return
+      }
+      if (!isTaken(error)) throw error
       await endHere(removeRecord())
     }
   }
