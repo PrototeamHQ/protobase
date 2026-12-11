@@ -63,4 +63,15 @@ describe('relayQuery', () => {
     relayQuery({ relay, topic: 'q1', token: 't', onRows: vi.fn(), onStale })
     await vi.waitFor(() => expect(onStale).toHaveBeenCalledTimes(1))
   })
+
+  it('says the query was refused, and not stale, when the changes service refused it', () => {
+    const { relay, hear } = fakeRelay('open')
+    const onStale = vi.fn()
+    const onRefused = vi.fn()
+    relayQuery({ relay, topic: 'q1', token: 't', onRows: vi.fn(), onStale, onRefused })
+    hear().onLive!({ topic: 'live:q1', event: 'phx_close', payload: { reason: 'refused' } })
+    hear().onLive!({ topic: 'live:q1', event: 'phx_close', payload: { reason: 'gap' } })
+    expect(onRefused).toHaveBeenCalledTimes(1)
+    expect(onStale).not.toHaveBeenCalled()
+  })
 })
