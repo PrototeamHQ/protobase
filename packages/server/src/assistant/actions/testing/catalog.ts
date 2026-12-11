@@ -28,7 +28,8 @@ export const actionsOfInvoices: ActionModel[] = [
   { name: 'send', label: 'Send', bulk: false, when: "status = 'draft'", run: { kind: 'flow', steps: [{ dialog: 'send_invoice' }, { call: 'send-invoice', body: { id: '{{id}}', to: '{{@form.to}}', number: '{{@data.preview.number}}' } }] } },
   { name: 'open_site', label: 'Open', bulk: false, run: { kind: 'link', href: 'https://pay.example/{{number}}' } },
   { name: 'view_site', label: 'View on {{host}}', bulk: false, run: { kind: 'link', href: '{{website}}' } },
-  { name: 'transfer', label: 'Transfer', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'pick_owner' }, { call: 'reserve', body: { owner: '{{@form.owner}}' } }, { dialog: 'confirm_owner' }, { call: 'transfer', body: { owner: '{{@form.owner}}' } }] } },
+  { name: 'transfer', label: 'Transfer', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'pick_owner' }, { call: 'reserve', body: { owner: '{{@form.owner}}' } }, { dialog: 'confirm_owner' }, { call: 'transfer', body: { owner: '{{@form.owner}}', note: '{{@form.note}}' } }] } },
+  { name: 'refresh', label: 'Refresh', bulk: false, run: { kind: 'flow', steps: [{ call: 'refresh', body: { id: '{{id}}' } }] } },
   { name: 'print', label: 'Print', bulk: false },
 ]
 
@@ -39,11 +40,11 @@ export const sendInvoice: DialogModel = {
 }
 
 // Transfer picks an owner, reserves them, then confirms one of those the reservation offers, each dialog a form of its own
-const pickOwner: DialogModel = { name: 'pick_owner', resource: 'invoices', tree: node('Dialog', { title: 'Pick an owner' }, node('Segmented', { name: 'owner', label: 'Owner', required: true, choices: [{ id: 'ann', name: 'Ann' }, 'bo'] })) }
+const pickOwner: DialogModel = { name: 'pick_owner', resource: 'invoices', tree: node('Dialog', { title: 'Pick an owner' }, node('Segmented', { name: 'owner', label: 'Owner', required: true, choices: [{ id: 'ann', name: 'Ann' }, 'bo'] }), node('Input', { name: 'note', label: 'Note' })) }
 const confirmOwner: DialogModel = {
   name: 'confirm_owner',
   resource: 'invoices',
-  tree: node('Dialog', { title: 'Confirm' }, node('FunctionData', { name: 'reservation', function: 'reservation', query: { id: '{{id}}' } }, node('Select', { name: 'owner', label: 'Owner', required: true, choices: '{{owners}}' }))),
+  tree: node('Dialog', { title: 'Confirm' }, node('FunctionData', { name: 'reservation', function: 'reservation', query: { id: '{{id}}' } }, node('Select', { name: 'owner', label: 'Owner', required: true, choices: '{{owners}}' })), node('Input', { name: 'note', label: 'Note' })),
 }
 
 export const catalog: ActionCatalog = {

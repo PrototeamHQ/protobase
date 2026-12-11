@@ -13,6 +13,7 @@ describe('the actions the record tools list', () => {
       { name: 'open_site', label: 'Open', kind: 'link' },
       { name: 'view_site', label: 'View on {{host}}', kind: 'link' },
       { name: 'transfer', label: 'Transfer', kind: 'flow' },
+      { name: 'refresh', label: 'Refresh', kind: 'flow' },
       { name: 'print', label: 'Print', kind: 'browser' },
     ])
   })
@@ -22,7 +23,7 @@ describe('the actions the record tools list', () => {
     const read = JSON.parse(await getRecordTool().run({ resource: 'invoices', key: 7, fields: ['number'] }, context))
     expect(read).toMatchObject({ record: { number: 'F-7' }, etag: '"v1"' })
     expect(Object.keys(read.record)).toEqual(['number'])
-    expect(read.actions.map((action: { name: string }) => action.name)).toEqual(['remove', 'summarize', 'send', 'open_site', 'transfer', 'print'])
+    expect(read.actions.map((action: { name: string }) => action.name)).toEqual(['remove', 'summarize', 'send', 'open_site', 'transfer', 'refresh', 'print'])
     expect(records.get).toHaveBeenCalledExactlyOnceWith('invoices', 7, { show_deleted: false })
   })
 

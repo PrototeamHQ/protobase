@@ -48,7 +48,12 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
   // Before anything runs: the first dialog whole when no call comes before it, the others without their reads' choices
   const described = await describeFlow(action.run.steps, resource, catalog, read.record, call)
   const first = parts[0] && lead.length === 0 ? await walk(parts[0].dialog) : undefined
-  const strays = several ? Object.keys(answers).filter((name) => !parts.some((part) => part.dialog === name)).map((name): InputError => ({ input: name, message: text(locale)('noSuchDialog', { name }) })) : []
+  // A flow with several dialogs takes answers by dialog name, and one with none takes no answers at all
+  const strays = several
+    ? Object.keys(answers).filter((name) => !parts.some((part) => part.dialog === name)).map((name): InputError => ({ input: name, message: text(locale)('noSuchDialog', { name }) }))
+    : parts.length === 0
+      ? Object.keys(answers).map((name): InputError => ({ input: name, message: text(locale)('noSuchInput', { name }) }))
+      : []
   const errors = [
     ...strays,
     ...parts.flatMap((part, index) => {
@@ -57,9 +62,11 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
       return flowAnswerErrors(inputs, answersOf(part.dialog), formOf(part.dialog), catalog.texts, locale)
     }),
   ]
+  // The choices' names from the walk that runs, for the first dialog; a later one's reads run after the approval, so its choices show by id
+  const approvedInputs = (index: number) => (index === 0 && first ? first.inputs : described.dialogs[index]!.inputs.map(({ choices: _choices, ...input }) => input))
   const fields = parts.flatMap((part, index) => {
     const title = described.dialogs[index]!.tree.props.title
-    return flowApprovalFields(described.dialogs[index]!.inputs, formOf(part.dialog)).map((field) => (several && typeof title === 'string' ? { ...field, label: `${title} › ${field.label}` } : field))
+    return flowApprovalFields(approvedInputs(index), formOf(part.dialog)).map((field) => (several && typeof title === 'string' ? { ...field, label: `${title} › ${field.label}` } : field))
   })
 
   const run = async () => {
@@ -83,7 +90,9 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
       const refused = checked(part.dialog, walked, form)
       if (refused.length > 0) return JSON.stringify({ error: 'invalid-input', message: text(locale)('refusedAnswers'), errors: refused, ran })
       for (const input of walked.inputs) labels.set(input.name, input.label)
-      scope.form = { ...scope.form, ...choiceIds(walked.inputs, form) }
+      // Each input of this dialog replaces an earlier dialog's of that name, an unanswered one with nothing, as the browser merges its form
+      const unanswered = Object.fromEntries(walked.inputs.map((input) => [input.name, undefined]))
+      scope.form = { ...scope.form, ...unanswered, ...choiceIds(walked.inputs, form) }
       scope.data = { ...scope.data, ...walked.data }
       const refusedCall = await calls(part.calls)
       if (refusedCall) return refusedCall

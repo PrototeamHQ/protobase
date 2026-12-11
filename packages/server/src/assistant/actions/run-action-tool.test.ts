@@ -45,6 +45,18 @@ describe('run_action', () => {
     expect(setup.context.approve).toHaveBeenCalledWith(expect.objectContaining({ fields: [{ label: 'Pick an owner › Owner', value: 'Ann' }, { label: 'Confirm › Owner', value: 'bo' }] }))
   })
 
+  it("clears an earlier dialog's answer that a later dialog asks for again and leaves unanswered, as the browser's form does", async () => {
+    const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } } })
+    await run({ action: 'transfer', inputs: { pick_owner: { owner: 'ann', note: 'urgent' }, confirm_owner: { owner: 'bo' } } }, setup)
+    expect(setup.call).toHaveBeenLastCalledWith('transfer', { method: 'POST', body: { owner: 'bo' } })
+  })
+
+  it('refuses answers to a flow that opens no dialog, and runs it without', async () => {
+    const setup = actionContext()
+    expect(await run({ action: 'refresh', inputs: { typo: 'x' } }, setup)).toEqual({ error: 'invalid-input', message: 'Some answers are refused; nothing ran.', errors: [{ input: 'typo', message: 'typo is no input of this action' }] })
+    expect(await run({ action: 'refresh' }, setup)).toEqual({ ran: [{ call: 'refresh', answer: null }] })
+  })
+
   it('stops a flow at a later dialog that refuses its answers, saying which calls ran', async () => {
     const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } }, reserve: { ok: true, value: null } })
     expect(await run({ action: 'transfer', inputs: { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'cy' } } }, setup)).toEqual({
