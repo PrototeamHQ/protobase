@@ -184,6 +184,11 @@ export type ResourceModel = {
    * database view: its own table is not captured, and a change names no record of it.
    */
   liveReads?: string[]
+  /**
+   * `false` (`.live({ triggers: false })`): its live queries come from the change stream alone, which reads the WAL, so
+   * no trigger captures its changes for live updates, and a write to it costs no more than the write itself.
+   */
+  liveTriggers?: false
   /** The field whose change makes a record's new ETag (`.etagFrom()`), in place of a `version` or `updated_at` column found by name. */
   etagFrom?: string
   /** Whether role wildcards such as `*.read` leave it out, so only `*` and capabilities naming it grant it (`.explicitGrants()`). */

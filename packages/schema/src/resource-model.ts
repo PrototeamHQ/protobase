@@ -38,6 +38,7 @@ export type ResourceState = {
   comments?: boolean
   live?: boolean
   liveReads?: string[]
+  liveTriggers?: false
   explicitGrants?: boolean
   etagFrom?: string
   openExisting?: string[]
@@ -136,6 +137,7 @@ const assembleModel = (state: ResourceState): ResourceModel => {
     ...(state.comments && { comments: true as const }),
     ...(state.live && { live: true as const }),
     ...(state.live && state.liveReads && { liveReads: [...state.liveReads] }),
+    ...(state.live && state.liveTriggers === false && { liveTriggers: false as const }),
     ...(state.explicitGrants && { explicitGrants: true as const }),
     ...(state.etagFrom && { etagFrom: state.etagFrom }),
     ...(state.position && { position: { ...state.position } }),
