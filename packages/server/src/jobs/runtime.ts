@@ -17,6 +17,7 @@ import { clearCurrentJobs, setCurrentJobs, type JobsEnqueuer } from './current'
 import { jobsDatabase } from './database'
 import { jobData, organizationOf } from './job-data'
 import type { EnqueuedJob, EnqueueOptions, JobDefinition } from './job-types'
+import { lanesToWake } from './lanes-to-wake'
 import { enqueueInNewQueue, replaceInNewQueue, type NewQueueJob } from './new-queue'
 import { queueOptions, queueSettingsDiffer, sendOptions, workOptions } from './options'
 import { runJob, validatePayload } from './run-job'
@@ -233,7 +234,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       const job = newQueueJob(definition, checked.value, options)
       const queue = queueOptions(definition.options)
       const id = options.mode === 'replace' ? await replaceInNewQueue(target, name, queue, { ...job, key: options.key!, data }, organization) : (await enqueueInNewQueue(target, name, queue, [job], organization))[0]!
-      await wakeWhenVisible(target, name)
+      await wakeWhenVisible(target, name, 1)
       return id
     }
     // pg-boss runs a group's jobs by their transaction's start, then by id: an ordered job takes its id from the
@@ -253,7 +254,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     }
     const id = options.key === undefined ? await boss.send(name, data as object, send) : await keyed(options.key)
     if (!id) throw new Error(`Job "${name}" was not enqueued`)
-    await wakeWhenVisible(target, name)
+    await wakeWhenVisible(target, name, 1)
     return id
   }
 
@@ -275,7 +276,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     )
     if (unmade.has(name)) {
       const ids = await enqueueInNewQueue(target, name, queueOptions(definition.options), jobs.map(({ options = {} }, n) => newQueueJob(definition, sends[n]!.payload, options)), organization)
-      await wakeWhenVisible(target, name)
+      await wakeWhenVisible(target, name, new Set(ids).size)
       return ids
     }
     const ids: string[] = []
@@ -300,7 +301,8 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         ids[keyed[n]!.place] = row.id
       })
     }
-    await wakeWhenVisible(target, name)
+    // A key listed twice gets one job.
+    await wakeWhenVisible(target, name, new Set(ids).size)
     return ids
   }
 
@@ -339,21 +341,35 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     }
   }
 
+  const lanes = (name: string) => {
+    const worker = workers.get(name)
+    return worker ? boss.getWipData().filter((lane) => lane.workId === worker.id) : []
+  }
+
   // Every lane of the job's worker, so up to its concurrency of the due jobs start at once.
   const wake = (name: string) => {
-    const worker = workers.get(name)
-    if (!worker) return
-    for (const lane of boss.getWipData()) if (lane.workId === worker.id) boss.notifyWorker(lane.id)
+    for (const lane of lanes(name)) boss.notifyWorker(lane.id)
+  }
+
+  // Where the next wake for new jobs starts among each job's lanes.
+  const wakeFrom = new Map<string, number>()
+
+  // As many lanes as there are new jobs, as each lane fetches one: the others keep to their poll rather than each
+  // fetching, to find nothing, for every job enqueued.
+  const wakeFor = (name: string, jobs: number) => {
+    const { ids, next } = lanesToWake(lanes(name), wakeFrom.get(name) ?? 0, jobs)
+    wakeFrom.set(name, next)
+    for (const id of ids) boss.notifyWorker(id)
   }
 
   // A job enqueued in a transaction is not visible before it commits, so its worker wakes after the commit, and not
   // when it rolls back; on a driver other than the app's, the worker's next poll finds it.
-  const wakeWhenVisible = async (target: Db, name: string) => {
+  const wakeWhenVisible = async (target: Db, name: string, jobs: number) => {
     if (!target.isTransaction) {
-      wake(name)
+      wakeFor(name, jobs)
       return
     }
-    await afterCommit(target, () => wake(name))
+    await afterCommit(target, () => wakeFor(name, jobs))
   }
 
   let setup: Awaited<ReturnType<typeof writeWhenAllowed>> | undefined
