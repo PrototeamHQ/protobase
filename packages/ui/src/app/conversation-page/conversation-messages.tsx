@@ -31,6 +31,9 @@ type Props = {
   searchPeople?: PeopleSearch
 }
 
+/** How long a hidden tab keeps following the open conversation, in milliseconds, before it reads it again on its return. */
+const conversationHiddenFor = 60_000
+
 /**
  * The record's messages, the latest page with earlier ones on request, read with the reader's own access and their
  * senders' names in the same read, kept current as the live updates tell of new, changed and deleted ones. They show
@@ -42,7 +45,7 @@ type Props = {
 export const ConversationMessages = ({ page, empty, model, recordKey, me, position, threadTo, searchPeople }: Props) => {
   const { resources, views } = useAdminMeta()
   const senders = [page.sender]
-  const list = useLiveList(model.name, { ...messagesRequest(page, recordKey), fields: messageFields(page, model.primaryKey), labels: listLabels(resources, views, model, senders) })
+  const list = useLiveList(model.name, { ...messagesRequest(page, recordKey), fields: messageFields(page, model.primaryKey), labels: listLabels(resources, views, model, senders), hiddenFor: conversationHiddenFor })
   const oldestFirst = withLabels(resources, model, senders, list.items, list.labels).reverse()
   const key = (row: Record<string, unknown>) => String(keyOf(model, row))
   const { setup, reading, reactionsError, attachmentsError } = useMessageSetup({ page, me, pages: (list.data?.pages ?? []).map((read) => read.items.map(key)), threadTo, searchPeople })
