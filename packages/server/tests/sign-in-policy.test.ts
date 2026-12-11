@@ -1,5 +1,5 @@
 import { Kysely } from 'kysely'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { defaultSignInPolicy } from '../src/better-auth/sign-in-policy'
@@ -99,7 +99,10 @@ describe('the app\'s default policy', () => {
 
     expect((await request('/policy/sign-in', { cookie: root, body: defaultSignInPolicy })).status).toBe(200)
     expect(await status()).toMatchObject({ signInMethods: ['password', 'emailCode', 'passkey'] })
+    // Changed past the app, as another process would, it applies once the policy the app read is no longer kept.
     await store.query(`update sign_in_policy set password = 'sometimes'`)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5_000 })
+    onTestFinished(() => void vi.useRealTimers())
     expect(await status()).toMatchObject({ signInMethods: ['emailCode', 'passkey'] })
   })
 })

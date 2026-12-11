@@ -1,5 +1,5 @@
 import { base64url, calculateJwkThumbprint, decodeJwt, decodeProtectedHeader, importJWK, SignJWT } from 'jose'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { authSchemaMigration } from '../src/better-auth/auth-schema'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import type { CreateAuthOptions } from '../src/better-auth/create-auth'
@@ -146,9 +146,13 @@ describe('the grant', () => {
   })
 })
 
-// The newest sign-in policy row wins; this one requires two-factor authentication of everyone.
-const requireTwoFactor = (store: SnapshotDb) =>
-  store.query(`insert into sign_in_policy (id, password, email_code, passkey, two_factor, staff_access, platform_sign_in, created_at) values ('mcp-policy', 'allowed', 'allowed', 'allowed', 'required', 'allowed', 'allowed', now() + interval '1 day')`)
+// The newest sign-in policy row wins; this one requires two-factor authentication of everyone. Written past the app, as
+// another process would, it applies once the policy the app read 5 seconds before is no longer kept.
+const requireTwoFactor = async (store: SnapshotDb) => {
+  await store.query(`insert into sign_in_policy (id, password, email_code, passkey, two_factor, staff_access, platform_sign_in, created_at) values ('mcp-policy', 'allowed', 'allowed', 'allowed', 'required', 'allowed', 'allowed', now() + interval '1 day')`)
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5_000 })
+  onTestFinished(() => void vi.useRealTimers())
+}
 
 describe('who cannot allow a client', () => {
   it('someone without the setup the sign-in policy requires: sent to the connect page, refused there, and refused at refresh', async () => {
