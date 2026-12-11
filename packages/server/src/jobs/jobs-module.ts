@@ -2,7 +2,7 @@ import { CompiledQuery } from 'kysely'
 import type { Db } from '@protobase/query'
 import { moduleDifference } from '../schema-modules/module-difference'
 import { noInput, type ModuleModel, type SchemaModule } from '../schema-modules/schema-module'
-import { functionsSql, functionsVersion } from './functions-sql'
+import { functionsCompatibleFrom, functionsSql, functionsVersion } from './functions-sql'
 import { jobsSchema } from './schema'
 import { pgBoss45 } from './steps/001-pg-boss-45'
 
@@ -73,8 +73,7 @@ export const jobsModule: SchemaModule = {
   label: 'the jobs schema',
   title: 'The jobs schema this version of Protobase needs',
   steps: [{ step: 1, name: 'pg_boss_45', title: "pg-boss's tables at its schema version 45", additive: true, sql: () => pgBoss45 }],
-  // Not marked compatible with an earlier version: the code of one before it is not known to run on them.
-  replaceables: [{ name: 'functions', title: "Protobase's functions of the jobs schema", version: functionsVersion, compatibleFrom: functionsVersion, sql: () => functionsSql(jobsSchema) }],
+  replaceables: [{ name: 'functions', title: "Protobase's functions of the jobs schema", version: functionsVersion, compatibleFrom: functionsCompatibleFrom, sql: () => functionsSql(jobsSchema) }],
   resourceReplaceables: [],
   read: readJobs,
 }

@@ -95,6 +95,30 @@ describe('jobs from SQL', () => {
     expect((await row(db, await enqueued(sql`select jobs.enqueue('x') as id`)))!.data).toBeNull()
   })
 
+  it("finds a key's waiting job with one index probe, however many jobs the queue keeps, and a retrying one too", async () => {
+    const db = await jobsDb()
+    const enqueue = async () => (await sql<{ id: string }>`select jobs.enqueue('deliver', '{}', key => 'k1') as id`.execute(db)).rows[0]!.id
+    const waiting = await enqueue()
+    await sql`insert into jobs.job (name, singleton_key, state, upsert_by_key, policy)
+      select 'deliver', 'k' || (n % 1000), 'completed', true, 'standard' from generate_series(1, 20000) n`.execute(db)
+    await sql`analyze jobs.job`.execute(db)
+    // The lookup in jobs.enqueue, as PL/pgSQL plans it once it keeps a generic plan, and with its values.
+    const lookup = `select id from jobs.job where name = $1 and singleton_key = $2 and state < 'active' order by created_on desc limit 1`
+    const plan = async (query: string) => (await sql.raw<{ 'QUERY PLAN': string }>(`explain ${query}`).execute(db)).rows.map((row) => row['QUERY PLAN'].trim())
+    const probe = (cond: string) => [
+      'Limit',
+      '->  Sort',
+      'Sort Key: job.created_on DESC',
+      '->  Index Scan using job_common_name_singleton_key_idx on job_common job',
+      `Index Cond: (${cond})`,
+    ]
+    expect(await plan(`(generic_plan, costs off) ${lookup}`)).toEqual(probe('(name = $1) AND (singleton_key = $2)'))
+    expect(await plan(`(costs off) ${lookup.replace('$1', "'deliver'").replace('$2', "'k1'")}`)).toEqual(probe("(name = 'deliver'::text) AND (singleton_key = 'k1'::text)"))
+    expect(await enqueue()).toBe(waiting)
+    await sql`update jobs.job set state = 'retry' where id = ${waiting}`.execute(db)
+    expect(await enqueue()).toBe(waiting)
+  })
+
   it("stores the runtime's organization beside the payload, and takes only a string or a number as one", async () => {
     const db = await jobsDb()
     const enqueue = async (payload: string | null, organization: string | null) =>

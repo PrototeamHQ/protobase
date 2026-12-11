@@ -1,7 +1,10 @@
 import { organizationKey } from './job-data'
 
 /** Bumped whenever the objects below change, so the next migration writes them again. */
-export const functionsVersion = 5
+export const functionsVersion = 6
+
+/** The oldest version whose code runs on these functions: version 6 only adds the index of waiting keyed jobs. */
+export const functionsCompatibleFrom = 5
 
 /** The comment each Protobase function in the jobs schema carries, which the startup check reads. */
 export const functionsComment = `Protobase jobs ${functionsVersion}`
@@ -151,5 +154,11 @@ comment on function ${schema}.failed_delete() is '${functionsComment}';
 create trigger failed_retry instead of update on ${schema}.failed for each row execute function ${schema}.failed_retry();
 create trigger failed_delete instead of delete on ${schema}.failed for each row execute function ${schema}.failed_delete();`
 
+/**
+ * The index `jobs.enqueue` finds a key's waiting job by: one probe, rather than a read of every job of the queue,
+ * completed ones included. pg-boss's indexes of keys hold only created jobs, or only one policy's, and miss a retrying one.
+ */
+const waitingKeys = (schema: string) => `create index if not exists job_waiting_key_i on ${schema}.job (name, singleton_key) where state < 'active' and singleton_key is not null;`
+
 /** The statements that create or replace every Protobase object in `schema`. */
-export const functionsSql = (schema: string) => [enqueue(schema), nextDue(schema), failed(schema)].join('\n\n')
+export const functionsSql = (schema: string) => [enqueue(schema), nextDue(schema), failed(schema), waitingKeys(schema)].join('\n\n')
