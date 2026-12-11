@@ -14,18 +14,23 @@ export const liveRefresh = (queryClient: QueryClient, paused: () => boolean) => 
   const pending = new Set<string>()
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const flush = () => {
+  // A query's first fetch is shared with any refetch asked while it runs, so one that started before the change is cancelled
+  // first, or the old records it reads would stand.
+  const flush = async () => {
     const resources = new Set(pending)
     pending.clear()
+    const held = paused()
     const shown = (key: readonly unknown[]) => readsResource(key, resources)
+    const refetched = (key: readonly unknown[]) => shown(key) && !(held && key[0] === 'record')
+    await queryClient.cancelQueries({ predicate: (query) => refetched(query.queryKey) && query.state.data === undefined && query.state.fetchStatus === 'fetching' })
     void queryClient.invalidateQueries({ predicate: (query) => shown(query.queryKey) && query.queryKey[0] !== 'record' })
-    void queryClient.invalidateQueries({ predicate: (query) => shown(query.queryKey) && query.queryKey[0] === 'record', refetchType: paused() ? 'none' : 'active' })
+    void queryClient.invalidateQueries({ predicate: (query) => shown(query.queryKey) && query.queryKey[0] === 'record', refetchType: held ? 'none' : 'active' })
   }
 
   const windowEnded = () => {
     timer = undefined
     if (pending.size === 0) return
-    flush()
+    void flush()
     timer = setTimeout(windowEnded, gatherMs)
   }
 
@@ -33,7 +38,7 @@ export const liveRefresh = (queryClient: QueryClient, paused: () => boolean) => 
     changed: (resources: Iterable<string>) => {
       for (const resource of resources) pending.add(resource)
       if (pending.size === 0 || timer) return
-      flush()
+      void flush()
       timer = setTimeout(windowEnded, gatherMs)
     },
     stop: () => clearTimeout(timer),

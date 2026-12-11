@@ -63,6 +63,23 @@ describe('liveRefresh', () => {
     expect(reads(orders)).toBe(3)
   })
 
+  it('reads again a query whose first fetch began before the change', async () => {
+    const orders = keys.list('orders', '', '', 50, '')
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+    let version = 1
+    const observer = new QueryObserver(queryClient, { queryKey: orders, queryFn: ({ signal }) => {
+      const read = version
+      return new Promise<number>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(read), 100)
+        signal.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)))
+      })
+    } })
+    observer.subscribe(() => {})
+    version = 2
+    liveRefresh(queryClient, () => false).changed(['orders'])
+    await vi.waitFor(() => expect(queryClient.getQueryData(orders)).toBe(2))
+  })
+
   it('leaves a record under a form with unsaved changes as it is, only marked stale', async () => {
     const orders = keys.list('orders', '', '', 50, '')
     const order = keys.record('orders', '1')
