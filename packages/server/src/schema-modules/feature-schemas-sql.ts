@@ -41,6 +41,9 @@ export const relaySchemaSql = (auth: StoreNamesSource, channels: RealtimeRelaySe
 /** The `realtime_relay` schema of several processes. */
 export const realtimeRelaySchemaSql = () => modulesSql({ realtime_relay: noInput })
 
+/** `realtime.send()` and `realtime.broadcast_changes()`, which broadcast to the relay as logical messages. */
+export const realtimeBroadcastsSchemaSql = () => modulesSql({ realtime_broadcasts: noInput })
+
 /** The `channels` schema of SQL's broadcasts to the record channels. */
 export const channelSendsSchemaSql = () => modulesSql({ channel_sends: noInput })
 

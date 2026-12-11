@@ -4,14 +4,16 @@ import type { ModuleModel, SchemaModule } from '../schema-modules/schema-module'
 import { broadcastChangesFunctionSql, broadcastPrefix, broadcastsSchemaSql, sendFunctionSql } from './broadcasts-schema-sql'
 
 /**
- * The broadcasts as the database has them: step 1 once the `realtime` schema is there, and each function once it emits
- * the broadcast message, so the row-inserting ones an import made count as missing.
+ * The broadcasts as the database has them: step 1 once the `realtime` schema is there, `send` once `realtime.send()`
+ * emits the broadcast message, and `broadcast_changes` once `realtime.broadcast_changes()` runs with an empty search
+ * path, as Protobase writes it, so the row-inserting ones an import made count as missing.
  */
 const readBroadcasts = async (db: Db): Promise<ModuleModel | undefined> => {
-  const emits = (signature: string) => sql`coalesce(to_regprocedure(${signature}) is not null and position(${broadcastPrefix} in pg_get_functiondef(to_regprocedure(${signature}))) > 0, false)`
+  const send = 'realtime.send(jsonb, text, text, boolean)'
+  const changes = 'realtime.broadcast_changes(text, text, text, text, text, record, record, text)'
   const { rows } = await sql<{ schema: boolean; send: boolean; changes: boolean }>`select to_regnamespace('realtime') is not null as schema,
-    ${emits('realtime.send(jsonb, text, text, boolean)')} as send,
-    ${emits('realtime.broadcast_changes(text, text, text, text, text, record, record, text)')} as changes`.execute(db)
+    coalesce(position(${broadcastPrefix} in pg_get_functiondef(to_regprocedure(${send}))) > 0, false) as send,
+    coalesce((select proconfig @> array['search_path=""'] from pg_proc where oid = to_regprocedure(${changes})), false) as changes`.execute(db)
   const found = rows[0]!
   if (!found.schema) return
   return { lastStep: 1, replaceables: { ...(found.send && { send: 1 }), ...(found.changes && { broadcast_changes: 1 }) } }

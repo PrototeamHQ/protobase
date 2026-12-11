@@ -14,7 +14,7 @@ import { stepsText } from '../../packages/cli/src/migration/snapshot/project-fix
 import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import postgres from 'postgres'
 import { f, resource, type ResourceModel } from '@protobase/schema'
-import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
+import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeBroadcastsSchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
 import { functionsVersion } from '../../packages/server/src/jobs/functions-sql'
 import { rollupFunctionSql } from '../../packages/server/src/computed/rollup-sql'
@@ -282,14 +282,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await rm(project, { recursive: true, force: true })
   })
 
-  it('describes with a baseline the statuses table, the calls schema, the relay, and the schemas of several processes and SQL sends earlier migrations made, after which the next migration writes nothing', async () => {
+  it('describes with a baseline the statuses table, the calls schema, the relay, its broadcasts, and the schemas of several processes and SQL sends earlier migrations made, after which the next migration writes nothing', async () => {
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
     const rooms = resource('rooms').table('rooms').fields({ id: f.integer(), members: f.json() }).primaryKey((r) => r.id).live().toModel()
     const channels = { rooms: { members: { field: 'members' } } }
     const app: Partial<ModuleApp> = { models: [rooms], status: {}, calls: {}, realtime: { relay: { channels }, processes: 'many', sqlSends: true } }
     // What the migrations of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`), and the limits schema of sign-in.
-    await database.exec(`create table rooms (id integer primary key, members jsonb);\n${jobsSchemaSql()}\n${captureSchemaSql([rooms])}\n${statusSchemaSql({}, auth)}\n${callsSchemaSql()}\n${relaySchemaSql(auth, channels, [rooms])}\n${realtimeRelaySchemaSql()}\n${channelSendsSchemaSql()}\n${limitsSchemaSql()}`)
+    await database.exec(`create table rooms (id integer primary key, members jsonb);\n${jobsSchemaSql()}\n${captureSchemaSql([rooms])}\n${statusSchemaSql({}, auth)}\n${callsSchemaSql()}\n${relaySchemaSql(auth, channels, [rooms])}\n${realtimeRelaySchemaSql()}\n${realtimeBroadcastsSchemaSql()}\n${channelSendsSchemaSql()}\n${limitsSchemaSql()}`)
     const modules = featureModules(auth, app)
     const file = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(file, 'utf8')
@@ -298,6 +298,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(text).toContain('realtime.members with the triggers that keep it from the channel records that list their members: at step 1 (members)')
     expect(text).toContain('-- The relay of Realtime broadcasts and presence between the processes serving the app: at step 1 (relay).')
     expect(text).toContain("-- SQL's broadcasts to the record channels, channels.send(): at step 1 (sends)")
+    expect(text).toContain("-- The database's broadcasts to supabase-js topics on the relay: at step 1 (schema)")
     await database.exec(text)
     expect((await migrateApp(project, auth, app, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
