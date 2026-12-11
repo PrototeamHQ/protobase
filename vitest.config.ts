@@ -20,6 +20,8 @@ const mocking = [
   'docs-examples/forms/forms.test.ts',
   'docs-examples/functions.test.ts',
   'packages/cli/src/build/bun-build.test.ts',
+  'packages/cli/src/db/command-database.test.ts',
+  'packages/cli/src/dev/dev-database.test.ts',
   'packages/cli/src/dev/dev-relay.test.ts',
   'packages/cli/src/dev/realtime-binary.test.ts',
   'packages/cli/src/doctor/run-without-database.test.ts',
@@ -77,6 +79,9 @@ const serveRuntime = ['packages/cli/tests/serve/start-failure.integration.test.t
 const postgresSuite = ['tests/postgres/**/*.test.ts']
 // The presets written out and installed with bun from npm, migrated on a tenant-style role: `bun run test:presets`.
 const presets = ['packages/presets/tests/**/*.test.ts']
+// `protobase dev` on the project's own PostgreSQL, the real binaries it downloads, which refuse to run as root:
+// `bun run test:portable-postgres`, in a CI job on the runner's own user.
+const portablePostgres = ['packages/cli/tests/**/*.portable.test.ts']
 // Snapshot tests: replaying SQL recorded from real Postgres (test-support/sql-snapshot.ts), in `bun run test` without a
 // database. `bun run test:record` runs them on Postgres instead and rewrites the recordings.
 const recordSnapshots = process.env.SQL_SNAPSHOT === 'record'
@@ -177,7 +182,7 @@ const snapshotProject = (name: string, include: string[], exclude: string[], iso
   test: {
     name,
     include,
-    exclude: [...configDefaults.exclude, ...integration, ...presets, ...realPostgres, ...exclude],
+    exclude: [...configDefaults.exclude, ...integration, ...presets, ...portablePostgres, ...realPostgres, ...exclude],
     // Replay connects to nothing, so a test that reaches for a database fails as a unit test does.
     setupFiles: [...(recordSnapshots ? [] : ['test-support/no-database.setup.ts']), 'test-support/sql-snapshot/setup.ts', 'packages/ui/src/locale/all-texts.setup.ts'],
     globalSetup: ['test-support/sql-snapshot/global-setup.ts'],
@@ -323,6 +328,13 @@ export default defineConfig({
           include: ['tests/calls/**/*.test.ts'],
           testTimeout: 60_000,
           hookTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'portable-postgres',
+          include: portablePostgres,
         },
       },
       {

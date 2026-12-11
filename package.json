@@ -18,6 +18,7 @@
     "test:smoke": "vitest run --project integration-serve tests/smoke",
     "test:presets": "vitest run --project presets",
     "test:postgres": "vitest run --project postgres",
+    "test:portable-postgres": "vitest run --project portable-postgres",
     "test:e2e": "vitest run --project e2e",
     "calls:up": "docker compose --profile calls up -d --wait livekit",
     "test:calls": "vitest run --project calls",

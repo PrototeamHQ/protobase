@@ -713,6 +713,26 @@ jobs:
         run: echo "TEST_POSTGRES_URL=postgres://protobase:protobase@localhost:$POSTGRES_PORT/postgres" >> "$GITHUB_ENV"
       - run: bun scripts/affected-tests.mjs --project supabase-auth
 
+  # `protobase dev` on the project's own PostgreSQL, downloaded from npm as a new project's would be. PostgreSQL refuses
+  # to run as root, so this runs on the runner's own user rather than in the integration image. A push runs it when its
+  # changes reach the test (scripts/affected-tests.mjs).
+  portable-postgres:
+    if: github.event_name != 'schedule'
+    concurrency:
+      group: portable-postgres-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - *check-base
+      - run: bun scripts/affected-tests.mjs --project portable-postgres
+
   # The upgrade check (upgrade.yml) for a push to main, when its changes reach it, the nightly run and a run by hand. A
   # pull request runs it as a workflow of its own, which an edit of its title or description runs again.
   upgrade:

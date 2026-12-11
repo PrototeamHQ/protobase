@@ -3,6 +3,7 @@ import path from 'node:path'
 import { Command, InvalidArgumentError } from 'commander'
 import { registerBuckets } from './buckets/register'
 import { registerEffects } from './effects/register'
+import { databaseCommands, useProjectPostgres } from './db/command-database'
 import { defaultConnectionEnv, isConnectionString, resolveConnectionUrl } from './db/connection-url'
 import { parseHosts } from './dev/hosts'
 import { loadNearestEnvFile } from './dev/env'
@@ -48,6 +49,17 @@ export const program = new Command('protobase')
 
 // Before any command runs; --help and --version run anywhere.
 program.hook('preAction', () => checkProjectVersion(process.cwd()))
+
+// The command's top-level name, such as users for `users create`.
+const topCommand = (command: Command): Command => (command.parent && command.parent !== program ? topCommand(command.parent) : command)
+
+// The project's own PostgreSQL for a command reading DATABASE_URL, but not one run --without-database; one it started
+// stops as the process exits, which some commands end themselves, so it waits for the server synchronously, as an exit
+// handler must.
+program.hook('preAction', async (_program, command) => {
+  if (!databaseCommands.includes(topCommand(command).name()) || command.opts().withoutDatabase) return
+  process.once('exit', await useProjectPostgres(process.cwd(), (text) => process.stderr.write(text)))
+})
 
 program
   .command('scaffold')
