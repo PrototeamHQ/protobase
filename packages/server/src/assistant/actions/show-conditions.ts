@@ -4,7 +4,7 @@ import { fillFilter, templatePlaceholders } from '@protobase/schema/internal'
 // Whether a `Show`, `Match` or `Switch` fallback draws, as the server can tell: `true` or `false`, or `undefined` while
 // what its condition reads is not known, such as an answer not given yet, a related record or a count.
 
-/** A path's value where the condition sits, or `undefined` when the walk does not know it. */
+/** A path's value where the condition sits, or `undefined` when the walk does not know it, such as one through a relation. */
 export type ConditionLookup = (path: string) => { value: unknown } | undefined
 
 /** Whether `when` holds; a condition that does not parse never holds, as in the browser. */
@@ -16,8 +16,7 @@ export const conditionHolds = (when: string, lookup: ConditionLookup): boolean |
   const values: Record<string, unknown> = {}
   for (const path of condition.paths) {
     const found = lookup(path)
-    // A dotted path the record does not hold as JSON follows a relation, which the walk does not read
-    if (found === undefined || (found.value === undefined && path.includes('.'))) return
+    if (found === undefined) return
     values[path] = found.value
   }
   return evaluateCondition(condition, values)

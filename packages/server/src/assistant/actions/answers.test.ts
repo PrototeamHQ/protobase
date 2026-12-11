@@ -20,6 +20,12 @@ describe('flowAnswerErrors', () => {
     ])
   })
 
+  it("checks an answer to an input asked under a condition it cannot tell about, though it need not be answered", () => {
+    const inputs = [dialogInput('cc', { type: 'email', required: true, when: ["customer.kind = 'business'"] })]
+    expect(flowAnswerErrors(inputs, {}, {}, undefined, 'en')).toEqual([])
+    expect(flowAnswerErrors(inputs, { cc: 'bad' }, { cc: 'bad' }, undefined, 'en')).toEqual([{ input: 'cc', label: 'cc', message: 'Enter one email address, such as name@example.com' }])
+  })
+
   it('takes answers the dialog takes', () => {
     const inputs = [dialogInput('cc', { type: 'email' }), dialogInput('seats', { type: 'number' })]
     expect(flowAnswerErrors(inputs, {}, { cc: 'ann@shop.example', seats: 3 }, undefined, 'nl')).toEqual([])

@@ -55,7 +55,7 @@
     "choices": "Choices: {choices}.",
     "choicesLater": "Its choices come from a read of the answers before it; run_action checks the answer against them.",
     "readDefault": "Its default, {value}, comes from the record or a read: pass it, or another value.",
-    "shows": "Shows {value} until another is chosen; leave it out to keep that.",
+    "shows": "Shows {value} until another is chosen; that is no answer: pass it to answer with it.",
     "askedWhile": "Asked only while {when} holds.",
     "recordKey": "The key of a {resource} record.",
     "tickAll": "Tick every box: list each one."

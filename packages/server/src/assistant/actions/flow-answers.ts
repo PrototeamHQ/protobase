@@ -18,11 +18,11 @@ const codes = { required: 'required', 'answer-default': 'answerDefault', 'invali
 const chosen = (input: DialogInput, value: unknown) => input.choices?.find((choice) => String(choice.id) === String(value))
 
 const check = (input: DialogInput, value: unknown, answered: boolean): keyof typeof codes | undefined => {
-  // Asked only while a condition holds that the server cannot tell about: nothing it can check
-  if (input.when.length > 0) return
+  // Asked only while a condition holds that the server cannot tell about: it need not be answered, but an answer is checked
+  const asked = input.when.length === 0
   // A default that comes from the record or a read is answered by the client, so the person approves what goes out
-  if (!input.settled && !isEmpty(input.default) && !answered) return 'answer-default'
-  if (isEmpty(value)) return input.required ? 'required' : undefined
+  if (asked && !input.settled && !isEmpty(input.default) && !answered) return 'answer-default'
+  if (isEmpty(value)) return asked && input.required ? 'required' : undefined
   if (typeof value !== 'string' && typeof value !== 'number') return 'invalid-value'
   if (input.type === 'email' && !email.test(String(value))) return 'invalid-email'
   if (input.type === 'number' && !Number.isFinite(Number(value))) return 'invalid-number'

@@ -134,9 +134,19 @@ const readOf = async (node: LayoutNode, walk: Walk, at: At): Promise<At> => {
   return { ...at, frames: [...at.frames, { record: answer.value }] }
 }
 
+const isObject = (value: unknown) => typeof value === 'object' && value !== null
+
+// A condition's path as the walk knows it: a dotted one reads into JSON it holds, a property it lacks being undefined,
+// and is unknown when its first name holds no JSON, as a relation's key, which the browser follows to its record
+const conditionValue = (path: string, walk: Walk, at: At) => {
+  if (!known(path, walk.values, at) && (parseTemplatePath(path) || at.unknown)) return
+  const [head, ...rest] = path.split('.')
+  if (rest.length > 0 && !path.startsWith('@') && !isObject(valueAt(head!, walk.values, at))) return
+  return { value: valueAt(path, walk.values, at) }
+}
+
 // Whether a condition holds where `at` is, from what the walk knows
-const holds = (when: unknown, walk: Walk, at: At) =>
-  typeof when !== 'string' ? true : conditionHolds(when, (path) => (known(path, walk.values, at) || (!parseTemplatePath(path) && !at.unknown) ? { value: valueAt(path, walk.values, at) } : undefined))
+const holds = (when: unknown, walk: Walk, at: At) => (typeof when !== 'string' ? true : conditionHolds(when, (path) => conditionValue(path, walk, at)))
 
 // Where the elements a condition guards sit: as they are while it holds, nowhere while it does not, and waiting on it while unknown
 const within = (at: At, holding: boolean | undefined, when: string): At =>
@@ -184,7 +194,8 @@ const walkSwitch = async (node: LayoutNode, walk: Walk, at: At): Promise<LayoutN
 }
 
 const walkNode = async (node: LayoutNode, walk: Walk, at: At): Promise<LayoutChild> => {
-  if (node.custom) return node
+  // A client without the app's component reads its fallback, the inputs in it included
+  if (node.custom) return node.fallback ? { ...node, fallback: await walkChildren(node.fallback, walk, at) } : node
   if (node.type === 'Trans') return transText(node, walk, at)
   if (node.type === 'Switch') return walkSwitch(node, walk, at)
   const when = node.type === 'Show' ? String(node.props.when) : undefined

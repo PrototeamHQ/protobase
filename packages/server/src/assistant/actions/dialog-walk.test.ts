@@ -76,6 +76,22 @@ describe('walkDialog', () => {
       { name: 'other', when: ["NOT (plan = 'pro') AND NOT (@form.trial = \"yes\")"] },
     ])
   })
+
+  it("reads a custom component's fallback, its inputs included, as a client without the component does", async () => {
+    const tree = node('Dialog', { title: 'Pick' }, { type: 'SenderPicker', props: {}, children: [], custom: true, fallback: [node('Input', { name: 'to', label: 'To', type: 'email' })] })
+    expect((await walkDialog(tree, { record, data: {} }, reader())).inputs.map((input) => input.name)).toEqual(['to'])
+  })
+
+  it("reads a property a read's JSON lacks as missing, and waits on a path through a relation", async () => {
+    const tree = node(
+      'Dialog',
+      { title: 'Contact' },
+      node('FunctionData', { name: 'contact', function: 'contact', query: {} }, node('Show', { when: 'isNull(person.email)' }, node('Input', { name: 'email', label: 'Email' }))),
+      node('Show', { when: "customer.kind = 'business'" }, node('Input', { name: 'vat', label: 'VAT' })),
+    )
+    const walked = await walkDialog(tree, { record: { customer: 4 }, data: {} }, vi.fn<DialogRead>(async () => ({ ok: true, value: { person: {} } })))
+    expect(walked.inputs.map(({ name, when, hidden }) => ({ name, when, ...(hidden && { hidden }) }))).toEqual([{ name: 'email', when: [] }, { name: 'vat', when: ["customer.kind = 'business'"] }])
+  })
 })
 
 describe('settledDefaults', () => {
