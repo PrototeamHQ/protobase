@@ -395,7 +395,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await database.exec('create table notes (id integer primary key, body text not null, summary text)')
     const summarised = [notes.fields({ id: f.integer(), body: f.text(), summary: f.text().optional().readOnly() }).derived('summary', { into: (r) => r.summary, reads: [] }).toModel()]
     const modules = (userTables: boolean) => neededModules({ models: summarised, views: [], jobs: [], signIn: true, userTables })
-    await expect(check(auth, modules(true))).rejects.toThrow('the database lacks the derived schema, which this version needs at step 1 (derived)')
+    await expect(check(auth, modules(true))).rejects.toThrow('the database lacks the derived schema, which this version needs at step 2 (derived_replica_identity)')
 
     const migrate = async (dir: string, owner: AdminAuth, id: string, live?: PostgresDatabase) =>
       recorded(dir, owner, modules(true), await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: targetOf(owner), modules: modules(true), database: live && { url: live.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(live.db, input) }, protobaseVersion: '1.0.0', newId: () => id }))
@@ -409,7 +409,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await earlier.exec(`create table notes (id integer primary key, body text not null, summary text);\n${jobsSchemaSql()}\n${captureSchemaSql(summarised)}\n${derivedSchemaSql(summarised)}\n${userTablesSchemaSql()}\n${limitsSchemaSql()}`)
     const baseline = await writeBaseline({ projectDir: second.project, dir: path.join(second.project, 'db/migrations'), auth: { names: storeNames(second.auth), organizationsOn: false, organizations: undefined }, modules: modules(true), url: earlier.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(baseline, 'utf8')
-    expect(text).toContain("-- The state of the resources' derived values and what they read: at step 1 (derived), its values of notes.summary.")
+    expect(text).toContain("-- The state of the resources' derived values and what they read: at step 2 (derived_replica_identity), its values of notes.summary.")
     expect(text).toContain('-- The schemas of the tables users add and of their definitions, and pg_trgm: at step 1 (user_tables).')
     await earlier.exec(text)
     expect((await migrate(second.project, second.auth, 'nothing', earlier)).snapshot).toBeUndefined()
