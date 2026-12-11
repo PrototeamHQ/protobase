@@ -56,7 +56,12 @@ export const organizationRoutes = ({ auth, audit, registry, db, mobile }: { auth
         await audit.publish({ type: 'organization.entered', at: new Date().toISOString(), actor: { id: session.user.id, roles: global }, organization: organizationId, origin: auditOrigin(c.req.raw.headers) })
       }
     }
-    await internalAdapter.updateSession(session.session.token, { activeOrganizationId: organizationId })
+    // A session already there is not written again; the user still keeps it as their next sign-in's start, as the
+    // session hook would (`sessionOrganizationHooks`), when it is not that already.
+    const { activeOrganizationId } = session.session as { activeOrganizationId?: string | null }
+    const { lastOrganizationId } = session.user as { lastOrganizationId?: string | null }
+    if ((activeOrganizationId ?? null) !== organizationId) await internalAdapter.updateSession(session.session.token, { activeOrganizationId: organizationId })
+    else if (organizationId !== null && lastOrganizationId !== organizationId) await internalAdapter.updateUser(session.user.id, { lastOrganizationId: organizationId })
     return c.json({ organizationId })
   })
 
