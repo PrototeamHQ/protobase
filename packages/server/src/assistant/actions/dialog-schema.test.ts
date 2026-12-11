@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dialogSchema, emailPattern, numberPattern } from './dialog-schema'
 import type { DialogInput } from './dialog-walk'
 
-const input = (name: string, rest: Partial<DialogInput> = {}): DialogInput => ({ name, block: 'Input', type: 'text', label: name, required: false, when: [], ...rest })
+const input = (name: string, rest: Partial<DialogInput> = {}): DialogInput => ({ name, block: 'Input', type: 'text', label: name, required: false, settled: true, when: [], ...rest })
 
 describe('dialogSchema', () => {
   it("titles each input by its label, checks its type with a pattern, offers its choices as an enum and its default as an example", () => {
@@ -11,7 +11,7 @@ describe('dialogSchema', () => {
       input('cc', { type: 'email' }),
       input('seats', { type: 'number', default: '3' }),
       input('plan', { block: 'Segmented', choices: [{ id: 'pro', name: 'Pro' }, { id: 'free', name: 'free' }] }),
-    ])
+    ], 'en')
     expect(schema).toEqual({
       type: 'object',
       properties: {
@@ -26,10 +26,17 @@ describe('dialogSchema', () => {
   })
 
   it('needs no answer to an input a Show may hide, and says when its choices wait for a read', () => {
-    const schema = dialogSchema([input('vat', { required: true, when: ["kind = 'b2b'"] }), input('from', { block: 'Select', shows: 'sales@shop.example' })])
+    const schema = dialogSchema([input('vat', { required: true, when: ["kind = 'b2b'"] }), input('from', { block: 'Select', shows: 'sales@shop.example' })], 'en')
     expect(schema.required).toEqual([])
     expect(schema.properties.vat).toMatchObject({ description: "Asked only while kind = 'b2b' holds." })
-    expect(schema.properties.from).toMatchObject({ description: expect.stringContaining('Shows "sales@shop.example" until another is chosen') })
+    expect(schema.properties.from).toMatchObject({ type: ['string', 'number'], description: expect.stringContaining('Shows "sales@shop.example" until another is chosen') })
+  })
+
+  it('needs an answer to a required input whose default is empty, and to one whose default comes from a read, and asks nothing hidden', () => {
+    const schema = dialogSchema([input('name', { required: true, default: '' }), input('to', { default: 'ap@acme.example', settled: false }), input('reason', { required: true, hidden: true })], 'nl')
+    expect(schema.required).toEqual(['name', 'to'])
+    expect(Object.keys(schema.properties)).toEqual(['name', 'to'])
+    expect(schema.properties.to).toMatchObject({ description: 'De standaardwaarde, "ap@acme.example", komt uit het record of een lezing: geef die door, of een andere waarde.' })
   })
 
   it('takes an answer the email and number patterns of the browser take', () => {

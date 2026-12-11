@@ -104,13 +104,13 @@ When a resource takes [comments](/reference/comments/), the endpoint also offers
 ### Actions
 
 :::caution[Beta]
-Every function read of a flow runs before its calls, and an input inside a `Show` is never required, as below.
+A condition that reads a related record or a count leaves the inputs it guards unchecked, as below.
 :::
 
 The buttons a view declares on its records, its [named actions](/reference/layouts/#named-actions), are found and run through the generic tools, the same in every app, so a client does what the person does with those buttons without a tool of the app's own for each.
 
 - **`describe_resource`** lists the actions the person may run on the resource's records, each with its `name`, `label`, `kind`, its `confirm` question, `danger` for a `variant: 'danger'` one, and its `when` condition.
-- **`get_record`** lists the actions one record offers, as its page shows their buttons: one whose `when` does not hold is left out, or, with `otherwise: 'disable'`, listed with `disabled` and its reason.
+- **`get_record`** lists the actions one record offers, as its page shows their buttons: one whose `when` does not hold is left out, or, with `otherwise: 'disable'`, listed with `disabled` and its reason. The record and its actions come from one read.
 - **`get_action`** describes one action on one record.
 - **`run_action`**, with [writes](#writes) on, runs it.
 
@@ -118,13 +118,15 @@ The `kind` is `update` (`a.update`), `delete` (`a.remove`), `link`, `ai`, `flow`
 
 #### Describing an action
 
-`get_action` takes `resource`, `key` and `action`, and returns the action's `name`, `label`, `kind`, `confirm` and `danger`, `applies`, false with the `reason` when its `when` does not hold for the record, the record's `etag`, and `input_schema`, the JSON Schema of the inputs `run_action` takes:
+`get_action` takes `resource`, `key` and `action`, and returns the action's `name`, `label` (a link's `{{host}}` filled in), `kind`, `confirm` and `danger`, `applies`, false with the `reason` when its `when` does not hold for the record, the record's `etag`, and `input_schema`, the JSON Schema of the inputs `run_action` takes, its notes in the person's language:
 
-- **An update's inputs** (`inputs: (i) => [...]`) each by its type: a text with its `maxLength`, a whole number, a decimal or a date by its pattern, a choice of options as an `enum`, a checklist as the list of boxes to tick, from the record's own `from` field when it has one. It also names the fields it `sets`.
-- **A flow's inputs** come from its dialogs, as they draw on the record. Each `Input`, `Select` and `Segmented` is a property by its name: its label is its `title`, its help its `description`, an email or number input has the browser's check as its `pattern`, its choices are an `enum`, and its `defaultValue` is its `default` and an example. One the dialog requires is in `required`, unless it has a default or sits inside a `Show`. Its `{{…}}` slots are filled from the record, and a [function read](/reference/dialogs/#function-reads) whose query reads only the record runs as the person, so the choices and texts it gives are filled too, such as a list of senders; a read whose query reads an input runs only once the answers are known, and what it holds keeps its slots. The dialog's texts, `<Trans>` included, are in the person's language, as the client's request accepts it. The dialogs' title and description are the action's `description`, and a read that answers with a problem is in `read_errors`.
+- **An update's inputs** (`inputs: (i) => [...]`) each by its type: a text with its `maxLength`, a whole number, a decimal or a date by its pattern, a choice of options as an `enum`, a checklist as the list of boxes to tick, from the record's own `from` field when it has one. An input with a `when` is not required. It also names the fields it `sets`.
+- **A flow's inputs** come from its dialogs, as they draw on the record. Each `Input`, `Select` and `Segmented` is a property by its name: its label is its `title`, its help its `description`, an email or number input has the browser's check as its `pattern`, its choices are an `enum`, and its `defaultValue` is its `default` and an example. Its `{{…}}` slots are filled from the record, and a [function read](/reference/dialogs/#function-reads) whose query reads only the record runs as the person, so the choices and texts it gives are filled too, such as a list of senders; a read whose query reads an input runs only once the answers are known, and what it holds keeps its slots. The dialog's texts, `<Trans>` included, are in the person's language, as the client's request accepts it. A flow that opens several dialogs takes each dialog's answers under the dialog's name, as each dialog keeps a form of its own. The dialogs' title and description are the action's `description`, and a read that answers with a problem is in `read_errors`.
 - **A link** names where it goes from the record, as `link: { to }`, an address in the app, or `link: { href }`; an AI action names the field it `writes`; a browser action says it `runs: "browser"`.
 
-With `ui: true`, it also returns `ui`: a flow's `steps`, each dialog with its tree as it draws, its slots filled as above, and the answers of its function reads as `reads`, for a client that draws the dialogs itself; an update's declared `inputs`.
+An input is in `required` when its dialog requires it and its default, written in the dialog, does not answer it, and when its default comes from the record or a read, such as `defaultValue="{{email}}"`: that default can change before the run, so the client passes the value, the default or another, and the person approves the one that goes out. A `Show`, a `Switch`'s `Match` or its fallback whose condition reads the record or what a read gave draws or not as in the browser: an input where nothing draws is left out, and a read there is not made. One whose condition reads an answer, or something the server does not read, such as a related record, leaves its inputs optional, each saying the condition it is asked under.
+
+With `ui: true`, it also returns `ui`: a flow's `steps`, each dialog with its tree as it draws, its slots filled as above, and the answers of each dialog's function reads under its name as `reads`, for a client that draws the dialogs itself; an update's declared `inputs`.
 
 ```json
 { "resource": "invoices", "key": 42, "action": "send" }
@@ -132,22 +134,22 @@ With `ui: true`, it also returns `ui`: a flow's `steps`, each dialog with its tr
 
 #### Running an action
 
-`run_action` takes `resource`, `key`, `action`, `inputs`, the answers by input name as `input_schema` gives them, and optionally the `etag` the record was read with. It reads the record again, refuses it when it changed since that `etag`, checks the action's `when` on it, and checks the answers as the action's dialog does: a required one left empty, an email address or number that is none, a choice that is not one of its choices, an input the action does not have, and for an update a number, date or text too long for its input, and a checklist with a box left unticked. A flow's function reads all run then, with the answers. Each refusal comes back as `{ "error", "message", "errors" }`, `does-not-apply` or `invalid-input`, each error naming the `input` and its `label`, and nothing runs.
+`run_action` takes `resource`, `key`, `action`, `inputs`, the answers as `input_schema` gives them, and optionally the `etag` the record was read with. It reads the record again, refuses it when it changed since that `etag`, checks the action's `when` on it, and checks the answers as the action's dialog does: a required one left empty, one whose default comes from the record or a read left unanswered, an email address or number that is none, a choice that is not one of its choices, an input or dialog the action does not have, and for an update a number, date or text too long for its input, and a checklist with a box left unticked. A flow's first dialog, when no call comes before it, is walked with its answers, its function reads made, and checked whole; a later dialog is checked as far as its answers tell before its reads. An answer it refuses comes back as `{ "error": "invalid-input", "message", "errors" }`, each error naming its `input`, and the input's `label` when it has that input; a condition that does not hold comes back as `{ "error": "does-not-apply", "message", "errors": [] }`; and any other refusal, such as a record changed since `etag`, as `{ "error", "message" }`. Nothing runs.
 
-The person then approves it, as any write, in their language: `Send on Invoice #42 "ACME"?`, with the action's `confirm` question, that it cannot be undone for a `danger` action, and each answer by its input's label, a choice by its name. Once they approve:
+The person then approves it, as any write, in their language: `Send on Invoice #42 "ACME"?`, with the action's `confirm` question, that it cannot be undone for a `danger` action, and each value it posts by its input's label, a choice by its name, under each dialog's title for a flow with several: the answers passed and the defaults written in the dialogs, so what the person approves is what runs. Once they approve:
 
 | Kind | Runs | Returns |
 | --- | --- | --- |
-| `update` | One update of the fields it sets, with the ETag the record was read with, so a change made since the approval fails it. | `{ ran, etag }` |
-| `delete` | The record's delete, soft when the resource has one. | `{ ran, deleted: true }` |
-| `ai` | The model writing the field, as [`:generate`](/reference/ai/) does. | `{ ran, etag }` |
-| `flow` | Each call in order, posted to the API function as the person, through its gate, as the browser posts it, its body filled from the record, the answers and the reads. | `{ ran: [{ call, answer }] }` |
+| `update` | One update of the fields it sets, with the ETag the record was read with, so a change made since fails it. | `{ ran, etag }` |
+| `delete` | The record's delete, soft when the resource has one, with that ETag. | `{ ran, deleted: true }` |
+| `ai` | The model writing the field, as [`:generate`](/reference/ai/) does, refused before the model is asked when the record changed since it was read. | `{ ran, etag }` |
+| `flow` | As the browser runs it: the calls before the first dialog, then each dialog in turn, walked with its own answers after the calls before it ran and checked, then its calls. Each call is posted to the API function as the person, through its gate, its body filled from the record and the answers and reads of the dialogs so far. | `{ ran: [{ call, answer }] }` |
 
-A call a function refuses stops the flow: it returns `{ error, message, errors, ran }`, the problem's slug and detail, each of its `errors` under the input its `field` names, worded by the app's `errors.<code>` text as the dialog words it, and the calls that ran before it. A link returns `{ link }` without asking anything, and a browser action is refused with `runs-in-browser`.
+A call a function refuses stops the flow: it returns `{ error, message, errors, ran }`, the problem's slug and detail, each of its `errors` under the `input` its `field` names, with that input's `label`, worded by the app's `errors.<code>` text as the dialog words it, and the calls that ran before it. A later dialog that refuses its answers stops it the same way, with `invalid-input`. A link returns `{ link }` without asking anything, and a browser action is refused with `runs-in-browser`.
 
-`run_action` comes with [writes](#writes): with writes limited to some resources, it runs actions on those only, and a user holding one of the [roles without approval](#writes-without-approval) runs them unasked. The tool list is the same for every person and connection; what each may run reaches the client through these tools' results.
+`run_action` comes with [writes](#writes): with writes limited to some resources, it runs actions on those only, and a user holding one of the [roles without approval](#writes-without-approval) runs them unasked. The action tools are the same for every person and connection; what each may run reaches the client through their results.
 
-<gap>A flow cannot read over MCP what one of its own calls wrote because running a flow's reads between its calls is not implemented: every read runs before the person approves, and every call after.</gap> <gap>An input inside a `Show` cannot be required over MCP because checking a dialog's `Show` conditions on the server is not implemented; the function's own checks still apply.</gap>
+<gap>An input guarded by a condition that reads a related record or a count cannot be checked over MCP because reading related records and counts for a dialog's conditions on the server is not implemented; the function's own checks still apply.</gap>
 
 ### Workflows
 

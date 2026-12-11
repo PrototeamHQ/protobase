@@ -4,7 +4,7 @@ import type { DialogInput } from './dialog-walk'
 import { flowAnswerErrors } from './flow-answers'
 import { updateAnswers } from './input-answers'
 
-const dialogInput = (name: string, rest: Partial<DialogInput> = {}): DialogInput => ({ name, block: 'Input', type: 'text', label: name, required: false, when: [], ...rest })
+const dialogInput = (name: string, rest: Partial<DialogInput> = {}): DialogInput => ({ name, block: 'Input', type: 'text', label: name, required: false, settled: true, when: [], ...rest })
 const texts = { locale: 'en', messages: { 'errors.required': '{label} is a must' } }
 
 describe('flowAnswerErrors', () => {
@@ -34,6 +34,10 @@ describe('updateAnswers', () => {
     { name: 'note', kind: 'text', label: 'Note', required: true, when: "plan = 'free'" },
     { name: 'checks', kind: 'checklist', label: 'Checks', required: true, items: ['Backup made'] },
   ]
+
+  it('answers a yes or no left unanswered no, as the dialog starts it', () => {
+    expect(updateAnswers([{ name: 'urgent', kind: 'boolean', label: 'Urgent', required: false }], {}, {}, 'en').values).toEqual({ urgent: false })
+  })
 
   it('gives the answers of the inputs that show, a default where there is no answer', () => {
     expect(updateAnswers(inputs, { reason: 'late', checks: ['Backup made'] }, {}, 'en')).toEqual({ values: { reason: 'late', hours: null, plan: 'pro', checks: ['Backup made'] }, errors: [] })

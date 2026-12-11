@@ -48,7 +48,17 @@
     "tickEvery": "Vink elk vakje van {label} aan",
     "wholeNumber": "{label} neemt een geheel getal",
     "dateFormat": "{label} neemt een datum als JJJJ-MM-DD",
-    "atMost": "{label} neemt hoogstens {max} tekens"
+    "atMost": "{label} neemt hoogstens {max} tekens",
+    "noSuchDialog": "{name} is geen dialoog van deze actie",
+    "answerDefault": "Beantwoord {label}: de standaardwaarde komt uit het record of een lezing",
+    "refusedAnswers": "Sommige antwoorden worden geweigerd",
+    "choices": "Keuzes: {choices}.",
+    "choicesLater": "De keuzes komen uit een lezing van de antwoorden ervoor; run_action toetst het antwoord eraan.",
+    "readDefault": "De standaardwaarde, {value}, komt uit het record of een lezing: geef die door, of een andere waarde.",
+    "shows": "Toont {value} tot er een andere gekozen wordt; laat het weg om die te houden.",
+    "askedWhile": "Alleen gevraagd zolang {when} geldt.",
+    "recordKey": "De sleutel van een {resource}-record.",
+    "tickAll": "Vink elk vakje aan: noem ze allemaal."
   },
   "assistant/approval": {
     "approve": "Goedkeuren",

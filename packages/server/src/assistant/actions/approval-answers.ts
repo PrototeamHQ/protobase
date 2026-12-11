@@ -6,12 +6,17 @@ const isEmpty = (value: unknown) => value === undefined || value === null || val
 
 const valueText = (value: unknown) => shown(typeof value === 'string' ? value : JSON.stringify(value))
 
-/** Each of a flow's answers by its input's label, a choice by its name, as the approval lists them. */
-export const flowApprovalFields = (inputs: readonly DialogInput[], form: Readonly<Record<string, unknown>>, text: WriteTexts): ApprovalField[] =>
-  inputs.map((input) => {
+/**
+ * Each value a dialog posts by its input's label, a choice by its name: its answer, or its default written in the
+ * dialog, whether or not it draws, as the browser's form keeps it. What the approval lists comes from the call's
+ * arguments and the app's config alone, so an approval holds for what runs.
+ */
+export const flowApprovalFields = (inputs: readonly DialogInput[], form: Readonly<Record<string, unknown>>): ApprovalField[] =>
+  inputs.flatMap((input) => {
     const value = form[input.name]
-    const choice = input.choices?.find((candidate) => candidate.id === value)
-    return { label: shown(input.label), value: isEmpty(value) ? text('empty') : choice ? shown(choice.name) : valueText(value) }
+    if (isEmpty(value)) return []
+    const choice = input.choices?.find((candidate) => String(candidate.id) === String(value))
+    return [{ label: shown(input.label), value: choice ? shown(choice.name) : valueText(value) }]
   })
 
 const updateValueText = (input: ActionInputModel, value: unknown, text: WriteTexts) => {

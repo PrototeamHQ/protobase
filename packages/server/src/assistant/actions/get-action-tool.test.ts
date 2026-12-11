@@ -16,8 +16,8 @@ describe('get_action', () => {
       description: 'Send invoice F-7',
       input_schema: {
         type: 'object',
-        properties: { to: { type: 'string', format: 'email', pattern: emailPattern, title: 'To', default: 'ap@acme.example', examples: ['ap@acme.example'] } },
-        required: [],
+        properties: { to: { type: 'string', format: 'email', pattern: emailPattern, title: 'To', description: 'Its default, "ap@acme.example", comes from the record or a read: pass it, or another value.', default: 'ap@acme.example', examples: ['ap@acme.example'] } },
+        required: ['to'],
         additionalProperties: false,
       },
     })
@@ -25,7 +25,7 @@ describe('get_action', () => {
 
   it('with ui, adds the steps, each dialog as it draws, and the answers of its reads', async () => {
     const described = await get({ action: 'send', ui: true })
-    expect(described.ui.reads).toEqual({ preview: { number: 'F-7', email: 'ap@acme.example' } })
+    expect(described.ui.reads).toEqual({ send_invoice: { preview: { number: 'F-7', email: 'ap@acme.example' } } })
     expect(described.ui.steps[0]).toMatchObject({ dialog: 'send_invoice', tree: { type: 'Dialog', props: { title: 'Send invoice F-7' } } })
     expect(described.ui.steps[1]).toEqual({ call: 'send-invoice', body: { id: '{{id}}', to: '{{@form.to}}', number: '{{@data.preview.number}}' } })
   })
@@ -36,6 +36,16 @@ describe('get_action', () => {
     expect(await get({ action: 'pay' }, actionContext({}, { id: 7, status: 'open' }))).toMatchObject({ kind: 'update', applies: true, sets: ['status', 'summary'], input_schema: { required: ['note'] } })
     expect(await get({ action: 'print' })).toMatchObject({ kind: 'browser', runs: 'browser' })
     expect(await get({ action: 'open_site' })).toMatchObject({ kind: 'link', link: { href: 'https://pay.example/F-7' } })
+  })
+
+  it('names a link by the host it opens, as the record shows it', async () => {
+    expect(await get({ action: 'view_site' }, actionContext({}, { id: 7, status: 'draft', website: 'https://www.acme.example/' }))).toMatchObject({ label: 'View on acme.example', link: { href: 'https://www.acme.example/' } })
+  })
+
+  it("answers a flow with several dialogs by dialog", async () => {
+    const schema = (await get({ action: 'transfer' }, actionContext({ reservation: { ok: true, value: { owners: ['bo'] } } }))).input_schema
+    expect(Object.keys(schema.properties)).toEqual(['pick_owner', 'confirm_owner'])
+    expect(schema.properties.pick_owner).toMatchObject({ title: 'Pick an owner', properties: { owner: { enum: ['ann', 'bo'] } }, required: ['owner'] })
   })
 
   it("says when the action does not apply to the record, and refuses one the caller may not run", async () => {

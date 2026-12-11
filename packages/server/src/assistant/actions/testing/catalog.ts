@@ -27,6 +27,8 @@ export const actionsOfInvoices: ActionModel[] = [
   { name: 'summarize', label: 'Summarize', bulk: false, run: { kind: 'ai', writes: 'summary' } },
   { name: 'send', label: 'Send', bulk: false, when: "status = 'draft'", run: { kind: 'flow', steps: [{ dialog: 'send_invoice' }, { call: 'send-invoice', body: { id: '{{id}}', to: '{{@form.to}}', number: '{{@data.preview.number}}' } }] } },
   { name: 'open_site', label: 'Open', bulk: false, run: { kind: 'link', href: 'https://pay.example/{{number}}' } },
+  { name: 'view_site', label: 'View on {{host}}', bulk: false, run: { kind: 'link', href: '{{website}}' } },
+  { name: 'transfer', label: 'Transfer', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'pick_owner' }, { call: 'reserve', body: { owner: '{{@form.owner}}' } }, { dialog: 'confirm_owner' }, { call: 'transfer', body: { owner: '{{@form.owner}}' } }] } },
   { name: 'print', label: 'Print', bulk: false },
 ]
 
@@ -36,11 +38,19 @@ export const sendInvoice: DialogModel = {
   tree: node('Dialog', { title: 'Send invoice {{number}}' }, node('FunctionData', { name: 'preview', function: 'send-preview', query: { id: '{{id}}' } }, node('Input', { name: 'to', label: 'To', type: 'email', required: true, defaultValue: '{{email}}' }))),
 }
 
+// Transfer picks an owner, reserves them, then confirms one of those the reservation offers, each dialog a form of its own
+const pickOwner: DialogModel = { name: 'pick_owner', resource: 'invoices', tree: node('Dialog', { title: 'Pick an owner' }, node('Segmented', { name: 'owner', label: 'Owner', required: true, choices: [{ id: 'ann', name: 'Ann' }, 'bo'] })) }
+const confirmOwner: DialogModel = {
+  name: 'confirm_owner',
+  resource: 'invoices',
+  tree: node('Dialog', { title: 'Confirm' }, node('FunctionData', { name: 'reservation', function: 'reservation', query: { id: '{{id}}' } }, node('Select', { name: 'owner', label: 'Owner', required: true, choices: '{{owners}}' }))),
+}
+
 export const catalog: ActionCatalog = {
   models: [invoices],
   views: [{ resource: 'invoices', names: { singular: 'Invoice', plural: 'Invoices' }, fields: {}, layout: [], actions: actionsOfInvoices } as unknown as ViewModel],
   permissions: { invoices: { update: true, delete: true } },
-  dialogs: [sendInvoice],
+  dialogs: [sendInvoice, pickOwner, confirmOwner],
 }
 
 /** A context whose invoice 7 is a draft, whose functions answer `answers` by name, and whose user approves. */

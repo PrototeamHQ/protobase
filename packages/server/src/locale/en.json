@@ -48,7 +48,17 @@
     "tickEvery": "Tick every box of {label}",
     "wholeNumber": "{label} takes a whole number",
     "dateFormat": "{label} takes a date as YYYY-MM-DD",
-    "atMost": "{label} takes at most {max} characters"
+    "atMost": "{label} takes at most {max} characters",
+    "noSuchDialog": "{name} is no dialog of this action",
+    "answerDefault": "Answer {label}: its default comes from the record or a read",
+    "refusedAnswers": "Some answers are refused",
+    "choices": "Choices: {choices}.",
+    "choicesLater": "Its choices come from a read of the answers before it; run_action checks the answer against them.",
+    "readDefault": "Its default, {value}, comes from the record or a read: pass it, or another value.",
+    "shows": "Shows {value} until another is chosen; leave it out to keep that.",
+    "askedWhile": "Asked only while {when} holds.",
+    "recordKey": "The key of a {resource} record.",
+    "tickAll": "Tick every box: list each one."
   },
   "assistant/approval": {
     "approve": "Approve",

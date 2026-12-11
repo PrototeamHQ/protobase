@@ -16,7 +16,7 @@ describe('run_action', () => {
 
   it("returns the problem a function refuses with, each error under the input it names, and runs nothing after it", async () => {
     const refusing = actionContext({ ...preview, 'send-invoice': { ok: false, slug: 'invalid-recipient', message: 'Refused', errors: [{ field: 'to', code: 'bounced', message: 'This address bounced' }] } })
-    expect(await run({ action: 'send' }, refusing)).toEqual({ error: 'invalid-recipient', message: 'Refused', errors: [{ input: 'to', label: 'To', message: 'This address bounced' }], ran: [] })
+    expect(await run({ action: 'send', inputs: { to: 'ap@acme.example' } }, refusing)).toEqual({ error: 'invalid-recipient', message: 'Refused', errors: [{ input: 'to', label: 'To', message: 'This address bounced' }], ran: [] })
   })
 
   it('refuses answers the dialog refuses before asking, and runs nothing', async () => {
@@ -27,6 +27,32 @@ describe('run_action', () => {
       errors: [{ input: 'cc', message: 'cc is no input of this action' }, { input: 'to', label: 'To', message: 'Enter one email address, such as name@example.com' }],
     })
     expect(setup.context.approve).not.toHaveBeenCalled()
+  })
+
+  it('refuses a default that comes from a read unless the client answers it, so the person approves what goes out', async () => {
+    const setup = actionContext(preview)
+    expect(await run({ action: 'send' }, setup)).toEqual({ error: 'invalid-input', message: 'Some answers are refused; nothing ran.', errors: [{ input: 'to', label: 'To', message: 'Answer To: its default comes from the record or a read' }] })
+    expect(setup.context.approve).not.toHaveBeenCalled()
+  })
+
+  it("answers each dialog of a flow apart, and walks a later dialog only after the calls before it ran", async () => {
+    const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } }, reserve: { ok: true, value: { reserved: true } }, transfer: { ok: true, value: { moved: true } } })
+    const answers = { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'bo' } }
+    expect(await run({ action: 'transfer', inputs: answers }, setup)).toEqual({ ran: [{ call: 'reserve', answer: { reserved: true } }, { call: 'transfer', answer: { moved: true } }] })
+    expect(setup.call.mock.calls.map(([name]) => name).slice(-3)).toEqual(['reserve', 'reservation', 'transfer'])
+    expect(setup.call).toHaveBeenCalledWith('reserve', { method: 'POST', body: { owner: 'ann' } })
+    expect(setup.call).toHaveBeenLastCalledWith('transfer', { method: 'POST', body: { owner: 'bo' } })
+    expect(setup.context.approve).toHaveBeenCalledWith(expect.objectContaining({ fields: [{ label: 'Pick an owner › Owner', value: 'Ann' }, { label: 'Confirm › Owner', value: 'bo' }] }))
+  })
+
+  it('stops a flow at a later dialog that refuses its answers, saying which calls ran', async () => {
+    const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } }, reserve: { ok: true, value: null } })
+    expect(await run({ action: 'transfer', inputs: { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'cy' } } }, setup)).toEqual({
+      error: 'invalid-input',
+      message: 'Some answers are refused',
+      errors: [{ input: 'owner', label: 'Owner', message: 'Owner takes one of its choices' }],
+      ran: [{ call: 'reserve', answer: null }],
+    })
   })
 
   it('checks the condition on the record as it is now, and refuses a browser action', async () => {
@@ -51,7 +77,7 @@ describe('run_action', () => {
   it('runs an AI action, returns a link unasked, and keeps to the resources writes reach', async () => {
     const setup = actionContext()
     expect(await run({ action: 'summarize' }, setup)).toEqual({ ran: 'summarize', etag: '"v2"' })
-    expect(setup.actions.generate).toHaveBeenCalledWith('invoices', 7, 'summarize')
+    expect(setup.actions.generate).toHaveBeenCalledWith('invoices', 7, 'summarize', '"v1"')
     expect(await run({ action: 'open_site' })).toEqual({ link: { href: 'https://pay.example/F-7' } })
     expect(await run({ action: 'remove' }, actionContext(), { resources: ['orders'] })).toEqual({ error: 'forbidden', message: 'Writes over MCP reach only orders, not invoices; nothing was written.' })
   })
