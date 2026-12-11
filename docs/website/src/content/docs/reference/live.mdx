@@ -38,13 +38,13 @@ Connecting again with `?after=<cursor>` catches up on what was missed while disc
 Live tokens and the pages that subscribe with them over the relay are in development.
 :::
 
-A list or record read of a live resource gives a live token on request: `GET /api/v1/<resource>`, `GET /api/v1/<resource>/<key>`, the list under a record and `:search` take RFC 7240 `Prefer: live`, or `?live=1` where a page cannot set headers. The answer then has `Preference-Applied: live` and the token in `Protobase-Live`. Without the request the server resolves and encrypts nothing. These reads answer `Vary: Prefer`, so a cache keeps the two answers apart, and the API's CORS allows `Prefer` and exposes `Protobase-Live` and `Preference-Applied`.
+A list or record read of a live resource gives a live token on request: `GET /api/v1/<resource>`, `GET /api/v1/<resource>/<key>`, the list under a record and `:search` take RFC 7240 `Prefer: live`, or `?live=1` where a page cannot set headers. `Prefer: live; every=1000` asks for a token that hears at most once per that many milliseconds (100 to 60,000), the latest change of each row, as a sidebar that only shows what changed needs. The answer then has `Preference-Applied: live` and the token in `Protobase-Live`. Without the request the server resolves and encrypts nothing. These reads answer `Vary: Prefer`, so a cache keeps the two answers apart, and the API's CORS allows `Prefer` and exposes `Protobase-Live` and `Preference-Applied`.
 
 The token is a JWE (`dir`, A256GCM), so its holder can neither read nor change it. It holds:
 
 | Claim | |
 | --- | --- |
-| `subs` | One subscription, `{ resource, where }`. `resource` is the table read, as `schema.table` outside the public schema; a table or schema whose name holds a dot gets no token, since the change stream never takes one. `where` is what the read keeps to, as a condition on the row's columns alone: the soft delete, the tenant, the access row filter, the parents the caller must read, the caller's own filter, and a record read's key. Left out when nothing is kept out. |
+| `subs` | One subscription, `{ resource, where }`, with `every` and the table's key columns `key` when the read asked for `every`. `resource` is the table read, as `schema.table` outside the public schema; a table or schema whose name holds a dot gets no token, since the change stream never takes one. `where` is what the read keeps to, as a condition on the row's columns alone: the soft delete, the tenant, the access row filter, the parents the caller must read, the caller's own filter, and a record read's key. Left out when nothing is kept out. |
 | `fields` | The fields the read returned. |
 | `snapshot` | The read's `pg_current_snapshot()`. The whole read runs in one REPEATABLE READ snapshot, so the token tells exactly which transactions the rows include. |
 | `sub`, `sid` | The signed-in person and their sign-in session, which the token is bound to. |
