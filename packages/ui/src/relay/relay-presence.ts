@@ -4,6 +4,9 @@ import { literal } from './unread'
 /** The channel every signed-in person's relay ticket lists, which presence is published on. */
 export const peopleChannel = 'people'
 
+/** Whether presence comes on the channel: `people`, or an organization's `people/<organization>`. */
+export const isPresenceChannel = (channel: string) => channel === peopleChannel || channel.startsWith(`${peopleChannel}/`)
+
 /** The event a person's new presence is published as on `people`. */
 export const presenceEvent = 'presence_changed'
 

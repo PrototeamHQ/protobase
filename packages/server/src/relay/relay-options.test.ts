@@ -28,6 +28,10 @@ describe('checkRelayOptions', () => {
     expect(() => checkRelayOptions({ ...chatRelay, channels: {} })).toThrow('realtime.relay.channels must name at least one channel resource')
   })
 
+  it("refuses a channel resource named people, whose channels would be organizations' presence channels", () => {
+    expect(() => checkRelayOptions({ ...chatRelay, channels: { people: {} } })).toThrow('realtime.relay.channels.people: people/<organization> is the channel of')
+  })
+
   it("takes a members field that reaches the record's organization when null, and refuses any other value or key", () => {
     const listed = (members: object) => ({ ...chatRelay, channels: { channels: { members } } }) as never
     expect(() => checkRelayOptions(listed({ field: 'member_ids', organization: 'when-null' }))).not.toThrow()

@@ -53,7 +53,8 @@ type TicketRouteInput = {
  * that connects adds no session, and lists every channel they are a member of, as the members resources have it, and
  * `people`, which every signed-in person has and their contacts' presence is published on; a visitor's names an
  * anonymous session of its own and only receives. A channel whose record reaches its whole organization counts as one
- * they are a member of in each organization they are a member of. Both list the open channels asked for whose records are public, read
+ * they are a member of in each organization they are a member of, as does that organization's `people/<organization>`,
+ * which its members' presence is published on. Both list the open channels asked for whose records are public, read
  * by the anonymous role, as a read of the record decides it; one there is none of, one that is not public and one of a
  * resource with members are refused alike with `404`. A signed-in person's ticket queues the close of their session's
  * sockets at its expiry, once for each session.

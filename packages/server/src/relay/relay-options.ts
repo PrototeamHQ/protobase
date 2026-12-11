@@ -1,3 +1,5 @@
+import { peopleChannel } from './presence-commands'
+
 /** Where a channel resource's membership comes from: a resource whose records each put one person in one channel. */
 export type RelayMembers = {
   /** The resource, such as `conversation_members`. */
@@ -172,6 +174,7 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
   }
   if (typeof options.channels !== 'object' || options.channels === null || Object.keys(options.channels).length === 0) throw new Error('realtime.relay.channels must name at least one channel resource')
   for (const [name, channel] of Object.entries(options.channels)) {
+    if (name === peopleChannel) throw new Error(`realtime.relay.channels.${peopleChannel}: ${peopleChannel}/<organization> is the channel of an organization's presence, so no channel resource takes the name ${peopleChannel}`)
     if (!membersShape(channel?.members)) throw new Error(`realtime.relay.channels.${name}.members must be { resource, channel, user } or { field, organization?: 'when-null' }`)
     if (channel?.mentions !== undefined && !nonEmpty(channel.mentions)) throw new Error(`realtime.relay.channels.${name}.mentions must name a field`)
     if (channel?.events !== undefined) checkEvents(`realtime.relay.channels.${name}.events`, channel.events)

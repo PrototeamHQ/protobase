@@ -1,21 +1,24 @@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { channelMembers, memberships } from '../src/relay/members-sql'
-import { mergedAudience, organizationAudience, organizationCoMembers, organizationMemberships } from '../src/relay/organization-audience'
+import { maxCommandUsers } from '../src/relay/command-users'
+import { mergedAudience, organizationAudience, organizationMemberships, presenceOrganizations } from '../src/relay/organization-audience'
 import { memberTableSql, organizationMembersJob } from '../src/relay/organization-members-sql'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
 import type { OrganizationMembers } from '../src/relay/organization-members'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql } from '../src/relay/realtime-members-sql'
+import { presenceCommands } from '../src/relay/presence-commands'
 import { relayModels } from '../src/relay/relay-models'
 import { relayModule } from '../src/relay/relay-module'
 import { resourceEntry } from '../src/schema-modules/resource-difference'
-import { workspaceChannelsModel } from '../src/relay/testing/chat-models'
+import { chatModels, chatPresence, change, workspaceChannelsModel } from '../src/relay/testing/chat-models'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
 // A workspace chat's channels on real Postgres: a public channel, whose `member_ids` is null, reaches every member of
 // its organization through the auth store's member table; a private one only the people it lists, through
-// `realtime.members`; and a change of who is in an organization queues the job that moves them in or out of its public
-// channels, from the member table's triggers.
+// `realtime.members`; a change of who is in an organization queues the job that moves them in or out of its public
+// channels and its people channel, from the member table's triggers; and presence reaches an organization through its
+// people channel, however many members it has.
 const ready = await postgresTemplateReady('jobs')
 
 const models = relayModels({ channels: { channels: { members: { field: 'member_ids', organization: 'when-null' } } } }, [workspaceChannelsModel()])
@@ -60,9 +63,9 @@ const audience = async (channels: string[]) => {
 describe.skipIf(!ready)('channels that reach their whole organization', () => {
   it('list a public channel in the tickets of its organization alone, beside the private ones a person is listed in', async () => {
     const ticket = async (user: string) => [...(await memberships(pg.db, models, user)), ...(await organizationMemberships(pg.db, models, store, user))].sort()
-    expect(await ticket('ann')).toEqual(['channels/1', 'channels/2'])
-    expect(await ticket('bob')).toEqual(['channels/1'])
-    expect(await ticket('carl')).toEqual(['channels/4'])
+    expect(await ticket('ann')).toEqual(['channels/1', 'channels/2', 'people/a'])
+    expect(await ticket('bob')).toEqual(['channels/1', 'people/a'])
+    expect(await ticket('carl')).toEqual(['channels/4', 'people/b'])
     expect(await ticket('nobody')).toEqual([])
   })
 
@@ -76,10 +79,9 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(Object.fromEntries([...wide.organizations].map(([organization, people]) => [organization, people.sort()]))).toEqual({ a: ['ann', 'bob'] })
   })
 
-  it('share a public channel for presence with everyone in its organization', async () => {
-    const shared = await organizationCoMembers(pg.db, models, store, ['bob', 'carl'])
-    expect(shared.get('bob')?.sort()).toEqual(['ann', 'bob'])
-    expect(shared.get('carl')).toEqual(['carl'])
+  it('publish presence to the people channel of each organization a public channel reaches', async () => {
+    const heard = await presenceOrganizations(pg.db, models, store, ['bob', 'carl', 'nobody'])
+    expect(Object.fromEntries(heard)).toEqual({ bob: ['a'], carl: ['b'] })
   })
 
   it("move someone who joins an organization into its public channels, and someone who leaves it out, a new role moving nobody", async () => {
@@ -88,6 +90,8 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     const joined = await queued()
     expect(joined).toEqual([{ organization: 'a', user: 'dora' }])
     expect(await organizationMoves(pg.db, models, store, joined, 'job-1')).toEqual([
+      { kind: 'add', channel: 'people/a', users: ['dora'] },
+      { kind: 'publish', id: 'job-1:people/a:joined', channel: 'people', users: ['dora'], event: 'joined', payload: { channel: 'people/a' } },
       { kind: 'add', channel: 'channels/1', users: ['dora'] },
       { kind: 'publish', id: 'job-1:channels/1:joined', channel: 'people', users: ['dora'], event: 'joined', payload: { channel: 'channels/1' } },
     ])
@@ -96,7 +100,10 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await sql`delete from auth.member where id = 'm2'`.execute(pg.db)
     const left = await queued()
     expect(left).toEqual([{ organization: 'a', user: 'bob' }])
-    expect(await organizationMoves(pg.db, models, store, left, 'job-2')).toEqual([{ kind: 'remove', channel: 'channels/1', users: ['bob'] }])
+    expect(await organizationMoves(pg.db, models, store, left, 'job-2')).toEqual([
+      { kind: 'remove', channel: 'people/a', users: ['bob'] },
+      { kind: 'remove', channel: 'channels/1', users: ['bob'] },
+    ])
     expect(await audience(['channels/1'])).toEqual({ 'channels/1': ['ann', 'dora'] })
   })
 
@@ -109,9 +116,30 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(moved.map((pair) => `${pair.organization}:${pair.user}`).sort()).toEqual(['a:dora', 'b:dora'])
     const commands = await organizationMoves(pg.db, models, store, moved, 'job-3')
     expect(commands.filter((command) => command.kind !== 'publish')).toEqual([
+      { kind: 'add', channel: 'people/b', users: ['dora'] },
       { kind: 'add', channel: 'channels/4', users: ['dora'] },
+      { kind: 'remove', channel: 'people/a', users: ['dora'] },
       { kind: 'remove', channel: 'channels/1', users: ['dora'] },
     ])
+  })
+
+  it('keep a presence change small in an organization of 10,000 members, and moving them all at once in commands the relay takes', async () => {
+    await queued()
+    await sql`insert into channels values (6, 'big', null, null)`.execute(pg.db)
+    await sql`insert into auth.member select 'big-' || g, 'big', md5(g::text), 'member' from generate_series(1, 10000) g`.execute(pg.db)
+    const person = (await sql<{ user_id: string }>`select user_id from auth.member where organization_id = 'big' limit 1`.execute(pg.db)).rows[0]!.user_id
+    const presenceModels = relayModels({ channels: { channels: { members: { field: 'member_ids', organization: 'when-null' } } }, presence: chatPresence }, [workspaceChannelsModel(), ...chatModels().filter((model) => model.name === 'presences')])
+    const online = change('presences', 'update', { after: { user_id: person, status: 'online', since: '2026-12-11T10:00:00.000Z' } })
+    const commands = presenceCommands(presenceModels, [online], { coMembers: new Map(), organizations: await presenceOrganizations(pg.db, presenceModels, store, [person]) })
+    expect(commands.map((command) => command.channel)).toEqual(['people/big'])
+    expect(JSON.stringify(commands).length).toBeLessThan(300)
+
+    const joined = await queued()
+    expect(joined).toHaveLength(10000)
+    const moves = await organizationMoves(pg.db, models, store, joined, 'job-4')
+    expect(moves.flatMap((command) => (command.kind === 'add' ? command.users : [])).length).toBe(20000)
+    expect(Math.max(...moves.map((command) => command.users?.length ?? 0))).toBe(maxCommandUsers)
+    expect(Math.max(...moves.map((command) => JSON.stringify(command).length))).toBeLessThan(64 * 1024)
   })
 
   it("reads the member table's triggers as current for the migration, and as ones to drop once no channel needs them", async () => {

@@ -3,7 +3,7 @@ import type { ResourceChange } from '../changes/resource-change'
 import { channelName, organizationsNoticed, type ChannelMembers, type OrganizationMembership } from './change-commands'
 import { organizationChannels, organizationsReached, organizationWide } from './organization-channels-sql'
 import { membersOf, organizationResources, organizationsOf, type OrganizationMembers } from './organization-members'
-import type { CoMembers } from './presence-commands'
+import { organizationPeopleChannel } from './presence-commands'
 import type { RelayModels } from './relay-models'
 
 // The channel records that reach their whole organization reach it through the auth store's member table, which
@@ -32,32 +32,35 @@ export const organizationAudience = async (db: Db, models: RelayModels, store: O
   return { channels: new Map(wide.map((row) => [channelName(row.resource, row.channel), organizations.get(row.organization) ?? []])), organizations }
 }
 
-/** The channels whose records reach a whole organization the person is a member of: what their ticket lists beside their listed channels. */
+/**
+ * The channels whose records reach a whole organization the person is a member of, and the `people/<organization>`
+ * channel of each such organization: what their ticket lists beside their listed channels.
+ */
 export const organizationMemberships = async (db: Db, models: RelayModels, store: OrganizationMembers | undefined, user: string) => {
   const resources = organizationResources(models)
   if (!store || resources.length === 0) return []
   const organizations = (await organizationsOf(db, store, [user])).get(user) ?? []
   if (organizations.length === 0) return []
   const { rows } = await organizationChannels(resources, organizations).execute(db)
-  return rows.map((row) => channelName(row.resource, row.channel))
+  return [...rows.map((row) => channelName(row.resource, row.channel)), ...new Set(rows.map((row) => organizationPeopleChannel(row.organization)))]
 }
 
 /**
- * By person, the members of each organization of theirs with a channel that reaches it, themselves included: who
- * shares such a channel with them, and so hears of their presence.
+ * By person, their organizations with a channel that reaches the whole organization: whose `people/<organization>`
+ * channel hears of their presence. Reads who they are and which organizations are reached, never the members.
  */
-export const organizationCoMembers = async (db: Db, models: RelayModels, store: OrganizationMembers | undefined, people: readonly string[]): Promise<CoMembers> => {
-  const found: CoMembers = new Map()
+export const presenceOrganizations = async (db: Db, models: RelayModels, store: OrganizationMembers | undefined, people: readonly string[]) => {
+  const found = new Map<string, string[]>()
   const resources = organizationResources(models)
   if (!store || resources.length === 0 || people.length === 0) return found
   const theirs = await organizationsOf(db, store, people)
   const organizations = [...new Set([...theirs.values()].flat())]
   if (organizations.length === 0) return found
   const { rows } = await organizationsReached(resources, organizations).execute(db)
-  const reached = await membersOf(db, store, rows.map((row) => row.organization))
+  const reached = new Set(rows.map((row) => row.organization))
   for (const [person, joined] of theirs) {
-    const others = joined.flatMap((organization) => reached.get(organization) ?? [])
-    if (others.length > 0) found.set(person, others)
+    const heard = joined.filter((organization) => reached.has(organization))
+    if (heard.length > 0) found.set(person, heard)
   }
   return found
 }
