@@ -53,6 +53,26 @@ Not yet:
 - <gap>`/api/sb/rest/v1` does not support aggregates yet.</gap>
 - <gap>`/api/sb/rest/v1` does not support `tx=rollback` yet.</gap>
 
+## Live tokens
+
+:::caution[In development]
+Live tokens and the relay's live queries they join are in development.
+:::
+
+A read of a table, `GET /api/sb/rest/v1/<table>`, gives a [live token](/reference/live/#live-tokens) of its rows on request: with RFC 7240 `Prefer: live`, the answer has `Preference-Applied: live` and the token in `Protobase-Live`, which a page joins a live query of the app's [relay](/reference/realtime-relay/) with. The read and the token share one REPEATABLE READ snapshot, so the token's changes start where the rows end. The app gives tokens only with the relay, whose ticket key seals them.
+
+The token carries the rows the caller's role may select, as the table's row security decides them, written as conditions on the row: the read policies for `SELECT` or `ALL` that apply to the role or a role it is a member of, permissive ones joined by `OR` and restrictive ones by `AND`, and the read's filters, `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `in` and `is`, with `not.`, `and` and `or`. Its fields are the columns the role may select. A policy follows when it compares the row's columns with constants and the caller's own values: a literal, `auth.uid()`, `auth.role()`, `auth.email()`, `auth.jwt()` and its `->` and `->>` paths, `current_setting('request.jwt.claim...')`, and `(select auth.uid())` and the like, which are evaluated once, as the caller, when the token is made. `owner_id = auth.uid()`, `org_id = (auth.jwt() ->> 'org_id')::uuid`, `is_public and deleted_at is null`, `status in ('published', 'archived')` and `auth.uid() in (sender_id, receiver_id)` all follow. A table without row security gives every row the role may select.
+
+A caller gets a token for the publishable key alone, as a visitor, or for a person's access token, bound to the sign-in session it names. The secret key gets none, as it is no one's.
+
+Without a token, the answer says why in `Protobase-Live-Unavailable`, as JSON: the `table`, the `policy` and its `class` or `filter: true`, the `reason` and a `hint` on how to write it so it follows. A page reads such a table again instead.
+
+- **A policy that reads other rows** (class B), such as `org_id in (select org_id from members where user_id = auth.uid())`, `exists (...)` or a function of the app's, such as `is_member(org_id)`: a token holds conditions on the row alone, and those rows change without the table's. Put what it reads in a claim of the access token and compare the row with it, or send the table's changes to a private channel with `realtime.broadcast_changes()`.
+- **A policy with no form in the change stream** (class C), such as `published_at <= now()`, `title like 'public:%'`, `data ->> 'kind' = 'a'`, two columns compared, a column under a cast or an order on text: keep the value in a stored generated column, or a column a job sets, and compare that.
+- **A filter with no form**, such as `like`, `ilike`, a JSON path or `gt` on text.
+
+<gap>A table whose read policies read other rows cannot give a live token because resolving them into the token, which then goes stale while the rows they read change, is not implemented.</gap>
+
 ## Scan guard
 
 As on the [REST API](/reference/api/#safety), a filter or a sort reads only columns an index serves: a btree index for comparisons, `in`, `is` and sorts, a pg_trgm index for patterns and regular expressions, a GIN index for text search and `cs`, `cd` and `ov` (or GiST), and a GiST index for the range operators. A JSON path needs an index on that expression. An embed's filters and order are judged on the embedded table, and so are the columns it joins on, so a one-to-many embed needs an index on the foreign key's columns. Any other read is `400` with code `expensive-query` and the statement that adds the index as its `hint`. Functions are not judged.

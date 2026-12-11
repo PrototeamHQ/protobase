@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import { batchEachQuery } from '@protobase/query'
 import type { Context } from 'hono'
 import type { Db } from '@protobase/query'
@@ -12,7 +13,7 @@ import { restError } from './rest-error'
 
 export type RestEnv = { Variables: { caller: Caller } }
 
-export type RestDeps = Pick<Deps, 'db' | 'registry' | 'statementTimeoutMs' | 'guard' | 'actorSetting'> & {
+export type RestDeps = Pick<Deps, 'db' | 'registry' | 'statementTimeoutMs' | 'guard' | 'actorSetting' | 'liveTokens'> & {
   /** The auth store's tables under the names the app gives them, which no request reaches, whatever resource is over them. */
   storeTables?: AuthStoreTables
 }
@@ -28,6 +29,13 @@ export const asCaller = async <T>(deps: RestDeps, c: Context<RestEnv>, readOnly:
   const result = await writeTransaction(deps.db, deps.statementTimeoutMs, work, settings, callerActor(caller))
   wakeDispatch(deps)
   return result
+}
+
+/** Sets the caller's settings in a transaction opened as the app, such as a live read's after it read the catalog. */
+export const applySettings = async (trx: Db, settings: Record<string, string>) => {
+  const entries = Object.entries(settings)
+  if (entries.length === 0) return
+  await sql`select ${sql.join(entries.map(([name, value]) => sql`set_config(${name}, ${value}, true)`))}`.execute(trx)
 }
 
 /** The request's query parameters in order, decoded as `URLSearchParams` decodes them. */

@@ -1,0 +1,130 @@
+{
+  "live tokens of supabase-js reads > carries a person's own rows, as the table's policy for their role keeps them, with the read's filter": {
+    "(hooks)#0": [
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"todos\"","authenticated"],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["permissive",16],["using",25]],"rows":[["users keep their own todos","t","(user_id = auth.uid())"]]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"todos\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["authenticated","\"public\".\"todos\""],"result":{"command":"SELECT","rowCount":11,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","int8","f","t"],
+        ["user_id","uuid","f","t"],
+        ["title","text","f","t"],
+        ["done","bool","f","t"],
+        ["priority","int4","f","t"],
+        ["tags","_text","f","t"],
+        ["meta","jsonb","f","t"],
+        ["due","date","f","t"],
+        ["during","tstzrange","f","t"],
+        ["notes","text","f","t"],
+        ["search","tsvector","f","t"]
+      ]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true)","params":["role","authenticated","request.jwt.claims","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","request.jwt.claim.sub","1a1a1a1a-0000-0000-0000-000000000001"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"select (\"auth\".\"uid\"())::text as \"0\"","result":{"command":"SELECT","rowCount":1,"columns":[["0",25]],"rows":[["1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"messages\"","authenticated"],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["permissive",16],["using",25]],"rows":[["users read their own messages","t","((auth.uid() = sender_id) OR (auth.uid() = receiver_id))"]]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"messages\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["authenticated","\"public\".\"messages\""],"result":{"command":"SELECT","rowCount":4,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","int8","f","t"],
+        ["sender_id","uuid","f","t"],
+        ["receiver_id","uuid","f","t"],
+        ["body","text","f","t"]
+      ]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true)","params":["role","authenticated","request.jwt.claims","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","request.jwt.claim.sub","1a1a1a1a-0000-0000-0000-000000000001"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"select (\"auth\".\"uid\"())::text as \"0\"","result":{"command":"SELECT","rowCount":1,"columns":[["0",25]],"rows":[["1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "live tokens of supabase-js reads > carries every row of a table everyone reads, and none for a role no policy lets in": {
+    "(hooks)#0": [
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"profiles\"","anon"],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["permissive",16],["using",25]],"rows":[["profiles are public","t","true"]]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"profiles\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["anon","\"public\".\"profiles\""],"result":{"command":"SELECT","rowCount":4,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","uuid","f","t"],
+        ["username","text","f","t"],
+        ["full_name","text","f","t"],
+        ["website","text","f","t"]
+      ]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true)","params":["role","anon","request.jwt.claims","{\"role\":\"anon\"}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25]],"rows":[["anon","{\"role\":\"anon\"}"]]}},
+      {"sql":"select (true)::text as \"0\"","result":{"command":"SELECT","rowCount":1,"columns":[["0",25]],"rows":[["true"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"todos\"","anon"],"result":{"command":"SELECT","rowCount":0,"columns":[["name",19],["permissive",16],["using",25]],"rows":[]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"todos\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["anon","\"public\".\"todos\""],"result":{"command":"SELECT","rowCount":11,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","int8","f","t"],
+        ["user_id","uuid","f","t"],
+        ["title","text","f","t"],
+        ["done","bool","f","t"],
+        ["priority","int4","f","t"],
+        ["tags","_text","f","t"],
+        ["meta","jsonb","f","t"],
+        ["due","date","f","t"],
+        ["during","tstzrange","f","t"],
+        ["notes","text","f","t"],
+        ["search","tsvector","f","t"]
+      ]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true)","params":["role","anon","request.jwt.claims","{\"role\":\"anon\"}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25]],"rows":[["anon","{\"role\":\"anon\"}"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "live tokens of supabase-js reads > gives none, saying why and how to rewrite it, for a policy that reads other rows and a filter with no form": {
+    "(hooks)#0": [
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"comments\"","authenticated"],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["permissive",16],["using",25]],"rows":[["comments on todos one sees","t","(EXISTS ( SELECT 1\n   FROM public.todos\n  WHERE (todos.id = comments.todo_id)))"]]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"comments\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["authenticated","\"public\".\"comments\""],"result":{"command":"SELECT","rowCount":5,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","int8","f","t"],
+        ["todo_id","int8","f","t"],
+        ["author_id","uuid","f","t"],
+        ["body","text","f","t"],
+        ["likes","int4","f","t"]
+      ]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true)","params":["role","authenticated","request.jwt.claims","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","request.jwt.claim.sub","1a1a1a1a-0000-0000-0000-000000000001"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"todos\"","authenticated"],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["permissive",16],["using",25]],"rows":[["users keep their own todos","t","(user_id = auth.uid())"]]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"todos\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["authenticated","\"public\".\"todos\""],"result":{"command":"SELECT","rowCount":11,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","int8","f","t"],
+        ["user_id","uuid","f","t"],
+        ["title","text","f","t"],
+        ["done","bool","f","t"],
+        ["priority","int4","f","t"],
+        ["tags","_text","f","t"],
+        ["meta","jsonb","f","t"],
+        ["due","date","f","t"],
+        ["during","tstzrange","f","t"],
+        ["notes","text","f","t"],
+        ["search","tsvector","f","t"]
+      ]}},
+      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true)","params":["role","authenticated","request.jwt.claims","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","request.jwt.claim.sub","1a1a1a1a-0000-0000-0000-000000000001"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25]],"rows":[["authenticated","{\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"session_id\":\"s1\",\"role\":\"authenticated\"}","1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"select (\"auth\".\"uid\"())::text as \"0\"","result":{"command":"SELECT","rowCount":1,"columns":[["0",25]],"rows":[["1a1a1a1a-0000-0000-0000-000000000001"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  }
+}

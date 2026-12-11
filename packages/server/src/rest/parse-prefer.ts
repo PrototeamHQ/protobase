@@ -4,9 +4,11 @@ export type Preferences = {
   count?: 'exact' | 'planned' | 'estimated'
   resolution?: 'merge-duplicates' | 'ignore-duplicates'
   missing?: 'default' | 'null'
+  /** `live`, which asks a read for a live token of its rows, as `/api/v1` gives one. */
+  live?: true
 }
 
-const known: { [K in keyof Preferences]-?: readonly NonNullable<Preferences[K]>[] } = {
+const known: { [K in Exclude<keyof Preferences, 'live'>]-?: readonly NonNullable<Preferences[K]>[] } = {
   return: ['minimal', 'representation', 'headers-only'],
   count: ['exact', 'planned', 'estimated'],
   resolution: ['merge-duplicates', 'ignore-duplicates'],
@@ -15,10 +17,11 @@ const known: { [K in keyof Preferences]-?: readonly NonNullable<Preferences[K]>[
 
 /** Reads `Prefer: return=representation, count=exact`, in one header or several; the first of each kind counts. */
 export const parsePrefer = (header: string | null): Preferences => {
-  const preferences: Record<string, string> = {}
+  const preferences: Record<string, string | true> = {}
   for (const part of header?.split(',') ?? []) {
     const [name = '', value = ''] = part.trim().split('=').map((text) => text.trim())
-    if (name in known && !(name in preferences) && (known[name as keyof Preferences] as readonly string[]).includes(value)) preferences[name] = value
+    if (name === 'live' && value === '') preferences.live = true
+    if (name in known && !(name in preferences) && (known[name as keyof typeof known] as readonly string[]).includes(value)) preferences[name] = value
   }
   return preferences as Preferences
 }
