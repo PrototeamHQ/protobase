@@ -3,6 +3,7 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { realtimeSchemaSql } from '../../packages/cli/src/supabase/realtime-schema'
 import { realtimeBroadcastsModule } from '../../packages/server/src/realtime/broadcasts-module'
+import { noInput } from '../../packages/server/src/schema-modules/schema-module'
 import { broadcastChangesFunctionSql, broadcastPrefix, broadcastsSchemaSql, sendFunctionSql } from '../../packages/server/src/realtime/broadcasts-schema-sql'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 
@@ -56,8 +57,10 @@ describe.skipIf(!(await logicalReplication()))("the database's broadcasts as log
     await pg?.close()
   })
 
-  // The broadcast messages committed since the last read, in commit order, as test_decoding writes them.
+  // The broadcast messages committed since the last read, in commit order, as test_decoding writes them. A slot reads
+  // only the WAL flushed to disk, which a commit without synchronous_commit may not be yet: a flushing message first.
   const messages = async () => {
+    await pg.exec("select pg_logical_emit_message(false, 'test_flush', '', true)")
     const { rows } = await sql<{ data: string }>`select data from pg_logical_slot_get_changes(${slot}, null, null)`.execute(pg.db)
     const prefix = `message: transactional: 1 prefix: ${broadcastPrefix}, sz: `
     return rows.filter((row) => row.data.startsWith(prefix)).map((row) => JSON.parse(row.data.slice(row.data.indexOf('content:') + 'content:'.length)) as Record<string, any>)
@@ -79,11 +82,11 @@ describe.skipIf(!(await logicalReplication()))("the database's broadcasts as log
   })
 
   it('reads its own functions as there, and those a Supabase import made, which insert rows, as ones to write', async () => {
-    expect(await realtimeBroadcastsModule.read(pg.db)).toEqual({ lastStep: 1, replaceables: { send: 1, broadcast_changes: 1 } })
+    expect(await realtimeBroadcastsModule.read(pg.db, noInput)).toEqual({ lastStep: 1, replaceables: { send: 1, broadcast_changes: 1 } })
     const imported = await openPostgresDatabase('empty')
     await imported.exec(supabaseLike.split('\n').filter((line) => line.startsWith('do $$')).join('\n'))
     await imported.exec(realtimeSchemaSql)
-    expect(await realtimeBroadcastsModule.read(imported.db)).toEqual({ lastStep: 1, replaceables: {} })
+    expect(await realtimeBroadcastsModule.read(imported.db, noInput)).toEqual({ lastStep: 1, replaceables: {} })
     await imported.close()
   })
 
