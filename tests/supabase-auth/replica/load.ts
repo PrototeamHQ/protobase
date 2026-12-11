@@ -34,6 +34,25 @@ const loadRoles = async (server: postgres.Sql, roles: string) => {
   }
 }
 
+/** Fails, naming the role, when a role the tests sign in as kept a password of its own that the tests do not know. */
+const checkLogins = async (serverUrl: string) => {
+  for (const role of loginRoles) {
+    const url = new URL(serverUrl)
+    url.username = role
+    url.password = password
+    const sql = connectServer(15, url.toString())
+    const refused = await sql`select 1`.then(
+      () => false,
+      (error: { code?: string }) => {
+        if (error.code !== '28P01') throw error
+        return true
+      },
+    )
+    await sql.end()
+    if (refused) throw new Error(`The role ${role} on the tests' Postgres has a password of its own, which the replica leaves as it is: use a server without that login, such as the docker-compose one`)
+  }
+}
+
 const createDatabase = async (server: postgres.Sql, database: string, { owner, grants }: Recording['database']) => {
   await server.unsafe(`create database ${quote(database)} owner ${quote(owner)}`)
   for (const { grantee, privilege, grantable } of grants) {
@@ -48,6 +67,7 @@ export const loadReplica = async (serverUrl: string, recording: Recording) => {
   let loaded = false
   try {
     await loadRoles(server, recording.roles)
+    await checkLogins(serverUrl)
     await createDatabase(server, database, recording.database)
     // The dump creates `public` as Supabase has it, owned by pg_database_owner, so the database's own goes first.
     const sql = postgres(databaseUrl(database, serverUrl), { max: 1, onnotice: () => {} })
