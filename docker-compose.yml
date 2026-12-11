@@ -20,10 +20,13 @@ services:
     shm_size: 1gb
     volumes:
       - pgdata:/var/lib/postgresql
+    # An init process reaps a timed-out pg_isready, whose exit code 2 Postgres as PID 1 would take for a crashed backend
+    # and restart every connection; the exec form has no shell to orphan it, and 5 s outlasts its own 3 s timeout.
+    init: true
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', '${POSTGRES_USER}', '-d', '${POSTGRES_DB}']
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 30
 
   # Supabase's Postgres image, initialised as a dedicated Protobase Cloud instance is (test-support/supabase-postgres/),
@@ -37,10 +40,11 @@ services:
     volumes:
       - ./test-support/supabase-postgres:/docker-entrypoint-initdb.d:ro
       - supabase-pgdata:/var/lib/postgresql/data
+    init: true
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U supabase_admin -d postgres -h 127.0.0.1']
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'supabase_admin', '-d', 'postgres']
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 60
 
   # The cloud's pooler in front of the same server, with its settings (protobase-cloud pooler/pgbouncer.ini): transaction

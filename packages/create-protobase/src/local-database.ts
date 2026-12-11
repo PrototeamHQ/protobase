@@ -28,10 +28,11 @@ services:
     shm_size: 1gb
     volumes:
       - pgdata:/var/lib/postgresql
+    init: true
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${user} -d ${database}']
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', '${user}', '-d', '${database}']
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 30
 
 volumes:
