@@ -3060,6 +3060,16 @@
                       "$ref": "#/definitions/EnvValue"
                     }
                   ]
+                },
+                "transaction_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
                 }
               },
               "additionalProperties": false

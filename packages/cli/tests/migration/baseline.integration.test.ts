@@ -122,7 +122,7 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     })
 
     const next = stepsText(await migrate(projectDir, dir))!
-    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- organizations 3 default_organization', '-- organizations 3 default_organization'])
+    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization'])
     await applyFramework(databaseUrl, projectDir, dir)
     expect(await steps(databaseUrl)).toEqual(everyStep)
     expect(await query(databaseUrl, "select to_regclass('auth.auth_migrations') is null as gone")).toEqual([{ gone: true }])

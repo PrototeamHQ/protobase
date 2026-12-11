@@ -410,6 +410,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
       '-- auth 7 token_revocations',
       '-- auth 8 organization_revocations',
       '-- auth 8 organization_revocations',
+      '-- auth 9 revocation_transactions',
       '-- organizations 3 default_organization',
       '-- organizations 3 default_organization',
     ])

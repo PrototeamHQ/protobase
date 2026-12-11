@@ -2,9 +2,9 @@
   "format": 1,
   "protobaseVersion": "0.14.2",
   "endsAt": {
-    "id": "20736488-07d4-47e7-8b17-5bd1d77da31c"
+    "id": "4783dd1b-45ce-42b7-9be7-8baf51789f26"
   },
-  "modelHash": "ab9d65d77532a49a1913e50c7ba114b30a9cb1ac79d1de05a7eeaad24b707f83",
+  "modelHash": "6f90bb8fcdf7b2f672abaa216e58270aa9adb0705702d2e3fbfdc43bcba38a58",
   "model": {
     "auth": {
       "schema": "auth",
@@ -14,7 +14,7 @@
       "scopedTablesCarryOrganization": true,
       "modules": {
         "auth": {
-          "lastStep": 8,
+          "lastStep": 9,
           "tables": {
             "user": {
               "name": "user",
@@ -120,10 +120,12 @@
                 "organization_id": "organization_id",
                 "revoked_at": "revoked_at",
                 "rev": "rev",
-                "visible_since": "visible_since"
+                "visible_since": "visible_since",
+                "transaction_id": "transaction_id"
               },
               "indexes": {
-                "token_revocation_visible_since_idx": "token_revocation_visible_since_idx"
+                "token_revocation_visible_since_idx": "token_revocation_visible_since_idx",
+                "token_revocation_transaction_id_idx": "token_revocation_transaction_id_idx"
               }
             },
             "token_revision": {
@@ -363,8 +365,10 @@
       "auth.token_revocation.rev",
       "auth.token_revocation.revoked_at",
       "auth.token_revocation.session_id",
+      "auth.token_revocation.transaction_id",
       "auth.token_revocation.user_id",
       "auth.token_revocation.visible_since",
+      "auth.token_revocation_transaction_id_idx",
       "auth.token_revocation_visible_since_idx",
       "auth.two_factor",
       "auth.two_factor.backup_codes",

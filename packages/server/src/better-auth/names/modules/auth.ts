@@ -71,11 +71,12 @@ export const auth = {
       scope: 'global',
       columns: { public_key: field('publicKey'), private_key: field('privateKey'), created_at: field('createdAt'), expires_at: field('expiresAt'), alg: field('alg'), crv: field('crv') },
     },
-    // Written by the triggers of `store/steps/auth/007-token-revocations.ts` and `008-organization-revocations.ts` alone; read by `revocations/`.
+    // Written by the triggers of `store/steps/auth/007-token-revocations.ts` and `008-organization-revocations.ts` alone, each
+    // stamped with its transaction (`009-revocation-transactions.ts`); read by `revocations/`.
     token_revocation: {
       scope: 'global',
-      columns: { user_id: field('userId'), session_id: field('sessionId'), organization_id: field('organizationId'), revoked_at: field('revokedAt'), rev: field('rev'), visible_since: field('visibleSince') },
-      indexes: ['token_revocation_visible_since_idx'],
+      columns: { user_id: field('userId'), session_id: field('sessionId'), organization_id: field('organizationId'), revoked_at: field('revokedAt'), rev: field('rev'), visible_since: field('visibleSince'), transaction_id: field('transactionId') },
+      indexes: ['token_revocation_visible_since_idx', 'token_revocation_transaction_id_idx'],
     },
     // Each user's revision, by their id, which each revocation of theirs raises: a token's `rev` claim.
     token_revision: {
