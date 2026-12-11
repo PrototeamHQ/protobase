@@ -1,7 +1,11 @@
 import type { ActionInputModel } from '@protobase/schema'
+import type { Locale } from '@protobase/schema/internal'
+import { messages } from '../../locale/messages'
 
 // The inputs an update action asks for (`inputs: (i) => [...]`) as the JSON Schema of the answers a client sends,
 // each checked as the action's dialog checks it.
+
+const text = messages('assistant/action')
 
 const decimalPattern = '^-?\\d+(\\.\\d+)?$'
 
@@ -36,24 +40,26 @@ const typed = (input: ActionInputModel, record: Record<string, unknown>): Record
   }
 }
 
-const notes = (input: ActionInputModel) =>
-  [
+const notes = (input: ActionInputModel, locale: Locale) => {
+  const words = text(locale)
+  return [
     input.help,
-    input.options?.some((option) => option.label !== option.value) ? `Choices: ${input.options.map((option) => `${option.value} (${option.label})`).join(', ')}.` : undefined,
-    input.resource !== undefined ? `The key of a ${input.resource} record.` : undefined,
-    input.kind === 'checklist' ? 'Tick every box: list each one.' : undefined,
-    input.when !== undefined ? `Asked only while ${input.when} holds.` : undefined,
+    input.options?.some((option) => option.label !== option.value) ? words('choices', { choices: input.options.map((option) => `${option.value} (${option.label})`).join(', ') }) : undefined,
+    input.resource !== undefined ? words('recordKey', { resource: input.resource }) : undefined,
+    input.kind === 'checklist' ? words('tickAll') : undefined,
+    input.when !== undefined ? words('askedWhile', { when: input.when }) : undefined,
   ].filter((note): note is string => note !== undefined && note !== '')
+}
 
-/** Whether a client must answer the input: required, asked whatever the other answers are, and no yes or no, which never must. */
-const mustAnswer = (input: ActionInputModel) => (input.required && input.kind !== 'boolean' && input.when === undefined) || input.kind === 'checklist'
+/** Whether a client must answer the input: asked whatever the other answers are, and required or a checklist, but no yes or no, which never must. */
+const mustAnswer = (input: ActionInputModel) => input.when === undefined && ((input.required && input.kind !== 'boolean') || input.kind === 'checklist')
 
 /** The JSON Schema of the answers to an action's inputs on `record`. */
-export const inputsSchema = (inputs: readonly ActionInputModel[], record: Record<string, unknown>) => ({
+export const inputsSchema = (inputs: readonly ActionInputModel[], record: Record<string, unknown>, locale: Locale) => ({
   type: 'object',
   properties: Object.fromEntries(
     inputs.map((input) => {
-      const description = notes(input).join(' ')
+      const description = notes(input, locale).join(' ')
       return [input.name, { ...typed(input, record), title: input.label, ...(description && { description }), ...(input.default !== undefined && { default: input.default, examples: [input.default] }) }]
     }),
   ),

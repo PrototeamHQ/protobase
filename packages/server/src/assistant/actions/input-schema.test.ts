@@ -18,6 +18,7 @@ describe('inputsSchema', () => {
         input('checks', 'checklist', { from: 'steps' }),
       ],
       { steps: ['Backup made', 'Owner told'] },
+      'en',
     )
     expect(schema.properties).toEqual({
       reason: { type: 'string', maxLength: 200, title: 'reason' },
@@ -30,5 +31,9 @@ describe('inputsSchema', () => {
       checks: { type: 'array', items: { type: 'string', enum: ['Backup made', 'Owner told'] }, minItems: 2, uniqueItems: true, title: 'checks', description: 'Tick every box: list each one.' },
     })
     expect(schema.required).toEqual(['reason', 'checks'])
+  })
+
+  it('needs no answer to a checklist asked only while a condition holds', () => {
+    expect(inputsSchema([input('checks', 'checklist', { items: ['Backup made'], when: "plan = 'pro'" })], {}, 'en').required).toEqual([])
   })
 })

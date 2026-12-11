@@ -24,8 +24,11 @@ const check = (input: ActionInputModel, value: unknown, record: Record<string, u
   return input.max !== undefined && String(value).length > input.max ? 'atMost' : undefined
 }
 
-// Each input's answer: what the client sent, else its default, a checklist the boxes it ticks
-const answerOf = (input: ActionInputModel, answers: Readonly<Record<string, unknown>>) => (Object.hasOwn(answers, input.name) ? answers[input.name] : (input.default ?? null))
+// Each input's answer: what the client sent, else its default, a yes or no left unanswered no, as the dialog's switch starts
+const answerOf = (input: ActionInputModel, answers: Readonly<Record<string, unknown>>) => {
+  if (Object.hasOwn(answers, input.name)) return answers[input.name]
+  return input.default ?? (input.kind === 'boolean' ? false : null)
+}
 
 /**
  * The answers of the inputs that show, as the action gets them, and what is wrong with them: an answer for no input, a
