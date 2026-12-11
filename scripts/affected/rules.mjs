@@ -88,6 +88,9 @@ export const edges = [
   { from: ['packages/cli/src/build/packages/copy-packages.ts'], reads: ['packages/**'] },
   // The UI's tests of its stylesheet and page.
   { from: ['packages/ui/src/tokens.test.ts'], reads: ['packages/ui/src/tokens.css'] },
+  // The mobile app's page scripts are no modules: their test reads them, and the native contract's test hashes them.
+  { from: ['packages/mobile/page-script-tests/protobase-push-provider.test.ts'], reads: ['packages/mobile/page-scripts/assets/public/protobase-push-provider.js'] },
+  { from: ['packages/cli/src/mobile/pinned-packages.test.ts'], reads: ['packages/mobile/page-scripts/**'] },
   { from: ['scripts/plugin-network/find-network.test.ts'], reads: ['scripts/plugin-network/fixtures/**'] },
   { from: ['scripts/org-scope-lint/find-raw-tables.test.ts', 'scripts/org-scope-lint/count-opt-outs.test.ts'], reads: ['scripts/org-scope-lint/fixtures/**'] },
   { from: ['packages/ui/src/app/index-html.test.ts'], reads: ['packages/ui/src/app/index.html', 'packages/ui/src/tokens.css'] },

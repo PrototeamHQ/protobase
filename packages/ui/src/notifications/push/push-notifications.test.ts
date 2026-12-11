@@ -1,63 +1,57 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { NativeBridge } from '../../app/native-auth-fetch'
-import { pushNotifications } from './push-notifications'
+import { deviceUserAgent, pushNotifications, sharedMeta } from './push-notifications'
 
 afterEach(() => vi.unstubAllGlobals())
-
-// An app's native bridge on `platform`, whose build compiled in `plugins`, recording every plugin call.
-const bridge = (platform: string, plugins: string[], calls: string[]): NativeBridge => ({
-  isNativePlatform: () => true,
-  getPlatform: () => platform,
-  isPluginAvailable: (name) => plugins.includes(name),
-  nativePromise: async (plugin, method) => {
-    calls.push(`${plugin}.${method}`)
-    return method === 'checkPermissions' ? { receive: 'denied' } : undefined
-  },
-  addListener: () => ({ remove: async () => {} }),
-})
 
 const devices = { register: vi.fn(), remove: vi.fn() }
 const meta = async () => ({ appName: 'Shop' })
 const user = () => ({ id: 'alice', own: true })
 
-describe('pushNotifications in the app', () => {
-  it('offers native push in the Android app whose build compiled the push plugin in', async () => {
-    vi.stubGlobal('window', {})
+describe('pushNotifications', () => {
+  it('goes through the provider the host app set, and hands on its taps', async () => {
+    const stop = () => {}
+    const taps = vi.fn(() => stop)
+    vi.stubGlobal('window', { protobasePushProvider: { detect: async () => true, permission: async () => 'denied', requestPermission: async () => 'denied', register: vi.fn(), unregister: vi.fn(), taps } })
+    vi.stubGlobal('navigator', { userAgent: 'Phone' })
     vi.stubGlobal('indexedDB', {})
-    const calls: string[] = []
-    const push = pushNotifications({ nativeBridge: bridge('android', ['PushNotifications'], calls), devices, meta, user })
+    const push = pushNotifications({ inApp: true, devices, meta, user })
     expect(await push.state()).toBe('blocked')
+    const receive = () => {}
+    expect(push.taps(receive)).toBe(stop)
+    expect(taps).toHaveBeenCalledWith(receive)
+  })
+
+  it('has Web Push where the host app set no provider, and no taps of its own', async () => {
+    vi.stubGlobal('window', { navigator: {} })
+    vi.stubGlobal('navigator', { userAgent: 'Browser' })
+    vi.stubGlobal('indexedDB', {})
+    const push = pushNotifications({ inApp: false, devices, meta, user })
+    expect(await push.state()).toBe('unsupported')
+    expect(push.taps(() => {})).toBeUndefined()
+  })
+
+  it('tells the iOS or Android app, where the bell explains an app without push', async () => {
+    vi.stubGlobal('window', { navigator: {} })
+    vi.stubGlobal('navigator', { userAgent: 'Phone' })
+    vi.stubGlobal('indexedDB', {})
+    const push = pushNotifications({ inApp: true, devices, meta, user })
+    expect(await push.state()).toBe('unsupported')
     expect(push.inApp).toBe(true)
-    expect(calls).toEqual(['PushNotifications.checkPermissions'])
   })
+})
 
-  it('offers native push in the iOS app whose build compiled the push plugin and ProtobasePush in', async () => {
-    vi.stubGlobal('window', {})
-    vi.stubGlobal('indexedDB', {})
-    const calls: string[] = []
-    const push = pushNotifications({ nativeBridge: bridge('ios', ['PushNotifications', 'ProtobasePush'], calls), devices, meta, user })
-    expect(await push.state()).toBe('blocked')
-    expect(calls).toEqual(['PushNotifications.checkPermissions'])
+describe('deviceUserAgent', () => {
+  it('names the device as the server takes it, without control characters', () => {
+    expect(deviceUserAgent('Test\u0007/1')).toBe('Test/1')
   })
+})
 
-  it('is not in the app without a native bridge', () => {
-    expect(pushNotifications({ devices, meta, user }).inApp).toBe(false)
-  })
-
-  // Registering without Firebase set up, the build's google-services.json, crashes the Android app; an iOS build from
-  // before push names no APNs environment.
-  it('offers none, calling no plugin, without the push plugin, or on iOS without ProtobasePush', async () => {
-    vi.stubGlobal('window', {})
-    for (const [platform, plugins] of [['android', []], ['ios', ['PushNotifications']], ['ios', ['ProtobasePush']]] as const) {
-      const calls: string[] = []
-      const push = pushNotifications({ nativeBridge: bridge(platform, [...plugins], calls), devices, meta, user })
-      expect(await push.state()).toBe('unsupported')
-      expect(push.inApp).toBe(true)
-      expect(await push.turnOn()).toBe('unsupported')
-      await push.turnOff()
-      await push.adopt({ id: 'alice', own: true })
-      expect(calls).toEqual([])
-    }
-    expect(devices.register).not.toHaveBeenCalled()
+describe('sharedMeta', () => {
+  it('reads /meta once for every caller, and again after a read that failed', async () => {
+    const meta = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ appName: 'Shop' })
+    const appMeta = sharedMeta(meta)
+    await expect(appMeta()).rejects.toThrow('Offline')
+    expect(await Promise.all([appMeta(), appMeta()])).toEqual([{ appName: 'Shop' }, { appName: 'Shop' }])
+    expect(meta).toHaveBeenCalledTimes(2)
   })
 })

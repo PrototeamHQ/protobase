@@ -1,6 +1,6 @@
 import { BellOff, BellRing } from 'lucide-react'
 import type { PushFailure } from '../push/push-failure'
-import type { PushState } from '../push/web-push'
+import type { PushState } from '../push/push-flow'
 import { Button } from '../../primitives/button'
 import { text } from './messages'
 import { pushFailureText } from './push-failure-text'
