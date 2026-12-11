@@ -12,7 +12,7 @@ const json = (schema: object) => ({ 'application/json': { schema } })
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 
 export const listParameters = (entry: Entry) =>
-  ['filter', 'orderBy', 'pageSize', 'pageToken', 'fields', 'labels', 'photos', 'photosOrderBy', 'count', 'limitPer', 'etag', ...(entry.model.softDelete ? ['showDeleted'] : [])].map(param)
+  ['filter', 'orderBy', 'pageSize', 'pageToken', 'fields', 'labels', 'photos', 'photosOrderBy', 'count', 'limitPer', 'etag', 'estimate', ...(entry.model.softDelete ? ['showDeleted'] : [])].map(param)
 
 const field = (description: string) => ({ name: 'field', in: 'query', required: true, description, schema: { type: 'string' } })
 
@@ -38,12 +38,12 @@ const photos = {
 
 export const page = (name: string, seek = false) => json({
   type: 'object',
-  required: ['items', 'next_page_token', 'total_size_estimate'],
+  required: ['items', 'next_page_token'],
   properties: {
     items: { type: 'array', items: ref(name) },
     next_page_token: { type: 'string', description: 'Empty on the last page' },
     ...(seek && { prev_page_token: { type: 'string', description: 'Empty on the first page' } }),
-    total_size_estimate: { type: 'integer', description: 'The planner\'s estimate' },
+    total_size_estimate: { type: 'integer', description: 'The planner\'s estimate; left out with estimate=false' },
     total_size: { type: 'integer', description: 'Only with count=exact, and when at most 10,000 records match' },
     labels,
     photos,

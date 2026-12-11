@@ -44,7 +44,8 @@ export type ListParams = {
 export type RecordPage = {
   items: Array<Row & { etag?: string; permissions?: { update: boolean; delete: boolean } }>
   next_page_token: string
-  total_size_estimate: number
+  /** Left out with `estimate: false`. */
+  total_size_estimate?: number
   total_size?: number
 }
 
