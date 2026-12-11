@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@protobase/client'
 import { storagePushChoices, type PushChoice } from './push-choices'
 import { PushChoiceNotStored } from './push-failure'
@@ -26,6 +26,12 @@ type Options = {
   serverAnswers?: Array<Error | undefined>
   /** The provider never answers `unregister`. */
   silentUnregister?: boolean
+  /** The provider's `register` waits for this. */
+  registerWaits?: Promise<void>
+  /** The record cannot be written once it names a device it did not name before. */
+  deviceUnwritable?: boolean
+  /** The record cannot be read. */
+  recordUnreadable?: boolean
 }
 
 // A provider that hands out a fresh token after each `unregister`, the record, the choices and the server, writing every
@@ -61,6 +67,7 @@ const setup = (options: Options = {}) => {
     },
     register: async () => {
       log.push(`register token-${generation}`)
+      await options.registerWaits
       if (options.registerError) throw options.registerError
       return { token: `token-${generation}`, device: { kind: 'relay', handle: `handle-${generation}` } }
     },
@@ -73,8 +80,14 @@ const setup = (options: Options = {}) => {
   const flow = pushFlow({
     provider,
     records: {
-      read: async () => record,
-      write: async (next) => void (record = next),
+      read: async () => {
+        if (options.recordUnreadable) throw new Error('IndexedDB is blocked')
+        return record
+      },
+      write: async (next) => {
+        if (options.deviceUnwritable && next.deviceId && next.deviceId !== options.record?.deviceId) throw new Error('The quota is used up')
+        record = next
+      },
       clear: async () => void (record = undefined),
     },
     choices,
@@ -83,7 +96,7 @@ const setup = (options: Options = {}) => {
         const answer = options.serverAnswers?.[attempts]
         attempts += 1
         const { handle } = device as Extract<PushDevice, { kind: 'relay' }>
-        log.push(`save ${handle} for ${device.userId}`)
+        log.push(`save ${handle} for ${device.userId}${record ? ' after the record' : ''}`)
         if (answer) throw answer
         return { id: `device-${handle}`, kind: 'relay', createdAt: '', lastSeenAt: '' }
       },
@@ -102,7 +115,7 @@ describe('pushFlow turning push on', () => {
   it('asks, registers at the provider and saves the device for the signed-in user', async () => {
     const { flow, log, record } = setup({ permission: 'prompt' })
     expect(await flow.turnOn()).toBe('on')
-    expect(log).toEqual(['ask', 'register token-1', 'save handle-1 for alice'])
+    expect(log).toEqual(['ask', 'register token-1', 'save handle-1 for alice after the record'])
     expect(record()).toEqual({ userId: 'alice', endpoint: 'token-1', appName: 'Shop', deviceId: 'device-handle-1' })
     expect(await flow.state()).toBe('on')
   })
@@ -141,7 +154,7 @@ describe('pushFlow turning push on', () => {
   it('tries one fresh registration when another user holds the token, then fails with the refusal', async () => {
     const once = setup({ serverAnswers: [conflict('device-held')] })
     expect(await once.flow.turnOn()).toBe('on')
-    expect(once.log).toEqual(['ask', 'register token-1', 'save handle-1 for alice', 'unregister', 'register token-2', 'save handle-2 for alice'])
+    expect(once.log).toEqual(['ask', 'register token-1', 'save handle-1 for alice after the record', 'unregister', 'register token-2', 'save handle-2 for alice after the record'])
     const twice = setup({ serverAnswers: [conflict('device-held'), conflict('device-held')] })
     await expect(twice.flow.turnOn()).rejects.toMatchObject({ slug: 'device-held' })
     expect(twice.record()).toBeUndefined()
@@ -174,6 +187,12 @@ describe('pushFlow turning push off', () => {
     expect(record()).toBeUndefined()
   })
 
+  it('goes on when the record cannot be read, still ending the registration at the provider', async () => {
+    const { flow, log } = setup({ recordUnreadable: true })
+    await flow.turnOff()
+    expect(log).toEqual(['unregister'])
+  })
+
   it('goes on after waiting briefly on a provider that does not answer', async () => {
     const { flow, record } = setup({ silentUnregister: true, record: { userId: 'alice', endpoint: 'token-1', deviceId: 'device-1' } })
     await flow.turnOff()
@@ -198,7 +217,7 @@ describe('pushFlow taking a user in', () => {
   it('registers by itself, never asking, a user who turned push on here before', async () => {
     const { flow, log } = setup({ choices: { alice: 'on' } })
     await flow.adopt(alice)
-    expect(log).toEqual(['register token-1', 'save handle-1 for alice'])
+    expect(log).toEqual(['register token-1', 'save handle-1 for alice after the record'])
   })
 
   it('keeps push off for a user who turned it off here, removing a registration left behind', async () => {
@@ -217,7 +236,29 @@ describe('pushFlow taking a user in', () => {
   it("registers the user's current token again, removing the device of an older one", async () => {
     const { flow, log } = setup({ record: { userId: 'alice', endpoint: 'token-0', deviceId: 'device-0' } })
     await flow.adopt(alice)
-    expect(log).toEqual(['register token-1', 'save handle-1 for alice', 'remove device-0'])
+    expect(log).toEqual(['register token-1', 'save handle-1 for alice after the record', 'remove device-0'])
+  })
+
+  it('removes a new device again when the record cannot keep it, keeping the one it held', async () => {
+    const fresh = setup({ deviceUnwritable: true, choices: { alice: 'on' } })
+    await expect(fresh.flow.adopt(alice)).rejects.toThrow('The quota is used up')
+    expect(fresh.log.at(-1)).toBe('remove device-handle-1')
+    const held = setup({ deviceUnwritable: true, record: { userId: 'alice', endpoint: 'token-0', deviceId: 'device-0' } })
+    await expect(held.flow.adopt(alice)).rejects.toThrow('The quota is used up')
+    expect(held.log).not.toContain('remove device-0')
+    expect(held.record()).toMatchObject({ deviceId: 'device-0' })
+  })
+
+  it('lets the user turning push off win over a registration under way', async () => {
+    let registered = () => {}
+    const { flow, log, record } = setup({ choices: { alice: 'on' }, registerWaits: new Promise((resolve) => (registered = resolve)) })
+    const adopting = flow.adopt(alice)
+    await vi.waitFor(() => expect(log).toEqual(['register token-1']))
+    await flow.turnOff({ chosen: true })
+    registered()
+    await adopting
+    expect(log).toEqual(['register token-1', 'unregister', 'unregister'])
+    expect(record()).toBeUndefined()
   })
 
   it('drops the registration when the permission was taken back', async () => {

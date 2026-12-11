@@ -27,8 +27,8 @@ export type PushFlowOptions = {
   waitMs?: number
 }
 
-/** Someone else signed in while push was being turned on. */
-class SignedInChanged extends Error {}
+/** Someone else signed in, or the user turned push off, while push was being registered. */
+class Superseded extends Error {}
 
 const isRefusal = (error: unknown, slug: 'device-held' | 'other-user') => error instanceof ApiError && error.status === 409 && error.slug === slug
 
@@ -51,21 +51,44 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
     await provider.unregister()
   }
 
-  // As `drop`, removing the server's device of `record` too, waiting at most `waitMs` on the provider and the server,
-  // which may fail or have nothing to end: signing out goes on regardless.
-  const removeHere = async (record: PushRecord | undefined) => {
+  // Forgets the record here and removes its device on the server.
+  const removeRecord = async () => {
+    const record = await records.read()
     await records.clear()
-    await within(waitMs, Promise.allSettled([provider.unregister(), record?.deviceId ? devices.remove(record.deviceId) : Promise.resolve()]))
+    if (record?.deviceId) await devices.remove(record.deviceId)
   }
 
-  // Registers at the provider and saves the device for `signedIn`, who must still be the one signed in after each step.
-  const register = async (signedIn: PushUser) => {
-    const same = () => user()?.id === signedIn.id && user()?.own === true
+  // Ends push here along with `local`, waiting at most `waitMs`. Neither the record, the provider nor the server can
+  // keep a sign-out from going on: a device left on the server goes once the push service reports its token gone.
+  const endHere = async (local: Promise<unknown>) => {
+    await within(waitMs, Promise.allSettled([local, provider.unregister()]))
+  }
+
+  // Whether `signedIn` is still signed in as themselves and has not turned push off meanwhile.
+  const stillWanted = (signedIn: PushUser) => user()?.id === signedIn.id && user()?.own === true && choices.of(signedIn.id) !== 'off'
+
+  // Keeps the server's device `deviceId` in the record; one the record did not hold before (`held`) is removed again when
+  // the record cannot be written, as nothing here could remove it later.
+  const keepDevice = async (record: PushRecord, deviceId: string, held: string | undefined) => {
+    try {
+      await records.write({ ...record, deviceId })
+    } catch (error) {
+      if (deviceId !== held) await devices.remove(deviceId)
+      throw error
+    }
+  }
+
+  // Registers at the provider and saves the device for `signedIn`, who must still want it after each step. The record
+  // is written before the server can push to the device, so the service worker shows that first push; until the new
+  // device is saved it keeps `held`, the device it held before.
+  const register = async (signedIn: PushUser, held?: string) => {
     const { token, device } = await provider.register()
-    if (!same()) throw new SignedInChanged()
+    if (!stillWanted(signedIn)) throw new Superseded()
+    const record = { userId: signedIn.id, endpoint: token, appName: await appName() }
+    await records.write({ ...record, ...(held && { deviceId: held }) })
     const saved = await devices.register({ ...device, userAgent, userId: signedIn.id })
-    if (!same()) throw new SignedInChanged()
-    await records.write({ userId: signedIn.id, endpoint: token, appName: await appName(), deviceId: saved.id })
+    if (!stillWanted(signedIn)) throw new Superseded()
+    await keepDevice(record, saved.id, held)
     return saved
   }
 
@@ -77,7 +100,7 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
     } catch (error) {
       if (isRegistrationError(error)) report(error)
       await drop()
-      if (error instanceof SignedInChanged || isRefusal(error, 'other-user')) return 'off'
+      if (error instanceof Superseded || isRefusal(error, 'other-user')) return 'off'
       throw error
     }
   }
@@ -112,31 +135,32 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
 
   /**
    * Turns push off here: forgets it, ends it at the provider and removes the device. When the user `chosen` it, rather
-   * than signing out, the app no longer registers them by itself; when the device cannot store that choice, push is
-   * still off until the app closes, and this throws `PushChoiceNotStored`, for the bell to say.
+   * than signing out, the app no longer registers them by itself, and a registration under way stops; when the device
+   * cannot store that choice, push is still off until the app closes, and this throws `PushChoiceNotStored`, for the
+   * bell to say.
    */
   const turnOff = async ({ chosen = false }: { chosen?: boolean } = {}) => {
     const signedIn = user()
     const stored = !chosen || !signedIn?.own || choices.set(signedIn.id, 'off')
-    await removeHere(await records.read())
+    await endHere(removeRecord())
     if (!stored) throw new PushChoiceNotStored()
   }
 
   /** As `turnOff`, for a session already over, whose device the server can no longer be asked to remove. */
-  const forget = () => removeHere(undefined)
+  const forget = () => endHere(records.clear())
 
   /**
    * Takes the signed-in user in, on every load and sign-in, never asking for the permission. A registration here for
    * anyone else is dropped. The user's own is registered again, as the provider may have renewed its token, and the
    * device of an older token removed; one left behind after they turned push off is removed. Without one, a user who
-   * turned push on here before is registered again.
+   * turned push on here before is registered again. A turn-off while it registers wins.
    */
   const adopt = async (signedIn: PushUser) => {
     const record = await records.read()
     if (record && record.userId !== signedIn.id) return drop()
     if (!signedIn.own) return
     const choice = choices.of(signedIn.id)
-    if (record && choice === 'off') return removeHere(record)
+    if (record && choice === 'off') return endHere(removeRecord())
     if (!record && choice !== 'on') return
     if (!(await provider.detect())) return
     if ((await provider.permission()) !== 'granted') {
@@ -144,10 +168,13 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
       return
     }
     try {
-      const saved = await register(signedIn)
+      const saved = await register(signedIn, record?.deviceId)
       if (record?.deviceId && record.deviceId !== saved.id) await devices.remove(record.deviceId)
     } catch (error) {
-      if (error instanceof SignedInChanged) return
+      if (error instanceof Superseded) {
+        if (choices.of(signedIn.id) === 'off') await drop()
+        return
+      }
       if (!dropsPush(error)) throw error
       if (isRegistrationError(error)) report(error)
       await drop()
