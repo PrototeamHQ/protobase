@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@protobase/client'
-import { PushChoiceNotStored, pushFailure, PushRegistrationError, PushTokenTimeout } from './push-failure'
+import { PushChoiceNotStored, pushFailure } from './push-failure'
+
+const named = (name: string, message: string) => Object.assign(new Error(message), { name })
 
 describe('pushFailure', () => {
-  it('keeps the reason iOS or Android gave for not registering', () => {
-    expect(pushFailure(new PushRegistrationError('no valid "aps-environment" entitlement string found for application'))).toEqual({ kind: 'registration', reason: 'no valid "aps-environment" entitlement string found for application' })
+  it('keeps the reason the push service gave for not registering', () => {
+    expect(pushFailure(named('PushRegistrationError', 'no valid "aps-environment" entitlement string found for application'))).toEqual({ kind: 'registration', reason: 'no valid "aps-environment" entitlement string found for application' })
   })
 
-  it('names the push service that gave no token', () => {
-    expect(pushFailure(new PushTokenTimeout('apns', 15_000))).toEqual({ kind: 'no-token', service: 'apns' })
+  it('tells a push service that gave no token in time', () => {
+    expect(pushFailure(named('PushTokenTimeout', 'No push token within 15000 ms'))).toEqual({ kind: 'no-token' })
   })
 
   it('takes a server answer as the server refusing the device, with its detail', () => {
