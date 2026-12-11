@@ -28,6 +28,8 @@ type Options = {
   silentUnregister?: boolean
   /** The provider's `unregister` fails. */
   unregisterFails?: boolean
+  /** The server fails to remove a device. */
+  removeFails?: boolean
   /** The provider's `register` waits for this. */
   registerWaits?: Promise<void>
   /** The record cannot be written once it names a device it did not name before. */
@@ -103,7 +105,10 @@ const setup = (options: Options = {}) => {
         if (answer) throw answer
         return { id: `device-${handle}`, kind: 'relay', createdAt: '', lastSeenAt: '' }
       },
-      remove: async (id) => void log.push(`remove ${id}`),
+      remove: async (id) => {
+        log.push(`remove ${id}`)
+        if (options.removeFails) throw new Error('The server is down')
+      },
     },
     user: () => signedIn,
     userAgent: 'Phone',
@@ -170,6 +175,13 @@ describe('pushFlow turning push on', () => {
     expect(reported).toEqual([refusal])
     expect(log).toEqual(['ask', 'register token-1', 'unregister'])
   })
+
+  it('still fails with the refusal when ending the registration fails or never answers', async () => {
+    for (const cleanup of [{ unregisterFails: true }, { silentUnregister: true }]) {
+      const refusal = refusedByService()
+      await expect(setup({ registerError: refusal, ...cleanup }).flow.turnOn()).rejects.toBe(refusal)
+    }
+  })
 })
 
 describe('pushFlow turning push off', () => {
@@ -188,6 +200,14 @@ describe('pushFlow turning push off', () => {
     await flow.turnOn()
     await expect(flow.turnOff({ chosen: true })).rejects.toBeInstanceOf(PushChoiceNotStored)
     expect(record()).toBeUndefined()
+  })
+
+  it('says so when the server cannot remove the device, keeping it for the next turn-off, but signs out regardless', async () => {
+    const chosen = setup({ removeFails: true, record: { userId: 'alice', endpoint: 'token-1', deviceId: 'device-1' } })
+    await expect(chosen.flow.turnOff({ chosen: true })).rejects.toThrow('The server is down')
+    expect(chosen.record()).toMatchObject({ deviceId: 'device-1' })
+    const signingOut = setup({ removeFails: true, record: { userId: 'alice', endpoint: 'token-1', deviceId: 'device-1' } })
+    await expect(signingOut.flow.turnOff()).resolves.toBeUndefined()
   })
 
   it('goes on when the record cannot be read, still ending the registration at the provider', async () => {

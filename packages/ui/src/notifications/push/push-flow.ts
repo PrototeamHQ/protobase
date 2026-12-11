@@ -35,8 +35,8 @@ const isRefusal = (error: unknown, slug: 'device-held' | 'other-user') => error 
 // The server giving the device to another user, which leaves push off here without a word.
 const isTaken = (error: unknown) => isRefusal(error, 'device-held') || isRefusal(error, 'other-user')
 
-// The promise, or nothing once `ms` have passed.
-const within = (ms: number, promise: Promise<unknown>) => Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))])
+// The promise's value, or `undefined` once `ms` have passed.
+const within = <T>(ms: number, promise: Promise<T>) => Promise.race([promise, new Promise<undefined>((resolve) => setTimeout(resolve, ms))])
 
 /**
  * Push on this device for the signed-in user, through `provider`. Push is registered only for someone signed in as
@@ -45,23 +45,25 @@ const within = (ms: number, promise: Promise<unknown>) => Promise.race([promise,
  * the registration here and ends it at the provider.
  */
 export const pushFlow = ({ provider, records, choices, devices, user, userAgent, appName, report, waitMs = 3000 }: PushFlowOptions) => {
-  // Nothing of the registration stays here: the record, and the registration at the provider.
-  const drop = async () => {
-    await records.clear()
-    await provider.unregister()
+  // Ends push here along with `local`, waiting at most `waitMs`, and answers how `local` ended, if it did in time.
+  // Neither the record, the provider nor the server can keep a sign-out from going on, or hide the failure that
+  // started a cleanup: a device left on the server goes once the push service reports its token gone.
+  const endHere = async (local: Promise<unknown>) => (await within(waitMs, Promise.allSettled([local, provider.unregister()])))?.[0]
+
+  /**
+   * Ends push here without asking the server, as for a session already over, whose device the server can no longer be
+   * asked to remove. It never fails, so the failure that started a cleanup stays the one reported.
+   */
+  const forget = async () => {
+    await endHere(records.clear())
   }
 
-  // Forgets the record here and removes its device on the server.
+  // Removes the record's device on the server, then forgets the record; a device that could not be removed stays in
+  // the record, for a later turn-off to remove.
   const removeRecord = async () => {
     const record = await records.read()
-    await records.clear()
     if (record?.deviceId) await devices.remove(record.deviceId)
-  }
-
-  // Ends push here along with `local`, waiting at most `waitMs`. Neither the record, the provider nor the server can
-  // keep a sign-out from going on: a device left on the server goes once the push service reports its token gone.
-  const endHere = async (local: Promise<unknown>) => {
-    await within(waitMs, Promise.allSettled([local, provider.unregister()]))
+    await records.clear()
   }
 
   // Whether `signedIn` is still signed in as themselves and has not turned push off meanwhile.
@@ -99,7 +101,7 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
       return 'on'
     } catch (error) {
       if (isRegistrationError(error)) report(error)
-      await drop()
+      await forget()
       if (error instanceof Superseded || isRefusal(error, 'other-user')) return 'off'
       throw error
     }
@@ -116,7 +118,7 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
   /**
    * Turns push on for the signed-in user, from their click: asks for the permission first, as a browser allows only
    * during the click, then registers. Staff signed in as the user, a visitor, a refused permission or someone else
-   * signing in meanwhile leave push off. A token another user holds was ended by the drop, so one fresh registration is
+   * signing in meanwhile leave push off. A token another user holds was ended by that cleanup, so one fresh registration is
    * tried. Anything else that keeps push off throws, for the bell to say.
    */
   const turnOn = async (): Promise<PushState> => {
@@ -134,20 +136,18 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
   }
 
   /**
-   * Turns push off here: forgets it, ends it at the provider and removes the device. When the user `chosen` it, rather
-   * than signing out, the app no longer registers them by itself, and a registration under way stops; when the device
-   * cannot store that choice, push is still off until the app closes, and this throws `PushChoiceNotStored`, for the
-   * bell to say.
+   * Turns push off here: ends it at the provider, removes the device and forgets it. When the user `chosen` it, rather
+   * than signing out, the app no longer registers them by itself, a registration under way stops, and a device the
+   * server could not remove throws, for the bell to say, and stays for the next turn-off; when the device cannot store
+   * that choice, push is still off until the app closes, and this throws `PushChoiceNotStored`.
    */
   const turnOff = async ({ chosen = false }: { chosen?: boolean } = {}) => {
     const signedIn = user()
     const stored = !chosen || !signedIn?.own || choices.set(signedIn.id, 'off')
-    await endHere(removeRecord())
+    const removal = await endHere(removeRecord())
+    if (chosen && removal?.status === 'rejected') throw removal.reason
     if (!stored) throw new PushChoiceNotStored()
   }
-
-  /** As `turnOff`, for a session already over, whose device the server can no longer be asked to remove. */
-  const forget = () => endHere(records.clear())
 
   /**
    * Takes the signed-in user in, on every load and sign-in, never asking for the permission. A registration here for
@@ -160,10 +160,13 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
    */
   const adopt = async (signedIn: PushUser) => {
     const record = await records.read()
-    if (record && record.userId !== signedIn.id) return drop()
+    if (record && record.userId !== signedIn.id) return forget()
     if (!signedIn.own) return
     const choice = choices.of(signedIn.id)
-    if (record && choice === 'off') return endHere(removeRecord())
+    if (record && choice === 'off') {
+      await endHere(removeRecord())
+      return
+    }
     if (!record && choice !== 'on') return
     if (!(await provider.detect())) return
     if ((await provider.permission()) !== 'granted') {
@@ -175,7 +178,7 @@ export const pushFlow = ({ provider, records, choices, devices, user, userAgent,
       if (record?.deviceId && record.deviceId !== saved.id) await devices.remove(record.deviceId)
     } catch (error) {
       if (error instanceof Superseded) {
-        if (choices.of(signedIn.id) === 'off') await drop()
+        if (choices.of(signedIn.id) === 'off') await forget()
         return
       }
       if (isRegistrationError(error)) {
