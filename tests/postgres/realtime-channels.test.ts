@@ -8,7 +8,7 @@ import path from 'node:path'
 import { createAdaptorServer } from '@hono/node-server'
 import { createClient } from '@supabase/supabase-js'
 import { sql } from 'kysely'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
 import type { RealtimeChangePayload, RealtimeSubscribeStatus } from '@protobase/client/realtime'
 import { f, resource } from '@protobase/schema'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
@@ -101,6 +101,9 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
   let appUrl: string
   const people: Record<'alice' | 'bob', string> = {} as never
   const errors: unknown[] = []
+  // What the changes service and the relay wrote, shown when the test fails, as they run apart from it.
+  const output: string[] = []
+  const keep = (name: string, process: ChildProcess) => process.stderr?.on('data', (chunk: Buffer) => output.push(`${name}: ${String(chunk)}`))
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
@@ -136,9 +139,11 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     const binary = await changesBinary()
     const migrated = spawn(binary, ['--config', path.join(dir, 'changes.json'), '--migrate'], { stdio: 'inherit' })
     expect(await new Promise((resolve) => migrated.once('exit', resolve))).toBe(0)
-    changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: 'ignore' })
+    changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: ['ignore', 'ignore', 'pipe'] })
+    keep('changes', changes)
     await vi.waitFor(async () => expect((await fetch(`http://127.0.0.1:${changesPort}/relay`).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
-    relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: 'ignore' })
+    relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: ['ignore', 'ignore', 'pipe'] })
+    keep('relay', relay)
     await vi.waitFor(async () => expect((await fetch(`${relayUrl}/health`).catch(() => undefined))?.status).toBe(200), { timeout: 10_000, interval: 100 })
 
     const admin = createAdmin({
@@ -174,6 +179,7 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
   })
 
   it('follows a table its policy compares with the caller live, and reads the others again in its place', async () => {
+    onTestFailed(() => console.error(output.join('')))
     // Alice signs in with supabase-js, against the app's own sign-in, and swaps its channels for these.
     const supabase = createClient(`${appUrl}/api/sb`, publishable, { auth: { persistSession: false } })
     const { data, error } = await supabase.auth.signInWithPassword({ email: 'alice@example.com', password })
