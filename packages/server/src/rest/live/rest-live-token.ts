@@ -14,8 +14,17 @@ import { callerValues, tableSecurity } from './table-policies-sql'
 
 type Classified = { name: string; permissive: boolean; term: PolicyTerm }
 
-/** What a read's token is minted from, read as the app before the caller's settings apply; or why there is none. */
-export type LivePlan = { entry: Entry; subject: LiveSubject; fields: string[]; columns: Awaited<ReturnType<typeof tableSecurity>>['columns']; rowSecurity: boolean; policies: Classified[] } | { unavailable: LiveUnavailable }
+/**
+ * What the caller sees of the table's rows, for a client to read what a change carries: its key's columns and the type
+ * of each column the caller's role may select, by name, as the catalog names it, such as `int8` or `timestamptz`.
+ */
+export type LiveColumns = { key: string[]; columns: Record<string, string> }
+
+/**
+ * What a read's token is minted from, read as the app before the caller's settings apply; or why there is none, with
+ * the table's columns once they were read.
+ */
+export type LivePlan = { entry: Entry; subject: LiveSubject; fields: string[]; columns: Awaited<ReturnType<typeof tableSecurity>>['columns']; rowSecurity: boolean; policies: Classified[]; shape: LiveColumns } | { unavailable: LiveUnavailable; shape?: LiveColumns }
 
 const tableName = (entry: Entry) => `public.${entry.model.table.name}`
 const regclassName = (entry: Entry) => `"public"."${entry.model.table.name.replaceAll('"', '""')}"`
@@ -43,13 +52,14 @@ export const planLive = async (trx: Db, entry: Entry, subject: LiveSubject, role
   const fields = [...security.columns].filter(([, column]) => column.selectable).map(([name]) => name)
   const key = entry.model.primaryKey.map((name) => entry.model.fields[name]!.column)
   if (!key.every((column) => fields.includes(column))) return { unavailable: callerUnavailable(table, `the ${role} role may not select every column of its key`, `Grant select on ${key.join(', ')} to ${role}.`) }
+  const shape = { key, columns: Object.fromEntries(fields.map((name) => [name, security.columns.get(name)!.type])) }
   const policies: Classified[] = []
   for (const policy of security.rowSecurity ? security.policies : []) {
     const classified = await policyClass(policy.using)
-    if (classified.class !== 'A') return { unavailable: policyUnavailable(table, policy.name, classified.class, classified.reason) }
+    if (classified.class !== 'A') return { unavailable: policyUnavailable(table, policy.name, classified.class, classified.reason), shape }
     policies.push({ name: policy.name, permissive: policy.permissive, term: classified.term })
   }
-  return { entry, subject, fields, columns: security.columns, rowSecurity: security.rowSecurity, policies }
+  return { entry, subject, fields, columns: security.columns, rowSecurity: security.rowSecurity, policies, shape }
 }
 
 // A condition no row meets: its key's first column both null and not.

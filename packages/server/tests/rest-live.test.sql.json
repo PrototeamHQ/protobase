@@ -42,6 +42,24 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
+  "live tokens of supabase-js reads > says the table's key and the types of the columns the caller may select, for a client to read the changes with": {
+    "(hooks)#0": [
+      {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config('statement_timeout', $1, true)","params":["5000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["5s"]]}},
+      {"sql":"select current_setting('search_path') as path","result":{"command":"SELECT","rowCount":1,"columns":[["path",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select set_config('search_path', '', true)","result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[[""]]}},
+      {"sql":"\n    select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using\n    from pg_policy p\n    where p.polrelid = $1::regclass and p.polcmd in ('r', '*')\n      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role($2, r, 'MEMBER'))\n    order by p.polname","params":["\"public\".\"messages\"","authenticated"],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["permissive",16],["using",25]],"rows":[["users read their own messages","t","((auth.uid() = sender_id) OR (auth.uid() = receiver_id))"]]}},
+      {"sql":"select set_config('search_path', $1, true)","params":["\"$user\", public"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["\"$user\", public"]]}},
+      {"sql":"select relrowsecurity as row_security from pg_class where oid = $1::regclass","params":["\"public\".\"messages\""],"result":{"command":"SELECT","rowCount":1,"columns":[["row_security",16]],"rows":[["t"]]}},
+      {"sql":"\n    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege($1, a.attrelid, a.attnum, 'SELECT') as selectable\n    from pg_attribute a join pg_type t on t.oid = a.atttypid\n    where a.attrelid = $2::regclass and a.attnum > 0 and not a.attisdropped\n    order by a.attnum","params":["authenticated","\"public\".\"messages\""],"result":{"command":"SELECT","rowCount":4,"columns":[["name",19],["type",19],["enum",16],["selectable",16]],"rows":[
+        ["id","int8","f","t"],
+        ["sender_id","uuid","f","t"],
+        ["receiver_id","uuid","f","t"],
+        ["body","text","f","t"]
+      ]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
   "live tokens of supabase-js reads > carries every row of a table everyone reads, and none for a role no policy lets in": {
     "(hooks)#0": [
       {"sql":"start transaction isolation level repeatable read read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},

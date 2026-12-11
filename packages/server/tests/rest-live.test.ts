@@ -49,6 +49,11 @@ describe('live tokens of supabase-js reads', () => {
     expect(await mint(alice, 'messages')).toMatchObject({ resource: 'messages', where: { or: [{ eq: ['sender_id', restUsers.alice] }, { eq: ['receiver_id', restUsers.alice] }] }, fields: ['id', 'sender_id', 'receiver_id', 'body'] })
   })
 
+  it("says the table's key and the types of the columns the caller may select, for a client to read the changes with", async () => {
+    const plan = await snapshotReadTransaction(db, 5000, (trx) => planLive(trx, entryOf('messages'), { user: restUsers.alice, session: 's1', expiresAt }, 'authenticated'))
+    expect(plan.shape).toEqual({ key: ['id'], columns: { id: 'int8', sender_id: 'uuid', receiver_id: 'uuid', body: 'text' } })
+  })
+
   it("carries every row of a table everyone reads, and none for a role no policy lets in", async () => {
     expect(await mint(visitor, 'profiles')).toEqual({ resource: 'profiles', fields: ['id', 'username', 'full_name', 'website'] })
     expect(await mint(visitor, 'todos')).toMatchObject({ resource: 'todos', where: { and: [{ is_null: 'id' }, { not: { is_null: 'id' } }] } })
@@ -57,6 +62,7 @@ describe('live tokens of supabase-js reads', () => {
   it('gives none, saying why and how to rewrite it, for a policy that reads other rows and a filter with no form', async () => {
     expect(await mint(alice, 'comments')).toEqual({
       unavailable: { table: 'public.comments', policy: 'comments on todos one sees', class: 'B', reason: 'its policy "comments on todos one sees" reads other rows with EXISTS (...)', hint: expect.stringContaining('claim of the access token') },
+      shape: { key: ['id'], columns: { id: 'int8', todo_id: 'int8', author_id: 'uuid', body: 'text', likes: 'int4' } },
     })
     expect(await mint(alice, 'todos', [['title', 'like.*milk*']])).toEqual({ unavailable: { table: 'public.todos', filter: true, reason: 'the filter uses like, which the change stream has no form of', hint: expect.stringContaining('eq, neq, in or is') } })
   })
