@@ -12,6 +12,8 @@ export type BroadcastApiOptions = {
   broadcasts: BroadcastHub
   access: ChannelAccess
   report: (error: unknown) => void
+  /** Sends the broadcasts the topics took on to the relay's channels of their topics too, in an app with the relay. */
+  relayed?: (publications: readonly Publication[]) => Promise<void>
 }
 
 type CallerEnv = { Variables: { caller: Caller } }
@@ -37,8 +39,9 @@ const parsedJson = async (c: Context) => {
  * app's key and the token in its bearer, as the socket is, and its body is at most a socket's frame. A private message
  * reaches private channels only, and only when the caller may send broadcasts on its topic by the policies on
  * `realtime.messages`: the batch drops one it may not, as Supabase does, and the single message is refused with 403.
+ * With `relayed`, what the topics took also goes to the relay's channels of the topics.
  */
-export const broadcastApi = ({ caller, broadcasts, access, report }: BroadcastApiOptions) => {
+export const broadcastApi = ({ caller, broadcasts, access, report, relayed }: BroadcastApiOptions) => {
   const app = new Hono<CallerEnv>()
 
   const admitted: MiddlewareHandler<CallerEnv> = async (c, next) => {
@@ -73,6 +76,7 @@ export const broadcastApi = ({ caller, broadcasts, access, report }: BroadcastAp
     if (typeOf(c) !== 'application/json') throw broadcastProblem(415, 'json-only', 'Unsupported Media Type', 'Send the messages as application/json')
     const publications = await allowed(c.var.caller, batchOf(await parsedJson(c)))
     if (!(await broadcasts.publish(publications))) throw tooFast()
+    await relayed?.(publications)
     return c.body(null, 202)
   })
 
@@ -88,6 +92,7 @@ export const broadcastApi = ({ caller, broadcasts, access, report }: BroadcastAp
     const publication = publicationOf(c.req.param('topic'), c.req.param('event'), payload, c.req.query('private') === 'true')
     if ((await allowed(c.var.caller, [publication])).length === 0) throw broadcastProblem(403, 'unauthorized', 'Forbidden', 'Unauthorized')
     if (!(await broadcasts.publish([publication]))) throw tooFast()
+    await relayed?.([publication])
     return c.body(null, 202)
   })
 

@@ -4,7 +4,7 @@ import type { Caller } from '../api-keys/resolve-caller'
 import { HttpProblem } from '../problem'
 import type { Entry } from '../registry'
 import { broadcastApi } from './broadcast-api'
-import type { BroadcastHub } from './broadcast-hub'
+import type { BroadcastHub, Publication } from './broadcast-hub'
 import { bufferedOf } from './buffered-amount'
 import type { ChangeHub } from './change-hub'
 import type { ChannelAccess } from './channel-access'
@@ -28,6 +28,8 @@ export type RealtimeRoutesOptions = {
   database: Pick<DatabaseBroadcasts, 'follow'>
   access: ChannelAccess
   report: (error: unknown) => void
+  /** Sends the broadcast API's broadcasts to the relay's channels of their topics too, in an app with the relay. */
+  relayed?: (publications: readonly Publication[]) => Promise<void>
 }
 
 // The key and token as the headers the key resolver reads, since a WebSocket sends them in its URL and messages.
@@ -41,11 +43,11 @@ const keyRequest = (apikey: string, token?: string) => new Request('http://realt
  * `POST /api/sb/realtime/v1/api/broadcast` sends to the same channels without a socket (see `broadcastApi`), and so
  * does the database (see `databaseBroadcasts`).
  */
-export const realtimeRoutes = ({ upgradeWebSocket, caller, live, hub, checkFilters, broadcasts, presences, database, access, report }: RealtimeRoutesOptions) => {
+export const realtimeRoutes = ({ upgradeWebSocket, caller, live, hub, checkFilters, broadcasts, presences, database, access, report, relayed }: RealtimeRoutesOptions) => {
   const app = new Hono()
   let lastId = 0
   const nextId = () => ++lastId
-  app.route('/api/broadcast', broadcastApi({ caller, broadcasts, access, report }))
+  app.route('/api/broadcast', broadcastApi({ caller, broadcasts, access, report, ...(relayed && { relayed }) }))
   app.get(
     '/websocket',
     async (c, next) => {

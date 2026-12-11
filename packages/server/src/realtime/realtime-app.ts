@@ -7,6 +7,7 @@ import { changeHub } from './change-hub'
 import { channelAccess } from './channel-access'
 import { filterCheck } from './filter-check'
 import { databaseBroadcasts } from './database-broadcasts'
+import type { Publication } from './broadcast-hub'
 import type { RealtimeHubs } from './realtime-hubs'
 import { realtimeRoutes } from './realtime-routes'
 
@@ -19,6 +20,8 @@ export type RealtimeAppOptions = {
   report: (error: unknown) => void
   /** The process's hubs, of which the topics' are this API's. */
   hubs: RealtimeHubs
+  /** Sends the broadcast API's broadcasts to the relay's channels of their topics too, in an app with the relay. */
+  relayed?: (publications: readonly Publication[]) => Promise<void>
 }
 
 /**
@@ -28,7 +31,7 @@ export type RealtimeAppOptions = {
  * private channel as the policies on `realtime.messages` allow, and the broadcasts the database sends with
  * `realtime.send()`.
  */
-export const realtimeApp = ({ deps, feed, upgradeWebSocket, caller, report, hubs }: RealtimeAppOptions) => {
+export const realtimeApp = ({ deps, feed, upgradeWebSocket, caller, report, hubs, relayed }: RealtimeAppOptions) => {
   // A live view's change names no record, so it has no row to send.
   const live = deps.registry.entries.filter((entry) => entry.model.live && !entry.model.liveReads)
   const check = changeChecker({ db: deps.db, statementTimeoutMs: deps.statementTimeoutMs, report })
@@ -47,5 +50,5 @@ export const realtimeApp = ({ deps, feed, upgradeWebSocket, caller, report, hubs
       }
     },
   }
-  return realtimeRoutes({ upgradeWebSocket, caller, live, hub, checkFilters, broadcasts, presences, database: followed, access, report })
+  return realtimeRoutes({ upgradeWebSocket, caller, live, hub, checkFilters, broadcasts, presences, database: followed, access, report, ...(relayed && { relayed }) })
 }
