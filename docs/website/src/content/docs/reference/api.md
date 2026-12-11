@@ -66,9 +66,7 @@ A list returns `{ items, next_page_token, total_size_estimate }`, the estimate b
 
 ### First rows per value
 
-:::caution[Beta]
 <gap>A list with `limit_per` cannot continue on a next page because paging per value is not implemented.</gap> It takes no `page_token`.
-:::
 
 `limit_per=<field>:<n>` keeps, for each value of `field` among the records the filter finds, the first `n` records in the list's `order_by`, such as the latest three comments of each task on a page in one read:
 
@@ -292,9 +290,7 @@ Every error is `application/problem+json` (RFC 9457) with `type` (`urn:protobase
 
 ### Error reporting
 
-:::caution[Beta]
 <gap>An error raised only inside a plugin built by an earlier `build-plugin` cannot be reported because marking a plugin's scripts when the app loads them is not implemented; build the plugin again.</gap>
-:::
 
 An app can send its errors to an error tracker of its own: [Sentry](https://sentry.io) or one that speaks its protocol, such as [Bugsink](https://www.bugsink.com) or [GlitchTip](https://glitchtip.com). It is off until a DSN, the address the tracker gives a project, is set in `errorReporting` or `PROTOBASE_SENTRY_DSN`; without one nothing is loaded or sent.
 

@@ -5,9 +5,7 @@ description: People set their own status, busy, do not disturb or a text such as
 
 ## Turning it on
 
-:::caution[Beta]
-A status is the same in every organization; a status per organization and do-not-disturb schedules are not part of it.
-:::
+<gap>A status cannot differ per organization, and there are no do-not-disturb schedules, because neither is implemented.</gap>
 
 A status says whether someone wants to be reached: an availability, busy or do not disturb, and a short text of their own, such as "Having lunch" or "On vacation 🌴". You turn it on in `protobase.config.ts`:
 

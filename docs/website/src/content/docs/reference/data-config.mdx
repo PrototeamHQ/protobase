@@ -97,13 +97,9 @@ The ERP's products show most of them, together with soft delete and a tenant:
 
 ## Rollups and formulas
 
-:::caution[Beta]
-Not yet:
-
 - <gap>A rollup over its own table is not supported yet.</gap>
 - <gap>A rollup on a resource with a key of several columns is not supported yet.</gap>
 - <gap>A rollup through a relation of several columns is not supported yet.</gap>
-:::
 
 A **rollup** is a value of the other records that point at a record, such as an order's total of its lines. A **formula** is a value computed from the record's own fields, such as a line's amount. Neither needs SQL: you declare the field, and [`protobase migration`](/reference/cli/#migration) records its column in the project's snapshot, without a database, and [`protobase migrate`](/reference/cli/#migrate) adds it once the app's migrations made the table. A resource's table without a schema in `.table()` is taken to be in `public`; name the schema of one elsewhere, such as `.table('sales.orders')`. Both are real columns, kept by the database in the transaction that writes, so they are right for writes from psql or other services too, and they filter and sort like any column once they have an index.
 
@@ -126,9 +122,6 @@ Neither field can be written through the API, have a default, or be sensitive, a
 
 ## Lookups
 
-:::caution[Beta]
-Not yet:
-
 - <gap>Sorting by a lookup field reads every record the list keeps before it returns a page, because no index orders one table by another table's column.</gap>
 - <gap>A lookup field cannot show a file because reading the linked record's stored file for it is not implemented.</gap>
 - <gap>A lookup that picks one of many records cannot be filterable or sortable because filtering on its picked value is not implemented.</gap>
@@ -136,7 +129,6 @@ Not yet:
 - <gap>A lookup through a relation of several columns, or to a resource with a key of several fields, is not supported yet.</gap>
 - <gap>A list across organizations (`across: 'memberships'`) cannot show lookup fields of another organization's records because reading their linked records under that organization's access is not implemented.</gap> They are empty there.
 - <gap>An open page of a [live](/reference/live/) resource cannot refresh when only a linked record changes because capturing those changes for the lookup fields that read them is not implemented.</gap>
-:::
 
 A **lookup field** shows a field of the record its record is linked to, such as an order's customer name. It has no column of its own: the API reads it with the record, in the same query, from the linked table, so it always shows the linked record's current value.
 
@@ -154,12 +146,8 @@ A **lookup field** shows a field of the record its record is linked to, such as 
 
 ### Picking one of many
 
-:::caution[Beta]
-Not yet:
-
 - <gap>A lookup that picks one of many records cannot be filterable or sortable because filtering on its picked value is not implemented.</gap>
 - <gap>`protobase doctor` cannot check the indexes a lookup that picks one of many records reads because planning its grouped query is not implemented.</gap>
-:::
 
 `.lookup({ from, via, field, filter, prefer, sort, through })` reads `field` of one of the many records of `from` whose relation `via` points at the record, such as the step a plan step waits for among all the links of its step:
 
@@ -183,10 +171,6 @@ first_blocker: f.relation('steps').lookup({
 - It is read when the record is read; nothing is stored. A caller who may not read the linked records, a field `{{name}}` names, or the resource a `related()` term reads, does not have the field.
 
 ## Time rollups
-
-:::caution[Beta]
-A rollup cannot yet group by an optional field or roll up a source with some access rules, as the marked limits below say.
-:::
 
 A large events table, such as millions of meter readings, gets a **time rollup**: a table with one row per hour or day and per group, holding how many records fell in it and the sums and greatest values of their numbers. A chart over months then reads a few thousand rows instead of millions. You declare the rollup as a resource over the events resource, and [`protobase migration`](/reference/cli/#migration) records its table, indexes and refresh function in the project's snapshot, and [`protobase migrate`](/reference/cli/#migrate) makes them, with the rollup filled once after their transaction commits. From then on the app keeps it up to date by itself, at most a minute behind. It is plain Postgres: no extension.
 
@@ -273,9 +257,7 @@ Without such a sign-in, the reveal is refused with `403` `strong-sign-in-require
 
 ### Computed reveals
 
-:::caution[Beta]
-The record page does not show computed reveals yet: an app's own component reveals them with the client's `reveal`.
-:::
+<gap>The record page cannot show computed reveals because drawing them there is not implemented: an app's own component reveals them with the client's `reveal`.</gap>
 
 Some secrets are not in the app's database, such as an API key another service keeps, or are built from several values, such as a file of settings. `.reveals()` names values revealed like a sensitive field but made when one is asked for:
 

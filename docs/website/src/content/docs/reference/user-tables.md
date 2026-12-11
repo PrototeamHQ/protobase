@@ -7,9 +7,7 @@ An app's resources usually come from its code: a resource in `config/` over a ta
 
 ## Tables defined in the database
 
-:::caution[Beta]
 Tables are added through the API or the admin app.
-:::
 
 An app can keep tables its users add in its own database, beside the resources in its code. Each one is served like any other resource, at its own address with its list, record page, search and API. Every server process serves a new table within a second of it being added.
 
@@ -79,9 +77,7 @@ Measured with six fields per table on one machine running Postgres and the proce
 
 ## Adding tables and fields
 
-:::caution[Beta]
 Tables and fields are added through the API or the admin app, and are never renamed, retyped or removed.
-:::
 
 Someone with the right capability creates a table with its fields, or adds a field to it, through the app's API. It is created in the database at once, with an index for every field but JSON so its list can be filtered by it, and sorted by it unless it is long text, and only admins can see it until access is widened.
 
@@ -118,9 +114,7 @@ Building an index holds the table's write lock, and every statement runs within 
 
 ## In the admin app
 
-:::caution[Beta]
 A table is made first and given its fields one by one, or [made from a file](#a-table-from-a-file) with all of them.
-:::
 
 People who may add tables find **Tables** in the admin app, make a table with its fields and add fields later, on a computer or a phone. The new table appears in the sidebar at once.
 
@@ -136,9 +130,7 @@ The screens are the admin app's standard list, record page and create forms over
 
 ## A table from a file
 
-:::caution[Beta]
-A file becomes one new table, without relations between its columns or choices read from repeated values. A JSON file is read whole, so a phone reads a smaller one than a computer.
-:::
+<gap>A file cannot become relations between its columns, or choices read from repeated values: it becomes one new table.</gap> A JSON file is read whole, so a phone reads a smaller one than a computer.
 
 An Excel, CSV or JSON file becomes a new table: each column a field typed from what its cells hold, each row a record. Values are never guessed: `007`, `1,5` and `03/04/2026` stay text, and an empty cell stays empty.
 
@@ -184,9 +176,7 @@ widerFieldTypes('integer') // ['integer', 'decimal', 'text', 'long_text']
 
 ## Taking a table over as code
 
-:::caution[Beta]
 A table is taken over from the command line alone, keeps its name and stays in `user_tables`.
-:::
 
 `protobase eject` turns a table someone added in the admin app into ordinary config and a migration in the project, so a developer can customise it like any other resource. Its records stay where they are.
 
@@ -203,9 +193,7 @@ Once the code serves, the table takes no new field from the admin app, and a new
 
 ## Organizations
 
-:::caution[Beta]
-A table belongs to one organization and is never shared with another. Only the organization's owners and admins reach it; access cannot be widened to its other members yet.
-:::
+A table belongs to one organization and is never shared with another. Only the organization's owners and admins reach it. <gap>Access to a table cannot be widened to the organization's other members.</gap>
 
 In an app with organizations, a table someone adds belongs to their organization. Only its owners and admins, and superusers working in it, see the table and its records.
 

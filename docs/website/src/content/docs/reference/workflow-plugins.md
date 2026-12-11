@@ -3,10 +3,6 @@ title: Workflow plugins
 description: Add trigger and step types to workflows from a file of the app or a package, through the same public interface the built-in types use.
 ---
 
-:::caution[Beta]
-Plugins add step types and record triggers. They also add polling and webhook triggers, which run within the limits named in their section, and connections that sign in to other services as an account a person connected, within the limits named under [Connections](#connections).
-:::
-
 A **workflow plugin** adds trigger and step types to an app's [workflows](/reference/workflows/). Its types are named `<plugin>:<key>`, such as `acme:create_invoice`: a Task names a step type as its `Resource`, and a definition's `trigger` holds a trigger type with its input. The built-in types, `app:http`, `app:records.*`, `app:mail.send`, `app:mail.template` and `app:record`, are a plugin like any other, written on this interface alone, so a plugin's types run, are checked and are listed exactly as they are. So is every [default plugin](#default-plugins), such as [incoming Gmail mail](#incoming-gmail-mail).
 
 ## Writing a plugin
@@ -95,9 +91,7 @@ A plugin sends through `context.fetch`, never through the global `fetch`, Node's
 
 ### Caching results
 
-:::caution[Beta]
 A cached step that decides on access keeps its answer until its result expires, and without the app's secret a hit cannot say whether a secret changed since.
-:::
 
 A step type can reuse the result of an identical earlier call, from any run of any workflow, so a slow or costly lookup with a small result runs once. Caching is for such steps: a quick read, such as a local file, runs faster than a lookup in the cache, and only fills the app's database. A type without `cache` costs nothing: the engine looks up, keeps and tracks nothing for it.
 
@@ -149,9 +143,7 @@ triggers: {
 
 ### Polling and webhook
 
-:::caution[Beta]
-A webhook trigger that registers its own URL cannot subscribe in an app without sign-in, since it reads the app's public address from the sign-in origin, and a poll job that failed all its tries does not start polling again by itself: retry it in the admin app's failed jobs.
-:::
+<gap>A webhook trigger that registers its own URL cannot subscribe in an app without sign-in, since it reads the app's public address from the sign-in origin.</gap> <gap>A poll job that failed all its tries does not start polling again by itself</gap>: retry it in the admin app's failed jobs.
 
 A polling trigger asks a service for new items on a schedule:
 
@@ -246,9 +238,7 @@ Every app has these plugins besides `app`. A type that signs in is offered once 
 
 ### Incoming Gmail mail
 
-:::caution[Beta]
 Mail starts its run within about a minute of arriving, not at once.
-:::
 
 `gmail:new_mail` starts one run for each new mail on a label of a connected Gmail mailbox. It reads the mailbox with read-only access, so a workflow it starts cannot send, change or delete mail through it.
 

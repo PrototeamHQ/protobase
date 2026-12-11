@@ -8,7 +8,7 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [Filters](/reference/api/#filters): AIP-160 filters and ordering, with word search across a resource's search fields, lists of values and relative dates.
 - [Lists under a record](/reference/api/#lists-under-a-record): `/objectives/40/tasks` lists what belongs to one record, by a relation or a declared link, after reading that record as the caller would.
 - [Filtering through related records](/reference/api/#filtering-through-related-records): A list asks for the records that belong to another with a subfilter, such as an objective's tasks, in one read under the caller's access, instead of sending a list of keys. The filter can keep to one page of those records, with their sort, limit and page token, and follow a JSON list of keys they hold.
-- [First rows per value](/reference/api/#first-rows-per-value) (beta): A list can return the first n records per value of a field, such as the latest three comments of each task, in one read.
+- [First rows per value](/reference/api/#first-rows-per-value): A list can return the first n records per value of a field, such as the latest three comments of each task, in one read.
 - [Counts, facets and charts](/reference/api/#routes): Endpoints for value counts, grouped sums and averages, records over time, histograms and paging to any row.
 - [Map queries](/reference/api/#maps): The records inside a map's view, or counts per area when there are many.
 - [Related names and photos](/reference/api/#related-names): A list response can carry the names of related records and each record's first photos.
@@ -23,7 +23,7 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [One round trip per write](/reference/api/#safety): A create, an update with `If-Match` and a delete reach the database in one round trip when their rules need nothing of the stored record. A write whose rules do, such as a `.validate()` rule, a row filter or a parent rule, takes two: a read, then the write guarded by the version it read; the [safety notes](/reference/api/#safety) list the writes that take more.
 - [Errors](/reference/api/#errors): Every error is a problem document with a stable type and per-field details.
 - [Audit events](/reference/api/#audit-events): Reveals of sensitive values and organization changes are published as audit events.
-- [Error reporting](/reference/api/#error-reporting) (beta): Server and admin app errors go to a Sentry-compatible error tracker when a DSN is set.
+- [Error reporting](/reference/api/#error-reporting): Server and admin app errors go to a Sentry-compatible error tracker when a DSN is set.
 - [JWT authentication](/reference/api/#authentication): The API accepts tokens from another identity provider, or a check of your own.
 - [CORS](/reference/api/#cors): Websites on other origins can call the API once their origins are listed.
 - [Typed client](/reference/client/): A typed fetch client and React hooks for the API.

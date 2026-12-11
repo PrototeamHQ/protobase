@@ -7,9 +7,7 @@ import { Code } from '@astrojs/starlight/components'
 import workshopConsole from '../../../../../../docs-examples/bridges/workshop-console.ts?raw'
 import openTruingStand from '../../../../../../docs-examples/bridges/open-truing-stand.ts?raw'
 
-:::caution[Beta]
 <gap>A page that signs in with a bearer token instead of the session cookie cannot open a bridge from a browser because function sockets do not take a token without a header.</gap>
-:::
 
 A TCP bridge lets a page of the app talk to a TCP service that only the app's server can reach, such as a server's VNC or SSH port, or a database, on the workspace's private network. The browser opens an ordinary WebSocket to the app, and the server connects to the service and passes the bytes through both ways. The user's device joins no network and installs no VPN client.
 

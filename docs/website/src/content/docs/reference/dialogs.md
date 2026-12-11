@@ -3,9 +3,7 @@ title: Dialogs and flows
 description: Server-driven dialogs from JSX layouts, and flow actions that open them and call API functions, with no UI code.
 ---
 
-:::caution[Experimental]
-A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number or a choice. This may change in any release.
-:::
+A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number or a choice.
 
 An action that asks something before it calls the server, such as Send on an invoice that shows what goes out, needs no component of the app's own. Its dialog is a layout, written in JSX like a [composed page](/reference/layouts/) and served in `/api/meta`; its button is a flow, a list of steps the view declares.
 
@@ -40,9 +38,7 @@ The dialog reads the preview from the API function `send-preview`, again wheneve
 
 ## Dialogs
 
-:::caution[Experimental]
-A dialog asks only for a line of text, an email address, a number or a choice, and may change in any release.
-:::
+A dialog asks only for a line of text, an email address, a number or a choice.
 
 `dialog(name, tree)` from `@protobase/layout` is a dialog layout: one `<Dialog>` element, compiled to data like `page()`. Export it from `config/index.ts` like a page. `name` is what a flow's `{ dialog: '<name>' }` opens: a lowercase letter, then letters, digits, `_` and `-`.
 
@@ -97,9 +93,7 @@ An error is worded by the app's texts under `errors.<code>`, formatted with its 
 
 ## Flows
 
-:::caution[Experimental]
-A flow that opens a dialog runs on one record's button only, not on a list's selection or row menu, and may change in any release.
-:::
+A flow that opens a dialog runs on one record's button only, not on a list's selection or row menu.
 
 `a.flow(name, { label, steps, icon?, mailbox?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
 

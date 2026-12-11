@@ -213,9 +213,7 @@ The parent can be a [lookup that picks one of many records](/reference/data-conf
 
 #### Row buttons
 
-:::caution[Experimental]
-Row buttons may change in any release. They do not show when a table switches to a list display such as cards.
-:::
+<gap>Row buttons do not show when a table switches to a list display such as cards.</gap>
 
 `button: { label, to }` adds a last column with a button on each row: a link, drawn as a button, to `to`, an [address](/reference/layouts/#addresses) in the app, such as a record on one of its [tabs](/reference/ui-config/#tabs). `{{field}}` in the address or the label is replaced by the row's value, the label's as the record page shows it (an enum value by its label), so each row can name its own next step. The column is as wide as the longest label among the first rows shown, up to 18rem, past which a label shortens and shows whole on hover. Below the `md` breakpoint (768px), where a table keeps its columns whole and scrolls sideways, the button sits under the text of the row's first cell instead, so it is on screen without scrolling. A row with no value for a field the button names shows no button. The button is checked when the config loads, and `/meta` gives it, on the block or the related section, to callers who can read the fields it names and follow its address, and leaves it out for the others. A [related section](/reference/ui-config/#related-records) takes the same `button`, on its table's rows or its cards.
 
@@ -254,9 +252,7 @@ Each row can decide where its button goes:
 
 #### Signing several records off
 
-:::caution[Experimental]
-It may change in any release. On a phone the list page offers no selection, so there the records are signed off from a `Table` with `bulk`.
-:::
+<gap>The list page offers no selection on a phone</gap>, so there the records are signed off from a `Table` with `bulk`.
 
 Records that wait on the same act, such as several steps one approval unlocks, are signed off together: select them in the list, or in a `Table` with `bulk`, and press the action, such as **Approve (3)**. Its dialog names the records and shows a checklist, and the action runs only once every box is ticked. The checklist is an [input](/reference/ui-config/#actions-that-ask-for-input), `i.checklist`, of an action with `bulk`:
 
@@ -394,9 +390,7 @@ A bar for `value` out of `max`, with both numbers. It turns amber from 90%.
 
 ### Diff
 
-:::caution[Beta]
-`Diff` may still change. It shows a patch the record already holds, and does not compare two versions itself.
-:::
+`Diff` shows a patch the record already holds, and does not compare two versions itself.
 
 A unified patch the record holds in a text field, as `diff -u` and `git diff` write it: each file under its name, a name git quotes read as the name it stands for, with the counts of added and removed lines, then its changes, numbered by the patch's `@@` lines. From the `md` breakpoint (768px) up, the old lines stand on the left and the new ones beside them; below it, both run in one column. Text that is not a unified patch shows as it is, in a code font, and text before the first file, such as a mailed patch's message, is left out.
 
@@ -511,9 +505,7 @@ Each value takes its colour from the view's `valueColors`, else an enum value's 
 
 ### Timeline
 
-:::caution[Beta]
-A timeline is read-only: bars cannot be dragged or edited, and it has no zoom.
-:::
+<gap>A timeline's bars cannot be dragged or edited, and it cannot zoom, because neither is implemented.</gap>
 
 Records of `resource` that match `filter` as a timeline, a Gantt chart for projects, orders or work: a lane per value of `lane`, a bar per value of `bar` in it, and each record a segment of its bar from `start` to `end`, coloured by its `color` value. A record without an end runs to now. The time axis runs from the earliest start to the latest end and always fits the page's width, so a phone shows the same time compressed, its lanes stacked under their names, and the page never scrolls sideways. Bars that overlap in time get rows of their own in their lane. Pointing at a bar, or moving focus to it, shows its times and each segment's under the lanes, which a screen reader reads from the bar too, a relation's bar by the name of the record it points at.
 
@@ -546,9 +538,7 @@ Its [text form](/reference/layouts/#text-form) is a Markdown table with a row pe
 
 ### Graph
 
-:::caution[Beta]
-A graph is read-only: you cannot move, add or connect nodes in it, and it reads at most 500 nodes and 500 edges.
-:::
+<gap>A graph's nodes cannot be moved, added or connected in it because editing a graph is not implemented.</gap> It reads at most 500 nodes and 500 edges.
 
 The records of `nodes` as boxes and the records of `edges` as arrows between them, from the node an edge's `source` holds the key of to the one its `target` holds, such as services and the links between them, or tasks and what blocks them. Each node sits in the region of its `group`, coloured by its `status`, and draws its label and status, or contents of the layout's own; each edge can carry a label, a status colour and a moving, dashed or dotted line. With `select`, the chosen node's details draw beside the graph. Its drawing code loads only on a page with a graph, and it is laid out in a worker of its own, so a large graph never holds up the page.
 
@@ -696,8 +686,8 @@ The latest messages that match `filter`, oldest first, each under its sender's n
 | `sender` | Who wrote each message: a relation, named as the record it points at, or a text field. Without it, the thread is one author's, such as a log: each message shows under the time it was sent, with no name or avatar. |
 | `time` | When each was sent: a date or timestamp field the API can sort by, which orders them. Required. |
 | `text` | The message; shown rendered when the message resource's view marks it [`.markdown()`](/reference/ui-config/#names-and-columns). Required. |
-| `status` | A short line under each message, such as whether it was delivered: a text or enum field, shown with its view's value labels, in red for a value it colours `red`; a message without a value shows none. Left out for a user who cannot read it. Experimental, see [Message status and a working indicator](/reference/ui-config/#message-status-and-a-working-indicator). |
-| `working` | A condition on the record around the thread, as [`Show`](#show) takes, such as `state = 'working'`: while it holds, the thread ends in a working indicator. Left out for a user who cannot read what it names. Experimental. |
+| `status` | A short line under each message, such as whether it was delivered: a text or enum field, shown with its view's value labels, in red for a value it colours `red`; a message without a value shows none. Left out for a user who cannot read it. See [Message status and a working indicator](/reference/ui-config/#message-status-and-a-working-indicator). |
+| `working` | A condition on the record around the thread, as [`Show`](#show) takes, such as `state = 'working'`: while it holds, the thread ends in a working indicator. Left out for a user who cannot read what it names. |
 | `calls` | Tool calls shown between the messages in time order, from a resource of their own; see [Tool calls](#tool-calls). Left out for a user who cannot read their name, time or status. |
 | `limit` | How many of the latest messages it shows at first, and of the latest tool calls, and how many each **Load earlier messages** adds: 1 to 500, the API's largest page; default 50. |
 | `title`, `description`, `actions` | The heading; no card is drawn around the thread, so it can sit in a `Card` with its composer. |
