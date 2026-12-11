@@ -13,7 +13,7 @@ describe('mcpApproval', () => {
   it('approves only an accepted answer that ticks approve, under the key of the state that counts', async () => {
     const { approve, check } = answered({ action: 'accept', content: { approve: true } })
     expect(await approve(request)).toBe('approved')
-    expect(check).toHaveBeenCalledWith('state')
+    expect(check).toHaveBeenCalledWith('state', request)
   })
 
   it.each([

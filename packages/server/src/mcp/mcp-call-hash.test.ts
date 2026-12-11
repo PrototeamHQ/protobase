@@ -31,14 +31,15 @@ describe('canonicalJson', () => {
 })
 
 describe('callHash', () => {
-  const hash = (args: unknown, tool = 'create_record', on = scope) => callHash(tool, args, on)
+  const approval = { title: 'Create a task?', fields: [{ label: 'Title', value: 'Ship' }] }
+  const hash = (args: unknown, tool = 'create_record', on = scope, shown: unknown = approval) => callHash(tool, args, on, shown)
 
   it('is a full SHA-256, the same for the same call however its keys are ordered', () => {
     expect(hash({ resource: 'tasks', data: { a: 1, b: 2 } })).toMatch(/^[0-9a-f]{64}$/)
     expect(hash({ resource: 'tasks', data: { a: 1, b: 2 } })).toBe(hash({ data: { b: 2, a: 1 }, resource: 'tasks' }))
   })
 
-  it('differs for anything that runs differently', () => {
+  it('differs for anything that runs or asks to approve differently', () => {
     const base = hash({ operations: [{ op: 'create' }, { op: 'delete' }], data: { a: 1 } })
     for (const other of [
       hash({ operations: [{ op: 'delete' }, { op: 'create' }], data: { a: 1 } }),
@@ -46,6 +47,7 @@ describe('callHash', () => {
       hash({ operations: [{ op: 'create' }, { op: 'delete' }], data: { a: '1' } }),
       hash(JSON.parse('{"operations":[{"op":"create"},{"op":"delete"}],"data":{"a":1,"__proto__":{"a":2}}}')),
       hash({ operations: [{ op: 'create' }, { op: 'delete' }], data: { a: 1 } }, 'update_record'),
+      hash({ operations: [{ op: 'create' }, { op: 'delete' }], data: { a: 1 } }, 'create_record', scope, { ...approval, fields: [{ label: 'Title', value: 'Ship it' }] }),
     ]) expect(other).not.toBe(base)
   })
 

@@ -3,7 +3,7 @@ import { checkedTools } from '../assistant/checked-tools'
 import { refusalOf } from '../assistant/record-tool-args'
 import { isReadOnly } from '../error-handler'
 import type { AssistantTool, BaseToolContext, ToolContext } from '../assistant/tools'
-import { ApprovalNeeded } from '../assistant/approval'
+import { ApprovalNeeded, type ApprovalRequest } from '../assistant/approval'
 import { approvalAsked, approvedUnasked, mcpApproval, writesUnasked } from './mcp-approval'
 import type { McpApprovals } from './mcp-approval-store'
 import { callHash, callScope, scopeHash } from './mcp-call-hash'
@@ -68,13 +68,14 @@ export const mcpServer = <Context extends BaseToolContext = ToolContext>({ info,
       ...(tool._meta && { _meta: tool._meta }),
     }
     const answer = async (args: Record<string, unknown>, ctx: ServerContext): Promise<CallToolResult | InputRequiredResult> => {
-      // Bound to the arguments as sent: the tool runs on a copy, so nothing it changes in them changes what is approved.
-      const bound = () => {
+      // Bound to the arguments as sent, and to the approval the user is shown: the tool runs on a copy, so nothing it
+      // changes in them changes what is approved, and a run that would ask to approve anything else asks again.
+      const bound = (request: ApprovalRequest) => {
         const scope = callScope(context.session, ctx.http?.authInfo?.resource)
-        return { scope: scopeHash(scope), call: callHash(tool.name, args, scope) }
+        return { scope: scopeHash(scope), call: callHash(tool.name, args, scope, request) }
       }
-      const check = (state: unknown) => {
-        const { scope, call } = bound()
+      const check = (state: unknown, request: ApprovalRequest) => {
+        const { scope, call } = bound(request)
         return approvals.check(scope, call, state)
       }
       const approve = unasked ? approvedUnasked : mcpApproval({ inputResponses: ctx.mcpReq.inputResponses, requestState: ctx.mcpReq.requestState(), check })
@@ -83,7 +84,7 @@ export const mcpServer = <Context extends BaseToolContext = ToolContext>({ info,
         return { content: [{ type: 'text', text: await tool.run(structuredClone(args), { ...context, approve } as Context) }] }
       } catch (error) {
         if (!(error instanceof ApprovalNeeded)) throw error
-        const { scope, call } = bound()
+        const { scope, call } = bound(error.request)
         return approvalAsked(error.request, capabilitiesOf(ctx.mcpReq.envelope), () => approvals.ask(scope, call), context.locale)
       }
     }

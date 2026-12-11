@@ -49,8 +49,11 @@ export const callScope = (session: Session, resource: URL | undefined): CallScop
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
-/** The SHA-256 of a tool call: its tool, its arguments and its scope. */
-export const callHash = (tool: string, args: unknown, scope: CallScope) => sha256(canonicalJson(['mcp.approve.call.v1', tool, args, scope]))
+/**
+ * The SHA-256 of a tool call: its tool, its arguments, its scope and the approval it asks, so an answer counts only
+ * while the call asks to approve what the user was shown.
+ */
+export const callHash = (tool: string, args: unknown, scope: CallScope, approval: unknown) => sha256(canonicalJson(['mcp.approve.call.v2', tool, args, scope, approval]))
 
 /** The SHA-256 of `scope` alone, which the approvals waiting for an answer are kept under. */
 export const scopeHash = (scope: CallScope) => sha256(canonicalJson(['mcp.approve.scope.v1', scope]))

@@ -11,18 +11,19 @@ export type McpApprovalInput = {
   inputResponses: Record<string, unknown> | undefined
   /** The `requestState` the call echoes, as the client sent it. */
   requestState: unknown
-  /** Takes `state` back for this call (see `McpApprovals.check`): its nonce, or `undefined` when it does not count. */
-  check: (state: unknown) => Promise<string | undefined>
+  /** Takes `state` back for this call asking `request` (see `McpApprovals.check`): its nonce, or `undefined` when it does not count. */
+  check: (state: unknown, request: ApprovalRequest) => Promise<string | undefined>
 }
 
 /**
  * `ToolContext.approve` over MCP, from the answer a retried call carries to the approval asked for that very call:
- * `ApprovalNeeded` when it carries no state that counts, or no answer under that state's key; approved only when the
- * user accepted and ticked `approve`; rejected on any other answer.
+ * `ApprovalNeeded` when it carries no state that counts, the state of an approval that showed anything but `request`
+ * included, or no answer under that state's key; approved only when the user accepted and ticked `approve`; rejected
+ * on any other answer.
  */
 export const mcpApproval = ({ inputResponses, requestState, check }: McpApprovalInput) => async (request: ApprovalRequest): Promise<ApprovalAnswer> => {
   if (requestState === undefined) throw new ApprovalNeeded(request)
-  const nonce = await check(requestState)
+  const nonce = await check(requestState, request)
   if (nonce === undefined) throw new ApprovalNeeded(request)
   const answer = inputResponse(inputResponses, approvalKey(nonce))
   if (answer.kind === 'missing') throw new ApprovalNeeded(request)

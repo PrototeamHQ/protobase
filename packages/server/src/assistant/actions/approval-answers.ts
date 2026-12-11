@@ -8,8 +8,8 @@ const valueText = (value: unknown) => shown(typeof value === 'string' ? value : 
 
 /**
  * Each value a dialog posts by its input's label, a choice by its name: its answer, or its default written in the
- * dialog, whether or not it draws, as the browser's form keeps it. What the approval lists comes from the call's
- * arguments and the app's config alone, so an approval holds for what runs.
+ * dialog, whether or not it draws, as the browser's form keeps it. A choice's name comes from the read that lists it;
+ * an approval holds only while the run would show the same, so a changed name asks again.
  */
 export const flowApprovalFields = (inputs: readonly DialogInput[], form: Readonly<Record<string, unknown>>): ApprovalField[] =>
   inputs.flatMap((input) => {

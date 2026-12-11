@@ -216,6 +216,21 @@ describe('an MCP approval', () => {
     asksAgain(await answer('stamped', { title: 'y' }, await ask('stamped', { title: 'x' }, caller), caller))
   })
 
+  it('holds only while the run asks to approve what the user was shown, such as a value a read gives', async () => {
+    let owner = 'Alice'
+    const reading = defineTool({
+      name: 'reading',
+      description: 'Shows what a read gives, then asks.',
+      parameters: { type: 'object', properties: { owner: { type: 'string' } } },
+      run: async (_args, context) => ((await context.approve({ title: 'Transfer?', fields: [{ label: 'Owner', value: owner }] })) === 'approved' ? `to ${owner}` : 'not approved'),
+    })
+    const caller = { tools: [reading] }
+    const asked = await ask('reading', { owner: '1' }, caller)
+    owner = 'Bob'
+    asksAgain(await answer('reading', { owner: '1' }, asked, caller))
+    expect(await answer('reading', { owner: '1' }, await ask('reading', { owner: '1' }, caller), caller)).toMatchObject({ content: [{ text: 'to Bob' }] })
+  })
+
   it('ends in a failure without detail when it cannot be asked or bound, and writes nothing', async () => {
     const failed = { content: [{ type: 'text', text: 'The server failed to answer.' }], isError: true }
     const broken = { ask: () => Promise.reject(new Error('mint secret')), check: approvals.check }
