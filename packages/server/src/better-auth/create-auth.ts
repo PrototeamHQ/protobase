@@ -744,6 +744,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         // Better Auth would compare the store's tables with its own at every start; the database's record of migrations
         // says where it is instead (`checkMigrationRecord`), and `protobase dev` compares them on the developer's machine.
         validateSchema: false,
+        // A session is read with its user, and a user with their accounts, in one statement each rather than one per table.
+        joins: true,
         // Every id column is a uuid then, also each that points at a user; the other tables' ids come from their default,
         // a user's from `newUserId`, as a table another system made may have no default.
         ...(options.generateUserId === 'uuid' && { generateId: 'uuid' as const }),
