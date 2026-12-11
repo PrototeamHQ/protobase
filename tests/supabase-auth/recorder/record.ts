@@ -23,7 +23,10 @@ const withoutMetaCommands = (sql: string) => sql.split('\n').filter((line) => !l
 await admin`alter system set log_min_duration_statement = 0`
 await admin`select pg_reload_conf()`
 const logLines = () => {
-  const lines = spawnSync('docker', ['logs', container], { encoding: 'utf8', maxBuffer: 1 << 28 }).stderr.split('\n')
+  const logs = spawnSync('docker', ['logs', container], { encoding: 'utf8', maxBuffer: 1 << 28 })
+  if (logs.error) throw logs.error
+  if (logs.status !== 0) throw new Error(`docker logs ${container} exited with ${logs.status}`)
+  const lines = logs.stderr.split('\n')
   lines.pop()
   return lines
 }
@@ -37,15 +40,22 @@ const log: StatementLog = {
   },
 }
 
-await mkdir(recordingDir, { recursive: true })
-await writeFile(recordingFiles.roles, withoutMetaCommands(inContainer('pg_dumpall', '-U', 'supabase_admin', '-h', '127.0.0.1', '--roles-only', '--no-role-passwords')))
-await writeFile(recordingFiles.schema, withoutMetaCommands(inContainer('pg_dump', '-U', 'supabase_admin', '-h', '127.0.0.1', '-d', 'postgres', '--schema-only', '-n', 'auth', '-n', 'public')))
+// Everything is recorded before any file is written, so a recording that fails leaves the committed one whole.
+const roles = withoutMetaCommands(inContainer('pg_dumpall', '-U', 'supabase_admin', '-h', '127.0.0.1', '--roles-only', '--no-role-passwords'))
+const schema = withoutMetaCommands(inContainer('pg_dump', '-U', 'supabase_admin', '-h', '127.0.0.1', '-d', 'postgres', '--schema-only', '-n', 'auth', '-n', 'public'))
 const [database] = await admin<DatabaseRecording[]>`select pg_get_userbyid(datdba) as owner,
   (select coalesce(json_agg(json_build_object('grantee', case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end, 'privilege', a.privilege_type, 'grantable', a.is_grantable) order by a.grantee, a.privilege_type), '[]')
    from aclexplode(datacl) a where a.grantee <> datdba) as grants
   from pg_database where datname = 'postgres'`
-await writeFile(recordingFiles.database, `${JSON.stringify(database, null, 2)}\n`)
-await writeFile(recordingFiles.actions, `${JSON.stringify(await recordActions(api, admin, log), null, 2)}\n`)
-await writeFile(recordingFiles.codeSignInNulls, `${JSON.stringify(await recordCodeSignInNulls(api, admin), null, 2)}\n`)
+const actions = await recordActions(api, admin, log)
+const codeSignInNulls = await recordCodeSignInNulls(api, admin)
+const asJson = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
+
+await mkdir(recordingDir, { recursive: true })
+await writeFile(recordingFiles.roles, roles)
+await writeFile(recordingFiles.schema, schema)
+await writeFile(recordingFiles.database, asJson(database))
+await writeFile(recordingFiles.actions, asJson(actions))
+await writeFile(recordingFiles.codeSignInNulls, asJson(codeSignInNulls))
 await admin.end()
 for (const file of Object.values(recordingFiles)) console.log(`wrote ${file}`)

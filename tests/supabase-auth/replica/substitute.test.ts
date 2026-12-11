@@ -16,11 +16,11 @@ describe('the parameters of a recorded statement, for a replay', () => {
     expect(substituter([a, b], { email: 'ada@example.com', userId: 'ada-id', sessionId: 'session' }, now)(0)).toEqual(['authenticated', null, 'ada@example.com', 'ada-id', 'session'])
   })
 
-  it('moves times by how long ago the run was, and makes ids and tokens anew, the same where the run used the same', () => {
+  it('moves times by how long ago the run was, to the microsecond, and makes ids and tokens anew, the same where the run used the same', () => {
     const a = runOf({ email: 'a@example.com', userId: userA }, ['2026-01-02 00:00:00.123456+00', '2026-01-01 00:00:01.5', 'aaaaaaaa-0000-4000-8000-000000000000', 'abc123', 'abc123'])
     const b = runOf({ email: 'b@example.com', userId: userB }, ['2026-01-02 00:00:03.000001+00', '2026-01-01 00:00:02', 'bbbbbbbb-0000-4000-8000-000000000000', 'xyz789', 'xyz789'])
     const [banned, created, id, token, again] = substituter([a, b], { email: 'ada@example.com', userId: 'ada-id' }, now)(0) as string[]
-    expect([banned, created]).toEqual(['2026-06-02 12:00:00.123+00', '2026-06-01 12:00:01.500'])
+    expect([banned, created]).toEqual(['2026-06-02 12:00:00.123456+00', '2026-06-01 12:00:01.500'])
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(id).not.toBe('aaaaaaaa-0000-4000-8000-000000000000')
     expect(token).toMatch(/^[0-9a-z]{6}$/)

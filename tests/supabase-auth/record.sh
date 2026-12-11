@@ -7,7 +7,9 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 name=supabase-auth-record-$$
 trap '"$here/stack.sh" stop "$name"' EXIT
+# A failed start stops here: `eval` of an empty substitution would succeed.
+stack=$("$here/stack.sh" start "$name")
 set -a
-eval "$("$here/stack.sh" start "$name")"
+eval "$stack"
 set +a
 bun "$here/recorder/record.ts" "$name-db"

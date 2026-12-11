@@ -31,11 +31,17 @@ const randomLike = (a: string, b: string) => {
   return Array.from({ length: a.length }, () => alphabet[randomInt(alphabet.length)]).join('')
 }
 
-/** `timestamp`, as Postgres writes one, moved by `ms`, written the same way. */
+/** The milliseconds since the epoch of `timestamp`, as Postgres writes one in UTC. */
+export const timestampMs = (timestamp: string) => {
+  const [, date, time, fraction = ''] = timestampPattern.exec(timestamp)!
+  return Date.parse(`${date}T${time}${fraction.slice(0, 4)}Z`)
+}
+
+/** `timestamp`, as Postgres writes one, moved by `ms`, written the same way with its digits below a millisecond. */
 const shiftTime = (timestamp: string, ms: number) => {
-  const [, date, time, fraction = '', zone = ''] = timestampPattern.exec(timestamp)!
-  const shifted = new Date(Date.parse(`${date}T${time}${fraction.slice(0, 4)}Z`) + ms).toISOString()
-  return `${shifted.slice(0, 10)} ${shifted.slice(11, 23)}${zone}`
+  const [, , , fraction = '', zone = ''] = timestampPattern.exec(timestamp)!
+  const shifted = new Date(timestampMs(timestamp) + ms).toISOString()
+  return `${shifted.slice(0, 10)} ${shifted.slice(11, 23)}${fraction.slice(4)}${zone}`
 }
 
 const isObject = (value: Json): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)

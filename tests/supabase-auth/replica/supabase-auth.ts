@@ -53,9 +53,13 @@ export const supabaseAuthReplica = (url: string, { actions, codeSignInNulls }: P
     /** Signs in by the one-time code Supabase Auth would email, which it refuses a user missing a column it reads. */
     codeSignIn: (email: string) =>
       connected(async (client) => {
-        const user = await userFor(client, 'codeSignIn', { email })
-        const refused = codeSignInNulls.find(({ column }) => user[column] === null)
+        // The row by its address alone, since a NULL in a column Supabase Auth selects by, such as instance_id, hides
+        // it from the recorded lookup that would otherwise answer the recorded refusal.
+        const { rows } = await client.query('select * from users where email = $1', [email])
+        if (!rows[0]) throw new Error('No recording of codeSignIn for an address auth.users does not hold')
+        const refused = codeSignInNulls.find(({ column }) => rows[0][column] === null)
         if (refused) return { status: refused.status }
+        const user = await userFor(client, 'codeSignIn', { email })
         await replay(client, actions.codeSignIn, { email, userId: user.id, before: user.raw_user_meta_data })
         return { status: statusOf('codeSignIn'), user: { id: user.id as string } }
       }),
@@ -63,6 +67,8 @@ export const supabaseAuthReplica = (url: string, { actions, codeSignInNulls }: P
     /** Changes the user's own metadata, as supabase.auth.updateUser does with their session. */
     updateOwnUser: (session: Session, data: Record<string, unknown>) =>
       connected(async (client) => {
+        // Supabase Auth deletes a key sent as null, which no recorded update shows.
+        if (Object.values(data).includes(null)) throw new Error('No recording of an update that deletes a metadata key')
         const user = await userFor(client, 'updateOwnUser', { userId: session.userId })
         await replay(client, actions.updateOwnUser, { email: user.email, userId: user.id, sessionId: session.id, data, before: user.raw_user_meta_data })
         return { status: statusOf('updateOwnUser') }

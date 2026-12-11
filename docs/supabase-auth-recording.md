@@ -29,5 +29,9 @@ Supabase Auth's API, writes the files above and removes the containers. Then run
 the tests' Postgres (`bun run db:up`) and commit the recording with the change that needed it.
 
 A new action is recorded in `tests/supabase-auth/recorder/actions.ts` and replayed in
-`tests/supabase-auth/replica/supabase-auth.ts`. The recorder fails when the two runs of an action ran different SQL, and
-the replay fails on a value of a run it has no rule for, rather than guessing.
+`tests/supabase-auth/replica/supabase-auth.ts`. The recorder fails when the two runs of an action ran different SQL.
+The replay fails on a value of a run it has no rule for, with one exception: a text value that differs between the runs
+and matches none of the run's values is taken for one Supabase Auth generates, such as a token, and replaced by a random
+string of the same length and letters. So give the two runs of a new action different values only where the test's
+call differs too, record each value it sends in the run's context, and check the new action's replayed statements for
+random strings where a value of the test belongs.
