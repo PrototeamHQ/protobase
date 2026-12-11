@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../problem'
 import { RelayRefusal } from '../relay/relay-types'
 import { liveQuery } from './live-query'
+import { ReadRefused, type LiveRead } from './supabase-rest'
 
-const setup = ({ tokens = ['t1', 't2', 't3'], refusals = [] as (string | undefined)[] } = {}) => {
+const columns = { key: ['id'], columns: { id: 'int8', title: 'text' } }
+
+const setup = ({ reads = [{ token: 't1', columns }, { token: 't2' }, { token: 't3' }] as LiveRead[], refusals = [] as (string | undefined)[] } = {}) => {
   const joins: { topic: string; payload: { live: string; cursor?: string } }[] = []
   const relay = {
     joinLive: vi.fn(async (topic: string, payload: { live: string; cursor?: string }) => {
@@ -13,26 +15,28 @@ const setup = ({ tokens = ['t1', 't2', 't3'], refusals = [] as (string | undefin
     }),
     leaveLive: vi.fn(),
   }
-  let reads = 0
-  const heard = { changes: [] as unknown[][], joined: 0, failed: [] as string[] }
+  let count = 0
+  const heard = { changes: [] as unknown[][], joined: 0, failed: [] as string[], columns: [] as unknown[], unavailable: [] as unknown[] }
   const query = liveQuery({
     relay,
     topic: 'live:realtime-1',
-    token: async () => tokens[reads++],
+    read: async () => reads[count++] ?? {},
+    onColumns: (named) => void heard.columns.push(named),
     onChanges: (changes) => heard.changes.push(changes),
     onJoined: () => void (heard.joined += 1),
     onFailed: (reason) => void heard.failed.push(reason),
+    onUnavailable: (unavailable) => void heard.unavailable.push(unavailable),
   })
   return { query, relay, joins, heard }
 }
 
 describe('liveQuery', () => {
-  it("joins its topic with its read's token and hands on each entry's changes", async () => {
+  it("joins its topic with its read's token, learns the table's columns, and hands on each entry's changes", async () => {
     const { query, joins, heard } = setup()
     await query.join()
     query.hear('change', { id: 'r1', cursor: 'c1', changes: [{ operation: 'insert', key: { id: '1' } }] })
     expect(joins).toEqual([{ topic: 'live:realtime-1', payload: { live: 't1' } }])
-    expect(heard).toEqual({ changes: [[{ operation: 'insert', key: { id: '1' } }]], joined: 1, failed: [] })
+    expect(heard).toMatchObject({ changes: [[{ operation: 'insert', key: { id: '1' } }]], joined: 1, failed: [], columns: [columns] })
   })
 
   it('joins again with a fresh token after the last cursor once the token expired, or when joined again', async () => {
@@ -56,24 +60,27 @@ describe('liveQuery', () => {
     expect(heard.failed).toEqual(['the sign-in session ended'])
   })
 
-  it("fails with the relay's reason, the read's error or a read without a token, and waits out a dropped socket", async () => {
+  it('says why a read gives no token, so the table is read again instead', async () => {
+    const unavailable = { table: 'public.docs', policy: 'members', class: 'B' as const, reason: 'its policy "members" reads other rows with EXISTS (...)', hint: 'Compare the row with a claim.' }
+    const { query, joins, heard } = setup({ reads: [{ unavailable, columns }] })
+    await query.join()
+    expect(joins).toEqual([])
+    expect(heard).toMatchObject({ unavailable: [unavailable], columns: [columns], joined: 0 })
+  })
+
+  it("fails with the relay's reason or the read's error, and waits out a dropped socket", async () => {
     const refused = setup({ refusals: ['changes_unavailable'] })
     await refused.query.join()
     expect(refused.heard.failed).toEqual(['changes_unavailable'])
 
     const dropped = setup({ refusals: ['disconnected'] })
     await dropped.query.join()
-    expect(dropped.heard).toEqual({ changes: [], joined: 0, failed: [] })
-
-    const tokenless = setup({ tokens: [] })
-    await tokenless.query.join()
-    expect(tokenless.heard.failed).toEqual(['the read of this table and filter gives no live token, so its changes cannot be followed'])
+    expect(dropped.heard).toMatchObject({ joined: 0, failed: [] })
 
     const failed: string[] = []
-    const invalid = new ApiError({ type: 'urn:problem:invalid-filter', title: 'Invalid filter', status: 400, detail: 'Field done is not filterable' })
-    const refusedRead = liveQuery({ relay: setup().relay, topic: 'live:x', token: () => Promise.reject(invalid), onChanges: () => {}, onJoined: () => {}, onFailed: (reason) => void failed.push(reason) })
+    const refusedRead = liveQuery({ relay: setup().relay, topic: 'live:x', read: () => Promise.reject(new ReadRefused('column "nope" does not exist')), onColumns: () => {}, onChanges: () => {}, onJoined: () => {}, onFailed: (reason) => void failed.push(reason), onUnavailable: () => {} })
     await refusedRead.join()
-    expect(failed).toEqual(['Field done is not filterable'])
+    expect(failed).toEqual(['column "nope" does not exist'])
   })
 
   it('leaves its topic when stopped and hears nothing after', async () => {

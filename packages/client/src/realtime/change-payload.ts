@@ -1,4 +1,3 @@
-import type { ResourceModel } from '@protobase/schema'
 import { rowValues } from './row-values'
 import type { RealtimeChangeEvent, RealtimeChangePayload } from './realtime-types'
 
@@ -24,22 +23,26 @@ const eventOf = (change: EntryChange): RealtimeChangeEvent | undefined => {
   return
 }
 
+/** A table as a listener's payloads name it, with the type of each column its reader may select. */
+export type ChangeTable = { schema: string; name: string; columns: Readonly<Record<string, string>> }
+
 /**
- * The change as realtime-js hands it to a `postgres_changes` listener, received at `at`, or undefined for one it
- * would not hear of. `new` is the whole row the read's fields give; `old` is the row before, with replica identity
- * full, and otherwise the key alone for a delete and nothing for an update, as on a table without it.
+ * The change of `table`, its values typed by its columns' types, as realtime-js hands it to a `postgres_changes`
+ * listener, received at `at`, or undefined for one it would not hear of. `new` is the whole row the read's fields
+ * give; `old` is the row before, with replica identity full, and otherwise the key alone for a delete and nothing for
+ * an update, as on a table without it.
  */
-export const changePayload = (resource: ResourceModel, change: EntryChange, at: Date): RealtimeChangePayload | undefined => {
+export const changePayload = (table: ChangeTable, change: EntryChange, at: Date): RealtimeChangePayload | undefined => {
   const eventType = eventOf(change)
   if (!eventType) return
-  const key = rowValues(resource, change.key)
-  const before = change.old ? { ...key, ...rowValues(resource, change.old) } : eventType === 'DELETE' ? key : {}
+  const key = rowValues(table.columns, change.key)
+  const before = change.old ? { ...key, ...rowValues(table.columns, change.old) } : eventType === 'DELETE' ? key : {}
   return {
-    schema: resource.table.schema ?? 'public',
-    table: resource.table.name,
+    schema: table.schema,
+    table: table.name,
     commit_timestamp: at.toISOString(),
     eventType,
-    new: eventType === 'DELETE' ? {} : { ...key, ...rowValues(resource, change.new) },
+    new: eventType === 'DELETE' ? {} : { ...key, ...rowValues(table.columns, change.new) },
     old: eventType === 'INSERT' ? {} : before,
     errors: null,
   }

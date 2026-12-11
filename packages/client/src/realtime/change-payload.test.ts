@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { f, resource } from '@protobase/schema'
 import { changePayload } from './change-payload'
 
-const todos = resource('todos').table('app.todos').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id).toModel()
+const todos = { schema: 'app', name: 'todos', columns: { id: 'int4', title: 'text' } }
 const at = new Date('2026-12-01T10:00:00.000Z')
 const common = { schema: 'app', table: 'todos', commit_timestamp: '2026-12-01T10:00:00.000Z', errors: null }
 

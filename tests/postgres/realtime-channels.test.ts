@@ -6,10 +6,11 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createAdaptorServer } from '@hono/node-server'
+import { createClient } from '@supabase/supabase-js'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { RealtimeChangePayload, RealtimeSubscribeStatus } from '@protobase/client/realtime'
-import { defineRoles, f, resource } from '@protobase/schema'
+import { f, resource } from '@protobase/schema'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { createAuth } from '../../packages/server/src/better-auth/create-auth'
 import { createUser } from '../../packages/server/src/better-auth/users'
@@ -20,9 +21,12 @@ import { changesBinary } from '../../test-support/changes-binary'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
 
-// supabase-js style channels from @protobase/client/realtime, loaded on demand, against a real app, relay and changes
-// service on real Postgres with logical replication: a listener with a filter hears inserts, updates and deletes of the
-// rows its filter and the reader's access rule keep, typed as realtime-js hands them on, and nothing of the others.
+// supabase-js style channels from @protobase/client/realtime, loaded on demand beside supabase-js, against a real app,
+// relay and changes service on real Postgres with logical replication. A table whose RLS policy compares the row with
+// the caller's claims (class A) is followed live: a listener with a filter hears the inserts, updates and deletes of the
+// rows its filter and the policy keep, typed as realtime-js hands them on, and nothing of the others. A table whose
+// policy reads other rows (class B) and one whose policy reads the clock (class C) give no live token: they are read
+// again instead, each said once in the console, and their new rows still arrive.
 // The relay is the Protobase Realtime release protobase dev runs, the changes service the release
 // test-support/changes-binary.ts pins.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
@@ -30,26 +34,41 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
 const origin = 'http://localhost:5173'
 const secret = 'realtime-channels-secret-0123456789abc'
 const password = 'correct horse battery'
+const publishable = 'sb_publishable_realtime_channels_test'
 const keys = { apiKey: 'channels-test-api-key-0123456789abcd', ticketKey: 'channels-test-ticket-key-0123456789a' }
 
-// Each person reads only their own todos: the access rule a live token carries as a condition on the row.
-const todos = resource('todos')
-  .table('todos')
-  .fields({ id: f.integer().readOnly(), owner_id: f.text().filterable(), title: f.text(), done: f.boolean().filterable() })
-  .primaryKey((r) => r.id)
-  .owner((r) => r.owner_id)
-  .live()
-// The relay serves an app with at least one channel resource: an open one, which this test joins none of.
-const rooms = resource('rooms').table('rooms').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id)
-const roles = defineRoles<'todos'>({ user: ['todos.read.own'] })
+const resources = [
+  resource('todos').table('todos').fields({ id: f.integer().readOnly(), owner_id: f.text(), title: f.text(), done: f.boolean() }).primaryKey((r) => r.id).live(),
+  resource('notes').table('notes').fields({ id: f.integer().readOnly(), team: f.text(), body: f.text() }).primaryKey((r) => r.id).live(),
+  resource('events').table('events').fields({ id: f.integer().readOnly(), title: f.text(), published_at: f.timestamp() }).primaryKey((r) => r.id).live(),
+  // The relay serves an app with at least one channel resource: an open one, which this test joins none of.
+  resource('rooms').table('rooms').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id),
+]
 
-// Replica identity full, so a delete names the owner the access rule's condition reads, and the changes service sends it.
+// Supabase's roles and auth.uid(), and a table of each class. Replica identity full, so a delete names the owner the
+// todos policy reads, and the changes service sends it.
 const tables = `
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+create schema auth;
+create function auth.uid() returns text language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub', true), '') $f$;
+grant usage on schema auth to anon, authenticated;
 create table todos (id integer generated always as identity primary key, owner_id text not null, title text not null, done boolean not null);
 create index on todos (owner_id);
 create index on todos (done);
 alter table todos replica identity full;
+alter table todos enable row level security;
+create policy "own todos" on todos for select to authenticated using (owner_id = auth.uid());
+create table members (team text not null, user_id text not null, primary key (team, user_id));
+create table notes (id integer generated always as identity primary key, team text not null, body text not null);
+alter table notes enable row level security;
+create policy "team notes" on notes for select to authenticated using (exists (select 1 from members m where m.team = notes.team and m.user_id = auth.uid()));
+create table events (id integer generated always as identity primary key, title text not null, published_at timestamptz not null);
+alter table events enable row level security;
+create policy "published events" on events for select to authenticated using (published_at <= now());
 create table rooms (id integer generated always as identity primary key, name text not null);
+grant usage on schema public to anon, authenticated;
+grant select on todos, notes, members, events to authenticated;
 `
 
 const freePort = () =>
@@ -68,7 +87,7 @@ const logicalReplication = async () => {
   const { rows } = await sql<{ wal_level: string }>`show wal_level`.execute(database.db)
   await database.close()
   if (rows[0]!.wal_level === 'logical') return true
-  if (process.env.CI) throw new Error('The tests\' Postgres runs without wal_level = logical, which the changes service needs')
+  if (process.env.CI) throw new Error("The tests' Postgres runs without wal_level = logical, which the changes service needs")
   return false
 }
 
@@ -81,25 +100,18 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
   let runtime: JobsRuntime
   let appUrl: string
   const people: Record<'alice' | 'bob', string> = {} as never
-  const tokens: Record<string, string> = {}
   const errors: unknown[] = []
-
-  const signIn = async (app: ReturnType<typeof createAdmin>, email: string) => {
-    const signedIn = await app.request(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ email, password }) })
-    expect(signedIn.status).toBe(200)
-    const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
-    return ((await (await app.request(`${origin}/api/auth/token`, { headers: { cookie, origin } })).json()) as { token: string }).token
-  }
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
     const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret, mailer: false })
     await auth.$context
-    // The first user is an admin; the people after it read under the access rule.
+    // The first user is an admin; the people after it read under the policies.
     await createUser(auth, { email: 'admin@example.com', password })
     for (const name of ['alice', 'bob'] as const) people[name] = String((await createUser(auth, { email: `${name}@example.com`, name, password })).id)
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
+    await pg.exec(`insert into members values ('red', '${people.alice}')`)
     await pg.exec('create publication protobase_changes for all tables')
 
     dir = await mkdtemp(path.join(tmpdir(), 'realtime-channels-'))
@@ -130,19 +142,19 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     await vi.waitFor(async () => expect((await fetch(`${relayUrl}/health`).catch(() => undefined))?.status).toBe(200), { timeout: 10_000, interval: 100 })
 
     const admin = createAdmin({
-      resources: [todos, rooms],
+      resources,
       db: pg.db,
       authenticate: betterAuthAuthenticator({ auth }),
       auth,
       // No proxy in front of the app here: pages connect to the relay itself.
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'chat', ...keys, channels: { rooms: {} } } },
-      options: { roles, onUnhandledError: (error) => errors.push(error) },
+      files: { storage: false },
+      options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
     })
     server = createAdaptorServer({ fetch: admin.fetch }) as Server
     await new Promise<void>((resolve) => server.listen(appPort, '127.0.0.1', resolve))
     // A ticket queues the job that closes its session's sockets once the session expires.
     runtime = await startJobs({ db: pg.db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
-    tokens.alice = await signIn(admin, 'alice@example.com')
   })
 
   afterAll(async () => {
@@ -161,16 +173,28 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     expect(errors).toEqual([])
   })
 
-  it("hears the inserts, updates and deletes of the rows its filter and the reader's access keep", async () => {
+  it('follows a table its policy compares with the caller live, and reads the others again in its place', async () => {
+    // Alice signs in with supabase-js, against the app's own sign-in, and swaps its channels for these.
+    const supabase = createClient(`${appUrl}/api/sb`, publishable, { auth: { persistSession: false } })
+    const { data, error } = await supabase.auth.signInWithPassword({ email: 'alice@example.com', password })
+    expect(error).toBeNull()
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { createRealtimeClient } = await import('@protobase/client/realtime')
-    const realtime = createRealtimeClient({ baseUrl: `${appUrl}/api/v1`, token: async () => tokens.alice, headers: () => ({ origin }) })
-    const heard: RealtimeChangePayload[] = []
+    const realtime = createRealtimeClient({ url: `${appUrl}/api/sb`, key: publishable, accessToken: async () => data.session!.access_token, pollInterval: 500 })
+
+    const heard: Record<'todos' | 'notes' | 'events', RealtimeChangePayload[]> = { todos: [], notes: [], events: [] }
     const statuses: string[] = []
-    const channel = realtime
-      .channel('my-todos')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'todos', filter: 'done=eq.false' }, (payload) => heard.push(payload))
-      .subscribe((status: RealtimeSubscribeStatus, error?: Error) => statuses.push(error ? `${status}: ${error.message}` : status))
-    await vi.waitFor(() => expect(statuses).toEqual(['SUBSCRIBED']), { timeout: 20_000, interval: 100 })
+    const subscribe = (table: keyof typeof heard, filter?: string) =>
+      realtime
+        .channel(`my-${table}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table, ...(filter && { filter }) }, (payload) => heard[table].push(payload))
+        .subscribe((status: RealtimeSubscribeStatus, failure?: Error) => statuses.push(failure ? `${table} ${status}: ${failure.message}` : `${table} ${status}`))
+    const channels = [subscribe('todos', 'done=eq.false'), subscribe('notes'), subscribe('events')]
+    await vi.waitFor(() => expect([...statuses].sort()).toEqual(['events SUBSCRIBED', 'notes SUBSCRIBED', 'todos SUBSCRIBED']), { timeout: 20_000, interval: 100 })
+    expect(warned.mock.calls.map(([text]) => String(text)).sort()).toEqual([
+      expect.stringContaining('public.events is read again regularly instead of changing live: its policy "published events" compares an expression with <='),
+      expect.stringContaining('public.notes is read again regularly instead of changing live: its policy "team notes" reads other rows with EXISTS (...)'),
+    ])
 
     // Bob's todo, and Alice's done one, are not hers to hear: only the changes after them show they went by unheard.
     await sql`insert into todos (owner_id, title, done) values (${people.bob}, 'bob''s', false)`.execute(pg.db)
@@ -179,16 +203,23 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     const id = rows[0]!.id
     await sql`update todos set title = 'oat milk' where id = ${id}`.execute(pg.db)
     await sql`delete from todos where id = ${id}`.execute(pg.db)
+    // A note of her team and one of another, and an event published and one not yet.
+    await sql`insert into notes (team, body) values ('red', 'ours'), ('blue', 'theirs')`.execute(pg.db)
+    await sql`insert into events (title, published_at) values ('out', now() - interval '1 hour'), ('soon', now() + interval '1 day')`.execute(pg.db)
 
     const row = { id, owner_id: people.alice, done: false }
-    await vi.waitFor(() => expect(heard).toHaveLength(3), { timeout: 20_000, interval: 100 })
-    expect(heard.map(({ eventType, schema, table, new: after, old, errors: failed }) => ({ eventType, schema, table, new: after, old, errors: failed }))).toEqual([
+    await vi.waitFor(() => expect(heard.todos).toHaveLength(3), { timeout: 20_000, interval: 100 })
+    expect(heard.todos.map(({ eventType, schema, table, new: after, old, errors: failed }) => ({ eventType, schema, table, new: after, old, errors: failed }))).toEqual([
       { eventType: 'INSERT', schema: 'public', table: 'todos', new: { ...row, title: 'milk' }, old: {}, errors: null },
       { eventType: 'UPDATE', schema: 'public', table: 'todos', new: { ...row, title: 'oat milk' }, old: { ...row, title: 'milk' }, errors: null },
       { eventType: 'DELETE', schema: 'public', table: 'todos', new: {}, old: { ...row, title: 'oat milk' }, errors: null },
     ])
+    await vi.waitFor(() => expect(heard.notes.length + heard.events.length).toBe(2), { timeout: 20_000, interval: 100 })
+    expect(heard.notes.map(({ eventType, new: after }) => ({ eventType, new: after }))).toEqual([{ eventType: 'INSERT', new: { id: expect.any(Number), team: 'red', body: 'ours' } }])
+    expect(heard.events.map(({ eventType, new: after }) => ({ eventType, title: after.title }))).toEqual([{ eventType: 'INSERT', title: 'out' }])
 
-    expect(await realtime.removeChannel(channel)).toBe('ok')
-    expect(statuses).toEqual(['SUBSCRIBED', 'CLOSED'])
+    for (const channel of channels) expect(await realtime.removeChannel(channel)).toBe('ok')
+    expect(statuses.filter((status) => status.endsWith('CLOSED'))).toHaveLength(3)
+    warned.mockRestore()
   })
 })

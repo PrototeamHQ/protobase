@@ -1,26 +1,30 @@
-import { isApiError } from '../problem'
 import { NetworkError } from '../network-error'
 import type { RelayClient } from '../relay/relay-client'
 import { RelayRefusal } from '../relay/relay-types'
 import type { EntryChange } from './change-payload'
+import { ReadRefused, type LiveColumns, type LiveRead, type LiveUnavailable } from './supabase-rest'
 
 export type LiveQueryOptions = {
   relay: Pick<RelayClient, 'joinLive' | 'leaveLive'>
   /** The topic, `live:<id>`, of the query's own. */
   topic: string
-  /** A fresh live token of the query's read, or undefined when the read gives none. */
-  token: () => Promise<string | undefined>
+  /** A fresh live read of the query's rows: its token, or why there is none, and the table's columns. */
+  read: () => Promise<LiveRead>
+  /** The table's key and columns, each time a read names them. */
+  onColumns: (columns: LiveColumns) => void
   /** Each transaction's changes the query matched. */
   onChanges: (changes: EntryChange[]) => void
   /** The relay registered the query. */
   onJoined: () => void
   /** The query cannot be followed, with why; it is joined again only by `join`. */
   onFailed: (reason: string) => void
+  /** The read gives no live token, with why: the rows are to be read again instead. */
+  onUnavailable: (unavailable: LiveUnavailable) => void
 }
 
-// Why a token read failed, for an answer or no answer; anything else is no failure of the read.
+// Why a live read failed, for an answer or no answer; anything else is no failure of the read.
 const readFailure = (error: unknown) => {
-  if (isApiError(error) || error instanceof NetworkError) return { failed: error.message }
+  if (error instanceof ReadRefused || error instanceof NetworkError) return { failed: error.message }
   throw error
 }
 
@@ -29,18 +33,19 @@ const readFailure = (error: unknown) => {
  * change heard of when the token expires or `join` is called again, as after a reconnect, and from a new read when the
  * changes service no longer has every change since then. A join that a later one overtook changes nothing.
  */
-export const liveQuery = ({ relay, topic, token, onChanges, onJoined, onFailed }: LiveQueryOptions) => {
+export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, onFailed, onUnavailable }: LiveQueryOptions) => {
   let cursor: string | undefined
   let attempt = 0
   let stopped = false
 
   const join = async () => {
     const current = ++attempt
-    const live = await token().catch(readFailure)
+    const answer = await read().catch(readFailure)
     if (stopped || current !== attempt) return
-    if (typeof live === 'object') return onFailed(live.failed)
-    if (!live) return onFailed('the read of this table and filter gives no live token, so its changes cannot be followed')
-    const refusal = await relay.joinLive(topic, { live, ...(cursor !== undefined && { cursor }) }).then(
+    if ('failed' in answer) return onFailed(answer.failed)
+    if (answer.columns) onColumns(answer.columns)
+    if (!answer.token) return onUnavailable(answer.unavailable ?? { table: '', reason: 'the read gave no live token', hint: '' })
+    const refusal = await relay.joinLive(topic, { live: answer.token, ...(cursor !== undefined && { cursor }) }).then(
       () => undefined,
       (error: unknown) => {
         if (error instanceof RelayRefusal) return error.reason

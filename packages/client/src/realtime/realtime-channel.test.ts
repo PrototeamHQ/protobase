@@ -1,21 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { f, resource } from '@protobase/schema'
 import { peopleEvents } from '@protobase/schema/internal'
 import type { Frame } from '../relay/phoenix-frame'
 import { relayClient } from '../relay/relay-client'
 import { fakeRelay } from '../relay/testing/fake-relay'
 import { realtimeClient } from './realtime-client'
 import type { RealtimeSubscribeStatus } from './realtime-types'
+import type { LiveRead } from './supabase-rest'
 
-const todos = resource('todos').table('todos').fields({ id: f.integer().readOnly(), title: f.text(), done: f.boolean().filterable() }).primaryKey((r) => r.id).live().toModel()
+const columns = { key: ['id'], columns: { id: 'int8', title: 'text', done: 'bool' } }
+const unavailable = { table: 'public.docs', policy: 'members', class: 'B' as const, reason: 'its policy "members" reads other rows with EXISTS (...)', hint: 'Compare the row with a claim of the access token.' }
 
 const setup = (channels: string[] = ['people']) => {
   const relay = fakeRelay()
   const ticket = vi.fn(async () => ({ ticket: 't', url: 'wss://relay.test/socket', channels }))
   const socket = relayClient({ ticket, socket: relay.open, events: relay.open, retryDelay: () => 1000, final: () => false })
   let reads = 0
-  const token = vi.fn(async (name: string, filter: string | undefined) => `${name}:${filter ?? ''}:${++reads}`)
-  const realtime = realtimeClient({ relay: socket, resources: async () => [todos], token, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000 })
+  // `docs` gives no token: its rows are read again instead, from `docRows`.
+  const live = vi.fn(async (table: string, params: readonly [string, string][]): Promise<LiveRead> => (table === 'docs' ? { unavailable, columns } : { token: `${table}:${params.map((param) => param.join('=')).join('&')}:${++reads}`, columns }))
+  const docRows: Record<string, unknown>[][] = []
+  const rows = vi.fn(async () => docRows.shift() ?? [])
+  const warn = vi.fn()
+  const realtime = realtimeClient({ relay: socket, rest: { live, rows }, warn, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000, pollMs: 1000 })
   const statuses: [RealtimeSubscribeStatus, string?][] = []
   const onStatus = (status: RealtimeSubscribeStatus, error?: Error) => void statuses.push(error ? [status, error.message] : [status])
   const answered = new Set<Frame>()
@@ -35,7 +40,7 @@ const setup = (channels: string[] = ['people']) => {
   }
   const joins = (topic: string) => relay.latest().sent.filter((frame) => frame.topic === topic && frame.event === 'phx_join').map((frame) => frame.payload)
   const send = (topic: string, event: string, payload: Record<string, unknown>) => relay.latest().frame({ joinRef: null, ref: null, topic, event, payload })
-  return { relay, realtime, token, statuses, onStatus, open, answer, joins, send }
+  return { relay, realtime, live, rows, docRows, warn, statuses, onStatus, open, answer, joins, send }
 }
 
 beforeEach(() => void vi.useFakeTimers())
@@ -43,12 +48,12 @@ afterEach(() => void vi.useRealTimers())
 
 describe('realtime channels', () => {
   it("follows a listener's table and filter as a live query, and hands on its changes as realtime-js payloads", async () => {
-    const { realtime, token, statuses, onStatus, open, joins, send } = setup()
+    const { realtime, live, statuses, onStatus, open, joins, send } = setup()
     const heard = vi.fn()
     realtime.channel('todos').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'todos', filter: 'done=eq.false' }, heard).subscribe(onStatus)
     await open()
-    expect(token).toHaveBeenCalledWith('todos', 'done = false')
-    expect(joins('live:realtime-1')).toEqual([{ live: 'todos:done = false:1' }])
+    expect(live).toHaveBeenCalledWith('todos', [['done', 'eq.false']])
+    expect(joins('live:realtime-1')).toEqual([{ live: 'todos:done=eq.false:1' }])
     expect(statuses).toEqual([['SUBSCRIBED']])
     send('live:realtime-1', 'change', {
       id: 'r1',
@@ -61,16 +66,32 @@ describe('realtime channels', () => {
     expect(heard.mock.calls).toEqual([[{ schema: 'public', table: 'todos', commit_timestamp: '2026-12-01T10:00:00.000Z', eventType: 'INSERT', new: { id: 3, title: 'milk', done: false }, old: {}, errors: null }]])
   })
 
-  it('reports CHANNEL_ERROR for a table that is no live resource, for presence and for a live query the relay refuses', async () => {
+  it('reads a table that gives no token again instead, says why, and hears its rows that came, changed and went', async () => {
+    const { realtime, docRows, rows, warn, statuses, onStatus, open } = setup()
+    docRows.push([{ id: 1, title: 'a' }, { id: 2, title: 'b' }], [{ id: 1, title: 'a2' }, { id: 3, title: 'c' }])
+    const heard = vi.fn()
+    realtime.channel('docs').on('postgres_changes', { event: '*', table: 'docs', filter: 'title=like.a*' }, heard).subscribe(onStatus)
+    await open()
+    expect(warn).toHaveBeenCalledWith(unavailable)
+    expect(rows).toHaveBeenCalledWith('docs', [['title', 'like.a*']], 1001)
+    expect(statuses).toEqual([['SUBSCRIBED']])
+    await vi.advanceTimersByTimeAsync(1000)
+    const at = '2026-12-01T10:00:00.000Z'
+    expect(heard.mock.calls.map(([payload]) => payload)).toEqual([
+      { schema: 'public', table: 'docs', commit_timestamp: at, eventType: 'UPDATE', new: { id: 1, title: 'a2' }, old: { id: 1, title: 'a' }, errors: null },
+      { schema: 'public', table: 'docs', commit_timestamp: at, eventType: 'INSERT', new: { id: 3, title: 'c' }, old: {}, errors: null },
+      { schema: 'public', table: 'docs', commit_timestamp: at, eventType: 'DELETE', new: {}, old: { id: 2, title: 'b' }, errors: null },
+    ])
+  })
+
+  it('reports CHANNEL_ERROR for a listener without one table, for broadcast and presence, and for a live query the relay refuses', async () => {
     const tables = setup()
-    tables.realtime.channel('tags').on('postgres_changes', { event: '*', table: 'tags' }, () => {}).subscribe(tables.onStatus)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(tables.statuses).toEqual([['CHANNEL_ERROR', expect.stringContaining('[schema: public, table: tags, filters: []]')]])
+    tables.realtime.channel('all').on('postgres_changes', { event: '*', schema: 'public' }, () => {}).subscribe(tables.onStatus)
+    expect(tables.statuses).toEqual([['CHANNEL_ERROR', expect.stringContaining('follows one table of the public schema')]])
 
     const presence = setup()
     presence.realtime.channel('room').on('presence', { event: 'sync' }, () => {}).subscribe(presence.onStatus)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(presence.statuses).toEqual([['CHANNEL_ERROR', expect.stringContaining('presence is not supported')]])
+    expect(presence.statuses).toEqual([['CHANNEL_ERROR', expect.stringContaining('broadcast and presence are not supported yet')]])
 
     const refused = setup()
     refused.realtime.channel('todos').on('postgres_changes', { event: '*', table: 'todos' }, () => {}).subscribe(refused.onStatus)
@@ -108,31 +129,13 @@ describe('realtime channels', () => {
     expect(joins('live:realtime-1')).toEqual([{ live: 'todos::1' }, { live: 'todos::2' }])
   })
 
-  it('hears and sends broadcasts on the relay channel of the same name', async () => {
-    const { relay, realtime, statuses, onStatus, open, send } = setup(['people', 'conversations/7'])
-    const heard = vi.fn()
-    const channel = realtime.channel('conversations/7').on('broadcast', { event: 'typing' }, heard).subscribe(onStatus)
-    await open()
-    expect(statuses).toEqual([['SUBSCRIBED']])
-    send('conversations/7', 'client_event', { event: 'typing', payload: { typing: true }, from: { user: 'u2', connection: 'c' }, at: 1, channel: 'conversations/7' })
-    send('conversations/7', 'client_event', { event: 'ring', payload: {}, from: { user: 'u2', connection: 'c' }, at: 1, channel: 'conversations/7' })
-    expect(heard.mock.calls).toEqual([[{ type: 'broadcast', event: 'typing', payload: { typing: true } }]])
-
-    const sent = channel.send({ type: 'broadcast', event: 'typing', payload: { typing: false } })
-    const frame = relay.latest().sent.at(-1)!
-    expect(frame).toMatchObject({ topic: 'conversations/7', event: 'typing', payload: { typing: false } })
-    relay.latest().reply(frame, 'error', 'rate_limited')
-    expect(await sent).toBe('error')
-    expect(await channel.track({ online: true })).toBe('error')
-  })
-
   it('leaves its live queries and reports CLOSED once removed', async () => {
     const { relay, realtime, statuses, onStatus, open } = setup()
     const channel = realtime.channel('todos').on('postgres_changes', { event: '*', table: 'todos' }, () => {}).subscribe(onStatus)
     await open()
     expect(realtime.getChannels()).toEqual([channel])
     expect(await realtime.removeChannel(channel)).toBe('ok')
-    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'live:realtime-1', event: 'phx_leave' })
+    expect(relay.latest().sent.some((frame) => frame.topic === 'live:realtime-1' && frame.event === 'phx_leave')).toBe(true)
     expect(statuses).toEqual([['SUBSCRIBED'], ['CLOSED']])
     expect(realtime.getChannels()).toEqual([])
     expect(() => channel.subscribe()).toThrow('tried to subscribe multiple times')

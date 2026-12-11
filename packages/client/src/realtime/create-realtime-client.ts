@@ -1,28 +1,63 @@
-import { createClient, type Client } from '../client'
-import { createTransport, type ClientOptions } from '../transport'
-import type { Meta } from '../types'
-import { readFilteredLiveToken } from './live-token'
+import type { SocketLike } from '../channel-connection'
+import { relayClient } from '../relay/relay-client'
+import { fetchTicket, ticketRefused } from '../relay/relay-ticket'
+import { sseSocket } from '../relay/sse-socket'
+import { createTransport } from '../transport'
 import { realtimeClient } from './realtime-client'
+import { supabaseRest, type LiveUnavailable } from './supabase-rest'
 
-export type RealtimeOptions = ClientOptions & {
-  /** The client whose relay socket the channels share, such as the page's own; one made with these options otherwise. */
-  client?: Client
+export type RealtimeOptions = {
+  /** The app's supabase-js URL, `<origin>/api/sb`, as supabase-js's `createClient` takes it. */
+  url: string
+  /** The app's publishable key. */
+  key: string
+  /** The signed-in person's access token, such as supabase-js's session's, or null while nobody is. */
+  accessToken?: () => Promise<string | null | undefined>
   /** How long `subscribe` waits for the channel to join before it reports `TIMED_OUT`: 10 seconds, as realtime-js. */
   timeout?: number
+  /** How often a table that gives no live token is read again, in milliseconds: 30 seconds by default. */
+  pollInterval?: number
+  fetch?: typeof fetch
+  /** Opens the relay's WebSocket; the global `WebSocket` by default. */
+  webSocket?: (url: string, protocols: string[]) => SocketLike
+}
+
+// Says in the console, once per table and reason, that a table is read again in place of live changes, and why.
+const warnOnce = () => {
+  const said = new Set<string>()
+  return (unavailable: LiveUnavailable) => {
+    const id = `${unavailable.table}\n${unavailable.reason}`
+    if (said.has(id)) return
+    said.add(id)
+    console.warn(`${unavailable.table} is read again regularly instead of changing live: ${unavailable.reason}. ${unavailable.hint}`)
+  }
 }
 
 /**
- * Channels as supabase-js makes them, `channel(topic).on('postgres_changes', ...).subscribe()`, over the app's relay:
- * each listener follows live queries the changes service serves, with the same options as `createClient`.
+ * Channels as supabase-js makes them, `channel(topic).on('postgres_changes', ...).subscribe()`, over the app's relay,
+ * with the app's supabase-js URL, its publishable key and the signed-in person's access token, as supabase-js takes
+ * them. The channels share one relay socket of their own, connected with a ticket of the same key and token.
  */
-export const createRealtimeClient = ({ client, timeout = 10_000, ...options }: RealtimeOptions = {}) => {
-  const send = createTransport(options)
-  const relay = (client ?? createClient(options)).relay
+export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, pollInterval, fetch: fetcher, webSocket }: RealtimeOptions) => {
+  const origin = /^(.*)\/api\/sb\/?$/.exec(url)?.[1]
+  if (origin === undefined) throw new Error(`createRealtimeClient takes the app's supabase-js URL, which ends in /api/sb, not ${url}`)
+  const token = async () => (await accessToken?.()) ?? undefined
+  const baseUrl = `${origin}/api/v1`
+  const send = createTransport({ baseUrl, headers: () => ({ apikey: key }), token, ...(fetcher && { fetch: fetcher }) })
+  const openSocket = webSocket ?? ((address: string, protocols: string[]) => new WebSocket(address, protocols) as unknown as SocketLike)
+  const relay = relayClient({
+    ticket: () => fetchTicket(send, baseUrl),
+    socket: (address) => openSocket(address, []),
+    events: (address) => sseSocket(address, fetcher ?? ((input, init) => fetch(input, init))),
+    retryDelay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),
+    final: ticketRefused,
+  })
   return realtimeClient({
     relay,
-    resources: async () => ((await (await send({ method: 'GET', path: '/meta', system: true, cache: 'no-store' })).json()) as Meta).resources,
-    token: (resource, filter) => readFilteredLiveToken(send, resource, filter),
+    rest: supabaseRest({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
+    warn: warnOnce(),
     now: () => new Date(),
     timeoutMs: timeout,
+    ...(pollInterval !== undefined && { pollMs: pollInterval }),
   })
 }
