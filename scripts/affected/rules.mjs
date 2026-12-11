@@ -166,6 +166,8 @@ export const postgresSuite = [
   'packages/server/src/storage/{list-sql,storage-db}.ts',
   'packages/server/src/batch/reorder.ts',
   'tests/postgres/**',
+  // The database's broadcasts as logical messages, which the suite reads from a slot.
+  'packages/server/src/realtime/broadcasts-*.ts',
   'tests/jobs/**',
   'tests/changes/{delivery-*,capture-scenarios}.ts',
   'tests/changes/receiver.ts',

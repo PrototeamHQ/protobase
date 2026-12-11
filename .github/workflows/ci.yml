@@ -397,6 +397,17 @@ jobs:
           -c "alter system set fsync = off" -c "alter system set synchronous_commit = off"
           -c "alter system set full_page_writes = off" -c "alter system set log_lock_waits = on"
           -c "alter system set deadlock_timeout = '100ms'" -c "select pg_reload_conf()"
+      # Logical replication, whose messages tests/postgres/realtime-broadcasts.test.ts reads and which
+      # wal_level turns on only when Postgres starts, so before PgBouncer looks up its address.
+      - &postgres-logical
+        if: steps.postgres.outputs.run == 'true'
+        name: Restart the service Postgres with logical replication
+        env:
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_ID" psql -U protobase -d protobase -v ON_ERROR_STOP=1 -c "alter system set wal_level = logical"
+          docker restart "$POSTGRES_ID"
+          until docker exec "$POSTGRES_ID" pg_isready -U protobase -d protobase; do sleep 1; done
       # The cloud's pooler in front of the same server, as docker-compose.yml runs it, tracking statement_timeout as the
       # cloud's does, which the image has no variable for, with protobase as its admin, so the tests can pause a database
       # on it as the cloud scales one to zero. It is started here rather than as a service so it reaches
@@ -456,6 +467,7 @@ jobs:
       - *postgres-install
       - *postgres-url
       - *postgres-durability
+      - *postgres-logical
       - *pgbouncer
       - *postgres-templates
       - *postgres-suite

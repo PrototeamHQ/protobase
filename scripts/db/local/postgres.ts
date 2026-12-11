@@ -8,8 +8,9 @@ const dataFolder = path.join(folder, 'data')
 const logFile = path.join(folder, 'postgres.log')
 
 /**
- * The server's settings: docker-compose.yml's bulk-load friendly ones and the container's UTC time zone, on 127.0.0.1
- * only, as the container publishes, and without a Unix socket, so it never clashes with another server's in /tmp.
+ * The server's settings: docker-compose.yml's bulk-load friendly ones, its logical replication and the container's UTC
+ * time zone, on 127.0.0.1 only, as the container publishes, and without a Unix socket, so it never clashes with another
+ * server's in /tmp.
  */
 export const serverOptions = (port: number) =>
   [
@@ -20,6 +21,7 @@ export const serverOptions = (port: number) =>
     'maintenance_work_mem=512MB',
     'max_wal_size=8GB',
     'checkpoint_timeout=15min',
+    'wal_level=logical',
     'timezone=Etc/UTC',
     'log_timezone=Etc/UTC',
   ]
