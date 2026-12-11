@@ -6,12 +6,14 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, createUser, jwtVerifier, startJobs, type JobsRuntime } from '@protobase/server'
+import { createAdmin, createUser, jwtVerifier } from '@protobase/server'
 import { betterAuthAuthenticator, createAuth } from '@protobase/server/internal'
+import { buildRegistry } from '../src/registry'
+import { notifyFeed, notifyTriggerSql } from './support/notify-feed'
 import { npmWs } from './support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
-// The dispatch job and the notice feed poll on real timers, which a busy machine stretches.
+// The sockets and the checks run on real timers, which a busy machine stretches.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const publishable = 'sb_publishable_realtime_test'
@@ -42,7 +44,7 @@ type Insert = RealtimePostgresInsertPayload<{ id: number; user_id: string; title
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime with supabase-js', () => {
   let pg: PostgresDatabase
-  let runtime: JobsRuntime
+  let feed: Awaited<ReturnType<typeof notifyFeed>>
   let server: Server
   let url: string
   let tokenOf: (sub: string) => Promise<string>
@@ -52,7 +54,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime with supabase-
   beforeAll(async () => {
     pg = await openPostgresDatabase('jobs')
     await pg.exec(supabaseLike)
-    await pg.exec(captureSchemaSql([todos.toModel()]))
+    await pg.exec(notifyTriggerSql('todos', ['id']))
+    feed = await notifyFeed(pg, buildRegistry([todos]).entries)
     const pair = await generateKeyPair('ES256')
     const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), alg: 'ES256', kid: 'k1' }] })
     tokenOf = (sub) => new SignJWT({ sub, role: 'authenticated' }).setProtectedHeader({ alg: 'ES256', kid: 'k1' }).setIssuer(issuer).setAudience(issuer).setExpirationTime('5m').sign(pair.privateKey)
@@ -63,9 +66,9 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime with supabase-
       files: { storage: false },
       options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
       verifyToken: jwtVerifier({ keys, issuer, audience: issuer }),
+      changeFeed: feed,
       upgradeWebSocket,
     })
-    runtime = await startJobs({ db: pg.db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     server = createAdaptorServer({ fetch: admin.fetch, websocket: { server: new npmWs.WebSocketServer({ noServer: true }) } }) as Server
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -74,7 +77,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime with supabase-
   afterAll(async () => {
     for (const client of clients) await client.removeAllChannels()
     if (server) await new Promise((resolve) => server.close(resolve))
-    await runtime?.stop()
+    await feed?.close()
     await pg?.close()
     expect(errors).toEqual([])
   })
@@ -169,13 +172,13 @@ describe.skipIf(!(await postgresTemplateReady('jobs')) || !(await postgresTempla
     const pg = await openPostgresDatabase('jobs')
     const store = await openPostgresDatabase('auth')
     await pg.exec(supabaseLike)
-    await pg.exec(captureSchemaSql([todos.toModel()]))
+    await pg.exec(notifyTriggerSql('todos', ['id']))
+    const feed = await notifyFeed(pg, buildRegistry([todos]).entries)
+    onTestFinished(() => feed.close())
     const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: 'http://localhost:5173', secret: 'test-secret-test-secret-test-secret-1234', mailer: false })
     await createUser(auth, { email: 'ann@example.com', password: 'correct horse battery' })
     const errors: unknown[] = []
-    const admin = createAdmin({ resources: [todos], db: pg.db, authenticate: betterAuthAuthenticator({ auth }), auth, files: { storage: false }, options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) }, upgradeWebSocket })
-    const runtime = await startJobs({ db: pg.db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
-    onTestFinished(() => runtime.stop())
+    const admin = createAdmin({ resources: [todos], db: pg.db, authenticate: betterAuthAuthenticator({ auth }), auth, files: { storage: false }, options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) }, changeFeed: feed, upgradeWebSocket })
     const server = createAdaptorServer({ fetch: admin.fetch, websocket: { server: new npmWs.WebSocketServer({ noServer: true }) } }) as Server
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())))

@@ -25,18 +25,19 @@ export const identifier = (name: string, bytes = 63) => {
 export const tableSql = (model: ResourceModel) => qualified(model.table)
 
 /**
- * Whether a resource's own declarations need its changes captured: its events, history, live updates, derived values or
- * effects. Live updates from the resources it reads (`.live({ reads })`) need theirs instead, as a view takes no trigger.
+ * Whether a resource's own declarations need its changes captured: its events, history, live updates, whose changes the
+ * relay notices on its channels, derived values or effects. A resource live from others (`.live({ reads })`), such as
+ * a view, takes no trigger.
  */
 export const isCaptured = (model: ResourceModel) =>
   (model.events ?? []).length > 0 || model.history === true || (model.live === true && !model.liveReads) || (model.derived ?? []).length > 0 || (model.effects ?? []).length > 0
 
 /**
  * Whether the triggers capture a resource's changes among `models`: for its own declarations, or as a resource another's
- * derived values or live updates read.
+ * derived values read.
  */
 export const capturedBy = (models: readonly ResourceModel[]) => {
-  const read = new Set(models.flatMap((model) => [...(model.derived ?? []).flatMap((value) => value.reads), ...(model.liveReads ?? [])]))
+  const read = new Set(models.flatMap((model) => (model.derived ?? []).flatMap((value) => value.reads)))
   return (model: ResourceModel) => isCaptured(model) || read.has(model.name)
 }
 

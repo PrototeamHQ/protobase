@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import type { Caller } from '../api-keys/resolve-caller'
-import type { NoticeFeed } from '../live/notice-feed'
-import type { Notice } from '../live/notices-sql'
 import { buildRegistry } from '../registry'
 import type { CheckGroup, ResourceView } from './change-checker'
 import { changeHub } from './change-hub'
 import type { ChangePayload } from './change-payload'
+import type { Notice, NoticeFeed } from './notice-feed'
 import { parseBindings } from './postgres-changes'
 
 const { entries } = buildRegistry([resource('todos').table('todos').fields({ id: f.integer(), user_id: f.text() }).primaryKey((r) => r.id).live()])
@@ -15,12 +14,12 @@ const todos = entries[0]!
 const alice: Caller = { role: 'authenticated', claims: { sub: 'alice' } }
 const bob: Caller = { role: 'authenticated', claims: { sub: 'bob' } }
 
-const notice = (id: string, key: string, operation: Notice['operation']): Notice => ({ id, resource: 'todos', key, operation, tenant: null, at: '2026-08-01T00:00:00.000Z' })
+const notice = (key: string, operation: Notice['operation']): Notice => ({ resource: 'todos', key, operation, at: '2026-08-01T00:00:00.000Z' })
 
 const fakeFeed = () => {
   let listener: ((notices: Notice[]) => void) | undefined
   const stop = vi.fn(() => (listener = undefined))
-  const feed: NoticeFeed = { subscribe: async (listen) => ((listener = listen), { cursor: '0', stop }), replay: async () => [] }
+  const feed: NoticeFeed = { subscribe: (listen) => ((listener = listen), { stop }) }
   return { feed, stop, push: (notices: Notice[]) => listener?.(notices) }
 }
 
@@ -58,7 +57,7 @@ describe('changeHub', () => {
     const tab2 = sink(alice, [{ event: 'INSERT', schema: 'public', table: 'todos' }, { event: 'DELETE', schema: 'public', table: 'todos', filter: 'user_id=eq.alice' }], ids)
     const other = sink(bob, [{ event: 'INSERT', schema: 'public', table: 'todos' }], ids)
     const removes = [hub.add(tab1.sink), hub.add(tab2.sink), hub.add(other.sink)]
-    push([notice('1', '1', 'create'), notice('2', '2', 'create'), notice('3', '1', 'update'), notice('4', '3', 'delete'), notice('5', '9', 'create')])
+    push([notice('1', 'create'), notice('2', 'create'), notice('1', 'update'), notice('3', 'delete'), notice('9', 'create')])
     await vi.waitFor(() => expect(other.sent).toHaveLength(1))
     expect(fakeCheck).toHaveBeenCalledTimes(1)
     expect(fakeCheck.mock.calls[0]![0].map((group) => group.caller)).toEqual([alice, bob])
@@ -96,13 +95,13 @@ describe('changeHub', () => {
     const good = sink(bob, [{ event: '*', schema: 'public', table: 'todos', filter: 'user_id=eq.alice' }], ids)
     const all = sink(bob, [{ event: '*', schema: 'public', table: 'todos' }], ids)
     for (const { sink: added } of [bad, good, all]) hub.add(added)
-    push([notice('1', '1', 'create')])
+    push([notice('1', 'create')])
     await vi.waitFor(() => expect(bad.failures).toEqual(['Unable to listen to changes with the filter "user_id=eq.bad": the database refused it']))
     expect(bad.sent).toEqual([])
     expect(good.sent).toHaveLength(1)
     expect(all.sent).toHaveLength(1)
     expect(good.failures).toEqual([])
-    push([notice('2', '2', 'create')])
+    push([notice('2', 'create')])
     await vi.waitFor(() => expect(all.sent).toHaveLength(2))
     expect(check.mock.calls[1]![0][0]!.resources[0]!.filters).toEqual([[expect.objectContaining({ value: 'alice' })]])
     expect(bad.failures).toHaveLength(1)

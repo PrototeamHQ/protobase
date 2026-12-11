@@ -21,7 +21,9 @@ import { apiKeySettings } from './api-keys/api-key-settings'
 import { apiKeyCaller } from './api-keys/resolve-caller'
 import { jwtVerifier } from './auth/jwt'
 import { unauthorized } from './problem'
-import { realtimeApp } from './realtime/realtime-app'
+import { realtimeApp, realtimeLive } from './realtime/realtime-app'
+import { changesFeed } from './realtime/changes-feed'
+import type { NoticeFeed } from './realtime/notice-feed'
 import { realtimeHubs } from './realtime/realtime-hubs'
 import { channelRoutes } from './channels/channel-routes'
 import { channelSender } from './channels/channel-sender'
@@ -129,9 +131,6 @@ import { checkRecordBlocks } from './view-blocks'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
-import { liveRoutes } from './live/live-route'
-import { tableFeed } from './live/notice-feed'
-import { visibleNotices } from './live/visible-notices'
 import { createErrorHandler } from './error-handler'
 import { checkLabelProblems } from './check-labels'
 import { defaultStatementTimeoutMs } from './statement-timeout'
@@ -280,12 +279,15 @@ export type CreateAdminInput = {
   formsDifficulty?: Difficulty
   /** @internal The users comments name, mention and mail, which tests fake; from `auth` otherwise. */
   commentUsers?: CommentUsers
+  /** @internal Where `/api/sb/realtime/v1` hears of the live resources' changes, which tests give; from the relay's changes service otherwise. */
+  changeFeed?: NoticeFeed
   /** @internal Verifies a user's token on `/api/sb/rest/v1`, `/api/sb/realtime/v1` and `/api/sb/storage/v1` and gives its claims, which tests fake; those `/api/sb/auth/v1` signs otherwise. */
   verifyToken?: (token: string) => Promise<JWTPayload>
   /**
    * The host's WebSocket upgrade, `@hono/node-server`'s `upgradeWebSocket`, the only one supported: function sockets use
-   * its `ws` socket's send callback and `bufferedAmount`. With it, functions accept sockets, and an app with keys and
-   * live resources serves supabase-js's Realtime at `/api/sb/realtime/v1/websocket`; without it, the app serves none.
+   * its `ws` socket's send callback and `bufferedAmount`. With it, functions accept sockets, and an app with keys
+   * serves supabase-js's Realtime at `/api/sb/realtime/v1/websocket`, with the live resources' changes when the relay
+   * names its changes service; without it, the app serves none.
    */
   upgradeWebSocket?: UpgradeWebSocket
   /**
@@ -302,7 +304,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, changeFeed, upgradeWebSocket, replica }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -456,8 +458,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
 
   const relay = relaySettings && relayRuntime(relaySettings, auth, deps)
-  // A person's pages hear that their access or rings changed on the relay's `people` channel, or from the live stream without the relay.
-  const personPages = pageNotices(changes, relay ? relay.tellPeople : undefined)
+  // A person's pages hear that their access or rings changed on the relay's `people` channel; without the relay, on their poll.
+  const personPages = pageNotices(relay ? relay.tellPeople : undefined)
   // A record's readers hear its calls changed on its relay channel, or on its own channel without the relay.
   const recordCalls = announceCalls(relay?.announceCalls, () => channels)
   // Sign-outs queue the close of their sockets once the app's database has the relay's trigger, the relay on or not.
@@ -555,10 +557,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The broadcasts and presences of both realtime APIs, apart, through one relay with several processes.
   const hubs = realtimeHubs(deps, realtime, report)
   const channels = channelSender(registry, hubs.records.broadcasts)
-  // The notices table is there with a live resource or calls: the live stream reads it, and functions refresh pages through it.
-  // With the relay, pages take live updates over it and follow no live stream.
-  const noticed = appModels.some((model) => model.live) || deps.calls !== undefined
-  const refresh = liveRefresh(noticed ? (userIds) => personPages.refresh(db, userIds) : undefined)
+  // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
+  const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
   app.route('/', functionRoutes({ basePath: `${systemPath}/functions`, functions: apiFunctions, authenticate, access: deps.accessOptions, db, scope, records: (session) => callerRecords(deps, session), channels, live: refresh, decryptField, ...(auth && auth.personalMailOn && { personalMailer: auth.personalMailer }), onError, wake: () => wakeDispatch(deps), upgradeWebSocket, upgradeAuthenticate, ...(deps.calls && { calls: deps.calls }), report }))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.
   if (upgradeWebSocket) {
@@ -603,8 +603,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const links = unsubscribe && unsubscribeLinks({ appUrl: unsubscribe.appUrl, path: unsubscribePath(systemPath), secret: unsubscribeSecret(secret) })
   if (links) app.route(unsubscribePath(systemPath), unsubscribeRoutes(links, (target) => recordUnsubscribe(db, target), locale))
   if (mailFeedback) app.route(mailFeedbackPath(systemPath), mailFeedbackApp(db, globalThis.process?.env ?? {}))
-  // The notices are read only while a page or channel listens.
-  const feed = tableFeed({ db, schema: changes, report })
+  // The live resources' changes `/api/sb/realtime/v1` sends, pulled from the relay's changes service only while a channel listens.
+  const feed = changeFeed ?? (relaySettings?.changesUrl ? changesFeed({ url: relaySettings.changesUrl, app: relaySettings.app, ticketKey: relaySettings.ticketKey, entries: realtimeLive(registry.entries), report }) : undefined)
   // supabase-js's `from()`, `rpc()`, `channel()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
   if (servesKeys) {
     const verify = verifyToken ?? (auth ? jwtVerifier(goTrueTokens({ auth })) : () => Promise.reject(unauthorized('This app signs no user tokens')))
@@ -612,25 +612,19 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     // `from()` and `rpc()` under the tables' RLS.
     app.route(restPath, restRoutes({ deps: { ...deps, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
     // `postgres_changes` of the live resources under the tables' RLS, broadcasts and presence.
-    if (upgradeWebSocket) app.route(realtimePath, realtimeApp({ deps, feed, upgradeWebSocket, caller, report, hubs }))
+    if (upgradeWebSocket) app.route(realtimePath, realtimeApp({ deps, ...(feed && { feed }), upgradeWebSocket, caller, report, hubs }))
     // `storage` under the storage schema's RLS.
     if (files?.storage) {
       const storage = { db, statementTimeoutMs: deps.statementTimeoutMs, ...(deps.actorSetting && { actorSetting: deps.actorSetting }), store: files.providers[files.storage.provider]!.store, signer: files.signer, maxBytes: files.storage.maxBytes, caller }
       app.route(storagePath, storageRoutes({ deps: storage, report }))
     }
   }
-  // Before the live stream's guard, which wants a token for everything under the system path: the webhook address, the
-  // waiting Tasks' answers, the runners' calls and their install script take none.
+  // Before the workflows' guard, which wants a token for everything under it: the webhook address, the waiting Tasks'
+  // answers, the runners' calls and their install script take none.
   if (engine) app.route(hooksBase(systemPath), engine.routes.hooks())
   if (engine) app.route(`${systemPath}/workflows/tasks`, engine.routes.tasks())
   if (engine?.routes.runners) app.route(`${systemPath}/runners/v1`, engine.routes.runners())
   if (engine?.routes.runnerInstall) app.route(`${systemPath}/runners/install.sh`, engine.routes.runnerInstall())
-  // After `/api/sb`, which the guard's token check under the system path would otherwise stand before.
-  // Anyone who may read a live resource hears of its changes, a visitor of what the anonymous role reads too.
-  // With calls, the stream also tells each user's pages of the calls that ring them. An app with the relay serves no stream: its pages hear all of it over the relay.
-  if (noticed && !relay) {
-    app.route(systemPath || '/', guarded((live) => void live.route('/', liveRoutes(feed, (session) => visibleNotices(deps, session))), withAnonymous(authenticate, options.roles)))
-  }
   if (engine) app.route(`${systemPath}/workflows`, guarded((routes) => void routes.route('/', engine.routes.issue())))
   app.route(basePath, api)
   app.route(`${deps.systemPath}/meta`, metaApp)

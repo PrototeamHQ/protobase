@@ -3,12 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import type { Caller } from '../src/api-keys/resolve-caller'
-import type { NoticeFeed } from '../src/live/notice-feed'
-import type { Notice } from '../src/live/notices-sql'
 import { buildRegistry, type Entry } from '../src/registry'
 import { changeChecker } from '../src/realtime/change-checker'
 import { changeHub } from '../src/realtime/change-hub'
 import type { ChangePayload } from '../src/realtime/change-payload'
+import type { Notice, NoticeFeed } from '../src/realtime/notice-feed'
 import { parseBindings } from '../src/realtime/postgres-changes'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -51,7 +50,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('changeChecker on Postgr
   // A hub over the real checker, fed notices by hand, with one sink per binding asked for.
   const hubWith = (sinks: { caller: Caller; entry: Entry; filter?: string; event?: string }[]) => {
     let listener: ((notices: Notice[]) => void) | undefined
-    const feed: NoticeFeed = { subscribe: async (listen) => ((listener = listen), { cursor: '0', stop: () => {} }), replay: async () => [] }
+    const feed: NoticeFeed = { subscribe: (listen) => ((listener = listen), { stop: () => {} }) }
     const check = changeChecker({ db: pg.db, statementTimeoutMs: 30_000, report: (error) => errors.push(error) })
     const hub = changeHub({ feed, check, entry: (name) => entries.find((entry) => entry.name === name), report: (error) => errors.push(error) })
     let id = 0
@@ -63,10 +62,9 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('changeChecker on Postgr
       hub.add({ caller: () => caller, bindings: parsed.bindings, send: (payload) => sent.push(payload), fail: (message) => failures.push(message) })
       return { sent, failures }
     })
-    let next = 0
     const push = async (entry: Entry, keys: (number | number[])[], operation: Notice['operation'] = 'create') => {
       await vi.waitFor(() => expect(listener).toBeDefined())
-      listener!(keys.map((key) => ({ id: String(++next), resource: entry.name, key: encodeKey((Array.isArray(key) ? key : [key]).map(String)), operation, tenant: null, at: '2026-10-28T00:00:00.000Z' })))
+      listener!(keys.map((key) => ({ resource: entry.name, key: encodeKey((Array.isArray(key) ? key : [key]).map(String)), operation, at: '2026-10-28T00:00:00.000Z' })))
     }
     return { heard, push }
   }

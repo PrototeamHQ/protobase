@@ -1,10 +1,9 @@
 import type { Caller } from '../api-keys/resolve-caller'
-import type { NoticeFeed } from '../live/notice-feed'
-import type { Notice } from '../live/notices-sql'
 import type { Entry } from '../registry'
 import { callerSettings } from '../rest/caller-settings'
 import type { ChangeChecker, CheckGroup, ResourceView } from './change-checker'
 import { changePayload, eventOf, type ChangePayload } from './change-payload'
+import type { Notice, NoticeFeed } from './notice-feed'
 import type { ChangeBinding, ChangeEvent } from './postgres-changes'
 
 /** A joined channel's `postgres_changes` bindings, its caller at the time of each check, and where its changes go. */
@@ -53,14 +52,14 @@ const groupChecks = (sinks: readonly ChangeSink[], changes: readonly Change[]) =
     .filter((check) => check.bindings.length > 0)
 
 /**
- * Where the open sockets of a process hear of changes: it follows the notice feed while any channel listens, and
+ * Where the open sockets of a process hear of changes: it follows the feed while any channel listens, and
  * checks each batch of notices for all channels at once, one batch at a time, so Realtime holds at most one pooled
  * connection per process, and only while a check runs. Channels whose callers have the same role and claims, such as a
  * user's tabs, are checked as one. A channel one of whose filters Postgres refuses is removed and ended.
  */
 export const changeHub = ({ feed, check, entry, report }: ChangeHubOptions) => {
   const sinks = new Set<ChangeSink>()
-  let subscription: Promise<{ stop: () => void } | undefined> | undefined
+  let subscription: { stop: () => void } | undefined
   let pending: Notice[] = []
   let running = false
 
@@ -121,7 +120,7 @@ export const changeHub = ({ feed, check, entry, report }: ChangeHubOptions) => {
   const remove = (sink: ChangeSink) => {
     sinks.delete(sink)
     if (sinks.size > 0 || !subscription) return
-    void subscription.then((subscribed) => subscribed?.stop())
+    subscription.stop()
     subscription = undefined
   }
 
@@ -144,11 +143,7 @@ export const changeHub = ({ feed, check, entry, report }: ChangeHubOptions) => {
     /** Sends the sink the changes it may see from now on, until the returned function removes it. */
     add: (sink: ChangeSink) => {
       sinks.add(sink)
-      subscription ??= feed.subscribe(listen).catch((error: unknown) => {
-        report(error)
-        subscription = undefined
-        return undefined
-      })
+      subscription ??= feed.subscribe(listen)
       return () => remove(sink)
     },
   }

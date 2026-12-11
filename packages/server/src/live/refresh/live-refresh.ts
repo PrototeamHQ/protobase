@@ -8,7 +8,7 @@ export type LiveRefresh = {
   refresh: (options: { user: string }) => Promise<void>
 }
 
-/** Refreshes through `write`, the notices' writer, or does nothing for an app without live resources, whose pages hold no tokens. */
+/** Refreshes through `write`, which tells the person's pages on the relay, or does nothing for an app without the relay, whose pages hold no tokens. */
 export const liveRefresh = (write: ((userIds: readonly string[]) => Promise<void>) | undefined): LiveRefresh => ({
   refresh: async ({ user }) => {
     if (!write) return

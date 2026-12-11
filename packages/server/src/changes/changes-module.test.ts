@@ -23,11 +23,11 @@ const statements = (text: string) => {
 
 describe('the change capture module', () => {
   // `written-before-steps.sql` is what the migration of the change capture wrote on an empty database before it was a
-  // module, for orders with events, history and live updates. The `alter` there brought an outbox of a version before
-  // it up to date, which no step records: on an empty database it changes nothing.
+  // module, for orders with events, history and live updates, whose notices table no app needs any more. The `alter`
+  // there brought an outbox of a version before it up to date, which no step records: on an empty database it changes nothing.
   it('writes on an empty database the statements the change capture wrote before it had steps', () => {
     const before = readFileSync(new URL('./steps/written-before-steps.sql', import.meta.url), 'utf8')
-    const all = targets([orders.events((e) => e.crud()).history().live().toModel()])
+    const all = { ...targets([orders.events((e) => e.crud()).history().live().toModel()]), notices: { names: { schema: 'changes' }, resources: {} } }
     const now = targetIds(all).filter((id) => id !== 'jobs').map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
     const upgrade = 'alter table "changes"."outbox" add column if not exists "database_role" text'
     expect(statements(now)).toEqual(new Set([...statements(before)].filter((statement) => statement !== upgrade)))

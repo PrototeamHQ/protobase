@@ -85,7 +85,12 @@ export type RealtimeRelayOptions = {
    * a URL such as `wss://relay.example.com/socket`, without a query or fragment.
    */
   socketUrl?: string
-  /** The app's id on the relay. */
+  /**
+   * The relay's changes service, protobase-changes, as the app's server reaches it, such as `http://changes:4100`:
+   * `/api/sb/realtime/v1` sends the `postgres_changes` it pulls from there. Without it, that socket sends none.
+   */
+  changesUrl?: string
+  /** The app's id on the relay, which is its id on the changes service too. */
   app?: string
   /** One of the app's API keys on the relay, which its commands carry. */
   apiKey?: string
@@ -114,6 +119,7 @@ export const defaultRelaySocketUrl = '/api/realtime/socket'
 export const realtimeVariables = {
   url: 'PROTOBASE_REALTIME_RELAY_URL',
   socketUrl: 'PROTOBASE_REALTIME_RELAY_SOCKET_URL',
+  changesUrl: 'PROTOBASE_REALTIME_RELAY_CHANGES_URL',
   app: 'PROTOBASE_REALTIME_RELAY_APP',
   apiKey: 'PROTOBASE_REALTIME_RELAY_API_KEY',
   ticketKey: 'PROTOBASE_REALTIME_RELAY_TICKET_KEY',
@@ -165,12 +171,13 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
   const socketUrl = options.socketUrl ?? defaultRelaySocketUrl
   // No query or fragment: the client appends `/websocket` or `/sse` and the ticket to it.
   if (!/^(\/$|\/[^/?#]|(https?|wss?):\/\/)[^?#]*$/.test(socketUrl)) throw new Error(`realtime.relay.socketUrl or ${realtimeVariables.socketUrl} must be a path such as /api/realtime/socket or start with wss://, ws://, https:// or http://, without a query or fragment, not ${JSON.stringify(socketUrl)}`)
+  if (options.changesUrl !== undefined && !/^https?:\/\/[^?#]+$/.test(options.changesUrl)) throw new Error(`realtime.relay.changesUrl or ${realtimeVariables.changesUrl} must start with https:// or http://, without a query or fragment, not ${JSON.stringify(options.changesUrl)}`)
   if (typeof options.app !== 'string' || !appPattern.test(options.app)) throw new Error(`realtime.relay.app or ${realtimeVariables.app} must be 1 to 64 of a-z, 0-9, _ and -, as the relay names the app, not ${JSON.stringify(options.app)}`)
   for (const key of ['apiKey', 'ticketKey'] as const) {
     const value = options[key]
     if (typeof value !== 'string' || value.length < minKeyLength) throw new Error(`realtime.relay.${key} or ${realtimeVariables[key]} must be a string of at least ${minKeyLength} characters`)
   }
-  if (typeof options.channels !== 'object' || options.channels === null || Object.keys(options.channels).length === 0) throw new Error('realtime.relay.channels must name at least one channel resource')
+  if (typeof options.channels !== 'object' || options.channels === null || Array.isArray(options.channels)) throw new Error('realtime.relay.channels must be an object of channel resources by name')
   for (const [name, channel] of Object.entries(options.channels)) {
     if (!membersShape(channel?.members)) throw new Error(`realtime.relay.channels.${name}.members must be { resource, channel, user } or { field, organization?: 'when-null' }`)
     if (channel?.mentions !== undefined && !nonEmpty(channel.mentions)) throw new Error(`realtime.relay.channels.${name}.mentions must name a field`)
@@ -194,6 +201,7 @@ export const relaySettings = (options: RealtimeRelayOptions, env: Record<string,
     ...options,
     url: options.url || env[realtimeVariables.url],
     socketUrl: options.socketUrl || env[realtimeVariables.socketUrl] || undefined,
+    changesUrl: options.changesUrl || env[realtimeVariables.changesUrl] || undefined,
     app: options.app || env[realtimeVariables.app],
     apiKey: options.apiKey || env[realtimeVariables.apiKey],
     ticketKey: options.ticketKey || env[realtimeVariables.ticketKey],

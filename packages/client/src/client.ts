@@ -5,8 +5,6 @@ import { originOf, photosWithOrigin, withFileOrigin } from './file-urls'
 import { createTransport, systemUrlOf, type CacheMode, type ClientOptions } from './transport'
 import { fileReadUrl } from './file-read-url'
 import { fetchWithProgress, type UploadProgress } from './upload-request'
-import { followLive, type LiveHandlers } from './live'
-import { sharedLive } from './shared-live'
 import { channelsClient } from './channels'
 import { relayClient } from './relay/relay-client'
 import { relayLive } from './relay/relay-live'
@@ -415,12 +413,6 @@ export const createClient = (options: ClientOptions = {}) => {
   }
 
   /**
-   * Hears which records of the `.live()` resources the caller may read change, as they do, until the returned function
-   * is called (`GET /api/live`); it connects again by itself. An app with the relay serves no such stream: use `relay.live`.
-   */
-  const live = sharedLive((handlers: LiveHandlers) => followLive(send, handlers))
-
-  /**
    * The channel of a record (`/api/channels`): who else is on it and what they track (presence), and the events they
    * send (broadcasts), for whoever may read the record. Every channel of the client shares one socket.
    */
@@ -443,10 +435,7 @@ export const createClient = (options: ClientOptions = {}) => {
     retryDelay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),
     final: ticketRefused,
   })
-  /**
-   * In an app with the relay, `client.live` is `relay.live`: the changes of the `.live()` resources it names, over
-   * live queries on the relay's socket, which serves no `GET /api/live` (see `relayLive`).
-   */
+  /** `relay.live`: the changes of the `.live()` resources it names, over live queries on the relay's socket (see `relayLive`). */
   const relay = { ...relaySocket, live: relayLive({ relay: relaySocket, token: (resource) => readLiveToken(send, resource) }) }
 
   /** The app's TCP bridges, to services only its server reaches, over a WebSocket each (see `bridgesClient`). */
@@ -485,7 +474,7 @@ export const createClient = (options: ClientOptions = {}) => {
   /** Where a page reads the bytes of a file of `resource` with `fetch`, from this API's own origin (see `fileReadUrl`). */
   const readUrl = (_resource: ResourceRef, file: { uri: string; url: string }) => fileReadUrl(file, systemUrlOf(options.baseUrl))
 
-  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, live, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl }
+  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl }
 }
 
 export type Client = ReturnType<typeof createClient>

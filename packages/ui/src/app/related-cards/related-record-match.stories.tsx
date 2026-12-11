@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
-import { createStaticSession, type Client, type ListParams, type LiveHandlers } from '@protobase/client'
+import { createStaticSession, type Client, type ListParams } from '@protobase/client'
 import { f, l, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
+import { fakeRelay } from '../testing/fake-relay'
 
 const meta = { title: 'Record page/A related record in full, when what it matches changes', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -35,14 +36,15 @@ const tasksView = view<typeof tasks>('tasks')
 
 const notesView = view<typeof notes>('objective_notes').names({ singular: 'Note', plural: 'Notes' })
 
-/** The rows the fake server holds, the page's live stream, and the release of the second objective's notes. */
+/** The rows the fake server holds, the page's relay, and the release of the second objective's notes. */
 let stored: Record<string, Array<Record<string, unknown>>> = {}
-const listeners = new Set<LiveHandlers>()
+const relay = fakeRelay()
 let release = () => {}
 
 const Task = () => {
   const [client] = useState(() => {
     const created = fakeApi({
+      relay,
       resources: [objectives.toModel(), notes.toModel(), tasks.toModel()],
       views: [tasksView.toModel(), notesView.toModel()],
       rows: {
@@ -59,10 +61,6 @@ const Task = () => {
       list: async (name: string, params?: ListParams) => {
         if (name === 'objective_notes' && params?.filter === 'objective_id = 2') await released
         return created.client.list(name, params)
-      },
-      live: (handlers: LiveHandlers) => {
-        listeners.add(handlers)
-        return () => void listeners.delete(handlers)
       },
     } as Client
   })
@@ -85,7 +83,7 @@ export const Moved: StoryObj = {
     expect(section.getByRole('link', { name: 'Open note' }).getAttribute('href')).toBe('/objective_notes/1')
 
     stored.tasks![0]!.objective_id = 2
-    for (const listener of listeners) listener.onChanges([{ resource: 'tasks', key: '1', operation: 'update' }])
+    relay.push([{ resource: 'tasks', key: '1', operation: 'update' }])
     await waitFor(() => expect(canvasElement.querySelector('main a[href="/objectives/2"]')).not.toBeNull())
     const moved = within(canvas.getByRole('heading', { name: 'Objective notes' }).closest('section')!)
     expect(moved.queryByText('Notes on the default UX.')).toBeNull()

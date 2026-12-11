@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type LiveHandlers, type ResourcePermissions } from '@protobase/client'
+import { createStaticSession, type ResourcePermissions } from '@protobase/client'
 import { appPath, f, l, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
+import { fakeRelay } from '../testing/fake-relay'
 
 const viewports = { mobile360: { name: 'Mobile 360', styles: { width: '360px', height: '740px' }, type: 'mobile' } } as const
 
@@ -67,21 +68,15 @@ const rows = () => ({
   ],
 })
 
-/** The rows the fake server holds and the page's live stream, so a play can change a record as another user does. */
+/** The rows the fake server holds and the page's relay, so a play can change a record as another user does. */
 let stored: Record<string, Array<Record<string, unknown>>> = {}
-const listeners = new Set<LiveHandlers>()
+const relay = fakeRelay()
 
 const Objective = ({ path, permissions }: { path: string; permissions?: Record<string, ResourcePermissions> }) => {
   const [client] = useState(() => {
-    const created = fakeApi({ resources: [objectives.toModel(), notes.toModel(), reviews.toModel()], views: [objectivesView.toModel(), notesView.toModel(), reviewsView.toModel()], rows: rows(), permissions })
+    const created = fakeApi({ resources: [objectives.toModel(), notes.toModel(), reviews.toModel()], views: [objectivesView.toModel(), notesView.toModel(), reviewsView.toModel()], rows: rows(), permissions, relay })
     stored = created.rows
-    return {
-      ...created.client,
-      live: (handlers: LiveHandlers) => {
-        listeners.add(handlers)
-        return () => void listeners.delete(handlers)
-      },
-    }
+    return created.client
   })
   return (
     <div className="min-h-screen">
@@ -127,7 +122,7 @@ export const Checks: StoryObj = {
     expect(section.getByRole('link', { name: 'Open note' }).compareDocumentPosition(section.getByRole('heading', { name: 'Where it stands' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
     stored.objective_notes![0]!.notes = 'Rewritten by the coordinator.'
-    for (const listener of listeners) listener.onChanges([{ resource: 'objective_notes', key: '1', operation: 'update' }])
+    relay.push([{ resource: 'objective_notes', key: '1', operation: 'update' }])
     await waitFor(() => expect(section.getByText('Rewritten by the coordinator.')).toBeVisible())
   },
 }

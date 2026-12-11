@@ -48,11 +48,11 @@ export const fakeClient = ({ permissions, remove, nav, userMenu, bottomBar, assi
   const model = websites ? { ...orders, fields: { ...orders.fields, website: field('website', 'text', { nullable: true }) } } : orders
   const records = websites ? rows.map((row) => ({ ...row, website: websites[row.number] ?? null })) : rows
   return {
-    meta: async () => ({ status: 'modified' as const, etag: '"meta"', meta: { appName: app?.name ?? 'Protobase', ...(app?.icon && { appIcon: app.icon }), resources: [model], views: [{ ...ordersView, ...(nav && { nav }), ...(actions && { actions }) }], permissions: { orders: permissions }, ...(userMenu && { userMenu }), ...(bottomBar && { bottomBar }), ...(assistant && { assistant }), ...(runtime && { runtime }), ...(locale && { locale }), ...(inbox && { notifications: { bell: true } }), ...(rings && { calls: true }) } }),
+    meta: async () => ({ status: 'modified' as const, etag: '"meta"', meta: { appName: app?.name ?? 'Protobase', ...(app?.icon && { appIcon: app.icon }), resources: [model], views: [{ ...ordersView, ...(nav && { nav }), ...(actions && { actions }) }], permissions: { orders: permissions }, ...(userMenu && { userMenu }), ...(bottomBar && { bottomBar }), ...(assistant && { assistant }), ...(runtime && { runtime }), ...(locale && { locale }), ...(inbox && { notifications: { bell: true } }), ...(rings && { calls: true, relay: rings.relay.meta }) } }),
     list: async () => ({ items: records, nextPageToken: '', totalSizeEstimate: records.length }),
     get: async (_resource: string, key: string) => ({ record: records.find((row) => row.id === key) ?? records[0]!, etag: records.find((row) => row.id === key)?.etag ?? '"v1"' }),
     remove: async (_resource: string, key: string, options?: { etag?: string }) => remove?.(key, options?.etag),
     ...(inbox && { notifications: inbox }),
-    ...(rings && { rings: rings.client, live: rings.live }),
+    ...(rings && { rings: rings.client, relay: rings.relay.relay }),
   } as unknown as Client
 }

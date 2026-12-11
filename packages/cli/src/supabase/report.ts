@@ -81,12 +81,12 @@ const recurringJobs = (manifest: ImportManifest, jobsWired: boolean, target: Imp
 const tableName = (table: { schema: string; table: string }) => `${table.schema}.${table.table}`
 
 /** The tables of the `supabase_realtime` publication the scaffold gave `.live()`, or nothing when it gave none. */
-const liveTables = (live: string[], target: ImportTarget) => {
+const liveTables = (live: string[]) => {
   if (live.length === 0) return []
   return [
     `## Live tables
 
-The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the database has the jobs schema, their capture triggers and the notices table: ${applying(target)}.
+The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. \`/api/sb/realtime/v1\` sends their \`postgres_changes\` once the app has the realtime relay with its changes service, protobase-changes (\`realtime.relay.changesUrl\`), which follows the database by logical replication.
 
 ${live.map((table) => `- ${table}`).join('\n')}
 `,
@@ -162,7 +162,7 @@ export const importReport = (manifest: ImportManifest, doctor: string | undefine
     ),
     ...recurringJobs(manifest, jobsWired, { ...where, applied: manifest.migration }),
     section('Cron jobs', 'These pg_cron jobs did not come over, each for the reason it gives. Make each a Protobase recurring job, or schedule it where the database has pg_cron.', cronLeft(manifest.cronJobs)),
-    ...liveTables(live, { ...where, applied: manifest.migration }),
+    ...liveTables(live),
     section(
       'Realtime tables',
       "The `supabase_realtime` publication sends these tables' changes to Realtime clients, but the scaffold made no resource of them, such as for a table without a primary key or one in auth or storage, so `/api/sb/realtime/v1` refuses them. Give each a resource with `.live()` where the app listens to its changes.",

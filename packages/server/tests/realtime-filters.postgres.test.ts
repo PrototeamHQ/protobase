@@ -6,11 +6,13 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { captureSchemaSql, createAdmin, jwtVerifier, startJobs, type JobsRuntime } from '@protobase/server'
+import { createAdmin, jwtVerifier } from '@protobase/server'
+import { buildRegistry } from '../src/registry'
+import { notifyFeed, notifyTriggerSql } from './support/notify-feed'
 import { npmWs } from './support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
-// The dispatch job and the notice feed poll on real timers, which a busy machine stretches.
+// The sockets and the checks run on real timers, which a busy machine stretches.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 })
 
 const publishable = 'sb_publishable_realtime_filters'
@@ -47,7 +49,7 @@ type Joined = { channel: RealtimeChannel; heard: Record<string, unknown>[]; stat
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime postgres_changes filters, one subscriber\'s never another\'s', () => {
   let pg: PostgresDatabase
-  let runtime: JobsRuntime
+  let feed: Awaited<ReturnType<typeof notifyFeed>>
   let server: Server
   let url: string
   let tokenOf: (sub: string) => Promise<string>
@@ -58,7 +60,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime postgres_chang
   beforeAll(async () => {
     pg = await openPostgresDatabase('jobs')
     await pg.exec(schema)
-    await pg.exec(captureSchemaSql([todos.toModel(), messages.toModel(), stats.toModel()]))
+    await pg.exec(['todos', 'messages', 'private_stats'].map((table) => notifyTriggerSql(table, ['id'])).join('\n'))
+    feed = await notifyFeed(pg, buildRegistry([todos, messages, stats]).entries)
     const pair = await generateKeyPair('ES256')
     const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), alg: 'ES256', kid: 'k1' }] })
     tokenOf = (sub) => new SignJWT({ sub, role: 'authenticated' }).setProtectedHeader({ alg: 'ES256', kid: 'k1' }).setIssuer(issuer).setAudience(issuer).setExpirationTime('5m').sign(pair.privateKey)
@@ -69,9 +72,9 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime postgres_chang
       files: { storage: false },
       options: { apiKeys: { publishable_key: publishable, secret_key: secret }, onUnhandledError: (error) => errors.push(error) },
       verifyToken: jwtVerifier({ keys, issuer, audience: issuer }),
+      changeFeed: feed,
       upgradeWebSocket,
     })
-    runtime = await startJobs({ db: pg.db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
     server = createAdaptorServer({ fetch: admin.fetch, websocket: { server: new npmWs.WebSocketServer({ noServer: true }) } }) as Server
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -80,7 +83,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime postgres_chang
   afterAll(async () => {
     for (const client of clients) await client.removeAllChannels()
     if (server) await new Promise((resolve) => server.close(resolve))
-    await runtime?.stop()
+    await feed?.close()
     await pg?.close()
     expect(errors).toEqual([])
   })

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { ApiError, createStaticSession, type AuthSession, type LiveHandlers, type UploadOptions, type UploadResult } from '@protobase/client'
+import { ApiError, createStaticSession, type AuthSession, type UploadOptions, type UploadResult } from '@protobase/client'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -144,7 +144,7 @@ const Chat = () => {
       },
     })
     stored = created.rows
-    return { ...created.client, live: (_handlers: LiveHandlers) => () => undefined }
+    return created.client
   })
   return (
     <div className="h-screen">

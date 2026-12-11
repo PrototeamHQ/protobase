@@ -6833,8 +6833,19 @@
             }
           ]
         },
+        "changesUrl": {
+          "description": "The relay's changes service, protobase-changes, as the app's server reaches it, such as `http://changes:4100`:\n`/api/sb/realtime/v1` sends the `postgres_changes` it pulls from there. Without it, that socket sends none.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
         "app": {
-          "description": "The app's id on the relay.",
+          "description": "The app's id on the relay, which is its id on the changes service too.",
           "anyOf": [
             {
               "type": "string"

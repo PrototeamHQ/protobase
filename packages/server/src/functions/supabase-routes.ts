@@ -20,7 +20,7 @@ export type SupabaseFunctionRoutesInput = {
   keys: ApiKeys
   /** The caller of a request's `apikey` header and bearer token (`apiKeyCaller`). */
   caller: (request: Request) => Promise<Caller>
-  /** What these functions tell a person's open pages to read again with; without it, an app with no live stream, it does nothing. */
+  /** What these functions tell a person's open pages to read again with; without it, an app without the relay, it does nothing. */
   live?: LiveRefresh
   onError: ErrorHandler
 }

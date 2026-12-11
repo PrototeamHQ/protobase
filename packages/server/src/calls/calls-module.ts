@@ -16,7 +16,7 @@ const readCalls = async (db: Db): Promise<ModuleModel | undefined> => {
 
 /**
  * The `calls` schema: the calls on records, who is in them, whom they ring, their guests, and the signals between the
- * processes serving the app. Rings reach open pages through the notices table, a module of its own. Never dropped.
+ * processes serving the app. Never dropped.
  */
 export const callsModule: SchemaModule = {
   label: 'the calls schema',

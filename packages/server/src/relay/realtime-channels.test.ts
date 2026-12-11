@@ -34,9 +34,14 @@ describe('appRelayChannels', () => {
     expect(appRelayChannels({}, { views, models, signIn: false })).toEqual({ directs: { members: { field: 'members' } } })
   })
 
-  it('leaves an app without realtime.relay unable to move without sign-in or a derived channel', () => {
+  it('leaves an app without realtime.relay unable to move without sign-in, or without a live resource or derived channel', () => {
     expect(appRelayChannels(undefined, { views, models, signIn: true })).toEqual({ directs: { members: { field: 'members' } } })
     expect(appRelayChannels(undefined, { views, models, signIn: false })).toBeUndefined()
-    expect(appRelayChannels(undefined, { views: [conversationView('directs')], models, signIn: true })).toBeUndefined()
+    const notes = resource('notes').table('notes').fields({ id: f.integer(), body: f.text() }).primaryKey((r) => r.id)
+    expect(appRelayChannels(undefined, { views: [], models: [notes.toModel()], signIn: true })).toBeUndefined()
+  })
+
+  it('moves an app with sign-in and a live resource without channels, for its live queries', () => {
+    expect(appRelayChannels(undefined, { views: [conversationView('directs')], models, signIn: true })).toEqual({})
   })
 })

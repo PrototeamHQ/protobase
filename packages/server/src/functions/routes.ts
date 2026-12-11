@@ -39,7 +39,7 @@ export type FunctionRoutesInput = {
   personalMailer?: (userId: string) => PersonalMail
   /** What a function broadcasts to record channels with. */
   channels: ChannelSender
-  /** What a function tells a person's open pages to read again with; without it, an app with no live stream, it does nothing. */
+  /** What a function tells a person's open pages to read again with; without it, an app without the relay, it does nothing. */
   live?: LiveRefresh
   onError: ErrorHandler
   /** After a call ended, its writes through `db` committed: has the change dispatcher deliver them now, as after an API write. */

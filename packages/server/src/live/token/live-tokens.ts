@@ -8,9 +8,11 @@ import { liveTokenKey } from './live-key'
 import { liveSubject } from './live-subject'
 import { sealLiveToken, type LiveSubject } from './live-token'
 
-// The read's table as the change stream names it: `schema.table` outside the public schema; undefined for a name with a
-// dot, which the stream never takes, since it could name another table too.
-const changeResource = ({ table }: ResourceModel) => {
+/**
+ * The resource's table as the change stream names it: `schema.table` outside the public schema; undefined for a name
+ * with a dot, which the stream never takes, since it could name another table too.
+ */
+export const changeResource = ({ table }: ResourceModel) => {
   if (table.name.includes('.') || table.schema?.includes('.')) return
   return table.schema && table.schema !== 'public' ? `${table.schema}.${table.name}` : table.name
 }

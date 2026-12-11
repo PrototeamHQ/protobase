@@ -73,7 +73,7 @@ export type CallerMeta = {
    * has was made on the primary, so the admin app says its data is outdated.
    */
   replica?: ReplicaState
-  /** With `calls`: the app's calls ring people, on any page they have open, through the live stream. */
+  /** With `calls`: the app's calls ring people, on any page they have open, through the relay, or on a poll without it. */
   calls?: true
   /**
    * With `realtime.relay`: the resources whose changes the relay notices on its channels, which pages hear of from it,

@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
-import { createStaticSession, type LiveHandlers } from '@protobase/client'
+import { createStaticSession } from '@protobase/client'
 import { f, l, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
+import { fakeRelay } from '../testing/fake-relay'
 
 const meta = { title: 'Record page/Conversation status', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -52,13 +53,14 @@ const rows = () => ({
   ],
 })
 
-/** The rows the fake server holds and the page's live stream, so a play can change the chat as the assistant does. */
+/** The rows the fake server holds and the page's relay, so a play can change the chat as the assistant does. */
 let stored: Record<string, Array<Record<string, unknown>>> = {}
-const listeners = new Set<LiveHandlers>()
+const relay = fakeRelay()
 
 const ChatPage = () => {
   const [client] = useState(() => {
     const created = fakeApi({
+      relay,
       resources: [chats.toModel(), chat_messages.toModel()],
       views: [messagesView.toModel(), chatsView.toModel()],
       rows: rows(),
@@ -68,13 +70,7 @@ const ChatPage = () => {
       },
     })
     stored = created.rows
-    return {
-      ...created.client,
-      live: (handlers: LiveHandlers) => {
-        listeners.add(handlers)
-        return () => void listeners.delete(handlers)
-      },
-    }
+    return created.client
   })
   return (
     <div className="min-h-screen">
@@ -103,7 +99,7 @@ export const Checks: StoryObj = {
     await waitFor(() => expect(canvasElement.querySelector('[data-chat-working]')).toHaveTextContent('Writing a reply…'))
 
     stored.chats![0]!.state = 'idle'
-    for (const listener of listeners) listener.onChanges([{ resource: 'chats', key: '1', operation: 'update' }])
+    relay.push([{ resource: 'chats', key: '1', operation: 'update' }])
     await waitFor(() => expect(canvasElement.querySelector('[data-chat-working]')).toBeNull())
     // The region stays, empty, so the next reply being written is announced
     expect(log.parentElement!.querySelector(':scope > [role=status]')).toBeEmptyDOMElement()

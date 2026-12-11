@@ -1,6 +1,6 @@
 import type { Entry } from '../registry'
-import type { Notice } from '../live/notices-sql'
 import type { ChangeColumn, SeenRow } from './change-checker'
+import type { Notice } from './notice-feed'
 import type { ChangeEvent } from './postgres-changes'
 import { schemaOf } from './postgres-changes'
 
@@ -20,8 +20,8 @@ export type ChangePayload = {
 }
 
 /**
- * What a notice is to a database client: a record created is an INSERT; one updated, undeleted or soft deleted, whose
- * row is still there, an UPDATE; one whose row is gone a DELETE.
+ * What a notice is to a database client: a row inserted is an INSERT; one updated, a soft delete or undelete included,
+ * an UPDATE; one deleted a DELETE, but of a resource with a soft delete, whose row is then gone and sends nothing.
  */
 export const eventOf = (entry: Entry, notice: Notice): ChangeEvent => {
   if (notice.operation === 'create') return 'INSERT'
@@ -32,7 +32,7 @@ export const eventOf = (entry: Entry, notice: Notice): ChangeEvent => {
 /**
  * The change for bindings `ids`. An insert or update carries the row as it is now, several changes since the last
  * poll showing its latest state each time, and `old_record` its key alone, as Supabase does without replica identity
- * full. A delete carries the key alone. `commit_timestamp` is when the change became a notice.
+ * full. A delete carries the key alone. `commit_timestamp` is when the change committed.
  */
 export const changePayload = (entry: Entry, notice: Notice, type: ChangeEvent, columns: ChangeColumn[], row: SeenRow, ids: number[]): ChangePayload => ({
   ids,

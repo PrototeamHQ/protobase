@@ -1,9 +1,8 @@
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Kysely } from 'kysely'
+import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { f, resource } from '@protobase/schema'
-import { readEventStream } from '@protobase/schema/internal'
 import { captureSchemaSql, createAdmin, startJobs, subscription, type JobsRuntime } from '@protobase/server'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
 
@@ -15,9 +14,6 @@ const orders = resource('orders')
   .fields({ id: f.integer().readOnly(), status: f.text() })
   .primaryKey((r) => r.id)
   .events((e) => e.crud())
-  .live()
-
-type Event = { type: string; changes?: Array<{ key: string; operation: string }> }
 
 // A receiver that answers nobody until `answer`, keeping whether each request is still open.
 const startHangingReceiver = async () => {
@@ -72,22 +68,12 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a slow webhook receiver
     expect(errors).toEqual([])
   })
 
-  it('tells an open page of a write while the webhook of that write is still waiting on its receiver', async () => {
-    const controller = new AbortController()
-    const response = await admin.request('/api/live', { signal: controller.signal })
-    const events: Event[] = []
-    await new Promise<void>((resolve, reject) => {
-      void readEventStream(response.body!, (data) => {
-        events.push(JSON.parse(data) as Event)
-        if (events.length === 1) {
-          const body = JSON.stringify({ status: 'open' })
-          Promise.resolve(admin.request('/api/v1/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).catch(reject)
-        }
-        if (events.some((event) => event.changes?.some((change) => change.operation === 'create'))) resolve()
-      }, controller.signal)
-    })
-    controller.abort()
-    // A dispatch that tried the receiver first would have given up on it, after 15 s, before telling the page.
+  it('commits the dispatch of a write while the webhook of that write is still waiting on its receiver', async () => {
+    const body = JSON.stringify({ status: 'open' })
+    expect((await admin.request('/api/v1/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status).toBe(201)
+    // The dispatch took the write out of the outbox, in the transaction that queued its delivery: one that tried the
+    // receiver first would still wait on it, for 15 s, before it committed.
+    await vi.waitFor(async () => expect((await sql<{ left: string }>`select count(*)::text as left from changes.outbox`.execute(db)).rows[0]!.left).toBe('0'), { timeout: 10_000, interval: 25 })
     expect(receiver.held.filter(({ open }) => !open)).toEqual([])
     await vi.waitFor(() => expect(receiver.held).toHaveLength(1), { timeout: 15_000, interval: 25 })
     receiver.answer()
