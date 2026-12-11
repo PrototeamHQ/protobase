@@ -42,7 +42,7 @@ export type RelayModels = {
  * its members resource a captured table, such as one with `.live()`, a relation field to it and a user field; one whose
  * members are a field of its own is captured itself, and that field is JSON.
  */
-export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'presence'>, models: readonly ResourceModel[]): RelayModels => {
+export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'presence' | 'notices'>, models: readonly ResourceModel[]): RelayModels => {
   const byName = new Map(models.map((model) => [model.name, model]))
   const captured = capturedBy(models)
   const channels: RelayModels['channels'] = new Map()
@@ -59,8 +59,9 @@ export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'p
     if (own) members.set(own.model.name, [...(members.get(own.model.name) ?? []), { ...own, channel: name }])
     channels.set(name, { ...(own && { members: own }), ...(listed && { listed }), ...(channel.mentions !== undefined && { mentions: channel.mentions }) })
   }
+  // With `notices: false` no record is noticed on a channel: pages follow the records over live queries instead.
   const placements = new Map(
-    models.filter(captured).flatMap((model) => {
+    models.filter((model) => options.notices !== false && captured(model)).flatMap((model) => {
       // A channel resource's own key places its records on their own channel, even when that key is a relation too.
       const own = channels.has(model.name) ? [{ field: model.primaryKey[0]!, channel: model.name }] : []
       const related = Object.values(model.fields).flatMap((field) => {
@@ -72,7 +73,7 @@ export const relayModels = (options: Pick<RealtimeRelaySettings, 'channels' | 'p
     }),
   )
   for (const [name, { mentions }] of channels) {
-    if (mentions === undefined) continue
+    if (mentions === undefined || options.notices === false) continue
     const has = [...placements].some(([resource, fields]) => fields.some((placement) => placement.channel === name) && Object.hasOwn(byName.get(resource)!.fields, mentions))
     if (!has) throw new Error(`realtime.relay.channels.${name}.mentions: no captured resource noticed on the channel has a field "${mentions}"`)
   }
