@@ -1956,8 +1956,8 @@ export type ConversationPageModel = {
   /** Where each reader's read position in the record is kept: the conversation opens on a "New messages" line and moves it as they read to the end. */
   readPosition?: ReadPositionModel
   /**
-   * Where each reader's unread mark of the record is kept, which the sidebar follows as one live query of the reader's
-   * own marks instead of counting messages: bold while it is unread, with the count of mentions.
+   * Where each reader's mark of the record and its newest message are kept, which the sidebar follows over live queries
+   * instead of counting messages: bold while it is unread, with the count of mentions.
    */
   unreads?: UnreadsModel
   /** Emoji reactions under each message, kept in a resource of their own. */
@@ -1996,18 +1996,26 @@ export type ConversationPageModel = {
 }
 
 /**
- * The resource that keeps each reader's unread mark of a record's conversation, one record per reader and record, which
- * only the reader reads, such as one the database keeps as messages come and read positions move.
+ * Where a record's conversation keeps what the sidebar marks it by, without counting messages: each reader's own mark
+ * of it, which only the reader reads, one record per reader and record, and, with `latest`, the key of its newest
+ * message, one record per record. The sidebar follows the reader's marks as one live query, and the newest messages of
+ * the records they read as another, which hears at most once a second while the tab shows.
  */
 export type UnreadsModel = {
-  /** The unread marks' resource, a live one. */
+  /** The readers' marks' resource, a live one, such as one the database keeps as messages come and read positions move. */
   resource: string
   /** The relation of `resource` that holds the record's key. */
   field: string
-  /** The boolean field that is true while the record has a message the reader has not read. */
-  unread: string
-  /** The integer field that counts the unread messages that mention the reader. */
+  /** The field of `resource` with the key of the newest message the reader read, empty before they read any. */
+  lastRead: string
+  /** The integer field of `resource` that counts the messages since that mention the reader. */
   mentions: string
+  /**
+   * The live resource that keeps the key of each record's newest message: its relation `field` to the record and its
+   * field `message`. A record is unread while its newest message is past the reader's `lastRead`. Without it, a record
+   * is unread while it has mentions, as a direct message whose every message counts as one.
+   */
+  latest?: { resource: string; field: string; message: string }
 }
 
 /**
