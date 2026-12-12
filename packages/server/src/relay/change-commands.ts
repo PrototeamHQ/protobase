@@ -68,37 +68,38 @@ export const organizationsNoticed = (models: RelayModels, changes: readonly Reso
 }
 
 // Who a channel record lists in one state of it, and on which channel: its organization's members when it reaches the
-// whole organization, with those who left it (`left`) whose move may not have taken them out yet; a soft-deleted record
-// lists nobody.
+// whole organization, with those who left it (`left`) whose move may not have taken them out yet, also as `departed`;
+// a soft-deleted record lists nobody.
 const listedIn = (listed: ListedModel, record: Row | undefined, organizations: OrganizationMembership, left?: OrganizationMembership) => {
   if (!record) return
   const value = record[listed.field]
   const deleted = listed.model.softDelete !== undefined && present(record[listed.model.softDelete])
-  const organization = () => String(record[listed.tenant!])
-  const users = reachesOrganization(listed, record)
-    ? [...(organizations.get(organization()) ?? []), ...(left?.get(organization()) ?? [])]
-    : Array.isArray(value) && !deleted
-      ? value.filter(present).map(String)
-      : []
-  return { channel: channelName(listed.model.name, record[listed.model.primaryKey[0]!]), users: new Set(users) }
+  const channel = channelName(listed.model.name, record[listed.model.primaryKey[0]!])
+  if (!reachesOrganization(listed, record)) return { channel, users: new Set(Array.isArray(value) && !deleted ? value.filter(present).map(String) : []), departed: new Set<string>() }
+  const members = new Set(organizations.get(String(record[listed.tenant!])) ?? [])
+  const departed = new Set((left?.get(String(record[listed.tenant!])) ?? []).filter((user) => !members.has(user)))
+  return { channel, users: new Set([...members, ...departed]), departed }
 }
 
 const missing = (from: Set<string> | undefined, other: Set<string> | undefined) => [...(from ?? [])].filter((user) => !other?.has(user))
 
+const members = (kind: MembersCommand['kind'], channel: string, users: string[]): MembersCommand[] => (users.length > 0 ? [{ kind, channel, users }] : [])
+
 // For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before,
-// those who left its organization included, and after.
-const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership): MembersCommand[] => {
+// those who left its organization included, and after. Those who left (`gone`) go before the change's notice, as they
+// may no longer hear of it; the rest after it.
+const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership) => {
   const listed = models.channels.get(change.resource)?.listed
-  if (!listed) return []
+  if (!listed) return { moved: [], gone: [] }
   const before = change.operation === 'create' || change.operation === 'undelete' ? undefined : listedIn(listed, change.before, organizations, left)
   const after = change.operation === 'delete' ? undefined : listedIn(listed, change.after, organizations)
   const moved = before && after && before.channel !== after.channel
   const added = after ? missing(after.users, moved ? undefined : before?.users) : []
   const removed = before ? missing(before.users, moved ? undefined : after?.users) : []
-  return [
-    ...(added.length > 0 ? [{ kind: 'add', channel: after!.channel, users: added } satisfies MembersCommand] : []),
-    ...(removed.length > 0 ? [{ kind: 'remove', channel: before!.channel, users: removed } satisfies MembersCommand] : []),
-  ]
+  return {
+    moved: [...members('add', after?.channel ?? '', added), ...members('remove', before?.channel ?? '', removed.filter((user) => !before!.departed.has(user)))],
+    gone: members('remove', before?.channel ?? '', removed.filter((user) => before!.departed.has(user))),
+  }
 }
 
 const mentionsOf = (record: Row | undefined, field: string | undefined) => {
@@ -138,8 +139,8 @@ const reaches = (models: RelayModels, command: PublishCommand, open: ReadonlySet
 
 /**
  * The relay's commands for a dispatched batch, in commit order: for each change, a person who joins a channel joins it
- * first and hears `joined` of it on `people`, then each channel the record was or is on hears one notice, then a person
- * who left it leaves. A notice reaches every socket joined to its channel: one with members only its members joined, and
+ * first and hears `joined` of it on `people`, someone who left its organization leaves it, then each channel the record
+ * was or is on hears one notice, then a person who left the channel leaves. A notice reaches every socket joined to its channel: one with members only its members joined, and
  * an open one hears it only while its record is public (`open`), so sockets that joined it before hear nothing once it is not. A record that reaches its whole organization, before or after its change,
  * moves its organization's members (`organizations`) as a list moves the people it lists; one that reached it before
  * its change also takes out those who left it (`left`), whose own move may have run before the record moved and so
@@ -153,10 +154,11 @@ export const changeCommands = (
   left: OrganizationMembership = new Map(),
 ): RelayCommand[] =>
   changes.flatMap((change) => {
-    const moved = [...membersCommands(models, change), ...listedCommands(models, change, organizations, left)]
+    const listedMoves = listedCommands(models, change, organizations, left)
+    const moved = [...membersCommands(models, change), ...listedMoves.moved]
     const notices = noticedChannels(models, change)
       .map((channel) => notice(models, change, channel))
       .filter((command) => reaches(models, command, open))
     const adds = moved.filter((command) => command.kind === 'add')
-    return [...adds.flatMap((add) => [add, joinedCommand(change.sequence, add)]), ...notices, ...moved.filter((command) => command.kind === 'remove')]
+    return [...adds.flatMap((add) => [add, joinedCommand(change.sequence, add)]), ...listedMoves.gone, ...notices, ...moved.filter((command) => command.kind === 'remove')]
   })
