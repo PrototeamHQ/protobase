@@ -64,6 +64,14 @@ describe('applyRows', () => {
     expect(applyRows(held, list, [{ key: { id: '3' }, values: { id: '3' }, effect: 'enter' }])).toBeUndefined()
   })
 
+  it('tells composite text keys apart when their parts hold commas', () => {
+    const pairs = resource('pairs').table('pairs').fields({ a: f.text(), b: f.text() }).primaryKey((r) => [r.a, r.b]).toModel()
+    const pairList: LiveRowsList = { models: { pairs }, model: pairs, fields: ['a', 'b'], labelled: [] }
+    const both = data(page({ a: 'a,b', b: 'c' }, { a: 'a', b: 'b,c' }))
+    const applied = applyRows(both, pairList, [{ key: { a: 'a,b', b: 'c' }, effect: 'leave' }])
+    expect(applied!.pages[0]!.items).toEqual([{ a: 'a', b: 'b,c' }])
+  })
+
   it('reads the list again for a change that names no whole key, or a list that reads none', () => {
     expect(applyRows(held, list, [{ key: {}, effect: 'leave' }])).toBeUndefined()
     expect(applyRows(held, { ...list, fields: ['body', 'sent_at'] }, [{ key: { id: '2' }, effect: 'leave' }])).toBeUndefined()

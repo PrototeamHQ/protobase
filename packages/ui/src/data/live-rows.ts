@@ -42,7 +42,10 @@ export const rowOf = (models: Record<string, ResourceModel>, model: ResourceMode
   return row
 }
 
-const keyText = (model: ResourceModel, row: Row) => model.primaryKey.map((name) => String(row[name])).join(',')
+// A key's parts as one text, each part as its text, encoded so that no two keys share one, such as `['a,b', 'c']` and `['a', 'b,c']`.
+const keyText = (parts: readonly unknown[]) => JSON.stringify(parts.map(String))
+
+const rowKey = (model: ResourceModel, row: Row) => keyText(model.primaryKey.map((name) => row[name]))
 
 // A value of the list's order as a number, by its field's type; undefined where the page cannot order by it.
 const sortValue = (field: FieldModel, value: unknown) => {
@@ -87,14 +90,14 @@ export const applyRows = (data: InfiniteData<ListPage<Row>>, list: LiveRowsList,
   for (const change of changes) {
     const parts = model.primaryKey.map((name) => change.key[column(name)] ?? change.values?.[column(name)])
     if (parts.some((part) => part === undefined || part === null)) return
-    const key = parts.map(String).join(',')
+    const key = keyText(parts)
     if (change.effect === 'leave') {
-      pages = pages.map((page) => ({ ...page, items: page.items.filter((item) => keyText(model, item) !== key) }))
+      pages = pages.map((page) => ({ ...page, items: page.items.filter((item) => rowKey(model, item) !== key) }))
       continue
     }
     const row = change.values && rowOf(models, model, fields, change.values)
     if (!row || !named(row)) return
-    const held = pages.flatMap((page) => page.items).find((item) => keyText(model, item) === key)
+    const held = pages.flatMap((page) => page.items).find((item) => rowKey(model, item) === key)
     if (held) {
       if (order && newestBy! in row && moved(order, row[newestBy!], held[newestBy!])) return
       pages = pages.map((page) => ({ ...page, items: page.items.map((item) => (item === held ? { ...item, ...row } : item)) }))
