@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Publication } from '../realtime/broadcast-hub'
 import { RelayRefusal, type RelayClient } from './relay-commands'
-import { supabaseChannel } from './supabase-join-route'
+import { supabaseChannel } from './supabase-channels'
 
 // A JSON object, which the relay carries; not an array, nor binary bytes, which the broadcast API also takes.
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof ArrayBuffer) && !ArrayBuffer.isView(value)

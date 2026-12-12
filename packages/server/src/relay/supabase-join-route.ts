@@ -6,12 +6,7 @@ import { badRequest, forbidden, HttpProblem, unauthorized } from '../problem'
 import type { ChannelAccess, Extension } from '../realtime/channel-access'
 import { joinKeySession } from './join-key'
 import { RelayRefusal, type RelayClient } from './relay-commands'
-
-/** The relay channel of a supabase-js topic: `sb:<topic>` for a public channel, `sb-private:<topic>` for a private one. */
-export const supabaseChannel = (topic: string, isPrivate: boolean) => `${isPrivate ? 'sb-private' : 'sb'}:${topic}`
-
-// The longest topic whose channel name, with its longer prefix, still fits the relay's 256 bytes.
-const maxTopicBytes = 256 - 'sb-private:'.length
+import { maxTopicBytes, supabaseChannel, supabasePresenceChannel } from './supabase-channels'
 
 type JoinBody = { topic: string; private: boolean; joinKey?: string }
 
@@ -32,12 +27,14 @@ type SupabaseJoinInput = {
 }
 
 /**
- * `POST /` with `{ topic, private?, joinKey? }`: adds the caller's relay socket to the channel of a supabase-js topic,
+ * `POST /` with `{ topic, private?, joinKey? }`: adds the caller's relay socket to the channels of a supabase-js topic,
  * the sign-in session their access token names, or the visitor's anonymous session that `joinKey` proves. A public
- * topic always joins. A private one joins when the policies on `realtime.messages` let the caller read its broadcasts
- * or presence, checked once now, as at a channel's join, and to receive only when they may not send broadcasts there;
- * one they may read nothing of, also for a database without `realtime.messages`, is taken off their socket and refused
- * with `403` and Supabase's message. Answers what the caller may do there, which a new access token asks for again.
+ * topic always joins, its broadcasts and presence on one channel. A private one has its broadcasts and its presence on
+ * a channel each, joined as the policies on `realtime.messages` let the caller read them, checked once now, as at a
+ * channel's join, and to receive only when they may not send there; a part they may not read is taken off their socket.
+ * One they may read nothing of, also for a database without `realtime.messages`, is refused with `403` and Supabase's
+ * message. Answers each part's channel, `null` when not joined, and what the caller may do there, which a new access
+ * token asks for again.
  */
 export const supabaseJoinRoutes = ({ caller, access, sessions, ticketKey, report }: SupabaseJoinInput) => {
   const app = new Hono()
@@ -68,23 +65,32 @@ export const supabaseJoinRoutes = ({ caller, access, sessions, ticketKey, report
       throw error
     })
 
+  // Joins one part of a private topic as the caller may read and send there, or takes it off their socket.
+  const part = async (channel: string, session: string, read: boolean, write: boolean) => {
+    if (!read) {
+      await send('remove', { channel, sessions: [session] })
+      return { channel: null, read, write }
+    }
+    await send('add', { channel, sessions: [session], ...(!write && { send: false as const }) })
+    return { channel, read, write }
+  }
+
   app.post('/', jsonOnly, async (c) => {
     const who = await caller(c.req.raw)
     const body = joinBody(await jsonBody(c))
     const session = sessionOf(who, body.joinKey)
-    const channel = supabaseChannel(body.topic, body.private)
     if (!body.private) {
+      const channel = supabaseChannel(body.topic, false)
       await send('add', { channel, sessions: [session] })
-      return c.json({ channel, broadcast: { read: true, write: true }, presence: { read: true, write: true } })
+      return c.json({ broadcast: { channel, read: true, write: true }, presence: { channel, read: true, write: true } })
     }
     const reads = await access.read(who, body.topic, ['broadcast', 'presence']).catch(denied(new Map<Extension, boolean>()))
-    if (![...reads.values()].some(Boolean)) {
-      await send('remove', { channel, sessions: [session] })
-      throw forbidden('unauthorized', `Unauthorized: You do not have permissions to read from this Channel topic: ${body.topic}`)
-    }
-    const writes = { broadcast: await access.write(who, body.topic, 'broadcast').catch(denied(false)), presence: await access.write(who, body.topic, 'presence').catch(denied(false)) }
-    await send('add', { channel, sessions: [session], ...(!writes.broadcast && { send: false as const }) })
-    return c.json({ channel, broadcast: { read: reads.get('broadcast') === true, write: writes.broadcast }, presence: { read: reads.get('presence') === true, write: writes.presence } })
+    // What they may send is asked only of what they may read.
+    const may = async (extension: Extension) => reads.get(extension) === true && (await access.write(who, body.topic, extension).catch(denied(false)))
+    const broadcast = await part(supabaseChannel(body.topic, true), session, reads.get('broadcast') === true, await may('broadcast'))
+    const presence = await part(supabasePresenceChannel(body.topic), session, reads.get('presence') === true, await may('presence'))
+    if (!broadcast.channel && !presence.channel) throw forbidden('unauthorized', `Unauthorized: You do not have permissions to read from this Channel topic: ${body.topic}`)
+    return c.json({ broadcast, presence })
   })
 
   return app

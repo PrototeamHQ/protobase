@@ -12,7 +12,8 @@ import { openSnapshotDb } from '../../../test-support/sql-snapshot'
 // policies on realtime.messages let the caller read and send there, and no private one on a database without the table.
 const ticketKey = 'supabase-join-test-ticket-key-0123456'
 
-// Supabase's roles, auth.uid() and realtime.messages with realtime.topic(): alice and bob hear the room, alice alone sends.
+// Supabase's roles, auth.uid() and realtime.messages with realtime.topic(): alice and bob hear the room, alice alone
+// sends, and dave sees only who is there.
 const supabaseLike = `
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
@@ -28,6 +29,7 @@ grant usage on schema realtime to anon, authenticated;
 grant select, insert on realtime.messages to anon, authenticated;
 create policy "members hear the room" on realtime.messages for select to authenticated using (realtime.topic() = 'room' and (select auth.uid()) in ('alice', 'bob'));
 create policy "alice sends to the room" on realtime.messages for insert to authenticated with check (realtime.topic() = 'room' and (select auth.uid()) = 'alice');
+create policy "dave sees who is in the room" on realtime.messages for select to authenticated using (realtime.topic() = 'room' and extension = 'presence' and (select auth.uid()) = 'dave');
 `
 
 const person = (sub: string): Caller => ({ role: 'authenticated', claims: { sub, session_id: `session-${sub}`, role: 'authenticated' } })
@@ -56,13 +58,14 @@ describe('the join of a supabase-js topic on a database without realtime.message
 
   it('joins any public topic, a visitor by their join key, and refuses every private one with Supabase’s message', async () => {
     const { join, sessions } = joining(db)
-    expect(await join(visitor, { topic: 'lobby', joinKey: joinKey(ticketKey, 'anonymous:v1') })).toEqual({ status: 200, body: { channel: 'sb:lobby', broadcast: { read: true, write: true }, presence: { read: true, write: true } } })
+    expect(await join(visitor, { topic: 'lobby', joinKey: joinKey(ticketKey, 'anonymous:v1') })).toEqual({ status: 200, body: { broadcast: { channel: 'sb:lobby', read: true, write: true }, presence: { channel: 'sb:lobby', read: true, write: true } } })
     const refused = await join(person('alice'), { topic: 'room', private: true })
     expect(refused.status).toBe(403)
     expect(refused.body.detail).toBe('Unauthorized: You do not have permissions to read from this Channel topic: room')
     expect(sessions.mock.calls).toEqual([
       ['add', { channel: 'sb:lobby', sessions: ['anonymous:v1'] }],
       ['remove', { channel: 'sb-private:room', sessions: ['session-alice'] }],
+      ['remove', { channel: 'sb-presence:room', sessions: ['session-alice'] }],
     ])
   })
 
@@ -82,15 +85,25 @@ describe('the join of a private supabase-js topic', () => {
     db = pg.db
   })
 
-  it('adds a reader as the policies on realtime.messages say, to receive only when they may not send, and refuses the rest', async () => {
+  it('adds a reader to each part the policies on realtime.messages let them read, to receive only where they may not send, and refuses the rest', async () => {
     const { join, sessions } = joining(db)
-    expect(await join(person('alice'), { topic: 'room', private: true })).toEqual({ status: 200, body: { channel: 'sb-private:room', broadcast: { read: true, write: true }, presence: { read: true, write: true } } })
-    expect(await join(person('bob'), { topic: 'room', private: true })).toEqual({ status: 200, body: { channel: 'sb-private:room', broadcast: { read: true, write: false }, presence: { read: true, write: false } } })
+    const both = (write: boolean) => ({ broadcast: { channel: 'sb-private:room', read: true, write }, presence: { channel: 'sb-presence:room', read: true, write } })
+    expect(await join(person('alice'), { topic: 'room', private: true })).toEqual({ status: 200, body: both(true) })
+    expect(await join(person('bob'), { topic: 'room', private: true })).toEqual({ status: 200, body: both(false) })
+    expect(await join(person('dave'), { topic: 'room', private: true })).toEqual({
+      status: 200,
+      body: { broadcast: { channel: null, read: false, write: false }, presence: { channel: 'sb-presence:room', read: true, write: false } },
+    })
     expect((await join(person('carol'), { topic: 'room', private: true })).status).toBe(403)
     expect(sessions.mock.calls).toEqual([
       ['add', { channel: 'sb-private:room', sessions: ['session-alice'] }],
+      ['add', { channel: 'sb-presence:room', sessions: ['session-alice'] }],
       ['add', { channel: 'sb-private:room', sessions: ['session-bob'], send: false }],
+      ['add', { channel: 'sb-presence:room', sessions: ['session-bob'], send: false }],
+      ['remove', { channel: 'sb-private:room', sessions: ['session-dave'] }],
+      ['add', { channel: 'sb-presence:room', sessions: ['session-dave'], send: false }],
       ['remove', { channel: 'sb-private:room', sessions: ['session-carol'] }],
+      ['remove', { channel: 'sb-presence:room', sessions: ['session-carol'] }],
     ])
   })
 })
