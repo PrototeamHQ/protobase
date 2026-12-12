@@ -1,4 +1,4 @@
-import type { StandardSchema } from '../functions/read-json'
+import type { StandardSchema } from '../functions/validate'
 import { checkedSend, isPlainRecord, maxRecipients, NotificationSendError, type CheckedSend } from './send-input'
 
 /**

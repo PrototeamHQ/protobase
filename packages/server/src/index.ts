@@ -196,6 +196,7 @@ export { checkSourceNames, sourceOptions, sourcesFor, sourcesVariable, type Sour
 export {
   defineFunction,
   type ApiFunction,
+  type BodyOption,
   type CorsOptions,
   type FunctionApp,
   type FunctionCaller,
@@ -208,6 +209,7 @@ export {
   type PublicFunctionContext,
   type PublicFunctionHandler,
   type PublicFunctionOptions,
+  type WithBody,
 } from './functions/define-function'
 export type { FunctionSocket, SocketEvents } from './functions/function-socket'
 export type { CallBackend, CallsOptions, LiveKitBackend } from './calls/calls-options'
@@ -216,7 +218,8 @@ export type { CallMember } from './calls/call-member'
 export type { FunctionRecords } from './functions/records'
 export type { ChannelBroadcast, ChannelSender } from './channels/channel-sender'
 export { functionApp, type FunctionEnv, type PublicFunctionEnv } from './functions/function-app'
-export { readJson, type StandardSchema } from './functions/read-json'
+export { readJson } from './functions/read-json'
+export { validate, type StandardSchema } from './functions/validate'
 export { verifySignature, verifyStandardWebhook, type SignatureOptions, type StandardWebhookOptions } from './functions/verify-signature'
 export { requireEnv } from './functions/require-env'
 export { backgroundSettled, waitUntil } from './functions/wait-until'
