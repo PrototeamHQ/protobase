@@ -10,7 +10,7 @@ import { useAccountData } from './use-account-data'
  * devices the platform links, when it links any.
  */
 export const DevicesBlock = () => {
-  const { session, staffSignIn, deviceLinks } = useAuth()
+  const { session, staffSignIn, deviceLinks, signInProviders } = useAuth()
   const { account } = session
   const read = useCallback(async () => {
     const [sessions, links] = await Promise.all([account.sessions(), deviceLinks ? account.deviceLinks() : []])
@@ -23,6 +23,7 @@ export const DevicesBlock = () => {
       sessions={data.sessions}
       links={data.links}
       operator={staffSignIn}
+      providers={signInProviders}
       onSignOut={(token) => account.revokeSession(token).then(reload)}
       onSignOutOthers={() => account.revokeOtherSessions().then(reload)}
       onSignOutLink={(id) => account.signOutDeviceLink(id).then(reload)}

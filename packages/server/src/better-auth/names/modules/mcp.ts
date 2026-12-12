@@ -4,7 +4,7 @@ import { field, type ColumnDeclaration, type ModuleDeclaration } from '../declar
 const fields = <Column extends string>(...columns: Column[]) =>
   Object.fromEntries(columns.map((column) => [column, field(column.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()))])) as Record<Column, ColumnDeclaration>
 
-/** The OAuth provider MCP clients and the OpenID provider's clients sign in through: its clients, resources, tokens and consents. */
+/** The OAuth provider MCP clients and the OpenID provider's clients sign in through: its clients, resources, tokens and consents, and the origins each session got ID tokens for. */
 export const mcp = {
   id: 'mcp',
   requires: ['auth'],
@@ -54,5 +54,12 @@ export const mcp = {
       indexes: ['oauth_consent_client_id_idx', 'oauth_consent_user_id_idx'],
     },
     oauth_client_assertion: { model: 'oauthClientAssertion', scope: 'global', columns: fields('expires_at') },
+    // Written and read by `openid-provider/session-audiences.ts` alone: each origin the token exchange issued an ID token
+    // for in a session of the provider's, with the subject it named, which the session's back-channel logout reaches.
+    session_audience: {
+      scope: 'global',
+      columns: { session_id: field('sessionId'), audience: field('audience'), subject: field('subject'), created_at: field('createdAt') },
+      indexes: ['session_audience_session_id_audience_uidx'],
+    },
   },
 } as const satisfies ModuleDeclaration

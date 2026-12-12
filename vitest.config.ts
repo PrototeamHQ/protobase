@@ -45,6 +45,7 @@ const mocking = [
   'packages/server/src/functions/require-env.test.ts',
   'packages/server/src/mail/define-email.test.ts',
   'packages/server/src/mail/smtp-mailer.test.ts',
+  'packages/server/src/mcp/mcp-actions.test.ts',
   'packages/server/src/mcp/mcp-server.test.ts',
   'packages/server/src/notifications/senders-of-connect.test.ts',
   'packages/server/src/workflows/workflow-trace-route.test.ts',
@@ -114,6 +115,7 @@ const snapshotIsolated = [
   'packages/server/tests/mail-senders.test.ts',
   'packages/server/tests/many-users.test.ts',
   'packages/server/tests/personal-mail-no-provider.test.ts',
+  'packages/server/tests/mcp-actions.test.ts',
   'packages/server/tests/mcp-app-instructions.test.ts',
   'packages/server/tests/mcp-comments.test.ts',
   'packages/server/tests/mcp-endpoint.test.ts',
@@ -156,6 +158,11 @@ const snapshotIsolated = [
   'packages/server/tests/openid-token-exchange-refusals.test.ts',
   'packages/server/tests/openid-token-exchange-audiences.test.ts',
   'packages/server/tests/openid-declared-clients.test.ts',
+  'packages/server/tests/openid-session-ids.test.ts',
+  'packages/server/tests/openid-backchannel-logout.test.ts',
+  'packages/server/tests/platform-backchannel-logout.test.ts',
+  'packages/server/tests/platform-backchannel-logout-sign-ins.test.ts',
+  'packages/server/tests/platform-token-sign-in-sessions.test.ts',
   'packages/server/tests/provider-second-step.test.ts',
   'packages/server/tests/plugins.test.ts',
   'packages/server/tests/session-token-answers.test.ts',
@@ -294,8 +301,8 @@ export default defineConfig({
         },
       },
       {
-        // A project made by `npm create protobase` on a Supabase database it shares with Supabase Auth, on Supabase's
-        // Postgres image with its own init and Supabase Auth: `tests/supabase-auth/stack.sh start <name>` starts them.
+        // A project made by `npm create protobase` on a Supabase database it shares with Supabase Auth, both replayed on
+        // the tests' Postgres from tests/supabase-auth/recording/: `bun run test:supabase-auth`.
         extends: true,
         test: {
           name: 'supabase-auth',

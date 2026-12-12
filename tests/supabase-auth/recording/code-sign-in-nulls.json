@@ -1,0 +1,58 @@
+[
+  {
+    "column": "instance_id",
+    "status": 500
+  },
+  {
+    "column": "aud",
+    "status": 500
+  },
+  {
+    "column": "role",
+    "status": 500
+  },
+  {
+    "column": "confirmation_token",
+    "status": 500
+  },
+  {
+    "column": "recovery_token",
+    "status": 500
+  },
+  {
+    "column": "email_change_token_new",
+    "status": 500
+  },
+  {
+    "column": "email_change",
+    "status": 500
+  },
+  {
+    "column": "created_at",
+    "status": 500
+  },
+  {
+    "column": "updated_at",
+    "status": 500
+  },
+  {
+    "column": "phone_change",
+    "status": 500
+  },
+  {
+    "column": "phone_change_token",
+    "status": 500
+  },
+  {
+    "column": "email_change_token_current",
+    "status": 500
+  },
+  {
+    "column": "email_change_confirm_status",
+    "status": 500
+  },
+  {
+    "column": "reauthentication_token",
+    "status": 500
+  }
+]

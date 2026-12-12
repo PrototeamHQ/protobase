@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ActionModel, ResourceModel } from '@protobase/schema'
 import type { BulkAction, GridRow, RowAction } from '../../data-grid'
-import { actionFor } from '../pages/action-href'
+import { actionFor } from '@protobase/layout'
 import { actionLink } from '../pages/action-link'
 import { ActionPrompt, isDanger, opensDialog } from '../pages/action-prompt'
 import type { LayoutRecord } from '../pages/record-scope'
