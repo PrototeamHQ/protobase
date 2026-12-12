@@ -62,11 +62,19 @@ const initdb = (server: PostgresServer) => {
 /** Whether the data folder holds a database cluster yet. */
 export const hasCluster = (data: string) => existsSync(path.join(data, 'PG_VERSION'))
 
-/** Makes the data folder on the first run and starts the server, or keeps the one already running there. */
+/**
+ * Makes the data folder on the first run and starts the server, or keeps the one already running there. A start that
+ * fails, such as one that outlasts pg_ctl's wait while the server goes on starting, stops what it started.
+ */
 export const startPostgres = (server: PostgresServer) => {
   if (!hasCluster(server.data)) initdb(server)
   if (isPostgresRunning(server)) return
-  run(server, 'pg_ctl', ['start', '-w', '-D', server.data, '-l', server.log, '-o', serverOptions(server.port)])
+  try {
+    run(server, 'pg_ctl', ['start', '-w', '-D', server.data, '-l', server.log, '-o', serverOptions(server.port)])
+  } catch (error) {
+    stopPostgres(server)
+    throw error
+  }
 }
 
 /**
