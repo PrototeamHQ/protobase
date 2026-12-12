@@ -6,7 +6,7 @@ import type { McpWrites } from './mcp-writes'
 
 const db = {} as Db
 const names = (sql: boolean, roles: string[], writes: McpWrites = false) => mcpTools({ db, sql, writes })({ user: { id: 1, roles } }).map((tool) => tool.name)
-const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record']
+const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record', 'get_action']
 
 describe('mcpTools', () => {
   it('offers read-only SQL only with sql on, to a caller who sees the assistant', () => {
@@ -18,24 +18,25 @@ describe('mcpTools', () => {
   })
 
   it('offers the write tools after the read tools to any role with writes on', () => {
-    expect(names(false, ['sales'], true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write'])
-    expect(names(true, ['admin'], true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_read_only_query'])
+    expect(names(false, ['sales'], true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action'])
+    expect(names(true, ['admin'], true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action', 'run_read_only_query'])
   })
 
   it('offers the write tools on the listed resources only with writes limited', () => {
-    expect(names(false, ['admin'], { resources: ['tasks'] })).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write'])
+    expect(names(false, ['admin'], { resources: ['tasks'] })).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action'])
     const writeTools = mcpTools({ db, sql: false, writes: { resources: ['tasks'] } })({ user: { id: 1, roles: ['admin'] } }).slice(records.length)
-    const batch = writeTools.pop()
+    const [batch, runAction] = writeTools.splice(-2)
     expect(batch!.description).toMatch(/It writes only tasks\.$/)
+    expect(runAction!.description).toMatch(/It writes only tasks\.$/)
     const limited = expect.objectContaining({ description: 'The resource\'s name: one of tasks.' })
-    expect(writeTools.map((tool) => (tool.parameters as { properties: Record<string, unknown> }).properties.resource)).toEqual([limited, limited, limited])
+    expect([...writeTools, runAction!].map((tool) => (tool.parameters as { properties: Record<string, unknown> }).properties.resource)).toEqual([limited, limited, limited, limited])
   })
 
   it('offers the workflow tools with workflows on, the ones that save and run them only with writes on', () => {
     const tools = (writes: McpWrites) => mcpTools({ db, sql: false, writes, workflows: { types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [] } })({ user: { id: 1, roles: ['sales'] } }).map((tool) => tool.name)
     const reads = ['list_workflow_types', 'list_workflows', 'get_workflow', 'validate_workflow', 'get_workflow_run', 'list_connections']
     expect(tools(false)).toEqual([...records, ...reads])
-    expect(tools(true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', ...reads, 'create_workflow', 'update_workflow', 'run_workflow', 'enable_workflow'])
+    expect(tools(true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action', ...reads, 'create_workflow', 'update_workflow', 'run_workflow', 'enable_workflow'])
     expect(names(false, ['sales'], true)).not.toContain('list_workflows')
   })
 
@@ -44,15 +45,15 @@ describe('mcpTools', () => {
     const tools = (writes: McpWrites) => mcpTools({ db, sql: false, writes, workflows: { types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [], customSteps } })({ user: { id: 1, roles: ['sales'] } }).map((tool) => tool.name)
     const reads = ['list_workflow_types', 'list_workflows', 'get_workflow', 'validate_workflow', 'get_workflow_run', 'list_connections', 'get_custom_step', 'list_runners']
     expect(tools(false)).toEqual([...records, ...reads])
-    expect(tools(true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', ...reads, 'create_workflow', 'update_workflow', 'run_workflow', 'enable_workflow', 'save_custom_step', 'test_custom_step', 'create_runner_token'])
+    expect(tools(true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action', ...reads, 'create_workflow', 'update_workflow', 'run_workflow', 'enable_workflow', 'save_custom_step', 'test_custom_step', 'create_runner_token'])
   })
 
   it('offers list_comments where a resource takes comments, and add_comment after the write tools with writes on', () => {
     const tools = (writes: McpWrites, commented: string[]) => mcpTools({ db, sql: false, writes, commented })({ user: { id: 1, roles: ['sales'] } }).map((tool) => tool.name)
     expect(tools(false, [])).toEqual(records)
     expect(tools(false, ['tasks'])).toEqual([...records, 'list_comments'])
-    expect(tools(true, ['tasks'])).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'list_comments', 'add_comment'])
-    expect(tools({ resources: ['labels'] }, ['tasks'])).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'list_comments'])
+    expect(tools(true, ['tasks'])).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action', 'list_comments', 'add_comment'])
+    expect(tools({ resources: ['labels'] }, ['tasks'])).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action', 'list_comments'])
   })
 
   it("offers the app's own tools after the built-in ones, whatever writes says", () => {
@@ -60,7 +61,7 @@ describe('mcpTools', () => {
     const own = [tool('send_invoice'), tool('usage')]
     const tools = (writes: McpWrites) => mcpTools({ db, sql: true, writes, own })({ user: { id: 1, roles: ['admin'] } }).map((entry) => entry.name)
     expect(tools(false)).toEqual([...records, 'run_read_only_query', 'send_invoice', 'usage'])
-    expect(tools(true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_read_only_query', 'send_invoice', 'usage'])
+    expect(tools(true)).toEqual([...records, 'create_record', 'update_record', 'delete_record', 'batch_write', 'run_action', 'run_read_only_query', 'send_invoice', 'usage'])
     expect(mcpTools({ db, sql: true, writes: false, own })({ user: { id: 1, roles: ['sales'] } }).map((entry) => entry.name)).toEqual([...records, 'send_invoice', 'usage'])
   })
 

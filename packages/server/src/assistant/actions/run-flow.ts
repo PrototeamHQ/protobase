@@ -1,0 +1,103 @@
+import { scopeValue } from '@protobase/layout'
+import type { FlowStep } from '@protobase/schema'
+import { flowBody, type Locale } from '@protobase/schema/internal'
+import type { WriteTexts } from '../write-prompts'
+import { functionErrors, type InputError } from './answer-errors'
+import type { ActionTarget } from './action-target'
+import { flowApprovalFields } from './approval-answers'
+import { settledDefaults, walkDialog, type DialogInput, type WalkedDialog } from './dialog-walk'
+import { choiceIds, flowAnswerErrors } from './flow-answers'
+import { describeFlow, flowParts, servedDialog } from './flow-walk'
+import { messages } from '../../locale/messages'
+
+const text = messages('assistant/action')
+
+/** What a run is before it is approved: the answers it lists, or why it is refused; then what runs it once approved. */
+export type PreparedRun = { errors: InputError[]; fields: Array<{ label: string; value: string }>; run: () => Promise<string> }
+
+type CallStep = Extract<FlowStep, { call: string }>
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// The errors of a dialog's failed reads, under the inputs they name, as the dialog shows them
+const readErrors = (walked: WalkedDialog, labels: ReadonlyMap<string, string>, texts: Parameters<typeof functionErrors>[2]) =>
+  walked.failed.flatMap(({ answer }) => functionErrors(answer.errors.length > 0 ? answer.errors : [{ code: answer.slug, message: answer.message }], labels, texts))
+
+const labelsOf = (inputs: readonly DialogInput[]) => new Map(inputs.map((input) => [input.name, input.label]))
+
+/**
+ * A flow on the record with `answers`, by input name, or for a flow that opens several dialogs by dialog name, as each
+ * dialog keeps a form of its own. Before it is approved, the first dialog is walked with its answers and checked as it
+ * checks them when no call comes before it, and the others are checked as far as can be told before their reads. Once
+ * approved, it runs as the browser does: the calls before the first dialog, then each dialog walked with its own
+ * answers, after the calls before it, and checked, then its calls, each body filled from the record and the answers and
+ * reads of the dialogs so far. The first refusal stops it: the problem a call answers, worded as the dialog words it
+ * under the inputs it names, or the answers a later dialog refuses, with the calls that ran before it.
+ */
+export const prepareFlow = async (target: ActionTarget, answers: Record<string, unknown>, words: WriteTexts, locale: Locale): Promise<PreparedRun> => {
+  const { action, resource, catalog, read, actions } = target
+  if (action.run?.kind !== 'flow') throw new Error('Not a flow')
+  const { lead, parts } = flowParts(action.run.steps)
+  const call = (fn: string, query: Record<string, string>) => actions.call(fn, { method: 'GET', query })
+  const several = parts.length > 1
+  const answersOf = (dialog: string) => (several ? (isObject(answers[dialog]) ? answers[dialog] : {}) : answers)
+  const formOf = (dialog: string) => ({ ...settledDefaults(servedDialog(catalog, dialog, resource).tree), ...answersOf(dialog) })
+  const walk = (dialog: string) => walkDialog(servedDialog(catalog, dialog, resource).tree, { record: read.record, form: formOf(dialog), data: {} }, call, catalog.texts)
+  const checked = (dialog: string, walked: WalkedDialog, form: Record<string, unknown>) => [...flowAnswerErrors(walked.inputs, answersOf(dialog), form, catalog.texts, locale), ...readErrors(walked, labelsOf(walked.inputs), catalog.texts)]
+
+  // Before anything runs: the first dialog whole when no call comes before it, the others without their reads' choices
+  const described = await describeFlow(action.run.steps, resource, catalog, read.record, call)
+  const first = parts[0] && lead.length === 0 ? await walk(parts[0].dialog) : undefined
+  // A flow with several dialogs takes answers by dialog name, and one with none takes no answers at all
+  const strays = several
+    ? Object.keys(answers).filter((name) => !parts.some((part) => part.dialog === name)).map((name): InputError => ({ input: name, message: text(locale)('noSuchDialog', { name }) }))
+    : parts.length === 0
+      ? Object.keys(answers).map((name): InputError => ({ input: name, message: text(locale)('noSuchInput', { name }) }))
+      : []
+  const errors = [
+    ...strays,
+    ...parts.flatMap((part, index) => {
+      if (index === 0 && first) return checked(part.dialog, first, formOf(part.dialog))
+      const inputs = described.dialogs[index]!.inputs.map(({ choices: _choices, ...input }) => input)
+      return flowAnswerErrors(inputs, answersOf(part.dialog), formOf(part.dialog), catalog.texts, locale)
+    }),
+  ]
+  // The choices' names from the walk that runs, for the first dialog; a later one's reads run after the approval, so its choices show by id
+  const approvedInputs = (index: number) => (index === 0 && first ? first.inputs : described.dialogs[index]!.inputs.map(({ choices: _choices, ...input }) => input))
+  const fields = parts.flatMap((part, index) => {
+    const title = described.dialogs[index]!.tree.props.title
+    return flowApprovalFields(approvedInputs(index), formOf(part.dialog)).map((field) => (several && typeof title === 'string' ? { ...field, label: `${title} › ${field.label}` } : field))
+  })
+
+  const run = async () => {
+    const ran: Array<{ call: string; answer: unknown }> = []
+    const scope = { stack: [], root: read.record, form: {} as Record<string, unknown>, data: {} as Record<string, unknown> }
+    const labels = new Map<string, string>()
+    // Each call in turn, its body filled from what the dialogs so far answered; the refusal it answers, if any
+    const calls = async (steps: readonly CallStep[]) => {
+      for (const step of steps) {
+        const answer = await actions.call(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+        if (!answer.ok) return JSON.stringify({ error: answer.slug, message: answer.message, errors: functionErrors(answer.errors, labels, catalog.texts), ran })
+        ran.push({ call: step.call, answer: answer.value })
+      }
+      return
+    }
+    const refusedLead = await calls(lead)
+    if (refusedLead) return refusedLead
+    for (const [index, part] of parts.entries()) {
+      const form = formOf(part.dialog)
+      const walked = index === 0 && first ? first : await walk(part.dialog)
+      const refused = checked(part.dialog, walked, form)
+      if (refused.length > 0) return JSON.stringify({ error: 'invalid-input', message: text(locale)('refusedAnswers'), errors: refused, ran })
+      for (const input of walked.inputs) labels.set(input.name, input.label)
+      // Each input of this dialog replaces an earlier dialog's of that name, an unanswered one with nothing, as the browser merges its form
+      const unanswered = Object.fromEntries(walked.inputs.map((input) => [input.name, undefined]))
+      scope.form = { ...scope.form, ...unanswered, ...choiceIds(walked.inputs, form) }
+      scope.data = { ...scope.data, ...walked.data }
+      const refusedCall = await calls(part.calls)
+      if (refusedCall) return refusedCall
+    }
+    return JSON.stringify({ ran })
+  }
+  return { errors, fields, run }
+}

@@ -2663,6 +2663,36 @@
                     }
                   ]
                 },
+                "sign_in_provider": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "sign_in_sid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "device_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
                 "active_organization_id": {
                   "anyOf": [
                     {
@@ -4837,6 +4867,68 @@
           },
           "additionalProperties": false
         },
+        "session_audience": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            },
+            "columns": {
+              "type": "object",
+              "properties": {
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "session_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "audience": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "subject": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "mail_sender": {
           "type": "object",
           "properties": {
@@ -5806,11 +5898,12 @@
           ]
         },
         "subject": {
-          "description": "What an ID token's `sub` names: `user`, the person's id here, the same for every client and sign-in; or `grant`, an\nid of the client's grant, new on each fresh sign-in at the provider and kept across its refresh tokens and token\nexchanges, never the person's id, so each sign-in of a phone app is a device of its own to the apps that take its\ntokens. Default `user`.",
+          "description": "What an ID token's `sub` names: `user`, the person's id here, the same for every client and sign-in; or `grant`, an\nid of the client's grant, new on each fresh sign-in at the provider and kept across its refresh tokens and token\nexchanges, never the person's id, so each sign-in of a phone app is a device of its own to the apps that take its\ntokens; or `address`, a hash of the person's verified address, the same for every client and sign-in, and again for\na person who deletes their account and signs up with the same address. Default `user`.",
           "anyOf": [
             {
               "enum": [
                 "user",
+                "address",
                 "grant"
               ]
             },
@@ -5984,6 +6077,17 @@
             }
           ]
         },
+        "audience": {
+          "description": "The audience the tokens must name; default `issuer`, the app's own tokens.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
         "jwksUrl": {
           "description": "Or its JWKS endpoint, for an API that runs apart from the auth server. Needs `issuer`.",
           "anyOf": [
@@ -6007,17 +6111,6 @@
               "items": {
                 "$ref": "#/definitions/TrustedApp"
               }
-            },
-            {
-              "$ref": "#/definitions/EnvValue"
-            }
-          ]
-        },
-        "audience": {
-          "description": "The audience the tokens must name; default `issuer`, the app's own tokens.",
-          "anyOf": [
-            {
-              "type": "string"
             },
             {
               "$ref": "#/definitions/EnvValue"

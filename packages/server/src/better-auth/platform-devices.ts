@@ -4,12 +4,11 @@ import { decodeJwt } from 'jose'
 import * as z from 'zod'
 import type { AuthContext } from './organizations/store'
 import { deviceLinkRows, endDeviceSessions } from './platform-device-store'
+import { secondStepNote, secondStepPaths, secondStepSeconds, setTwoFactorIdentifier, twoFactorCookie } from './second-step-notes'
+import { deviceNameClaim } from './session-sign-in'
 import type { SignInRefusal } from './sign-in-enforcement'
 import { isStaffSession } from './staff-checks'
 import type { BetterAuthNames } from './names/better-auth-names'
-
-/** The claim of a device provider's ID token that names the device, such as "Sanne's phone", shown on the account page. */
-export const deviceNameClaim = 'device_name'
 
 /** Better Auth's model for the device accounts people signed out of: one row per provider and subject. */
 export const refusedAccountModel = 'refusedAccount'
@@ -45,33 +44,13 @@ export const saveDeviceSession = async (stores: Stores, session: { id: string; t
 }
 
 // A device sign-in that waits for the second step, by the identifier of its two-factor cookie, until the step is taken.
-const pendingIdentifier = (twoFactorIdentifier: string) => `protobase-device-second-step-${twoFactorIdentifier}`
+const pendingDevice = secondStepNote<{ providerId: string; subject: string }>('protobase-device-second-step-')
 
 /** Notes that the sign-in waiting for its second step under `twoFactorIdentifier` is the device `subject` of `providerId`. */
-export const savePendingDevice = async ({ internalAdapter }: Pick<Stores, 'internalAdapter'>, twoFactorIdentifier: string, device: { providerId: string; subject: string }, expiresAt: Date) => {
-  await internalAdapter.createVerificationValue({ identifier: pendingIdentifier(twoFactorIdentifier), value: JSON.stringify(device), expiresAt })
-}
+export const savePendingDevice = pendingDevice.save
 
 /** The device the sign-in waiting under `twoFactorIdentifier` began with, if any, which the note then forgets. */
-export const takePendingDevice = async ({ internalAdapter }: Pick<Stores, 'internalAdapter'>, twoFactorIdentifier: string) => {
-  const note = await internalAdapter.findVerificationValue(pendingIdentifier(twoFactorIdentifier))
-  if (!note) return
-  await internalAdapter.deleteVerificationByIdentifier(pendingIdentifier(twoFactorIdentifier))
-  return JSON.parse(note.value) as { providerId: string; subject: string }
-}
-
-// The two-factor plugin's cookie, which names the sign-in waiting for its second step, and how long it lasts by default.
-const twoFactorCookie = 'two_factor'
-const secondStepSeconds = 600
-// The endpoints that take the second step and start the session it was waiting for.
-const secondStepPaths = ['/two-factor/verify-totp', '/two-factor/verify-otp', '/two-factor/verify-backup-code']
-
-// The identifier of the two-factor cookie an answer sets, its signed value being `<identifier>.<signature>`.
-const setTwoFactorIdentifier = (headers: Headers | null | undefined, name: string) => {
-  const line = headers?.getSetCookie().find((cookie) => cookie.startsWith(`${name}=`))
-  const value = line && decodeURIComponent(line.slice(name.length + 1).split(';')[0]!)
-  return value ? value.slice(0, value.lastIndexOf('.')) || undefined : undefined
-}
+export const takePendingDevice = pendingDevice.take
 
 // The device a token sign-in posted for one of `providers`, by its subject: the token was verified before Better Auth
 // signed in with it (`idTokenSignInPlugin`).
