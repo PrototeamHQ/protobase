@@ -41,6 +41,16 @@ describe('presence state', () => {
     expect(Object.keys(presence.list())).toEqual(['ann', 'cy'])
   })
 
+  it('keeps keys such as __proto__ and constructor as any other', () => {
+    const presence = presenceState(() => {})
+    presence.hear('presence_state', JSON.parse('{"__proto__":{"metas":[{"phx_ref":"p1","name":"P"}]}}') as Record<string, unknown>)
+    presence.hear('presence_diff', { joins: { constructor: { metas: [meta('c1', 'C')] } }, leaves: { toString: { metas: [meta('t1', 'T')] } } })
+    expect(Object.entries(presence.list())).toEqual([
+      ['__proto__', [{ presence_ref: 'p1', name: 'P' }]],
+      ['constructor', [{ presence_ref: 'c1', name: 'C' }]],
+    ])
+  })
+
   it('takes no other frame, and forgets everyone once cleared', () => {
     const presence = presenceState(() => {})
     expect(presence.hear('presence_diff', { joins: [] })).toBe(false)
