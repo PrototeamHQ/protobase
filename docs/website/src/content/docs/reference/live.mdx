@@ -34,10 +34,6 @@ Connecting again with `?after=<cursor>` catches up on what was missed while disc
 
 ## Live tokens
 
-:::caution[In development]
-Live tokens and the pages that subscribe with them over the relay are in development.
-:::
-
 A list or record read of a live resource gives a live token on request: `GET /api/v1/<resource>`, `GET /api/v1/<resource>/<key>`, the list under a record and `:search` take RFC 7240 `Prefer: live`, or `?live=1` where a page cannot set headers. `Prefer: live; every=1000` asks for a token that hears at most once per that many milliseconds (100 to 60,000), the latest change of each row, as a sidebar that only shows what changed needs. The relay's changes service then sends the first change after a quiet interval at once and the rest at the interval's next tick, together, the latest of each row by the table's key. A changes service that cannot bundle refuses such a query. The answer then has `Preference-Applied: live` and the token in `Protobase-Live`. Without the request the server resolves and encrypts nothing. These reads answer `Vary: Prefer`, so a cache keeps the two answers apart, and the API's CORS allows `Prefer` and exposes `Protobase-Live` and `Preference-Applied`.
 
 The token is a JWE (`dir`, A256GCM), so its holder can neither read nor change it. It holds:
@@ -63,9 +59,7 @@ The server gives no token, and no `Preference-Applied`, when it cannot write the
 
 ### Refreshing access
 
-:::caution[In development]
-Pages read again on a refresh. Only pages of an app with the relay join with the new tokens; under `protobase dev`, and in an app without the relay, nothing takes them yet.
-:::
+<gap>Under `protobase dev`, and in an app without the relay, pages cannot join with the new tokens: they read again on a refresh, and only pages of an app with the relay join with them.</gap>
 
 `live.refresh({ user })`, on the context of an [API function](/guides/api-functions/), also one served for supabase-js, and of a function a webhook subscription calls, tells the open pages of the user with that id to read everything they show again, which gives them new tokens for their access as it is now. Call it once a change of their roles or memberships has committed. It writes a notice in its own transaction, so a page that reconnects with `?after=` still gets it; with the relay, it publishes `refresh` to the user on the relay's `people` channel, and the page also reads again each time its socket connects again. In an app without a live resource or calls it does nothing.
 
@@ -81,19 +75,13 @@ A resource the relay cannot keep live is read again every 30 seconds instead, an
 
 ### List queries
 
-:::caution[In development]
-List queries are in development: only the admin app's conversations, threads and sidebar marks follow them, and the rows of a list ordered other than newest first, or of a field the change stream cannot give, read the list again.
-:::
-
 A page can also follow one list query rather than a whole resource, and change what it shows from the rows that come, with no read. [`client.list(resource, { live: true })`](/reference/client/) reads with `Prefer: live` and gives the read's token as the page's `liveToken`; `client.relay.query({ topic, token, onRows, onStale })` joins the live topic `live:<topic>` with it, so the relay registers the query from that read's snapshot. Each transaction's changes then come to `onRows` as rows of the query: `{ key, values, effect }`, with `values` by column as Postgres writes them in text, and `effect` `enter` or `update` for a row the query keeps with those values and `leave` for one it no longer holds, a deleted one too. `onStale` asks for a new read, with a new token, when the topic cannot carry on from the read the page holds: it was refused or closed, or the socket connected again after a drop. `onRefused` hears instead when the relay's changes service refused the query, which it will refuse again however often it is read, such as one it has no way to look up: the admin app then reads that list again every 30 seconds, as it does a resource the relay cannot keep live, rather than joining again.
 
-The admin app's conversation pages follow their messages and each open thread this way. A new message goes on top, a changed one takes its values and a deleted one goes, without reading the conversation again; a row with a field the change stream cannot give, such as a lookup, reads it again. Those pages' resource is then not followed as a whole too. A conversation whose tab has been hidden for a minute leaves its messages' topic, and reads them again, with a new token, when the tab shows again, so a page in a background tab takes no part in a busy conversation's traffic; the socket stays open.
+The admin app's conversation pages follow their messages and each open thread this way. A new message goes on top, a changed one takes its values and a deleted one goes, without reading the conversation again; a row with a field the change stream cannot give, such as a lookup, reads it again. <gap>A list ordered other than newest first cannot take its rows from the change stream, and reads the list again, because placing a row in another order is not implemented.</gap> Those pages' resource is then not followed as a whole too. A conversation whose tab has been hidden for a minute leaves its messages' topic, and reads them again, with a new token, when the tab shows again, so a page in a background tab takes no part in a busy conversation's traffic; the socket stays open.
 
 ## Resources backed by a view
 
-:::caution[Experimental]
 A view's change names no record, so the [Realtime socket](/reference/supabase-realtime/) does not send it.
-:::
 
 A resource backed by a database view, such as a chat thread that merges messages and replies, updates live when the tables it reads change. A view takes no trigger, so name the resources it reads with `.live({ reads })`: a change in any of them refreshes the view's open lists, record pages and related lists, and a change in another table does not. <gap>`protobase migration` cannot refuse a trigger on a resource backed by a view before Postgres refuses it as the file applies because reading which tables are views without a database is not implemented.</gap>
 
