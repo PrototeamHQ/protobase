@@ -8,7 +8,7 @@ describe('liveRefresh', () => {
     expect(write).toHaveBeenCalledWith(['u1'])
   })
 
-  it('does nothing in an app without a live stream', async () => {
+  it('does nothing in an app without the relay', async () => {
     await expect(liveRefresh(undefined).refresh({ user: 'u1' })).resolves.toBeUndefined()
   })
 })

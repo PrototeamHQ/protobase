@@ -77,7 +77,7 @@ Nothing to do but step 2 of the loop, which writes their capture triggers.
 
 ### Realtime tables
 
-Give each table a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code). A table without a primary key needs one first, as a migration, only when the user agrees. See [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
+Give each table a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code), so open pages hear of its changes over the realtime relay. A table without a primary key needs one first, as a migration, only when the user agrees. See [Live updates](../protobase/references/reference/live.md).
 
 ### Vault secrets
 

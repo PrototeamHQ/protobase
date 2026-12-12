@@ -45,9 +45,9 @@ const policySql = (policy: RealtimePolicy) => {
 
 /**
  * The migration that makes Supabase's `realtime` schema (`realtimeSchemaSql`) with the source's policies on
- * `realtime.messages`, which decide who may join, hear and send on a private channel of `/api/sb/realtime/v1`. The
- * role that applies it owns the table; the server's probes, and its reads of the messages the database broadcasts,
- * need the app's database role to own it or to bypass row security.
+ * `realtime.messages`, which decide who may join, hear and send on a private Realtime channel. The role that applies
+ * it owns the table, so the app's database role, which reads the messages the database broadcasts, owns it or bypasses
+ * row security.
  */
 export const realtimeMigration = (policies: readonly RealtimePolicy[]) =>
   [

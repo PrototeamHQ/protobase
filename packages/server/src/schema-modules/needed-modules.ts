@@ -69,7 +69,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // refreshed by one.
   const changes = captured.some(capturedBy(captured))
   const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
-  // The history and notices tables live in the changes schema too; rings reach open pages through the notices.
+  // The history table lives in the changes schema too.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
   // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use
   // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
@@ -83,7 +83,6 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.models.some((model) => model.history) && { history: events }),
     ...(derivedNames(app.models).length > 0 && { derived: derivedInput(app.models) }),
     ...(app.models.some(hasEffects) && { effects: effectsInput(app.models, app.events) }),
-    ...((app.models.some((model) => model.live) || Boolean(app.calls)) && { notices: events }),
     ...(comments && { comments: noInput }),
     ...(app.webhooks && webhooksTargets(app.webhooks, app.events)),
     ...(app.workflows && workflowsTargets(app.workflows)),

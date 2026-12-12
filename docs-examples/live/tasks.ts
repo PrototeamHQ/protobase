@@ -1,6 +1,6 @@
 import { f, resource } from '@protobase/schema'
 
-// A team's tasks: a list or task page someone has open shows a colleague's change within a second or two.
+// A team's tasks: a list or task page someone has open shows a colleague's change as it commits.
 
 /** tasks */
 export const tasks = resource('tasks')

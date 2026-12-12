@@ -4,7 +4,7 @@ export const supabasePath = '/api/sb'
 /** The PostgREST-compatible API of `from()` and `rpc()`. */
 export const restPath = `${supabasePath}/rest/v1`
 
-/** The Realtime-compatible socket of `channel()`. */
+/** Supabase Realtime's path, where the app answers only the relay join and the broadcast API. */
 export const realtimePath = `${supabasePath}/realtime/v1`
 
 /** Where a supabase-js page's relay socket joins a topic's channel, which the app authorizes. */

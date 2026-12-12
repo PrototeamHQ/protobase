@@ -44,7 +44,7 @@ export const Decline: StoryObj = {
 
 const answered = fakeRings([ring])
 
-/** An answer on another device stops the ring here too, as the page's live stream says. */
+/** An answer on another device stops the ring here too, as the page's relay says. */
 export const AnsweredElsewhere: StoryObj = {
   tags: ['play'],
   render: inApp(answered),

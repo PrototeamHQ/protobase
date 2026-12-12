@@ -5,8 +5,7 @@ import { createAdmin } from '../src/index'
 import { rosters } from '../src/calls/call-reads'
 import { sqlCallStore } from '../src/calls/calls-store'
 import { callsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
-import { ringsOf, startRings, stopEndedRings, stopRing, writeRingNotices } from '../src/calls/rings-sql'
-import { noticesAfter } from '../src/live/notices-sql'
+import { ringsOf, startRings, stopEndedRings, stopRing } from '../src/calls/rings-sql'
 import { signTestToken, testAuthenticator } from '../../../test-support/server'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -38,7 +37,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('calls on records, on P
     await database?.close()
   })
   beforeEach(async () => {
-    await database.exec('truncate calls.signals; truncate calls.guests, calls.guest_links, calls.organization_guests, calls.rings, calls.members, calls.calls; truncate changes.notices')
+    await database.exec('truncate calls.signals; truncate calls.guests, calls.guest_links, calls.organization_guests, calls.rings, calls.members, calls.calls')
   })
 
   const callOf = async (member: string, more = {}) => {
@@ -54,7 +53,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('calls on records, on P
       expect((await callOf('bob')).started).toBe(false)
     })
 
-    it('rings each user once per call, until they stop it or the call ends, and tells their pages in order', async () => {
+    it('rings each user once per call, until they stop it or the call ends', async () => {
       const { call } = await callOf('alice')
       expect(await startRings(database.db, call, ['bob', 'carol'], { title: 'Alice is calling', body: null }, 30)).toEqual(['bob', 'carol'])
       expect(await startRings(database.db, call, ['bob'], { title: 'Again', body: null }, 30)).toEqual([])
@@ -68,8 +67,6 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('calls on records, on P
       await store.leave((await callOf('alice')).row, '11111111-1111-1111-1111-111111111111')
       expect(await stopEndedRings(database.db)).toEqual(['carol'])
       expect(await ringsOf(database.db, 'carol')).toEqual([])
-      await writeRingNotices(database.db, 'changes', ['bob', 'carol'])
-      expect((await noticesAfter(database.db, 'changes', '0', 10)).map((notice) => [notice.resource, notice.key])).toEqual([['$rings', 'bob'], ['$rings', 'carol']])
     })
 
     it('rings no more once the ring is over', async () => {

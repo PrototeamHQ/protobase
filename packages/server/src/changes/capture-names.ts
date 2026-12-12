@@ -5,7 +5,7 @@ import { changesSchema, type EventsOptions } from './events-options'
 
 /**
  * What the change capture of `models` names in the database, as the change capture module writes it: the changes
- * schema, which holds `capture()` and the outbox, history and notices tables, and each captured resource's triggers.
+ * schema, which holds `capture()` and the outbox and history tables, and each captured resource's triggers.
  */
 export const captureNames = (models: readonly ResourceModel[], options?: EventsOptions) => ({
   schema: changesSchema(options),
@@ -14,4 +14,4 @@ export const captureNames = (models: readonly ResourceModel[], options?: EventsO
 
 /** What `protobase doctor` reports while the changes of the `missing` resources are not captured. */
 export const uncapturedMessage = (missing: readonly string[]) =>
-  `The changes of ${missing.join(', ')} are not captured as their events, history or live updates need: their triggers, the history or notices table or the changes schema are missing or out of date. Record the change with \`${migrationCommand}\`, apply it with \`protobase migrate\`, then start again.`
+  `The changes of ${missing.join(', ')} are not captured as their events, history or live updates need: their triggers, the history table or the changes schema are missing or out of date. Record the change with \`${migrationCommand}\`, apply it with \`protobase migrate\`, then start again.`

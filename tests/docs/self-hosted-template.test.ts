@@ -31,16 +31,22 @@ const ports = (service: string) => {
 }
 
 describe('the deploy guide\'s self-hosted template', () => {
-  const { postgres, migrate, app } = services()
+  const { postgres, migrate, app, relay, changes } = services()
 
-  it('has the postgres, migrate and app services', () => {
-    expect(Object.keys(services()).sort()).toEqual(['app', 'migrate', 'postgres'])
+  it('has the postgres, migrate and app services, and the relay with protobase-changes and its migration', () => {
+    expect(Object.keys(services()).sort()).toEqual(['app', 'changes', 'changes-migrate', 'migrate', 'postgres', 'relay'])
   })
 
-  it('publishes the app on the loopback interface only, and nothing else', () => {
+  it('publishes the app and the relay on the loopback interface only, and nothing else', () => {
     expect(ports(app!)).toEqual(['127.0.0.1:8787:8787'])
-    expect(postgres).not.toContain('ports:')
-    expect(migrate).not.toContain('ports:')
+    expect(ports(relay!)).toEqual(['127.0.0.1:4000:4000'])
+    for (const service of [postgres, migrate, changes, services()['changes-migrate']]) expect(service).not.toContain('ports:')
+  })
+
+  it('runs Postgres with logical replication, and protobase-changes only once its migration succeeded', () => {
+    expect(postgres).toContain('command: postgres -c wal_level=logical')
+    expect(changes).toMatch(/changes-migrate:\n {8}condition: service_completed_successfully/)
+    expect(compose).toContain('create publication protobase_changes for all tables;')
   })
 
   it('keeps the superuser password to postgres, and has the app and migrate log in as app', () => {

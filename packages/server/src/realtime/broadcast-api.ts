@@ -2,18 +2,19 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { Caller } from '../api-keys/resolve-caller'
 import { isDatabaseError } from '../error-handler'
-import type { BroadcastHub, Publication } from './broadcast-hub'
+import type { Publication } from './broadcast-hub'
 import { batchOf, broadcastProblem, publicationOf } from './broadcast-request'
 import type { ChannelAccess } from './channel-access'
+import { fixedWindows } from './fixed-window'
 import { realtimeLimits } from './realtime-limits'
 
 export type BroadcastApiOptions = {
   caller: (request: Request) => Promise<Caller>
-  broadcasts: BroadcastHub
   access: ChannelAccess
   report: (error: unknown) => void
-  /** Sends the broadcasts the topics took on to the relay's channels of their topics too, in an app with the relay. */
-  relayed?: (publications: readonly Publication[]) => Promise<void>
+  /** Sends the broadcasts to the relay's channels of their topics. */
+  relayed: (publications: readonly Publication[]) => Promise<void>
+  now?: () => number
 }
 
 type CallerEnv = { Variables: { caller: Caller } }
@@ -34,15 +35,16 @@ const parsedJson = async (c: Context) => {
 
 /**
  * `POST /api/broadcast` and `POST /api/broadcast/:topic/events/:event`, Supabase Realtime's broadcast API, which
- * supabase-js's `send()` on a channel that has not joined and `httpSend()` call: they send to the channels joined on a
- * topic, as a broadcast sent on the socket, under the same topic rate. A request is admitted by the
- * app's key and the token in its bearer, as the socket is, and its body is at most a socket's frame. A private message
- * reaches private channels only, and only when the caller may send broadcasts on its topic by the policies on
- * `realtime.messages`: the batch drops one it may not, as Supabase does, and the single message is refused with 403.
- * With `relayed`, what the topics took also goes to the relay's channels of the topics.
+ * supabase-js's `send()` on a channel that has not joined and `httpSend()` call: they send to the relay's channels of the
+ * topics, which the app joined supabase-js pages to. A request is admitted by the app's key and the token in its bearer,
+ * and its body is at most 256 KiB. A private message is sent only when the caller may send broadcasts on its topic by the
+ * policies on `realtime.messages`: the batch drops one it may not, as Supabase does, and the single message is refused
+ * with 403. A topic takes `realtimeLimits.topicBroadcastsPerSecond` a second in this process; a request over it is
+ * refused with 429 and sends nothing. The relay carries JSON objects only, so a binary payload is refused with 415.
  */
-export const broadcastApi = ({ caller, broadcasts, access, report, relayed }: BroadcastApiOptions) => {
+export const broadcastApi = ({ caller, access, report, relayed, now }: BroadcastApiOptions) => {
   const app = new Hono<CallerEnv>()
+  const rate = fixedWindows(realtimeLimits.topicBroadcastsPerSecond, 1000, now)
 
   const admitted: MiddlewareHandler<CallerEnv> = async (c, next) => {
     c.set('caller', await caller(c.req.raw))
@@ -72,27 +74,29 @@ export const broadcastApi = ({ caller, broadcasts, access, report, relayed }: Br
     return publications.filter((publication) => !publication.private || topics.get(publication.topic))
   }
 
+  // Each topic's broadcasts count, all of the request's or none.
+  const send = async (publications: readonly Publication[]) => {
+    const takes = new Map<string, number>()
+    for (const { topic } of publications) takes.set(topic, (takes.get(topic) ?? 0) + 1)
+    if (!rate.all(takes)) throw tooFast()
+    await relayed(publications)
+  }
+
   app.post('/', admitted, limited, async (c) => {
     if (typeOf(c) !== 'application/json') throw broadcastProblem(415, 'json-only', 'Unsupported Media Type', 'Send the messages as application/json')
-    const publications = await allowed(c.var.caller, batchOf(await parsedJson(c)))
-    if (!(await broadcasts.publish(publications))) throw tooFast()
-    await relayed?.(publications)
+    await send(await allowed(c.var.caller, batchOf(await parsedJson(c))))
     return c.body(null, 202)
   })
 
   app.post('/:topic/events/:event', admitted, limited, async (c) => {
-    const type = typeOf(c)
-    if (type !== 'application/json' && type !== 'application/octet-stream') {
-      throw broadcastProblem(415, 'unsupported-payload', 'Unsupported Media Type', 'Send the payload as application/json or application/octet-stream')
-    }
-    const payload = type === 'application/json' ? await parsedJson(c) : await c.req.arrayBuffer()
-    if (type === 'application/json' && (typeof payload !== 'object' || payload === null || Array.isArray(payload))) {
+    if (typeOf(c) !== 'application/json') throw broadcastProblem(415, 'json-only', 'Unsupported Media Type', 'Send the payload as application/json: the relay carries JSON objects only')
+    const payload = await parsedJson(c)
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
       throw broadcastProblem(422, 'invalid-broadcast', 'Unprocessable Content', 'Payload must be a JSON object')
     }
     const publication = publicationOf(c.req.param('topic'), c.req.param('event'), payload, c.req.query('private') === 'true')
     if ((await allowed(c.var.caller, [publication])).length === 0) throw broadcastProblem(403, 'unauthorized', 'Forbidden', 'Unauthorized')
-    if (!(await broadcasts.publish([publication]))) throw tooFast()
-    await relayed?.([publication])
+    await send([publication])
     return c.body(null, 202)
   })
 

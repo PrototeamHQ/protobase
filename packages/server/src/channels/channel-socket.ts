@@ -59,7 +59,7 @@ const userOf = (session: Session): ChannelUser => (session.anonymous ? null : se
  * access are checked again every `channelBounds.recheckMs`, and a send or track trusts the last check for
  * `channelBounds.readCacheMs`: a channel whose record the caller may no longer read is closed, and a session that signs
  * in nobody, or someone else, closes the socket. A socket silent for `channelBounds.idleMs` is closed, and a close
- * leaves every channel, its presences with it. The limits are `realtimeLimits`, as on `/api/sb/realtime/v1`.
+ * leaves every channel, its presences with it. The limits are `realtimeLimits`.
  */
 export const channelSocket = ({ send, buffered, close, session: first, reauthenticate, record, readable, broadcasts, presences, report, now = Date.now }: ChannelSocketOptions) => {
   const channels = new Map<string, Channel>()

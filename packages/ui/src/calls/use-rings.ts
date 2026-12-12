@@ -7,8 +7,8 @@ import { keys } from '../data/query-keys'
 import { ringingAt, ringsUntil, type ShownRing } from './ringing'
 
 /**
- * The calls ringing the signed-in user now, while `enabled`: read on load, and again whenever the live stream or relay
- * the page already holds says they changed, as when the user answers on another device, declines or the call ends;
+ * The calls ringing the signed-in user now, while `enabled`: read on load, and again whenever the relay the page
+ * already holds says they changed, or on a poll without the relay, as when the user answers on another device, declines or the call ends;
  * each stops by itself once its time is up. `decline` stops one on every page of theirs, `hide` only on this one.
  */
 export const useRings = (enabled: boolean) => {

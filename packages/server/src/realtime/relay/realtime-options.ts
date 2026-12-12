@@ -1,6 +1,6 @@
 import type { RealtimeRelayOptions } from '../../relay/relay-options'
 
-/** How `/api/channels` and `/api/sb/realtime/v1` are served, and the relay (`realtime` in `protobase.config.ts`). */
+/** How `/api/channels` is served, and the relay (`realtime` in `protobase.config.ts`). */
 export type RealtimeOptions = {
   /**
    * `'one'`, the default, when one process serves the app: broadcasts and presence go between its channels in memory.

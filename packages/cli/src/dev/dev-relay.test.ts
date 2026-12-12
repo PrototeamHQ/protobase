@@ -1,5 +1,6 @@
 import type { ProtobaseConfig } from '@protobase/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { f, resource } from '@protobase/schema'
 import { prepareChangesDatabase, startDevChanges } from './dev-changes'
 import { stopDevRelay, withDevRelay } from './dev-relay'
 import { realtimeBinary } from './realtime-binary'
@@ -64,6 +65,16 @@ describe('withDevRelay', () => {
     const entry = { id: 'chat', api_keys: [options.apiKey], ticket_keys: [options.ticketKey], origins: [devUrl], open_channels: { prefixes: ['sb:', 'sb-private:', 'sb-presence:'], bytes_per_second: 10485760 }, limits: { connections: 1000, channels_per_ticket: 200, request_bytes: 1048576 }, changes: 'dev' }
     expect(started).toHaveBeenCalledWith('/bin/relay', 4100, { apps: [entry], changes: changesEntry }, expect.any(Function))
     expect(changesStarted).toHaveBeenCalledWith('/bin/changes', { app: 'chat', ticketKey: options.ticketKey, databaseUrl, slot }, expect.any(Function))
+  })
+
+  it('runs the relay for an app with sign-in and a live resource and no realtime.relay, under an id of its own', async () => {
+    const notes = resource('notes').table('notes').fields({ id: f.integer(), body: f.text() }).primaryKey((r) => r.id).live()
+    const served = await withDevRelay({} as ProtobaseConfig, devUrl, { views: [], models: [notes.toModel()], signIn: true }, databaseUrl)
+    expect(served.realtime!.relay).toMatchObject({ app: 'app', channels: {}, url: 'http://127.0.0.1:4100' })
+    expect(started.mock.calls[0]![2]).toMatchObject({ apps: [{ id: 'app', changes: 'dev' }], changes: changesEntry })
+    await withDevRelay({}, devUrl, { views: [], models: [notes.toModel()], signIn: false }, databaseUrl)
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(changesStop).toHaveBeenCalledTimes(1)
   })
 
   it('runs the relay without a changes service on a database it cannot follow, and says why once', async () => {
