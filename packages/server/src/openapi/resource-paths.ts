@@ -411,7 +411,7 @@ export const resourcePaths = (access: RequestAccess) => {
         description: 'For scrollbar jumps: resolves a 0-based row position, within the rows the caller can see and in the given order, to a page of rows, with no OFFSET. The estimate behind it is scaled to the caller\'s own rows; no column statistics or boundary values are returned, only the page and its tokens.',
         parameters: [
           query('position', '0-based row position to jump to', { type: 'integer', minimum: 0 }, true),
-          param('orderBy'), param('filter'), param('pageSize'), param('fields'), param('labels'), param('photos'), param('photosOrderBy'), param('count'), param('etag'),
+          param('orderBy'), param('filter'), param('pageSize'), param('fields'), param('labels'), param('photos'), param('photosOrderBy'), param('count'), param('etag'), param('estimate'),
         ],
         responses: {
           200: { description: 'The page at that position; continue from either token', content: page(name, true) },
