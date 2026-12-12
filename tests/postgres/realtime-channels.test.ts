@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import type { Server } from 'node:http'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createAdaptorServer } from '@hono/node-server'
@@ -132,6 +133,8 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
   // What the changes service and the relay wrote, shown when the test fails, as they run apart from it.
   const output: string[] = []
   const keep = (name: string, process: ChildProcess) => process.stderr?.on('data', (chunk: Buffer) => output.push(`${name}: ${String(chunk)}`))
+  // The changes service's slot, its own for each run, as slot names are the server's and other runs may share it.
+  const slot = `realtime_channels_${randomBytes(4).toString('hex')}`
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
@@ -149,13 +152,11 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     dir = await mkdtemp(path.join(tmpdir(), 'realtime-channels-'))
     const changesPort = await freePort()
     const relayPort = await freePort()
-    const appPort = await freePort()
     const relayUrl = `http://127.0.0.1:${relayPort}`
-    appUrl = `http://127.0.0.1:${appPort}`
     const changesKey = randomBytes(32)
     await writeFile(path.join(dir, 'cursor.key'), changesKey.toString('base64url'))
     await writeFile(path.join(dir, 'relay.key'), randomBytes(32).toString('base64url'))
-    const app = { name: 'chat', database_url: pg.url, slot: 'protobase_changes', publication: 'protobase_changes', tail_transactions: 1000, issuer: 'chat', key_files: [path.join(dir, 'cursor.key')], relay_key_files: [path.join(dir, 'relay.key')], store: { kind: 'postgres', url: pg.url } }
+    const app = { name: 'chat', database_url: pg.url, slot, publication: 'protobase_changes', tail_transactions: 1000, issuer: 'chat', key_files: [path.join(dir, 'cursor.key')], relay_key_files: [path.join(dir, 'relay.key')], store: { kind: 'postgres', url: pg.url } }
     await writeFile(path.join(dir, 'changes.json'), JSON.stringify({ listen: `127.0.0.1:${changesPort}`, apps: [app] }))
     await writeFile(
       path.join(dir, 'apps.json'),
@@ -177,14 +178,16 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
 
     // The changes service's own schema, its table of ended sessions among it, without which reads give no live token.
     const binary = await changesBinary()
+    // Each process that cannot start, such as a binary that is missing, fails the setup with why.
     const migrated = spawn(binary, ['--config', path.join(dir, 'changes.json'), '--migrate'], { stdio: 'inherit' })
-    expect(await new Promise((resolve) => migrated.once('exit', resolve))).toBe(0)
+    expect((await once(migrated, 'exit'))[0]).toBe(0)
     changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: ['ignore', 'ignore', 'pipe'] })
+    await once(changes, 'spawn')
     keep('changes', changes)
     await vi.waitFor(async () => expect((await fetch(`http://127.0.0.1:${changesPort}/relay`).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
     // Its stream starts once its slot is made, which waits for every transaction open on the server, other tests' too,
     // and has no confirmed position until then: until then it registers no live query.
-    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = 'protobase_changes' and database = current_database()`.execute(pg.db)).rows[0]?.made
+    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = ${slot} and database = current_database()`.execute(pg.db)).rows[0]?.made
     await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
     // The database's broadcasts go to the relay's channels of their topics, as a host that runs the service sets it up.
     const destinations = await new EncryptJWT({
@@ -197,6 +200,7 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     const put = await fetch(`http://127.0.0.1:${changesPort}/apps/chat/destinations`, { method: 'PUT', headers: { 'content-type': 'application/jose' }, body: destinations })
     expect(put.status, await put.text()).toBeLessThan(300)
     relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: ['ignore', 'ignore', 'pipe'] })
+    await once(relay, 'spawn')
     keep('relay', relay)
     await vi.waitFor(async () => expect((await fetch(`${relayUrl}/health`).catch(() => undefined))?.status).toBe(200), { timeout: 10_000, interval: 100 })
 
@@ -211,24 +215,35 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
       options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
     })
     server = createAdaptorServer({ fetch: admin.fetch }) as Server
-    await new Promise<void>((resolve) => server.listen(appPort, '127.0.0.1', resolve))
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', resolve)
+    })
+    appUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     // A ticket queues the job that closes its session's sockets once the session expires.
     runtime = await startJobs({ db: pg.db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
 
   afterAll(async () => {
-    await runtime?.stop()
-    server?.close()
-    relay?.kill()
-    if (changes && changes.exitCode === null) {
-      const exited = new Promise((resolve) => changes.once('exit', resolve))
-      changes.kill()
-      await exited
-    }
-    // The slot holds the clone open: it goes before the database does.
-    await pg?.exec("select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = 'protobase_changes' and database = current_database()")
-    if (dir) await rm(dir, { recursive: true, force: true })
-    await pg?.close()
+    // Each step is tried whatever the ones before did, and the first that failed fails the teardown.
+    const steps = [
+      async () => runtime?.stop(),
+      async () => void server?.close(),
+      async () => void relay?.kill(),
+      async () => {
+        if (!changes || changes.exitCode !== null || changes.signalCode !== null) return
+        const exited = once(changes, 'exit')
+        changes.kill()
+        await exited
+      },
+      // The slot holds the clone open: it goes before the database does.
+      async () => pg?.exec(`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = '${slot}' and database = current_database()`),
+      async () => dir && rm(dir, { recursive: true, force: true }),
+      async () => pg?.close(),
+    ]
+    const failures: unknown[] = []
+    for (const step of steps) await step().catch((error: unknown) => failures.push(error))
+    if (failures.length > 0) throw failures[0]
     expect(errors).toEqual([])
   })
 
@@ -344,7 +359,14 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     await pg.exec(`select realtime.send('{"n": 3}', 'note', 'vault')`)
     await pg.exec(`insert into orders (item) values ('lamp')`)
     const note = (n: number) => ({ type: 'broadcast', event: 'note', payload: { n, id: expect.any(String) } })
-    await vi.waitFor(() => expect(heard.aliceVault).toHaveLength(2), { timeout: 20_000, interval: 50 })
+    await vi.waitFor(
+      () => {
+        expect(heard.aliceVault).toHaveLength(2)
+        expect(heard.aliceLobby).toHaveLength(1)
+        expect(heard.visitorLobby).toHaveLength(1)
+      },
+      { timeout: 20_000, interval: 50 },
+    )
     expect(heard.aliceVault).toEqual([
       note(3),
       { type: 'broadcast', event: 'INSERT', payload: { operation: 'INSERT', table: 'orders', schema: 'public', record: { id: expect.any(Number), item: 'lamp' }, old_record: null, id: expect.any(String) } },
