@@ -91,7 +91,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.notifications && notificationsTargets(app.notifications, app.authStore)),
     ...(app.status && statusTargets(app.status, app.authStore)),
     ...(app.calls && { calls: noInput }),
-    ...(relayChannels && { relay: relayInput(relayChannels, app.models, app.authStore) }),
+    ...(relayChannels && { relay: relayInput(relayChannels, app.models, app.authStore, app.realtime?.relay?.notices) }),
     ...(relayed(app.realtime) && { realtime_relay: noInput }),
     ...(relayChannels && { realtime_broadcasts: noInput }),
     ...(sqlSends(app.realtime) && { channel_sends: noInput }),
