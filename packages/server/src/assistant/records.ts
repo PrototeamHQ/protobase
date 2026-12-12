@@ -44,8 +44,7 @@ export type ListParams = {
 export type RecordPage = {
   items: Array<Row & { etag?: string; permissions?: { update: boolean; delete: boolean } }>
   next_page_token: string
-  /** Left out with `estimate: false`. */
-  total_size_estimate?: number
+  total_size_estimate: number
   total_size?: number
 }
 
@@ -117,7 +116,8 @@ export const assistantRecords = (deps: Deps, session: Session): ToolRecords => {
   }
 
   return {
-    list: async (resource, params = {}) => (await listRecords(deps, entryOf(resource), session, params, filterLength, false, await within(resource, params.belongs_to))).body,
+    // Always with its estimate, which `ListParams` has no way to leave out
+    list: async (resource, params = {}) => (await listRecords(deps, entryOf(resource), session, { ...params, estimate: true }, filterLength, false, await within(resource, params.belongs_to))).body as RecordPage,
     aggregate: async (resource, params) => (await aggregate(deps, entryOf(resource), session, params, await within(resource, params.belongs_to))).body as RecordGroups,
     get: async (resource, input, { show_deleted, fields } = {}) => {
       const { entry, key } = keyOf(resource, input)
