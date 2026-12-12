@@ -1,4 +1,4 @@
-import { threadSort } from '@protobase/layout'
+import { parseCondition, threadSort } from '@protobase/layout'
 import type { Client } from '@protobase/client'
 import { createWhere, printFilter, type ConversationPageModel, type ReadPositionModel } from '@protobase/schema'
 
@@ -20,6 +20,22 @@ export const messagesRequest = (page: Pick<ConversationPageModel, 'field' | 'tim
   orderBy: threadSort(page.time),
   pageSize: conversationPageSize,
 })
+
+// The fields the condition of `delete.unless` reads of a message, by the first name of each of its paths.
+const deleteFields = (option: ConversationPageModel['delete']) => {
+  if (typeof option !== 'object') return []
+  const condition = parseCondition(option.unless)
+  return condition.ok ? condition.paths.map((path) => path.split('.')[0]!) : []
+}
+
+/**
+ * The fields a conversation shows of each message, which its reads ask for alone, so a live read's rows carry what the
+ * page draws: the key, the conversation and thread relations, the sender, time, text, edit time and mentions, the
+ * thread's count and last reply, and those the condition of `delete.unless` reads.
+ */
+export const messageFields = (page: Pick<ConversationPageModel, 'field' | 'sender' | 'time' | 'text' | 'edited' | 'mentions' | 'thread' | 'delete'>, primaryKey: readonly string[]) => [
+  ...new Set([...primaryKey, page.field, page.sender, page.time, page.text, page.edited, page.mentions, page.thread?.field, page.thread?.count, page.thread?.last, ...deleteFields(page.delete)].filter((name) => name !== undefined)),
+]
 
 /** The read of the replies in the thread of the message keyed `first`, newest first, a page at a time. */
 export const repliesRequest = (page: Pick<ConversationPageModel, 'time'>, thread: NonNullable<ConversationPageModel['thread']>, first: string) => ({

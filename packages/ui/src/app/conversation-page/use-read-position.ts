@@ -5,6 +5,13 @@ import { recordKey as keyOf } from '../../live/model-helpers'
 import { keyValue } from '../create/create-values'
 import { ownPositionFilter } from './conversation-reads'
 import { moveReadPosition, type PositionStore, type SavedPosition } from './read-position-write'
+import { readThrottle } from './read-throttle'
+
+/**
+ * How often a reader's position is written at most, in milliseconds: reading a busy conversation would otherwise write
+ * it for every message that arrives, so the moves in between go as one, the furthest.
+ */
+export const readPositionEvery = 5000
 
 type Props = {
   /** The page's read position, none for a conversation that keeps none. */
@@ -22,8 +29,9 @@ type Props = {
  * they opened it, 0 for none, and undefined while it loads or without a read position: it stays put while the page is
  * open, so the "New messages" line does not move as they read. `readTo` moves the position to a message they read; it
  * never moves back, not even over a further move another tab stored, a move to where it is writes nothing, and moves go
- * one after another. Without a read position, `ready` holds at once and there is no `readTo`, so nothing is read or
- * written; one that could not be read is ready too.
+ * one after another, at most once per `readPositionEvery`: the first at once, then the furthest move of the interval
+ * at its end, even after the page closed. Without a read position, `ready` holds at once and there is no `readTo`, so
+ * nothing is read or written; one that could not be read is ready too.
  */
 export const useReadPosition = ({ position, model, owner, recordKey, me }: Props) => {
   const client = useClient()
@@ -63,14 +71,15 @@ export const useReadPosition = ({ position, model, owner, recordKey, me }: Props
     },
   }), [client, position, owner, recordKey, model, find])
 
-  const readTo = useCallback(
-    (lastRead: number) => {
-      writing.current = writing.current
-        .then(async () => {
-          saved.current = await moveReadPosition(store, saved.current, lastRead)
-        })
-        .catch(setError)
-    },
+  const readTo = useMemo(
+    () =>
+      readThrottle(readPositionEvery, (lastRead) => {
+        writing.current = writing.current
+          .then(async () => {
+            saved.current = await moveReadPosition(store, saved.current, lastRead)
+          })
+          .catch(setError)
+      }),
     [store],
   )
 
