@@ -33,7 +33,7 @@ const setup = (tokens: (resource: string, read: number) => string | undefined = 
     await answer(refused)
   }
   const send = (topic: string, event: string, payload: Record<string, unknown>) => relay.latest().frame({ joinRef: null, ref: null, topic, event, payload })
-  return { relay, token, follow, heard, joins, answer, open, send }
+  return { relay, token, live, follow, heard, joins, answer, open, send }
 }
 
 const stale = (resource: string) => [{ resource, key: '', operation: 'update' }]
@@ -154,6 +154,17 @@ describe('relayLive', () => {
     await answer()
     expect(heard.resyncs).toBe(1)
     expect(joins('live:messages').at(-1)!.payload).toEqual({ live: 'messages-token-2', cursor: 'c1' })
+  })
+
+  it('takes a follower without onResync, such as a backend that only logs what changed', async () => {
+    const { live, open, send, answer } = setup()
+    const logged: LiveChange[] = []
+    live({ resources: ['messages'], onChanges: (changes) => logged.push(...changes) })
+    await open()
+    send('live:messages', 'change', { id: 'r1', cursor: 'c1', changes: [{ resource: 'messages', operation: 'insert', key: { id: 2 } }] })
+    send('people', 'refresh', {})
+    await answer()
+    expect(logged).toEqual([...stale('messages'), { resource: 'messages', key: '2', operation: 'create' }])
   })
 
   it('tells the rings the app says changed as a change of the rings notice', async () => {
