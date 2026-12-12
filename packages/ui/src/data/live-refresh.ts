@@ -1,12 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { readsResource } from './query-keys'
+import { isLiveList, readsResource } from './query-keys'
 
 /** How long changes gather after a refresh before what shows them is read again, so a burst of writes costs one refetch per query per window. */
 export const gatherMs = 300
 
 /**
  * Reads again what the page shows of the resources whose records changed: every query keyed by the resource, and every
- * planned read that reads it, as after a write of the page's own. While a form holds unsaved changes (`paused`), the records stay as they are, only marked
+ * planned read that reads it, as after a write of the page's own, but a list that follows its own query (`isLiveList`). While a form holds unsaved changes (`paused`), the records stay as they are, only marked
  * stale, so the form's Save still finds a conflict. The first change after a quiet window refreshes at once; changes within the
  * following window gather and refresh together when it ends.
  */
@@ -20,7 +20,7 @@ export const liveRefresh = (queryClient: QueryClient, paused: () => boolean) => 
   const flush = () => {
     const resources = new Set(pending)
     pending.clear()
-    const shown = (key: readonly unknown[]) => readsResource(key, resources)
+    const shown = (key: readonly unknown[]) => readsResource(key, resources) && !isLiveList(key)
     const refetchType = (key: readonly unknown[]) => (key[0] === 'record' && paused() ? 'none' : 'active')
     for (const query of queryClient.getQueryCache().findAll({ predicate: (query) => shown(query.queryKey) })) {
       const { promise } = query

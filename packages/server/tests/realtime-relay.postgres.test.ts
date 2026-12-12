@@ -450,6 +450,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(await bob.joinWith('live:resealed', { live: await seal(keys.ticketKey, ahead) })).toBe('ok')
   })
 
+  it('seals the interval a list or record read asks for, with the key it keeps the latest change of each row by', async () => {
+    const { token } = await signIn('bob@example.com')
+    const headers = { authorization: `Bearer ${token}`, prefer: 'live; every=1000', origin }
+    for (const path of ['rooms?limit=1', 'rooms/1']) {
+      const read = await app.request(`${origin}/api/v1/${path}`, { headers })
+      expect(read.status).toBe(200)
+      const { payload } = await jwtDecrypt(read.headers.get('protobase-live')!, await liveTokenKey(keys.ticketKey))
+      expect(payload.subs).toEqual([expect.objectContaining({ resource: 'rooms', every: 1000, key: ['id'] })])
+    }
+  })
+
   it("tells a conversation's members on its channel that its calls changed, without the calls, which only its readers read", async () => {
     // Alice is a member of the conversation whose role reads no conversations: she hears that its calls changed, and
     // nothing of them.

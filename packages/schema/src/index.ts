@@ -44,6 +44,7 @@ export type {
   RecordPageModel,
   ConversationPageModel,
   ReadPositionModel,
+  UnreadsModel,
   ReactionsModel,
   AttachmentsModel,
   ConversationThreadModel,
