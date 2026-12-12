@@ -17,7 +17,8 @@ const onProcessStop: OnStopSignal = (stop) => {
   return () => void process.off('SIGINT', stop)
 }
 
-export type MobileDevInput = Omit<MobileInput, 'api' | 'live' | 'env' | 'release'>
+// No `team`: an iPhone cannot open the dev server, which serves plain http on this machine only.
+export type MobileDevInput = Omit<MobileInput, 'api' | 'live' | 'env' | 'release' | 'team'>
 
 /**
  * `protobase ios dev` and `android dev`, and `protobase dev --ios` and `--android`: starts protobase dev, then runs the

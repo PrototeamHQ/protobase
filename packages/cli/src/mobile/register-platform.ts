@@ -14,16 +14,17 @@ const targetHelp = 'the device or simulator to run on (default: Capacitor asks)'
 const teamHelp = 'your Apple Developer team id, which signs the app to run on your iPhone'
 
 // Adds `--team` to a command of the iOS group only, so Android's help never lists it.
-const withTeam = (command: Command, platform: Platform, help: string) => (platform === 'ios' ? command.option('--team <id>', help, parseTeamId) : command)
+const withTeam = (command: Command, platform: Platform) => (platform === 'ios' ? command.option('--team <id>', teamHelp, parseTeamId) : command)
 
 const registerDev = (group: Command, platform: Platform) => {
   const dev = devServerOptions(group.command('dev').description(`Serve the admin app and API as protobase dev does, and run the ${platformLabels[platform]} app live against it, reloading as you save; Ctrl+C stops both`))
-  withTeam(dev.option('--target <id>', targetHelp), platform, teamHelp).action((opts) => runDevCommand(opts, { platform, ...(opts.target && { target: opts.target }), ...(opts.team && { team: opts.team }) }))
+  // No --team: an iPhone cannot open the dev server, which serves plain http on this machine only.
+  dev.option('--target <id>', platform === 'ios' ? 'the simulator to run on (default: Capacitor asks)' : targetHelp).action((opts) => runDevCommand(opts, { platform, ...(opts.target && { target: opts.target }) }))
 }
 
 const registerRun = (group: Command, platform: Platform) => {
   const run = group.command('run').description('Generate the native project and run the app in a simulator, an emulator or on a device').option('--api <url>', apiHelp).option('--target <id>', targetHelp)
-  withTeam(run, platform, teamHelp)
+  withTeam(run, platform)
     .option('--extend <dir>', extendHelp, collect, [])
     .action(async (opts) => {
       const [{ mobileRun }, { resolveExtensions }] = await Promise.all([import('./run'), import('../project/extensions')])

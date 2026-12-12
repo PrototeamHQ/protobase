@@ -50,5 +50,7 @@ describe('runCommand', { timeout: 60_000 }, () => {
 
   it('refuses the commands that run until a signal', async () => {
     await expect(runCommand(['dev'])).rejects.toThrow('protobase dev runs until a signal; start it as a process')
+    await expect(runCommand(['ios', 'dev'])).rejects.toThrow('protobase ios runs until a signal; start it as a process')
+    await expect(runCommand(['android', 'dev'])).rejects.toThrow('protobase android runs until a signal; start it as a process')
   })
 })

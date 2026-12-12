@@ -6,8 +6,8 @@ describe('devDevice', () => {
     expect(devDevice({})).toBeUndefined()
   })
 
-  it('takes the platform and its device flags', () => {
-    expect(devDevice({ ios: true, target: 'SIM-1', team: 'ABCDE12345' })).toEqual({ platform: 'ios', target: 'SIM-1', team: 'ABCDE12345' })
+  it('takes the platform and its target', () => {
+    expect(devDevice({ ios: true, target: 'SIM-1' })).toEqual({ platform: 'ios', target: 'SIM-1' })
     expect(devDevice({ android: true, target: 'emulator-5554' })).toEqual({ platform: 'android', target: 'emulator-5554' })
   })
 
@@ -15,12 +15,7 @@ describe('devDevice', () => {
     expect(() => devDevice({ ios: true, android: true })).toThrow('Pass --ios or --android, not both')
   })
 
-  it('refuses a device flag without a platform', () => {
+  it('refuses --target without a platform', () => {
     expect(() => devDevice({ target: 'SIM-1' })).toThrow('--target is for the app protobase dev runs: pass it with --ios or --android')
-    expect(() => devDevice({ team: 'ABCDE12345' })).toThrow('--team is for the app protobase dev runs: pass it with --ios or --android')
-  })
-
-  it('refuses --team on Android', () => {
-    expect(() => devDevice({ android: true, team: 'ABCDE12345' })).toThrow('--team is for iOS')
   })
 })

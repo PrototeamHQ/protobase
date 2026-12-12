@@ -27,8 +27,8 @@ export const devServerOptions = (command: Command) =>
 /** What `devServerOptions` parses. */
 export type DevServerOpts = { port?: number; env: string; allowedHosts?: string; cacheDir?: string; extend: string[]; jobs: boolean; api?: string }
 
-/** The app a dev command also runs live, on a simulator, an emulator or a device. */
-export type DevDevice = { platform: Platform; target?: string; team?: string }
+/** The app a dev command also runs live, on a simulator, an emulator or an Android device. */
+export type DevDevice = { platform: Platform; target?: string }
 
 type SharedDevOptions = Omit<DevOptions, 'envVar' | 'jobs' | 'onApiExit'>
 
@@ -83,6 +83,6 @@ export const runDevCommand = async (opts: DevServerOpts, device?: DevDevice) => 
     const server = await start(onApiExit)
     return { port: listeningPort(server), close: () => server.close() }
   }
-  const input = { projectDir, platform: device.platform, extensions, ...(device.target && { target: device.target }), ...(device.team && { team: device.team }) }
+  const input = { projectDir, platform: device.platform, extensions, ...(device.target && { target: device.target }) }
   process.exitCode = await mobileDev(input, startDev, out).finally(exitWhenSettled)
 }

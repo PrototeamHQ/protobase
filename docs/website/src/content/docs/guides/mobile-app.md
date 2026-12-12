@@ -117,7 +117,7 @@ protobase android dev
 protobase ios dev
 ```
 
-starts `protobase dev` and runs the app against it in one command: the app opens the dev server instead of its own files, so it reloads as you save. It takes `protobase dev`'s options, such as `--port`, and `run`'s `--target`, and on iOS `--team`. `protobase dev --android` and `protobase dev --ios` are the same command. Ctrl+C stops the app's run first, which takes the dev server's address back out of the native project, then the dev server.
+starts `protobase dev` and runs the app against it in one command: the app opens the dev server instead of its own files, so it reloads as you save. It takes `protobase dev`'s options, such as `--port`, and `run`'s `--target`. The app opens the dev server over plain http on `localhost`, which the iOS Simulator, the Android emulator and an Android phone on USB reach, but not an iPhone: on an iPhone, run the app with `protobase ios run --team` against an https server. `protobase dev --android` and `protobase dev --ios` are the same command. Ctrl+C stops the app's run first, which takes the dev server's address back out of the native project, then the dev server.
 
 ## 5. Open the native project
 

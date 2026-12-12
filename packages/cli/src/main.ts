@@ -7,7 +7,6 @@ import { databaseCommands, readsDatabaseUrl, stopOnEnd, useProjectPostgres } fro
 import { defaultConnectionEnv, isConnectionString, resolveConnectionUrl } from './db/connection-url'
 import { loadNearestEnvFile } from './dev/env'
 import { devServerOptions, runDevCommand } from './dev/command'
-import { parseTeamId } from './mobile/arguments'
 import { devDevice } from './mobile/dev-device'
 import { placeholderSecretWarning } from './project/placeholder-secret'
 import { registerOrganizations } from './organizations/register'
@@ -129,8 +128,7 @@ program
 devServerOptions(program.command('dev').description('Serve the admin app and API for the project in the current directory; with --ios or --android, also run the app live, as protobase ios dev and android dev do'))
   .option('--ios', 'also run the iOS app live against this server, as protobase ios dev does')
   .option('--android', 'also run the Android app live against this server, as protobase android dev does')
-  .option('--target <id>', 'with --ios or --android: the device or simulator to run on (default: Capacitor asks)')
-  .option('--team <id>', 'with --ios: your Apple Developer team id, which signs the app to run on your iPhone', parseTeamId)
+  .option('--target <id>', 'with --ios or --android: the simulator, emulator or Android device to run on (default: Capacitor asks)')
   .action((opts) => runDevCommand(opts, devDevice(opts)))
 
 program
