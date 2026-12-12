@@ -58,5 +58,6 @@ describe('messageFields', () => {
     const page = { field: 'channel_id', sender: 'author_id', time: 'sent_at', text: 'body', edited: 'edited_at', mentions: 'mentions', thread: { field: 'thread_id', count: 'reply_count', last: 'last_reply_at' } }
     expect(messageFields(page, ['id'])).toEqual(['id', 'channel_id', 'author_id', 'sent_at', 'body', 'edited_at', 'mentions', 'thread_id', 'reply_count', 'last_reply_at'])
     expect(messageFields({ field: 'channel_id', sender: 'author_id', time: 'sent_at', text: 'body' }, ['id'])).toEqual(['id', 'channel_id', 'author_id', 'sent_at', 'body'])
+    expect(messageFields({ field: 'channel_id', sender: 'author_id', time: 'sent_at', text: 'body', delete: { unless: 'locked = true OR sent_at < now() - 1d' } }, ['id'])).toEqual(['id', 'channel_id', 'author_id', 'sent_at', 'body', 'locked'])
   })
 })
