@@ -10,8 +10,9 @@ import { relayUrl, startRelay, type RelayProcess } from './relay-process'
 import { ServiceRunFailed } from './service-process'
 
 type RunningRelay = { apps: string; url: string; relay: RelayProcess }
-// The changes service for one app and database, or why there is none, such as a database that cannot be followed.
-type RunningChanges = { key: string; service?: DevChanges; unready?: string }
+// The changes service for one app and database, or why there is none, such as a database that cannot be followed;
+// `ended` once the service ended by itself.
+type RunningChanges = { key: string; service?: DevChanges; unready?: string; ended?: true }
 
 // The relay and changes service protobase dev runs, and the queue their starts and stops take one at a time.
 type DevRelay = { running?: RunningRelay; changes?: RunningChanges; queue: Promise<unknown> }
@@ -75,21 +76,22 @@ const relayEnded = (state: DevRelay, ended: RunningRelay, code: number | null) =
 
 /**
  * The changes service for `input`: the running one when it follows that app and database, otherwise a new one in place
- * of it, or none while the database cannot be followed (`prepareChangesDatabase`) or protobase-changes cannot apply its
- * schema to it. Without one, each load checks again, so a database set up meanwhile is followed from the next save.
+ * of it, or of one that ended, or none while the database cannot be followed (`prepareChangesDatabase`) or
+ * protobase-changes cannot apply its schema to it. Without one, each load checks again, so a database set up meanwhile
+ * is followed from the next save.
  */
 const changesFor = async (state: DevRelay, input: { app: string; ticketKey: string; databaseUrl: string }) => {
   const key = JSON.stringify(input)
   const before = state.changes?.key === key ? state.changes : undefined
-  if (before?.service) return before.service
+  if (before?.service && !before.ended) return before.service
   if (!before) await stopChanges(state)
   const running: RunningChanges = { key }
   state.changes = running
-  const unready = await prepareChangesDatabase(input.databaseUrl)
-  if (unready) return notFollowed(running, before, `the database cannot be followed: ${unready}`)
+  const prepared = await prepareChangesDatabase(input.databaseUrl)
+  if ('unready' in prepared) return notFollowed(running, before, `the database cannot be followed: ${prepared.unready}`)
   const binary = await changesBinary()
   // What a failed `--migrate` wrote, or undefined once the service runs.
-  const refused = await startDevChanges(binary, input, (code) => changesEnded(state, running, code)).then(
+  const refused = await startDevChanges(binary, { ...input, slot: prepared.slot }, (code) => changesEnded(state, running, code)).then(
     (service): string | undefined => {
       running.service = service
       return
@@ -110,16 +112,32 @@ const notFollowed = (running: RunningChanges, before: RunningChanges | undefined
   return undefined
 }
 
-// A service that ended by itself has its slot dropped before any start a later save asks for, so the database keeps
-// no WAL for it; a service started since in its place holds the database's slot, which is then left to it.
+// A service that ended by itself is marked so at once, so a load queued meanwhile starts another in its place rather
+// than naming it to the relay, and its slot is dropped, so the database keeps no WAL for it.
 const changesEnded = (state: DevRelay, ended: RunningChanges, code: number | null) => {
   process.stderr.write(`error: the changes service of protobase dev ended (exit code ${code}); save a file of the project to start it again\n`)
-  const slot = ended.service?.slot
-  void inTurn(async () => {
-    if (state.changes !== ended) return
-    state.changes = undefined
-    await ended.service?.release()
-  }).catch(() => process.stderr.write(`error: protobase dev could not drop the replication slot ${slot} of its changes service; drop it with select pg_drop_replication_slot('${slot}') so the database keeps no WAL for it\n`))
+  ended.ended = true
+  if (ended.service) releaseEnded(ended.service, releaseTries)
+}
+
+// How often, and how far apart, protobase dev tries to drop the slot of a service that ended: Postgres holds a slot for
+// a connection cut off until it notices, after wal_sender_timeout, a minute by default.
+const releaseTries = 24
+const releaseRetryMs = 5_000
+
+// Drops the slot of `ended` in turn with starts and stops, and again while a connection holds it, unless a service
+// started since follows the database through it.
+const releaseEnded = (ended: DevChanges, tries: number) => {
+  const failed = () => process.stderr.write(`error: protobase dev could not drop the replication slot ${ended.slot} of its changes service; drop it with select pg_drop_replication_slot('${ended.slot}') so the database keeps no WAL for it\n`)
+  void inTurn(async (state) => {
+    const current = state.changes
+    if (current?.service?.slot === ended.slot && !current.ended) return true
+    return ended.release()
+  }).then((gone) => {
+    if (gone) return
+    if (tries > 1) setTimeout(() => releaseEnded(ended, tries - 1), releaseRetryMs).unref()
+    else failed()
+  }, failed)
 }
 
 /**

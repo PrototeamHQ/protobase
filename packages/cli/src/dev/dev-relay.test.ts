@@ -17,7 +17,8 @@ const stop = vi.fn(async () => undefined)
 const prepared = vi.mocked(prepareChangesDatabase)
 const changesStarted = vi.mocked(startDevChanges)
 const changesStop = vi.fn(async () => undefined)
-const changesRelease = vi.fn(async () => undefined)
+const changesRelease = vi.fn(async () => true)
+const slot = 'protobase_dev_app_12345678'
 const devUrl = 'http://localhost:5173'
 const databaseUrl = 'postgres://protobase@127.0.0.1:5432/app'
 // The app's views and resources, none: the config declares its channels.
@@ -34,13 +35,14 @@ describe('withDevRelay', () => {
     // The port run.ts picks for the relay.
     vi.stubEnv('PROTOBASE_DEV_RELAY_PORT', '4100')
     started.mockResolvedValue({ stop })
-    prepared.mockResolvedValue(undefined)
-    changesStarted.mockResolvedValue({ relayUrl: changesEntry[0]!.url, keyFile: changesEntry[0]!.key_file, slot: 'protobase_dev_app_12345678', stop: changesStop, release: changesRelease })
+    prepared.mockResolvedValue({ slot })
+    changesStarted.mockResolvedValue({ relayUrl: changesEntry[0]!.url, keyFile: changesEntry[0]!.key_file, slot, stop: changesStop, release: changesRelease })
   })
 
   afterEach(async () => {
     await stopDevRelay()
     vi.clearAllMocks()
+    vi.useRealTimers()
     vi.unstubAllEnvs()
   })
 
@@ -60,12 +62,12 @@ describe('withDevRelay', () => {
     expect(options.ticketKey!.length).toBeGreaterThanOrEqual(32)
     const entry = { id: 'chat', api_keys: [options.apiKey], ticket_keys: [options.ticketKey], origins: [devUrl], open_channels: { prefixes: ['sb:', 'sb-private:', 'sb-presence:'], bytes_per_second: 10485760 }, limits: { connections: 1000, channels_per_ticket: 200, request_bytes: 1048576 }, changes: 'dev' }
     expect(started).toHaveBeenCalledWith('/bin/relay', 4100, { apps: [entry], changes: changesEntry }, expect.any(Function))
-    expect(changesStarted).toHaveBeenCalledWith('/bin/changes', { app: 'chat', ticketKey: options.ticketKey, databaseUrl }, expect.any(Function))
+    expect(changesStarted).toHaveBeenCalledWith('/bin/changes', { app: 'chat', ticketKey: options.ticketKey, databaseUrl, slot }, expect.any(Function))
   })
 
   it('runs the relay without a changes service on a database it cannot follow, and says why once', async () => {
     const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-    prepared.mockResolvedValue('its wal_level is replica, not logical')
+    prepared.mockResolvedValue({ unready: 'its wal_level is replica, not logical' })
     await withDevRelay(config(), devUrl, none, databaseUrl)
     await withDevRelay(config(), devUrl, none, databaseUrl)
     expect(changesStarted).not.toHaveBeenCalled()
@@ -76,7 +78,7 @@ describe('withDevRelay', () => {
 
   it('checks a database it could not follow again on the next load, and follows it once it can', async () => {
     const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-    prepared.mockResolvedValueOnce('its wal_level is replica, not logical')
+    prepared.mockResolvedValueOnce({ unready: 'its wal_level is replica, not logical' })
     await withDevRelay(config(), devUrl, none, databaseUrl)
     await withDevRelay(config(), devUrl, none, databaseUrl)
     expect(prepared).toHaveBeenCalledTimes(2)
@@ -104,6 +106,46 @@ describe('withDevRelay', () => {
     await withDevRelay(config(), devUrl, none, databaseUrl)
     expect(changesRelease).toHaveBeenCalledTimes(1)
     expect(changesStarted).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
+  it('starts a new changes service for a load queued before the one it ended in, rather than naming the ended one', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    let resolveStart!: (relay: { stop: typeof stop }) => void
+    started.mockReturnValueOnce(new Promise((resolve) => (resolveStart = resolve)))
+    const first = withDevRelay(config(), devUrl, none, databaseUrl)
+    const queued = withDevRelay(config(), devUrl, none, databaseUrl)
+    await vi.waitFor(() => expect(started).toHaveBeenCalledTimes(1))
+    changesStarted.mock.calls[0]![2](1)
+    resolveStart({ stop })
+    await Promise.all([first, queued])
+    expect(changesStarted).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
+  it('tries again to drop the slot of an ended service while a connection holds it', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesRelease.mockResolvedValueOnce(false)
+    changesStarted.mock.calls[0]![2](1)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(changesRelease).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(changesRelease).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
+  it('leaves the slot of an ended service to a service started since on the same database', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesRelease.mockResolvedValueOnce(false)
+    changesStarted.mock.calls[0]![2](1)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(changesStarted).toHaveBeenCalledTimes(2)
+    expect(changesRelease).toHaveBeenCalledTimes(1)
     said.mockRestore()
   })
 
