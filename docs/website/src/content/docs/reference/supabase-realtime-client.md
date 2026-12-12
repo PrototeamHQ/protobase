@@ -3,10 +3,6 @@ title: Supabase Realtime on the relay
 description: supabase-js style channels from @protobase/client/realtime, loaded on demand, with postgres_changes, broadcast and presence over the app's relay, under the tables' and realtime.messages' RLS policies.
 ---
 
-:::caution[In development]
-It runs on [live tokens of supabase-js reads](/reference/supabase-rest/#live-tokens), the [relay](/reference/realtime-relay/)'s live queries and its [channels of supabase-js topics](/reference/realtime-relay/#supabase-js-topics), which are in development.
-:::
-
 `@protobase/client/realtime` makes channels as supabase-js's realtime-js does, `channel(topic).on('postgres_changes' | 'broadcast' | 'presence', ...).subscribe()`, in the page itself. Each `postgres_changes` listener becomes a live query on the app's [relay](/reference/realtime-relay/), whose changes service reads the database's logical replication, so changes arrive as they commit, and broadcasts and presence go between pages through the relay, so the app and its database can sleep while pages stay subscribed. Unlike the [Realtime socket](/reference/supabase-realtime/) the app serves, it needs an app with `realtime.relay`, API keys and a relay with a changes service.
 
 It is an entry point of its own: load it with a dynamic import, so a page that never subscribes downloads none of it. The default client and the admin app never import it, which `bun run check:boundaries` holds them to.

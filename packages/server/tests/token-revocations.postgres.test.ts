@@ -5,6 +5,9 @@ import { limitsSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { betterAuthAuthenticator } from '../src/better-auth/authenticator'
 import { createAuth, loadAuthPlugins, type CreateAuthOptions } from '../src/better-auth/create-auth'
 import { createOrganization } from '../src/better-auth/organizations/host'
+import type { AuthContext } from '../src/better-auth/organizations/store'
+import { readRevocations } from '../src/better-auth/revocations/revocation-reads'
+import { storeSqlOf } from '../src/better-auth/store/store-sql'
 import { createUser } from '../src/better-auth/users'
 import { openPostgresDatabase, postgresTemplateReady } from '../../../test-support/postgres-database'
 import { watchStatements } from '../../../test-support/query-plans'
@@ -243,5 +246,34 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
       open.release(true)
     }
     expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(1)
+  })
+
+  it('read after a snapshot an entry whose transaction began before ones that were read, once it commits', async () => {
+    const { store, auth, signIn, request } = await serve()
+    const revocations = storeSqlOf((await auth.$context) as unknown as AuthContext)
+    const ana = await signIn('ana@example.com')
+    const pool = store.pool()
+    const open = await pool.connect()
+    try {
+      // Bob's role change writes its entry first and commits last; Ana's sign-out, after it, is read before it commits.
+      await open.query('begin')
+      await open.query(`update "user" set role = 'support' where email = 'bob@example.com'`)
+      expect((await request('/api/auth/sign-out', { cookie: ana, body: {} })).status).toBe(200)
+      const first = await readRevocations(revocations)
+      expect(first).toMatchObject({ whole: true, users: [], sessions: [{ rev: 1 }] })
+      await open.query('commit')
+      const second = await readRevocations(revocations, first.snapshot)
+      expect(second).toMatchObject({ whole: false, users: [{ rev: 1 }], sessions: [] })
+      expect(await readRevocations(revocations, second.snapshot)).toMatchObject({ whole: false, users: [], sessions: [] })
+    } finally {
+      open.release(true)
+    }
+  })
+
+  it('read the whole table after a snapshot the database is behind, as when it was restored from a backup', async () => {
+    const { auth, signIn, request } = await serve()
+    const revocations = storeSqlOf((await auth.$context) as unknown as AuthContext)
+    expect((await request('/api/auth/sign-out', { cookie: await signIn('ana@example.com'), body: {} })).status).toBe(200)
+    expect(await readRevocations(revocations, '4000000000:4000000000:')).toMatchObject({ whole: true, sessions: [{ rev: 1 }] })
   })
 })

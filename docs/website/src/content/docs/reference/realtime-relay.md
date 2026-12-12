@@ -5,10 +5,6 @@ description: Hand the app's realtime connections to a relay, so the app and its 
 
 The app can hand its realtime connections to a relay, the open source [protobase-realtime](https://github.com/PrototeamHQ/protobase-realtime) server: the relay holds everyone's WebSocket, and the app talks to it only when something changes, so a quiet app and its database sleep while people stay connected. The relay keeps no data and never reads the app's database: the app tells it who is in which channel, what changed and for whom, and which sign-in sessions ended. It works beside the app's own [channels](/reference/channels/) and [live updates](/reference/live/), which stay as they are.
 
-:::caution[In development]
-The app's side is built: tickets, membership, change notices, session ends, presence and the [events clients send each other](#client-events), and so are pages' side in `@protobase/client` and the admin app: [live updates, typing and unread marks](#pages).
-:::
-
 ## Config
 
 ```ts
@@ -112,9 +108,7 @@ A client connects to the relay with a ticket from `POST /api/relay/ticket`, with
 
 ## supabase-js topics
 
-:::caution[In development]
 These channels need Protobase Realtime 0.2.3 or later, which opens them and takes receive-only members.
-:::
 
 In an app with API keys, a page that connected to the relay with a [ticket](#tickets) of supabase-js's key and access token joins the channels of a Supabase Realtime topic through the app: `POST /api/sb/realtime/v1/relay/join` with `{ "topic": "room:1", "private": true }`, the `apikey` header and the access token, as `/api/sb/rest/v1` takes them. A visitor, with the publishable key alone, also sends `joinKey`, which a visitor's ticket answer carries beside the ticket, as proof of the anonymous session the ticket named. A topic is at most 244 bytes. Its channels are open on the relay, so any event goes and each socket keeps its presence there:
 

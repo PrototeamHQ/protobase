@@ -41,17 +41,16 @@ export const architecture = ['reference/architecture']`,
   const areaPage = (body: string) => write('docs/website/src/content/docs/features/lists.md', page('Lists', body))
   const problems = () => pageProblems(site)
 
-  it('accepts linked and plain entries, stabilities and subareas', async () => {
+  it('accepts linked and plain entries and subareas', async () => {
     await areaPage(
       [
         '- [Filters](/reference/ui-config/#filters-and-the-chart): Value menus.',
-        '- [Names](/reference/ui-config/) (beta): Singular and plural names.',
+        '- [Names](/reference/ui-config/): Singular and plural names.',
         '',
         '## A subarea',
         '',
-        '- Safe deletes (in development): Deleting asks first.',
-        '- Bulk edit (coming soon): Change many records at once.',
-        '- [Saved filters](/reference/ui-config/#names-and-columns) (coming soon): Named filters.',
+        '- Safe deletes: Deleting asks first.',
+        '- [Saved filters](/reference/ui-config/#names-and-columns): Named filters.',
       ].join('\n'),
     )
     expect(await problems()).toEqual([])
@@ -66,11 +65,21 @@ export const architecture = ['reference/architecture']`,
     ])
   })
 
-  it('refuses an unknown stability, and a coming soon entry that links a whole page', async () => {
-    await areaPage('- [Filters](/reference/ui-config/#filters-and-the-chart) (betta): Value menus.\n- [Names](/reference/ui-config/) (coming soon): Names.')
+  it('refuses a status mark on an entry', async () => {
+    await areaPage('- [Filters](/reference/ui-config/#filters-and-the-chart) (beta): Value menus.\n- Bulk edit (coming soon): Change many records at once.')
     expect(await problems()).toEqual([
-      'docs/website/src/content/docs/features/lists.md:6: unknown stability "betta", use experimental, beta, in development, coming soon or none for stable',
-      'docs/website/src/content/docs/features/lists.md:7: a coming soon entry links a whole page; link the section that describes it, or nothing',
+      'docs/website/src/content/docs/features/lists.md:6: drop "(beta)": entries carry no status mark; a <gap> on the linked page says what does not work',
+      'docs/website/src/content/docs/features/lists.md:7: drop "(coming soon)": entries carry no status mark; a <gap> on the linked page says what does not work',
+    ])
+  })
+
+  it('refuses a status aside on any page and a sidebar badge, but not a badge in a code sample', async () => {
+    await write('docs/website/src/content/docs/reference/ui-config.mdx', page('UI config', '## Names and columns\n\n:::caution[In development]\nNot yet.\n:::\n\n## Filters and the chart\n\n```ts\n  badge: r.status,\n```'))
+    await write('docs/website/src/content/docs/guides/tutorial.md', '---\ntitle: A tutorial\ndescription: A tutorial.\nsidebar:\n  badge: Beta\n---\n\n:::note[Beta]\nNew.\n:::\n')
+    expect(await problems()).toEqual([
+      'docs/website/src/content/docs/guides/tutorial.md:5: drop the sidebar badge; pages carry no status mark',
+      'docs/website/src/content/docs/guides/tutorial.md:8: drop the status aside; write what does not work as a <gap>',
+      'docs/website/src/content/docs/reference/ui-config.mdx:8: drop the status aside; write what does not work as a <gap>',
     ])
   })
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
-import { latestModules, noInput } from '@protobase/server/internal'
+import { latestModules, noInput, schemaModules } from '@protobase/server/internal'
 import { checkMigrations } from './check'
 import { parseHeader } from './header'
 import { authOf, cleanProjects, counterIds, migrationsOf, newProject } from './project-fixture'
@@ -17,6 +17,8 @@ const withJobs = (projectDir: string, newId = counterIds()) =>
 
 const jobs = latestModules({ jobs: noInput }).jobs!
 const functionsVersion = jobs.replaceables.functions!
+// The newest version of the functions the code of this version does not run on.
+const breakingVersion = schemaModules.jobs.replaceables.find(({ name }) => name === 'functions')!.compatibleFrom - 1
 
 describe('protobase migration with a schema module', () => {
   it("records the jobs schema in the snapshot alone, after the auth store's steps", async () => {
@@ -37,13 +39,13 @@ describe('protobase migration with a schema module', () => {
   it('writes the functions again, as breaking older code, for a snapshot that has an older version of them', async () => {
     const dir = await newProject()
     await withJobs(dir)
-    // The snapshot as an earlier version's file left it, with the functions one version older.
+    // The snapshot as an earlier version's file left it, with functions older than this version's code runs on.
     const snapshot = (await readSnapshot(dir))!
-    const model = { ...snapshot.model, modules: { jobs: { lastStep: 1, replaceables: { functions: functionsVersion - 1 } } } }
+    const model = { ...snapshot.model, modules: { jobs: { lastStep: 1, replaceables: { functions: breakingVersion } } } }
     await writeSnapshot(dir, { ...snapshot, model, modelHash: modelHash(model) })
     const written = await withJobs(dir, () => 'second')
     const text = stepsText(written)!
-    expect(written.change!.breaks).toEqual([`The jobs schema this version of Protobase needs: it replaces its functions at version ${functionsVersion - 1} with version ${functionsVersion}, which the code before does not run on`])
+    expect(written.change!.breaks).toEqual([`The jobs schema this version of Protobase needs: it replaces its functions at version ${breakingVersion} with version ${functionsVersion}, which the code before does not run on`])
     expect(text).not.toContain('CREATE TABLE')
   })
 

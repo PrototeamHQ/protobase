@@ -3,10 +3,6 @@ title: Supabase client API
 description: The PostgREST-compatible /api/sb/rest/v1 that supabase-js's from() and rpc() call, under the tables' RLS policies.
 ---
 
-:::caution[Beta]
-Some PostgREST features are not supported yet, such as many-to-many embeds, spreads, CSV, schemas other than `public` and aggregates: see [What it understands](#what-it-understands).
-:::
-
 An app with API keys also serves `/api/sb/rest/v1`, the API that supabase-js's `from()` and `rpc()` call. An app moved from Supabase keeps its data calls: point the client at the app's `/api/sb` and give it the publishable key.
 
 ```ts
@@ -54,10 +50,6 @@ Not yet:
 - <gap>`/api/sb/rest/v1` does not support `tx=rollback` yet.</gap>
 
 ## Live tokens
-
-:::caution[In development]
-Live tokens and the relay's live queries they join are in development.
-:::
 
 A read of a table, `GET /api/sb/rest/v1/<table>`, gives a [live token](/reference/live/#live-tokens) of its rows on request: with RFC 7240 `Prefer: live`, the answer has `Preference-Applied: live` and the token in `Protobase-Live`, which a page joins a live query of the app's [relay](/reference/realtime-relay/) with. The read and the token share one REPEATABLE READ snapshot, so the token's changes start where the rows end. The app gives tokens only with the relay, whose ticket key seals them.
 
