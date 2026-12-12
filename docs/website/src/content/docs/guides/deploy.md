@@ -162,13 +162,13 @@ PROTOBASE_REALTIME_RELAY_TICKET_KEY=...   # openssl rand -hex 24
 
 `PROTOBASE_URL` is the address the browser opens, exactly: sign-in from `http://127.0.0.1:8787` is refused as another origin. `PROTOBASE_TRUSTED_PROXIES` is the compose network's gateway, which every connection through the published port comes from, a reverse proxy's included; trusting it lets the sign-in limits count each client by the proxy's `X-Forwarded-For` (see [Client addresses](/reference/auth/#client-addresses)). Add the app's other variables to `app.env` too.
 
-The [realtime relay](/reference/realtime-relay/) and its changes service, [protobase-changes](https://github.com/PrototeamHQ/protobase-changes), keep the pages people have open [live](/reference/live/) from the database's write-ahead log, through the relay's socket. They take three more files beside `compose.yaml`, written once from the project's source with `app.env`'s variables set:
+The [realtime relay](/reference/realtime-relay/) and its changes service, [protobase-changes](https://github.com/PrototeamHQ/protobase-changes), keep the pages people have open [live](/reference/live/) from the database's write-ahead log, through the relay's socket. They take three more files beside `compose.yaml`, written from the project's source with `app.env`'s variables set:
 
 - `relay-apps.json`, the relay's apps file: `{ "apps": [<entry>], "changes": [{ "id": "changes", "url": "ws://changes:4100/relay", "key_file": "/run/secrets/relay_key" }] }`, where `<entry>` is what [`protobase relay app`](/reference/cli/#relay-app) prints, with `"changes": "changes"` and `"limits": { "connections": 1000, "channels_per_ticket": 200, "request_bytes": 1048576 }` added;
 - `changes.key`, what [`protobase relay changes-key`](/reference/cli/#relay-changes-key) prints, with which protobase-changes opens the app's live tokens;
 - `relay.key`, the key the relay connects to protobase-changes with: `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`.
 
-Compose mounts these files as they are, and the relay runs as a user of its own, so they must be readable by others (`chmod 644`): keep the folder that holds them and `.env` closed to other people instead (`chmod 700`). `PROTOBASE_REALTIME_RELAY_SOCKET_URL` points pages at the relay's own port while only this machine opens the app; once a reverse proxy is in front, remove it, and have the proxy pass `/api/realtime/socket/` to `127.0.0.1:4000/socket/` (see [Behind a reverse proxy](/reference/realtime-relay/#behind-a-reverse-proxy)), with the relay's port no longer published.
+Compose mounts these files as they are, and the relay runs as a user of its own, so they must be readable by others (`chmod 644`): keep the folder that holds them and `.env` closed to other people instead (`chmod 700`). The entry's `origins` hold the origin of `PROTOBASE_URL`, the only address the relay allows pages from, so write `relay-apps.json` again whenever `PROTOBASE_URL` changes and recreate the relay with it, `docker compose up -d --force-recreate --no-deps relay`. `PROTOBASE_REALTIME_RELAY_SOCKET_URL` points pages at the relay's own port while only this machine opens the app; once a reverse proxy is in front, remove it, and have the proxy pass `/api/realtime/socket/` to `127.0.0.1:4000/socket/` (see [Behind a reverse proxy](/reference/realtime-relay/#behind-a-reverse-proxy)): the relay's port stays published on `127.0.0.1` for a proxy on the host, and only a proxy inside the compose network, which reaches `relay:4000`, lets it go.
 
 ```yaml
 services:
@@ -295,7 +295,7 @@ app.example.com {
 }
 ```
 
-Then set `PROTOBASE_URL=https://app.example.com` in `app.env` and run `docker compose up -d` to apply it. Only then are the session cookies `Secure` and passwords and codes encrypted on the way. Another proxy must also append the client's address to `X-Forwarded-For` (see [Client addresses](/reference/auth/#client-addresses)), or every visitor shares one sign-in limit. Do not change the port to `8787:8787`: that publishes plain HTTP on every interface, ahead of host firewall rules such as ufw. On Docker Engine older than 28.0, hosts on the same local network can still reach a port published to `127.0.0.1`, so use 28.0 or newer.
+Then set `PROTOBASE_URL=https://app.example.com` in `app.env`, remove `PROTOBASE_REALTIME_RELAY_SOCKET_URL` and pass the relay's socket through the proxy as [above](#compose-template), write `relay-apps.json` again for the new origin, and run `docker compose up -d` and `docker compose up -d --force-recreate --no-deps relay` to apply it. Only then are the session cookies `Secure` and passwords and codes encrypted on the way. Another proxy must also append the client's address to `X-Forwarded-For` (see [Client addresses](/reference/auth/#client-addresses)), or every visitor shares one sign-in limit. Do not change the port to `8787:8787`: that publishes plain HTTP on every interface, ahead of host firewall rules such as ufw. On Docker Engine older than 28.0, hosts on the same local network can still reach a port published to `127.0.0.1`, so use 28.0 or newer.
 
 ### First admin
 
@@ -309,7 +309,7 @@ Then open the address in `PROTOBASE_URL` and sign in with that email and the pri
 
 ```sh
 # set APP_VERSION in .env to the new version
-docker compose pull
+docker compose pull --ignore-buildable
 docker compose stop app          # the old version stops, so nothing writes
 docker compose exec -T postgres pg_dump -U app app > backup.sql
 docker compose run --rm migrate
