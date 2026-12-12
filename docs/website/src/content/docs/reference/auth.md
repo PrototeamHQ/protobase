@@ -840,9 +840,7 @@ When `DATABASE_URL` is set, the question `protobase migration` asks as organizat
 
 ### First organization and start address
 
-:::caution[Beta]
-The start address is the same for everyone in an app; it does not yet remember where each person was last.
-:::
+<gap>The start address cannot remember where each person was last: it is the same for everyone in an app.</gap>
 
 Someone signed in who works in no organization, such as the first person in a new app, sees one screen before anything else, whatever address they opened: at `/-/first-organization`, with the app's mark and no sidebar entries, they name their first organization in one field and press Create. With invitations waiting for their address, the screen lists those first, each with Join, and "Create a new organization instead" leads to the form at `/-/first-organization/new`. Someone who may not create one (`create: 'admins'`) and has no invitation is told to ask for one. The screen names who is signed in, with Sign out, and for someone with a global role links to every organization. While it creates or joins, the button says so, such as "Creating workspace…" or "Joining Acme…"; when the server cannot be reached, the screen says so and the button works again. <gap>A request the server takes but never answers keeps the button busy until the browser gives up because a time limit on sign-in and organization calls is not implemented.</gap> Creating or joining opens the app at its start address. Until they work in one, the shell shows none of the app's resources, on the account pages and the organizations page too.
 
@@ -891,7 +889,7 @@ auth: {
 }
 ```
 
-- `'revocations'`, the default: the request reads nothing of the database for its sign-in. Triggers on the auth store's session, user, member and organization tables write each change above to the `token_revocation` table, whatever made it, an admin, a sign-out or SQL. Each revocation raises the person's revision, a counter in `token_revision` whose row it keeps locked until it commits, and its entry carries the new value. Each server process keeps a copy in memory, the highest revision of each person's and each session's entries, and reads the whole table again about every second while requests come in, so an entry counts from the read after it commits, however long its transaction stayed open, and a change ends a token within about a second, plus the time of one read. The token carries what the check needs: `rev`, the person's revision when it was issued, read before its session and person are, so a change that commits after it carries a higher one and refuses it; `act`, naming the staff member of a [staff session](#staff-sign-in); and with organizations its organization role (`org_role`). A deleted organization gets an entry of its own, which refuses every token naming it (`org`) issued before the deletion, such as that of someone with a global role who entered it without being a member, and leaves their tokens for other organizations working. A token issued up to five minutes after the deletion, possible only for an organization made again under the same id, is refused too, as the app's and the database's clocks may differ. Each serving process deletes entries every ten minutes, with the realtime tables' prune, a day and five minutes after a cleanup first saw them committed, past the longest a token lives.
+- `'revocations'`, the default: the request reads nothing of the database for its sign-in. Triggers on the auth store's session, user, member and organization tables write each change above to the `token_revocation` table, whatever made it, an admin, a sign-out or SQL. Each revocation raises the person's revision, a counter in `token_revision` whose row it keeps locked until it commits, and its entry carries the new value. Each server process keeps a copy in memory, the highest revision of each person's and each session's entries, and about every second while requests come in reads the entries committed since its last read, by the transaction that wrote each, so an entry counts from the read after it commits, however long its transaction stayed open, and a change ends a token within about a second, plus the time of one read. Every five minutes it reads the whole table again, which drops the entries the cleanup deleted. The token carries what the check needs: `rev`, the person's revision when it was issued, read before its session and person are, so a change that commits after it carries a higher one and refuses it; `act`, naming the staff member of a [staff session](#staff-sign-in); and with organizations its organization role (`org_role`). A deleted organization gets an entry of its own, which refuses every token naming it (`org`) issued before the deletion, such as that of someone with a global role who entered it without being a member, and leaves their tokens for other organizations working. A token issued up to five minutes after the deletion, possible only for an organization made again under the same id, is refused too, as the app's and the database's clocks may differ. Each serving process deletes entries every ten minutes, with the realtime tables' prune, a day and five minutes after a cleanup first saw them committed, past the longest a token lives.
 - `'database'`: every request reads the session by `sid`, the user by `sub`, and with organizations the membership, two or three lookups by key, so a change ends a token on the next request, on every process at once.
 - `databaseRoles`: the roles whose tokens get the database check whatever `check` says, such as an admin role whose powers should end at once.
 
@@ -943,10 +941,6 @@ authenticate: { apps: [{ issuer: 'https://shop.example.com', roles: { admin: 'sh
 Their tokens are verified against that app's keys at `<issuer>/api/auth/jwks`; a role it does not map is dropped, a role held in one of its organizations never counts, and a user left with none gets `403`; their id here is `<sub>@<that app's host>`. See [Signing in at the source](/reference/remote-resources/#signing-in-at-the-source).
 
 ## supabase-js and @supabase/ssr
-
-:::caution[Beta]
-MFA, passkeys, SSO, phone and anonymous sign-in, the admin API and changing the address are not offered yet, as the list below says.
-:::
 
 An app moving from Supabase keeps its `supabase.auth` calls and its `@supabase/ssr` session checks: the app serves GoTrue's endpoints at `/api/sb/auth/v1`, over the same Better Auth sign-in, so `createClient(<the app's origin>/api/sb, <publishable key>)` signs in, refreshes, reads the user and signs out as on Supabase.
 
@@ -1005,9 +999,7 @@ auth: { mcp: { path: '/api/mcp', connectPage: '/-/connect' } }
 
 ### OAuth tokens for the API
 
-:::caution[Beta]
 It needs `mcp` on, so the app serves its MCP endpoint too, and the API takes these tokens as bearer tokens only.
-:::
 
 With `oauth.api`, the same provider gives clients access tokens for the app's API, so an app of your own, such as a phone or watch app, signs people in through the app's own sign-in and calls the API as them with `Authorization: Bearer <token>`.
 

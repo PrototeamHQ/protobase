@@ -23,9 +23,7 @@ Numbers, amounts and dates use the conventions of the language: English as writt
 
 ## Your own texts
 
-:::caution[Beta]
 Protobase's own emails and [email templates](/reference/email/) keep their own texts and do not read `locales/`.
-:::
 
 The app's own texts, its pages' and its labels, come in every language it has translations for: one JSON file per language and namespace, `locales/<lng>/<ns>.json` beside `config/`, its messages ICU, as `intl-messageformat` reads them. The app finds them by their place, with no import in `config/index.ts`:
 
@@ -51,9 +49,7 @@ A layout shows a message with [`<Trans>`](/reference/layouts/#texts-in-the-reade
 
 ### Namespaces
 
-:::caution[Beta]
-A view's labels and a resource's checks read only the default namespace.
-:::
+<gap>A view's labels and a resource's checks cannot read a namespace other than the default one.</gap>
 
 A key of a namespace is written `<ns>:<key>`, `invoices:send.title`, or as `send.title` with `ns="invoices"` on the `<Trans>`; a key that names its own namespace keeps it. `translation` is the default namespace: its keys are written bare, `today.title`, so the keys of apps written before namespaces read the same.
 
