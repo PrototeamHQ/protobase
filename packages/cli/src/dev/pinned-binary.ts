@@ -36,16 +36,16 @@ const readCached = async (file: string) => {
 type Attempt = { bytes: Uint8Array; failure?: undefined } | { bytes?: undefined; failure: string }
 
 const attempt = async (url: string, fetchAsset: typeof fetch): Promise<Attempt> => {
-  let response: Response
   try {
-    response = await fetchAsset(url)
+    const response = await fetchAsset(url)
+    if (!response.ok) return { failure: `HTTP ${response.status}` }
+    return { bytes: new Uint8Array(await response.arrayBuffer()) }
   } catch (error) {
-    // fetch rejects with a TypeError when the request cannot be made at all, such as without a network.
+    // fetch rejects with a TypeError when the request cannot be made at all, such as without a network, and reading
+    // the body does when the connection breaks off: either is an attempt that failed.
     if (error instanceof TypeError) return { failure: 'no connection' }
     throw error
   }
-  if (!response.ok) return { failure: `HTTP ${response.status}` }
-  return { bytes: new Uint8Array(await response.arrayBuffer()) }
 }
 
 // The asset's bytes from `url`, tried again after each of `retryDelays`, failing with the last attempt's reason and the

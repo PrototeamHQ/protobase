@@ -43,12 +43,23 @@ export const startService = async (binary: string, args: readonly string[], env:
   return { stop }
 }
 
-/** Runs `binary` with `args` and no other environment than `env` to its end; fails, with what it wrote, unless it exits with 0. */
+/** A run of a service's binary that exited with another code than 0, with what it wrote. */
+export class ServiceRunFailed extends Error {
+  constructor(
+    readonly code: number | null,
+    readonly output: string,
+    command: string,
+  ) {
+    super(`${command} exited with ${code}: ${output}`)
+  }
+}
+
+/** Runs `binary` with `args` and no other environment than `env` to its end; fails with `ServiceRunFailed` unless it exits with 0. */
 export const runService = async (binary: string, args: readonly string[], env: Record<string, string>) => {
   const child = spawn(binary, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   const output: Buffer[] = []
   child.stdout.on('data', (chunk: Buffer) => output.push(chunk))
   child.stderr.on('data', (chunk: Buffer) => output.push(chunk))
   const [code] = (await once(child, 'exit')) as [number | null]
-  if (code !== 0) throw new Error(`${binary} ${args.join(' ')} exited with ${code}: ${Buffer.concat(output).toString().trim()}`)
+  if (code !== 0) throw new ServiceRunFailed(code, Buffer.concat(output).toString().trim(), `${binary} ${args.join(' ')}`)
 }

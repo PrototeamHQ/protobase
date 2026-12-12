@@ -7,10 +7,11 @@ import { prepareChangesDatabase, startDevChanges, type DevChanges } from './dev-
 import { realtimeBinary } from './realtime-binary'
 import { devRelayPortVariable } from './relay-forward'
 import { relayUrl, startRelay, type RelayProcess } from './relay-process'
+import { ServiceRunFailed } from './service-process'
 
 type RunningRelay = { apps: string; url: string; relay: RelayProcess }
-// The changes service for one app and database, or none when the database cannot be followed.
-type RunningChanges = { key: string; service?: DevChanges }
+// The changes service for one app and database, or why there is none, such as a database that cannot be followed.
+type RunningChanges = { key: string; service?: DevChanges; unready?: string }
 
 // The relay and changes service protobase dev runs, and the queue their starts and stops take one at a time.
 type DevRelay = { running?: RunningRelay; changes?: RunningChanges; queue: Promise<unknown> }
@@ -74,27 +75,51 @@ const relayEnded = (state: DevRelay, ended: RunningRelay, code: number | null) =
 
 /**
  * The changes service for `input`: the running one when it follows that app and database, otherwise a new one in place
- * of it, or none, said once, while the database cannot be followed (`prepareChangesDatabase`).
+ * of it, or none while the database cannot be followed (`prepareChangesDatabase`) or protobase-changes cannot apply its
+ * schema to it. Without one, each load checks again, so a database set up meanwhile is followed from the next save.
  */
 const changesFor = async (state: DevRelay, input: { app: string; ticketKey: string; databaseUrl: string }) => {
   const key = JSON.stringify(input)
-  if (state.changes?.key === key) return state.changes.service
-  await stopChanges(state)
-  const unready = await prepareChangesDatabase(input.databaseUrl)
-  if (unready) {
-    process.stderr.write(`protobase dev runs no changes service, as the database cannot be followed: ${unready}. Pages read what they show again every 30 seconds instead of at once.\n`)
-    state.changes = { key }
-    return
-  }
+  const before = state.changes?.key === key ? state.changes : undefined
+  if (before?.service) return before.service
+  if (!before) await stopChanges(state)
   const running: RunningChanges = { key }
-  running.service = await startDevChanges(await changesBinary(), input, (code) => changesEnded(state, running, code))
   state.changes = running
+  const unready = await prepareChangesDatabase(input.databaseUrl)
+  if (unready) return notFollowed(running, before, `the database cannot be followed: ${unready}`)
+  const binary = await changesBinary()
+  // What a failed `--migrate` wrote, or undefined once the service runs.
+  const refused = await startDevChanges(binary, input, (code) => changesEnded(state, running, code)).then(
+    (service): string | undefined => {
+      running.service = service
+      return
+    },
+    (error: unknown) => {
+      if (error instanceof ServiceRunFailed) return error.output || `protobase-changes --migrate exited with ${error.code}`
+      throw error
+    },
+  )
+  if (refused !== undefined) return notFollowed(running, before, `protobase-changes could not apply its schema to the database: ${refused}`)
   return running.service
 }
 
+// Says why the database gets no changes service, once while the reason stays the same.
+const notFollowed = (running: RunningChanges, before: RunningChanges | undefined, reason: string) => {
+  running.unready = reason
+  if (before?.unready !== reason) process.stderr.write(`protobase dev runs no changes service, as ${reason}. Pages read what they show again every 30 seconds instead of at once.\n`)
+  return undefined
+}
+
+// A service that ended by itself has its slot dropped before any start a later save asks for, so the database keeps
+// no WAL for it; a service started since in its place holds the database's slot, which is then left to it.
 const changesEnded = (state: DevRelay, ended: RunningChanges, code: number | null) => {
-  if (state.changes === ended) state.changes = undefined
   process.stderr.write(`error: the changes service of protobase dev ended (exit code ${code}); save a file of the project to start it again\n`)
+  const slot = ended.service?.slot
+  void inTurn(async () => {
+    if (state.changes !== ended) return
+    state.changes = undefined
+    await ended.service?.release()
+  }).catch(() => process.stderr.write(`error: protobase dev could not drop the replication slot ${slot} of its changes service; drop it with select pg_drop_replication_slot('${slot}') so the database keeps no WAL for it\n`))
 }
 
 /**
