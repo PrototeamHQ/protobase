@@ -34,6 +34,13 @@ insert into channels values (1, 'a', null, null), (2, 'a', '["ann"]', null), (3,
 
 const statements = (list: readonly string[]) => `${list.join(';\n')};`
 
+// The members commands of a move, each channel's people sorted, by channel.
+const membersMoves = (commands: readonly { kind: string; channel: string; users?: string[] }[]) =>
+  commands
+    .filter((command) => command.kind !== 'publish')
+    .map((command) => ({ ...command, users: [...command.users!].sort() }))
+    .sort((a, b) => `${a.kind}:${a.channel}`.localeCompare(`${b.kind}:${b.channel}`))
+
 let pg: PostgresDatabase
 beforeAll(async () => {
   if (!ready) return
@@ -88,7 +95,8 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await sql`delete from auth.member where id = 'm2'`.execute(pg.db)
     const left = await queued()
     expect(left).toEqual([{ organization: 'a', user: 'bob' }])
-    expect(await organizationMoves(pg.db, models, store, left, 'job-2')).toEqual([{ kind: 'remove', channel: 'channels/1', users: ['bob'] }])
+    // Out of every channel of the organization's records that does not list him, the soft-deleted one too.
+    expect(membersMoves(await organizationMoves(pg.db, models, store, left, 'job-2'))).toEqual(['channels/1', 'channels/2', 'channels/3', 'channels/5'].map((channel) => ({ kind: 'remove', channel, users: ['bob'] })))
     const touched = { resource: 'channels', key: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'a', member_ids: null } } as never
     expect((await organizationAudience(pg.db, models, store, [touched])).get('a')?.sort()).toEqual(['ann', 'dora'])
   })
@@ -100,11 +108,26 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await sql`update auth.member set organization_id = 'b' where id = 'm4'`.execute(pg.db)
     const moved = await queued()
     expect(moved.map((pair) => `${pair.organization}:${pair.user}`).sort()).toEqual(['a:dora', 'b:dora'])
-    const commands = await organizationMoves(pg.db, models, store, moved, 'job-3')
-    expect(commands.filter((command) => command.kind !== 'publish')).toEqual([
+    expect(membersMoves(await organizationMoves(pg.db, models, store, moved, 'job-3'))).toEqual([
       { kind: 'add', channel: 'channels/4', users: ['dora'] },
-      { kind: 'remove', channel: 'channels/1', users: ['dora'] },
+      ...['channels/1', 'channels/2', 'channels/3', 'channels/5'].map((channel) => ({ kind: 'remove', channel, users: ['dora'] })),
     ])
+  })
+
+  it('move someone who left out of a channel that stopped reaching the organization before their move ran, and keep one that lists them', async () => {
+    await sql`insert into auth.member values ('m5', 'a', 'eve', 'member')`.execute(pg.db)
+    await queued()
+    await sql`delete from auth.member where id = 'm5'`.execute(pg.db)
+    const left = await queued()
+    // Before the move runs, the public channel turns private with nobody listed: its own change read the members
+    // without eve, so only her move takes her out of it. A channel that lists her keeps her.
+    await sql`update channels set member_ids = '[]' where id = 1`.execute(pg.db)
+    await sql`update channels set member_ids = '["ann", "eve"]' where id = 2`.execute(pg.db)
+    const commands = membersMoves(await organizationMoves(pg.db, models, store, left, 'job-4'))
+    expect(commands).toContainEqual({ kind: 'remove', channel: 'channels/1', users: ['eve'] })
+    expect(commands.map((command) => command.channel)).not.toContain('channels/2')
+    await sql`update channels set member_ids = null where id = 1`.execute(pg.db)
+    await sql`update channels set member_ids = '["ann"]' where id = 2`.execute(pg.db)
   })
 
   it("reads the member table's triggers as current for the migration, and as ones to drop once no channel needs them", async () => {

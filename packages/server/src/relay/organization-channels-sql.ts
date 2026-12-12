@@ -22,6 +22,32 @@ export const organizationChannels = (resources: ReadonlyArray<[string, ListedMod
     sql` union all `,
   )}`
 
+// A record that lists the person now, and is not soft-deleted, keeps them; an organization-wide one lists nobody.
+const lists = (listed: ListedModel) => {
+  const named = sql`${column(listed, listed.field)}::jsonb @> jsonb_build_array(p."user")`
+  const deleted = listed.model.softDelete
+  return deleted === undefined ? named : sql`${named} and ${column(listed, deleted)} is null`
+}
+
+/**
+ * For each person who left an organization, the channels of its records that do not list them now: those that reach
+ * the organization, and those that may have reached it while they were in it, such as one that stopped reaching it
+ * before the person's move ran, whose own change then moved only the members it read.
+ */
+export const departedChannels = (resources: ReadonlyArray<[string, ListedModel]>, pairs: ReadonlyArray<{ organization: string; user: string }>) => {
+  const organizations = pairs.map((pair) => pair.organization)
+  const users = pairs.map((pair) => pair.user)
+  return sql<{ resource: string; channel: string; user: string }>`${sql.join(
+    resources.map(
+      ([resource, listed]) =>
+        sql`select ${resource}::text as resource, ${column(listed, listed.model.primaryKey[0]!)}::text as channel, p."user" from ${sql.raw(tableSql(listed.model))}
+          join unnest(${organizations}::text[], ${users}::text[]) as p (organization, "user") on ${column(listed, listed.tenant!)}::text = p.organization
+          where ${column(listed, listed.tenant!)} = any(${[...new Set(organizations)]}) and not coalesce(${lists(listed)}, false)`,
+    ),
+    sql` union all `,
+  )}`
+}
+
 /** Of these organizations, those with a record of these resources that reaches the whole organization. */
 export const organizationsReached = (resources: ReadonlyArray<[string, ListedModel]>, organizations: readonly string[]) =>
   sql<{ organization: string }>`select distinct organization from (${organizationChannels(resources, organizations)}) as reached`
