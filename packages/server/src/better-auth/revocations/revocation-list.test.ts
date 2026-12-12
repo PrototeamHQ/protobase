@@ -4,37 +4,42 @@ import type { RevocationsRead } from './revocation-reads'
 
 const at = new Date('2026-08-01T12:00:00Z')
 
-type Entry = { userId: string; sessionId: string | null; rev: number }
+type Entry = { userId: string; sessionId: string | null; rev: number; committed: number }
 
-// A table of revocations the list reads whole, grouped as the database groups it, on a clock the test moves. `commit`
-// adds an entry at the user's revision; `deleteOrganization` one for an organization, deleted at that second; `clean`
-// deletes the users' and sessions' entries, as the cleanup does.
+// A table of revocations the list reads, grouped as the database groups it, on a clock the test moves: whole, or given
+// the snapshot of a read before, a count of the entries committed then, only those committed since. `commit` adds an
+// entry at the user's revision; `deleteOrganization` one for an organization, deleted at that second; `clean` deletes
+// the users' and sessions' entries, as the cleanup does.
 const setup = (userTrigger = true) => {
   let entries: Entry[] = []
-  const organizations: { key: string; deletedAt: number }[] = []
+  const organizations: { key: string; deletedAt: number; committed: number }[] = []
+  let committed = 0
   let clock = at.getTime()
   const table = {
     userTrigger,
-    commit: (userId: string, rev: number, sessionId: string | null = null) => entries.push({ userId, sessionId, rev }),
-    deleteOrganization: (key: string, deletedAt: number) => organizations.push({ key, deletedAt }),
+    commit: (userId: string, rev: number, sessionId: string | null = null) => entries.push({ userId, sessionId, rev, committed: ++committed }),
+    deleteOrganization: (key: string, deletedAt: number) => organizations.push({ key, deletedAt, committed: ++committed }),
     clean: (keep: (entry: Entry) => boolean = () => false) => (entries = entries.filter(keep)),
   }
-  const highest = (key: (entry: Entry) => string | null) => {
+  const highest = (key: (entry: Entry) => string | null, since: number) => {
     const byKey = new Map<string, number>()
-    for (const entry of entries) {
+    for (const entry of entries.filter((one) => one.committed > since)) {
       const k = key(entry)
       if (k !== null) byKey.set(k, Math.max(byKey.get(k) ?? 0, entry.rev))
     }
     return [...byKey].map(([k, rev]) => ({ key: k, rev }))
   }
-  const read = vi.fn(
-    async (): Promise<RevocationsRead> => ({
+  const read = vi.fn(async (snapshot?: string): Promise<RevocationsRead> => {
+    const since = snapshot === undefined ? 0 : Number(snapshot)
+    return {
       userTrigger: table.userTrigger,
-      users: highest((entry) => (entry.sessionId === null ? entry.userId : null)),
-      sessions: highest((entry) => entry.sessionId),
-      organizations,
-    }),
-  )
+      users: highest((entry) => (entry.sessionId === null ? entry.userId : null), since),
+      sessions: highest((entry) => entry.sessionId, since),
+      organizations: organizations.filter((one) => one.committed > since).map(({ key, deletedAt }) => ({ key, deletedAt })),
+      whole: snapshot === undefined,
+      snapshot: String(committed),
+    }
+  })
   const report = vi.fn()
   const list = revocationList({ read, report, now: () => clock })
   return { table, read, report, list, tick: (ms: number) => (clock += ms) }
@@ -63,15 +68,41 @@ describe('revocationList', () => {
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
   })
 
-  it('takes each read whole, so a read twice changes nothing and an entry the cleanup deleted leaves the copy', async () => {
-    const { table, list, tick } = setup()
+  it('reads only the entries committed since the read before, and keeps what it read', async () => {
+    const { table, read, list, tick } = setup()
     table.commit('ana', 1)
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+    table.commit('bob', 1)
     tick(2001)
+    expect(await list.standing({ userId: 'bob', rev: 0 })).toBe('revoked')
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+    expect(read.mock.calls).toEqual([[undefined], ['1']])
+    expect(await read.mock.results[1]!.value).toMatchObject({ whole: false, users: [{ key: 'bob', rev: 1 }] })
+  })
+
+  it('reads the whole table again after five minutes, which drops the entries the cleanup deleted', async () => {
+    const { table, read, list, tick } = setup()
+    table.commit('ana', 1)
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
     table.clean()
     tick(2001)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+    tick(5 * 60 * 1000)
     expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
+    expect(read.mock.calls).toEqual([[undefined], ['1'], [undefined]])
+  })
+
+  it('reads after a failed read from the snapshot before it, so it takes what that read missed', async () => {
+    const { table, read, report, list, tick } = setup()
+    await list.standing({ userId: 'ana', rev: 0 })
+    table.commit('ana', 1)
+    read.mockRejectedValueOnce(new Error('database down'))
+    tick(2001)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('standing')
+    expect(report).toHaveBeenCalledWith(new Error('database down'))
+    tick(2001)
+    expect(await list.standing({ userId: 'ana', rev: 0 })).toBe('revoked')
+    expect(read.mock.calls).toEqual([[undefined], ['0'], ['0']])
   })
 
   it('reads once before the first check, then again in the background after a second', async () => {

@@ -33,7 +33,8 @@ export const exactCountLimit = 10_000
  * `photos` brings each record's first photos, read under the photos' resource's own access. `limit_per` keeps the first
  * rows per value of a field, by value and in the list's order within each, with no further page. `live` asks for a live
  * token of the read (`token`), for a live resource when the app has one to give, which hears at most once per `live.every`
- * milliseconds when it says: the read then runs in one snapshot.
+ * milliseconds when it says: the read then runs in one snapshot. `estimate=false` leaves the planner's estimate out, for
+ * a reader that shows no total, such as a live one.
  */
 export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr, live: LiveAsk | false = false) => {
   const params = jump ? parseParams(seekParams, input) : parseParams(listParams, input)
@@ -89,7 +90,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
   // The page, its estimate and its count need nothing of each other, so they go out together; what reads the rows follows
   const readList = async (reader: ListReader) => {
     const paged = pageRead()
-    const estimates = estimateQueries(deps.db, queryModel, filter, scope)
+    const estimates = params.estimate === false ? [] : estimateQueries(deps.db, queryModel, filter, scope)
     const exact = params.count === 'exact' ? [countUpToQuery(deps.db, queryModel, exactCountLimit + 1, filter, scope)] : []
     const answers = await reader.send([...(paged ? [paged.query] : []), ...estimates, ...exact])
     const counts = paged ? answers.slice(1) : answers
@@ -109,7 +110,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
       rows,
       etags: etags ? await Promise.all(rows.map((row, i) => etagOf(entry, page.rows[i]!, row))) : undefined,
       permissions,
-      estimate: estimateOf(counts.slice(0, estimates.length)),
+      estimate: estimates.length > 0 ? estimateOf(counts.slice(0, estimates.length)) : undefined,
       counted: exact.length > 0 ? countOf(counts[estimates.length]!) : undefined,
       labels: related,
       token,
@@ -132,7 +133,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
       })),
       next_page_token: result.page.nextCursor ?? '',
       ...(position !== undefined && { prev_page_token: result.page.prevCursor ?? '' }),
-      total_size_estimate: result.estimate,
+      ...(result.estimate !== undefined && { total_size_estimate: result.estimate }),
       ...(result.counted !== undefined && result.counted <= exactCountLimit && { total_size: result.counted }),
       ...(result.labels && { labels: result.labels }),
       ...(included && { photos: included.photos }),

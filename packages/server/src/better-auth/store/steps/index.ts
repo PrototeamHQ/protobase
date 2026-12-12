@@ -9,6 +9,7 @@ import { dropVersionRecord } from './auth/006-drop-version-record'
 import { tokenRevocations } from './auth/007-token-revocations'
 import { organizationRevocations } from './auth/008-organization-revocations'
 import { sessionSignIns } from './auth/009-session-sign-ins'
+import { revocationTransactions } from './auth/010-revocation-transactions'
 import { mailSenders } from './mail-senders/001-mail-senders'
 import { mailSenderNames } from './mail-senders/002-mail-sender-names'
 import { senderAddressEvidence } from './mail-senders/003-sender-address-evidence'
@@ -31,7 +32,7 @@ import { migrationNames, type Step } from './step'
 
 /** Each module's chain of steps, the only source of its tables: a new step goes last in its module's chain, with the next number. */
 export const moduleSteps: Record<ModuleId, Step[]> = {
-  auth: [core, accountKeys, userIndexes, verificationPatternIndex, userNameSearch, dropVersionRecord, tokenRevocations, organizationRevocations, sessionSignIns],
+  auth: [core, accountKeys, userIndexes, verificationPatternIndex, userNameSearch, dropVersionRecord, tokenRevocations, organizationRevocations, sessionSignIns, revocationTransactions],
   two_factor: [twoFactor],
   passkeys: [passkeys, rpIdIndex],
   sign_in_policy: [signInPolicy],
