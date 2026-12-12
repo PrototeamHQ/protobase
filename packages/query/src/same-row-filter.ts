@@ -44,6 +44,19 @@ const fixedBy = (filter: CheckedFilter | undefined, field: string): string[] | n
 }
 
 /**
+ * Keys as the text Postgres writes them back for a key of `type`, so a filter's `02` or upper-case UUID meets the `2` or
+ * lower-case UUID a parent's keys resolve to; undefined when one has no spelling to settle on, or the type none.
+ */
+const asWritten = (keys: string[], type: string): string[] | undefined => {
+  const spelled = keys.map((key) => {
+    if (type === 'integer' || type === 'bigint') return /^[+-]?\d+$/.test(key) ? BigInt(key).toString() : undefined
+    if (type === 'uuid') return key.toLowerCase()
+    return type === 'text' ? key : undefined
+  })
+  return spelled.every((key) => key !== undefined) ? (spelled as string[]) : undefined
+}
+
+/**
  * The read's filter with every condition that reads another row (a parent the caller must read, a `related()` term, a
  * lookup field) resolved to the values it holds now, so the rest only reads the row itself: what a subscriber of the
  * read checks each changed row against. Undefined when a part cannot be made so: a search over a lookup field.
@@ -89,9 +102,11 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
 
   const parent = (read: ParentRead): Part => {
     if (!read.parent) return () => (read.field.nullable && !read.related ? { kind: 'isNull', field: read.field, span } : none)
-    const fixed = read.related ? undefined : fixedBy(filter, read.field.name)
+    const fixedText = read.related ? undefined : fixedBy(filter, read.field.name)
     // The filter keeps only rows without a parent here, which the filter itself already says.
-    if (fixed === null) return () => ({ kind: 'isNull', field: read.field, span })
+    if (fixedText === null) return () => ({ kind: 'isNull', field: read.field, span })
+    // Keys spelled another way than Postgres writes them, or of a type with no one spelling, narrow nothing.
+    const fixed = fixedText && asWritten(fixedText, read.parent.items ?? read.parent.key.type)
     const subfilter = read.related?.filter ? [compileFilter(read.related.model, read.related.filter)] : []
     const index = pending(parentKeys(read.parent, read.related?.page, [...readConditions(read.parent.model, read.parent.scope), ...subfilter]))
     return (resolved) => {

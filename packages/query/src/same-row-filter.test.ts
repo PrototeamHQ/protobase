@@ -5,7 +5,7 @@ import { compiled } from '../../../test-support/compile-sql'
 import { lookupRead } from './linked-read'
 import { withLookupRead } from './lookup-read'
 import { sameRowFilter, sameRowPlan } from './same-row-filter'
-import type { Scope } from './scope'
+import type { ParentRead, Scope } from './scope'
 
 const channels = resource('channels').table('channels')
   .fields({ id: f.integer(), tenant_id: f.integer(), name: f.text().filterable(), deleted_at: f.timestamp().optional() })
@@ -57,6 +57,18 @@ describe('sameRowPlan', () => {
     expect(planned!.subqueries).toHaveLength(1)
     expect(text(planned, [['1', '2']])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND (channel_id = 2 AND isNull(thread_id)) AND in(channel_id, 2) AND isNull(thread_id)')
     expect(text(planned, [['1']])).toBe('isNull(deleted_at) AND in(tenant_id, 7) AND (channel_id = 2 AND isNull(thread_id)) AND isNull(id) AND isNull(thread_id)')
+  })
+
+  it('narrows a parent by its keys as Postgres writes them, and not at all by a key it cannot spell so', () => {
+    const posts = resource('posts').table('posts').fields({ id: f.integer(), channel_id: f.relation('channels').filterable() }).primaryKey((r) => r.id).toModel()
+    const parents = (parent: ParentRead['parent']) => [{ field: posts.fields.channel_id!, parent: parent! }]
+    const narrowed = (parent: ParentRead['parent'], filter: Parameters<typeof checkFilter>[1], keys: string[]) => text(sameRowPlan(posts, { parents: parents(parent) }, checked(posts, filter)), [keys])!.split(' AND ').at(-1)
+    expect(narrowed(channelsParent, where.eq('channel_id', '02'), ['1', '2'])).toBe('in(channel_id, 2)')
+    expect(narrowed({ ...channelsParent, items: 'bigint' }, where.in('channel_id', ['9007199254740993']), ['9007199254740993'])).toBe('in(channel_id, 9007199254740993)')
+    const rooms = resource('rooms').table('rooms').fields({ id: f.uuid() }).primaryKey((r) => r.id).toModel()
+    const uuid = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'
+    expect(narrowed({ model: rooms, key: rooms.fields.id!, scope: {} }, where.eq('channel_id', uuid.toUpperCase()), [uuid, 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'])).toBe(`in(channel_id, "${uuid}")`)
+    expect(narrowed(channelsParent, where.eq('channel_id', '2.0'), ['1', '2'])).toBe('in(channel_id, 1, 2)')
   })
 
   it('keeps the rows naming no parent of a nullable relation, and none when no parent is read', () => {
