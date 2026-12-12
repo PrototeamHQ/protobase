@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "db:migrate": "protobase migrate",
-    "db:seed": "bun seed/cli.ts",
-    "db:reset": "bun db/drop.ts && protobase migrate && bun seed/cli.ts --scale small",
+    "db:seed": "protobase run seed/cli.ts",
+    "db:reset": "protobase run db/drop.ts && protobase migrate && protobase run seed/cli.ts --scale small",
     "map:tiles": "bun map/tiles.ts",
     "typecheck": "protobase types && tsc --noEmit",
     "test": "protobase types && vitest run",
