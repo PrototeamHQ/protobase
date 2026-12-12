@@ -45,6 +45,11 @@ export type Session = {
    * step, `undefined` when it never did; without it, a reveal that needs a recent strong sign-in is refused.
    */
   signIn?: { session?: string; staff: boolean; strongAt?: () => Promise<Date | undefined> }
+  /**
+   * The personal access token this request comes with: its id, and when it expires, in seconds since the epoch
+   * (`Infinity` for never). Relay tickets and live tokens of the request are bound to it, so its revocation ends them.
+   */
+  accessToken?: { id: string; expiresAt: number }
 }
 
 /**

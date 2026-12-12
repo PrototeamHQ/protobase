@@ -16,6 +16,7 @@ import { hasMembers, type RelayModels } from './relay-models'
 import type { RealtimeRelaySettings } from './relay-options'
 import { joinKey } from './join-key'
 import { signTicket, type TicketSubject } from './ticket'
+import { accessTokenSession } from '../live/token/token-session'
 
 /** Where the ticket endpoint is mounted under the system path. */
 export const relayTicketPath = (systemPath: string) => `${systemPath}/relay/ticket`
@@ -57,7 +58,8 @@ type TicketRouteInput = {
  * they are a member of in each organization they are a member of. Both list the open channels asked for whose records are public, read
  * by the anonymous role, as a read of the record decides it; one there is none of, one that is not public and one of a
  * resource with members are refused alike with `404`. A signed-in person's ticket queues the close of their session's
- * sockets at its expiry, once for each session.
+ * sockets at its expiry, once for each session. A personal access token's ticket is live only (`liveOnly`): it names
+ * the person and the token, whose revocation closes the socket, lists no channel, and refuses any asked for with `403`.
  */
 export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessionEnd }: TicketRouteInput) => {
   const app = new Hono<AdminEnv>()
@@ -78,8 +80,12 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
 
   const subjectOf = async (session: Session): Promise<TicketSubject> => {
     if (session.anonymous) return { anonymous: true, session: `anonymous:${crypto.randomUUID()}` }
+    const refused = () => forbidden('sign-in-session-required', 'A ticket is for someone signed in with a session of the app, a personal access token, or a visitor')
+    if (session.client) throw refused()
+    // Admitted with the token a moment ago; its revocation closes the socket, and its live tokens end at its expiry.
+    if (session.accessToken) return { user: String(session.user.id), session: accessTokenSession(session.accessToken.id), liveOnly: true }
     const id = session.signIn?.session
-    if (session.client || typeof id !== 'string' || id === '') throw forbidden('sign-in-session-required', 'A ticket is for someone signed in with a session of the app, or a visitor')
+    if (typeof id !== 'string' || id === '') throw refused()
     const end = await sessionEnd(id)
     if (!end || end.getTime() <= Date.now()) throw new HttpProblem(401, 'session-ended', 'Unauthorized', 'The sign-in session has ended')
     await jobs.watchSession(deps.db, id, end)
@@ -89,11 +95,12 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
   app.post('/', jsonOnly, bodyLimit({ maxSize: maxBodyBytes, onError: () => { throw new HttpProblem(413, 'too-large', 'Payload Too Large', `The body is larger than ${maxBodyBytes} bytes`) } }), async (c) => {
     const session = c.get('session')
     const asked = requestedChannels(await jsonBody(c))
+    if (session.accessToken && asked.length > 0) throw forbidden('live-only', "A personal access token's ticket follows live queries only, and lists no channels")
     // One read at a time, so a long list holds one connection of the pool.
     const open: string[] = []
     for (const name of asked) open.push(await openChannel(name))
     const subject = await subjectOf(session)
-    const member = 'user' in subject ? [peopleChannel, ...(await memberships(deps.db, models, subject.user)), ...(await organizationMemberships(deps.db, models, organizations, subject.user))] : []
+    const member = 'user' in subject && !subject.liveOnly ? [peopleChannel, ...(await memberships(deps.db, models, subject.user)), ...(await organizationMemberships(deps.db, models, organizations, subject.user))] : []
     const channels = [...new Set([...member, ...open])]
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
     const { ticket, expiresAt } = await signTicket(options, subject, channels)

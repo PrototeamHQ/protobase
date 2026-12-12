@@ -35,7 +35,7 @@ describe("a personal access token's session", () => {
   it('is its user with the role it was made with, in the app\'s one tenant, and notes the use', async () => {
     const token = newToken(prefix)
     const store = storeWith(await rowFor(token))
-    expect(await sessionsOf(store.context, 1)(token, now)).toEqual({ session: { user: { id: 'u1', roles: ['sales'] }, tenant: 1 }, id: 't1', expiresAt: Number.POSITIVE_INFINITY })
+    expect(await sessionsOf(store.context, 1)(token, now)).toEqual({ session: { user: { id: 'u1', roles: ['sales'] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, tenant: 1 }, id: 't1', expiresAt: Number.POSITIVE_INFINITY })
     expect(store.update).toHaveBeenCalledWith({ model: 'personalAccessToken', where: [{ field: 'id', value: 't1' }], update: { lastUsedAt: now } })
   })
 
@@ -113,7 +113,7 @@ describe('a personal access token while organizations are off after being on', (
   it('works when made in the pinned organization, in it, saying nothing of an organization', async () => {
     const token = newToken(prefix)
     const { session } = await pinnedSessions(pinnedStore(await rowFor(token, { organizationId: 'main' })))(token, now)
-    expect(session).toEqual({ user: { id: 'u1', roles: ['sales'] }, tenant: 'main' })
+    expect(session).toEqual({ user: { id: 'u1', roles: ['sales'] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, tenant: 'main' })
   })
 
   it('is refused as an unknown token is when made in another organization, or in none', async () => {
