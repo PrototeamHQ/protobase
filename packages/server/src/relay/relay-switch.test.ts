@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ViewModel } from '@protobase/schema'
+import { f, resource, type ViewModel } from '@protobase/schema'
 import { appRelaySettings, readRelaySwitch } from './relay-switch'
 import { chatRelay, conversationView, directsModel } from './testing/chat-models'
 
@@ -41,13 +41,18 @@ describe('appRelaySettings', () => {
     expect(appRelaySettings({}, env, appOf(views), noLog)?.channels).toEqual({ directs: { members: { field: 'members' } } })
   })
 
+  it('moves an app with sign-in and a live resource on the switch, without channels', () => {
+    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf([conversationView('directs')]), noLog)?.channels).toEqual({})
+  })
+
   it('leaves the relay off on the switch for an app the relay cannot serve, and says why', () => {
     const on = { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }
     const log = vi.fn()
     expect(appRelaySettings(undefined, on, { ...appOf([conversationView('directs', { members: 'members' })]), signIn: false }, log)).toBeUndefined()
     expect(log).toHaveBeenCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no sign-in of its own for the relay to serve')
-    expect(appRelaySettings(undefined, on, appOf([conversationView('directs')]), log)).toBeUndefined()
-    expect(log).toHaveBeenLastCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no live conversation resource whose page has members for the relay to serve')
+    const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id)
+    expect(appRelaySettings(undefined, on, { views: [], models: [notes.toModel()], signIn: true }, log)).toBeUndefined()
+    expect(log).toHaveBeenLastCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no live resource for the relay to serve')
     expect(log).toHaveBeenCalledTimes(2)
   })
 

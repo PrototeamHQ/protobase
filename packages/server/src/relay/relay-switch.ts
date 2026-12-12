@@ -23,7 +23,7 @@ export const appRelaySettings = (declared: RealtimeRelayOptions | undefined, env
   if (!declared && !on) return
   const channels = appRelayChannels(declared, app)
   if (!channels) {
-    log(`${realtimeSwitchVariable} is true, but the relay stays off: the app has no realtime.relay, and ${app.signIn ? 'no live conversation resource whose page has members' : 'no sign-in of its own'} for the relay to serve`)
+    log(`${realtimeSwitchVariable} is true, but the relay stays off: the app has no realtime.relay, and ${app.signIn ? 'no live resource' : 'no sign-in of its own'} for the relay to serve`)
     return
   }
   return relaySettings({ ...declared, channels }, env)

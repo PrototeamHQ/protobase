@@ -89,6 +89,12 @@ describe('neededModules', () => {
     expect(ids(app([tickets.fields({ id: f.integer(), members: f.json() }).toModel()], { views: [view], signIn: true, authStore: store }))).toEqual(['limits'])
   })
 
+  it('needs the relay without channels for an app with sign-in and a live resource, whose sign-outs end its live tokens', () => {
+    const relay = neededModules(app([tickets.live().toModel()], { signIn: true, authStore: settingsStoreNames({}) }))
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay', 'realtime_broadcasts', 'limits'])
+    expect(relay.relay!.resources).toEqual({ members: {} })
+  })
+
   it("needs the relay for the channels the config declares, with no listed members, and refuses it without the app's own sign-in", () => {
     expect(ids(app([tickets.toModel()]))).toEqual([])
     const declared = { realtime: { relay: { channels: { tickets: {} } } } }
