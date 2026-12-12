@@ -112,6 +112,8 @@ export type ListPage<T> = {
   labels?: RelatedLabels
   /** Only with `photos`: each record's first photos, by key as text. */
   photos?: RecordPhotos
+  /** Only with `live`, for a live resource: the read's live token, which `relay.query` follows the read's rows with. */
+  liveToken?: string
   /** `X-Protobase-Warning`, for example a scan-guard notice. */
   warning?: string
 }
