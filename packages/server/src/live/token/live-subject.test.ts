@@ -18,10 +18,18 @@ describe('liveSubject', () => {
     expect(await liveSubject(signedIn, endingAt(new Date(now.getTime() + 86_400_000)), now)).toEqual({ user: '7', session: 's1', expiresAt: hourLater })
   })
 
+  it("binds a personal access token's token to it, until it expires", async () => {
+    const soon = now.getTime() / 1000 + 60
+    const viaToken = (expiresAt: number) => ({ user: { id: 7, roles: ['member'] }, accessToken: { id: 't1', expiresAt } })
+    expect(await liveSubject(viaToken(soon), endingAt(undefined), now)).toEqual({ user: '7', session: 'personal-access-token:t1', expiresAt: new Date(soon * 1000) })
+    expect(await liveSubject(viaToken(Number.POSITIVE_INFINITY), endingAt(undefined), now)).toEqual({ user: '7', session: 'personal-access-token:t1', expiresAt: hourLater })
+  })
+
   it('gives none for an ended session, a caller without one, or an outside app', async () => {
     expect(await liveSubject(signedIn, endingAt(undefined), now)).toBeUndefined()
     expect(await liveSubject(signedIn, endingAt(now), now)).toBeUndefined()
     expect(await liveSubject({ user: { id: 7, roles: [] } }, endingAt(hourLater), now)).toBeUndefined()
     expect(await liveSubject({ ...signedIn, client: { id: 'mcp', scopes: [] } }, endingAt(hourLater), now)).toBeUndefined()
+    expect(await liveSubject({ user: { id: 7, roles: [] }, accessToken: { id: 't1', expiresAt: Number.POSITIVE_INFINITY }, client: { id: 'personal-access-token:t1', scopes: [] } }, endingAt(hourLater), now)).toBeUndefined()
   })
 })

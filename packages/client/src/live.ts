@@ -10,6 +10,7 @@ export type LiveHandlers = {
   /**
    * Read everything shown again: changes went by unheard, such as while the connection was down, or the caller's
    * access changed (`live.refresh({ user })` on the server), so a read with `Prefer: live` gets new tokens.
+   * Without it, a caller that only logs what changed, such as a backend's, hears no more than `onChanges`.
    */
-  onResync: () => void
+  onResync?: () => void
 }

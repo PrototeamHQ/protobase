@@ -5,7 +5,7 @@ import { MetaContext } from './meta-context'
 
 /** Without the relay nothing tells the page of changes, so what it follows is read again every `livePollMs`. */
 const pollLive = (handlers: RelayLiveHandlers) => {
-  const timer = setInterval(() => handlers.onResync(), livePollMs)
+  const timer = setInterval(() => handlers.onResync?.(), livePollMs)
   return () => clearInterval(timer)
 }
 
