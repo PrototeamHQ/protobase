@@ -1,7 +1,6 @@
 import type { ActionRun, AppAddress } from '@protobase/schema'
-import { fillAddress } from '@protobase/schema/internal'
+import { fillAddress, linkTarget } from '@protobase/schema/internal'
 import type { RouteTarget } from '../../primitives/route-link'
-import { linkTarget } from './action-href'
 
 type LinkRun = Extract<ActionRun, { kind: 'link' }>
 

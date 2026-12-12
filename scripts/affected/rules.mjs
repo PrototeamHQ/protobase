@@ -20,8 +20,9 @@ export const runEverything = [
   'scripts/affected-*.mjs',
 ]
 
-// Files that are no module and that no test reads; tests/upgrade/ is the upgrade check's (`upgradeCheck` below).
-export const readByNoTest = ['**/*.md', '**/*.mdx', '**/LICENSE', '**/.gitignore', '**/.env.example', '.githooks/**', 'docker/**', 'docs/website/**', 'scripts/dom-snapshots/layouts/**', 'scripts/release-speed/config.json', '.coderabbit.yaml', 'tests/upgrade/**']
+// Files that are no module and that no test reads; tests/upgrade/ is the upgrade check's (`upgradeCheck` below), and
+// tests/supabase-auth/'s scripts record its recording by hand.
+export const readByNoTest = ['**/*.md', '**/*.mdx', '**/LICENSE', '**/.gitignore', '**/.env.example', '.githooks/**', 'docker/**', 'docs/website/**', 'scripts/dom-snapshots/layouts/**', 'scripts/release-speed/config.json', '.coderabbit.yaml', 'tests/upgrade/**', 'tests/supabase-auth/*.sh']
 
 // Tests that run on every push, whatever it changed: the ERP built and served by the CLI, as on Node after the tests.
 export const alwaysRun = ['tests/smoke/**']
@@ -50,6 +51,8 @@ export const edges = [
   // of its own, from a Supabase project it makes from its SQL and the import's fixtures.
   { from: ['tests/supabase-move/client/moved-app.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles, reads: ['tests/apps/scratch/**', 'tests/supabase-move/client/project/**', 'tests/supabase-move/client/pg-tools/**'] },
   { from: ['tests/supabase-move/client/source-database.ts'], reads: ['tests/supabase-move/client/source.sql', 'packages/cli/tests/supabase/fixtures/supabase-schema.sql', 'packages/cli/tests/supabase/fixtures/gotrue-users.sql'] },
+  // The Supabase Auth test replays what tests/supabase-auth/record.sh recorded.
+  { from: ['tests/supabase-auth/recording.ts'], reads: ['tests/supabase-auth/recording/**'] },
   // The test of protobase dev's own relay serves a copy of its chat app with `protobase dev`.
   { from: ['tests/realtime/dev-relay.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles, reads: ['tests/realtime/app/**'] },
   // The tests of the serve runtime start its sources, or in CI the executable scripts/serve-executable compiles from them.

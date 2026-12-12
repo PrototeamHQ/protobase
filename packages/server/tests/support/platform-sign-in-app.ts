@@ -80,5 +80,8 @@ export const servePlatformApp = async (shared: SnapshotDb, appDb: Kysely<any>, {
 
   const accounts = async () =>
     (await store.query<{ email: string; providerId: string; accountId: string }>(`select u.email, a.provider_id as "providerId", a.account_id as "accountId" from account a join "user" u on u.id = a.user_id where a.provider_id <> 'credential' order by u.email`)).rows
-  return { auth, store, platform, request, signIn, savePolicy, platformSignIn, accounts }
+  // The provider's back-channel: a form post with no browser, cookie or origin.
+  const postForm = (path: string, form: Record<string, string>) =>
+    app.request(`${origin}/api/auth${path}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': from }, body: new URLSearchParams(form).toString() })
+  return { auth, store, platform, request, postForm, signIn, savePolicy, platformSignIn, accounts }
 }

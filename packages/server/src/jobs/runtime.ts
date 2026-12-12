@@ -19,6 +19,7 @@ import { jobData, organizationOf } from './job-data'
 import type { EnqueuedJob, EnqueueOptions, JobDefinition } from './job-types'
 import { enqueueInNewQueue, replaceInNewQueue, type NewQueueJob } from './new-queue'
 import { queueOptions, queueSettingsDiffer, sendOptions, workOptions } from './options'
+import { checkPayloadSize } from './payload-size'
 import { runJob, validatePayload } from './run-job'
 import { scheduleKey } from './schedule'
 import { createSchedules } from './schedules'
@@ -229,6 +230,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     if ('invalid' in checked) throw new Error(checked.invalid)
     const organization = organizationOf(target)
     const data = jobData(checked.value, organization)
+    checkPayloadSize(name, data)
     if (unmade.has(name)) {
       const job = newQueueJob(definition, checked.value, options)
       const queue = queueOptions(definition.options)
@@ -270,7 +272,9 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
         if (options.mode === 'replace') throw new Error(`Job "${name}": enqueueMany keeps a waiting job of a key; replace one with enqueue`)
         const checked = await validatePayload(definition, payload)
         if ('invalid' in checked) throw new Error(checked.invalid)
-        return { payload: checked.value, data: jobData(checked.value, organization), send: sendOptions(definition.options, options), key: options.key }
+        const data = jobData(checked.value, organization)
+        checkPayloadSize(name, data)
+        return { payload: checked.value, data, send: sendOptions(definition.options, options), key: options.key }
       }),
     )
     if (unmade.has(name)) {

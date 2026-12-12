@@ -22,7 +22,7 @@ import { relayClient } from './relay-commands'
 import { relayJobs } from './relay-jobs'
 import { relayModels } from './relay-models'
 import { publicChannels } from './public-channels'
-import type { RealtimeRelaySettings } from './relay-options'
+import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { sessionEnd } from './session-end'
 import { ticketRoutes } from './ticket-route'
 
@@ -38,7 +38,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const organizations = organizationMembersOf(models, auth.names)
   const ends = sessionEnd(auth)
   const moves = async (db: Db, pairs: readonly MemberPair[], id: string) => (organizations ? organizationMoves(db, models, organizations, pairs, id) : [])
-  const jobs = relayJobs({ client: relayClient(options), sessionEnd: ends, report: (error) => deps.report(error), moves })
+  const jobs = relayJobs({ client: relayClient(options), sessionEnd: ends, report: (error) => deps.report(error), moves, requestBytes: options.requestBytes ?? defaultRequestBytes })
 
   // The batch's commands, each change's audience read once in the dispatch's transaction: the members tables and the
   // organizations' members, and which open channels' records the anonymous role reads as they stand now, after every

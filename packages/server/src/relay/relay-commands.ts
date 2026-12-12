@@ -20,6 +20,15 @@ export class RelayRefusal extends Error {
   }
 }
 
+/** The path and body a command is posted as: its body is what the relay's request limit counts. */
+export const commandRequest = (command: RelayCommand) => {
+  if (command.kind === 'publish') {
+    const { kind: _, ...body } = command
+    return { path: 'publish', body }
+  }
+  return { path: command.kind === 'add' ? 'channels/add' : 'channels/remove', body: { channel: command.channel, users: command.users } }
+}
+
 type Fetch = (input: string, init: RequestInit) => Promise<Response>
 
 /**
@@ -42,11 +51,8 @@ export const relayClient = (options: Pick<RealtimeRelaySettings, 'url' | 'app' |
   }
   return {
     send: (command: RelayCommand) => {
-      if (command.kind === 'publish') {
-        const { kind: _, ...body } = command
-        return post('publish', body)
-      }
-      return post(command.kind === 'add' ? 'channels/add' : 'channels/remove', { channel: command.channel, users: command.users })
+      const { path, body } = commandRequest(command)
+      return post(path, body)
     },
     closeSession: (session: string) => post('sessions/close', { session }),
   }

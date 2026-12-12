@@ -77,7 +77,7 @@ jobs:
           POSTGRES_DB: app
         ports:
           - 5432:5432
-        options: --health-cmd "pg_isready -U app -d app" --health-interval 2s --health-retries 30
+        options: --init --health-cmd "pg_isready -U app -d app" --health-interval 2s --health-retries 30
     env:
       DATABASE_URL: postgres://app:app@localhost:5432/app
       PREVIOUS: ${{ inputs.previous || github.base_ref || 'main' }}
@@ -171,6 +171,7 @@ services:
         target: /docker-entrypoint-initdb.d/app-database.sql
     volumes:
       - db:/var/lib/postgresql
+    init: true
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app", "-d", "app"]
       interval: 2s
