@@ -3,10 +3,10 @@ import { sameRowFilter, type Db, type Scope } from '@protobase/query'
 import type { CheckedFilter, ResourceModel } from '@protobase/schema'
 import type { Session } from '../../types'
 import { revocationsTableExists } from '../../relay/session-revocations-sql'
-import { changeCondition, type ChangeCondition, type KeyTypesOf } from './change-condition'
+import { changeCondition, type KeyTypesOf } from './change-condition'
 import { liveTokenKey } from './live-key'
 import { liveSubject, sessionSubject } from './live-subject'
-import { sealLiveToken, type LiveSubject } from './live-token'
+import { sealLiveToken, type LiveRead, type LiveSubject } from './live-token'
 
 // The read's table as the change stream names it: `schema.table` outside the public schema; undefined for a name with a
 // dot, which the stream never takes, since it could name another table too.
@@ -15,8 +15,11 @@ const changeResource = ({ table }: ResourceModel) => {
   return table.schema && table.schema !== 'public' ? `${table.schema}.${table.name}` : table.name
 }
 
-/** What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned. */
-export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[] }
+/**
+ * What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned, and
+ * `every`, to hear at most once per that many milliseconds, the latest change of each row by the model's key.
+ */
+export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[]; every?: number }
 
 export type LiveTokens = {
   /** Whom a token would be for, before the read's transaction opens; undefined when the caller gets none. */
@@ -27,10 +30,11 @@ export type LiveTokens = {
    */
   seal: (trx: Db, subject: LiveSubject, read: LiveTokenRead) => Promise<string | undefined>
   /**
-   * A token of rows already written as one change stream subscription, `resource` with `where`, and the `fields` the
-   * subscriber may get, in the read's REPEATABLE READ transaction; undefined as for `seal`.
+   * A token of rows already written as one change stream subscription, `resource` with `where`, and `every` with its key
+   * columns `key` as `seal` gives them, and the `fields` the subscriber may get, in the read's REPEATABLE READ
+   * transaction; undefined as for `seal`.
    */
-  sealRows: (trx: Db, subject: LiveSubject, read: { resource: string; where?: ChangeCondition; fields: string[] }) => Promise<string | undefined>
+  sealRows: (trx: Db, subject: LiveSubject, read: LiveRead['subs'][number] & { fields: string[] }) => Promise<string | undefined>
   /** Whom a token would be for, of a person's sign-in session `session`; undefined once it has ended. */
   sessionSubject: (user: string, session: string) => Promise<LiveSubject | undefined>
 }
@@ -41,10 +45,10 @@ export type LiveTokens = {
  */
 export const liveTokens = (options: { app: string; ticketKey: string; sessionEnd: (id: string) => Promise<Date | undefined>; keyTypesOf: KeyTypesOf }): LiveTokens => {
   const key = liveTokenKey(options.ticketKey)
-  const sealRows: LiveTokens['sealRows'] = async (trx, subject, { resource, where, fields }) => {
+  const sealRows: LiveTokens['sealRows'] = async (trx, subject, { fields, ...sub }) => {
     const { rows } = await sql<{ snapshot: string; revocable: boolean }>`select pg_current_snapshot()::text as snapshot, ${sql.raw(revocationsTableExists)} as revocable`.execute(trx)
     if (!rows[0]!.revocable) return
-    const claims = { subs: [{ resource, ...(where && { where }) }], fields, snapshot: rows[0]!.snapshot }
+    const claims = { subs: [sub], fields, snapshot: rows[0]!.snapshot }
     return sealLiveToken(await key, options.app, claims, subject)
   }
   return {
@@ -57,7 +61,8 @@ export const liveTokens = (options: { app: string; ticketKey: string; sessionEnd
       if (filter === false) return
       const where = filter && changeCondition(filter, options.keyTypesOf)
       if (filter && !where) return
-      return sealRows(trx, subject, { resource, ...(where && { where }), fields: read.fields })
+      const bundle = read.every && { every: read.every, key: read.model.primaryKey.map((name) => read.model.fields[name]!.column) }
+      return sealRows(trx, subject, { resource, ...(where && { where }), ...bundle, fields: read.fields })
     },
     sealRows,
   }
