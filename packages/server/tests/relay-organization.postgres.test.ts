@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { memberships } from '../src/relay/members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers, organizationMemberships } from '../src/relay/organization-audience'
-import { memberTableSql, organizationMembersJob } from '../src/relay/organization-members-sql'
+import { memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
 import type { OrganizationMembers } from '../src/relay/organization-members'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql } from '../src/relay/realtime-members-sql'
@@ -45,9 +45,11 @@ afterAll(async () => {
   await pg?.close()
 })
 
-// The pairs the member table's triggers queued since the last read, each job taken off the queue as it is read.
+// The pairs the member table's triggers queued since the last read, each job taken off the queue as it is read: sends
+// in the relay's ordered group, so each goes before the notices queued after it.
 const queued = async (): Promise<MemberPair[]> => {
-  const { rows } = await sql<{ data: { members: MemberPair[] } }>`delete from jobs.job where name = ${organizationMembersJob} returning data`.execute(pg.db)
+  const { rows } = await sql<{ data: { members: MemberPair[] }; group: string }>`delete from jobs.job where name = ${relaySendJob} returning data, singleton_key as group`.execute(pg.db)
+  expect(rows.every((row) => row.group === relaySendGroup)).toBe(true)
   return rows.flatMap((row) => row.data.members)
 }
 

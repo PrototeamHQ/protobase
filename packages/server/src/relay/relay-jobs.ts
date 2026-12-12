@@ -1,12 +1,9 @@
 import { defineJob } from '../jobs/define-job'
 import type { Db } from '@protobase/query'
-import { organizationMembersJob } from './organization-members-sql'
+import { organizationMembersJob, relaySendGroup, relaySendJob } from './organization-members-sql'
 import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
 import { closeSessionsJob } from './sessions-sql'
-
-/** The group the relay's commands run in, one job at a time, in the order the dispatches queued them. */
-const sendGroup = 'relay'
 
 type RelayJobsInput = {
   client: Pick<RelayClient, 'send' | 'closeSession'>
@@ -18,27 +15,33 @@ type RelayJobsInput = {
   moves: (db: Db, pairs: readonly MemberPair[], id: string) => Promise<RelayCommand[]>
 }
 
+/** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
+type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
+
 /**
  * The relay's jobs:
  *
- * - `relay.send`, one for each dispatch that has anything for the relay: its commands, in order. A relay that is down
- *   holds back the later ones, which keep trying, once a minute at most; every command is idempotent, so a retry sends
- *   them all again. A command the relay refuses is reported and passed over.
+ * - `relay.send`, one for each dispatch that has anything for the relay, with its commands, and one for each statement
+ *   that changes who is in an organization, whose moves it reads as membership stands when it runs; in order, one at a
+ *   time. A relay that is down holds back the later ones, which keep trying, once a minute at most; every command is
+ *   idempotent, so a retry sends them all again. A command the relay refuses is reported and passed over.
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
- * - `relay.organization-members`, which a change of the auth store's member table queues: it queues the commands that
- *   move those people in or out of the organization-wide channels, after the sends queued before it.
+ * - `relay.organization-members`, which an earlier version's trigger queued for a change of the auth store's member
+ *   table: it queues the commands that move those people in or out of the organization-wide channels, after the sends
+ *   queued before it.
  */
 export const relayJobs = ({ client, sessionEnd, report, moves }: RelayJobsInput) => {
-  const send = defineJob<{ commands: RelayCommand[] }>({
-    name: 'relay.send',
+  const send = defineJob<SendPayload>({
+    name: relaySendJob,
     ordered: true,
     maxAttempts: 1_000_000,
     retryDelay: '1 second',
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
-    run: async ({ commands }) => {
+    run: async (payload, { db, job }) => {
+      const commands = 'commands' in payload ? payload.commands : await moves(db, payload.members, job.id)
       for (const command of commands) {
         await client.send(command).catch((error: unknown) => {
           if (!(error instanceof RelayRefusal)) throw error
@@ -74,7 +77,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves }: RelayJobsInput)
     retryDelay: '5 seconds',
     run: async ({ members }, { db, job }) => {
       const commands = await moves(db, members, job.id)
-      if (commands.length > 0) await send.enqueue(db, { commands }, { group: sendGroup })
+      if (commands.length > 0) await send.enqueue(db, { commands }, { group: relaySendGroup })
     },
   })
 
@@ -82,7 +85,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves }: RelayJobsInput)
     jobs: [send, closeSessions, sessionExpiry, organizationMembers],
     /** Queues a dispatch's commands, in its transaction; nothing when it has none. */
     queue: async (db: Parameters<typeof send.enqueue>[0], commands: RelayCommand[]) => {
-      if (commands.length > 0) await send.enqueue(db, { commands }, { group: sendGroup })
+      if (commands.length > 0) await send.enqueue(db, { commands }, { group: relaySendGroup })
     },
     /** Queues the close of the session's sockets at its expiry, once for each session. */
     watchSession: (db: Parameters<typeof send.enqueue>[0], session: string, end: Date) => sessionExpiry.enqueue(db, { session }, { key: session, runAt: end }),
@@ -93,10 +96,11 @@ export type RelayJobs = ReturnType<typeof relayJobs>
 
 /**
  * The relay's jobs while the app can use the relay but does not: `relay.close-sessions`, which the delete of sign-in
- * sessions queues all the same, and `relay.organization-members`, which a change of who is in an organization does,
- * complete at once, as no socket is open on the relay.
+ * sessions queues all the same, and `relay.send` and `relay.organization-members`, which a change of who is in an
+ * organization does, complete at once, as no socket is open on the relay.
  */
 export const idleRelayJobs = () => [
   defineJob<{ sessions: string[] }>({ name: closeSessionsJob, run: async () => {} }),
+  defineJob<SendPayload>({ name: relaySendJob, ordered: true, run: async () => {} }),
   defineJob<{ members: MemberPair[] }>({ name: organizationMembersJob, run: async () => {} }),
 ]

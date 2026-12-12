@@ -52,7 +52,17 @@ describe('relayJobs', () => {
     expect(enqueue).toHaveBeenCalledWith(db, { session: 's1' }, { key: 's1', runAt: later })
   })
 
-  it("queues the moves of an organization's members after the sends queued before, and nothing without any", async () => {
+  it("sends the moves of an organization's members the member table's trigger queued, read as membership stands when it runs", async () => {
+    const remove = { kind: 'remove' as const, channel: 'channels/1', users: ['bob'] }
+    const moves = vi.fn(async () => [remove])
+    const client = fakeClient()
+    const [send] = relayJobs({ client, sessionEnd: async () => undefined, moves, report: vi.fn() }).jobs
+    await send!.options.run({ members: [{ organization: 'o1', user: 'bob' }] } as never, { db, job: { id: 'job-2' } } as never)
+    expect(moves).toHaveBeenCalledWith(db, [{ organization: 'o1', user: 'bob' }], 'job-2')
+    expect(client.send).toHaveBeenCalledWith(remove)
+  })
+
+  it("queues the moves of an organization's members an earlier trigger queued after the sends queued before, and nothing without any", async () => {
     const add = { kind: 'add' as const, channel: 'channels/1', users: ['ann'] }
     const moves = vi.fn(async (_db: unknown, pairs: readonly unknown[]) => (pairs.length > 0 ? [add] : []))
     const [send, , , organizationMembers] = relayJobs({ client: fakeClient(), sessionEnd: async () => undefined, moves, report: vi.fn() }).jobs
