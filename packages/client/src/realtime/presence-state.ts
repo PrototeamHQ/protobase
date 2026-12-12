@@ -85,6 +85,8 @@ export const presenceState = (emit: (event: PresenceEvent) => void) => {
     },
     /** Every key's presences, as realtime-js's `presenceState()` gives them. */
     list: () => Object.fromEntries([...state].map(([key, entry]) => [key, presences(entry)])),
+    /** Tells that everyone left, as when the socket left the channel the presences were on. */
+    leaveAll: () => replace(new Map()),
     /** Forgets everyone, as when the channel was left. */
     clear: () => {
       state = new Map()

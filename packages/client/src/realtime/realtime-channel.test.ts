@@ -27,12 +27,13 @@ const setup = (channels: string[] = ['people']) => {
   })
   const warn = vi.fn()
   // The app's join: a public topic on one channel; `secret` private, its presence apart, refused to whoever `refuse` says.
-  const access = { refuse: false, presenceOnly: false }
+  const access = { refuse: false, presenceOnly: false, broadcastOnly: false }
   const join = vi.fn(async (topic: string, isPrivate: boolean, _joinKey: string | undefined): Promise<TopicJoin> => {
     if (!isPrivate) return { broadcast: { channel: `sb:${topic}`, read: true, write: true }, presence: { channel: `sb:${topic}`, read: true, write: true } }
     if (access.refuse) throw new JoinRefused(`Unauthorized: You do not have permissions to read from this Channel topic: ${topic}`)
     const broadcast = access.presenceOnly ? { channel: null, read: false, write: false } : { channel: `sb-private:${topic}`, read: true, write: true }
-    return { broadcast, presence: { channel: `sb-presence:${topic}`, read: true, write: false } }
+    const presence = access.broadcastOnly ? { channel: null, read: false, write: false } : { channel: `sb-presence:${topic}`, read: true, write: false }
+    return { broadcast, presence }
   })
   const broadcast = vi.fn(async () => true)
   const realtime = realtimeClient({ relay: socket, rest: { live, rows }, api: { join, broadcast }, joinKey: () => 'key-1', warn, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000, pollMs: 1000 })
@@ -295,5 +296,23 @@ describe('realtime channels', () => {
     expect(join).toHaveBeenCalledTimes(3)
     const sent = relay.latest().sent.filter((frame) => frame.topic.endsWith(':vault')).map((frame) => [frame.topic, frame.event])
     expect(sent).toEqual([['sb-private:vault', 'phx_join'], ['sb-presence:vault', 'phx_join'], ['sb-private:vault', 'phx_leave']])
+  })
+
+  it('tells that everyone left once a new access token may no longer read the presence', async () => {
+    const { realtime, access, open, send } = setup()
+    const events: unknown[] = []
+    const channel = realtime
+      .channel('vault', { config: { private: true } })
+      .on('presence', { event: 'leave' }, (payload) => events.push(payload))
+      .on('presence', { event: 'sync' }, () => events.push('sync'))
+      .subscribe()
+    await open()
+    send('sb-presence:vault', 'presence_state', { ann: { metas: [{ phx_ref: 'a1', name: 'Ann' }] } })
+    events.length = 0
+    access.broadcastOnly = true
+    await realtime.setAuth()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(events).toEqual([{ event: 'leave', key: 'ann', currentPresences: [], leftPresences: [{ presence_ref: 'a1', name: 'Ann' }] }, 'sync'])
+    expect(channel.presenceState()).toEqual({})
   })
 })

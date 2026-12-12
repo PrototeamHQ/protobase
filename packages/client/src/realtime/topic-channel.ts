@@ -74,6 +74,8 @@ export const topicChannel = ({ name, config, relay, api, joinKey, timeoutMs, onB
     if (stopped || current !== attempt) return
     if ('failed' in answer) return onFailed(answer.failed)
     for (const channel of channels(parts)) if (!channels(answer).includes(channel)) relay.leaveTopic(channel)
+    // The presences were of a channel the socket no longer has, as for an access token that may read less.
+    if (parts?.presence.channel && parts.presence.channel !== answer.presence.channel) presence.leaveAll()
     parts = answer
     const refusals = await Promise.all(
       channels(answer)
