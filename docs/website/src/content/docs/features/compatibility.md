@@ -8,9 +8,12 @@ description: Apps written for other systems that keep working on Protobase, and 
 - [Supabase import](/reference/cli/#import-supabase): Moves a Supabase project into Protobase, with schema, data, users, functions, storage and scheduled jobs, and a coding agent's skill finishes what its report leaves.
 - [Create a project on a Supabase database](/getting-started/#on-a-supabase-database): your Supabase users sign in to the new project with their own passwords, and Supabase's own auth schema stays as Supabase set it up.
 - [Supabase client API](/reference/supabase-rest/): supabase-js `from()` and `rpc()` calls keep working, under the tables' RLS policies.
+- [Live tokens of supabase-js reads](/reference/supabase-rest/#live-tokens): A read with `Prefer: live` gives a token of its rows for the relay's live queries, built from the table's RLS policies for the caller, or says which policy keeps it from one and how to rewrite it.
 - [Supabase Auth](/reference/auth/#supabase-js-and-supabasessr): `supabase.auth` and `@supabase/ssr` calls keep working.
 - [Supabase Storage](/reference/supabase-storage/): supabase-js storage calls keep working, over the app's file storage.
 - [Supabase Realtime](/reference/supabase-realtime/): Database changes, broadcast and presence through supabase-js channels, private ones authorized by the policies on `realtime.messages`, broadcasts sent from a server without joining a channel, and broadcasts from the database with `realtime.send()` and `realtime.broadcast_changes()`, across [several processes](/reference/supabase-realtime/#several-processes) serving one app.
+- [Supabase Realtime on the relay](/reference/supabase-realtime-client/): supabase-js style channels, loaded on demand, whose `postgres_changes` listeners follow live queries over the app's relay, with their filters and the reader's access, and whose broadcasts, presence and private topics, and the database's broadcasts, go through the relay too, so the app and its database can sleep while pages stay subscribed.
+- [supabase-js topics on the relay](/reference/realtime-relay/#supabase-js-topics): A page using supabase-js's key and access token joins the relay channel of a Supabase Realtime topic, private ones as the policies on `realtime.messages` allow, checked once at the join.
 - [Edge Functions](/guides/api-functions/#functions-moved-from-supabase): Functions moved from Supabase answer at their old addresses.
 
 ## AWS Step Functions

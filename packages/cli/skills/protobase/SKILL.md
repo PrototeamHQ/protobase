@@ -89,6 +89,7 @@ Reference:
 - When the app should hand its realtime connections to a relay, so it can sleep while people stay connected (tickets, channel members, change notices) → read [Realtime relay](references/reference/realtime-relay.md)
 - When a backend should follow a resource's changes by cursor, such as to keep a copy in another database, or to learn what serves the relay's live queries → read [Change feed](references/integrate/change-feed.md)
 - When an app uses supabase-js Realtime (`postgres_changes` under RLS, broadcast, presence) → read [Supabase Realtime](references/reference/supabase-realtime.md)
+- When a page follows supabase-js `postgres_changes` over the relay instead, with `@protobase/client/realtime` → read [Supabase Realtime on the relay](references/reference/supabase-realtime-client.md)
 - When filling fields with a model → read [AI fields and actions](references/reference/ai.md)
 - When letting people without an account create records → read [Public forms](references/reference/forms.md)
 - When running background jobs → read [Jobs](references/reference/jobs.md)

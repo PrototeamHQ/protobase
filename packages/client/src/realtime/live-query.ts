@@ -1,0 +1,89 @@
+import { NetworkError } from '../network-error'
+import type { RelayClient } from '../relay/relay-client'
+import { RelayRefusal } from '../relay/relay-types'
+import type { EntryChange } from './change-payload'
+import { ReadRefused, type LiveColumns, type LiveRead, type LiveUnavailable } from './supabase-rest'
+
+export type LiveQueryOptions = {
+  relay: Pick<RelayClient, 'joinLive' | 'leaveLive'>
+  /** The topic, `live:<id>`, of the query's own. */
+  topic: string
+  /** A fresh live read of the query's rows: its token, or why there is none, and the table's columns. */
+  read: () => Promise<LiveRead>
+  /** The table's key and columns, each time a read names them. */
+  onColumns: (columns: LiveColumns) => void
+  /** Each transaction's changes the query matched. */
+  onChanges: (changes: EntryChange[]) => void
+  /** The relay registered the query. */
+  onJoined: () => void
+  /** The query cannot be followed, with why; it is joined again only by `join`. */
+  onFailed: (reason: string) => void
+  /** The read gives no live token, with why: the rows are to be read again instead. */
+  onUnavailable: (unavailable: LiveUnavailable) => void
+}
+
+// Why a live read failed, for an answer or no answer; anything else is no failure of the read.
+const readFailure = (error: unknown) => {
+  if (error instanceof ReadRefused || error instanceof NetworkError) return { failed: error.message }
+  throw error
+}
+
+/**
+ * One live query on the relay's socket: joined with the token of a fresh read, resumed after the cursor of the last
+ * change heard of when the token expires or `join` is called again, as after a reconnect, and from a new read when the
+ * changes service no longer has every change since then. A join that a later one overtook changes nothing.
+ */
+export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, onFailed, onUnavailable }: LiveQueryOptions) => {
+  let cursor: string | undefined
+  let attempt = 0
+  let stopped = false
+
+  const join = async () => {
+    const current = ++attempt
+    const answer = await read().catch(readFailure)
+    if (stopped || current !== attempt) return
+    if ('failed' in answer) return onFailed(answer.failed)
+    if (answer.columns) onColumns(answer.columns)
+    if (!answer.token) return onUnavailable(answer.unavailable ?? { table: '', reason: 'the read gave no live token', hint: '' })
+    const refusal = await relay.joinLive(topic, { live: answer.token, ...(cursor !== undefined && { cursor }) }).then(
+      () => undefined,
+      (error: unknown) => {
+        if (error instanceof RelayRefusal) return error.reason
+        throw error
+      },
+    )
+    if (stopped || current !== attempt) return
+    // The socket dropped meanwhile: the channel joins again once it is back.
+    if (refusal === 'disconnected') return
+    if (refusal !== undefined) return onFailed(refusal)
+    onJoined()
+  }
+
+  const hear = (event: string, payload: Record<string, unknown>) => {
+    if (stopped) return
+    if (event === 'change' && typeof payload.cursor === 'string' && Array.isArray(payload.changes)) {
+      cursor = payload.cursor
+      return onChanges(payload.changes as EntryChange[])
+    }
+    // The changes service dropped: the relay registers the query again after its last cursor once it is back.
+    if (event !== 'phx_close') return
+    if (payload.reason === 'revoked') return onFailed('the sign-in session ended')
+    // `gap`, `refused` or another end: the changes since the cursor are not all there, so it starts from a new read.
+    if (payload.reason !== 'expired') cursor = undefined
+    void join()
+  }
+
+  return {
+    topic,
+    join,
+    /** A frame on the query's topic. */
+    hear,
+    /** Leaves the topic, which unregisters the query. */
+    stop: () => {
+      stopped = true
+      relay.leaveLive(topic)
+    },
+  }
+}
+
+export type LiveQuery = ReturnType<typeof liveQuery>

@@ -7,6 +7,9 @@ export const restPath = `${supabasePath}/rest/v1`
 /** The Realtime-compatible socket of `channel()`. */
 export const realtimePath = `${supabasePath}/realtime/v1`
 
+/** Where a supabase-js page's relay socket joins a topic's channel, which the app authorizes. */
+export const relayJoinPath = `${realtimePath}/relay/join`
+
 /** The Storage-compatible API of `storage`. */
 export const storagePath = `${supabasePath}/storage/v1`
 
