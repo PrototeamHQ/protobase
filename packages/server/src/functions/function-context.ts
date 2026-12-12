@@ -1,0 +1,66 @@
+import { scopedDb, type Db } from '@protobase/query'
+import { auditOrigin } from '../audit/origin'
+import { runInBackground } from '../background-work'
+import { callsAccess } from '../calls/calls-access'
+import type { CallsService } from '../calls/calls-service-type'
+import type { FieldDecrypter } from '../encryption/decrypt-field-types'
+import type { ChannelSender } from '../channels/channel-sender'
+import type { LiveRefresh } from '../live/refresh/live-refresh'
+import type { AppScope } from '../organization-scope/app-scope'
+import type { PersonalMail } from '../personal-mail/personal-mailer'
+import { namingTimeouts } from '../statement-timeout'
+import type { ApiFunction, FunctionCaller, FunctionContext, PublicFunctionContext } from './define-function'
+import { ownMailbox } from './own-mailbox'
+
+/** What a function's context is made of, whoever calls it and however. */
+export type FunctionContextInput = {
+  db: Db
+  scope: () => Promise<AppScope>
+  channels: ChannelSender
+  live: LiveRefresh
+  decryptField: FieldDecrypter
+  personalMailer: (userId: string) => PersonalMail
+  calls?: CallsService
+}
+
+/** The context of a public function: it works in no organization, also once it asks for its caller. */
+export const publicContext = async (input: FunctionContextInput, name: string, caller: () => Promise<FunctionCaller>, acceptWebSocket: PublicFunctionContext['acceptWebSocket']): Promise<PublicFunctionContext> => ({
+  name,
+  db: scopedDb(input.db, (await input.scope()).tables, undefined),
+  channels: input.channels,
+  live: input.live,
+  caller,
+  acceptWebSocket,
+  calls: callsAccess(input.calls, caller),
+})
+
+/**
+ * The context of a protected function for `caller`, admitted by its gate: its `db` keeps to their organization, and its
+ * reveals are audited as theirs, from the request's `headers`.
+ */
+export const protectedContext = async (input: FunctionContextInput, name: string, caller: FunctionCaller, headers: Headers, acceptWebSocket: FunctionContext['acceptWebSocket']): Promise<FunctionContext> => {
+  const { user } = caller.session
+  const reader = { function: name, actor: { id: user.id, roles: [...user.roles] }, origin: auditOrigin(headers) }
+  const { tables, organizationOf } = await input.scope()
+  return {
+    name,
+    db: scopedDb(input.db, tables, organizationOf(caller.session)),
+    channels: input.channels,
+    live: input.live,
+    ...caller,
+    caller: async () => caller,
+    decryptField: input.decryptField(reader),
+    personalMail: ownMailbox(caller.session, input.personalMailer),
+    acceptWebSocket,
+    calls: callsAccess(input.calls, async () => caller),
+  }
+}
+
+/**
+ * Runs one call of `fn` as background work, with the long queries it asked for; a query the database stopped names the
+ * call by `subject`. Once it ends, failed or not, `wake` runs, so what it wrote reaches open pages.
+ */
+export const runCall = (fn: ApiFunction, subject: string, wake: () => void, work: () => Promise<Response>) => {
+  const { longQueries } = fn.options
+  return runInBackground(() => namingTimeouts(subject, { kind: longQueries ? 'long' : 'database' }, work).finally(wake), { longQueries })
+}

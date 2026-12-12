@@ -1,22 +1,18 @@
 import { Hono, type ErrorHandler } from 'hono'
 import { cors } from 'hono/cors'
 import type { UpgradeWebSocket } from 'hono/ws'
-import { scopedDb, type Db } from '@protobase/query'
+import type { Db } from '@protobase/query'
 import type { ResolveOptions } from '@protobase/schema'
-import { auditOrigin } from '../audit/origin'
-import { runInBackground } from '../background-work'
-import { callsAccess } from '../calls/calls-access'
 import type { CallsService } from '../calls/calls-service-type'
 import type { FieldDecrypter } from '../encryption/decrypt-field-types'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import { forbidden, notFound } from '../problem'
-import { namingTimeouts } from '../statement-timeout'
 import type { Authenticator, Session } from '../types'
 import { socketAcceptor } from './accept-socket'
-import { ownMailbox } from './own-mailbox'
 import type { ChannelSender } from '../channels/channel-sender'
 import { liveRefresh, type LiveRefresh } from '../live/refresh/live-refresh'
-import { invokeFunction, type ApiFunction, type FunctionCaller, type FunctionContext, type PublicFunctionContext } from './define-function'
+import { invokeFunction, type ApiFunction, type FunctionCaller } from './define-function'
+import { protectedContext, publicContext, runCall } from './function-context'
 import { functionGate, requireGate, type FunctionGate } from './function-gate'
 import type { AppScope } from '../organization-scope/app-scope'
 import type { FunctionRecords } from './records'
@@ -65,7 +61,7 @@ export const relativeRequest = (request: Request, prefix: string) => {
 
 const personalMailOff = () => Promise.reject(new Error('Personal mail is off: name the mail providers people may link in auth.personalMail, such as ["gmail"]'))
 
-const noPersonalMail = (): PersonalMail => ({ send: personalMailOff, sender: personalMailOff, senders: personalMailOff, refresh: personalMailOff })
+export const noPersonalMail = (): PersonalMail => ({ send: personalMailOff, sender: personalMailOff, senders: personalMailOff, refresh: personalMailOff })
 
 const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerCase() === 'websocket'
 
@@ -85,11 +81,8 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
     const session = await sessionOf(request)
     return { session, records: records(session) }
   }
-  // As background work, with the long queries a function asked for; a query the database stopped names the call.
-  const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => {
-    const { longQueries } = fn.options
-    return runInBackground(() => namingTimeouts(subject, { kind: longQueries ? 'long' : 'database' }, work).finally(wake), { longQueries })
-  }
+  const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => runCall(fn, subject, wake, work)
+  const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }) }
   // The caller as they would be now: refused, or changed, closes the socket so it reconnects as who they are.
   const recheckCaller = async (name: string, gate: FunctionGate, request: Request, first: Session) => {
     const again = await upgradeAuthenticate(request)
@@ -113,19 +106,13 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
           if (admitted) await recheckCaller(name, gate, c.req.raw, admitted)
         }
         const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
-        // A public function works in no organization, also once it asks for its caller.
-        const context: PublicFunctionContext = { name, db: scopedDb(db, (await scope()).tables, undefined), channels, live, caller: resolveCaller, acceptWebSocket: acceptor.accept, calls: callsAccess(calls, resolveCaller) }
-        return acceptor.answer(name, await invokeFunction(name, fn, request, context))
+        return acceptor.answer(name, await invokeFunction(name, fn, request, await publicContext(contextInput, name, resolveCaller, acceptor.accept)))
       }
       const caller = await callerOf(c.req.raw)
       requireGate(name, gate, caller.session)
       const recheck = () => recheckCaller(name, gate, c.req.raw, caller.session)
       const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
-      const { user } = caller.session
-      const reader = { function: name, actor: { id: user.id, roles: [...user.roles] }, origin: auditOrigin(c.req.raw.headers) }
-      const { tables, organizationOf } = await scope()
-      const context: FunctionContext = { name, db: scopedDb(db, tables, organizationOf(caller.session)), channels, live, ...caller, caller: async () => caller, decryptField: decryptField(reader), personalMail: ownMailbox(caller.session, personalMailer), acceptWebSocket: acceptor.accept, calls: callsAccess(calls, async () => caller) }
-      return acceptor.answer(name, await invokeFunction(name, fn, request, context))
+      return acceptor.answer(name, await invokeFunction(name, fn, request, await protectedContext(contextInput, name, caller, c.req.raw.headers, acceptor.accept)))
     }))
   }
   app.all('/*', (c) => {
