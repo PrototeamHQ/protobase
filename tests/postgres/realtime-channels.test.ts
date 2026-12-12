@@ -8,8 +8,9 @@ import path from 'node:path'
 import { createAdaptorServer } from '@hono/node-server'
 import { createClient } from '@supabase/supabase-js'
 import { sql } from 'kysely'
+import { EncryptJWT } from 'jose'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
-import type { RealtimeChangePayload, RealtimeSubscribeStatus } from '@protobase/client/realtime'
+import type { RealtimeBroadcastPayload, RealtimeChangePayload, RealtimeSubscribeStatus } from '@protobase/client/realtime'
 import { f, resource } from '@protobase/schema'
 import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
 import { createAuth } from '../../packages/server/src/better-auth/create-auth'
@@ -17,6 +18,8 @@ import { createUser } from '../../packages/server/src/better-auth/users'
 import { createAdmin } from '../../packages/server/src/create-admin'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
+import { broadcastChangesFunctionSql, broadcastsSchemaSql, sendFunctionSql } from '../../packages/server/src/realtime/broadcasts-schema-sql'
+import { supabaseChannelPrefixes } from '../../packages/server/src/relay/supabase-channels'
 import { changesBinary } from '../../test-support/changes-binary'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
@@ -26,7 +29,9 @@ import { realtimeBinary } from '../../test-support/realtime-binary'
 // the caller's claims (class A) is followed live: a listener with a filter hears the inserts, updates and deletes of the
 // rows its filter and the policy keep, typed as realtime-js hands them on, and nothing of the others. A table whose
 // policy reads other rows (class B) and one whose policy reads the clock (class C) give no live token: they are read
-// again instead, each said once in the console, and their new rows still arrive.
+// again instead, each said once in the console, and their new rows still arrive. Pages broadcast and keep their presence
+// on a topic's open relay channels, a private topic joins as the policies on realtime.messages allow, and the database's
+// broadcasts, from SQL and from a trigger, reach them through the changes service once committed, and never rolled back.
 // The relay is the Protobase Realtime release protobase dev runs, the changes service the release
 // test-support/changes-binary.ts pins.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 })
@@ -69,6 +74,29 @@ create policy "published events" on events for select to authenticated using (pu
 create table rooms (id integer generated always as identity primary key, name text not null);
 grant usage on schema public to anon, authenticated;
 grant select on todos, notes, members, events to authenticated;
+${broadcastsSchemaSql}
+create table realtime.messages (topic text not null, extension text not null, payload jsonb, event text, private boolean,
+  updated_at timestamp not null default now(), inserted_at timestamp not null default now(), id uuid not null default gen_random_uuid(), primary key (id, inserted_at));
+create function realtime.topic() returns text language sql stable as $f$ select nullif(current_setting('realtime.topic', true), '')::text $f$;
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to anon, authenticated;
+grant select, insert on realtime.messages to anon, authenticated;
+${sendFunctionSql}
+${broadcastChangesFunctionSql}
+create table orders (id integer generated always as identity primary key, item text not null);
+create function orders_broadcast() returns trigger security definer language plpgsql as $$
+begin
+  perform realtime.broadcast_changes('vault', tg_op, tg_op, tg_table_name, tg_table_schema, new, old);
+  return null;
+end
+$$;
+create trigger orders_broadcast after insert on orders for each row execute function orders_broadcast();
+`
+
+// The vault's policies on realtime.messages: alice alone hears and speaks there.
+const vaultPolicies = (alice: string) => `
+create policy "alice hears the vault" on realtime.messages for select to authenticated using (realtime.topic() = 'vault' and (select auth.uid()) = '${alice}');
+create policy "alice speaks in the vault" on realtime.messages for insert to authenticated with check (realtime.topic() = 'vault' and (select auth.uid()) = '${alice}');
 `
 
 const freePort = () =>
@@ -115,6 +143,7 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
     await pg.exec(`insert into members values ('red', '${people.alice}')`)
+    await pg.exec(vaultPolicies(people.alice))
     await pg.exec('create publication protobase_changes for all tables')
 
     dir = await mkdtemp(path.join(tmpdir(), 'realtime-channels-'))
@@ -123,15 +152,26 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     const appPort = await freePort()
     const relayUrl = `http://127.0.0.1:${relayPort}`
     appUrl = `http://127.0.0.1:${appPort}`
-    await writeFile(path.join(dir, 'cursor.key'), randomBytes(32).toString('base64url'))
+    const changesKey = randomBytes(32)
+    await writeFile(path.join(dir, 'cursor.key'), changesKey.toString('base64url'))
     await writeFile(path.join(dir, 'relay.key'), randomBytes(32).toString('base64url'))
-    const app = { name: 'chat', database_url: pg.url, slot: 'protobase_changes', publication: 'protobase_changes', tail_transactions: 1000, issuer: 'chat', key_files: [path.join(dir, 'cursor.key')], relay_key_files: [path.join(dir, 'relay.key')] }
+    const app = { name: 'chat', database_url: pg.url, slot: 'protobase_changes', publication: 'protobase_changes', tail_transactions: 1000, issuer: 'chat', key_files: [path.join(dir, 'cursor.key')], relay_key_files: [path.join(dir, 'relay.key')], store: { kind: 'postgres', url: pg.url } }
     await writeFile(path.join(dir, 'changes.json'), JSON.stringify({ listen: `127.0.0.1:${changesPort}`, apps: [app] }))
     await writeFile(
       path.join(dir, 'apps.json'),
       JSON.stringify({
         changes: [{ id: 'changes', url: `ws://127.0.0.1:${changesPort}/relay`, key_file: path.join(dir, 'relay.key') }],
-        apps: [{ id: 'chat', api_keys: [keys.apiKey], ticket_keys: [keys.ticketKey], origins: [origin], changes: 'changes', limits: { connections: 100, channels_per_ticket: 200, request_bytes: 65536 } }],
+        apps: [
+          {
+            id: 'chat',
+            api_keys: [keys.apiKey],
+            ticket_keys: [keys.ticketKey],
+            origins: [origin],
+            changes: 'changes',
+            open_channels: { prefixes: Object.values(supabaseChannelPrefixes), bytes_per_second: 10 * 1024 * 1024 },
+            limits: { connections: 100, channels_per_ticket: 200, request_bytes: 65536 },
+          },
+        ],
       }),
     )
 
@@ -146,6 +186,16 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     // and has no confirmed position until then: until then it registers no live query.
     const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = 'protobase_changes' and database = current_database()`.execute(pg.db)).rows[0]?.made
     await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
+    // The database's broadcasts go to the relay's channels of their topics, as a host that runs the service sets it up.
+    const destinations = await new EncryptJWT({
+      destinations: [{ name: 'broadcasts', relay: { url: `http://127.0.0.1:${relayPort}/apps/chat/publish`, key: keys.apiKey, prefixes: { public: supabaseChannelPrefixes.public, private: supabaseChannelPrefixes.private } }, retry: { tries: 3, at_limit: 'dead_letter' } }],
+    })
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'JWT' })
+      .setIssuer('chat')
+      .setIssuedAt()
+      .encrypt(changesKey)
+    const put = await fetch(`http://127.0.0.1:${changesPort}/apps/chat/destinations`, { method: 'PUT', headers: { 'content-type': 'application/jose' }, body: destinations })
+    expect(put.status, await put.text()).toBeLessThan(300)
     relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: ['ignore', 'ignore', 'pipe'] })
     keep('relay', relay)
     await vi.waitFor(async () => expect((await fetch(`${relayUrl}/health`).catch(() => undefined))?.status).toBe(200), { timeout: 10_000, interval: 100 })
@@ -231,5 +281,79 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     for (const channel of channels) expect(await realtime.removeChannel(channel)).toBe('ok')
     expect(statuses.filter((status) => status.endsWith('CLOSED'))).toHaveLength(3)
     warned.mockRestore()
+  })
+
+  it("broadcasts and keeps presence on a topic's relay channels, joins a private one as its policies allow, and hears the database's broadcasts", async () => {
+    onTestFailed(() => console.error(output.join('')))
+    const { createRealtimeClient } = await import('@protobase/client/realtime')
+    const signIn = async (email: string) => {
+      const supabase = createClient(`${appUrl}/api/sb`, publishable, { auth: { persistSession: false } })
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      expect(error).toBeNull()
+      return createRealtimeClient({ url: `${appUrl}/api/sb`, key: publishable, accessToken: async () => data.session!.access_token })
+    }
+    const alice = await signIn('alice@example.com')
+    const bob = await signIn('bob@example.com')
+    // A visitor, with the publishable key alone.
+    const visitor = createRealtimeClient({ url: `${appUrl}/api/sb`, key: publishable })
+
+    const statuses: string[] = []
+    const onStatus = (name: string) => (status: RealtimeSubscribeStatus, failure?: Error) => statuses.push(failure ? `${name} ${status}: ${failure.message}` : `${name} ${status}`)
+    const heard: Record<'aliceLobby' | 'visitorLobby' | 'aliceVault', RealtimeBroadcastPayload[]> = { aliceLobby: [], visitorLobby: [], aliceVault: [] }
+    const aliceLobby = alice
+      .channel('lobby', { config: { broadcast: { self: true, ack: true }, presence: { key: 'alice' } } })
+      .on('broadcast', { event: '*' }, (payload) => heard.aliceLobby.push(payload))
+      .subscribe(onStatus('alice lobby'))
+    const visitorLobby = visitor
+      .channel('lobby', { config: { presence: { key: 'visitor' } } })
+      .on('broadcast', { event: '*' }, (payload) => heard.visitorLobby.push(payload))
+      .subscribe(onStatus('visitor lobby'))
+    const aliceVault = alice
+      .channel('vault', { config: { private: true } })
+      .on('broadcast', { event: '*' }, (payload) => heard.aliceVault.push(payload))
+      .subscribe(onStatus('alice vault'))
+    bob.channel('vault', { config: { private: true } }).subscribe(onStatus('bob vault'))
+    await vi.waitFor(() => expect([...statuses].sort()).toHaveLength(4), { timeout: 20_000, interval: 100 })
+    expect([...statuses].sort()).toEqual([
+      'alice lobby SUBSCRIBED',
+      'alice vault SUBSCRIBED',
+      'bob vault CHANNEL_ERROR: Unauthorized: You do not have permissions to read from this Channel topic: vault',
+      'visitor lobby SUBSCRIBED',
+    ])
+
+    // Alice hears her own broadcast, as self asks, once the relay took it; the visitor's reaches her, an anonymous send.
+    expect(await aliceLobby.send({ type: 'broadcast', event: 'cursor', payload: { x: 1 } })).toBe('ok')
+    expect(await visitorLobby.send({ type: 'broadcast', event: 'wave', payload: { hi: true } })).toBe('ok')
+    await vi.waitFor(() => expect(heard.visitorLobby).toEqual([{ type: 'broadcast', event: 'cursor', payload: { x: 1 } }]), { timeout: 10_000, interval: 50 })
+    await vi.waitFor(() => expect(heard.aliceLobby).toEqual([{ type: 'broadcast', event: 'cursor', payload: { x: 1 } }, { type: 'broadcast', event: 'wave', payload: { hi: true } }]), { timeout: 10_000, interval: 50 })
+
+    // Both list their presence, and each sees the other's.
+    expect(await aliceLobby.track({ name: 'Alice' })).toBe('ok')
+    expect(await visitorLobby.track({ name: 'Visitor' })).toBe('ok')
+    const present = { alice: [{ presence_ref: expect.any(String), name: 'Alice' }], visitor: [{ presence_ref: expect.any(String), name: 'Visitor' }] }
+    await vi.waitFor(() => expect(aliceLobby.presenceState()).toEqual(present), { timeout: 10_000, interval: 50 })
+    await vi.waitFor(() => expect(visitorLobby.presenceState()).toEqual(present), { timeout: 10_000, interval: 50 })
+    expect(await visitorLobby.untrack()).toBe('ok')
+    await vi.waitFor(() => expect(Object.keys(aliceLobby.presenceState())).toEqual(['alice']), { timeout: 10_000, interval: 50 })
+
+    // The database's: a public one from SQL, a private one, one rolled back, and a trigger's, each sent as it commits.
+    heard.aliceLobby.length = 0
+    heard.visitorLobby.length = 0
+    await pg.exec(`select realtime.send('{"n": 1}', 'note', 'lobby', false)`)
+    await pg.exec(`begin; select realtime.send('{"n": 2}', 'note', 'vault'); rollback;`)
+    await pg.exec(`select realtime.send('{"n": 3}', 'note', 'vault')`)
+    await pg.exec(`insert into orders (item) values ('lamp')`)
+    const note = (n: number) => ({ type: 'broadcast', event: 'note', payload: { n, id: expect.any(String) } })
+    await vi.waitFor(() => expect(heard.aliceVault).toHaveLength(2), { timeout: 20_000, interval: 50 })
+    expect(heard.aliceVault).toEqual([
+      note(3),
+      { type: 'broadcast', event: 'INSERT', payload: { operation: 'INSERT', table: 'orders', schema: 'public', record: { id: expect.any(Number), item: 'lamp' }, old_record: null, id: expect.any(String) } },
+    ])
+    expect(heard.aliceLobby).toEqual([note(1)])
+    expect(heard.visitorLobby).toEqual([note(1)])
+    const { rows } = await sql<{ count: number }>`select count(*)::int as count from realtime.messages`.execute(pg.db)
+    expect(rows[0]!.count).toBe(0)
+
+    for (const client of [alice, bob, visitor]) await client.removeAllChannels()
   })
 })
