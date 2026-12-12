@@ -143,13 +143,19 @@ const release = async (state: DevRelay, ended: DevChanges) => {
 // the last try.
 const releaseLater = (state: DevRelay, ended: DevChanges, tries: number) => {
   state.releasing.add(ended)
+  tryRelease(state, ended, tries)
+}
+
+// One try at the slot of `ended`, and another later while a connection holds it: a try once a stop took the slot over
+// does nothing, and schedules none.
+const tryRelease = (state: DevRelay, ended: DevChanges, tries: number) => {
   const failed = () => {
     state.releasing.delete(ended)
     slotLeft(ended.slot)
   }
   void inTurn((state) => release(state, ended)).then((gone) => {
     if (gone) return
-    if (tries > 1) setTimeout(() => releaseLater(state, ended, tries - 1), releaseRetryMs).unref()
+    if (tries > 1) setTimeout(() => tryRelease(state, ended, tries - 1), releaseRetryMs).unref()
     else failed()
   }, failed)
 }
