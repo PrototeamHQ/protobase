@@ -397,7 +397,8 @@
     "viewAll": "Alles bekijken",
     "couldNotSearch": "Kon niet zoeken in <lower>{label}</lower>",
     "typing": "typt…",
-    "unread": "{count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}"
+    "unread": "{count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
+    "mentions": "{count, plural, one {# vermelding} other {# vermeldingen}}"
   },
   "app/built-in-views": {
     "table_definitions.tables.names.singular": "Tabel",

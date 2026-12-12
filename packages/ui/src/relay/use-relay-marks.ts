@@ -29,7 +29,9 @@ export const relayMarks = (view: ViewModel, recent: NavRecentModel) => {
       // The open conversation's own line says who types there, so its row does not.
       const typed = recent.typing && !record.active && typing.has(`${view.resource}/${record.id}`)
       if (!strong && !typed) continue
-      marks[record.id] = { ...(strong && { strong: true }), ...(count > 0 && { count, label: text('unread', { count }) }), ...(typed && { typing: true }) }
+      // A kept mark counts mentions, a counted one unread messages.
+      const label = mark ? text('mentions', { count }) : text('unread', { count })
+      marks[record.id] = { ...(strong && { strong: true }), ...(count > 0 && { count, label }), ...(typed && { typing: true }) }
     }
     return marks
   }
