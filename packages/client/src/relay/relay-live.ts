@@ -36,12 +36,12 @@ const unreadable = (error: unknown) => {
 }
 
 /**
- * `client.live` over the app's realtime relay: each resource followed is one live query on the relay's one socket,
- * joined with the live token of a read of every record of it the caller may read, and resumed after the cursor of the
- * last change heard of, when the token expires or the socket joins again. A resource the relay cannot keep live, as
- * when the read gives no token, the app's relay has no changes service or lost it, or the socket is down, is read again
- * every `pollMs` until it can; the page's return to the window reads it again too, as every query does. A token read
- * that got no answer is tried again at each poll, until the join succeeds.
+ * `client.relay.live`, over the app's realtime relay: each resource followed is one live query on the relay's one
+ * socket, joined with the live token of a read of every record of it the caller may read, and resumed after the cursor
+ * of the last change heard of, when the token expires or the socket joins again. A resource the relay cannot keep live,
+ * as when the read gives no token, the app's relay has no changes service or lost it, or the socket is down, is read
+ * again every `pollMs` until it can; the page's return to the window reads it again too, as every query does. A token
+ * read that got no answer is tried again at each poll, until the join succeeds.
  *
  * Followers hear `onResync` once the socket connected again after a drop, or the app said their access changed on
  * `people`: their tokens are read again then. The `rings` the app says changed come as a change of `ringNotice`.
