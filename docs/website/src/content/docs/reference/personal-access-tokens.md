@@ -56,6 +56,8 @@ Each change names its resource, the record's key and whether it was created, upd
 
 The key's [ticket](/reference/realtime-relay/#tickets) only follows live queries: it joins no channel, and its user does not show as online for it. Revoking the key, deleting its user or organization, or banning its user closes its sockets on the relay and ends its live queries, in the same transaction (see [Live tokens](/reference/live/#live-tokens)); the client then stops, as the app gives the key no new ticket. A key that expires stops getting changes at its expiry.
 
+[Change feed](/integrate/change-feed/) follows on from here, such as to keep a copy of a resource in another database by cursor.
+
 ## The token
 
 A token is the prefix, 40 random characters and a 6-character checksum of both, all after the prefix in base62 (`0-9`, `A-Z`, `a-z`), so a double-click selects it whole. A token whose checksum does not match is refused before the store is read, so a typo or a made-up token costs no lookup. Each request with a valid one reads the store as a session's token does: the token by its hash, the user, and with organizations the membership. Its last use is noted at most once a minute.
