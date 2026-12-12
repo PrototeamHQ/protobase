@@ -11,7 +11,7 @@ export type TableSecurity = { rowSecurity: boolean; policies: TablePolicy[]; col
 /**
  * The table's row security, the `SELECT` and `ALL` policies of `role` and the roles whose privileges it inherits, as row
  * security applies them, and its columns
- * with their types and whether `role` may select them, read as the app in the transaction's snapshot. The policies are
+ * with their types, whether their collation is nondeterministic, and whether `role` may select them, read as the app in the transaction's snapshot. The policies are
  * written with an empty search path, so every function and table they name is schema-qualified, and the search path
  * is put back after. `table` is its name as `regclass` reads it, quoted and schema-qualified.
  */
@@ -26,15 +26,16 @@ export const tableSecurity = async (trx: Db, table: string, role: string): Promi
     order by p.polname`.execute(trx)
   await sql`select set_config('search_path', ${path!.path}, true)`.execute(trx)
   const { rows: [relation] } = await sql<{ row_security: boolean }>`select relrowsecurity as row_security from pg_class where oid = ${table}::regclass`.execute(trx)
-  const { rows: columns } = await sql<{ name: string; type: string; enum: boolean; selectable: boolean }>`
-    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, has_column_privilege(${role}, a.attrelid, a.attnum, 'SELECT') as selectable
-    from pg_attribute a join pg_type t on t.oid = a.atttypid
+  const { rows: columns } = await sql<{ name: string; type: string; enum: boolean; nondeterministic: boolean; selectable: boolean }>`
+    select a.attname as name, t.typname as type, t.typtype = 'e' as enum, coalesce(not c.collisdeterministic, false) as nondeterministic,
+      has_column_privilege(${role}, a.attrelid, a.attnum, 'SELECT') as selectable
+    from pg_attribute a join pg_type t on t.oid = a.atttypid left join pg_collation c on c.oid = a.attcollation
     where a.attrelid = ${table}::regclass and a.attnum > 0 and not a.attisdropped
     order by a.attnum`.execute(trx)
   return {
     rowSecurity: relation!.row_security,
     policies,
-    columns: new Map(columns.map(({ name, type, enum: isEnum, selectable }) => [name, { type, enum: isEnum, selectable }])),
+    columns: new Map(columns.map(({ name, type, enum: isEnum, nondeterministic, selectable }) => [name, { type, enum: isEnum, ...(nondeterministic && { nondeterministic: true as const }), selectable }])),
   }
 }
 

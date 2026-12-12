@@ -12,6 +12,7 @@ const columns = new Map<string, ColumnType>([
   ['is_public', { type: 'bool', enum: false }],
   ['score', { type: 'int4', enum: false }],
   ['published_at', { type: 'timestamptz', enum: false }],
+  ['label', { type: 'text', enum: false, nondeterministic: true }],
 ])
 const uid = '"auth"."uid"()'
 const alice = '0B5A4F0E-6F2A-4A3C-9D4E-1F2A3B4C5D6E'
@@ -42,6 +43,7 @@ describe('policyCondition', () => {
     expect(await build("(status > 'm'::text)", { [`('m')::"text"`]: 'm' })).toEqual({ refused: 'compares status, of type text, in a way the change stream does not' })
     expect(await build('(published_at IS NULL)')).toEqual({ is_null: 'published_at' })
     expect(await build("(published_at = '2026-01-01'::timestamptz)", { [`('2026-01-01')::"timestamptz"`]: '2026-01-01 00:00:00+00' })).toEqual({ refused: 'compares published_at, of type timestamptz, in a way the change stream does not' })
+    expect(await build("(label <> 'blocked'::text)", { [`('blocked')::"text"`]: 'blocked' })).toEqual({ refused: 'compares label, of type text, in a way the change stream does not' })
     expect(await build('status')).toEqual({ refused: 'tests status, which is no boolean column, as a condition' })
   })
 

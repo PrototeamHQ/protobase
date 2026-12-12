@@ -70,8 +70,8 @@ A caller gets a token for the publishable key alone, as a visitor, or for a pers
 Without a token, the answer says why in `Protobase-Live-Unavailable`, as JSON: the `table`, the `policy` and its `class` or `filter: true`, the `reason` and a `hint` on how to write it so it follows. A page reads such a table again instead.
 
 - **A policy that reads other rows** (class B), such as `org_id in (select org_id from members where user_id = auth.uid())`, `exists (...)` or a function of the app's, such as `is_member(org_id)`: a token holds conditions on the row alone, and those rows change without the table's. Put what it reads in a claim of the access token and compare the row with it, or send the table's changes to a private channel with `realtime.broadcast_changes()`.
-- **A policy with no form in the change stream** (class C), such as `published_at <= now()`, `title like 'public:%'`, `data ->> 'kind' = 'a'`, two columns compared, a column under a cast, an order on text or a comparison of a `real` column: keep the value in a stored generated column, or a column a job sets, and compare that.
-- **A filter with no form**, such as `like`, `ilike`, a JSON path, `gt` on text or any comparison of a `real` column.
+- **A policy with no form in the change stream** (class C), such as `published_at <= now()`, `title like 'public:%'`, `data ->> 'kind' = 'a'`, two columns compared, a column under a cast, an order on text, or a comparison of a `real` column or of text under a nondeterministic collation, such as a case-insensitive one: keep the value in a stored generated column, or a column a job sets, and compare that.
+- **A filter with no form**, such as `like`, `ilike`, a JSON path, `gt` on text, or any comparison of a `real` column or of text under a nondeterministic collation.
 
 <gap>A table whose read policies read other rows cannot give a live token because resolving them into the token, which then goes stale while the rows they read change, is not implemented.</gap>
 
