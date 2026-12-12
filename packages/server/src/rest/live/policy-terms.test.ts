@@ -14,6 +14,10 @@ describe('policyClass', () => {
       class: 'A',
       term: { compare: '=', left: { column: 'owner_id' }, right: { constant: `(pg_catalog.current_setting(('request.jwt.claim.sub')::"text", true))::"uuid"` } },
     })
+    expect(await policyClass("(code = ((auth.jwt() ->> 'code'::text))::character varying(3))")).toEqual({
+      class: 'A',
+      term: { compare: '=', left: { column: 'code' }, right: { constant: `(("auth"."jwt"()) ->> (('code')::"text"))::"pg_catalog"."varchar"(3)` } },
+    })
     expect(await policyClass("(auth.role() = 'authenticated'::text)")).toEqual({ class: 'A', term: { compare: '=', left: { constant: '"auth"."role"()' }, right: { constant: `('authenticated')::"text"` } } })
   })
 

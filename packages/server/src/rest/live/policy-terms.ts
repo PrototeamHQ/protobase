@@ -62,8 +62,10 @@ const callerConstant = (node: Node | undefined): string | undefined => {
   if (node.TypeCast) {
     const { arg, typeName } = node.TypeCast
     const value = callerConstant(arg)
-    if (value === undefined || typeName.arrayBounds) return
-    return `(${value})::${typeName.names.map((part: Node) => quoteIdent(part.String.sval)).join('.')}`
+    // A cast's modifiers, as `varchar(3)`'s, change the value, so they are kept.
+    const modifiers = ((typeName.typmods ?? []) as Node[]).map((modifier) => (modifier.A_Const ? constantSql(modifier.A_Const) : undefined))
+    if (value === undefined || typeName.arrayBounds || modifiers.some((modifier) => modifier === undefined)) return
+    return `(${value})::${typeName.names.map((part: Node) => quoteIdent(part.String.sval)).join('.')}${modifiers.length > 0 ? `(${modifiers.join(', ')})` : ''}`
   }
   if (node.FuncCall) {
     const name = nameOf(node.FuncCall.funcname)
