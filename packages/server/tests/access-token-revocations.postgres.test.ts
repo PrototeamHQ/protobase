@@ -12,7 +12,11 @@ import { createAdmin } from '../src/create-admin'
 import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { liveTokenSeconds } from '../src/live/token/live-subject'
+import { storeNames } from '../src/better-auth/store/store-names'
+import { relayModule } from '../src/relay/relay-module'
+import { relayInput } from '../src/relay/relay-targets'
 import { relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
+import { moduleDifference } from '../src/schema-modules/module-difference'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
 // A personal access token follows live queries as its user: a read gives it a live token bound to the token, and a
@@ -84,6 +88,16 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('personal access tokens 
 
   afterAll(async () => {
     await db?.close()
+  })
+
+  it('reads its triggers back as written, so a migration writes them no more, and again once one is off', async () => {
+    const input = relayInput(channels, [rooms.toModel()], storeNames(auth))
+    const written = await relayModule.read(db.db, input)
+    expect(Object.keys(written?.resources?.access_tokens ?? {})).toEqual(['token'])
+    expect(moduleDifference(relayModule, input, written).sql).toBeUndefined()
+    await db.exec('alter table "user" disable trigger relay_access_token_user_banned')
+    expect(moduleDifference(relayModule, input, await relayModule.read(db.db, input)).sql).toContain('create trigger relay_access_token_user_banned')
+    await db.exec('alter table "user" enable trigger relay_access_token_user_banned')
   })
 
   it("binds a read's live token and a live-only ticket to the token, and refuses channels", async () => {
