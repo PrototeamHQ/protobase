@@ -30,6 +30,8 @@ export const listParams = z.object({
   show_deleted: booleanParam,
   /** `false` leaves each item's `etag` out, so a selection of fields reads only those columns. */
   etag: booleanParam,
+  /** `false` leaves `total_size_estimate` out, so the planner is not asked for it. */
+  estimate: booleanParam,
 })
 
 /** The list parameters plus the row position to jump to (`:seek`). */

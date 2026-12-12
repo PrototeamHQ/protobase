@@ -33,10 +33,6 @@ It is live data, not multiplayer editing: two people editing the same record sti
 
 ## Live tokens
 
-:::caution[In development]
-Live tokens and the pages that subscribe with them over the relay are in development.
-:::
-
 A list or record read of a live resource gives a live token on request: `GET /api/v1/<resource>`, `GET /api/v1/<resource>/<key>`, the list under a record and `:search` take RFC 7240 `Prefer: live`, or `?live=1` where a page cannot set headers. The answer then has `Preference-Applied: live` and the token in `Protobase-Live`. Without the request the server resolves and encrypts nothing. These reads answer `Vary: Prefer`, so a cache keeps the two answers apart, and the API's CORS allows `Prefer` and exposes `Protobase-Live` and `Preference-Applied`.
 
 The token is a JWE (`dir`, A256GCM), so its holder can neither read nor change it. It holds:
@@ -62,10 +58,6 @@ The server gives no token, and no `Preference-Applied`, when it cannot write the
 
 ### Refreshing access
 
-:::caution[In development]
-Pages read again on a refresh and join with the new tokens.
-:::
-
 `live.refresh({ user })`, on the context of an [API function](/guides/api-functions/), also one served for supabase-js, and of a function a webhook subscription calls, tells the open pages of the user with that id to read everything they show again, which gives them new tokens for their access as it is now. Call it once a change of their roles or memberships has committed. It publishes `refresh` to the user on the relay's `people` channel, and the page also reads again each time its socket connects again. In an app without the relay it does nothing.
 
 ### Over the relay
@@ -79,10 +71,6 @@ Each page follows its live resources on the relay's one socket, with the socket 
 A resource the relay cannot keep live is read again every 30 seconds instead, and whenever the window gets the focus again, as every query is. That happens when the read gives no token, when the relay has no changes service or lost it, and while the socket is down. Polling stops at the resource's next change. A token read that got no answer is tried again at each poll, until the join succeeds. A resource live from others, given in `polled`, is always polled this way.
 
 ## Resources backed by a view
-
-:::caution[Experimental]
-A view's open pages read it again on a poll, not at once.
-:::
 
 A resource backed by a database view, such as a chat thread that merges messages and replies, names the resources it reads with `.live({ reads })`. A view has no rows of its own in the write-ahead log, so its open lists, record pages and related lists read it again every 30 seconds, and whenever the window gets the focus again. <gap>A resource live from others (`.live({ reads })`) cannot update at once because live queries of the resources it reads are not implemented.</gap>
 

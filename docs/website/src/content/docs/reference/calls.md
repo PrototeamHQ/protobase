@@ -3,9 +3,7 @@ title: Calls
 description: Audio and video calls on any record of an app, through a LiveKit server or straight between browsers, with Protobase deciding who is in a call, who may send and who hears whom.
 ---
 
-:::caution[Beta]
-Calls live on records, with who is in them, removal and their end, a ready-made call view, ringing and guest links. The view is made for small peer-to-peer calls, and there are no host controls yet. Stage mode and recording are not built yet, and calls have been tested in Chromium and Firefox only.
-:::
+<gap>A call has no host controls, stage mode or recording because none of them is implemented.</gap> The call view is made for small peer-to-peer calls, and calls have been tested in Chromium and Firefox only.
 
 ## Turning them on
 

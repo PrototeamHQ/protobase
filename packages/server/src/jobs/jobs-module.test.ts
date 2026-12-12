@@ -3,7 +3,7 @@ import { getConstructionPlans } from 'pg-boss'
 import { describe, expect, it } from 'vitest'
 import { latestModel, moduleDifference } from '../schema-modules/module-difference'
 import { noInput } from '../schema-modules/schema-module'
-import { functionsVersion } from './functions-sql'
+import { functionsCompatibleFrom, functionsVersion } from './functions-sql'
 import { functionsModel, jobsModule, pgBossSteps } from './jobs-module'
 import { migrationStatements } from './schema'
 import { pgBoss45 } from './steps/001-pg-boss-45'
@@ -32,7 +32,10 @@ describe('the jobs module', () => {
     expect(moduleDifference(jobsModule, noInput, latestModel(jobsModule)).sql).toBeUndefined()
     const older = moduleDifference(jobsModule, noInput, { lastStep: 1, replaceables: { functions: functionsVersion - 1 } })
     expect(older.sql).toMatch(/^-- Protobase's functions of the jobs schema\.\ncreate or replace function jobs\.enqueue\(/)
-    expect(older.breaks).toEqual([`it replaces its functions at version ${functionsVersion - 1} with version ${functionsVersion}, which the code before does not run on`])
+    // Version 6 only adds an index, which the code of version 5 runs on.
+    expect(older.breaks).toEqual([])
+    const breaking = moduleDifference(jobsModule, noInput, { lastStep: 1, replaceables: { functions: functionsCompatibleFrom - 1 } })
+    expect(breaking.breaks).toEqual([`it replaces its functions at version ${functionsCompatibleFrom - 1} with version ${functionsVersion}, which the code before does not run on`])
   })
 
   it("reads the functions at their oldest version, absent when one is missing and none is older, and refuses newer ones", () => {
@@ -43,7 +46,7 @@ describe('the jobs module', () => {
     expect(functionsModel([undefined, undefined, undefined, undefined])).toEqual({})
     // One missing beside an older one: written again from the older version, which says what that breaks.
     expect(functionsModel([undefined, current - 1, current, current])).toEqual({ functions: current - 1 })
-    expect(moduleDifference(jobsModule, noInput, { lastStep: 1, replaceables: functionsModel([undefined, current - 1, current, current]) }).breaks).toHaveLength(1)
+    expect(moduleDifference(jobsModule, noInput, { lastStep: 1, replaceables: functionsModel([undefined, functionsCompatibleFrom - 1, current, current]) }).breaks).toHaveLength(1)
     expect(() => functionsModel([current + 1, current - 1, current, current])).toThrow(`Protobase's functions of the jobs schema are at version ${current + 1}, newer than the ${current} this version of Protobase writes: upgrade Protobase`)
   })
 })

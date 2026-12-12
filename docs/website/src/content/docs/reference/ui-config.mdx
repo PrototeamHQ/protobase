@@ -125,9 +125,7 @@ The table's columns take their width from the first rows it shows, and keep it w
 
 ### JSON fields and link text
 
-:::caution[Experimental]
-Cards, boards and the mobile rows do not open a url link's address yet. JSON summaries and link text are new and may change in any release.
-:::
+<gap>Cards, boards and the mobile rows cannot open a url link's address.</gap>
 
 Tables show JSON fields readably, and links can carry their own text. A JSON field, such as a tool call's input, shows in a list's table, a related table, a page's `Table` block and on cards and the mobile rows as a short summary on one line: an object as its keys and values, plain values before nested ones, `command: ls -la, cwd: /tmp, env: {…}`, a list of plain values as those values, and a list of objects as how many it holds, `3 items`. An object or list inside another shows as `{…}` or `[…]`, an empty text as `""`, each value is cut at 40 characters so one long value leaves room for the rest, and the summary at 160. The keys keep the order the database returns, which for a `jsonb` column is shortest first. The record page shows the value written out on several lines across the width of its section; a value of more than 20 lines shows its first 20 with a "Show all" button that shows the rest.
 
@@ -592,9 +590,7 @@ view<typeof objectives>('objectives').recordWidth('full')
 
 ### Read-only values and a title badge
 
-:::caution[Experimental]
-How read-only values and the title badge look may change in any release. A relative time does not yet refresh on a timer while the page stays open.
-:::
+<gap>A relative time cannot refresh on a timer while the page stays open.</gap>
 
 On the form, a field nobody may change there, such as a `.readOnly()` field or one the user may only read, shows as its value rather than a greyed input, as the read view shows it: at full text contrast, an enum or a field with `.format('badge')` as a badge in the view's `valueLabels` and `valueColors`, a timestamp with `.format('relative')` as "3 hours ago" with the exact time on hover, and a missing value as a dash that screen readers read as "No value". Its label is text rather than a form label, since there is no control for it to name.
 
@@ -620,9 +616,7 @@ A record address can also carry `version`, an earlier saved version of the recor
 
 ### Open elsewhere
 
-:::caution[Beta]
-The target page opens as it would from a link: opening at the record's place inside it, such as scrolled to a message, is not built yet.
-:::
+<gap>The target page cannot open at the record's place inside it, such as scrolled to a message</gap>: it opens as it would from a link.
 
 A record that is read and used on another page, such as a chat message in its channel, can open there wherever it is found. Give `.recordOpens(...)` a list of addresses built from the record's fields: the first whose `{{field}}`s all have a value in the record opens in place of the record's own page, as a [row button](/reference/blocks/#row-buttons) picks its choice. A record that fits none shows its own page.
 
@@ -655,9 +649,7 @@ The standard record page, with the layout's sections, the related records, Edit 
 
 ### Conversation pages
 
-:::caution[Beta]
 A conversation page shows each message's text with its mentions and markdown, and a deleted message leaves no trace in its place.
-:::
 
 `.record({ conversation })` makes the record page the record's conversation, for a record that holds one, such as a chat channel, a direct message or a support case, with no component of the app's own. It fills the content area as a [full-area record page](#full-area-record-pages) does, on the web and at mobile width: a header row, the messages that point at the record, and a box that sends one, which stays in view while the messages scroll above it. The messages it opens on, and a thread's, show once their reactions, files and formatted text are ready, and an image whose `width` and `height` are stored keeps its room while it loads, so nothing moves under the reader while the page loads. <gap>An image without a stored `width` and `height` cannot keep its room while it loads because reading an image's size before it loads is not implemented.</gap>
 
@@ -744,9 +736,7 @@ A message of files alone has no text, so the message resource's text field is op
 
 #### Calls
 
-:::caution[Beta]
-Calls on a conversation page may still change, and they carry the limits of [calls](/reference/calls/) themselves. Joining or leaving the call closes an open thread.
-:::
+Calls on a conversation page carry the limits of [calls](/reference/calls/) themselves. Joining or leaving the call closes an open thread.
 
 With `call`, people start or join the record's call from the conversation's header, and talk in it beside the messages, while what they write stays the conversation's own messages. `call` names the [API function](/guides/api-functions/) that admits people to the call with `calls.join`, as in [Admitting members](/reference/calls/#admitting-members); the page opens its socket with the record's key as `key`:
 
@@ -772,9 +762,7 @@ The header shows *Start call* while no call goes on, and "Call in progress · 3 
 
 ### Focus pages
 
-:::caution[Beta]
-A focus page is for a record's page only, not a list or a page of the app's own; its page never scrolls, so a surface that needs to, such as a long document, does not fit it yet; it has one panel on each side at a time; and its bar moves actions into "..." at widths set by estimate.
-:::
+A focus page is for a record's page only, not a list or a page of the app's own. <gap>A surface that needs to scroll, such as a long document, cannot fit a focus page because its page never scrolls.</gap> It has one panel on each side at a time, and its bar moves actions into "..." at widths set by estimate.
 
 A focus page is for work on one big thing, such as a graph, a map or a canvas: a thin bar under the top bar, one notice at a time, a surface that takes the rest, and at most a panel on each side. The page does not scroll, so the surface is the window, and it is a sibling of the form rather than a change to it. Any record can have one:
 
@@ -812,9 +800,7 @@ view<typeof listings>('listings').recordMode('read')
 
 ### Groups
 
-:::caution[Experimental]
-A group's `help` and `count` options may change in any release. A group's help line takes no `helpWhen`, so it shows on the read view and the form alike, and the create form, which shows a group's sections as plain sections, leaves it out.
-:::
+<gap>A group's help line cannot take a `helpWhen`, so it shows on the read view and the form alike.</gap> The create form, which shows a group's sections as plain sections, leaves it out.
 
 `l.group(title, items, { help?, count?, collapsed?, when? })` puts a heading over sections and related tables, so a long record page shows what matters first and tucks rarely needed parts away. A group holds only `l.section` and `l.related` items, and not another group. With `collapsed: true` it shows only its heading until the person clicks it; clicking again closes it. A closed group draws nothing, so its related tables load nothing until it opens. Without `collapsed` it is a plain heading over its items. Its heading is an h2 and its items' titles are h3, so a screen reader lists them inside the group. `help` is a line under the heading, shown while the group is closed too, and `count: true` shows beside the heading how many records its related tables hold together; see [Counts in headings](#counts-in-headings).
 
@@ -1084,9 +1070,7 @@ An action that `actions` names must be a named action of `resource`'s view. The 
 
 #### Compact related cards
 
-:::caution[Experimental]
-Compact cards may change in any release. Their `time` and `tone` are fields of the listed resource itself.
-:::
+Compact cards' `time` and `tone` are fields of the listed resource itself.
 
 With `presentation: 'compact'` each card takes a line or two, for a short list where every record needs a glance and an act, such as the causes holding an objective up. The first line holds the record's title, a link to its page, and its `time` at the end of the line; the second holds `columns` side by side without their labels, a dot between them, leaving out a field the record has no value for. The buttons of `actions` and `button` sit beside both lines, or beside the second where the card is narrow, such as on a phone, with the title on a line of its own. The buttons work as on [cards](#related-records-as-cards), and so does View all.
 
@@ -1112,9 +1096,7 @@ A `time` or `tone` field the caller cannot read is left out of their cards. <gap
 
 #### Counts in headings
 
-:::caution[Experimental]
-Counts in headings may change in any release. A count covers only the records the reader may see, and none shows when its query fails or the server gives no total.
-:::
+A count covers only the records the reader may see, and none shows when its query fails or the server gives no total.
 
 With `count: true` a related section shows beside its title how many records match, such as **Doing 2**, so the reader sees what is behind each heading without scrolling. A group with `count: true` shows how many records its related tables hold together, while it is closed too, so a closed group still says whether opening it is worth it. A section with no records shows 0. The count is the records the reader may see, as the list API counts them with their access rules, and it follows the page's own changes and, on a [live](/reference/live/) resource, everyone else's. The count is a quiet pill after the title, 0 as an outline, and a screen reader hears it with the records' name, such as "Doing (2 tasks)"; while it loads, a placeholder of its size holds its place, and a count that cannot be read shows no pill rather than 0. `help` puts a line under the heading of either.
 
@@ -1173,9 +1155,7 @@ Each series is read through [`:aggregate`](/reference/api/), grouped by `at` wit
 
 ### Trends of related records
 
-:::caution[Experimental]
 <gap>A reader cannot switch a trend's range or bar length, or open the records a bar counts, because neither is implemented.</gap>
-:::
 
 `l.trend(title, options)` draws bars of how many records point at the record on the page, per day, week or month of a date of theirs, as a list's [chart](#filters-and-the-chart) counts them, such as an objective's shipped tasks per week over the last 90 days. It takes the options of a list's chart, `range` and `granularity`, and counts only this record's records. Records without a value in `at`, such as tasks not shipped yet, are not counted. A line over the bars gives their total over the range, such as **4 in the last 90 days**, or **None in the last 90 days** over flat bars, and a chart that could not load offers **Try again**. A bar's tooltip names its whole week or month, such as **24 – 30 Aug 2026**, and the bar still filling up is outlined with a dash and runs **to today**, or reads **Today** for a day. The chart takes focus: the left and right arrow keys move the tooltip from bar to bar and Escape closes it, and a screen reader reads the bars as a table; a [Chart block](/reference/blocks/#chart) over a date and `l.chart` do the same. Name what `at` means in the title or the help, such as "Shipped per week".
 
@@ -1244,9 +1224,7 @@ The messages are read with `field = <this record's key>` as the filter, newest f
 
 #### Message status and a working indicator
 
-:::caution[Experimental]
 <gap>A message cannot show more than one status line because combining several status fields is not implemented.</gap> <gap>The working indicator cannot say who is writing because naming the writer is not implemented.</gap>
-:::
 
 A thread can say whether each message arrived and whether a reply is on its way, as a chat with an assistant or a teammate does. `status` names a text or enum field of the messages, such as `delivery`, shown in small type under each message that has a value, with the labels the message resource's view gives its enum values; a message without one shows no line, and a value the view colours `red` with [`.valueColors()`](#value-tones-and-currencies), such as a failed send, shows in red beside an alert icon. `working` is a condition on the record the thread belongs to, written as for [conditional sections](#form-and-read-view), such as `state = 'working'`: while it holds, the thread ends in three pulsing dots and "Writing a reply…", which screen readers announce, and a reader at the end of the thread keeps seeing them.
 
@@ -1322,9 +1300,7 @@ A custom input's component gets the answer as `value` (`null` when empty), `onCh
 
 #### Secret inputs
 
-:::caution[Beta]
-A secret input has no button that shows what you typed. It takes no `default`, a later input's `when` cannot read it, and an `a.update` cannot write it.
-:::
+<gap>A secret input has no button that shows what you typed.</gap> It takes no `default`, a later input's `when` cannot read it, and an `a.update` cannot write it.
 
 `i.secret(name, { label, help })` asks for a value that must not be seen or kept, such as an API key, so an app takes one without a custom component. The field draws what you type as discs, and browsers and password managers do not offer to save it, fill it, correct it or keep it in their form history. The value goes only to the handler, as `values[name]`:
 

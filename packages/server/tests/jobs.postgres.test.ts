@@ -1,4 +1,5 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
+import { PgBoss } from 'pg-boss'
 import { scopedDb } from '@protobase/query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -19,6 +20,7 @@ let runtime: JobsRuntime | undefined
 afterEach(async () => {
   await runtime?.stop()
   runtime = undefined
+  vi.restoreAllMocks()
 })
 
 const jobsDb = async () => (await openPostgresDatabase('jobs')).db
@@ -66,6 +68,23 @@ describe.skipIf(!ready)('enqueue and run', () => {
     const db = await jobsDb()
     await start(db, [defineJob({ name: 'a', run: () => {} })])
     await expect(defineJob({ name: 'b', run: () => {} }).enqueue(db)).rejects.toThrow('Job "b" is not among the app\'s jobs')
+  })
+})
+
+describe.skipIf(!ready)('waking', () => {
+  it('wakes one lane of the worker per job enqueued, each enqueue another lane', async () => {
+    const db = await jobsDb()
+    const job = defineJob({ name: 'woken', concurrency: 4, run: () => {} })
+    await start(db, [job])
+    const notified = vi.spyOn(PgBoss.prototype, 'notifyWorker')
+    await job.enqueue(db)
+    await job.enqueue(db)
+    expect(notified).toHaveBeenCalledTimes(2)
+    expect(new Set(notified.mock.calls.flat()).size).toBe(2)
+    notified.mockClear()
+    // A key listed twice is one job.
+    await job.enqueueMany(db, [{ options: { key: 'k' } }, { options: { key: 'k' } }, {}])
+    expect(notified.mock.calls).toHaveLength(2)
   })
 })
 
