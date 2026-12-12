@@ -164,6 +164,7 @@ jobs:
         ports:
           - 5432
         options: >-
+          --init
           --shm-size 1g
           --health-cmd "pg_isready -U protobase -d protobase"
           --health-interval 2s
@@ -239,6 +240,7 @@ jobs:
         ports:
           - 5432
         options: >-
+          --init
           --shm-size 1g
           --health-cmd "pg_isready -U protobase -d protobase"
           --health-interval 2s
@@ -544,6 +546,7 @@ jobs:
         ports:
           - 5432
         options: >-
+          --init
           --shm-size 1g
           --health-cmd "pg_isready -U protobase -d protobase"
           --health-interval 2s
@@ -635,6 +638,7 @@ jobs:
         ports:
           - 5432
         options: >-
+          --init
           --shm-size 1g
           --health-cmd "pg_isready -U protobase -d protobase"
           --health-interval 2s
