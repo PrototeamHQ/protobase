@@ -181,11 +181,13 @@ describe('realtime channels', () => {
     const channel = realtime.channel('todos').on('postgres_changes', { event: '*', table: 'todos' }, () => {}).subscribe(onStatus)
     await open()
     expect(realtime.getChannels()).toEqual([channel])
+    expect(realtime.channel('todos')).toBe(channel)
     expect(await realtime.removeChannel(channel)).toBe('ok')
     expect(relay.latest().sent.some((frame) => frame.topic === 'live:realtime-1' && frame.event === 'phx_leave')).toBe(true)
     expect(statuses).toEqual([['SUBSCRIBED'], ['CLOSED']])
     expect(realtime.getChannels()).toEqual([])
     expect(() => channel.subscribe()).toThrow('tried to subscribe multiple times')
+    expect(realtime.channel('todos')).not.toBe(channel)
   })
 
   it("joins a topic through the app, hears others', the app's and the database's broadcasts, and sends its own, with self and ack", async () => {

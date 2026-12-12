@@ -13,7 +13,7 @@ It is an entry point of its own: load it with a dynamic import, so a page that n
 
 ## Swapping it in
 
-`createRealtimeClient({ url, key, accessToken })` takes what supabase-js's `createClient` takes: the app's `/api/sb` URL, its publishable key and, as supabase-js's `accessToken` option does, a function giving the signed-in person's access token, or `null` while nobody is. It returns what supabase-js's client gives for its channels: `channel(topic, { config })`, `getChannels()`, `removeChannel(channel)`, `removeAllChannels()` and `setAuth()`. Code that called `supabase.channel(...)` calls `realtime.channel(...)` instead, with the same listeners and callbacks.
+`createRealtimeClient({ url, key, accessToken })` takes what supabase-js's `createClient` takes: the app's `/api/sb` URL, its publishable key and, as supabase-js's `accessToken` option does, a function giving the signed-in person's access token, or `null` while nobody is. It returns what supabase-js's client gives for its channels: `channel(topic, { config })`, which gives the channel the client has on that topic if there is one, as realtime-js does, `getChannels()`, `removeChannel(channel)`, `removeAllChannels()` and `setAuth()`. Code that called `supabase.channel(...)` calls `realtime.channel(...)` instead, with the same listeners and callbacks.
 
 ```ts
 import { createClient } from '@supabase/supabase-js'

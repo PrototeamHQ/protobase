@@ -19,8 +19,10 @@ export const realtimeClient = (deps: RealtimeClientDeps) => {
   }
 
   return {
-    /** A new channel on `topic`, to add listeners to and then `subscribe`. */
+    /** A new channel on `topic`, to add listeners to and then `subscribe`, or the one the client has on it, as realtime-js gives it. */
     channel: (topic: string, options: RealtimeChannelOptions = { config: {} }) => {
+      const exists = [...channels.keys()].find((channel) => channel.topic === `realtime:${topic}`)
+      if (exists) return exists
       const { channel, refresh } = realtimeChannel(topic, options, { ...deps, liveTopic })
       channels.set(channel, refresh)
       return channel
