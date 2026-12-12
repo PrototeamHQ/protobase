@@ -48,6 +48,7 @@ jobs:
         ports:
           - 5432
         options: >-
+          --init
           --health-cmd "pg_isready -U protobase -d protobase"
           --health-interval 2s
           --health-timeout 3s

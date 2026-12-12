@@ -59,7 +59,7 @@ describe('two branches', () => {
     git(dir, 'checkout', 'organizations', '--', 'protobase.snapshot.json')
     await migrate(dir, organizations, counterIds(), '1.1.0')
     expect(existsSync(migrationsOf(dir))).toBe(false)
-    expect((await readSnapshot(dir))!).toMatchObject({ model: { auth: { modules: { auth: { lastStep: 8 }, organizations: {} } } }, decisions: { organizations: { everOn: true } } })
+    expect((await readSnapshot(dir))!).toMatchObject({ model: { auth: { modules: { auth: { lastStep: 9 }, organizations: {} } } }, decisions: { organizations: { everOn: true } } })
     expect(await checkMigrations(dir, migrationsOf(dir), organizations, {})).toEqual([])
   })
 })
