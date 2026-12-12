@@ -67,25 +67,42 @@ const app = process.env.APP_URL! // such as https://shop.example.com
 
 // A personal access token of a sync user of its own, whose role reads what it copies
 const authorization = `Bearer ${process.env.SYNC_API_KEY}`
-const get = (path: string, headers: Record<string, string> = {}) => fetch(`${app}/api/v1/${path}`, { headers: { authorization, ...headers } })
+const get = async (path: string, headers: Record<string, string> = {}) => {
+  const answer = await fetch(`${app}/api/v1/${path}`, { headers: { authorization, ...headers } })
+  // Deleted, or no longer readable by the sync user
+  if (answer.status === 404) return
+  // Any other failure, such as a 503 while the database restarts, must not reach the copy: throw, and try again
+  if (!answer.ok) throw new Error(`GET ${path} answered ${answer.status}`)
+  return answer
+}
 
-// A token of every order the sync user reads. A filter here, such as one tenant's, follows that slice alone
-const liveToken = async (resource: string) => (await get(`${resource}?page_size=1`, { prefer: 'live' })).headers.get('protobase-live')!
+// A token of every record of a resource the sync user reads. A filter here, such as one tenant's, follows that slice alone
+const liveToken = async (resource: string) => (await get(`${resource}?page_size=1`, { prefer: 'live' }))!.headers.get('protobase-live')!
+
+// Every record of a resource, a page at a time
+async function* readAll(resource: string) {
+  let page = ''
+  do {
+    const { items, next_page_token } = await (await get(`${resource}?page_size=500${page && `&page_token=${page}`}`))!.json()
+    yield items as { id: string }[]
+    page = next_page_token
+  } while (page)
+}
 
 const savedCursor = async (topic: string) => (await copy.query('select cursor from sync_cursors where topic = $1', [topic])).rows[0]?.cursor as string | undefined
 const saveCursor = (topic: string, cursor: string | null) =>
   copy.query('insert into sync_cursors values ($1, $2) on conflict (topic) do update set cursor = $2', [topic, cursor])
 
-const upsert = (items: { id: string }[]) =>
-  Promise.all(items.map((item) => copy.query('insert into orders_copy values ($1, $2) on conflict (id) do update set record = $2', [String(item.id), item])))
+const upsert = (item: { id: string }) => copy.query('insert into orders_copy values ($1, $2) on conflict (id) do update set record = $2', [String(item.id), item])
 
+// Copy every order, and drop the copies of orders the scan no longer finds, such as one deleted while away
 const copyAll = async () => {
-  let page = ''
-  do {
-    const { items, next_page_token } = await (await get(`orders?page_size=500${page && `&page_token=${page}`}`)).json()
-    await upsert(items)
-    page = next_page_token
-  } while (page)
+  const seen: string[] = []
+  for await (const items of readAll('orders')) {
+    for (const item of items) await upsert(item)
+    seen.push(...items.map((item) => String(item.id)))
+  }
+  await copy.query('delete from orders_copy where id <> all($1)', [seen])
 }
 
 // A change names the row by key: read the record as it stands now, so applying a change twice does no harm
@@ -93,20 +110,41 @@ const apply = async (changes: { operation: string; key: Record<string, string> }
   for (const { operation, key } of changes) {
     if (operation === 'truncate') return copyAll()
     const answer = await get(`orders/${encodeURIComponent(key.id!)}`)
-    // Deleted, or no longer readable by the sync user
-    if (answer.status === 404) await copy.query('delete from orders_copy where id = $1', [key.id])
-    else await upsert([await answer.json()])
+    if (answer) await upsert(await answer.json())
+    else await copy.query('delete from orders_copy where id = $1', [key.id])
   }
 }
+
+// Try again every 5 seconds until a connection opens, such as while the app restarts
+const reconnect = () => setTimeout(() => follow().catch(reconnect), 5_000)
 
 const follow = async () => {
   // A ticket connects once, within a minute: take a new one for every connection. A key's ticket only follows live queries
   const ticketAnswer = await fetch(`${app}/api/relay/ticket`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: '{}' })
+  if (!ticketAnswer.ok) throw new Error(`The ticket answered ${ticketAnswer.status}`)
   const { ticket, url } = await ticketAnswer.json()
-  const socket = new WebSocket(`${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`)
+  // The ticket's url is a path, such as /api/realtime/socket, or a full address: place it on the app's and make it ws or wss
+  const address = new URL(`${url}/websocket`, app)
+  address.protocol = address.protocol.replace('http', 'ws')
+  address.search = new URLSearchParams({ vsn: '2.0.0', ticket }).toString()
+  const socket = new WebSocket(address)
   let ref = 0
   let stopped = false
   const send = (joinRef: string | null, topic: string, event: string, payload: object) => socket.send(JSON.stringify([joinRef, String(++ref), topic, event, payload]))
+
+  // One step at a time, in order: a frame waits until the one before is applied and its cursor saved. A step that fails
+  // closes the socket and stops the rest, so the connection after it joins after the last saved cursor and tries again
+  let applying = Promise.resolve()
+  let failed = false
+  const queue = (step: () => Promise<unknown>) => {
+    applying = applying
+      .then(() => (failed ? undefined : step()))
+      .then(undefined, (error) => {
+        failed = true
+        console.error(error)
+        socket.close()
+      })
+  }
 
   const join = async () => {
     // The token comes first: its snapshot is older than the copy, so the feed brings every change the copy may miss
@@ -117,35 +155,31 @@ const follow = async () => {
   }
 
   const heartbeat = setInterval(() => send(null, 'phoenix', 'heartbeat', {}), 30_000)
-  socket.onopen = () => void join()
+  socket.onopen = () => queue(join)
   socket.onclose = () => {
     clearInterval(heartbeat)
     // Connect again, with a new ticket, and join after the saved cursor
-    if (!stopped) setTimeout(follow, 5_000)
+    if (!stopped) reconnect()
   }
 
-  // One frame at a time, in order: the next waits until the one before is applied and its cursor saved
-  let applying = Promise.resolve()
-  socket.onmessage = ({ data }) => {
-    applying = applying.then(async () => {
-      const [, , topic, event, payload] = JSON.parse(data)
-      if (topic !== 'live:orders') return
-      if (event === 'change') {
-        await apply(payload.changes)
-        return void (await saveCursor(topic, payload.cursor))
-      }
-      if (event !== 'phx_close') return
-      // The key was revoked, or its user banned or deleted: follow again only with a new key
-      if (payload.reason === 'revoked') {
-        stopped = true
-        return socket.close()
-      }
-      // `expired`: join with a fresh token after the cursor. `gap` or `refused`: the changes after the cursor are
-      // not all there any more, so copy everything again
-      if (payload.reason !== 'expired') await saveCursor(topic, null)
-      await join()
-    })
-  }
+  socket.onmessage = ({ data }) => queue(async () => {
+    const [, , topic, event, payload] = JSON.parse(data)
+    if (topic !== 'live:orders') return
+    if (event === 'change') {
+      await apply(payload.changes)
+      return saveCursor(topic, payload.cursor)
+    }
+    if (event !== 'phx_close') return
+    // The key was revoked, or its user banned or deleted: follow again only with a new key
+    if (payload.reason === 'revoked') {
+      stopped = true
+      return socket.close()
+    }
+    // `expired`: join with a fresh token after the cursor. `gap` or `refused`: the changes after the cursor are
+    // not all there any more, so copy everything again, dropping what is gone
+    if (payload.reason !== 'expired') await saveCursor(topic, null)
+    await join()
+  })
 }
 
 await follow()
@@ -155,57 +189,77 @@ Copying orders filtered by a tenant, a soft delete or a filter takes `REPLICA ID
 
 ## Follow several tables from a backend
 
-A backend that sends new and changed orders and customers to a search index joins one live query per resource on the same socket. Each topic has its own token and its own cursor. This builds on `authorization`, `get`, `liveToken`, `savedCursor` and `saveCursor` of the example before:
+A backend that sends new and changed orders and customers to a search index joins one live query per resource on the same socket. Each topic has its own token and its own cursor. This builds on `app`, `authorization`, `get`, `liveToken`, `readAll`, `savedCursor`, `saveCursor` and `reconnect` of the example before:
 
 ```ts
 const resources = ['orders', 'customers']
-// The search index's own write: a record to index, or undefined to drop it
+// The search index's own writes: a record to index, or undefined to drop it, and a resource's whole index replaced
 const searchIndex = async (resource: string, key: string, record?: object) => { /* ... */ }
+const replaceIndex = async (resource: string, records: object[]) => { /* ... */ }
 // A record's address key: its key's values, each encoded, joined by commas
 const addressKey = (key: Record<string, string>) => Object.values(key).map(encodeURIComponent).join(',')
 
 const follow = async () => {
   const ticketAnswer = await fetch(`${app}/api/relay/ticket`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: '{}' })
+  if (!ticketAnswer.ok) throw new Error(`The ticket answered ${ticketAnswer.status}`)
   const { ticket, url } = await ticketAnswer.json()
-  const socket = new WebSocket(`${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`)
+  const address = new URL(`${url}/websocket`, app)
+  address.protocol = address.protocol.replace('http', 'ws')
+  address.search = new URLSearchParams({ vsn: '2.0.0', ticket }).toString()
+  const socket = new WebSocket(address)
   let ref = 0
   const send = (joinRef: string | null, topic: string, event: string, payload: object) => socket.send(JSON.stringify([joinRef, String(++ref), topic, event, payload]))
 
-  // One topic per resource, each joined with a token of that resource; the join ref tells their frames apart too
+  let applying = Promise.resolve()
+  let failed = false
+  const queue = (step: () => Promise<unknown>) => {
+    applying = applying
+      .then(() => (failed ? undefined : step()))
+      .then(undefined, (error) => {
+        failed = true
+        console.error(error)
+        socket.close()
+      })
+  }
+
+  // One topic per resource, each joined with a token of that resource; the join ref tells their frames apart too.
+  // Without a cursor, at the start or after a gap, the resource's index is built again from every record it has now
   const join = async (resource: string) => {
     const topic = `live:${resource}`
     const live = await liveToken(resource)
     const cursor = await savedCursor(topic)
+    if (!cursor) {
+      const records = []
+      for await (const items of readAll(resource)) records.push(...items)
+      await replaceIndex(resource, records)
+    }
     send(topic, topic, 'phx_join', { live, ...(cursor && { cursor }) })
   }
 
   const heartbeat = setInterval(() => send(null, 'phoenix', 'heartbeat', {}), 30_000)
-  socket.onopen = () => resources.forEach((resource) => void join(resource))
+  socket.onopen = () => resources.forEach((resource) => queue(() => join(resource)))
   socket.onclose = () => {
     clearInterval(heartbeat)
-    setTimeout(follow, 5_000)
+    reconnect()
   }
 
-  let applying = Promise.resolve()
-  socket.onmessage = ({ data }) => {
-    applying = applying.then(async () => {
-      const [, , topic, event, payload] = JSON.parse(data)
-      const resource = topic.slice('live:'.length)
-      if (!resources.includes(resource)) return
-      if (event === 'change') {
-        for (const { operation, key } of payload.changes) {
-          const answer = operation === 'delete' ? undefined : await get(`${resource}/${addressKey(key)}`)
-          await searchIndex(resource, addressKey(key), answer?.ok ? await answer.json() : undefined)
-        }
-        return void (await saveCursor(topic, payload.cursor))
+  socket.onmessage = ({ data }) => queue(async () => {
+    const [, , topic, event, payload] = JSON.parse(data)
+    const resource = topic.slice('live:'.length)
+    if (!resources.includes(resource)) return
+    if (event === 'change') {
+      for (const { operation, key } of payload.changes) {
+        const answer = operation === 'delete' ? undefined : await get(`${resource}/${addressKey(key)}`)
+        await searchIndex(resource, addressKey(key), answer && (await answer.json()))
       }
-      // Each topic ends on its own: one whose token expired joins again while the others go on
-      if (event === 'phx_close' && payload.reason !== 'revoked') {
-        if (payload.reason !== 'expired') await saveCursor(topic, null)
-        await join(resource)
-      }
-    })
-  }
+      return saveCursor(topic, payload.cursor)
+    }
+    // Each topic ends on its own: one whose token expired joins again while the others go on
+    if (event === 'phx_close' && payload.reason !== 'revoked') {
+      if (payload.reason !== 'expired') await saveCursor(topic, null)
+      await join(resource)
+    }
+  })
 }
 
 await follow()
