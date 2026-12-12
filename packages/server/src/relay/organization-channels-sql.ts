@@ -22,13 +22,6 @@ export const organizationChannels = (resources: ReadonlyArray<[string, ListedMod
     sql` union all `,
   )}`
 
-/** Of the named records of each resource, by key, those that reach their whole organization, with it. */
-export const organizationWide = (named: ReadonlyArray<{ resource: string; listed: ListedModel; keys: string[] }>) =>
-  sql<Row>`${sql.join(
-    named.map(({ resource, listed, keys }) => sql`${select(resource, listed)} where ${column(listed, listed.model.primaryKey[0]!)} = any(${keys}) and ${open(listed)}`),
-    sql` union all `,
-  )}`
-
 /** Of these organizations, those with a record of these resources that reaches the whole organization. */
 export const organizationsReached = (resources: ReadonlyArray<[string, ListedModel]>, organizations: readonly string[]) =>
   sql<{ organization: string }>`select distinct organization from (${organizationChannels(resources, organizations)}) as reached`

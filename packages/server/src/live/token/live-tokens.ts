@@ -15,6 +15,16 @@ const changeResource = ({ table }: ResourceModel) => {
   return table.schema && table.schema !== 'public' ? `${table.schema}.${table.name}` : table.name
 }
 
+/**
+ * The columns of `fields` as the change stream names them: each field's own column, by which the stream projects a
+ * changed row. A lookup field has no column, so it never comes with a change.
+ */
+export const streamedColumns = (model: ResourceModel, fields: readonly string[]) =>
+  fields.flatMap((name) => {
+    const field = model.fields[name]
+    return field && !field.lookup ? [field.column] : []
+  })
+
 /** What a read gave a live token for: the query's model and scope, the caller's filter and the fields it returned. */
 export type LiveTokenRead = { model: ResourceModel; scope: Scope; filter?: CheckedFilter; fields: string[] }
 
@@ -57,7 +67,7 @@ export const liveTokens = (options: { app: string; ticketKey: string; sessionEnd
       if (filter === false) return
       const where = filter && changeCondition(filter, options.keyTypesOf)
       if (filter && !where) return
-      return sealRows(trx, subject, { resource, ...(where && { where }), fields: read.fields })
+      return sealRows(trx, subject, { resource, ...(where && { where }), fields: streamedColumns(read.model, read.fields) })
     },
     sealRows,
   }

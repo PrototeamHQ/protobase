@@ -98,6 +98,13 @@ describe('neededModules', () => {
     expect(() => neededModules(app([tickets.toModel()], declared))).toThrow("relay needs the app's own sign-in (auth)")
   })
 
+  it("checks a channel's mentions field against the captured resources only while the relay notices records", () => {
+    const channels = { tickets: { mentions: 'tagged' } }
+    const signedIn = { signIn: true, authStore: settingsStoreNames({}) }
+    expect(Object.keys(neededModules(app([tickets.toModel()], { ...signedIn, realtime: { relay: { channels, notices: false } } })))).toContain('relay')
+    expect(() => neededModules(app([tickets.toModel()], { ...signedIn, realtime: { relay: { channels } } }))).toThrow('realtime.relay.channels.tickets.mentions')
+  })
+
   it("needs the statuses table under the schema status names, pointing at the auth store's users, and refuses status without sign-in", () => {
     const store = settingsStoreNames({ generateUserId: 'uuid' })
     expect(neededModules(app([], { status: { schema: 'presence' }, signIn: true, authStore: store })).status).toEqual({

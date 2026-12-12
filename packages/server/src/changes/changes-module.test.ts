@@ -30,7 +30,9 @@ describe('the change capture module', () => {
     const all = targets([orders.events((e) => e.crud()).history().live().toModel()])
     const now = targetIds(all).filter((id) => id !== 'jobs').map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
     const upgrade = 'alter table "changes"."outbox" add column if not exists "database_role" text'
-    expect(statements(now)).toEqual(new Set([...statements(before)].filter((statement) => statement !== upgrade)))
+    // A live table logs its old rows whole since, which the change capture did not write before.
+    const replica = 'alter table "sales"."orders" replica identity full'
+    expect(statements(now)).toEqual(new Set([...[...statements(before)].filter((statement) => statement !== upgrade), replica]))
   })
 
   it("names its schema from events, and holds each captured resource's triggers at a digest of their statements", () => {
@@ -110,5 +112,12 @@ describe('the change capture module', () => {
     const taken = moduleDifference(changesModule, input([fresh.events((e) => e.crud()).toModel()]), before)
     expect(Object.keys(taken.model.resources!.triggers!)).toEqual(['fresh'])
     expect(moduleDifference(changesModule, input([tickets.events((e) => e.crud()).toModel()]), taken.model).sql).toContain("-- The triggers that capture the changes of tickets.\n")
+  })
+  it('logs whole old rows of a table a live resource shares with a captured one, which keeps its triggers', () => {
+    const live = resource('open_orders').table('sales.orders').fields({ id: f.integer(), status: f.text() }).primaryKey((r) => r.id).live({ triggers: false }).toModel()
+    const { model, sql } = moduleDifference(changesModule, input([orders.history().toModel(), live]), undefined)
+    expect(Object.keys(model.resources!.triggers!)).toEqual(['orders'])
+    expect(sql).toContain('alter table "sales"."orders" replica identity full;')
+    expect(sql).toContain('create trigger')
   })
 })

@@ -3,7 +3,7 @@ import { Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, t
 import { describe, expect, it } from 'vitest'
 import { checkFilter, f, parseFilter, resource, type ResourceModel } from '@protobase/schema'
 import { liveTokenKey } from './live-key'
-import { liveTokens } from './live-tokens'
+import { liveTokens, streamedColumns } from './live-tokens'
 
 const channels = resource('channels').table('channels').fields({ id: f.integer(), name: f.text() }).primaryKey((r) => r.id).toModel()
 const messages = resource('messages').table('messages').fields({ id: f.integer().filterable(), channel_id: f.relation('channels').filterable(), body: f.text().filterable() }).primaryKey((r) => r.id).toModel()
@@ -71,5 +71,14 @@ describe('liveTokens', () => {
     const subject = (await tokens.subject({ user: { id: '', roles: [] }, anonymous: true }))!
     const filter = { kind: 'search' as const, text: 'x', span: { start: 0, end: 0 } }
     expect(await tokens.seal(answering({}, []), subject, { model: searched as never, scope: {}, filter, fields: ['id'] })).toBeUndefined()
+  })
+})
+
+describe('streamedColumns', () => {
+  it('names each field by its column and leaves out a lookup field, which has none', () => {
+    const model = resource('people').table('people')
+      .fields({ id: f.integer(), salary: f.integer().column('SAL_AMT'), team_id: f.relation('teams'), team_name: f.text().lookup({ via: 'team_id', field: 'name' }) })
+      .primaryKey((r) => r.id).toModel()
+    expect(streamedColumns(model, ['id', 'salary', 'team_name'])).toEqual(['id', 'SAL_AMT'])
   })
 })

@@ -4,11 +4,18 @@ import { quoteIdent } from '../changes/capture-sql'
 import { jobsSchema } from '../jobs/schema'
 import { relaySchema } from './sessions-sql'
 
-/** The job a change of who is in an organization queues, which moves them in or out of its organization-wide channels. */
+/**
+ * The job an earlier version's trigger queued for a change of who is in an organization, which moves them in or out of
+ * its organization-wide channels; the trigger now queues `relay.send` itself.
+ */
 export const organizationMembersJob = 'relay.organization-members'
 
+/** The relay's ordered commands, and their one group: what the trigger queues, so a move goes before later notices. */
+export const relaySendJob = 'relay.send'
+export const relaySendGroup = 'relay'
+
 /** Bumped whenever the objects below change, so the next migration writes them again. */
-export const organizationMembersVersion = 1
+export const organizationMembersVersion = 2
 
 /** The auth store's member table by the SQL names the trigger reads: the table as SQL names it, and its columns. */
 export type MemberTable = { table: string; organization: string; user: string }
@@ -27,11 +34,12 @@ export const memberFunctionComment = ({ organization, user }: Pick<MemberTable, 
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 
 /**
- * The function and triggers that queue one `relay.organization-members` job for each statement that changes who is in
- * an organization, in its transaction, with each `{ organization, user }` it puts in or takes out, whatever wrote it:
- * an invitation accepted, a member removed, an organization or user deleted, or SQL. An update queues only the pairs
- * it changes, so a new role queues nothing. The job reads who is a member as it stands, so a pair names only whom to
- * look at again.
+ * The function and triggers that queue one `relay.send` job for each statement that changes who is in an organization,
+ * in its transaction, with each `{ organization, user }` it puts in or takes out, whatever wrote it: an invitation
+ * accepted, a member removed, an organization or user deleted, or SQL. An update queues only the pairs it changes, so a
+ * new role queues nothing. The job runs in the relay's one ordered group, so the move reaches the relay before any
+ * notice a later transaction queues: someone who left hears none of them. It reads who is a member as it stands then,
+ * so a pair names only whom to look at again.
  */
 export const memberTableSql = (member: MemberTable) => {
   const { table, organization, user } = member
@@ -52,7 +60,7 @@ begin
     ${aggregate(`(${pairs('added')} except ${pairs('removed')}) union (${pairs('removed')} except ${pairs('added')})`)};
   end if;
   if moved is not null then
-    perform ${jobsSchema}.enqueue('${organizationMembersJob}', jsonb_build_object('members', moved));
+    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('members', moved), group_key => '${relaySendGroup}');
   end if;
   return null;
 end

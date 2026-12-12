@@ -25,11 +25,12 @@ export const identifier = (name: string, bytes = 63) => {
 export const tableSql = (model: ResourceModel) => qualified(model.table)
 
 /**
- * Whether a resource's own declarations need its changes captured: its events, history, live updates, derived values or
- * effects. Live updates from the resources it reads (`.live({ reads })`) need theirs instead, as a view takes no trigger.
+ * Whether a resource's own declarations need its changes captured: its events, history, live updates unless the change
+ * stream alone serves them (`.live({ triggers: false })`), derived values or effects. Live updates from the resources it
+ * reads (`.live({ reads })`) need theirs instead, as a view takes no trigger.
  */
 export const isCaptured = (model: ResourceModel) =>
-  (model.events ?? []).length > 0 || model.history === true || (model.live === true && !model.liveReads) || (model.derived ?? []).length > 0 || (model.effects ?? []).length > 0
+  (model.events ?? []).length > 0 || model.history === true || (model.live === true && !model.liveReads && model.liveTriggers !== false) || (model.derived ?? []).length > 0 || (model.effects ?? []).length > 0
 
 /**
  * Whether the triggers capture a resource's changes among `models`: for its own declarations, or as a resource another's
@@ -179,18 +180,46 @@ export const createTriggerSql = (schema: string, trigger: TriggerSpec, table: st
   return `create trigger ${quoteIdent(trigger.name)} ${timing} on ${table} for each row${when} execute function ${quoteIdent(schema)}."capture"(${args})`
 }
 
-/** What one resource's triggers are made from: its table as SQL, the triggers it has, and the names it drops first (`cutNames`). */
-export type ResourceCapture = { table: string; triggers: TriggerSpec[]; replaces?: string[] }
+/**
+ * What one resource's triggers are made from: its table as SQL, the triggers it has, the names it drops first
+ * (`cutNames`), and `replicaFull` for a live table, whose old rows the change stream reads whole.
+ */
+export type ResourceCapture = { table: string; triggers: TriggerSpec[]; replaces?: string[]; replicaFull?: true }
 
-/** One resource's triggers, each dropped and made again, so a trigger of an earlier shape is replaced. */
-export const resourceCaptureSql = (schema: string, { table, triggers, replaces = [] }: ResourceCapture) =>
-  [...replaces.map((name) => `${dropTriggerSql(name, table)};`), ...triggers.flatMap((trigger) => [`${dropTriggerSql(trigger.name, table)};`, `${createTriggerSql(schema, trigger, table)};`])].join('\n')
+/**
+ * One resource's triggers, each dropped and made again, so a trigger of an earlier shape is replaced. A live table logs
+ * its old rows whole (`REPLICA IDENTITY FULL`), so the change stream tells a live query of an update or delete that
+ * takes a row out of it, which the key alone cannot.
+ */
+export const resourceCaptureSql = (schema: string, { table, triggers, replaces = [], replicaFull }: ResourceCapture) =>
+  [
+    ...replaces.map((name) => `${dropTriggerSql(name, table)};`),
+    ...triggers.flatMap((trigger) => [`${dropTriggerSql(trigger.name, table)};`, `${createTriggerSql(schema, trigger, table)};`]),
+    ...(replicaFull ? [`alter table ${table} replica identity full;`] : []),
+  ].join('\n')
+
+/** Whether a resource's table logs its old rows whole for the change stream: a live table, not a view over others. */
+export const logsWhole = (model: ResourceModel) => model.live === true && !model.liveReads
 
 /** What the triggers of `model` are made from. */
 export const resourceCapture = (model: ResourceModel): ResourceCapture => {
   const replaces = cutNames(model.table)
-  return { table: tableSql(model), triggers: resourceTriggers(model), ...(replaces.length > 0 && { replaces }) }
+  return { table: tableSql(model), triggers: resourceTriggers(model), ...(replaces.length > 0 && { replaces }), ...(logsWhole(model) && { replicaFull: true as const }) }
 }
+
+/** Whether the change stream alone serves a resource's live updates (`.live({ triggers: false })`), with no trigger. */
+export const streamOnly = (model: ResourceModel) => logsWhole(model) && model.liveTriggers === false
+
+/**
+ * What a live table that no trigger captures is made from: no trigger, the capture triggers it may have had dropped,
+ * and its old rows logged whole for the change stream.
+ */
+export const streamCapture = (model: ResourceModel): ResourceCapture => ({
+  table: tableSql(model),
+  triggers: [],
+  replaces: [...new Set([...cutNames(model.table), ...triggerNames(model.table)])],
+  replicaFull: true,
+})
 
 /** Drops the triggers a resource on `table` had. */
 export const dropCaptureSql = (table: { schema?: string; name: string }) => [...cutNames(table), ...triggerNames(table)].map((name) => `${dropTriggerSql(name, qualified(table))};`).join('\n')

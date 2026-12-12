@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { relayClient, RelayRefusal } from './relay-commands'
+import { membersBytes, relayClient, RelayRefusal } from './relay-commands'
 
 const options = { url: 'https://relay.example.com/', app: 'chat', apiKey: 'k'.repeat(32) }
 
@@ -31,6 +31,16 @@ describe('relayClient', () => {
       ['channels/remove', { channel: 'conversations/7', users: ['u1'] }],
       ['sessions/close', { session: 's1' }],
     ])
+  })
+
+  it("splits a members command into runs of user ids within the relay's default request size, in order", async () => {
+    const { calls, client } = recording()
+    const users = Array.from({ length: 2_000 }, (_, i) => `user-${String(i).padStart(30, '0')}`)
+    expect(await client.send({ kind: 'remove', channel: 'channels/1', users })).toBe(2 * calls.length)
+    const bodies = calls.map((call) => call.init.body as string)
+    expect(bodies.length).toBeGreaterThan(1)
+    expect(bodies.every((body) => body.length < membersBytes + 100)).toBe(true)
+    expect(bodies.flatMap((body) => (JSON.parse(body) as { users: string[] }).users)).toEqual(users)
   })
 
   it('throws a refusal for a command the relay refuses, which sending again would not change', async () => {
