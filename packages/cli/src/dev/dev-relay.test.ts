@@ -175,6 +175,20 @@ describe('withDevRelay', () => {
     said.mockRestore()
   })
 
+  it('leaves the slot alone after a stop took it over, when a try scheduled before it comes due', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesRelease.mockResolvedValueOnce(false)
+    changesStarted.mock.calls[0]![2](1)
+    await stopDevRelay()
+    expect(changesRelease).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await stopDevRelay()
+    expect(changesRelease).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
   it('drops the slot of a service it stopped once the connection that held it lets go', async () => {
     const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     await withDevRelay(config(), devUrl, none, databaseUrl)
