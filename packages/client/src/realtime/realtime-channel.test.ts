@@ -93,7 +93,7 @@ describe('realtime channels', () => {
     realtime.channel('docs').on('postgres_changes', { event: '*', table: 'docs', filter: 'title=like.a*' }, heard).subscribe(onStatus)
     await open()
     expect(warn).toHaveBeenCalledWith(unavailable)
-    expect(rows).toHaveBeenCalledWith('docs', [['title', 'like.a*']], 1001)
+    expect(rows).toHaveBeenCalledWith('docs', [['title', 'like.a*']], 1000)
     expect(statuses).toEqual([['SUBSCRIBED']])
     await vi.advanceTimersByTimeAsync(1000)
     const at = '2026-12-01T10:00:00.000Z'

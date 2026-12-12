@@ -6,8 +6,11 @@ import { ReadRefused } from './supabase-rest'
 /** How often a table that gives no live token is read again. */
 export const pollMs = 30_000
 
-/** The most rows a poll reads of a table; a filter that keeps more fails its listener rather than reading them all. */
-export const pollRows = 1000
+/**
+ * The most rows a poll reads of a table; a filter that keeps more fails its listener rather than reading them all. One
+ * less than the most a read returns, so the read of one more row tells a filter that keeps more.
+ */
+export const pollRows = 999
 
 export type PollQueryOptions = {
   table: ChangeTable
