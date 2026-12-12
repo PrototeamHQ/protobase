@@ -18,6 +18,9 @@ describe('policyClass', () => {
       class: 'A',
       term: { compare: '=', left: { column: 'code' }, right: { constant: `(("auth"."jwt"()) ->> (('code')::"text"))::"pg_catalog"."varchar"(3)` } },
     })
+    for (const clause of ['LIMIT 0', 'OFFSET 1', 'HAVING false', 'GROUP BY 1', 'ORDER BY 1']) {
+      expect(await policyClass(`(owner_id = ( SELECT auth.uid() AS uid ${clause}))`)).toEqual({ class: 'C', reason: 'compares an expression with =' })
+    }
     expect(await policyClass("(auth.role() = 'authenticated'::text)")).toEqual({ class: 'A', term: { compare: '=', left: { constant: '"auth"."role"()' }, right: { constant: `('authenticated')::"text"` } } })
   })
 

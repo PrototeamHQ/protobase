@@ -33,6 +33,8 @@ type Node = Record<string, any>
 const comparisons = new Set(['=', '<>', '!=', '<', '<=', '>', '>='])
 const callerFunctions = new Set(['auth.uid', 'auth.role', 'auth.email', 'auth.jwt'])
 const jsonPaths = new Set(['->', '->>'])
+// What the parse tree has of `(select <value>)` alone.
+const plainSelect = new Set(['targetList', 'limitOption', 'op'])
 
 const B = (reason: string): PolicyClass => ({ class: 'B', reason })
 const C = (reason: string): PolicyClass => ({ class: 'C', reason })
@@ -84,7 +86,8 @@ const callerConstant = (node: Node | undefined): string | undefined => {
   }
   if (node.SubLink?.subLinkType === 'EXPR_SUBLINK') {
     const select = node.SubLink.subselect.SelectStmt
-    if (select.fromClause || select.whereClause || select.targetList?.length !== 1) return
+    // Nothing but its one value: a FROM, WHERE, LIMIT, OFFSET, HAVING and the like change what it gives.
+    if (!select || Object.keys(select).some((key) => !plainSelect.has(key)) || select.op !== 'SETOP_NONE' || select.targetList?.length !== 1) return
     return callerConstant(select.targetList[0].ResTarget.val)
   }
   return
