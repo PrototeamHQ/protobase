@@ -36,7 +36,9 @@ const setup = (channels: string[] = ['people']) => {
     return { broadcast, presence }
   })
   const broadcast = vi.fn(async () => true)
-  const realtime = realtimeClient({ relay: socket, rest: { live, rows }, api: { join, broadcast }, joinKey: () => 'key-1', warn, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000, pollMs: 1000 })
+  // Whether the access token names another sign-in session than the socket's ticket.
+  const ticketOutdated = vi.fn(async () => false)
+  const realtime = realtimeClient({ relay: socket, rest: { live, rows }, api: { join, broadcast }, joinKey: () => 'key-1', ticketOutdated, warn, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000, pollMs: 1000 })
   const statuses: [RealtimeSubscribeStatus, string?][] = []
   const onStatus = (status: RealtimeSubscribeStatus, error?: Error) => void statuses.push(error ? [status, error.message] : [status])
   const answered = new Set<Frame>()
@@ -61,7 +63,7 @@ const setup = (channels: string[] = ['people']) => {
     relay.latest().reply(relay.latest().sent.filter((frame) => frame.topic === topic).at(-1)!, status, reason)
     await vi.advanceTimersByTimeAsync(0)
   }
-  return { relay, realtime, live, rows, docRows, warn, statuses, onStatus, open, answer, joins, send, reply, join, broadcast, access }
+  return { relay, realtime, live, rows, docRows, warn, statuses, onStatus, open, answer, joins, send, reply, join, broadcast, access, ticket, ticketOutdated }
 }
 
 beforeEach(() => void vi.useFakeTimers())
@@ -296,6 +298,22 @@ describe('realtime channels', () => {
     expect(join).toHaveBeenCalledTimes(3)
     const sent = relay.latest().sent.filter((frame) => frame.topic.endsWith(':vault')).map((frame) => [frame.topic, frame.event])
     expect(sent).toEqual([['sb-private:vault', 'phx_join'], ['sb-presence:vault', 'phx_join'], ['sb-private:vault', 'phx_leave']])
+  })
+
+  it('connects again with a fresh ticket once someone signed in or out, and joins its topic and queries on the new socket', async () => {
+    const { realtime, relay, join, ticket, ticketOutdated, statuses, onStatus, open, joins } = setup()
+    realtime.channel('room').on('postgres_changes', { event: '*', table: 'todos' }, () => {}).on('broadcast', { event: 'hi' }, () => {}).subscribe(onStatus)
+    await open()
+    ticketOutdated.mockResolvedValue(true)
+    await realtime.setAuth()
+    await open()
+    expect(ticket).toHaveBeenCalledTimes(2)
+    expect(relay.sockets).toHaveLength(2)
+    expect(relay.sockets[0]!.readyState).toBe(3)
+    expect(join).toHaveBeenCalledTimes(2)
+    expect(joins('sb:room')).toEqual([{}])
+    expect(joins('live:realtime-1')).toEqual([{ live: 'todos::2' }])
+    expect(statuses).toEqual([['SUBSCRIBED'], ['SUBSCRIBED']])
   })
 
   it('tells that everyone left once a new access token may no longer read the presence', async () => {

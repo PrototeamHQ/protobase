@@ -23,6 +23,14 @@ export type RealtimeOptions = {
   webSocket?: (url: string, protocols: string[]) => SocketLike
 }
 
+// The sign-in session an access token names, which a ticket of it is of; undefined for a visitor.
+const sessionOf = (token: string | undefined) => {
+  const payload = token?.split('.')[1]
+  if (!payload) return token
+  const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { session_id?: unknown }
+  return typeof claims.session_id === 'string' ? claims.session_id : token
+}
+
 // Says in the console, once per table and reason, that a table is read again in place of live changes, and why.
 const warnOnce = () => {
   const said = new Set<string>()
@@ -48,8 +56,10 @@ export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, 
   const openSocket = webSocket ?? ((address: string, protocols: string[]) => new WebSocket(address, protocols) as unknown as SocketLike)
   // A visitor's ticket proves its anonymous session with `joinKey`, which each topic's join sends.
   let joinKey: string | undefined
+  let ticketSession: string | undefined
   const relay = relayClient({
     ticket: async () => {
+      ticketSession = sessionOf(await token())
       const ticket = await fetchTicket(send, baseUrl)
       joinKey = (ticket as { joinKey?: string }).joinKey
       return ticket
@@ -64,6 +74,7 @@ export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, 
     rest: supabaseRest({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
     api: supabaseRealtimeApi({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
     joinKey: () => joinKey,
+    ticketOutdated: async () => sessionOf(await token()) !== ticketSession,
     warn: warnOnce(),
     now: () => new Date(),
     timeoutMs: timeout,

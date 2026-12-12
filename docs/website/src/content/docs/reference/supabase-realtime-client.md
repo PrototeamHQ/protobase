@@ -34,7 +34,7 @@ const channel = realtime
 await realtime.removeChannel(channel)
 ```
 
-The channels read and listen as the person the access token names, through [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr), or as a visitor with the key alone. They share one relay socket of their own, connected with a [ticket](/reference/realtime-relay/#tickets) of the same key and token. Call `setAuth()` when supabase-js signs in, out or refreshes its session, such as from `supabase.auth.onAuthStateChange`: every subscribed channel joins again with the token `accessToken` gives then, so its tables and private topics follow what that token may read. `timeout` is how long `subscribe` waits before it reports `TIMED_OUT`, 10 seconds by default, and `pollInterval` how often a table that gives no live token is read again, 30 seconds by default.
+The channels read and listen as the person the access token names, through [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr), or as a visitor with the key alone. They share one relay socket of their own, connected with a [ticket](/reference/realtime-relay/#tickets) of the same key and token. Call `setAuth()` when supabase-js signs in, out or refreshes its session, such as from `supabase.auth.onAuthStateChange`: every subscribed channel joins again with the token `accessToken` gives then, so its tables and private topics follow what that token may read. Once the token names another sign-in session, or none, the socket connects again with a ticket of it first. `timeout` is how long `subscribe` waits before it reports `TIMED_OUT`, 10 seconds by default, and `pollInterval` how often a table that gives no live token is read again, 30 seconds by default.
 
 ## Which tables and filters
 

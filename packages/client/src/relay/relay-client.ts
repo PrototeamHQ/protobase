@@ -212,6 +212,15 @@ export const relayClient = (options: Options) => {
       if (!own.delete(topic) || !joined.delete(topic)) return
       void socket.request(topic, 'phx_leave', {}).catch(quietly)
     },
+    /** Connects again with a fresh ticket, as when the person signed in or out: what was joined is joined on the new socket. */
+    renew: () => {
+      if (followers.size === 0) return
+      socket.stop()
+      joined.clear()
+      own.clear()
+      status = 'connecting'
+      socket.start()
+    },
     /** Connects again at once when the socket is down and waiting to try again, such as when the page shows again or the device is back online. */
     reconnect: () => socket.wake(),
     /** Tells the relay whether the person is at the page, as the app's presence takes it over all their devices. */
