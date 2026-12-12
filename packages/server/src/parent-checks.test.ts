@@ -69,10 +69,10 @@ describe('parent checks in a write batch', () => {
     expect(written!.sql).toMatch(/case when \(select t\."space_id" from "notes" as t where .+\) is null or exists \(select from "spaces" as t where .+ and false for key share\) then/)
   })
 
-  it('lock a parent the records only read FOR KEY SHARE, unless it has a rollup over them', async () => {
+  it('lock a parent the records only read FOR KEY SHARE, unless it has a rollup over their table', async () => {
     const spaces = resource('spaces').table('spaces').fields({ id, note_count: f.integer().rollup({ from: 'notes', via: 'space_id', fn: 'count' }), version }).primaryKey((r) => r.id)
-    const child = (name: string) => resource(name).table(name).fields({ id, space_id: f.relation('spaces'), version }).primaryKey((r) => r.id).parent((r) => r.space_id, 'read')
-    const registry = buildRegistry([spaces, child('notes'), child('tags')])
+    const child = (name: string, table = name) => resource(name).table(table).fields({ id, space_id: f.relation('spaces'), version }).primaryKey((r) => r.id).parent((r) => r.space_id, 'read')
+    const registry = buildRegistry([spaces, child('notes'), child('tags'), child('drafts', 'notes')])
     const lockOf = async (name: string) => {
       const access = await requestAccess({ ...deps, registry } as Deps, registry.find(name)!, ann)
       const chain = (await parentChain(access, { operation: 'create', body: { space_id: 5 } }))!
@@ -80,6 +80,7 @@ describe('parent checks in a write batch', () => {
     }
     expect(await lockOf('tags')).toBe('for key share)')
     expect(await lockOf('notes')).toBe('for no key update)')
+    expect(await lockOf('drafts')).toBe('for no key update)')
   })
 
   it('pass a parent of the row as written that the checks before the write checked, and check one in its place', async () => {

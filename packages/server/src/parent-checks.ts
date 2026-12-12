@@ -1,6 +1,7 @@
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely'
 import { parentCondition } from '@protobase/query'
 import type { CheckedFilter, ParentAccess } from '@protobase/schema'
+import { tableSql } from './changes/capture-sql'
 import { ifMatchCondition } from './etag'
 import { parentTargets, type ParentTarget } from './parent-access'
 import type { ParentNode } from './parent-chain'
@@ -46,12 +47,20 @@ export const parentConditions = (node: ParentNode, filter?: CheckedFilter): Expr
  * Whether writes of `child`'s records may share their lock on the parent `node` until the batch commits. A parent they
  * only read is locked FOR KEY SHARE, which they share, so they do not wait for each other: a change to its other columns
  * committing in between leaves the write as if it came first, while a delete or a change of its key waits for it. A
- * parent they update, or one with a rollup over `child`'s records, which counts the records it sees when it runs, is
+ * parent they update, or one with a rollup over `child`'s table, which counts the records it sees when it runs, is
  * locked FOR NO KEY UPDATE, which they take in turn: each then sees the last one's records, and two that change the
- * parent, through a rollup, a hook or a trigger, wait for each other where locks they share would deadlock.
+ * parent, through a rollup, a hook or a trigger, wait for each other where locks they share would deadlock. The rollup
+ * is matched by table, not resource, as its trigger fires for writes through any resource on that table.
  */
-const sharesLock = (node: ParentNode, child: string) =>
-  node.need === 'read' && !Object.values(node.entry.model.fields).some((field) => field.rollup?.from === child)
+const sharesLock = (node: ParentNode, child: Entry) => {
+  if (node.need !== 'read') return false
+  const table = tableSql(child.model)
+  return !Object.values(node.entry.model.fields).some((field) => {
+    if (!field.rollup) return false
+    const from = node.access.deps.registry.find(field.rollup.from)
+    return from !== undefined && tableSql(from.model) === table
+  })
+}
 
 /** The condition `key` is a parent row that meets `conditions`, which it locks FOR KEY SHARE when `shared`, else FOR NO KEY UPDATE. */
 export const lockedParent = (entry: Entry, shared: boolean, key: Expression<unknown>, conditions: Expression<SqlBool>[]) =>
@@ -65,13 +74,13 @@ const named = (node: ParentNode, field: string, key: Expression<unknown>) =>
  * The checks on the parent with key `key` that records of `child` name, then on its own parents, each locked in that
  * order. `key` is a value, or a subquery that gives null for a record that names no parent, which passes.
  */
-const nodeChecks = (node: ParentNode, child: string, key: Expression<unknown>, nullable: boolean, decided?: DecidedParent): RawBuilder<unknown>[] => {
+const nodeChecks = (node: ParentNode, child: Entry, key: Expression<unknown>, nullable: boolean, decided?: DecidedParent): RawBuilder<unknown>[] => {
   const shared = sharesLock(node, child)
   const passes = lockedParent(node.entry, shared, key, parentConditions(node, decided?.filter))
   return [
     ...(decided ? check(parentChanged, lockedParent(node.entry, shared, key, ifMatchCondition(node.entry, decided.etag))) : []),
     ...check(refusedByParent, nullable ? sql<SqlBool>`${key} is null or ${passes}` : passes),
-    ...node.parents.flatMap((parent) => nodeChecks(parent, node.entry.name, named(node, parent.field, key), true)),
+    ...node.parents.flatMap((parent) => nodeChecks(parent, node.entry, named(node, parent.field, key), true)),
   ]
 }
 
@@ -84,7 +93,7 @@ export const parentsBefore = (chain: ParentNode[], access: RequestAccess, record
     const node = chain.find((candidate) => candidate.field === target.field && candidate.need === target.access)!
     const read = decided.get(decidedKey(target))
     if (node.inCode && !read) throw new Error(`Parent "${target.field}" of "${access.entry.name}" is decided in code but was not read`)
-    return nodeChecks(node, access.entry.name, sql`${target.value}`, false, read)
+    return nodeChecks(node, access.entry, sql`${target.value}`, false, read)
   })
 
 /**
@@ -103,9 +112,9 @@ export const parentsWritten = (chain: ParentNode[], access: RequestAccess, recor
       const checked = parentTargets(full, records).filter((target) => target.field === node.field && target.access === node.need)
       // Null for a parent checked before, which then passes as a record that names none does
       const unchecked = checked.reduce((value, target) => sql<unknown>`nullif(${value}, ${target.value})`, key)
-      return nodeChecks(node, entry.name, unchecked, true)
+      return nodeChecks(node, entry, unchecked, true)
     }
-    const shared = sharesLock(node, entry.name)
+    const shared = sharesLock(node, entry)
     const reads = [...decided.values()].filter((read) => read.resource === node.entry.name && read.need === node.need)
     const unchanged = reads.map((read) => sql<SqlBool>`(${key} = ${read.value} and ${lockedParent(node.entry, shared, sql`${read.value}`, ifMatchCondition(node.entry, read.etag))})`)
     const either = (conditions: Expression<SqlBool>[]) => sql<SqlBool>`${key} is null${conditions.length === 0 ? sql`` : sql` or ${sql.join(conditions, sql` or `)}`}`
@@ -114,6 +123,6 @@ export const parentsWritten = (chain: ParentNode[], access: RequestAccess, recor
     return [
       ...check(parentRewritten, either(unchanged)),
       ...check(refusedByParent, either(allowed)),
-      ...node.parents.flatMap((parent) => nodeChecks(parent, node.entry.name, named(node, parent.field, key), true)),
+      ...node.parents.flatMap((parent) => nodeChecks(parent, node.entry, named(node, parent.field, key), true)),
     ]
   })
