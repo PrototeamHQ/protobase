@@ -5,6 +5,7 @@ import { prepareChangesDatabase, startDevChanges } from './dev-changes'
 import { stopDevRelay, withDevRelay } from './dev-relay'
 import { realtimeBinary } from './realtime-binary'
 import { startRelay } from './relay-process'
+import { ServiceRunFailed } from './service-process'
 
 vi.mock('./realtime-binary', () => ({ realtimeBinary: vi.fn(async () => '/bin/relay') }))
 vi.mock('./changes-binary', () => ({ changesBinary: vi.fn(async () => '/bin/changes') }))
@@ -17,6 +18,7 @@ const stop = vi.fn(async () => undefined)
 const prepared = vi.mocked(prepareChangesDatabase)
 const changesStarted = vi.mocked(startDevChanges)
 const changesStop = vi.fn(async () => undefined)
+const changesRelease = vi.fn(async () => undefined)
 const devUrl = 'http://localhost:5173'
 const databaseUrl = 'postgres://protobase@127.0.0.1:5432/app'
 // The app's views and resources, none: the config declares its channels.
@@ -34,7 +36,7 @@ describe('withDevRelay', () => {
     vi.stubEnv('PROTOBASE_DEV_RELAY_PORT', '4100')
     started.mockResolvedValue({ stop })
     prepared.mockResolvedValue(undefined)
-    changesStarted.mockResolvedValue({ relayUrl: changesEntry[0]!.url, keyFile: changesEntry[0]!.key_file, stop: changesStop })
+    changesStarted.mockResolvedValue({ relayUrl: changesEntry[0]!.url, keyFile: changesEntry[0]!.key_file, slot: 'protobase_dev_app_12345678', stop: changesStop, release: changesRelease })
   })
 
   afterEach(async () => {
@@ -80,6 +82,39 @@ describe('withDevRelay', () => {
     expect(changesStarted).not.toHaveBeenCalled()
     expect(started.mock.calls[0]![2]).toEqual({ apps: [expect.not.objectContaining({ changes: expect.anything() })] })
     expect(said.mock.calls.filter(([text]) => String(text).includes('wal_level is replica'))).toHaveLength(1)
+    said.mockRestore()
+  })
+
+  it('checks a database it could not follow again on the next load, and follows it once it can', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    prepared.mockResolvedValueOnce('its wal_level is replica, not logical')
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    expect(prepared).toHaveBeenCalledTimes(2)
+    expect(changesStarted).toHaveBeenCalledTimes(1)
+    expect(started.mock.calls.at(-1)![2]).toMatchObject({ apps: [{ changes: 'dev' }], changes: changesEntry })
+    said.mockRestore()
+  })
+
+  it('runs the relay without a changes service when protobase-changes cannot apply its schema, and says why once', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    changesStarted.mockRejectedValue(new ServiceRunFailed(1, 'permission denied for schema changes', '/bin/changes --migrate'))
+    const served = await withDevRelay(config(), devUrl, none, databaseUrl)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    expect(served.realtime!.relay!.url).toBe('http://127.0.0.1:4100')
+    expect(started.mock.calls[0]![2]).toEqual({ apps: [expect.not.objectContaining({ changes: expect.anything() })] })
+    expect(said.mock.calls.filter(([text]) => String(text).includes('could not apply its schema to the database: permission denied for schema changes'))).toHaveLength(1)
+    said.mockRestore()
+  })
+
+  it('drops the slot of a changes service that ended by itself, and starts a new one on the next load', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    const ended = changesStarted.mock.calls[0]![2]
+    ended(1)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    expect(changesRelease).toHaveBeenCalledTimes(1)
+    expect(changesStarted).toHaveBeenCalledTimes(2)
     said.mockRestore()
   })
 

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -11,11 +11,22 @@ import { runService, startService, type ServiceProcess } from './service-process
 /** The publication protobase-changes follows, of every table, as it requires. */
 export const changesPublication = 'protobase_changes'
 
-/** The changes service protobase dev runs: where its relay connects, with the key in `keyFile`. */
-export type DevChanges = { relayUrl: string; keyFile: string; stop: () => Promise<void> }
+/**
+ * The changes service protobase dev runs: where its relay connects, with the key in `keyFile`. `stop` ends it and drops
+ * its slot; `release` drops the slot of a service that ended by itself.
+ */
+export type DevChanges = { relayUrl: string; keyFile: string; slot: string; stop: () => Promise<void>; release: () => Promise<void> }
 
-/** The replication slot of the dev database at `databaseUrl`: one per database, as a slot belongs to one. */
-export const devSlot = (databaseUrl: string) => `protobase_dev_${decodeURIComponent(new URL(databaseUrl).pathname.slice(1)).toLowerCase().replace(/[^a-z0-9_]/g, '_')}`.slice(0, 63)
+/**
+ * The replication slot of the dev database at `databaseUrl`, one per database, as a slot belongs to one: its name as a
+ * slot name allows, at most 40 characters of it, and the start of its name's sha256, so names that read alike there,
+ * such as `app-a` and `app_a`, still get slots of their own. At most 63 characters, as Postgres allows.
+ */
+export const devSlot = (databaseUrl: string) => {
+  const name = decodeURIComponent(new URL(databaseUrl).pathname.slice(1))
+  const digest = createHash('sha256').update(name).digest('hex').slice(0, 8)
+  return `protobase_dev_${name.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40)}_${digest}`
+}
 
 // The base64url of the 32 bytes `key`, as protobase-changes reads a key file.
 const keyText = (key: Uint8Array) => Buffer.from(key).toString('base64url')
@@ -55,9 +66,10 @@ const dropSlot = async (databaseUrl: string, slot: string) => {
 
 /**
  * Starts protobase-changes `binary` on a free port of the loopback, following the database at `databaseUrl` for the
- * app the relay knows as `app`, after applying its schema there (`--migrate`): its live token key is the one derived
- * from `ticketKey`, as the app's, and its relay key is made anew. Its files are in a folder of its own; `onExit` hears
- * of a service that ends other than through `stop`, which also drops its slot.
+ * app the relay knows as `app`, after applying its schema there (`--migrate`, failing with `ServiceRunFailed` when it
+ * cannot): its live token key is the one derived from `ticketKey`, as the app's, and its relay key is made anew. Its
+ * files are in a folder of its own; `onExit` hears of a service that ends other than through `stop`, which also drops
+ * its slot.
  */
 export const startDevChanges = async (binary: string, { app, ticketKey, databaseUrl }: { app: string; ticketKey: string; databaseUrl: string }, onExit: (code: number | null) => void): Promise<DevChanges> => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-changes-'))
@@ -73,12 +85,15 @@ export const startDevChanges = async (binary: string, { app, ticketKey, database
     throw error
   })
   const service: ServiceProcess = await startService(binary, ['--config', configFile], {}, dir, onExit)
+  const release = () => dropSlot(databaseUrl, slot)
   return {
     relayUrl: `ws://${devHost}:${port}/relay`,
     keyFile: relayKeyFile,
+    slot,
     stop: async () => {
       await service.stop()
-      await dropSlot(databaseUrl, slot)
+      await release()
     },
+    release,
   }
 }
