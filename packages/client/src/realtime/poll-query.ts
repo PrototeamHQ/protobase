@@ -18,7 +18,7 @@ export type PollQueryOptions = {
   now: () => Date
   /** The changes since the last read, as realtime-js payloads. */
   onChanges: (changes: RealtimeChangePayload[]) => void
-  /** The first read is done: what changes from here on is heard. */
+  /** The first read is done, or a read is done again after one failed: what changes from here on is heard. */
   onReady: () => void
   onFailed: (reason: string) => void
   everyMs?: number
@@ -40,6 +40,7 @@ export const pollQuery = ({ table, key, read, now, onChanges, onReady, onFailed,
   let known: Map<string, Record<string, unknown>> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  let failing = false
   const keyOf = (row: Record<string, unknown>) => JSON.stringify(key.map((column) => row[column]))
   const payload = (eventType: RealtimeChangePayload['eventType'], after: Record<string, unknown>, before: Record<string, unknown>, at: string): RealtimeChangePayload => ({
     schema: table.schema,
@@ -66,17 +67,20 @@ export const pollQuery = ({ table, key, read, now, onChanges, onReady, onFailed,
   const tick = async () => {
     const rows = await read(limit + 1).catch(readFailure)
     if (stopped) return
-    if (!Array.isArray(rows)) onFailed(rows.failed)
-    else if (rows.length > limit) return onFailed(`${table.name} is read again in place of live changes, at most ${limit} rows, and this filter keeps more`)
+    if (!Array.isArray(rows)) {
+      failing = true
+      onFailed(rows.failed)
+    } else if (rows.length > limit) return onFailed(`${table.name} is read again in place of live changes, at most ${limit} rows, and this filter keeps more`)
     else {
       const next = new Map(rows.map((row) => [keyOf(row), row]))
       const previous = known
       known = next
-      if (!previous) onReady()
-      else {
+      if (previous) {
         const changes = diff(previous, next)
         if (changes.length > 0) onChanges(changes)
       }
+      if (!previous || failing) onReady()
+      failing = false
     }
     timer = setTimeout(() => void tick(), everyMs)
   }

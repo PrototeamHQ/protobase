@@ -102,8 +102,9 @@ export const realtimeChannel = (name: string, options: RealtimeChannelOptions, d
     state = 'errored'
     onStatus?.('CHANNEL_ERROR', new Error(reason))
   }
+  // Every listener and the topic are joined: the channel is subscribed, also again once what failed recovered.
   const settle = () => {
-    if (state !== 'joining' || followed.some((one) => !one.joined) || (topic && !topicJoined)) return
+    if ((state !== 'joining' && state !== 'errored') || followed.some((one) => !one.joined) || (topic && !topicJoined)) return
     state = 'joined'
     clearTimeout(timer)
     onStatus?.('SUBSCRIBED')
@@ -133,7 +134,10 @@ export const realtimeChannel = (name: string, options: RealtimeChannelOptions, d
         one.joined = true
         settle()
       },
-      onFailed: fail,
+      onFailed: (reason) => {
+        one.joined = false
+        fail(reason)
+      },
       ...(deps.pollMs !== undefined && { everyMs: deps.pollMs }),
     })
   }
@@ -158,7 +162,10 @@ export const realtimeChannel = (name: string, options: RealtimeChannelOptions, d
           one.joined = true
           settle()
         },
-        onFailed: fail,
+        onFailed: (reason) => {
+          one.joined = false
+          fail(reason)
+        },
         onUnavailable: (unavailable) => poll(one, unavailable, params),
       }),
     }
@@ -167,13 +174,16 @@ export const realtimeChannel = (name: string, options: RealtimeChannelOptions, d
 
   const hearStatus = (status: RelayStatus) => {
     if (state === 'closed') return
+    // What was joined on the relay is joined again on a new socket; polled tables need no socket.
+    for (const one of followed) if (!one.poll) one.joined = false
+    topicJoined = false
     if (status === 'ended') return fail('the relay ended the connection, as it does for an app without a relay or a sign-in session that ended')
     if (status === 'open') {
       state = 'joining'
-      return joinAll()
+      joinAll()
+      // A channel that only polls has nothing to join.
+      return settle()
     }
-    for (const one of followed) if (!one.poll) one.joined = false
-    topicJoined = false
     fail('the connection to the relay dropped')
   }
 
@@ -198,7 +208,10 @@ export const realtimeChannel = (name: string, options: RealtimeChannelOptions, d
         topicJoined = true
         settle()
       },
-      onFailed: fail,
+      onFailed: (reason) => {
+        topicJoined = false
+        fail(reason)
+      },
     })
   }
 

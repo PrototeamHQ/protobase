@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { peopleEvents } from '@protobase/schema/internal'
 import type { Frame } from '../relay/phoenix-frame'
 import { relayClient } from '../relay/relay-client'
+import { NetworkError } from '../network-error'
 import { fakeRelay } from '../relay/testing/fake-relay'
 import { realtimeClient } from './realtime-client'
 import type { RealtimeSubscribeStatus } from './realtime-types'
@@ -18,8 +19,12 @@ const setup = (channels: string[] = ['people']) => {
   let reads = 0
   // `docs` gives no token: its rows are read again instead, from `docRows`.
   const live = vi.fn(async (table: string, params: readonly [string, string][]): Promise<LiveRead> => (table === 'docs' ? { unavailable, columns } : { token: `${table}:${params.map((param) => param.join('=')).join('&')}:${++reads}`, columns }))
-  const docRows: Record<string, unknown>[][] = []
-  const rows = vi.fn(async () => docRows.shift() ?? [])
+  const docRows: (Record<string, unknown>[] | Error)[] = []
+  const rows = vi.fn(async () => {
+    const next = docRows.shift() ?? []
+    if (next instanceof Error) throw next
+    return next
+  })
   const warn = vi.fn()
   // The app's join: a public topic on one channel; `secret` private, its presence apart, refused to whoever `refuse` says.
   const access = { refuse: false, presenceOnly: false }
@@ -97,6 +102,20 @@ describe('realtime channels', () => {
       { schema: 'public', table: 'docs', commit_timestamp: at, eventType: 'INSERT', new: { id: 3, title: 'c' }, old: {}, errors: null },
       { schema: 'public', table: 'docs', commit_timestamp: at, eventType: 'DELETE', new: {}, old: { id: 2, title: 'b' }, errors: null },
     ])
+  })
+
+  it('reports SUBSCRIBED again once a polled table is read after a read failed, and once the socket is back', async () => {
+    const { relay, realtime, docRows, statuses, onStatus, open } = setup()
+    docRows.push(new NetworkError(), [{ id: 1, title: 'a' }])
+    realtime.channel('docs').on('postgres_changes', { event: '*', table: 'docs' }, () => {}).subscribe(onStatus)
+    await open()
+    expect(statuses).toEqual([['CHANNEL_ERROR', 'The server could not be reached']])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(statuses.at(-1)).toEqual(['SUBSCRIBED'])
+    relay.latest().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    await open()
+    expect(statuses.slice(2)).toEqual([['CHANNEL_ERROR', 'the connection to the relay dropped'], ['SUBSCRIBED']])
   })
 
   it('reports CHANNEL_ERROR for a listener without one table, and for a live query the relay refuses', async () => {

@@ -51,6 +51,15 @@ describe('pollQuery', () => {
     expect(read).toHaveBeenCalledTimes(3)
   })
 
+  it('is ready again once a read succeeds after one failed', async () => {
+    const { heard } = setup([[{ id: 1 }], new NetworkError(), [{ id: 1 }, { id: 2 }]])
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(heard).toMatchObject({ ready: 1, failed: ['The server could not be reached'] })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(heard).toMatchObject({ ready: 2, changes: ['INSERT {"id":2} {}'] })
+  })
+
   it('reads no more once stopped', async () => {
     const { read, poll } = setup([[], []])
     await vi.advanceTimersByTimeAsync(0)
