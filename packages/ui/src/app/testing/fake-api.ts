@@ -187,7 +187,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
     for (const [name, list] of Object.entries(rows)) rows[name] = list.map((entry) => (entry === row || !entry.etag ? stamp(entry) : entry))
   }
 
-  type ListParams = { filter?: string; orderBy?: string; pageSize?: number; pageToken?: string; labels?: Record<string, string>; photos?: CardPhotosModel }
+  type ListParams = { filter?: string; orderBy?: string; pageSize?: number; pageToken?: string; labels?: Record<string, string>; photos?: CardPhotosModel; live?: true | { every: number } }
   const tables: Tables = { rows: (resource) => table(resource), model: (resource) => models[resource] }
   const select = (resource: string, params: ListParams) => table(resource).filter(matches(params.filter, models[resource], tables)).sort(sorter(params.orderBy))
   // The names `labels` asks for: each relation's records among the fake's rows, by key, those with a name
@@ -206,7 +206,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       return own.length > 0 ? [[String(item[key]), own.slice(0, cardPhotoLimit).map((row) => row[photos.image] as StoredFile)]] : []
     }))
   }
-  const pageAt = (resource: string, all: Row[], start: number, size: number, { labels, photos }: ListParams) => {
+  const pageAt = (resource: string, all: Row[], start: number, size: number, { labels, photos, live }: ListParams) => {
     const items = all.slice(start, start + size).map((row) => shown(resource, row))
     return {
       items,
@@ -216,6 +216,8 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       totalSize: all.length,
       ...(labels && { labels: namesOf(resource, items, labels) }),
       ...(photos && { photos: photosOf(resource, items, photos) }),
+      // A live read gives a token of the relay's, which a list that follows its own query joins with
+      ...(live && relay && { liveToken: relay.token(resource) }),
     }
   }
 
