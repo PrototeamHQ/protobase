@@ -7,7 +7,7 @@ const db = {} as never
 const context = { db } as never
 
 describe('relayJobs', () => {
-  it('sends every command, passing over and reporting one the relay refuses', async () => {
+  it('sends every command, passing over and reporting a join or notice the relay refuses', async () => {
     const refusal = new RelayRefusal(400, 'refused')
     const client = fakeClient(async (command) => {
       if (command.kind === 'add') throw refusal
@@ -17,6 +17,20 @@ describe('relayJobs', () => {
     const [send] = relayJobs({ client, sessionEnd: async () => undefined, moves: async () => [], report }).jobs
     await send!.options.run({ commands: [{ kind: 'add', channel: 'c/1', users: ['u1'] }, { kind: 'remove', channel: 'c/1', users: ['u1'] }] } as never, context)
     expect(client.send).toHaveBeenCalledTimes(2)
+    expect(report).toHaveBeenCalledWith(refusal)
+  })
+
+  it('reports a removal the relay refuses and fails the send, holding back the commands after it until the relay takes it', async () => {
+    const refusal = new RelayRefusal(413, 'too large')
+    const client = fakeClient(async (command) => {
+      if (command.kind === 'remove') throw refusal
+      return 1
+    })
+    const report = vi.fn()
+    const [send] = relayJobs({ client, sessionEnd: async () => undefined, moves: async () => [], report }).jobs
+    const notice = { kind: 'publish' as const, id: 'n1', channel: 'c/1', event: 'change', payload: {} }
+    await expect(send!.options.run({ commands: [{ kind: 'remove', channel: 'c/1', users: ['u1'] }, notice] } as never, context)).rejects.toBe(refusal)
+    expect(client.send).toHaveBeenCalledTimes(1)
     expect(report).toHaveBeenCalledWith(refusal)
   })
 

@@ -9,7 +9,7 @@ type RelayJobsInput = {
   client: Pick<RelayClient, 'send' | 'closeSession'>
   /** When a sign-in session ends now, or `undefined` once it is gone. */
   sessionEnd: (session: string) => Promise<Date | undefined>
-  /** Where a command the relay refused goes: sending it again would not change the answer. */
+  /** Where a command the relay refused goes. */
   report: (error: unknown) => void
   /** The commands that move these people in or out of their organizations' organization-wide channels, as they are now. */
   moves: (db: Db, pairs: readonly MemberPair[], id: string) => Promise<RelayCommand[]>
@@ -24,7 +24,8 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
  * - `relay.send`, one for each dispatch that has anything for the relay, with its commands, and one for each statement
  *   that changes who is in an organization, whose moves it reads as membership stands when it runs; in order, one at a
  *   time. A relay that is down holds back the later ones, which keep trying, once a minute at most; every command is
- *   idempotent, so a retry sends them all again. A command the relay refuses is reported and passed over.
+ *   idempotent, so a retry sends them all again. A command the relay refuses is reported; a notice or join is then
+ *   passed over, but a removal holds back the later ones like a relay that is down, so no one who left hears them.
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
@@ -46,6 +47,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves }: RelayJobsInput)
         await client.send(command).catch((error: unknown) => {
           if (!(error instanceof RelayRefusal)) throw error
           report(error)
+          if (command.kind === 'remove') throw error
         })
       }
     },
