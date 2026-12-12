@@ -198,14 +198,18 @@ export const relayClient = (options: Options) => {
      * after a reconnect: its owner joins it again once the app added the new socket.
      */
     joinTopic: async (topic: string, payload: Record<string, unknown>) => {
-      await socket.request(topic, 'phx_join', payload, String(++joins))
-      joined.add(topic)
       own.add(topic)
+      await socket.request(topic, 'phx_join', payload, String(++joins)).catch((error: unknown) => {
+        own.delete(topic)
+        throw error
+      })
+      // Left while the relay answered: the join it took is left too.
+      if (!own.has(topic)) return void socket.request(topic, 'phx_leave', {}).catch(quietly)
+      joined.add(topic)
     },
-    /** Leaves a channel joined with `joinTopic`. */
+    /** Leaves a channel joined with `joinTopic`, also one whose join the relay has not answered yet. */
     leaveTopic: (topic: string) => {
-      if (!own.delete(topic)) return
-      joined.delete(topic)
+      if (!own.delete(topic) || !joined.delete(topic)) return
       void socket.request(topic, 'phx_leave', {}).catch(quietly)
     },
     /** Connects again at once when the socket is down and waiting to try again, such as when the page shows again or the device is back online. */

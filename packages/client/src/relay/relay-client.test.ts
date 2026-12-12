@@ -114,6 +114,20 @@ describe('relayClient', () => {
     expect(client.joined('sb:room')).toBe(false)
   })
 
+  it('leaves a topic left before the relay answered its join, once it answers', async () => {
+    const { relay, client, open } = setup()
+    client.follow({})
+    await open()
+    const joining = client.joinTopic('sb:room', {})
+    const join = relay.latest().sent.at(-1)!
+    client.leaveTopic('sb:room')
+    expect(relay.latest().sent.at(-1)).toBe(join)
+    relay.latest().reply(join, 'ok')
+    await joining
+    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'sb:room', event: 'phx_leave' })
+    expect(client.joined('sb:room')).toBe(false)
+  })
+
   it('sends a direct event on the relay topic, says what it views, and its presence', async () => {
     const { relay, client, open } = setup()
     client.follow({})
