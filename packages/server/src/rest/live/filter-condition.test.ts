@@ -8,6 +8,7 @@ const columns = new Map<string, ColumnType>([
   ['done', { type: 'bool', enum: false }],
   ['title', { type: 'text', enum: false }],
   ['data', { type: 'jsonb', enum: false }],
+  ['weight', { type: 'float4', enum: false }],
 ])
 const of = (...params: [string, string][]) => filterCondition(params.map(([key, value]) => parseFilter(key, value)), columns)
 
@@ -27,6 +28,7 @@ describe('filterCondition', () => {
     expect(of(['title', 'like.*x*'])).toEqual({ refused: 'uses like, which the change stream has no form of' })
     expect(of(['title', 'gt.m'])).toEqual({ refused: 'compares title, of type text, with gt in a way the change stream does not' })
     expect(of(['data->>kind', 'eq.a'])).toEqual({ refused: 'reads a JSON path of data, which the change stream has no form of' })
+    expect(of(['weight', 'lte.0.1'])).toEqual({ refused: 'compares weight, of type float4, with lte in a way the change stream does not' })
     expect(of(['nope', 'eq.1'])).toEqual({ refused: 'names nope, which is no column of the table' })
   })
 })
