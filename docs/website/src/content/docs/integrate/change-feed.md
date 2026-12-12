@@ -322,7 +322,9 @@ The feed takes the app with the relay, and a changes service beside the relay th
 
 ### Locally
 
-`protobase dev` runs a relay of its own, which has no changes service, so its pages poll instead. <gap>`protobase dev` cannot run the change feed with its own relay because running a changes service beside it is not implemented.</gap> To try the feed locally, run the three yourself, each as a plain process:
+[`protobase dev`](/reference/cli/#dev) runs the relay and its changes service for an app with `realtime.relay` and no `url`, on a database with `wal_level = logical`, as the PostgreSQL it runs without a `DATABASE_URL` has, and creates the publication when it is missing (see [Local development](/reference/realtime-relay/#local-development)). A database it cannot follow gets no changes service, and its pages poll instead.
+
+To run the three yourself, each as a plain process:
 
 1. A Postgres of the app's with `wal_level = logical`, the publication and a replication role.
 2. [protobase-changes](https://github.com/PrototeamHQ/protobase-changes#self-hosting) from its release binary, after `--migrate`.

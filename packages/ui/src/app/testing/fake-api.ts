@@ -3,6 +3,7 @@ import { evaluateCondition, parseCondition, type DialogModel, type PageModel } f
 import { checkFilter, evaluateFilter, parseFilter, printFilter, type BottomBarModel, type CardPhotosModel, type RelatedFilter, type ResourceModel, type SignInViewModel, type ViewModel } from '@protobase/schema'
 import { cardPhotoLimit, encodeKey, matchesSearch, movePlan, splitRelated, workflowTraceRevision } from '@protobase/schema/internal'
 import { fakeForms } from './fake-forms'
+import type { FakeRelay } from './fake-relay'
 import { exampleWorkflowTypes } from '../../../../../test-support/workflow-types'
 
 type Row = Record<string, unknown>
@@ -31,6 +32,8 @@ export type FakeApiInput = {
   bottomBar?: Omit<BottomBarModel, 'roles'>
   /** The sign-in prompts `/meta` names, as it does for a visitor. */
   signIn?: SignInViewModel[]
+  /** The relay, whose live queries a play pushes changes over (see `fakeRelay`): `/meta` names it, and the client follows it. */
+  relay?: FakeRelay
   /** Runs before every create and update with the row as it would be saved; throws an `ApiError` to refuse it, as a write hook would. */
   beforeWrite?: (resource: string, row: Row) => void
   /** Runs after every write, for what a database trigger or write hook would do (one default card, say). */
@@ -148,7 +151,7 @@ const exampleRegistration = async (runner: string): Promise<RunnerRegistration> 
   return { token, expires_at: new Date(Date.now() + 3600_000).toISOString(), command: `curl -fsSL https://app.example.test/api/runners/install.sh | sh -s -- --token ${token}`, endpoint: 'https://app.example.test/api/runners/v1' }
 }
 
-export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, account, rows: initial, permissions = {}, plugins, sources, maps, files, bottomBar, signIn, beforeWrite, afterWrite, reveal, upload, history: initialHistory = {}, actor = { id: 'story', name: 'Story User' }, comments: initialComments = {}, users = [], forms = [], submitForm, generate, workflowTypes = exampleWorkflowTypes, workflowRunTrace = async () => ({ steps: [] }), runnerRegistration = exampleRegistration }: FakeApiInput) => {
+export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, account, rows: initial, permissions = {}, plugins, sources, maps, files, bottomBar, signIn, relay, beforeWrite, afterWrite, reveal, upload, history: initialHistory = {}, actor = { id: 'story', name: 'Story User' }, comments: initialComments = {}, users = [], forms = [], submitForm, generate, workflowTypes = exampleWorkflowTypes, workflowRunTrace = async () => ({ steps: [] }), runnerRegistration = exampleRegistration }: FakeApiInput) => {
   const rows: Record<string, Row[]> = structuredClone(initial)
   const models = Object.fromEntries(resources.map((model) => [model.name, model]))
   let version = 0
@@ -184,7 +187,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
     for (const [name, list] of Object.entries(rows)) rows[name] = list.map((entry) => (entry === row || !entry.etag ? stamp(entry) : entry))
   }
 
-  type ListParams = { filter?: string; orderBy?: string; pageSize?: number; pageToken?: string; labels?: Record<string, string>; photos?: CardPhotosModel }
+  type ListParams = { filter?: string; orderBy?: string; pageSize?: number; pageToken?: string; labels?: Record<string, string>; photos?: CardPhotosModel; live?: true | { every: number } }
   const tables: Tables = { rows: (resource) => table(resource), model: (resource) => models[resource] }
   const select = (resource: string, params: ListParams) => table(resource).filter(matches(params.filter, models[resource], tables)).sort(sorter(params.orderBy))
   // The names `labels` asks for: each relation's records among the fake's rows, by key, those with a name
@@ -203,7 +206,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       return own.length > 0 ? [[String(item[key]), own.slice(0, cardPhotoLimit).map((row) => row[photos.image] as StoredFile)]] : []
     }))
   }
-  const pageAt = (resource: string, all: Row[], start: number, size: number, { labels, photos }: ListParams) => {
+  const pageAt = (resource: string, all: Row[], start: number, size: number, { labels, photos, live }: ListParams) => {
     const items = all.slice(start, start + size).map((row) => shown(resource, row))
     return {
       items,
@@ -213,6 +216,8 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       totalSize: all.length,
       ...(labels && { labels: namesOf(resource, items, labels) }),
       ...(photos && { photos: photosOf(resource, items, photos) }),
+      // A live read gives a token of the relay's, which a list that follows its own query joins with
+      ...(live && relay && { liveToken: relay.token(resource) }),
     }
   }
 
@@ -272,6 +277,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
   }
 
   const client = {
+    ...(relay && { relay: relay.relay }),
     // The stories link files as data: URLs, which are read as they are.
     fileReadUrl: (_resource: unknown, file: { url: string }) => file.url,
     workflowTypes: async () => structuredClone(workflowTypes),
@@ -282,7 +288,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       const from = kept ? held.after : 0
       return { from, steps: steps.slice(from), revision: await workflowTraceRevision(steps) }
     },
-    meta: async () => ({ status: 'modified' as const, etag: '"fake-meta"', meta: { appName: 'Protobase', resources, views, pages, ...(dialogs && { dialogs }), ...(texts && { texts }), ...(account && { account }), permissions, ...(plugins && { plugins }), ...(sources && { sources }), ...(maps && { maps }), ...(files && { files }), ...(bottomBar && { bottomBar }), ...(signIn && { signIn }) } }),
+    meta: async () => ({ status: 'modified' as const, etag: '"fake-meta"', meta: { appName: 'Protobase', resources, views, pages, ...(dialogs && { dialogs }), ...(texts && { texts }), ...(account && { account }), permissions, ...(plugins && { plugins }), ...(sources && { sources }), ...(maps && { maps }), ...(files && { files }), ...(bottomBar && { bottomBar }), ...(signIn && { signIn }), ...(relay && { relay: relay.meta }) } }),
     list: async (resource: string, params: ListParams = {}) => pageAt(resource, select(resource, params), Number(params.pageToken || 0), params.pageSize ?? 50, params),
     search: async (resource: string, params: ListParams = {}) => pageAt(resource, select(resource, params), Number(params.pageToken || 0), params.pageSize ?? 50, params),
     seek: async (resource: string, params: ListParams & { position: number }) => pageAt(resource, select(resource, params), params.position, params.pageSize ?? 50, params),

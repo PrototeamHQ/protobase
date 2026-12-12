@@ -22,12 +22,12 @@ import { setMissing, supabaseEnv } from './supabase-env'
 // Loaded by Vite's SSR module graph (see run.ts). Editing any file it imports re-evaluates this module
 // on the next request, which rebuilds the API; `/meta` then reports a new X-Meta-Version.
 const projectDir = process.env.PROTOBASE_PROJECT!
-// A `realtime.relay` without a url gets the relay protobase dev runs (see dev-relay.ts), whose apps file declares the
-// typing of the views' conversation pages.
+// A `realtime.relay` without a url gets the relay and changes service protobase dev runs (see dev-relay.ts), whose apps
+// file declares the typing of the views' conversation pages.
 const loaded = await loadDevConfig(projectDir, JSON.parse(process.env.PROTOBASE_EXTENSIONS ?? '[]'))
 const relayExports = loaded.realtime?.relay ? configExports(await projectResources(loaded)) : undefined
-const relayApp = { views: relayExports?.views.map((view) => view.toModel()) ?? [], models: relayExports?.resources.map((resource) => resource.toModel()) ?? [] }
-const config = await withDevRelay(loaded, process.env.PROTOBASE_DEV_URL!, relayApp)
+const relayApp = { views: relayExports?.views.map((view) => view.toModel()) ?? [], models: relayExports?.resources.map((resource) => resource.toModel()) ?? [], signIn: Boolean(loaded.auth) }
+const config = await withDevRelay(loaded, process.env.PROTOBASE_DEV_URL!, relayApp, process.env.PROTOBASE_DATABASE_URL!)
 const database = devDatabase(projectDir)
 const { db } = database
 // The app as it serves, built from the config: its references loaded, auth and the authenticator made.
@@ -64,8 +64,8 @@ setMissing(process.env, supabaseEnv({
   withAuth: Boolean(project.auth),
 }))
 
-// With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its `/api/sb/realtime/v1`
-// sockets are upgraded by run.ts's `apiWebSockets`.
+// With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its sockets are
+// upgraded by run.ts's `apiWebSockets`.
 const reporter = await projectErrorReporter(config, process.env, appFilesIn(projectDir))
 // The plugins come from Vite here, not a bundle; the icons are the project's files, which the dev server answers.
 const ui = { plugins: [], fieldTypes: {}, icons: projectIcons(projectDir) }
