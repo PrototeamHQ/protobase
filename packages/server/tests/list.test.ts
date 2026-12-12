@@ -45,6 +45,15 @@ describe('GET /{resource}', () => {
     expect(body.total_size).toBe(Number(expected))
   })
 
+  it('leaves the estimate out with estimate=false, which asks the planner for none', async () => {
+    const response = await get('/companies?page_size=1&estimate=false')
+    const body = await response.json()
+    expect(response.status).toBe(200)
+    expect(body.items).toHaveLength(1)
+    expect(body).not.toHaveProperty('total_size_estimate')
+    expect((await get('/companies?estimate=no')).status).toBe(400)
+  })
+
   it('selects columns with fields', async () => {
     const body = await (await get('/companies?page_size=1&fields=id,name')).json()
     expect(Object.keys(body.items[0]).sort()).toEqual(['etag', 'id', 'name', 'permissions'])
