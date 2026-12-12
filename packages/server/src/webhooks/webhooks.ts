@@ -13,7 +13,7 @@ import { defineJob } from '../jobs/define-job'
 import { liveNotices } from '../live/live-notices'
 import { writeNotices } from '../live/notices-sql'
 import { FatalJobError } from '../jobs/run-job'
-import { PayloadTooLarge } from '../jobs/payload-size'
+import { maxPayloadBytes, PayloadTooLarge, payloadBytes } from '../jobs/payload-size'
 import { attemptDelivery, type AttemptResult } from './attempt'
 import { recurs } from './recurring-error'
 import { maxTries, nextRetryDelay } from './retry-schedule'
@@ -188,7 +188,10 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       if (result.ok) return
       const delay = result.final ? undefined : nextRetryDelay(payload.attempt, result.retryAfterMs)
       if (delay === undefined) throw new FatalJobError(result.error)
-      await deliver.enqueue(db, { ...payload, event, attempt: payload.attempt + 1, lastError: result.error }, { key: deliveryKey(payload), delay })
+      // The error is left out of a retry it would take over the payload limit, which the delivery fit within.
+      const retry = { ...payload, event, attempt: payload.attempt + 1, lastError: result.error }
+      const { lastError: _, ...bare } = retry
+      await deliver.enqueue(db, payloadBytes(retry) <= maxPayloadBytes ? retry : bare, { key: deliveryKey(payload), delay })
     },
   })
 
