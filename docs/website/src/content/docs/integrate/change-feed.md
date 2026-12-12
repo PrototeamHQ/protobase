@@ -3,9 +3,26 @@ title: Change feed
 description: Follow every committed change of a live resource from the database's write-ahead log, on a page or in a backend that copies records elsewhere, resuming by cursor.
 ---
 
-The change feed is every committed change of the app's database, read from its write-ahead log (WAL) by [protobase-changes](https://github.com/PrototeamHQ/protobase-changes), the open source changes service, and delivered over the [relay](/reference/realtime-relay/). A page or a backend reads a resource with `Prefer: live`, joins a live query on the relay with the token that read gives, and hears each change after it, with a cursor to resume from. Nothing in the app writes for it: no trigger, no outbox and no job per change.
+The change feed is every committed change of the app's database, read from its write-ahead log (WAL) by [protobase-changes](https://github.com/PrototeamHQ/protobase-changes), the open source changes service, and delivered over the [relay](/reference/realtime-relay/). A page, or a backend with an API key, reads a resource with `Prefer: live`, joins a live query on the relay with the token that read gives, and hears each change after it, with a cursor to resume from. Nothing in the app writes for it: no trigger, no outbox and no job per change.
 
 The examples below each do one job and explain the feed as they go; [How it works](#how-it-works) has the details they rely on.
+
+## Log every change from a backend
+
+A backend follows the app with a [personal access token](/reference/personal-access-tokens/#following-changes), the API key a person makes on their account page, and sees what that person may read. This logs every change of customers and orders, in Node or Bun:
+
+```ts
+import { createClient } from '@protobase/client'
+
+// The client sends the key as a bearer token, for reads and for the relay's ticket alike
+const client = createClient({ baseUrl: 'https://shop.example.com/api/v1', token: async () => process.env.SHOP_API_KEY })
+
+// Each change names its resource, the record's key and what happened, such as
+// { resource: 'orders', key: '42', operation: 'update' }, never the record's values
+client.relay.live({ resources: ['customers', 'orders'], onChanges: (changes) => console.log(changes) })
+```
+
+The client reads a new live token every hour and resumes after the last change it heard. Revoking the key ends its live queries at once, and the client then stops.
 
 ## React to changes on a page
 
@@ -38,7 +55,7 @@ For each resource the client reads a token of every record the person may read, 
 
 ## Keep a second database in step with one resource
 
-A backend keeps a copy of `orders` in another Postgres database, as JSON by key, for reports that must not load the app's database. It speaks the relay's [Phoenix V2 frames](https://github.com/PrototeamHQ/protobase-realtime#live-queries) itself, so it holds the cursor and keeps it across its own restarts:
+A backend keeps a copy of `orders` in another Postgres database, as JSON by key, for reports that must not load the app's database. It speaks the relay's [Phoenix V2 frames](https://github.com/PrototeamHQ/protobase-realtime#live-queries) itself, with an API key, so it holds the cursor and keeps it across its own restarts:
 
 ```ts
 import pg from 'pg'
@@ -48,19 +65,9 @@ import pg from 'pg'
 const copy = new pg.Pool({ connectionString: process.env.COPY_DATABASE_URL })
 const app = process.env.APP_URL! // such as https://shop.example.com
 
-// Live tokens and relay tickets are for a sign-in session, so the backend signs in as a sync user of its own,
-// whose role reads what it copies: a person with a password and no second sign-in step
-const signIn = await fetch(`${app}/api/auth/sign-in/email`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email: process.env.SYNC_EMAIL, password: process.env.SYNC_PASSWORD }),
-})
-const cookie = signIn.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
-
-// The session's API token is short-lived: ask for one per request
-const apiToken = async () => (await (await fetch(`${app}/api/auth/token`, { headers: { cookie } })).json()).token as string
-const get = async (path: string, headers: Record<string, string> = {}) =>
-  fetch(`${app}/api/v1/${path}`, { headers: { authorization: `Bearer ${await apiToken()}`, ...headers } })
+// A personal access token of a sync user of its own, whose role reads what it copies
+const authorization = `Bearer ${process.env.SYNC_API_KEY}`
+const get = (path: string, headers: Record<string, string> = {}) => fetch(`${app}/api/v1/${path}`, { headers: { authorization, ...headers } })
 
 // A token of every order the sync user reads. A filter here, such as one tenant's, follows that slice alone
 const liveToken = async (resource: string) => (await get(`${resource}?page_size=1`, { prefer: 'live' })).headers.get('protobase-live')!
@@ -93,8 +100,8 @@ const apply = async (changes: { operation: string; key: Record<string, string> }
 }
 
 const follow = async () => {
-  // A ticket connects once, within a minute: take a new one for every connection
-  const ticketAnswer = await fetch(`${app}/api/relay/ticket`, { method: 'POST', headers: { authorization: `Bearer ${await apiToken()}`, 'content-type': 'application/json' }, body: '{}' })
+  // A ticket connects once, within a minute: take a new one for every connection. A key's ticket only follows live queries
+  const ticketAnswer = await fetch(`${app}/api/relay/ticket`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: '{}' })
   const { ticket, url } = await ticketAnswer.json()
   const socket = new WebSocket(`${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`)
   let ref = 0
@@ -128,7 +135,7 @@ const follow = async () => {
         return void (await saveCursor(topic, payload.cursor))
       }
       if (event !== 'phx_close') return
-      // The sync user's session ended: sign in again before following again
+      // The key was revoked, or its user banned or deleted: follow again only with a new key
       if (payload.reason === 'revoked') {
         stopped = true
         return socket.close()
@@ -148,7 +155,7 @@ Copying orders filtered by a tenant, a soft delete or a filter takes `REPLICA ID
 
 ## Follow several tables from a backend
 
-A backend that sends new and changed orders and customers to a search index joins one live query per resource on the same socket. Each topic has its own token and its own cursor. This builds on `get`, `liveToken`, `savedCursor`, `saveCursor` and the sign-in of the example before:
+A backend that sends new and changed orders and customers to a search index joins one live query per resource on the same socket. Each topic has its own token and its own cursor. This builds on `authorization`, `get`, `liveToken`, `savedCursor` and `saveCursor` of the example before:
 
 ```ts
 const resources = ['orders', 'customers']
@@ -158,7 +165,7 @@ const searchIndex = async (resource: string, key: string, record?: object) => { 
 const addressKey = (key: Record<string, string>) => Object.values(key).map(encodeURIComponent).join(',')
 
 const follow = async () => {
-  const ticketAnswer = await fetch(`${app}/api/relay/ticket`, { method: 'POST', headers: { authorization: `Bearer ${await apiToken()}`, 'content-type': 'application/json' }, body: '{}' })
+  const ticketAnswer = await fetch(`${app}/api/relay/ticket`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: '{}' })
   const { ticket, url } = await ticketAnswer.json()
   const socket = new WebSocket(`${url}/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`)
   let ref = 0
@@ -210,14 +217,12 @@ A socket holds at most 100 live topics, and joins at most 10 a second in bursts 
 
 The app decides access, the relay holds the sockets, and the changes service reads the WAL and matches:
 
-1. A read with `Prefer: live` gives a live token in `Protobase-Live`: the read's conditions on the row alone, its fields and its `pg_current_snapshot()`, sealed and bound to the reader's sign-in session (see [Live tokens](/reference/live/#live-tokens)). No `Preference-Applied: live` means the read gives none, such as for a filter the change stream cannot match.
+1. A read with `Prefer: live` gives a live token in `Protobase-Live`: the read's conditions on the row alone, its fields and its `pg_current_snapshot()`, sealed and bound to the reader's sign-in session or API key (see [Live tokens](/reference/live/#live-tokens)). No `Preference-Applied: live` means the read gives none, such as for a filter the change stream cannot match.
 2. The client connects to the relay with a [ticket](/reference/realtime-relay/#tickets), `POST /api/relay/ticket`, at `<url>/websocket?vsn=2.0.0&ticket=<ticket>`, sends a heartbeat every 30 seconds, and joins a topic of its own named `live:<something>` with the token, and with a `cursor` beside it to resume.
 3. The relay checks the token and registers the live query with the app's changes service, from the token's snapshot or after the cursor.
 4. Each committed transaction with a change the query matches comes back on the topic as one `change` frame, with a cursor to resume after it.
 
 The changes service only matches the plain conditions the token holds; it never evaluates the app's access rules. What a token covers is what the reader's role reads, the same tenant, row filters and fields, and a role or membership change does not change a token already issued: [`live.refresh({ user })`](/reference/live/#refreshing-access) has the person's clients read again for new tokens.
-
-<gap>An API key or a personal access token cannot follow the change feed because live tokens and tickets for a caller without a sign-in session are not implemented.</gap>
 
 ### Which changes come
 
@@ -245,7 +250,7 @@ The cursor is the consumer's to keep, and nothing is acknowledged: a join with t
 | --- | --- | --- |
 | `phx_close` `{"reason": "expired"}` | The token's expiry passed, an hour after it was read at most. | Read a fresh token and join with it and the last cursor. |
 | `phx_close` `{"reason": "gap"}` | The changes service no longer holds every transaction after the cursor, or the query fell that far behind. | Read again from a new token, and join with it and no cursor. |
-| `phx_close` `{"reason": "revoked"}` | The token's session ended, such as by a sign-out or a ban. | Sign in again. |
+| `phx_close` `{"reason": "revoked"}` | The token's session ended, such as by a sign-out or a ban, or its API key was revoked. | Sign in again, or follow with a new key. |
 | `phx_close` `{"reason": "refused"}` | The service refused the registration, such as for a cursor that does not open. | As for `gap`. |
 | `phx_error` | The relay lost the changes service. | Nothing: the relay registers the query again after its last cursor once the service is back. |
 | The socket closes | | Connect again with a new ticket, and join with a fresh token and the last cursor. |
