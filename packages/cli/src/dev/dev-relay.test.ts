@@ -16,8 +16,9 @@ const resolved = vi.mocked(realtimeBinary)
 const stop = vi.fn(async () => undefined)
 const prepared = vi.mocked(prepareChangesDatabase)
 const changesStarted = vi.mocked(startDevChanges)
-const changesStop = vi.fn(async () => true)
 const changesRelease = vi.fn(async () => true)
+// As the service's own stop, which drops its slot once it ended.
+const changesStop = vi.fn(async () => changesRelease())
 const slot = 'protobase_dev_app_12345678'
 const devUrl = 'http://localhost:5173'
 const databaseUrl = 'postgres://protobase@127.0.0.1:5432/app'
@@ -175,6 +176,23 @@ describe('withDevRelay', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     await stopDevRelay()
     expect(changesRelease).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
+  it('still makes the last try at the slot of a service it could not stop', async () => {
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesStop.mockRejectedValueOnce(new Error('stop failed'))
+    await expect(stopDevRelay()).rejects.toThrow('stop failed')
+    expect(changesRelease).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the slot whose last try failed before the error reaches the stop', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesStop.mockResolvedValueOnce(false)
+    changesRelease.mockRejectedValueOnce(new Error('permission denied'))
+    await expect(stopDevRelay()).rejects.toThrow('permission denied')
+    expect(said.mock.calls.filter(([text]) => String(text).includes(`select pg_drop_replication_slot('${slot}')`))).toHaveLength(1)
     said.mockRestore()
   })
 
