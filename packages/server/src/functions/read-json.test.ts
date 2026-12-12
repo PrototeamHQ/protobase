@@ -22,9 +22,9 @@ describe('readJson', () => {
     expect(await problemOf(readJson(post('{"email":"nope","items":[{"quantity":0}]}'), schema))).toMatchObject({
       status: 400,
       slug: 'invalid-body',
-      detail: 'The request body is invalid: email: Invalid email address',
+      detail: 'The request is invalid: email: Invalid email address',
       errors: [{ field: 'email', message: 'Invalid email address' }, { field: 'items.0.quantity', message: expect.any(String) }],
     })
-    expect(await problemOf(readJson(post('[]'), schema))).toMatchObject({ detail: expect.stringMatching(/^The request body is invalid: Invalid input/) })
+    expect(await problemOf(readJson(post('[]'), schema))).toMatchObject({ detail: expect.stringMatching(/^The request is invalid: Invalid input/) })
   })
 })

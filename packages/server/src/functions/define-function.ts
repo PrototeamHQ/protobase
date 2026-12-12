@@ -8,7 +8,9 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
+import { readJson } from './read-json'
 import type { FunctionRecords } from './records'
+import { validate, type StandardSchema } from './validate'
 
 /** What every function gets: its name and the raw database. */
 export type PublicFunctionContext = {
@@ -132,6 +134,16 @@ export type ProtectedFunctionOptions = SharedOptions & {
 
 export type FunctionOptions = PublicFunctionOptions | ProtectedFunctionOptions
 
+/**
+ * The schema the request's JSON body must match, such as a zod object: the handler gets it parsed as `context.body`,
+ * typed by the schema. A body that is no JSON is a 400 `malformed-json` problem, one the schema refuses a 400
+ * `invalid-body` problem, and the handler does not run. The request still holds the raw body, as for checking a signature.
+ */
+export type BodyOption<Body> = { body: StandardSchema<Body> }
+
+/** What a function with a `body` schema gets: its context and the body the schema parsed. */
+export type WithBody<Context, Body> = Context & { body: Body }
+
 /** A function as `createAdmin` serves it: its options and what answers its requests. */
 export type ApiFunction =
   | { kind: 'function'; options: PublicFunctionOptions; handler: PublicFunctionHandler | FunctionApp<PublicFunctionContext> }
@@ -146,12 +158,27 @@ export type FunctionSource = ApiFunction | FunctionHandler | FunctionApp
  * to more, `{ public: true }` to anyone, as for a webhook. `{ supabase: true }` serves it at `/api/sb/functions/v1/<name>` too.
  */
 export function defineFunction(handler: FunctionHandler | FunctionApp): ApiFunction
+export function defineFunction<Body>(
+  options: PublicFunctionOptions & BodyOption<Body>,
+  handler: (request: Request, context: WithBody<PublicFunctionContext, Body>) => Response | Promise<Response>,
+): ApiFunction
 export function defineFunction(options: PublicFunctionOptions, handler: PublicFunctionHandler | FunctionApp<PublicFunctionContext>): ApiFunction
+export function defineFunction<Body>(
+  options: ProtectedFunctionOptions & BodyOption<Body>,
+  handler: (request: Request, context: WithBody<FunctionContext, Body>) => Response | Promise<Response>,
+): ApiFunction
 export function defineFunction(options: ProtectedFunctionOptions, handler: FunctionHandler | FunctionApp): ApiFunction
 export function defineFunction(first: FunctionOptions | FunctionHandler | FunctionApp, handler?: unknown): ApiFunction {
   if (handler === undefined) return { kind: 'function', options: {}, handler: first as FunctionHandler | FunctionApp }
-  return { kind: 'function', options: first, handler } as ApiFunction
+  const { body: schema, ...options } = first as FunctionOptions & Partial<BodyOption<unknown>>
+  if (!schema) return { kind: 'function', options, handler } as ApiFunction
+  if (typeof handler !== 'function') throw new Error('A function with a body schema takes a (request, context) handler, not an app')
+  return { kind: 'function', options, handler: withBody(schema, handler as FunctionHandler) } as ApiFunction
 }
+
+/** The handler that parses the body with `schema` before `handler` runs, leaving the request's own body unread. */
+const withBody = (schema: StandardSchema, handler: (request: Request, context: WithBody<FunctionContext, unknown>) => Response | Promise<Response>): FunctionHandler =>
+  async (request, context) => handler(request, { ...context, body: validate(schema, await readJson(request.clone())) })
 
 const isApp = (value: unknown): value is FunctionApp => typeof value === 'object' && value !== null && typeof (value as FunctionApp).fetch === 'function'
 

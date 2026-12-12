@@ -126,7 +126,15 @@ A refusal or a missing record rejects with the problem the REST API would answer
 
 ### Checking input
 
-`readJson(request, schema)` reads the body and checks it against a schema. It takes any [Standard Schema](https://standardschema.dev), such as zod 4, Valibot or ArkType. The result is typed. A body that is not JSON is a `400 malformed-json` problem. A body the schema refuses is a `400 invalid-body` problem with an `errors` list of `{ field, message }`. Without a schema, `readJson(request)` only parses the JSON.
+`defineFunction({ body: schema }, handler)` checks the JSON body against a schema before the handler runs, as `ready-for-pickup` above does, and hands it to the handler as `context.body`, typed by the schema with no annotation or cast. The schema can be any [Standard Schema](https://standardschema.dev), such as zod 4, Valibot or ArkType, that checks synchronously. A body that is not JSON is a `400 malformed-json` problem. A body the schema refuses is a `400 invalid-body` problem with an `errors` list of `{ field, message }`, and the handler does not run. The request keeps its raw body, for a [signature check](#public-functions-and-webhooks). A body schema takes a handler, not a Hono app.
+
+`validate(schema, value, code?)` checks any other value the same way, such as a query parameter, and answers it typed. A value the schema refuses is a `400` problem with `code` as its type, `invalid-body` unless given:
+
+```ts
+const id = validate(z.coerce.number().int().positive(), new URL(request.url).searchParams.get('id'), 'invalid-query')
+```
+
+`readJson(request, schema)` reads and checks the body inside the handler, and also takes a schema with asynchronous checks. Without a schema, `readJson(request)` only parses the JSON.
 
 ### Roles
 
