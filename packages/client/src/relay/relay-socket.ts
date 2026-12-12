@@ -63,6 +63,8 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
   let socket: RelaySocketLike | undefined
   let wanted = false
   let connecting = false
+  // Each ticket asked for; `stop` makes the one being asked for stale, so a new `start` asks for a fresh one.
+  let tickets = 0
   let wasOpen = false
   let failures = 0
   let overEvents = false
@@ -95,7 +97,9 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
   const connect = async () => {
     if (!wanted || socket || connecting) return
     connecting = true
+    const asked = ++tickets
     const got = await ticket().then((answer) => ({ answer }), (error: unknown) => ({ error }))
+    if (asked !== tickets) return
     connecting = false
     if (!wanted || socket) return
     if ('error' in got) {
@@ -166,6 +170,8 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
     stop: () => {
       wanted = false
       wasOpen = false
+      tickets++
+      connecting = false
       clearTimeout(retry)
       retry = undefined
       clearInterval(beat)

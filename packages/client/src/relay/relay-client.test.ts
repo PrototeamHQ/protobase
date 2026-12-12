@@ -114,6 +114,23 @@ describe('relayClient', () => {
     expect(client.joined('sb:room')).toBe(false)
   })
 
+  it('connects with the ticket asked for after a renewal, not one asked for before it that answers late', async () => {
+    const relay = fakeRelay()
+    const answers: ((ticket: string) => void)[] = []
+    const ticket = vi.fn(() => new Promise<{ ticket: string; url: string; channels: string[] }>((resolve) => answers.push((name) => resolve({ ticket: name, url: 'wss://relay.test/socket', channels: [] }))))
+    const client = relayClient({ ticket, socket: relay.open, events: relay.open, retryDelay: () => 1000, final: () => false })
+    client.follow({})
+    await vi.advanceTimersByTimeAsync(0)
+    // The person signed out while the ticket of their session was asked for.
+    client.renew()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ticket).toHaveBeenCalledTimes(2)
+    answers[1]!('visitor')
+    answers[0]!('person')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(relay.sockets.map((socket) => socket.url)).toEqual([socketAddress('wss://relay.test/socket', 'visitor')])
+  })
+
   it('leaves a topic left before the relay answered its join, once it answers', async () => {
     const { relay, client, open } = setup()
     client.follow({})
