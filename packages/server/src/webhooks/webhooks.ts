@@ -289,7 +289,9 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       return entry ? [resourceChange(entry.model, change)] : []
     })
 
-  const dispatchRows = async (db: Db, rows: readonly CapturedRow[]) => {
+  // Without `records`, the changes' history and live notices are left out: the parts a change alone can be refused by
+  // that nothing after it waits on.
+  const dispatchRows = async (db: Db, rows: readonly CapturedRow[], records = true) => {
     const changes = changesOf(rows)
     const deliveriesOf = await changeDeliveries(db)
     const deliveries: Delivery[] = []
@@ -307,19 +309,38 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     await db.transaction().execute(async (trx) => {
       await queueDeliveries(trx, deliveries)
       await dispatchChange.enqueueMany(trx, failures.map(({ change, subscription }) => ({ payload: { change, ...(subscription !== undefined && { subscription }) } })))
-      await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
-      await writeNotices(trx, schema, liveNotices(models, changes))
+      if (records) {
+        await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
+        await writeNotices(trx, schema, liveNotices(models, changes))
+      }
       await onChanges?.(trx, changes)
       await deleteOutbox(trx, schema, rows.map((row) => row.id))
     })
     for (const { error } of failures) log(`events kept as failed (webhooks.dispatch-change): ${error.message}`)
   }
 
-  // A row that fails alone as well, taken out of the outbox so later changes flow: its change queued on its own, which
-  // queues its deliveries and is kept as failed when that fails too, or reported and dropped when it is too large to
-  // keep as a job. Its history, notices and relay commands are not written.
-  const setAside = async (db: Db, row: CapturedRow, error: Error) => {
+  // The error of a dispatch of these rows that would recur, or none when it went through; any other error throws.
+  const recurringError = (db: Db, rows: readonly CapturedRow[], attempt: number, records = true) =>
+    dispatchRows(db, rows, records).then(
+      () => undefined,
+      (error: unknown) => {
+        if (!recurs(error, attempt)) throw error
+        return error as Error
+      },
+    )
+
+  // A row that fails alone as well, taken out of the outbox so later changes flow. First it is dispatched without its
+  // history and live notice, so its deliveries keep their place in their order and the app's change hooks still see it.
+  // When that fails too, its change is queued on its own, which queues its deliveries and is kept as failed when that
+  // fails, or reported and dropped when it is too large to keep as a job; then its relay commands and change hooks are
+  // not run either.
+  const setAside = async (db: Db, row: CapturedRow, error: Error, attempt: number) => {
     const [change] = changesOf([row])
+    const what = change ? `The change of ${change.resource} ${change.key}` : `The ${row.resource} change`
+    if (change && !(await recurringError(db, [row], attempt, false))) {
+      log(`change dispatched without its history and live notice: ${what} could not be written whole: ${error.message}`)
+      return
+    }
     const kept = await db.transaction().execute(async (trx) => {
       await deleteOutbox(trx, schema, [row.id])
       if (!change) return false
@@ -332,20 +353,9 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
         },
       )
     })
-    const what = change ? `The change of ${change.resource} ${change.key}` : `The ${row.resource} change`
     if (kept) log(`change set aside (webhooks.dispatch-change): ${what} could not be dispatched: ${error.message}`)
     else deps.report(new Error(`${what} (outbox row ${row.id}) could not be dispatched and was dropped: ${error.message}`))
   }
-
-  // The error of a dispatch of these rows that would recur, or none when it went through; any other error throws.
-  const recurringError = (db: Db, rows: readonly CapturedRow[], attempt: number) =>
-    dispatchRows(db, rows).then(
-      () => undefined,
-      (error: unknown) => {
-        if (!recurs(error, attempt)) throw error
-        return error as Error
-      },
-    )
 
   // A batch, bounded by rows and bytes; one that fails with an error that would recur is tried one row at a time, and
   // a row that still fails is set aside. Rows of one transaction are then dispatched as changes of their own.
@@ -355,13 +365,13 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     const error = await recurringError(db, rows, attempt)
     if (!error) return more
     if (rows.length === 1) {
-      await setAside(db, rows[0]!, error)
+      await setAside(db, rows[0]!, error, attempt)
       return more
     }
     for (const row of rows) {
       if (signal.aborted) return false
       const alone = await recurringError(db, [row], attempt)
-      if (alone) await setAside(db, row, alone)
+      if (alone) await setAside(db, row, alone, attempt)
     }
     return more
   }

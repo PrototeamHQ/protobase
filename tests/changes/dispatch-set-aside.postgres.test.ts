@@ -55,7 +55,7 @@ describe.skipIf(!(await serverReachable()))('a change that can never be dispatch
   const noticed = async () => (await sql<{ record_key: string }>`select record_key from changes.notices order by id`.execute(db)).rows.map((row) => row.record_key)
   const createdKeys = () => created.map((event) => event.data.key).sort()
 
-  it('sets aside a change the database refuses on every try, delivering its events, and dispatches the others of its batch', async () => {
+  it('dispatches a change whose notice the database refuses on every try without it, delivering its events, and the others of its batch', async () => {
     // The notice of note 2 is over a limit of the database, whichever batch writes it.
     await database.exec(`
       create function refuse_note_2() returns trigger language plpgsql as $$
@@ -69,9 +69,9 @@ describe.skipIf(!(await serverReachable()))('a change that can never be dispatch
     await sql`insert into notes (body) values ('one'), ('two'), ('three')`.execute(db)
     await until(async () => expect(await outboxSize()).toBe(0))
     expect(await noticed()).toEqual(['1', '3'])
-    // Its change is queued on its own, which delivers its events.
+    // Its events are queued in their place, without its notice.
     await until(() => expect(createdKeys()).toEqual(['1', '2', '3']))
-    expect(logged).toContainEqual(expect.stringMatching(/^change set aside \(webhooks\.dispatch-change\): The change of notes 2 could not be dispatched: value too large$/))
+    expect(logged).toContainEqual(expect.stringMatching(/^change dispatched without its history and live notice: The change of notes 2 could not be written whole: value too large$/))
     expect(reported).toEqual([])
     await database.exec('drop trigger refuse_note_2 on changes.notices')
   })
