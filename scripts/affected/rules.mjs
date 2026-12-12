@@ -45,6 +45,8 @@ export const edges = [
   { from: ['packages/cli/tests/support/auth-project.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
   // The no-resources test builds and serves a copy of the scratch app, with the admin app it bundles.
   { from: ['packages/cli/tests/doctor/no-resources.integration.test.ts'], loads: cliModuleFiles, reads: ['tests/apps/scratch/**'] },
+  // The test of protobase dev on the project's own PostgreSQL serves a copy of the scratch app.
+  { from: ['packages/cli/tests/dev/dev-own-postgres.portable.test.ts'], loads: cliModuleFiles, reads: ['tests/apps/scratch/**'] },
   // The doctor's database-free test loads the real-estate app's config and reads its migrations by path.
   { from: ['packages/cli/src/doctor/run-without-database.test.ts'], reads: ['tests/apps/real-estate/**'] },
   // The Supabase move's test imports into a new scratch app and serves it with `protobase dev`, with pg_dump and psql
@@ -175,7 +177,9 @@ export const postgresSuite = [
   // The realtime channels against a real relay and changes service, and the releases of those the suite runs.
   'packages/client/src/{realtime,relay}/**',
   'packages/server/src/live/token/**',
-  'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket-route}.ts',
+  'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket,ticket-route}.ts',
+  // A personal access token's change feed, ended by the triggers its revoke or ban fires.
+  'packages/server/src/relay/{access-tokens-sql,session-revocations-sql}.ts',
   'packages/server/src/rest/live/**',
   'packages/cli/src/dev/realtime-release.json',
   'test-support/changes-binary.ts',

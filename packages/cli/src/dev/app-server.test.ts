@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -27,6 +27,10 @@ describe('the dev server', () => {
   let url: string
 
   beforeAll(async () => {
+    mkdirSync(path.join(dir, '.protobase', 'postgres'), { recursive: true })
+    writeFileSync(path.join(dir, '.protobase', 'postgres', 'password'), 'secret\n')
+    writeFileSync(path.join(dir, '.env'), 'PROTOBASE_SECRET=secret\n')
+    writeFileSync(path.join(dir, 'notes.txt'), 'notes\n')
     const apiPort = await listen(api)
     vite = await createAppServer({ appDir: dir, projectDir: dir, extensions: [], port: 0, cacheDir: path.join(dir, '.vite'), allowedHosts: [] }, [apiForward(() => Promise.resolve(apiPort), 1)])
     front.on('request', vite.middlewares)
@@ -53,5 +57,12 @@ describe('the dev server', () => {
       const response = await preflight(origin)
       expect(response.headers.get('access-control-allow-origin')).toBeNull()
     }
+  })
+
+  it("serves the project's files but not its PostgreSQL's password, nor what Vite keeps back", async () => {
+    const served = (file: string) => fetch(`${url}/@fs${path.join(dir, file).split(path.sep).join('/').replace(/^(?!\/)/, '/')}`).then((response) => response.status)
+    expect(await served('notes.txt')).toBe(200)
+    expect(await served('.protobase/postgres/password')).toBe(403)
+    expect(await served('.env')).toBe(403)
   })
 })

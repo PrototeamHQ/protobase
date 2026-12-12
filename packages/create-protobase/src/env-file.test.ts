@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { databaseUrl, envFile, withDatabasePort, withDatabaseUrl, withoutPassword } from './env-file'
+import { databaseUrl, envFile, withDatabasePort, withDatabaseUrl, withoutDatabaseUrl, withoutPassword } from './env-file'
 
 const example = [
   '# The app settings',
@@ -32,6 +32,22 @@ describe('withDatabaseUrl', () => {
     const moved = withDatabaseUrl(example, 'postgres://shop@db.example.com:5432/shop').split('\n')
     expect(moved[1]).toBe('DATABASE_URL=postgres://shop@db.example.com:5432/shop')
     expect(moved.filter((_, i) => i !== 1)).toEqual(example.split('\n').filter((_, i) => i !== 1))
+  })
+})
+
+describe('withoutDatabaseUrl', () => {
+  it('comments DATABASE_URL out, saying the project runs its own PostgreSQL, and keeps every other line', () => {
+    const lines = withoutDatabaseUrl(example).split('\n')
+    expect(lines.slice(1, 4)).toEqual([
+      "# Unset, protobase dev and the db:* scripts run the project's own PostgreSQL in .protobase/postgres; set it to use a",
+      '# Postgres database of yours instead.',
+      '# DATABASE_URL=postgres://user:password@localhost:5432/database',
+    ])
+    expect([lines[0], ...lines.slice(4)]).toEqual(example.split('\n').filter((_, i) => i !== 1))
+  })
+
+  it('refuses a file without it', () => {
+    expect(() => withoutDatabaseUrl('PROTOBASE_SECRET=x\n')).toThrow('.env.example has no DATABASE_URL')
   })
 })
 

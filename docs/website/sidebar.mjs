@@ -37,6 +37,12 @@ export const features = [
   'features/releases',
 ]
 
+// The Integrate page, which opens the Integrate group: using an app from outside it, such as from a backend or a script.
+export const integratePage = 'integrate'
+
+// The Integrate group's pages, each leading with examples, then explaining them; their reference pages keep the details.
+export const integrate = ['integrate/change-feed']
+
 export const guides = [
   'guides/existing-database',
   'guides/table-to-admin',

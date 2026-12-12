@@ -1,6 +1,7 @@
 import { createServer, type Logger } from 'vite'
 import { layoutCheck } from '../build/layout-check'
 import { extensionImports, type Extension } from '../project/extensions'
+import { protobaseFolder } from '../project/protobase-folder'
 import type { ServerPackage } from './server-package'
 
 export type ApiViteOptions = { projectDir: string; extensions: Extension[]; cacheDir?: string }
@@ -17,7 +18,9 @@ export const createApiVite = (options: ApiViteOptions, resolution: ServerPackage
     ...(logger && { customLogger: logger }),
     ...(options.cacheDir && { cacheDir: options.cacheDir }),
     appType: 'custom',
-    server: { middlewareMode: true, hmr: false, ws: false },
+    // What Protobase generates in .protobase is no source of the API, and the project's own PostgreSQL writes its data
+    // there as it runs: a change there reloads nothing. Vite adds these to its own ignored folders.
+    server: { middlewareMode: true, hmr: false, ws: false, watch: { ignored: [`**/${protobaseFolder}/**`] } },
     optimizeDeps: { noDiscovery: true, include: [] },
     resolve: { dedupe: resolution.dedupe },
     // JSX as @vitejs/plugin-react sets it for the dev server's page, whatever the project's tsconfig says; the plugin's
