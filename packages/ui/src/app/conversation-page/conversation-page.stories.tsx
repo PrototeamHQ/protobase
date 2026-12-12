@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type AuthSession, type LiveHandlers, type OrganizationPerson } from '@protobase/client'
+import { createStaticSession, type AuthSession, type OrganizationPerson } from '@protobase/client'
 import { f, resource, view, type ConversationPageModel } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
+import { fakeRelay } from '../testing/fake-relay'
 
 const meta = { title: 'Record page/Conversation page', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -108,12 +109,10 @@ const rows = () => ({
   ],
 })
 
-/** The rows the fake server holds and the page's live stream, so a play can change the conversation as others do. */
+/** The rows the fake server holds and the page's relay, so a play can change the conversation as others do. */
 let stored: Record<string, Array<Record<string, unknown>>> = {}
-const listeners = new Set<LiveHandlers>()
-const tell = (operation: 'create' | 'update' | 'delete', key: string) => {
-  for (const listener of listeners) listener.onChanges([{ resource: 'messages', key, operation }])
-}
+const relay = fakeRelay()
+const tell = (operation: 'create' | 'update' | 'delete', key: string) => relay.push([{ resource: 'messages', key, operation }])
 
 const Chat = ({ url, keepsPosition = true }: { url: string; keepsPosition?: boolean }) => {
   const position = keepsPosition ? readPosition : undefined
@@ -123,6 +122,7 @@ const Chat = ({ url, keepsPosition = true }: { url: string; keepsPosition?: bool
       views: [channelsView(position).toModel(channels.toModel()), directMessagesView.toModel(directMessages.toModel()), hidden('messages').toModel(), hidden('read_positions').toModel()],
       rows: rows(),
       bottomBar: { label: 'Chat', items: [{ kind: 'resource', resource: 'channels', label: 'Channels' }] },
+      relay,
       // Like the server, a create stamps its author and a message its time
       beforeWrite: (name, row) => {
         if (name === 'messages' && !row.sent_at) Object.assign(row, { author_id: 'u-maya', sent_at: new Date().toISOString(), edited_at: null })
@@ -130,13 +130,7 @@ const Chat = ({ url, keepsPosition = true }: { url: string; keepsPosition?: bool
       },
     })
     stored = created.rows
-    return {
-      ...created.client,
-      live: (handlers: LiveHandlers) => {
-        listeners.add(handlers)
-        return () => void listeners.delete(handlers)
-      },
-    }
+    return created.client
   })
   return (
     <div className="h-screen">

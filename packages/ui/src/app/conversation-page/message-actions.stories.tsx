@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
-import { ApiError, createStaticSession, type Client, type AuthSession, type LiveHandlers, type OrganizationPerson } from '@protobase/client'
+import { ApiError, createStaticSession, type Client, type AuthSession, type OrganizationPerson } from '@protobase/client'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -175,7 +175,6 @@ const Chat = ({ url }: { url: string }) => {
         if (name === 'messages' && stored.messages!.find((row) => String(row.id) === String(key))?.author_id !== 'u-maya') throw refusal('Only its author deletes a message')
         return created.client.remove(...args)
       },
-      live: (_handlers: LiveHandlers) => () => undefined,
     }
   })
   return (
