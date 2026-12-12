@@ -1,5 +1,5 @@
 import type { PeopleEvent } from '@protobase/schema/internal'
-import { peopleChannel } from './presence-commands'
+import { peopleChannel } from './people-channel'
 import type { PublishCommand } from './relay-commands'
 
 /**

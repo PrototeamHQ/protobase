@@ -42,6 +42,14 @@ describe('followPresence', () => {
     expect(presence.get()).toEqual({ u1: 'offline' })
   })
 
+  it("applies presence_changed on an organization's people channel", async () => {
+    const { presence, relay } = setup([{ user_id: 'u1', status: 'online', since: at(2) }])
+    presence.show(['u1'])
+    await flush()
+    relay.handlers.onPublished!({ channel: 'people/acme', event: 'presence_changed', payload: { user: 'u1', status: 'away', at: at(3) } })
+    expect(presence.get()).toEqual({ u1: 'away' })
+  })
+
   it('reads everyone shown again after the relay reconnects, and shows none once stopped', async () => {
     const { list, presence, relay, stop } = setup([])
     presence.show(['u1', 'u2'])

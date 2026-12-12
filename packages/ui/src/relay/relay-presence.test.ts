@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNewer, presenceFilter, presenceReport } from './relay-presence'
+import { isNewer, isPresenceChannel, presenceFilter, presenceReport } from './relay-presence'
 
 describe('presenceReport', () => {
   it('reads a presence_changed payload, and a record by its fields', () => {
@@ -34,5 +34,14 @@ describe('presenceFilter', () => {
 
   it('asks for everyone in one in()', () => {
     expect(presenceFilter('user_id', ['u1', 'u"2'])).toBe('in(user_id, "u1", "u\\"2")')
+  })
+})
+
+describe('isPresenceChannel', () => {
+  it("is people and an organization's people channel, not a record's channel", () => {
+    expect(isPresenceChannel('people')).toBe(true)
+    expect(isPresenceChannel('people/acme')).toBe(true)
+    expect(isPresenceChannel('peoples/1')).toBe(false)
+    expect(isPresenceChannel('conversations/7')).toBe(false)
   })
 })

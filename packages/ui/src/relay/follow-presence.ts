@@ -1,7 +1,7 @@
 import type { Client } from '@protobase/client'
 import type { PresenceStore } from '../presence/presence'
 import type { RelayStore } from './relay-store'
-import { isNewer, peopleChannel, presenceEvent, presenceFilter, presenceReport, type PresenceReport } from './relay-presence'
+import { isNewer, isPresenceChannel, presenceEvent, presenceFilter, presenceReport, type PresenceReport } from './relay-presence'
 
 /** The presence resource and its fields, as `/meta` names them with the relay. */
 export type PresenceFields = { resource: string; user: string; status: string; at: string }
@@ -12,9 +12,9 @@ const perRead = 100
 /**
  * Keeps the relay's presence in the page's presence store until the returned function is called: the presence records
  * of the people the page shows, read once for those it did not read yet, in reads of up to 100 people, again for
- * everyone after the relay reconnects, and each `presence_changed` on `people` applied as it comes. A report that began
- * earlier than the one known, such as a read that answers late, changes nothing. A read that fails is reported, and its
- * people read again with the next reconnect.
+ * everyone after the relay reconnects, and each `presence_changed` applied as it comes, on `people` or an
+ * organization's `people/<organization>`. A report that began earlier than the one known, such as a read that answers
+ * late, changes nothing. A read that fails is reported, and its people read again with the next reconnect.
  */
 export const followPresence = (client: Client, fields: PresenceFields, presence: PresenceStore, relay: RelayStore) => {
   const known = new Map<string, PresenceReport>()
@@ -65,7 +65,7 @@ export const followPresence = (client: Client, fields: PresenceFields, presence:
       read(presence.shown())
     }),
     relay.onPublished((published) => {
-      if (published.channel !== peopleChannel || published.event !== presenceEvent) return
+      if (!isPresenceChannel(published.channel) || published.event !== presenceEvent) return
       const report = presenceReport(published.payload)
       if (report) apply([report])
     }),

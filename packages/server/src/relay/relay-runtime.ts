@@ -12,7 +12,7 @@ import { channelAccess } from '../realtime/channel-access'
 import { callsCommands } from './calls-commands'
 import { audienceChannels, changeCommands, openChannels } from './change-commands'
 import { channelMembers, coMembers } from './members-sql'
-import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
+import { mergedAudience, organizationAudience, presenceOrganizations } from './organization-audience'
 import { organizationMembersOf } from './organization-members'
 import { organizationMoves, type MemberPair } from './organization-moves'
 import { peopleCommands } from './people-commands'
@@ -26,7 +26,7 @@ import { supabaseJoinRoutes } from './supabase-join-route'
 import { relayJobs } from './relay-jobs'
 import { relayModels } from './relay-models'
 import { publicChannels } from './public-channels'
-import type { RealtimeRelaySettings } from './relay-options'
+import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { sessionEnd } from './session-end'
 import { ticketRoutes } from './ticket-route'
 
@@ -43,18 +43,18 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const ends = sessionEnd(auth)
   const moves = async (db: Db, pairs: readonly MemberPair[], id: string) => (organizations ? organizationMoves(db, models, organizations, pairs, id) : [])
   const commands = relayClient(options)
-  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves })
+  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, requestBytes: options.requestBytes ?? defaultRequestBytes })
 
   // The batch's commands, each change's audience read once in the dispatch's transaction: the members tables and the
   // organizations' members, and which open channels' records the anonymous role reads as they stand now, after every
-  // change of the batch.
+  // change of the batch. Presence reads only which organizations hear of it, never their members.
   const onChanges = async (trx: Db, changes: readonly ResourceChange[]) => {
     const channels = audienceChannels(models, changes)
     const wide = await organizationAudience(trx, models, organizations, changes, channels)
     const members = mergedAudience(await channelMembers(trx, models, channels), wide.channels)
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, changes))
     const people = presencePeople(models, changes)
-    const present = mergedAudience(await coMembers(trx, models, people), await organizationCoMembers(trx, models, organizations, people))
+    const present = { coMembers: await coMembers(trx, models, people), organizations: await presenceOrganizations(trx, models, organizations, people) }
     await jobs.queue(trx, [...changeCommands(models, changes, members, open, wide.organizations), ...presenceCommands(models, changes, present)])
   }
 

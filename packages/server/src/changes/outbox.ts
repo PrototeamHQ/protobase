@@ -39,16 +39,37 @@ export const parseColumns = (text: string | null, model?: ResourceModel): Row | 
 
 type OutboxRow = Omit<CapturedRow, 'old' | 'new' | 'actor'> & { old: string | null; new: string | null; actor: string | null }
 
+const capturedRows = (models: readonly ResourceModel[], rows: readonly OutboxRow[]): CapturedRow[] => {
+  const byName = new Map(models.map((model) => [model.name, model]))
+  return rows.map(({ id, transaction, resource, op, old, new: columns, changed, actor, databaseRole, at }) => {
+    const model = byName.get(resource)
+    return { id, transaction, resource, op, old: parseColumns(old, model), new: parseColumns(columns, model), changed, actor: actor === null ? null : JSON.parse(actor), databaseRole, at }
+  })
+}
+
+const outboxColumns = sql`"id"::text as id, "transaction"::text as transaction, "resource", "op", "old"::text as old, "new"::text as new, "changed",
+  "actor"::text as actor, "database_role" as "databaseRole", to_char("created_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at`
+
 /** The oldest `limit` rows of the outbox that committed, in id order. */
 export const readOutbox = async (db: Db, schema: string, models: readonly ResourceModel[], limit: number): Promise<CapturedRow[]> => {
-  const byName = new Map(models.map((model) => [model.name, model]))
-  const { rows } = await sql<OutboxRow>`select "id"::text as id, "transaction"::text as transaction, "resource", "op", "old"::text as old, "new"::text as new, "changed",
-      "actor"::text as actor, "database_role" as "databaseRole", to_char("created_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at
+  const { rows } = await sql<OutboxRow>`select ${outboxColumns}
     from ${sql.raw(`${quoteIdent(schema)}."outbox"`)} where "dispatch_after" <= now() order by "id" limit ${limit}`.execute(db)
-  return rows.map((row) => {
-    const model = byName.get(row.resource)
-    return { ...row, old: parseColumns(row.old, model), new: parseColumns(row.new, model), actor: row.actor === null ? null : JSON.parse(row.actor) }
-  })
+  return capturedRows(models, rows)
+}
+
+/**
+ * The oldest rows of the outbox that committed, in id order: at most `limit`, and no more once their `old` and `new`
+ * take `bytes` as stored, the first always. `more` when rows may be left, as the limit or the bytes cut the batch.
+ */
+export const readOutboxBatch = async (db: Db, schema: string, models: readonly ResourceModel[], limit: number, bytes: number) => {
+  // The sizes come from the stored values, so rows past the bound are never read whole.
+  const { rows } = await sql<OutboxRow & { available: number }>`select ${outboxColumns}, "available" from (
+      select o.*, count(*) over ()::int as "available",
+        coalesce(sum(coalesce(pg_column_size(o."old"), 0) + coalesce(pg_column_size(o."new"), 0)) over (order by o."id" rows between unbounded preceding and 1 preceding), 0) as "before"
+      from (select * from ${sql.raw(`${quoteIdent(schema)}."outbox"`)} where "dispatch_after" <= now() order by "id" limit ${limit}) o
+    ) o where "before" < ${bytes} order by "id"`.execute(db)
+  const available = rows[0]?.available ?? 0
+  return { rows: capturedRows(models, rows), more: available === limit || rows.length < available }
 }
 
 /** Removes dispatched rows from the outbox. */

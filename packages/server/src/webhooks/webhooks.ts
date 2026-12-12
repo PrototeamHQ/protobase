@@ -1,9 +1,9 @@
 import type { Db, ScopedDb } from '@protobase/query'
 import { capturedBy, dispatchJobName } from '../changes/capture-sql'
-import { coalesce } from '../changes/coalesce'
+import { coalesce, type CapturedRow } from '../changes/coalesce'
 import { EventCodeError } from '../changes/event-code-error'
 import { eventMatcher } from '../changes/match-events'
-import { deleteOutbox, readOutbox } from '../changes/outbox'
+import { deleteOutbox, readOutboxBatch } from '../changes/outbox'
 import { currentChange, resourceChange, type ResourceChange } from '../changes/resource-change'
 import type { Deps } from '../deps'
 import type { ApiFunction } from '../functions/define-function'
@@ -13,7 +13,10 @@ import { defineJob } from '../jobs/define-job'
 import { liveNotices } from '../live/live-notices'
 import { writeNotices } from '../live/notices-sql'
 import { FatalJobError } from '../jobs/run-job'
+import { maxPayloadBytes, PayloadTooLarge, payloadBytes } from '../jobs/payload-size'
+import { unfinishedGroups } from '../jobs/unfinished-groups'
 import { attemptDelivery, type AttemptResult } from './attempt'
+import { recurs } from './recurring-error'
 import { maxTries, nextRetryDelay } from './retry-schedule'
 import { subscriptionProblems, subscriptionRouter } from './route-events'
 import { eventChange, subscriberEvents } from './subscriber-view'
@@ -66,6 +69,9 @@ type Failure = { change: ResourceChange; subscription: string; error: EventCodeE
 /** Outbox rows one dispatch reads at a time. */
 const batchSize = 500
 
+/** The most their old and new columns take as stored, past which a dispatch reads no more rows; a larger row is read alone. */
+const batchBytes = 4 * 1024 * 1024
+
 /** Receivers tried at once by one worker process, for each of the delivery jobs. */
 const parallelAttempts = 16
 
@@ -82,7 +88,9 @@ const deliveryGroup = ({ subscription, change }: Delivery) => `${subscription.na
  *   time: it turns the committed outbox rows into events and, in one transaction, queues a job for every delivery,
  *   keeps the changes of resources with history, writes the live notices and deletes the rows. It never waits on a
  *   receiver, so a slow one holds back no notice. A process that dies before that commits leaves the rows and queues
- *   nothing, and the job's retry queues them, under the same `webhook-id`.
+ *   nothing, and the job's retry queues them, under the same `webhook-id`. A batch is bounded by rows and bytes, and one
+ *   that fails with an error that would recur is dispatched a row at a time, a row that still fails set aside, so one
+ *   change never holds back the later ones.
  * - `webhooks.dispatch-change`, one change whose app code threw in dispatch: an event's `match` or filter, a
  *   subscription's `when`, or an access rule of its roles. Kept as failed, so dispatch moves on to later changes; a
  *   retry after the fix queues the change's deliveries. An access rule's failure keeps the change for that subscription
@@ -181,7 +189,10 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       if (result.ok) return
       const delay = result.final ? undefined : nextRetryDelay(payload.attempt, result.retryAfterMs)
       if (delay === undefined) throw new FatalJobError(result.error)
-      await deliver.enqueue(db, { ...payload, event, attempt: payload.attempt + 1, lastError: result.error }, { key: deliveryKey(payload), delay })
+      // The error is left out of a retry it would take over the payload limit, which the delivery fit within.
+      const retry = { ...payload, event, attempt: payload.attempt + 1, lastError: result.error }
+      const { lastError: _, ...bare } = retry
+      await deliver.enqueue(db, payloadBytes(retry) <= maxPayloadBytes ? retry : bare, { key: deliveryKey(payload), delay })
     },
   })
 
@@ -276,13 +287,31 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     },
   })
 
-  const dispatchBatch = async (db: Db) => {
-    const rows = await readOutbox(db, schema, models, batchSize)
-    if (rows.length === 0) return 0
-    const changes = coalesce(rows, keyColumns).flatMap((change) => {
+  // The app's change hooks (workflow triggers, derived state, effects intake, relay) for a change set aside, tried on
+  // their own and kept as failed when they keep failing, to retry once the cause is fixed. A record's changes reach the
+  // hooks in order: while one waits here, the record's later changes queue theirs behind it.
+  const changeHooks = defineJob<{ change: ResourceChange }>({
+    name: 'webhooks.change-hooks',
+    ordered: true,
+    timeout: '5 minutes',
+    run: async ({ change: kept }, { db }) => {
+      const change = currentChange(modelOf(kept.resource), kept)
+      await db.transaction().execute((trx) => onChanges!(trx, [change]))
+    },
+  })
+
+  const changesOf = (rows: readonly CapturedRow[]) =>
+    coalesce(rows, keyColumns).flatMap((change) => {
       const entry = deps.registry.find(change.resource)
       return entry ? [resourceChange(entry.model, change)] : []
     })
+
+  // What a dispatch writes: everything (`whole`); all but the changes' history and live notices, which nothing after
+  // them waits on (`unrecorded`); or only their deliveries, with the change hooks queued to run apart (`deliveries`).
+  type Parts = 'whole' | 'unrecorded' | 'deliveries'
+
+  const dispatchRows = async (db: Db, rows: readonly CapturedRow[], parts: Parts = 'whole') => {
+    const changes = changesOf(rows)
     const deliveriesOf = await changeDeliveries(db)
     const deliveries: Delivery[] = []
     const failures: (Omit<Failure, 'subscription'> & { subscription?: string })[] = []
@@ -299,13 +328,89 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     await db.transaction().execute(async (trx) => {
       await queueDeliveries(trx, deliveries)
       await dispatchChange.enqueueMany(trx, failures.map(({ change, subscription }) => ({ payload: { change, ...(subscription !== undefined && { subscription }) } })))
-      await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
-      await writeNotices(trx, schema, liveNotices(models, changes))
-      await onChanges?.(trx, changes)
+      if (parts === 'whole') {
+        await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
+        await writeNotices(trx, schema, liveNotices(models, changes))
+      }
+      await runHooks(trx, changes, parts === 'deliveries')
       await deleteOutbox(trx, schema, rows.map((row) => row.id))
     })
     for (const { error } of failures) log(`events kept as failed (webhooks.dispatch-change): ${error.message}`)
-    return rows.length
+  }
+
+  // The error of a dispatch of these rows that would recur, or none when it went through; any other error throws.
+  const recurringError = (db: Db, rows: readonly CapturedRow[], attempt: number, parts: Parts = 'whole') =>
+    dispatchRows(db, rows, parts).then(
+      () => undefined,
+      (error: unknown) => {
+        if (!recurs(error, attempt)) throw error
+        return error as Error
+      },
+    )
+
+  const hooksGroup = (change: ResourceChange) => `${change.resource}:${change.key}`
+  const queueHooks = (db: Db, changes: readonly ResourceChange[]) =>
+    changeHooks.enqueueMany(db, changes.map((change) => ({ payload: { change }, options: { group: hooksGroup(change) } })))
+
+  // The change hooks of these changes, in the dispatch's transaction, but queued behind a record's earlier changes
+  // whose hooks wait as `webhooks.change-hooks` jobs, or all of them queued with `queued`.
+  const runHooks = async (db: Db, changes: readonly ResourceChange[], queued: boolean) => {
+    if (!onChanges) return
+    const waiting = queued ? undefined : await unfinishedGroups(db, changeHooks.name, changes.map(hooksGroup))
+    const behind = waiting ? changes.filter((change) => waiting.has(hooksGroup(change))) : changes
+    await onChanges(db, changes.filter((change) => !behind.includes(change)))
+    await queueHooks(db, behind)
+  }
+
+  // A row that fails alone as well, taken out of the outbox so later changes flow, its deliveries queued in their place
+  // in their order where they can be. First it is dispatched without its history and live notice. When that fails too,
+  // its deliveries are queued with its change hooks as a `webhooks.change-hooks` job, retried on its own. When even
+  // that fails, its change is queued on its own, which queues its deliveries and is kept as failed when that fails, with
+  // its change hooks as their own job, or reported and dropped when it is too large to keep as a job.
+  const setAside = async (db: Db, row: CapturedRow, error: Error, attempt: number) => {
+    const [change] = changesOf([row])
+    const what = change ? `The change of ${change.resource} ${change.key}` : `The ${row.resource} change`
+    if (change && !(await recurringError(db, [row], attempt, 'unrecorded'))) {
+      log(`change dispatched without its history and live notice: ${what} could not be written whole: ${error.message}`)
+      return
+    }
+    if (change && onChanges && !(await recurringError(db, [row], attempt, 'deliveries'))) {
+      log(`change dispatched with its change hooks set aside (webhooks.change-hooks): ${what} could not be written whole: ${error.message}`)
+      return
+    }
+    const kept = await db.transaction().execute(async (trx) => {
+      await deleteOutbox(trx, schema, [row.id])
+      if (!change) return false
+      // Refused before they write anything, so the transaction goes on.
+      return dispatchChange.enqueue(trx, { change }).then(() => (onChanges ? queueHooks(trx, [change]) : undefined)).then(
+        () => true,
+        (refusal: unknown) => {
+          if (!(refusal instanceof PayloadTooLarge)) throw refusal
+          return false
+        },
+      )
+    })
+    if (kept) log(`change set aside (webhooks.dispatch-change): ${what} could not be dispatched: ${error.message}`)
+    else deps.report(new Error(`${what} (outbox row ${row.id}) could not be dispatched and was dropped: ${error.message}`))
+  }
+
+  // A batch, bounded by rows and bytes; one that fails with an error that would recur is tried one row at a time, and
+  // a row that still fails is set aside. Rows of one transaction are then dispatched as changes of their own.
+  const dispatchBatch = async (db: Db, attempt: number, signal: AbortSignal) => {
+    const { rows, more } = await readOutboxBatch(db, schema, models, batchSize, batchBytes)
+    if (rows.length === 0) return false
+    const error = await recurringError(db, rows, attempt)
+    if (!error) return more
+    if (rows.length === 1) {
+      await setAside(db, rows[0]!, error, attempt)
+      return more
+    }
+    for (const row of rows) {
+      if (signal.aborted) return false
+      const alone = await recurringError(db, [row], attempt)
+      if (alone) await setAside(db, row, alone, attempt)
+    }
+    return more
   }
 
   const dispatch = defineJob({
@@ -316,8 +421,8 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     retryDelay: '1 second',
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
-    run: async (_payload, { db, signal }) => {
-      while ((await dispatchBatch(db)) === batchSize && !signal.aborted);
+    run: async (_payload, { db, signal, job }) => {
+      while ((await dispatchBatch(db, job.attempt, signal)) && !signal.aborted);
     },
   })
 
@@ -339,5 +444,5 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     run: async (_payload, { db }) => table!.subscriptions.prune(db),
   })
 
-  return { jobs: [dispatch, dispatchChange, deliver, deliverOrdered, ...(table ? [sendTest] : []), ...(table?.subscriptions.deliveryLog ? [pruneLog] : [])] }
+  return { jobs: [dispatch, dispatchChange, ...(onChanges ? [changeHooks] : []), deliver, deliverOrdered, ...(table ? [sendTest] : []), ...(table?.subscriptions.deliveryLog ? [pruneLog] : [])] }
 }

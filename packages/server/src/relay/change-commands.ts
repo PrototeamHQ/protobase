@@ -2,7 +2,7 @@ import type { ResourceChange } from '../changes/resource-change'
 import type { Row } from '../types'
 import type { MembersCommand, PublishCommand, RelayCommand } from './relay-commands'
 import { hasMembers, type ListedModel, type MembersModel, type RelayModels } from './relay-models'
-import { peopleChannel } from './presence-commands'
+import { peopleChannel } from './people-channel'
 
 /** The event every notice of a change is published as. */
 export const changeEvent = 'change'
