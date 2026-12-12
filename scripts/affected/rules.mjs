@@ -169,8 +169,9 @@ export const postgresSuite = [
   'packages/server/src/storage/{list-sql,storage-db}.ts',
   'packages/server/src/batch/reorder.ts',
   'tests/postgres/**',
-  // The database's broadcasts as logical messages, which the suite reads from a slot.
+  // The database's broadcasts as logical messages, which the suite reads from a slot, beside an import's realtime schema.
   'packages/server/src/realtime/broadcasts-*.ts',
+  'packages/cli/src/supabase/realtime-schema.ts',
   // The realtime channels against a real relay and changes service, and the releases of those the suite runs.
   'packages/client/src/{realtime,relay}/**',
   'packages/server/src/live/token/**',
