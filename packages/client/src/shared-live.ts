@@ -17,7 +17,7 @@ export const sharedLive = (follow: (handlers: LiveHandlers) => () => void) => {
     subscribers.add(subscriber)
     stop ??= follow({
       onChanges: (changes) => each((one) => one.onChanges(changes)),
-      onResync: () => each((one) => one.onResync()),
+      onResync: () => each((one) => one.onResync?.()),
       onRetry: (error) => each((one) => one.onRetry?.(error)),
     })
     return () => {
