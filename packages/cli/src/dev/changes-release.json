@@ -1,0 +1,10 @@
+{
+  "version": "0.1.1",
+  "sha256": {
+    "protobase-changes-linux-amd64": "296b2211596db58eddcb1eb5fded1038e14ff17007e788d5bb56685863d537e7",
+    "protobase-changes-linux-arm64": "d69ce3a2d337a298664480782a800931485942791afa06e1370d69d402f1b478",
+    "protobase-changes-darwin-amd64": "2af03a580b993b37db287fd16fe35e3e9de5868bd7e05f133914866673b81ad4",
+    "protobase-changes-darwin-arm64": "680b211819a43cab0ee2d32d25314588e20c7d34b80bf4d7d88b1e47a1870424",
+    "protobase-changes-windows-amd64.exe": "dccb87da0bc2a675a1c18ec8887e3b736c0dd0ed17f36886b448a3784a176c79"
+  }
+}
