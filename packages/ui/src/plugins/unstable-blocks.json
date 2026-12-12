@@ -2,6 +2,7 @@
   "unstable": {
     "app/splash-hold#HoldSplash": "the shell's loading screens hold the launch splash with it; an app gets that by running in the shell",
     "data/start-cache/restored-state#useRestoredState": "the shell draws a page from the start cache muted until it is refreshed; an app's pages get that by running in the shell",
+    "data/use-live-list#useLiveList": "list queries on the relay are in development; the conversation page and its thread follow their messages with it",
     "data/start-cache/start-cache#useStartCache": "the shell's sign-in and query cache read it; an app gets the start cache from the shell",
     "lib/elk/use-elk#useElk": "starts the ELK worker the built-in Graph and the workflow canvas lay out in, whose worker URL only the app's own build resolves",
     "mailbox/mail-sender-select#MailSenderSelect": "the form and read view draw it for an f.mailSender() field; an app declares the field instead",
