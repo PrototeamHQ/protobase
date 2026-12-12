@@ -16,7 +16,7 @@ import { findTools } from './tools'
 // The build writes one folder per preset beside this module in dist/.
 const templatesDir = path.join(import.meta.dirname, 'templates')
 
-const usage = 'usage: npm create protobase [<dir>] [<postgres-url>] [-- --preset <name>]'
+const usage = 'usage: npm create protobase [<dir>] [<postgres-url>] [-- --preset <name>] [--docker]'
 
 const isDatabaseUrl = (value: string) => /^postgres(ql)?:\/\//.test(value)
 
@@ -48,19 +48,20 @@ const pickPreset = async (flag: string | undefined, question: Question | undefin
   return defaultPreset
 }
 
-// A project from a preset, with a Postgres of its own in Docker.
-const fromPreset = async (positionals: string[], flag: string | undefined, terminal: ProcessTerminal) => {
+// A project from a preset, with a PostgreSQL of its own in .protobase/postgres, or with --docker one in Docker.
+const fromPreset = async (positionals: string[], flag: string | undefined, docker: boolean, terminal: ProcessTerminal) => {
   const dir = await pickDir(positionals, terminal.ask)
   const preset = await pickPreset(flag, terminal.ask)
   terminal.closePrompt()
-  const port = await freePort(defaultPort)
-  const { scripts } = createProject(path.join(templatesDir, preset), path.resolve(dir), { secret: newSecret(), database: { port } })
-  const steps = nextSteps(dir, scripts, port, findTools())
+  const database = docker ? { port: await freePort(defaultPort) } : { own: true as const }
+  const { scripts } = createProject(path.join(templatesDir, preset), path.resolve(dir), { secret: newSecret(), database })
+  const steps = nextSteps(dir, scripts, database, findTools())
   terminal.print(`Created a Protobase project in ${dir} from the ${preset} preset. Next:\n\n${steps}`)
 }
 
 // A project from scratch on the existing database at `url`, which the wizard asks how to import.
-const fromDatabase = async (url: string, positionals: string[], flag: string | undefined, terminal: ProcessTerminal) => {
+const fromDatabase = async (url: string, positionals: string[], flag: string | undefined, docker: boolean, terminal: ProcessTerminal) => {
+  if (docker) throw new Error('a project on an existing database runs no Postgres of its own: leave out --docker')
   if (flag !== undefined && flag !== defaultPreset) throw new Error(`a project on an existing database starts from ${defaultPreset}: leave out --preset`)
   const [dir, ...extra] = positionals
   if (extra.length > 0) throw new Error(usage)
@@ -69,14 +70,14 @@ const fromDatabase = async (url: string, positionals: string[], flag: string | u
 }
 
 const create = async (argv: string[]) => {
-  const options = { preset: { type: 'string' } } as const
+  const options = { preset: { type: 'string' }, docker: { type: 'boolean', default: false } } as const
   const { values, positionals } = parseArgs({ args: argv.slice(2), allowPositionals: true, options })
   checkNpmPreset(values.preset)
   const url = positionals.find(isDatabaseUrl)
   const terminal = openTerminal()
   try {
-    if (url) await fromDatabase(url, positionals.filter((each) => each !== url), values.preset, terminal)
-    else await fromPreset(positionals, values.preset, terminal)
+    if (url) await fromDatabase(url, positionals.filter((each) => each !== url), values.preset, values.docker, terminal)
+    else await fromPreset(positionals, values.preset, values.docker, terminal)
   } finally {
     terminal.closePrompt()
   }
