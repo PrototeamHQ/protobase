@@ -88,6 +88,12 @@ export const keys = {
   publicForm: (name: string) => ['public-form', name] as const,
 }
 
+/** What a list's key ends with when `useLiveList` follows its query on a topic of its own: `live` and its interval. */
+export const liveListMark = 'live'
+
+/** Whether a query is a list `useLiveList` follows on a topic of its own, which keeps itself current. */
+export const isLiveList = (key: readonly unknown[]) => key[0] === 'list' && key[key.length - 2] === liveListMark
+
 /** Whether a query reads one of `resources`: one keyed by it, or a planned read that reads it through a `related()` term. */
 export const readsResource = (key: readonly unknown[], resources: ReadonlySet<string>) =>
   resources.has(key[1] as string) || (key[0] === 'plan' && (key[2] as readonly string[]).some((resource) => resources.has(resource)))

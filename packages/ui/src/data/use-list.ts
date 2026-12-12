@@ -1,7 +1,7 @@
 import { useInfiniteQuery, type InfiniteData, type QueryKey, type UseInfiniteQueryOptions } from '@tanstack/react-query'
 import { filterText, type Client, type FilterInput, type ListPage } from '@protobase/client'
 import { useClient } from './api-provider'
-import { keys } from './query-keys'
+import { keys, liveListMark } from './query-keys'
 
 export type UseListParams = {
   filter?: FilterInput
@@ -27,7 +27,7 @@ type ListRequest = Pick<UseListParams, 'filter' | 'orderBy' | 'pageSize' | 'fiel
 export const listPagesQuery = (client: Client, resource: string, { filter, orderBy, pageSize = 50, fields, labels, startToken = '', live }: ListRequest) => {
   const text = filterText(filter) ?? ''
   return {
-    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : []), ...(live ? ['live', live === true ? 0 : live.every] : [])],
+    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : []), ...(live ? [liveListMark, live === true ? 0 : live.every] : [])],
     initialPageParam: startToken,
     queryFn: ({ pageParam }: { pageParam: string }): Promise<ListPage<Row>> => client.list(resource, { filter: text, orderBy, pageSize, fields, labels, pageToken: pageParam, ...(live && { live }) }),
     getNextPageParam: (last: ListPage<Row>) => last.nextPageToken || undefined,

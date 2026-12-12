@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { gatherMs, liveRefresh } from './live-refresh'
-import { keys } from './query-keys'
+import { keys, liveListMark } from './query-keys'
 
 afterEach(() => void vi.useRealTimers())
 
@@ -30,6 +30,18 @@ describe('liveRefresh', () => {
     await vi.advanceTimersByTimeAsync(0)
     vi.useRealTimers()
     await vi.waitFor(() => expect([reads(orders), reads(order), reads(count), reads(trend), reads(customers)]).toEqual([2, 2, 2, 2, 1]))
+  })
+
+  it('leaves a list that follows its own query to keep itself current', async () => {
+    const orders = keys.list('orders', '', '', 50, '')
+    const followed = [...orders, 'id,total', liveListMark, 0]
+    const { queryClient, reads } = await shownQueries(orders, followed)
+    vi.useFakeTimers()
+    liveRefresh(queryClient, () => false).changed(['orders'])
+    await vi.advanceTimersByTimeAsync(0)
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(reads(orders)).toBe(2))
+    expect(reads(followed)).toBe(1)
   })
 
   it('gathers the changes that follow a refresh and reads them again once, when the window ends', async () => {
