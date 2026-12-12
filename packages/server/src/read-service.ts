@@ -31,7 +31,8 @@ export const fieldModes = (access: RequestAccess, canUpdate: boolean) => {
  * A key outside the tenant, outside the row filter, or failing a record-level read rule is a plain 404. `showDeleted`
  * also finds a soft-deleted record, and is refused on a resource without a soft delete once the caller may read it.
  * `live` asks for a live token of the read (`token`), for a live resource when the app has one to give and no
- * record-level read rule decides it, which reads no filter: the read then runs in one snapshot. `fields`, the
+ * record-level read rule decides it, which reads no filter and hears at most once per `live.every` milliseconds when it
+ * says: the read then runs in one snapshot. `fields`, the
  * selection of `?fields=`, is checked against the caller's readable fields and is what the token names (`columns`).
  */
 export const readRecord = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], showDeleted = false, live: LiveAsk | false = false, fields?: string) => {
@@ -50,7 +51,7 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
     const record = pickFields(current.record, names)
     const [row] = await rowPermissions(trx, access, [record])
     const full = deleted === 'show' ? { ...access.full, softDelete: undefined } : access.full
-    const read = { model: full, scope: ownScope(access, full), filter: keyFilter(full, key), fields: sealed || names }
+    const read = { model: full, scope: ownScope(access, full), filter: keyFilter(full, key), fields: sealed || names, ...(live && live.every && { every: live.every }) }
     const token = subject && (await deps.liveTokens!.seal(trx, subject, read))
     return { record, etag: current.etag, permissions: { ...row!, fields: fieldModes(access, row!.update) }, token }
   }
