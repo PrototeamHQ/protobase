@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { sql } from 'kysely'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { realtimeSchemaSql } from '../../packages/cli/src/supabase/realtime-schema'
 import { realtimeBroadcastsModule } from '../../packages/server/src/realtime/broadcasts-module'
 import { noInput } from '../../packages/server/src/schema-modules/schema-module'
@@ -11,6 +11,10 @@ import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } fr
 // replication: each committed call is one transactional protobase_broadcast message, whatever role makes it, read here
 // from a test_decoding slot as the changes service reads them; a rolled-back one sends nothing, and realtime.messages
 // stays empty.
+
+// Making the slot waits for every transaction open on the server, other tests' too, such as the realtime channels
+// test's running beside it.
+vi.setConfig({ hookTimeout: 120_000 })
 
 // Whether the server keeps logical replication; in CI a server without it fails the run.
 const logicalReplication = async () => {
