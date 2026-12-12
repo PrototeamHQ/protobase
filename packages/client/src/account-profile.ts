@@ -4,7 +4,8 @@ import type { BetterAuthClient } from './better-auth-client'
 /**
  * A browser or app signed in to the account: its session token (to sign it out), whether it is this one, its user agent
  * and IP address when known, when it signed in, was last active and expires, and the staff member's address for a
- * staff session.
+ * staff session. A session that began with a provider's token names that provider's id (`provider`), which can sign it
+ * in again until it is signed out there too, and the device's own name when the token gave one (`device`).
  */
 export type DeviceSession = {
   token: string
@@ -15,6 +16,8 @@ export type DeviceSession = {
   updatedAt: string
   expiresAt: string
   staff?: string
+  provider?: string
+  device?: string
 }
 
 /**
@@ -72,7 +75,7 @@ export const accountProfile = (client: BetterAuthClient) => ({
     if (list.error || !list.data) throw authError(list.error, 'Could not read your devices')
     const currentToken = own.data?.session.token
     return list.data.map((session) => {
-      const staff = (session as { impersonatedBy?: string | null }).impersonatedBy
+      const { impersonatedBy: staff, signInProvider: provider, deviceName: device } = session as { impersonatedBy?: string | null; signInProvider?: string | null; deviceName?: string | null }
       return {
         token: session.token,
         current: session.token === currentToken,
@@ -82,6 +85,8 @@ export const accountProfile = (client: BetterAuthClient) => ({
         updatedAt: isoDate(session.updatedAt),
         expiresAt: isoDate(session.expiresAt),
         ...(staff && { staff }),
+        ...(provider && { provider }),
+        ...(device && { device }),
       }
     })
   },

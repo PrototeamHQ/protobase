@@ -33,6 +33,7 @@ describe('protobase migration --custom', () => {
     expect(await checkMigrations(dir, migrationsOf(dir), renamed, {})).toEqual([
       'the auth store\'s modules.auth.session.name is "session" in the snapshot and "sessions" now',
       'the auth store\'s modules.auth.session.indexes.session_user_id_idx is "session_user_id_idx" in the snapshot and "sessions_user_id_idx" now',
+      'the auth store\'s modules.auth.session.indexes.session_sign_in_sid_idx is "session_sign_in_sid_idx" in the snapshot and "sessions_sign_in_sid_idx" now',
       '001_rename_sessions.sql is written by hand and says neither `-- protobase:additive` nor `-- protobase:breaks-older-code`: put the one that holds among its `-- protobase:` lines',
     ])
   })

@@ -61,8 +61,8 @@ const served = async (admin: AdminOptions) => {
   return { app, mcp: tokens.access_token, rest }
 }
 
-const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record']
-const writes = ['create_record', 'update_record', 'delete_record', 'batch_write']
+const records = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record', 'get_action']
+const writes = ['create_record', 'update_record', 'delete_record', 'batch_write', 'run_action']
 
 describe('record comments over MCP', () => {
   it('offers list_comments, and add_comment with writes on, when a resource takes comments', async () => {

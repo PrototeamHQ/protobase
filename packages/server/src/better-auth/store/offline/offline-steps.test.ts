@@ -62,7 +62,7 @@ end $step$;`)
   })
 
   it('refuses a step this version does not ship', () => {
-    expect(() => offlineStepsMigration(names, store({ ...latest, auth: moduleSteps.auth.length + 1 }), organizations)).toThrow('The snapshot has step 9 of the auth module, which this version of Protobase does not ship; upgrade Protobase')
+    expect(() => offlineStepsMigration(names, store({ ...latest, auth: moduleSteps.auth.length + 1 }), organizations)).toThrow('The snapshot has step 10 of the auth module, which this version of Protobase does not ship; upgrade Protobase')
   })
 
   it('writes nothing of a module that is off, nor what other modules add to its tables', () => {
