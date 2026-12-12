@@ -19,7 +19,8 @@ const conditionOf = (filter: Condition, columns: ReadonlyMap<string, ColumnType>
   if (operator === 'is') {
     if (value === 'null') return { is_null: field.column }
     if (value === 'not_null') return { not: { is_null: field.column } }
-    if ((value === 'true' || value === 'false') && type.type === 'bool') return { eq: [field.column, value === 'true'] }
+    // Never null, as `is` is, so `not.` lets in the nulls.
+    if ((value === 'true' || value === 'false') && type.type === 'bool') return { and: [{ not: { is_null: field.column } }, { eq: [field.column, value === 'true'] }] }
     return { refused: `uses is.${String(value)}, which the change stream has no form of` }
   }
   if (operator === 'in') {
