@@ -13,9 +13,9 @@ export const changesPublication = 'protobase_changes'
 
 /**
  * The changes service protobase dev runs: where its relay connects, with the key in `keyFile`. `stop` ends it and drops
- * its slot; `release` drops the slot of a service that ended by itself, answering whether the slot is gone.
+ * its slot; `release` drops the slot of a service that ended by itself. Both answer whether the slot is gone.
  */
-export type DevChanges = { relayUrl: string; keyFile: string; slot: string; stop: () => Promise<void>; release: () => Promise<boolean> }
+export type DevChanges = { relayUrl: string; keyFile: string; slot: string; stop: () => Promise<boolean>; release: () => Promise<boolean> }
 
 /**
  * The replication slot of the dev database named `database`, one per database, as a slot belongs to one: the name as a
@@ -113,7 +113,7 @@ export const startDevChanges = async (binary: string, { app, ticketKey, database
     slot,
     stop: async () => {
       await service.stop()
-      await release()
+      return release()
     },
     release,
   }

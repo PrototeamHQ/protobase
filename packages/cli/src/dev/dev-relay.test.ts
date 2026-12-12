@@ -16,7 +16,7 @@ const resolved = vi.mocked(realtimeBinary)
 const stop = vi.fn(async () => undefined)
 const prepared = vi.mocked(prepareChangesDatabase)
 const changesStarted = vi.mocked(startDevChanges)
-const changesStop = vi.fn(async () => undefined)
+const changesStop = vi.fn(async () => true)
 const changesRelease = vi.fn(async () => true)
 const slot = 'protobase_dev_app_12345678'
 const devUrl = 'http://localhost:5173'
@@ -40,9 +40,9 @@ describe('withDevRelay', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     await stopDevRelay()
     vi.clearAllMocks()
-    vi.useRealTimers()
     vi.unstubAllEnvs()
   })
 
@@ -146,6 +146,31 @@ describe('withDevRelay', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(changesStarted).toHaveBeenCalledTimes(2)
     expect(changesRelease).toHaveBeenCalledTimes(1)
+    said.mockRestore()
+  })
+
+  it('tries the slot of an ended service once more when dev stops, and says how to drop it while a connection still holds it', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesRelease.mockResolvedValue(false)
+    changesStarted.mock.calls[0]![2](1)
+    const stopping = stopDevRelay()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await stopping
+    expect(changesRelease.mock.calls.length).toBeGreaterThan(2)
+    expect(said.mock.calls.filter(([text]) => String(text).includes(`select pg_drop_replication_slot('${slot}')`))).toHaveLength(1)
+    changesRelease.mockResolvedValue(true)
+    said.mockRestore()
+  })
+
+  it('drops the slot of a service it stopped once the connection that held it lets go', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesStop.mockResolvedValueOnce(false)
+    await stopDevRelay()
+    expect(changesRelease).toHaveBeenCalledTimes(1)
+    expect(said.mock.calls.filter(([text]) => String(text).includes('pg_drop_replication_slot'))).toHaveLength(0)
     said.mockRestore()
   })
 

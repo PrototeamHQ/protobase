@@ -14,14 +14,15 @@ type RunningRelay = { apps: string; url: string; relay: RelayProcess }
 // `ended` once the service ended by itself.
 type RunningChanges = { key: string; service?: DevChanges; unready?: string; ended?: true }
 
-// The relay and changes service protobase dev runs, and the queue their starts and stops take one at a time.
-type DevRelay = { running?: RunningRelay; changes?: RunningChanges; queue: Promise<unknown> }
+// The relay and changes service protobase dev runs, the services whose slot it still has to drop, and the queue their
+// starts and stops take one at a time.
+type DevRelay = { running?: RunningRelay; changes?: RunningChanges; releasing: Set<DevChanges>; queue: Promise<unknown> }
 
 // On globalThis: the dev server's entry module is evaluated again on every edit, the relay runs across them. The keys
 // are made once, so a relay started again after an edit takes the same ones.
 const store = globalThis as { __protobaseDevRelay?: DevRelay; __protobaseDevRelayKeys?: { apiKey: string; ticketKey: string; presenceKey: string } }
 
-const devRelay = () => (store.__protobaseDevRelay ??= { queue: Promise.resolve() })
+const devRelay = () => (store.__protobaseDevRelay ??= { releasing: new Set(), queue: Promise.resolve() })
 
 // Runs `step` once every start and stop asked for before it is done, so an edit made while the relay starts never
 // starts a second one beside it. The step's error reaches its own caller; the queue only waits for it to settle.
@@ -51,10 +52,11 @@ const stopRunning = async (state: DevRelay) => {
   await running?.relay.stop()
 }
 
+// Stops the changes service, and keeps trying to drop its slot while a connection still holds it.
 const stopChanges = async (state: DevRelay) => {
-  const changes = state.changes
+  const service = state.changes?.service
   state.changes = undefined
-  await changes?.service?.stop()
+  if (service && !(await service.stop())) releaseLater(state, service, releaseTries)
 }
 
 // The relay for the apps file `apps`: the running one when it serves that file, otherwise a new one in place of it.
@@ -117,7 +119,7 @@ const notFollowed = (running: RunningChanges, before: RunningChanges | undefined
 const changesEnded = (state: DevRelay, ended: RunningChanges, code: number | null) => {
   process.stderr.write(`error: the changes service of protobase dev ended (exit code ${code}); save a file of the project to start it again\n`)
   ended.ended = true
-  if (ended.service) releaseEnded(ended.service, releaseTries)
+  if (ended.service) releaseLater(state, ended.service, releaseTries)
 }
 
 // How often, and how far apart, protobase dev tries to drop the slot of a service that ended: Postgres holds a slot for
@@ -125,19 +127,48 @@ const changesEnded = (state: DevRelay, ended: RunningChanges, code: number | nul
 const releaseTries = 24
 const releaseRetryMs = 5_000
 
-// Drops the slot of `ended` in turn with starts and stops, and again while a connection holds it, unless a service
-// started since follows the database through it.
-const releaseEnded = (ended: DevChanges, tries: number) => {
-  const failed = () => process.stderr.write(`error: protobase dev could not drop the replication slot ${ended.slot} of its changes service; drop it with select pg_drop_replication_slot('${ended.slot}') so the database keeps no WAL for it\n`)
-  void inTurn(async (state) => {
-    const current = state.changes
-    if (current?.service?.slot === ended.slot && !current.ended) return true
-    return ended.release()
-  }).then((gone) => {
+const slotLeft = (slot: string) => process.stderr.write(`error: protobase dev could not drop the replication slot ${slot} of its changes service; drop it with select pg_drop_replication_slot('${slot}') so the database keeps no WAL for it\n`)
+
+// Drops the slot of `ended`, unless a service started since follows the database through it: true once it is gone or
+// that service's, or once a stop took the drop over.
+const release = async (state: DevRelay, ended: DevChanges) => {
+  if (!state.releasing.has(ended)) return true
+  const current = state.changes
+  const gone = (current?.service?.slot === ended.slot && !current.ended) || (await ended.release())
+  if (gone) state.releasing.delete(ended)
+  return gone
+}
+
+// Drops the slot of `ended` in turn with starts and stops, and again while a connection holds it; `stopDevRelay` makes
+// the last try.
+const releaseLater = (state: DevRelay, ended: DevChanges, tries: number) => {
+  state.releasing.add(ended)
+  const failed = () => {
+    state.releasing.delete(ended)
+    slotLeft(ended.slot)
+  }
+  void inTurn((state) => release(state, ended)).then((gone) => {
     if (gone) return
-    if (tries > 1) setTimeout(() => releaseEnded(ended, tries - 1), releaseRetryMs).unref()
+    if (tries > 1) setTimeout(() => releaseLater(state, ended, tries - 1), releaseRetryMs).unref()
     else failed()
   }, failed)
+}
+
+// How long protobase dev waits, when it stops, for Postgres to let go of the slots it still has to drop.
+const lastTries = 10
+const lastRetryMs = 200
+
+// The last try at the slots protobase dev still has to drop, as it stops: it says which are left to the developer.
+const releaseLast = async (state: DevRelay) => {
+  for (const ended of state.releasing) {
+    state.releasing.delete(ended)
+    let gone = await ended.release()
+    for (let tries = 1; !gone && tries < lastTries; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, lastRetryMs))
+      gone = await ended.release()
+    }
+    if (!gone) slotLeft(ended.slot)
+  }
 }
 
 /**
@@ -178,9 +209,13 @@ export const withDevRelay = async <Config extends Pick<ProtobaseConfig, 'realtim
   return { ...config, realtime: { ...config.realtime, relay: { ...options, url: running.url } } }
 }
 
-/** Ends the relay and changes service protobase dev started, when the dev server closes, once a start under way has finished. */
+/**
+ * Ends the relay and changes service protobase dev started, when the dev server closes, once a start under way has
+ * finished, and makes the last try at the slots it still has to drop.
+ */
 export const stopDevRelay = () =>
   inTurn(async (state) => {
     await stopRunning(state)
     await stopChanges(state)
+    await releaseLast(state)
   })
