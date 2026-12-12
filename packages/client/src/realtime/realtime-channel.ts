@@ -116,7 +116,11 @@ export const realtimeChannel = (name: string, options: RealtimeChannelOptions, d
 
   const hear = (one: Followed, payloads: (RealtimeChangePayload | undefined)[]) => {
     const { filter, callback } = one.listener
-    for (const payload of payloads) if (payload && (filter.event === '*' || filter.event === payload.eventType)) callback(payload)
+    for (const payload of payloads) {
+      // A callback may unsubscribe the channel: the rest of the batch is no longer its.
+      if (state === 'closed') return
+      if (payload && (filter.event === '*' || filter.event === payload.eventType)) callback(payload)
+    }
   }
 
   // The table gives no token: its live query ends, and its rows are read again instead.

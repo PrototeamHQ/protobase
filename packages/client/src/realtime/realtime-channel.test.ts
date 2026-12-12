@@ -118,6 +118,23 @@ describe('realtime channels', () => {
     expect(statuses.slice(2)).toEqual([['CHANNEL_ERROR', 'the connection to the relay dropped'], ['SUBSCRIBED']])
   })
 
+  it('hands on no more of a batch once a listener unsubscribed the channel', async () => {
+    const { realtime, open, send } = setup()
+    const channel = realtime.channel('todos')
+    const heard = vi.fn(() => void channel.unsubscribe())
+    channel.on('postgres_changes', { event: '*', table: 'todos' }, heard).subscribe()
+    await open()
+    send('live:realtime-1', 'change', {
+      id: 'r1',
+      cursor: 'c1',
+      changes: [
+        { resource: 'todos', operation: 'insert', key: { id: '3' }, new: { title: 'milk', done: 'f' }, subscriptions: [{ id: 0, effect: 'enter' }] },
+        { resource: 'todos', operation: 'insert', key: { id: '4' }, new: { title: 'eggs', done: 'f' }, subscriptions: [{ id: 0, effect: 'enter' }] },
+      ],
+    })
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it('reports CHANNEL_ERROR for a listener without one table, and for a live query the relay refuses', async () => {
     const tables = setup()
     tables.realtime.channel('all').on('postgres_changes', { event: '*', schema: 'public' }, () => {}).subscribe(tables.onStatus)
