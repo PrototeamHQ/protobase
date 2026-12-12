@@ -19,7 +19,18 @@ export const registerRelay = (program: Command) => {
       const exported = configExports(await projectResources(config))
       const views = exported.views.map((view) => view.toModel())
       const channels = appRelayChannels(config.realtime?.relay, { views, models: exported.resources.map((resource) => resource.toModel()), signIn: Boolean(config.auth) })
-      if (!channels) throw new Error('The app cannot use the relay: its config has no realtime.relay, and no live conversation resource whose page has members, with sign-in, to derive its channels from')
+      if (!channels) throw new Error('The app cannot use the relay: its config has no realtime.relay, and it has no sign-in, or neither a live resource nor a live conversation resource whose page has members')
       process.stdout.write(`${JSON.stringify(relayAppEntry(relaySettings({ ...config.realtime?.relay, channels }, process.env), { url, apiPath: config.apiPath, views }), null, 2)}\n`)
+    })
+  relay
+    .command('changes-key')
+    .description("Print the key protobase-changes opens the app's live tokens with, derived from realtime.relay.ticketKey or PROTOBASE_REALTIME_RELAY_TICKET_KEY, for a file its key_files names")
+    .action(async () => {
+      const [{ realtimeVariables }, { liveTokenKey }, { loadSourceConfig }, { loadNearestEnvFile }] = await Promise.all([import('@protobase/server'), import('@protobase/server/internal'), import('../config/source-config'), import('../dev/env')])
+      loadNearestEnvFile(process.cwd())
+      const config = await loadSourceConfig(process.cwd(), { command: 'tool' })
+      const ticketKey = config.realtime?.relay?.ticketKey || process.env[realtimeVariables.ticketKey]
+      if (!ticketKey) throw new Error(`The app has no relay ticket key: set realtime.relay.ticketKey or ${realtimeVariables.ticketKey}`)
+      process.stdout.write(`${Buffer.from(await liveTokenKey(ticketKey)).toString('base64url')}\n`)
     })
 }

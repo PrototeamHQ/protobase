@@ -23,6 +23,9 @@ FROM oven/bun:${BUN_VERSION}-distroless
 LABEL org.opencontainers.image.source=https://github.com/PrototeamHQ/protobase
 LABEL org.opencontainers.image.description="Protobase's serve runtime: serves, migrates and creates admins for the bundle at /app"
 LABEL org.opencontainers.image.licenses=Apache-2.0
+# What the runtime does with PROTOBASE_REALTIME_RELAY_ENABLED=true, for a host to read from the image without running
+# it: `tolerant` uses the relay for an app it can serve and starts one it cannot without it (reference/realtime-relay).
+LABEL net.protobase.serve.relay-switch=tolerant
 COPY --from=libs /out/ /
 COPY --from=build --chmod=0755 /build/protobase-serve /opt/protobase/protobase-serve
 COPY shell /opt/protobase/shell

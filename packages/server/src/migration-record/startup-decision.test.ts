@@ -147,7 +147,7 @@ describe('startupRefusal', () => {
 
     it('refuses a database whose record lacks them, naming the module and its step', () => {
       const { derived: _, ...withoutDerived } = app().modules
-      expect(startupRefusal(app(), state({ modules: withoutDerived }), '0.15.0')).toContain('the database lacks the derived schema, which this version needs at step 1 (derived)')
+      expect(startupRefusal(app(), state({ modules: withoutDerived }), '0.15.0')).toContain('the database lacks the derived schema, which this version needs at step 2 (derived_replica_identity)')
       expect(startupRefusal(app({ userTables: true }), state(app()), '0.15.0')).toContain('the database lacks the table_definitions and user_tables schemas of user tables, which this version needs at step 1 (user_tables)')
     })
 

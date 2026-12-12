@@ -43,15 +43,17 @@ export const derivedInput = (models: readonly ResourceModel[]): ModuleInput => (
 const rowsOf = async <R>(db: Db, query: ReturnType<typeof sql<R>>) => (await query.execute(db)).rows
 
 /**
- * The derived schema as the database has it: step 1 once its tables, sequence and indexes are there, and each derived
+ * The derived schema as the database has it: step 1 once its tables, sequence and indexes are there, step 2 once its
+ * tables without a key replicate their whole rows, and each derived
  * value `declared` marks, current when the input declares it, else recorded at no digest on the table of its resource's
  * name, so the next migration drops its state. Refuses a schema of an earlier shape, which no step records.
  */
 const readDerived = async (db: Db, input: ModuleInput): Promise<ModuleModel | undefined> => {
   const [found] = await rowsOf(
     db,
-    sql<{ values: boolean; complete: boolean }>`select to_regclass('derived.values') is not null as values,
-      to_regclass('derived.reads') is not null and to_regclass('derived.declared') is not null and to_regclass('derived.versions') is not null and to_regclass('derived.pending') is not null as complete`,
+    sql<{ values: boolean; complete: boolean; full: boolean }>`select to_regclass('derived.values') is not null as values,
+      to_regclass('derived.reads') is not null and to_regclass('derived.declared') is not null and to_regclass('derived.versions') is not null and to_regclass('derived.pending') is not null as complete,
+      (select count(*) = 2 from pg_class where oid in (to_regclass('derived.reads'), to_regclass('derived.pending')) and relreplident = 'f') as full`,
   )
   if (!found!.values) return
   const indexed = found!.complete && (await hasIndexes(db, derivedSchema, 'reads', ['reads_match', 'reads_value'])) && (await hasIndexes(db, derivedSchema, 'pending', ['pending_value']))
@@ -65,7 +67,7 @@ const readDerived = async (db: Db, input: ModuleInput): Promise<ModuleModel | un
     const wanted = given[name]
     entries[name] = wanted ? resourceEntry(values, input.names, wanted) : { version: values.version, digest: '', table: { name: name.slice(0, name.lastIndexOf('.')) } }
   }
-  return { lastStep: 1, replaceables: {}, ...(declared.length > 0 && { resources: { [values.name]: entries } }) }
+  return { lastStep: found!.full ? 2 : 1, replaceables: {}, ...(declared.length > 0 && { resources: { [values.name]: entries } }) }
 }
 
 /**
@@ -75,7 +77,11 @@ const readDerived = async (db: Db, input: ModuleInput): Promise<ModuleModel | un
 export const derivedModule: SchemaModule = {
   label: 'the derived schema',
   title: "The state of the resources' derived values and what they read",
-  steps: [{ step: 1, name: 'derived', title: 'The derived schema: the values, what they read, the changes pending and the values declared', additive: true, sql: () => `${derivedTablesSql()};` }],
+  steps: [
+    { step: 1, name: 'derived', title: 'The derived schema: the values, what they read, the changes pending and the values declared', additive: true, sql: () => `${derivedTablesSql()};` },
+    // A publication of every table, as protobase-changes follows, refuses a delete from a table without a replica identity.
+    { step: 2, name: 'derived_replica_identity', title: 'What the derived values read and their pending changes replicate their whole rows', additive: true, sql: () => `alter table "${derivedSchema}"."reads" replica identity full;\nalter table "${derivedSchema}"."pending" replica identity full;` },
+  ],
   replaceables: [],
   resourceReplaceables: [values],
   read: readDerived,
