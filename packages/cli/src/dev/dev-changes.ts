@@ -1,0 +1,84 @@
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import postgres from 'postgres'
+import { liveTokenKey } from '@protobase/server/internal'
+import { devHost } from './loopback'
+import { freePort } from './relay-process'
+import { runService, startService, type ServiceProcess } from './service-process'
+
+/** The publication protobase-changes follows, of every table, as it requires. */
+export const changesPublication = 'protobase_changes'
+
+/** The changes service protobase dev runs: where its relay connects, with the key in `keyFile`. */
+export type DevChanges = { relayUrl: string; keyFile: string; stop: () => Promise<void> }
+
+/** The replication slot of the dev database at `databaseUrl`: one per database, as a slot belongs to one. */
+export const devSlot = (databaseUrl: string) => `protobase_dev_${decodeURIComponent(new URL(databaseUrl).pathname.slice(1)).toLowerCase().replace(/[^a-z0-9_]/g, '_')}`.slice(0, 63)
+
+// The base64url of the 32 bytes `key`, as protobase-changes reads a key file.
+const keyText = (key: Uint8Array) => Buffer.from(key).toString('base64url')
+
+const insufficientPrivilege = '42501'
+
+/**
+ * Makes the database at `databaseUrl` ready to be followed: `wal_level = logical`, and the publication of every table,
+ * which protobase dev creates when it is missing. Answers why it cannot be followed, or undefined once it can.
+ */
+export const prepareChangesDatabase = async (databaseUrl: string) => {
+  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
+  const prepare = async () => {
+    const [setting] = await sql<{ level: string }[]>`select current_setting('wal_level') as level`
+    if (setting!.level !== 'logical') return `its wal_level is ${setting!.level}, not logical: set wal_level = logical and restart Postgres, such as with postgres -c wal_level=logical`
+    const [publication] = await sql<{ found: boolean }[]>`select exists (select from pg_publication where pubname = ${changesPublication}) as found`
+    if (publication!.found) return
+    const refused = await sql.unsafe(`create publication ${changesPublication} for all tables`).then(
+      () => false,
+      (error: { code?: string }) => {
+        if (error.code === insufficientPrivilege) return true
+        throw error
+      },
+    )
+    if (refused) return `its user may not create the publication ${changesPublication} for all tables, which takes a superuser: create it as one`
+    process.stdout.write(`protobase dev created the publication ${changesPublication} for all tables, which its changes service follows: Postgres now refuses an update or delete on a table without a primary key or replica identity\n`)
+  }
+  return prepare().finally(() => sql.end())
+}
+
+// Drops the database's slot once its service let it go, so a dev database keeps no WAL for it while dev is stopped; a
+// slot still held is left, and the next start takes it up again.
+const dropSlot = async (databaseUrl: string, slot: string) => {
+  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
+  await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot} and not active`.finally(() => sql.end())
+}
+
+/**
+ * Starts protobase-changes `binary` on a free port of the loopback, following the database at `databaseUrl` for the
+ * app the relay knows as `app`, after applying its schema there (`--migrate`): its live token key is the one derived
+ * from `ticketKey`, as the app's, and its relay key is made anew. Its files are in a folder of its own; `onExit` hears
+ * of a service that ends other than through `stop`, which also drops its slot.
+ */
+export const startDevChanges = async (binary: string, { app, ticketKey, databaseUrl }: { app: string; ticketKey: string; databaseUrl: string }, onExit: (code: number | null) => void): Promise<DevChanges> => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'protobase-changes-'))
+  const [keyFile, relayKeyFile, configFile] = ['app.key', 'relay.key', 'changes.json'].map((name) => path.join(dir, name)) as [string, string, string]
+  await writeFile(keyFile, keyText(await liveTokenKey(ticketKey)), { mode: 0o600 })
+  await writeFile(relayKeyFile, keyText(randomBytes(32)), { mode: 0o600 })
+  const port = await freePort()
+  const slot = devSlot(databaseUrl)
+  const config = { listen: `${devHost}:${port}`, apps: [{ name: app, database_url: databaseUrl, slot, publication: changesPublication, tail_transactions: 10_000, issuer: app, key_files: [keyFile], relay_key_files: [relayKeyFile] }] }
+  await writeFile(configFile, JSON.stringify(config), { mode: 0o600 })
+  await runService(binary, ['--config', configFile, '--migrate'], {}).catch(async (error: unknown) => {
+    await rm(dir, { recursive: true, force: true })
+    throw error
+  })
+  const service: ServiceProcess = await startService(binary, ['--config', configFile], {}, dir, onExit)
+  return {
+    relayUrl: `ws://${devHost}:${port}/relay`,
+    keyFile: relayKeyFile,
+    stop: async () => {
+      await service.stop()
+      await dropSlot(databaseUrl, slot)
+    },
+  }
+}

@@ -19,6 +19,8 @@ export const composeFile = (databaseUrl: URL) => {
 services:
   postgres:
     image: postgres:18
+    # Logical replication, which protobase dev's changes service follows so open pages update at once.
+    command: postgres -c wal_level=logical
     ports:
       - '${databaseUrl.port}:5432'
     environment:
