@@ -42,7 +42,7 @@ describe.skipIf(process.platform === 'win32')('startRelay', () => {
   it('serves the entry on the port with only its two variables, and stop ends it and removes its apps file', async () => {
     const port = await freePort()
     const onExit = vi.fn()
-    const relay = await startRelay(binary, port, { id: 'chat' }, onExit)
+    const relay = await startRelay(binary, port, { apps: [{ id: 'chat' }] }, onExit)
     await vi.waitFor(() => listening(port))
     const seen = JSON.parse(await readFile(out(), 'utf8'))
     expect(seen.apps).toEqual({ apps: [{ id: 'chat' }] })
@@ -58,13 +58,13 @@ describe.skipIf(process.platform === 'win32')('startRelay', () => {
   it('tells onExit of a relay that ends by itself, once its apps file is removed', async () => {
     await writeFile(binary, `#!/bin/sh\necho "$PROTOBASE_REALTIME_APPS_FILE" > ${JSON.stringify(out())}\nexit 3\n`)
     const onExit = vi.fn()
-    const relay = await startRelay(binary, await freePort(), { id: 'chat' }, onExit)
+    const relay = await startRelay(binary, await freePort(), { apps: [{ id: 'chat' }] }, onExit)
     await vi.waitFor(() => expect(onExit).toHaveBeenCalledWith(3))
     expect(existsSync((await readFile(out(), 'utf8')).trim())).toBe(false)
     await relay.stop()
   })
 
   it('fails to start a binary that cannot run', async () => {
-    await expect(startRelay(path.join(dir, 'missing'), await freePort(), { id: 'chat' }, vi.fn())).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(startRelay(path.join(dir, 'missing'), await freePort(), { apps: [{ id: 'chat' }] }, vi.fn())).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })
