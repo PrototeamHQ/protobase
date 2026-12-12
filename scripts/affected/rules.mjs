@@ -174,6 +174,8 @@ export const postgresSuite = [
   // The realtime channels against a real relay and changes service, and the releases of those the suite runs.
   'packages/client/src/{realtime,relay}/**',
   'packages/server/src/live/token/**',
+  'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket-route}.ts',
+  'packages/server/src/rest/live/**',
   'packages/cli/src/dev/realtime-release.json',
   'test-support/changes-binary.ts',
   'tests/jobs/**',
