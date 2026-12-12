@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { peopleEvents } from '@protobase/schema/internal'
+import { peopleTopic } from './relay-client'
 import type { RelayHandlers, RelayStatus } from './relay-types'
 import { RelayRefusal } from './relay-types'
 import { queryRowChanges, relayQuery } from './relay-query'
@@ -53,6 +55,25 @@ describe('relayQuery', () => {
     expect(relay.joinLive).toHaveBeenCalledTimes(1)
     hear().onLive!({ topic: 'live:q1', event: 'phx_close', payload: { reason: 'gap' } })
     hear().onResync!()
+    expect(onStale).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the read is stale when a socket after the joined one opens, such as after a renewal', () => {
+    const { relay, hear } = fakeRelay('open')
+    const onStale = vi.fn()
+    relayQuery({ relay, topic: 'q1', token: 't', onRows: vi.fn(), onStale })
+    hear().onStatus!('open')
+    expect(relay.joinLive).toHaveBeenCalledTimes(1)
+    expect(onStale).toHaveBeenCalledTimes(1)
+  })
+
+  it("says the read is stale when the person's access changed, and not on another event of theirs", () => {
+    const { relay, hear } = fakeRelay('open')
+    const onStale = vi.fn()
+    relayQuery({ relay, topic: 'q1', token: 't', onRows: vi.fn(), onStale })
+    hear().onPublished!({ channel: peopleTopic, event: peopleEvents.rings, payload: {} })
+    expect(onStale).not.toHaveBeenCalled()
+    hear().onPublished!({ channel: peopleTopic, event: peopleEvents.refresh, payload: {} })
     expect(onStale).toHaveBeenCalledTimes(1)
   })
 

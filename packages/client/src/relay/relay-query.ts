@@ -1,6 +1,7 @@
 import type { KeyValue } from '@protobase/schema'
+import { peopleEvents } from '@protobase/schema/internal'
 import { isLiveEntry } from './live-entry'
-import { liveTopicPrefix, type RelayClient } from './relay-client'
+import { liveTopicPrefix, peopleTopic, type RelayClient } from './relay-client'
 import { RelayRefusal } from './relay-types'
 
 /**
@@ -30,8 +31,9 @@ export type RelayQueryOptions = {
   /** Each transaction's changed rows, in order. */
   onRows: (rows: QueryRowChange[]) => void
   /**
-   * The topic cannot carry on from the read the page holds: refused, closed by the relay or the changes service, or the
-   * socket connected again after a drop. Read the query again, which gives a fresh token to follow it with.
+   * The topic cannot carry on from the read the page holds: refused, closed by the relay or the changes service, the
+   * socket connected again after a drop or a renewal, or the person's access changed, which the token holds as it was.
+   * Read the query again, which gives a fresh token to follow it with.
    */
   onStale: () => void
   /**
@@ -78,11 +80,18 @@ export const relayQuery = ({ relay, topic, token, onRows, onStale, onRefused = o
       if (event === 'phx_close' && reasonOf(payload) === refusedReason) return end(onRefused)
       if (event === 'phx_close' || event === 'phx_error') stale()
     },
+    // A socket that opens after the one joined, such as after `renew`, holds no topic of it: changes went by unheard.
     onStatus: (status) => {
-      if (status === 'open' && !joined && current) join()
+      if (status !== 'open' || !current) return
+      if (joined) stale()
+      else join()
     },
     // Back after a drop: changes went by unheard.
     onResync: stale,
+    // The person's access changed: the token keeps the access it was sealed with.
+    onPublished: ({ channel, event }) => {
+      if (channel === peopleTopic && event === peopleEvents.refresh) stale()
+    },
   })
   if (relay.status() === 'open') join()
   return () => {
