@@ -8,7 +8,8 @@ export type RealtimeClientDeps = Omit<RealtimeChannelDeps, 'liveTopic'>
  * and forgets it. All of them share the relay socket of the client they were made with.
  */
 export const realtimeClient = (deps: RealtimeClientDeps) => {
-  const channels = new Set<RealtimeChannel>()
+  // Each channel, with how to join it again for a new access token.
+  const channels = new Map<RealtimeChannel, () => void>()
   let topics = 0
   const liveTopic = () => `live:realtime-${++topics}`
 
@@ -20,13 +21,21 @@ export const realtimeClient = (deps: RealtimeClientDeps) => {
   return {
     /** A new channel on `topic`, to add listeners to and then `subscribe`. */
     channel: (topic: string, options: RealtimeChannelOptions = { config: {} }) => {
-      const channel = realtimeChannel(topic, options, { ...deps, liveTopic })
-      channels.add(channel)
+      const { channel, refresh } = realtimeChannel(topic, options, { ...deps, liveTopic })
+      channels.set(channel, refresh)
       return channel
     },
-    getChannels: () => [...channels],
+    getChannels: () => [...channels.keys()],
     removeChannel,
-    removeAllChannels: () => Promise.all([...channels].map(removeChannel)),
+    removeAllChannels: () => Promise.all([...channels.keys()].map(removeChannel)),
+    /**
+     * Joins every subscribed channel again with the access token `accessToken` gives now, as realtime-js's `setAuth`:
+     * call it when supabase-js signs in, out or refreshes its session, so private topics and tables follow what the
+     * new token may read.
+     */
+    setAuth: async () => {
+      for (const refresh of channels.values()) refresh()
+    },
   }
 }
 

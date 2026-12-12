@@ -21,8 +21,8 @@ export type RealtimeChangePayload = {
   errors: null
 }
 
-/** What a `broadcast` listener gets: the event another client sent on the channel and its payload. */
+/** What a `broadcast` listener gets: the event another client, the app or the database sent on the topic, and its payload. */
 export type RealtimeBroadcastPayload = { type: 'broadcast'; event: string; payload: Record<string, unknown> }
 
-/** A channel's options, as realtime-js takes them. Presence is not supported; `broadcast.self` is not either. */
+/** A channel's options, as realtime-js takes them. */
 export type RealtimeChannelOptions = { config?: { broadcast?: { self?: boolean; ack?: boolean }; presence?: { key?: string; enabled?: boolean }; private?: boolean } }

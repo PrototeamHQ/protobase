@@ -39,6 +39,8 @@ export const relayClient = (options: Options) => {
   // The channels the socket joined, and those asked for beyond the ticket's, with how many ask.
   const joined = new Set<string>()
   const asked = new Map<string, number>()
+  // The topics joined with `joinTopic`, whose frames go to their owner as they come.
+  const own = new Set<string>()
   // Who `join` asked to hear each time the socket joins a channel.
   const onJoins = new Map<string, Set<() => void>>()
   const viewing = new Map<string, readonly string[]>()
@@ -75,6 +77,13 @@ export const relayClient = (options: Options) => {
 
   const hear = (frame: Frame) => {
     if (frame.topic.startsWith(liveTopicPrefix)) return each((handlers) => handlers.onLive?.(frame))
+    if (own.has(frame.topic)) {
+      if (frame.event === 'phx_close' || frame.event === 'phx_error') {
+        own.delete(frame.topic)
+        joined.delete(frame.topic)
+      }
+      return each((handlers) => handlers.onTopic?.(frame))
+    }
     if (frame.event === 'phx_close' || frame.event === 'phx_error') return void joined.delete(frame.topic)
     if (frame.event === 'change') {
       if (isNotice(frame.payload)) each((handlers) => handlers.onNotice?.(frame.payload as RelayNotice))
@@ -95,6 +104,7 @@ export const relayClient = (options: Options) => {
     ...options,
     onOpen: (channels, again) => {
       joined.clear()
+      own.clear()
       socket
         .request(relayTopic, 'phx_join', {}, String(++joins))
         .then(() => {
@@ -108,6 +118,7 @@ export const relayClient = (options: Options) => {
     },
     onDown: () => {
       joined.clear()
+      own.clear()
       setStatus('connecting')
     },
     onEnded: () => setStatus('ended'),
@@ -128,6 +139,7 @@ export const relayClient = (options: Options) => {
         if (!followers.delete(follower) || followers.size > 0) return
         socket.stop()
         joined.clear()
+        own.clear()
         status = 'connecting'
       }
     },
@@ -180,6 +192,22 @@ export const relayClient = (options: Options) => {
     joinLive: (topic: string, payload: { live: string; cursor?: string }) => socket.request(topic, 'phx_join', payload, String(++joins)),
     /** Leaves a live query's topic, which unregisters its query. */
     leaveLive: (topic: string) => void socket.request(topic, 'phx_leave', {}).catch(quietly),
+    /**
+     * Joins a channel the app added the socket to with this payload, such as a supabase-js topic's, and hands its every
+     * frame to `onTopic` until it is left or closed; rejects with the relay's `RelayRefusal`. It is not joined again
+     * after a reconnect: its owner joins it again once the app added the new socket.
+     */
+    joinTopic: async (topic: string, payload: Record<string, unknown>) => {
+      await socket.request(topic, 'phx_join', payload, String(++joins))
+      joined.add(topic)
+      own.add(topic)
+    },
+    /** Leaves a channel joined with `joinTopic`. */
+    leaveTopic: (topic: string) => {
+      if (!own.delete(topic)) return
+      joined.delete(topic)
+      void socket.request(topic, 'phx_leave', {}).catch(quietly)
+    },
     /** Connects again at once when the socket is down and waiting to try again, such as when the page shows again or the device is back online. */
     reconnect: () => socket.wake(),
     /** Tells the relay whether the person is at the page, as the app's presence takes it over all their devices. */

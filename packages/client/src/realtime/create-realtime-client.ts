@@ -4,6 +4,7 @@ import { fetchTicket, ticketRefused } from '../relay/relay-ticket'
 import { sseSocket } from '../relay/sse-socket'
 import { createTransport } from '../transport'
 import { realtimeClient } from './realtime-client'
+import { supabaseRealtimeApi } from './supabase-realtime-api'
 import { supabaseRest, type LiveUnavailable } from './supabase-rest'
 
 export type RealtimeOptions = {
@@ -34,7 +35,7 @@ const warnOnce = () => {
 }
 
 /**
- * Channels as supabase-js makes them, `channel(topic).on('postgres_changes', ...).subscribe()`, over the app's relay,
+ * Channels as supabase-js makes them, `channel(topic).on('postgres_changes' | 'broadcast' | 'presence', ...).subscribe()`, over the app's relay,
  * with the app's supabase-js URL, its publishable key and the signed-in person's access token, as supabase-js takes
  * them. The channels share one relay socket of their own, connected with a ticket of the same key and token.
  */
@@ -45,8 +46,14 @@ export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, 
   const baseUrl = `${origin}/api/v1`
   const send = createTransport({ baseUrl, headers: () => ({ apikey: key }), token, ...(fetcher && { fetch: fetcher }) })
   const openSocket = webSocket ?? ((address: string, protocols: string[]) => new WebSocket(address, protocols) as unknown as SocketLike)
+  // A visitor's ticket proves its anonymous session with `joinKey`, which each topic's join sends.
+  let joinKey: string | undefined
   const relay = relayClient({
-    ticket: () => fetchTicket(send, baseUrl),
+    ticket: async () => {
+      const ticket = await fetchTicket(send, baseUrl)
+      joinKey = (ticket as { joinKey?: string }).joinKey
+      return ticket
+    },
     socket: (address) => openSocket(address, []),
     events: (address) => sseSocket(address, fetcher ?? ((input, init) => fetch(input, init))),
     retryDelay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),
@@ -55,6 +62,8 @@ export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, 
   return realtimeClient({
     relay,
     rest: supabaseRest({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
+    api: supabaseRealtimeApi({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
+    joinKey: () => joinKey,
     warn: warnOnce(),
     now: () => new Date(),
     timeoutMs: timeout,

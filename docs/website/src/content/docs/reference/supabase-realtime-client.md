@@ -1,19 +1,19 @@
 ---
 title: Supabase Realtime on the relay
-description: supabase-js style channels from @protobase/client/realtime, loaded on demand, whose postgres_changes listeners follow live queries over the app's relay, under the tables' RLS policies.
+description: supabase-js style channels from @protobase/client/realtime, loaded on demand, with postgres_changes, broadcast and presence over the app's relay, under the tables' and realtime.messages' RLS policies.
 ---
 
 :::caution[In development]
-It runs on [live tokens of supabase-js reads](/reference/supabase-rest/#live-tokens) and the [relay](/reference/realtime-relay/)'s live queries, which are in development. Broadcast and presence are not supported yet: see [Broadcast and presence](#broadcast-and-presence).
+It runs on [live tokens of supabase-js reads](/reference/supabase-rest/#live-tokens), the [relay](/reference/realtime-relay/)'s live queries and its [channels of supabase-js topics](/reference/realtime-relay/#supabase-js-topics), which are in development.
 :::
 
-`@protobase/client/realtime` makes channels as supabase-js's realtime-js does, `channel(topic).on('postgres_changes', ...).subscribe()`, in the page itself. Each listener becomes a live query on the app's [relay](/reference/realtime-relay/), whose changes service reads the database's logical replication, so changes arrive as they commit and the app and its database can sleep while pages stay subscribed. Unlike the [Realtime socket](/reference/supabase-realtime/) the app serves, it needs an app with `realtime.relay`, API keys and a relay with a changes service.
+`@protobase/client/realtime` makes channels as supabase-js's realtime-js does, `channel(topic).on('postgres_changes' | 'broadcast' | 'presence', ...).subscribe()`, in the page itself. Each `postgres_changes` listener becomes a live query on the app's [relay](/reference/realtime-relay/), whose changes service reads the database's logical replication, so changes arrive as they commit, and broadcasts and presence go between pages through the relay, so the app and its database can sleep while pages stay subscribed. Unlike the [Realtime socket](/reference/supabase-realtime/) the app serves, it needs an app with `realtime.relay`, API keys and a relay with a changes service.
 
 It is an entry point of its own: load it with a dynamic import, so a page that never subscribes downloads none of it. The default client and the admin app never import it, which `bun run check:boundaries` holds them to.
 
 ## Swapping it in
 
-`createRealtimeClient({ url, key, accessToken })` takes what supabase-js's `createClient` takes: the app's `/api/sb` URL, its publishable key and, as supabase-js's `accessToken` option does, a function giving the signed-in person's access token, or `null` while nobody is. It returns what supabase-js's client gives for its channels: `channel(topic, { config })`, `getChannels()`, `removeChannel(channel)` and `removeAllChannels()`. Code that called `supabase.channel(...)` calls `realtime.channel(...)` instead, with the same listeners and callbacks.
+`createRealtimeClient({ url, key, accessToken })` takes what supabase-js's `createClient` takes: the app's `/api/sb` URL, its publishable key and, as supabase-js's `accessToken` option does, a function giving the signed-in person's access token, or `null` while nobody is. It returns what supabase-js's client gives for its channels: `channel(topic, { config })`, `getChannels()`, `removeChannel(channel)`, `removeAllChannels()` and `setAuth()`. Code that called `supabase.channel(...)` calls `realtime.channel(...)` instead, with the same listeners and callbacks.
 
 ```ts
 import { createClient } from '@supabase/supabase-js'
@@ -34,7 +34,7 @@ const channel = realtime
 await realtime.removeChannel(channel)
 ```
 
-The channels read and listen as the person the access token names, through [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr), or as a visitor with the key alone. They share one relay socket of their own, connected with a [ticket](/reference/realtime-relay/#tickets) of the same key and token. `timeout` is how long `subscribe` waits before it reports `TIMED_OUT`, 10 seconds by default, and `pollInterval` how often a table that gives no live token is read again, 30 seconds by default.
+The channels read and listen as the person the access token names, through [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr), or as a visitor with the key alone. They share one relay socket of their own, connected with a [ticket](/reference/realtime-relay/#tickets) of the same key and token. Call `setAuth()` when supabase-js signs in, out or refreshes its session, such as from `supabase.auth.onAuthStateChange`: every subscribed channel joins again with the token `accessToken` gives then, so its tables and private topics follow what that token may read. `timeout` is how long `subscribe` waits before it reports `TIMED_OUT`, 10 seconds by default, and `pollInterval` how often a table that gives no live token is read again, 30 seconds by default.
 
 ## Which tables and filters
 
@@ -58,8 +58,13 @@ Changes come in commit order. When the live token expires, after an hour at most
 
 ## Statuses
 
-`subscribe(callback)` reports realtime-js's statuses: `SUBSCRIBED` once every listener's live query joined or its table was read, `TIMED_OUT` while that takes longer than the timeout, `CHANNEL_ERROR` with an `Error` saying why, and `CLOSED` once the channel is removed or unsubscribed. A channel whose socket dropped reports `CHANNEL_ERROR`, joins again once it is back and reports `SUBSCRIBED`; one whose sign-in session ended, or whose app has no relay, reports `CHANNEL_ERROR` and stays so. Subscribing a channel twice throws, as in realtime-js.
+`subscribe(callback)` reports realtime-js's statuses: `SUBSCRIBED` once every listener's live query joined or its table was read, and the topic's channels joined, `TIMED_OUT` while that takes longer than the timeout, `CHANNEL_ERROR` with an `Error` saying why, and `CLOSED` once the channel is removed or unsubscribed. A channel whose socket dropped reports `CHANNEL_ERROR`, joins again once it is back and reports `SUBSCRIBED`; one whose sign-in session ended, or whose app has no relay, reports `CHANNEL_ERROR` and stays so. Subscribing a channel twice throws, as in realtime-js.
 
 ## Broadcast and presence
 
-<gap>A channel cannot broadcast or track presence because the relay's channels of supabase-js topics are not implemented yet.</gap> A channel with a `broadcast` or `presence` listener, or with `config.broadcast` or `config.presence`, fails with `CHANNEL_ERROR`, and `send`, `track` and `untrack` answer `error`.
+A channel with a `broadcast` or `presence` listener, with `config.broadcast`, `config.presence` or `config.private`, or with no `postgres_changes` listener, also joins its topic's [channels on the relay](/reference/realtime-relay/#supabase-js-topics): the app adds the channel's socket to them, and the socket joins them, again after each reconnect and each `setAuth()`.
+
+- **Broadcast:** `send({ type: 'broadcast', event, payload })` sends `payload`, a JSON object, to the topic's other sockets, whose `broadcast` listeners of that event, or `*`, get `{ type: 'broadcast', event, payload }`. With `config.broadcast.self` the channel's own listeners get it too, and with `config.broadcast.ack` `send` waits for the relay and answers `ok`, `error` when the relay refused it, such as over its rate, or `timed out`; otherwise it answers `ok` at once. Sent before the channel joined, it goes through the app's [broadcast API](/reference/supabase-realtime/#broadcast-without-a-channel), as realtime-js does. The relay keeps a few event names for itself, such as `presence_state`, `heartbeat` and `phx_*`, and refuses them. A topic carries at most 100 events a second, each at most 256 KiB.
+- **From the app and the database:** a broadcast the app sends without a channel, with `httpSend()` or `POST /api/sb/realtime/v1/api/broadcast`, and one the database sends with `realtime.send()` or `realtime.broadcast_changes()`, which the changes service publishes as it commits, reaches the same listeners, private ones only on the private topic.
+- **Presence:** `track(payload)` lists or replaces the socket's presence on the topic, under `config.presence.key`, or a key the relay makes for the socket, and `untrack()` takes it off; both wait for the relay as `send` with `ack` does. `presenceState()` gives every key's presences as realtime-js does, `{ [key]: [{ presence_ref, ...payload }] }`, and `presence` listeners get `sync`, `join` with `key`, `currentPresences` and `newPresences`, and `leave` with `key`, `currentPresences` and `leftPresences`. A presence is at most 10 KiB, and a topic has at most 1,000.
+- **Private topics:** with `config.private`, the topic joins as the policies on `realtime.messages` allow, checked once when it joins: its broadcasts if the person may read them and its presence if they may read it, each to receive only when they may not send there, so their `send` or `track` there answers `error`. A topic they may read nothing of fails with `CHANNEL_ERROR` and Supabase's message, `Unauthorized: You do not have permissions to read from this Channel topic: <topic>`.

@@ -5,6 +5,7 @@ import { relayClient } from '../relay/relay-client'
 import { fakeRelay } from '../relay/testing/fake-relay'
 import { realtimeClient } from './realtime-client'
 import type { RealtimeSubscribeStatus } from './realtime-types'
+import { JoinRefused, type TopicJoin } from './supabase-realtime-api'
 import type { LiveRead } from './supabase-rest'
 
 const columns = { key: ['id'], columns: { id: 'int8', title: 'text', done: 'bool' } }
@@ -20,7 +21,16 @@ const setup = (channels: string[] = ['people']) => {
   const docRows: Record<string, unknown>[][] = []
   const rows = vi.fn(async () => docRows.shift() ?? [])
   const warn = vi.fn()
-  const realtime = realtimeClient({ relay: socket, rest: { live, rows }, warn, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000, pollMs: 1000 })
+  // The app's join: a public topic on one channel; `secret` private, its presence apart, refused to whoever `refuse` says.
+  const access = { refuse: false, presenceOnly: false }
+  const join = vi.fn(async (topic: string, isPrivate: boolean, _joinKey: string | undefined): Promise<TopicJoin> => {
+    if (!isPrivate) return { broadcast: { channel: `sb:${topic}`, read: true, write: true }, presence: { channel: `sb:${topic}`, read: true, write: true } }
+    if (access.refuse) throw new JoinRefused(`Unauthorized: You do not have permissions to read from this Channel topic: ${topic}`)
+    const broadcast = access.presenceOnly ? { channel: null, read: false, write: false } : { channel: `sb-private:${topic}`, read: true, write: true }
+    return { broadcast, presence: { channel: `sb-presence:${topic}`, read: true, write: false } }
+  })
+  const broadcast = vi.fn(async () => true)
+  const realtime = realtimeClient({ relay: socket, rest: { live, rows }, api: { join, broadcast }, joinKey: () => 'key-1', warn, now: () => new Date('2026-12-01T10:00:00.000Z'), timeoutMs: 10_000, pollMs: 1000 })
   const statuses: [RealtimeSubscribeStatus, string?][] = []
   const onStatus = (status: RealtimeSubscribeStatus, error?: Error) => void statuses.push(error ? [status, error.message] : [status])
   const answered = new Set<Frame>()
@@ -40,7 +50,12 @@ const setup = (channels: string[] = ['people']) => {
   }
   const joins = (topic: string) => relay.latest().sent.filter((frame) => frame.topic === topic && frame.event === 'phx_join').map((frame) => frame.payload)
   const send = (topic: string, event: string, payload: Record<string, unknown>) => relay.latest().frame({ joinRef: null, ref: null, topic, event, payload })
-  return { relay, realtime, live, rows, docRows, warn, statuses, onStatus, open, answer, joins, send }
+  // The relay's answer to the last frame sent on `topic`.
+  const reply = async (topic: string, status: 'ok' | 'error', reason?: string) => {
+    relay.latest().reply(relay.latest().sent.filter((frame) => frame.topic === topic).at(-1)!, status, reason)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  return { relay, realtime, live, rows, docRows, warn, statuses, onStatus, open, answer, joins, send, reply, join, broadcast, access }
 }
 
 beforeEach(() => void vi.useFakeTimers())
@@ -84,14 +99,10 @@ describe('realtime channels', () => {
     ])
   })
 
-  it('reports CHANNEL_ERROR for a listener without one table, for broadcast and presence, and for a live query the relay refuses', async () => {
+  it('reports CHANNEL_ERROR for a listener without one table, and for a live query the relay refuses', async () => {
     const tables = setup()
     tables.realtime.channel('all').on('postgres_changes', { event: '*', schema: 'public' }, () => {}).subscribe(tables.onStatus)
     expect(tables.statuses).toEqual([['CHANNEL_ERROR', expect.stringContaining('follows one table of the public schema')]])
-
-    const presence = setup()
-    presence.realtime.channel('room').on('presence', { event: 'sync' }, () => {}).subscribe(presence.onStatus)
-    expect(presence.statuses).toEqual([['CHANNEL_ERROR', expect.stringContaining('broadcast and presence are not supported yet')]])
 
     const refused = setup()
     refused.realtime.channel('todos').on('postgres_changes', { event: '*', table: 'todos' }, () => {}).subscribe(refused.onStatus)
@@ -139,5 +150,112 @@ describe('realtime channels', () => {
     expect(statuses).toEqual([['SUBSCRIBED'], ['CLOSED']])
     expect(realtime.getChannels()).toEqual([])
     expect(() => channel.subscribe()).toThrow('tried to subscribe multiple times')
+  })
+
+  it("joins a topic through the app, hears others', the app's and the database's broadcasts, and sends its own, with self and ack", async () => {
+    const { realtime, join, statuses, onStatus, open, joins, send, reply, relay } = setup()
+    const heard = vi.fn()
+    const channel = realtime
+      .channel('room', { config: { broadcast: { self: true, ack: true } } })
+      .on('broadcast', { event: 'cursor' }, heard)
+      .subscribe(onStatus)
+    await open()
+    expect(join).toHaveBeenCalledWith('room', false, 'key-1')
+    expect(joins('sb:room')).toEqual([{}])
+    expect(statuses).toEqual([['SUBSCRIBED']])
+    send('sb:room', 'client_event', { from: { connection: 'Zk3' }, channel: 'sb:room', at: 1, event: 'cursor', payload: { x: 1 } })
+    send('sb:room', 'cursor', { x: 2, id: 'db-1' })
+    send('sb:room', 'other', { x: 3 })
+    const sent = channel.send({ type: 'broadcast', event: 'cursor', payload: { x: 4 } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'sb:room', event: 'cursor', payload: { x: 4 } })
+    await reply('sb:room', 'ok')
+    expect(await sent).toBe('ok')
+    expect(heard.mock.calls.map(([payload]) => payload)).toEqual([
+      { type: 'broadcast', event: 'cursor', payload: { x: 1 } },
+      { type: 'broadcast', event: 'cursor', payload: { x: 2, id: 'db-1' } },
+      { type: 'broadcast', event: 'cursor', payload: { x: 4 } },
+    ])
+    const refused = channel.send({ type: 'broadcast', event: 'cursor', payload: {} })
+    await vi.advanceTimersByTimeAsync(0)
+    await reply('sb:room', 'error', 'rate_limited')
+    expect(await refused).toBe('error')
+  })
+
+  it('sends a broadcast through the app before the channel joined, and answers at once without ack', async () => {
+    const { realtime, broadcast, open, relay } = setup()
+    const channel = realtime.channel('room')
+    expect(await channel.send({ type: 'broadcast', event: 'hi', payload: { n: 1 } })).toBe('ok')
+    expect(broadcast).toHaveBeenCalledWith({ topic: 'room', event: 'hi', payload: { n: 1 }, private: false })
+    channel.subscribe()
+    await open()
+    expect(await channel.send({ type: 'broadcast', event: 'hi', payload: { n: 2 } })).toBe('ok')
+    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'sb:room', event: 'hi', payload: { n: 2 } })
+    expect(broadcast).toHaveBeenCalledTimes(1)
+  })
+
+  it('tracks its presence under its key, keeps the state, and tells the presence listeners', async () => {
+    const { realtime, open, joins, send, reply, relay } = setup()
+    const events: unknown[] = []
+    const channel = realtime
+      .channel('room', { config: { presence: { key: 'ann' } } })
+      .on('presence', { event: 'sync' }, () => events.push('sync'))
+      .on('presence', { event: 'join' }, ({ key, newPresences }) => events.push(['join', key, newPresences]))
+      .on('presence', { event: 'leave' }, ({ key }) => events.push(['leave', key]))
+      .subscribe()
+    await open()
+    expect(joins('sb:room')).toEqual([{ presence: { key: 'ann' } }])
+    const tracked = channel.track({ name: 'Ann' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'sb:room', event: 'presence_track', payload: { name: 'Ann' } })
+    await reply('sb:room', 'ok')
+    expect(await tracked).toBe('ok')
+    send('sb:room', 'presence_state', { ann: { metas: [{ phx_ref: 'a1', name: 'Ann' }] } })
+    send('sb:room', 'presence_diff', { joins: { bob: { metas: [{ phx_ref: 'b1', name: 'Bob' }] } }, leaves: { ann: { metas: [{ phx_ref: 'a1', name: 'Ann' }] } } })
+    expect(channel.presenceState()).toEqual({ bob: [{ presence_ref: 'b1', name: 'Bob' }] })
+    expect(events).toEqual([['join', 'ann', [{ presence_ref: 'a1', name: 'Ann' }]], 'sync', ['join', 'bob', [{ presence_ref: 'b1', name: 'Bob' }]], ['leave', 'ann'], 'sync'])
+    const untracked = channel.untrack()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'sb:room', event: 'presence_untrack' })
+    await reply('sb:room', 'ok')
+    expect(await untracked).toBe('ok')
+  })
+
+  it('joins a private topic as the app allows, its presence on a channel of its own, and fails with the app’s refusal', async () => {
+    const allowed = setup()
+    const channel = allowed.realtime.channel('vault', { config: { private: true } }).on('broadcast', { event: '*' }, () => {}).subscribe(allowed.onStatus)
+    await allowed.open()
+    expect(allowed.joins('sb-private:vault')).toEqual([{}])
+    expect(allowed.joins('sb-presence:vault')).toEqual([{}])
+    expect(allowed.statuses).toEqual([['SUBSCRIBED']])
+    // The app joined its presence to receive only: the relay refuses a track.
+    const tracked = channel.track({ name: 'Ann' })
+    await vi.advanceTimersByTimeAsync(0)
+    await allowed.reply('sb-presence:vault', 'error', 'receive_only')
+    expect(await tracked).toBe('error')
+
+    const refused = setup()
+    refused.access.refuse = true
+    refused.realtime.channel('vault', { config: { private: true } }).subscribe(refused.onStatus)
+    await refused.open()
+    expect(refused.statuses).toEqual([['CHANNEL_ERROR', 'Unauthorized: You do not have permissions to read from this Channel topic: vault']])
+  })
+
+  it('joins its topic again after a reconnect, and with a new access token leaves the part it may no longer read', async () => {
+    const { realtime, join, access, relay, statuses, onStatus, open, joins } = setup()
+    realtime.channel('vault', { config: { private: true } }).subscribe(onStatus)
+    await open()
+    relay.latest().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    await open()
+    expect(joins('sb-private:vault')).toEqual([{}])
+    expect(statuses).toEqual([['SUBSCRIBED'], ['CHANNEL_ERROR', 'the connection to the relay dropped'], ['SUBSCRIBED']])
+    expect(join).toHaveBeenCalledTimes(2)
+    access.presenceOnly = true
+    await realtime.setAuth()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(join).toHaveBeenCalledTimes(3)
+    const sent = relay.latest().sent.filter((frame) => frame.topic.endsWith(':vault')).map((frame) => [frame.topic, frame.event])
+    expect(sent).toEqual([['sb-private:vault', 'phx_join'], ['sb-presence:vault', 'phx_join'], ['sb-private:vault', 'phx_leave']])
   })
 })

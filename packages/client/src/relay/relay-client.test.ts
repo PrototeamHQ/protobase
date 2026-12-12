@@ -75,6 +75,45 @@ describe('relayClient', () => {
     await expect(client.send('conversations/8', 'typing', { typing: true })).rejects.toEqual(new RelayRefusal('not_joined'))
   })
 
+  it("hands a topic joined with joinTopic its every frame, sends on it, and forgets it once closed, left or reconnected", async () => {
+    const { relay, client, open } = setup()
+    const frames: unknown[] = []
+    const events = vi.fn()
+    client.follow({ onTopic: (frame) => frames.push([frame.event, frame.payload]), onEvent: events })
+    await open()
+    const joining = client.joinTopic('sb:room', { presence: { key: 'ann' } })
+    const join = relay.latest().sent.at(-1)!
+    expect(join).toMatchObject({ topic: 'sb:room', event: 'phx_join', payload: { presence: { key: 'ann' } } })
+    relay.latest().reply(join, 'ok')
+    await joining
+    const say = (event: string, payload: Record<string, unknown>) => relay.latest().frame({ joinRef: null, ref: null, topic: 'sb:room', event, payload })
+    say('client_event', { from: { connection: 'Zk3' }, event: 'hi', payload: {} })
+    say('presence_state', {})
+    const sent = client.send('sb:room', 'hi', { n: 1 })
+    relay.latest().reply(relay.latest().sent.at(-1)!, 'ok')
+    await sent
+    say('phx_close', {})
+    expect(frames).toEqual([['client_event', { from: { connection: 'Zk3' }, event: 'hi', payload: {} }], ['presence_state', {}], ['phx_close', {}]])
+    expect(events).not.toHaveBeenCalled()
+    expect(client.joined('sb:room')).toBe(false)
+
+    const again = client.joinTopic('sb:room', {})
+    relay.latest().reply(relay.latest().sent.at(-1)!, 'ok')
+    await again
+    client.leaveTopic('sb:room')
+    expect(relay.latest().sent.at(-1)).toMatchObject({ topic: 'sb:room', event: 'phx_leave' })
+    expect(client.joined('sb:room')).toBe(false)
+
+    const third = client.joinTopic('sb:room', {})
+    relay.latest().reply(relay.latest().sent.at(-1)!, 'ok')
+    await third
+    relay.latest().drop()
+    await vi.advanceTimersByTimeAsync(1000)
+    await open()
+    expect(relay.latest().sent.filter((frame) => frame.topic === 'sb:room')).toEqual([])
+    expect(client.joined('sb:room')).toBe(false)
+  })
+
   it('sends a direct event on the relay topic, says what it views, and its presence', async () => {
     const { relay, client, open } = setup()
     client.follow({})
