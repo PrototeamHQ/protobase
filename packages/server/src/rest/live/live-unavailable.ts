@@ -23,5 +23,5 @@ export const filterUnavailable = (table: string, reason: string): LiveUnavailabl
 /** Anything else that keeps the caller from a token, such as a caller who is no one or a column they may not select. */
 export const callerUnavailable = (table: string, reason: string, hint: string): LiveUnavailable => ({ table, reason, hint })
 
-/** The header's value: the reason as JSON, every character past ASCII escaped, as a header takes only those. */
-export const unavailableValue = (unavailable: LiveUnavailable) => JSON.stringify(unavailable).replace(/[\u007f-￿]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+/** A header's value as JSON, every character past ASCII escaped, as a header takes only those, such as a reason or a column's name. */
+export const headerJson = (value: unknown) => JSON.stringify(value).replace(/[\u007f-￿]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)

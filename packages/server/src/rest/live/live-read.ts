@@ -5,7 +5,7 @@ import { snapshotReadTransaction } from '../../transactions'
 import { callerSettings } from '../caller-settings'
 import type { Filter } from '../parse-filter'
 import { applySettings, type RestDeps, type RestEnv } from '../rest-context'
-import { callerUnavailable, liveUnavailableHeader, unavailableValue } from './live-unavailable'
+import { callerUnavailable, headerJson, liveUnavailableHeader } from './live-unavailable'
 import { callerSubject, mintLive, planLive } from './rest-live-token'
 
 /** The response header of a live read's `LiveColumns`, as JSON. */
@@ -29,6 +29,6 @@ export const readLive = async <T>(deps: RestDeps, c: Context<RestEnv>, entry: En
     const live = 'unavailable' in plan ? plan : await mintLive(trx, plan, filters, tokens!)
     return { rows: await read(trx), live, shape: 'shape' in plan ? plan.shape : undefined }
   })
-  const headers: Record<string, string> = 'token' in live ? { 'Preference-Applied': 'live', 'Protobase-Live': live.token } : { [liveUnavailableHeader]: unavailableValue(live.unavailable) }
-  return { rows, headers: { ...headers, ...(shape && { [liveColumnsHeader]: JSON.stringify(shape) }), Vary: 'Prefer' } }
+  const headers: Record<string, string> = 'token' in live ? { 'Preference-Applied': 'live', 'Protobase-Live': live.token } : { [liveUnavailableHeader]: headerJson(live.unavailable) }
+  return { rows, headers: { ...headers, ...(shape && { [liveColumnsHeader]: headerJson(shape) }), Vary: 'Prefer' } }
 }
