@@ -1,10 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession } from '@protobase/client'
-import { signInPath } from '@protobase/schema'
+import { f, resource, signInPath, view } from '@protobase/schema'
 import { themeStorageKey } from '../theme/theme-preference'
 import { App } from './app'
+import { fakeApi } from './testing/fake-api'
 import { fakeClient } from './testing/fake-client'
+import { fakeRelay } from './testing/fake-relay'
 
 const meta = { title: 'Visitor', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -136,5 +139,38 @@ export const NoRecordUrl: StoryObj = {
     await canvas.findByRole('heading', { name: 'SO-3' })
     expect(canvas.queryByRole('link', { name: /View on/ })).toBeNull()
     expect(canvas.queryByRole('heading', { name: 'Actions' })).toBeNull()
+  },
+}
+
+// A visitor of an app with the relay follows their list over it, as someone signed in does: a post another person
+// writes shows without a reload.
+const posts = resource('posts').table('posts').fields({ id: f.integer().readOnly().filterable().sortable(), title: f.text() }).primaryKey((r) => r.id).live()
+const postsView = view<typeof posts>('posts').title((r) => r.title).names({ singular: 'Post', plural: 'Posts' })
+const relay = fakeRelay()
+let storedPosts: Array<Record<string, unknown>> = []
+
+const LivePosts = () => {
+  const [client] = useState(() => {
+    const created = fakeApi({ resources: [posts.toModel()], views: [postsView.toModel()], rows: { posts: [{ id: 1, title: 'Hello' }] }, permissions: { posts: readOnly }, relay })
+    storedPosts = created.rows.posts!
+    return created.client
+  })
+  return (
+    <div className="h-screen">
+      <App client={client} auth={visitorSession} initialUrl="/posts" />
+    </div>
+  )
+}
+
+export const LiveListOverRelay: StoryObj = {
+  name: 'A live list over the relay',
+  tags: ['play'],
+  render: () => <LivePosts />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText('Hello')
+    storedPosts.push({ id: 2, title: 'Written by someone else' })
+    relay.push([{ resource: 'posts', key: '2', operation: 'create' }])
+    expect(await canvas.findByText('Written by someone else')).toBeVisible()
   },
 }
