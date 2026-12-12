@@ -9,7 +9,8 @@ export type TablePolicy = { name: string; permissive: boolean; using: string | n
 export type TableSecurity = { rowSecurity: boolean; policies: TablePolicy[]; columns: Map<string, ColumnType & { selectable: boolean }> }
 
 /**
- * The table's row security, the `SELECT` and `ALL` policies of `role` and the roles it is a member of, and its columns
+ * The table's row security, the `SELECT` and `ALL` policies of `role` and the roles whose privileges it inherits, as row
+ * security applies them, and its columns
  * with their types and whether `role` may select them, read as the app in the transaction's snapshot. The policies are
  * written with an empty search path, so every function and table they name is schema-qualified, and the search path
  * is put back after. `table` is its name as `regclass` reads it, quoted and schema-qualified.
@@ -21,7 +22,7 @@ export const tableSecurity = async (trx: Db, table: string, role: string): Promi
     select p.polname as name, p.polpermissive as permissive, pg_get_expr(p.polqual, p.polrelid) as using
     from pg_policy p
     where p.polrelid = ${table}::regclass and p.polcmd in ('r', '*')
-      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role(${role}, r, 'MEMBER'))
+      and exists (select 1 from unnest(p.polroles) r where r = 0 or pg_has_role(${role}, r, 'USAGE'))
     order by p.polname`.execute(trx)
   await sql`select set_config('search_path', ${path!.path}, true)`.execute(trx)
   const { rows: [relation] } = await sql<{ row_security: boolean }>`select relrowsecurity as row_security from pg_class where oid = ${table}::regclass`.execute(trx)
