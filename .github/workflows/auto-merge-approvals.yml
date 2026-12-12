@@ -19,6 +19,8 @@ on:
   check_suite:
     types: [completed]
   status:
+  issue_comment:
+    types: [created]
 
 # Merging and deleting the branch take contents: write, and starting release.yml and docs.yml takes actions: write.
 permissions:
