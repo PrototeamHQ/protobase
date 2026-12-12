@@ -168,18 +168,20 @@ const tryRelease = (state: DevRelay, ended: DevChanges, tries: number) => {
 const lastTries = 10
 const lastRetryMs = 200
 
-// The last try at the slots protobase dev still has to drop, as it stops: it says which are left to the developer,
-// and names a slot before the error a try failed with reaches the stop.
+// The last try at the slots protobase dev still has to drop, as it stops: it says which are left to the developer. A
+// try that fails leaves its slot to the developer too, and its error reaches the stop once every slot had its try.
 const releaseLast = async (state: DevRelay) => {
+  const failures: unknown[] = []
   for (const ended of state.releasing) {
-    const gone = await lastRelease(ended).catch((error: unknown) => {
-      state.releasing.delete(ended)
-      slotLeft(ended.slot)
-      throw error
-    })
     state.releasing.delete(ended)
+    const gone = await lastRelease(ended).catch((error: unknown) => {
+      failures.push(error)
+      return false
+    })
     if (!gone) slotLeft(ended.slot)
   }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1) throw new AggregateError(failures, 'protobase dev could not drop the replication slots of its changes service')
 }
 
 const lastRelease = async (ended: DevChanges) => {

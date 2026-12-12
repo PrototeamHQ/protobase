@@ -196,6 +196,24 @@ describe('withDevRelay', () => {
     said.mockRestore()
   })
 
+  it('tries every slot left when one try fails, and names each before the error reaches the stop', async () => {
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    changesRelease.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('permission denied'))
+    changesStarted.mock.calls[0]![2](1)
+    const other = 'protobase_dev_other_87654321'
+    const otherRelease = vi.fn(async () => false)
+    changesStarted.mockResolvedValueOnce({ relayUrl: changesEntry[0]!.url, keyFile: changesEntry[0]!.key_file, slot: other, stop: otherRelease, release: otherRelease })
+    await withDevRelay(config(), devUrl, none, databaseUrl)
+    const stopping = expect(stopDevRelay()).rejects.toThrow('permission denied')
+    await vi.advanceTimersByTimeAsync(2_000)
+    await stopping
+    expect(otherRelease.mock.calls.length).toBeGreaterThan(1)
+    for (const left of [slot, other]) expect(said.mock.calls.filter(([text]) => String(text).includes(`select pg_drop_replication_slot('${left}')`))).toHaveLength(1)
+    said.mockRestore()
+  })
+
   it('drops the slot of a service it stopped once the connection that held it lets go', async () => {
     const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     await withDevRelay(config(), devUrl, none, databaseUrl)
