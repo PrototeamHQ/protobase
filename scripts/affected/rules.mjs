@@ -175,7 +175,9 @@ export const postgresSuite = [
   // The realtime channels against a real relay and changes service, and the releases of those the suite runs.
   'packages/client/src/{realtime,relay}/**',
   'packages/server/src/live/token/**',
-  'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket-route}.ts',
+  'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket,ticket-route}.ts',
+  // A personal access token's change feed, ended by the triggers its revoke or ban fires.
+  'packages/server/src/relay/{access-tokens-sql,session-revocations-sql}.ts',
   'packages/server/src/rest/live/**',
   'packages/cli/src/dev/realtime-release.json',
   'test-support/changes-binary.ts',
