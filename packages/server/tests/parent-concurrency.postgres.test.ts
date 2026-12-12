@@ -9,14 +9,16 @@ import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } fr
 // Writes under one parent at the same moment, each of which also changes the parent: through a rollup, a write hook or
 // a batch. A gate between the parent check and the insert (a BEFORE INSERT trigger waiting on an advisory lock) lets
 // both writes take their parent lock before either changes the parent. A lock that both may hold at once, FOR SHARE,
-// deadlocks there, which the raw SQL below shows on this very fixture; the parent lock the server takes must not.
+// deadlocks there, which the raw SQL below shows on this very fixture; the parent lock the server takes must not. Writes
+// under a parent they only need to read, such as messages in a channel, pass the check together rather than in turn.
 
 const gateLock = 7
 
-const roles = defineRoles<'vms' | 'operations' | 'vm_events' | 'vm_notes' | 'transfers' | 'folders'>({
+const roles = defineRoles<'vms' | 'operations' | 'vm_events' | 'vm_notes' | 'transfers' | 'folders' | 'vm_comments' | 'vm_ratings'>({
   member: [
     'vms.read', 'vms.update.own', 'operations.read', 'operations.create', 'vm_events.read', 'vm_events.create',
     'vm_notes.read', 'vm_notes.create', 'transfers.read', 'transfers.create', 'folders.read', 'folders.update.own',
+    'vm_comments.read', 'vm_comments.create', 'vm_ratings.read', 'vm_ratings.create',
   ],
 })
 
@@ -27,6 +29,7 @@ const vms = resource('vms')
     owner_id: f.text().readOnly(),
     name: f.text(),
     operation_count: f.integer().rollup({ from: 'operations', via: 'vm_id', fn: 'count' }),
+    rating_count: f.integer().rollup({ from: 'vm_ratings', via: 'vm_id', fn: 'count' }),
   })
   .primaryKey((r) => r.id)
   .owner((r) => r.owner_id)
@@ -34,6 +37,11 @@ const child = (name: string) =>
   resource(name).table(name).fields({ id: f.integer().readOnly(), vm_id: f.relation('vms') }).primaryKey((r) => r.id).parent((r) => r.vm_id, 'update')
 // Operations count on their VM, an event renames its VM in a write hook, and a note changes nothing by itself
 const operations = child('operations')
+// Comments and ratings only need to read their VM, and ratings count on it
+const readChild = (name: string) =>
+  resource(name).table(name).fields({ id: f.integer().readOnly(), vm_id: f.relation('vms') }).primaryKey((r) => r.id).parent((r) => r.vm_id, 'read')
+const vmComments = readChild('vm_comments')
+const vmRatings = readChild('vm_ratings')
 const vmEvents = child('vm_events')
 const vmNotes = child('vm_notes')
 const transfers = resource('transfers')
@@ -57,6 +65,8 @@ const renameOnEvent: PipelineHook = async (event, trx) => {
 describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one parent at the same moment, on Postgres', () => {
   let database: PostgresDatabase
   let app: ReturnType<typeof createAdmin>
+  // Without a write hook, which keeps every write in a transaction of its own, a write checks its parents in its batch
+  let batchApp: ReturnType<typeof createAdmin>
   let other: pg.Client
 
   beforeAll(async () => {
@@ -66,26 +76,31 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one paren
       create table operations (id integer generated always as identity primary key, vm_id integer not null references vms);
       create table vm_events (id integer generated always as identity primary key, vm_id integer not null references vms);
       create table vm_notes (id integer generated always as identity primary key, vm_id integer not null references vms);
+      create table vm_comments (id integer generated always as identity primary key, vm_id integer not null references vms);
+      create table vm_ratings (id integer generated always as identity primary key, vm_id integer not null references vms);
       create table transfers (id integer generated always as identity primary key, source_vm_id integer not null references vms, target_vm_id integer not null references vms);
       create table folders (id integer primary key, owner_id text, parent_id integer references folders, name text not null);
       create function pass_gate() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock_shared(${gateLock}); return new; end $$;
       create trigger pass_gate before insert on operations for each row execute function pass_gate();
       create trigger pass_gate before insert on vm_events for each row execute function pass_gate();
-      create trigger pass_gate before insert on vm_notes for each row execute function pass_gate();`)
-    await database.exec(computedSchemaSql([vms.toModel(), operations.toModel()]))
+      create trigger pass_gate before insert on vm_notes for each row execute function pass_gate();
+      create trigger pass_gate before insert on vm_comments for each row execute function pass_gate();
+      create trigger pass_gate before insert on vm_ratings for each row execute function pass_gate();`)
+    await database.exec(computedSchemaSql([vms.toModel(), operations.toModel(), vmRatings.toModel()]))
     // The writes here wait on locks for as long as the test takes to see them waiting, which a busy machine stretches
     // past the API's default second.
     app = createAdmin({
-      resources: [vms, operations, vmEvents, vmNotes, transfers, folders],
+      resources: [vms, operations, vmEvents, vmNotes, transfers, folders, vmComments, vmRatings],
       db: database.db,
       authenticate: testAuthenticator,
       options: { roles, statementTimeoutMs: 30_000, writeHooks: [renameOnEvent] },
     })
+    batchApp = createAdmin({ resources: [vms, vmComments, vmRatings], db: database.db, authenticate: testAuthenticator, options: { roles, statementTimeoutMs: 30_000 } })
   })
   afterAll(async () => { await database?.close() })
 
   beforeEach(async () => {
-    await database.exec(`truncate operations, vm_events, vm_notes, transfers; delete from vms; delete from folders;
+    await database.exec(`truncate operations, vm_events, vm_notes, vm_comments, vm_ratings, transfers; delete from vms; delete from folders;
       insert into vms (id, owner_id, name) values (1, 'alice', 'one'), (2, 'alice', 'two');
       insert into folders (id, owner_id, parent_id, name) values (10, 'alice', null, 'ten'), (11, 'alice', null, 'eleven');`)
     other = new pg.Client({ connectionString: database.url })
@@ -94,8 +109,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one paren
   })
 
   const headers = { authorization: `Bearer ${signTestToken({ sub: 'alice', roles: ['member'] })}`, 'content-type': 'application/json' }
-  const send = async (method: string, path: string, body: unknown) =>
-    app.request(`/api/v1${path}`, { method, headers: { ...headers, ...(method !== 'POST' && { 'if-match': '*' }) }, body: JSON.stringify(body) })
+  const send = async (method: string, path: string, body: unknown, to = app) =>
+    to.request(`/api/v1${path}`, { method, headers: { ...headers, ...(method !== 'POST' && { 'if-match': '*' }) }, body: JSON.stringify(body) })
   // Until `count` statements of this database wait on a lock, a row's or the gate's
   const waiting = async (count: number) => {
     for (let tries = 0; tries < 200; tries++) {
@@ -105,6 +120,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one paren
     }
     throw new Error(`Fewer than ${count} statements waited on a lock`)
   }
+  // What the statements of this database that wait on a lock wait for, such as `advisory` for the gate and
+  // `transactionid` for a row another transaction locked
+  const waits = async () =>
+    (await sql<{ wait_event: string }>`select wait_event from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' order by wait_event`.execute(database.db)).rows.map((row) => row.wait_event)
   const one = async <T>(query: string) => (await sql.raw<T>(query).execute(database.db)).rows[0]!
   // Runs both writes while the gate is shut, until both wait on it or on each other, then opens it
   const throughGate = async <T>(writes: () => Promise<T>[]) => {
@@ -141,6 +160,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one paren
         const results = await throughGate(() => [write('for no key update', statements), write('for no key update', statements)])
         expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled'])
       })
+
+      it(`lets two writes holding the parent FOR KEY SHARE when ${what} changes it change it in turn`, async () => {
+        const results = await throughGate(() => [write('for key share', statements), write('for key share', statements)])
+        expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled'])
+      })
     }
   })
 
@@ -150,6 +174,28 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('writes under one paren
     const results = await throughGate(() => [send('POST', '/operations', { vm_id: 1 }), send('POST', '/operations', { vm_id: 1 })])
     expect(statuses(results)).toEqual([201, 201])
     expect(await one('select operation_count from vms where id = 1')).toEqual({ operation_count: 2 })
+  })
+
+  it('passes two comments under one VM they only read through its check together: both 201', async () => {
+    await other.query(`select pg_advisory_lock(${gateLock})`)
+    const started = [send('POST', '/vm_comments', { vm_id: 1 }, batchApp), send('POST', '/vm_comments', { vm_id: 1 }, batchApp)]
+    await waiting(2)
+    // Both wait at the gate past their parent check; a lock taken in turn would hold the second on the first's row
+    expect(await waits()).toEqual(['advisory', 'advisory'])
+    await other.query(`select pg_advisory_unlock(${gateLock})`)
+    expect(statuses(await Promise.allSettled(started))).toEqual([201, 201])
+    expect(await one('select count(*)::int as count from vm_comments')).toEqual({ count: 2 })
+  })
+
+  // A rollup counts the records it sees: two ratings past the check together would each count only their own
+  it('passes two ratings under one VM that counts them through its check in turn, and counts both: both 201', async () => {
+    await other.query(`select pg_advisory_lock(${gateLock})`)
+    const started = [send('POST', '/vm_ratings', { vm_id: 1 }, batchApp), send('POST', '/vm_ratings', { vm_id: 1 }, batchApp)]
+    await waiting(2)
+    expect(await waits()).toEqual(['advisory', 'transactionid'])
+    await other.query(`select pg_advisory_unlock(${gateLock})`)
+    expect(statuses(await Promise.allSettled(started))).toEqual([201, 201])
+    expect(await one('select rating_count from vms where id = 1')).toEqual({ rating_count: 2 })
   })
 
   it('creates two events under one VM whose write hook renames it: both 201, both renames kept', async () => {
