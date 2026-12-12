@@ -23,8 +23,13 @@ describe('moveGroups', () => {
     ]
     expect(plain(moveGroups(current, rows, pairs))).toEqual({
       add: { 'people/acme': ['ann', 'bob'], 'channels/1': ['ann', 'bob'], 'channels/2': ['ann', 'bob'] },
-      remove: { 'people/globex': ['ann'], 'rooms/9': ['ann'] },
+      remove: { 'people/globex': ['ann'], 'rooms/9': ['ann'], 'people/initech': ['bob'] },
     })
+  })
+
+  it("takes a person who leaves out of the organization's people channel when it has no channel left that reaches it", () => {
+    expect(plain(moveGroups(new Map(), [], [{ organization: 'acme', user: 'ann' }, { organization: 'acme', user: 'bob' }]))).toEqual({ add: {}, remove: { 'people/acme': ['ann', 'bob'] } })
+    expect(plain(moveGroups(new Map([['ann', ['acme']]]), [], [{ organization: 'acme', user: 'ann' }]))).toEqual({ add: {}, remove: {} })
   })
 
   it('groups 10,000 members joining 10 channels and its people channel at once in linear time', () => {
