@@ -14,8 +14,9 @@ export type LiveHandlers = {
   /**
    * Read everything shown again: changes went by while the connection was down for longer than the server keeps them,
    * or the caller's access changed (`live.refresh({ user })` on the server), so a read with `Prefer: live` gets new tokens.
+   * Without it, a caller that only logs what changed, such as a backend's, hears no more than `onChanges`.
    */
-  onResync: () => void
+  onResync?: () => void
   /** The stream failed, with why, or ended (`undefined`); it is followed again after a pause. */
   onRetry?: (error: unknown) => void
 }
@@ -46,7 +47,7 @@ export const followLive = (send: Transport, handlers: LiveHandlers, retryDelay: 
   const onEvent = (event: LiveEvent) => {
     failures = 0
     cursor = event.cursor
-    if (event.type === 'resync' || event.type === 'refresh') handlers.onResync()
+    if (event.type === 'resync' || event.type === 'refresh') handlers.onResync?.()
     if (event.type === 'changes') handlers.onChanges(event.changes)
   }
 

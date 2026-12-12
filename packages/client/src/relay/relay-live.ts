@@ -60,7 +60,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
   // Any record of the resource may have changed: an empty key, as for one live from others.
   const stale = (resource: string) => tell([{ resource, key: '', operation: 'update' }])
   const resync = () => {
-    for (const follower of [...followers]) follower.onResync()
+    for (const follower of [...followers]) follower.onResync?.()
   }
 
   const poll = (topic: Topic) => {

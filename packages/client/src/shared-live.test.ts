@@ -17,7 +17,7 @@ describe('sharedLive', () => {
     expect(follow).toHaveBeenCalledTimes(1)
 
     upstream!.onChanges([{ resource: 'rooms', key: '1', operation: 'update' }])
-    upstream!.onResync()
+    upstream!.onResync!()
     expect(heard).toHaveLength(14)
     for (const unsubscribe of subscribers.slice(1)) unsubscribe()
     subscribers[1]!()
