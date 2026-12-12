@@ -19,6 +19,11 @@ describe('unreadMarksOf', () => {
     expect(unreadMarksOf(channels, marks, newest)).toEqual({ 1: { unread: true, mentions: 0 }, 2: { unread: false, mentions: 0 }, 3: { unread: true, mentions: 2 } })
   })
 
+  it('compares message keys past the safe integers exactly', () => {
+    const marks = [{ channel_id: 1, last_read_id: '9007199254740992', mention_count: '0' }]
+    expect(unreadMarksOf(channels, marks, [{ channel_id: 1, last_message_id: '9007199254740993' }])).toEqual({ 1: { unread: true, mentions: 0 } })
+  })
+
   it('without the newest messages, marks a record unread while it has mentions', () => {
     const directs = { resource: 'unreads', field: 'direct_message_id', lastRead: 'last_read_id', mentions: 'mention_count' }
     const marks = [

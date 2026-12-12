@@ -1,8 +1,9 @@
+import { useEffect } from 'react'
 import type { ConversationPageModel, UnreadsModel } from '@protobase/schema'
 import { useAdminMeta } from '../app/meta-gate'
 import { useLiveList } from '../data/use-live-list'
 
-/** How many marks and newest messages the sidebar reads, one per conversation the reader is in. */
+/** How many marks and newest messages the sidebar reads at once, one per conversation the reader is in; it reads on to the last. */
 export const unreadMarksPageSize = 500
 
 /** How often the sidebar hears of new messages at most, in milliseconds, however busy its conversations are. */
@@ -14,8 +15,19 @@ export const latestHiddenFor = 60_000
 /** A record's unread mark: whether it has a message the reader has not read, and how many since mention them. */
 export type UnreadMark = { unread: boolean; mentions: number }
 
-// A message key as a number to compare by, 0 for none.
-const keyNumber = (value: unknown) => Number(value ?? 0) || 0
+// A message key as an exact integer to compare by, however large, 0 for none or one that is no integer.
+const keyNumber = (value: unknown) => {
+  const text = String(value ?? 0)
+  return /^-?\d+$/.test(text) ? BigInt(text) : 0n
+}
+
+// Reads a list's pages on to the last, so a reader in more conversations than a page holds has a mark of each.
+const useEveryPage = (list: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }) => {
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+}
 
 /**
  * The reader's unread marks of the records of a conversation page with `unreads`, by key: from one live query of all
@@ -40,6 +52,8 @@ export const useUnreadMarks = (page: ConversationPageModel | undefined) => {
     hiddenFor: latestHiddenFor,
     enabled: Boolean(latest && latestModel),
   })
+  useEveryPage(marks)
+  useEveryPage(newest)
   if (!unreads || !marks.data) return
   return unreadMarksOf(unreads, marks.items, latest ? newest.items : [])
 }
@@ -52,14 +66,14 @@ type Row = Record<string, unknown>
  */
 export const unreadMarksOf = (unreads: UnreadsModel, marks: readonly Row[], newest: readonly Row[]) => {
   const latest = unreads.latest
-  const newestOf: Record<string, number> = {}
+  const newestOf: Record<string, bigint> = {}
   for (const row of latest ? newest : []) newestOf[String(row[latest!.field])] = keyNumber(row[latest!.message])
   const out: Record<string, UnreadMark> = {}
   for (const row of marks) {
     if (row[unreads.field] === null || row[unreads.field] === undefined) continue
     const key = String(row[unreads.field])
     const mentions = Number(row[unreads.mentions] ?? 0)
-    out[key] = { unread: latest ? (newestOf[key] ?? 0) > keyNumber(row[unreads.lastRead]) : mentions > 0, mentions }
+    out[key] = { unread: latest ? (newestOf[key] ?? 0n) > keyNumber(row[unreads.lastRead]) : mentions > 0, mentions }
   }
   return out
 }
