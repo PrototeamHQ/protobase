@@ -131,6 +131,7 @@ export { appRelayChannels, defaultRelayChannels } from './relay/realtime-channel
 export { readRelaySwitch, realtimeSwitchVariable } from './relay/relay-switch'
 export { relayPresencePath } from './relay/presence-route'
 export { relayClientEvents, typingResources } from './relay/client-events'
+export { supabaseChannelPrefixes } from './relay/supabase-channels'
 export type { DefaultOrganization, OrganizationsOptions } from './better-auth/organizations/options'
 export type { RoleDefinition, RolesInput } from './better-auth/organizations/role-definitions'
 export type { OrganizationRole, StoredMember, StoredOrganization } from './better-auth/organizations/store'

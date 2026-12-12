@@ -118,6 +118,7 @@ const isVersions = (value: unknown): value is Record<string, string> => isObject
 const isRealtime = (value: unknown): value is BundleRealtime =>
   isObject(value) &&
   (value.client_events === undefined || (isObject(value.client_events) && isObject(value.client_events.channels))) &&
+  (value.open_channels === undefined || (isObject(value.open_channels) && isStringList(value.open_channels.prefixes) && Number.isInteger(value.open_channels.bytes_per_second))) &&
   (value.presence === undefined || (isObject(value.presence) && typeof value.presence.path === 'string' && Number.isInteger(value.presence.grace_seconds)))
 
 const isChangeResource = (value: unknown) =>
@@ -154,7 +155,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
   }
   if (nodeModules !== undefined && typeof nodeModules !== 'string') throw new Error(`${file} has a nodeModules that is no path`)
   if (migrations !== undefined && typeof migrations !== 'string') throw new Error(`${file} has a migrations that is no path`)
-  if (realtime !== undefined && !isRealtime(realtime)) throw new Error(`${file} has a realtime that is not { client_events, presence } with its channels and a presence path and grace`)
+  if (realtime !== undefined && !isRealtime(realtime)) throw new Error(`${file} has a realtime that is not { client_events, open_channels, presence } with its channels, open prefixes and budget, and a presence path and grace`)
   if (changes !== undefined && !isChanges(changes)) throw new Error(`${file} has a changes that is not { resources } with each resource's table, key, tenant and personal columns`)
   return {
     version: 3,
