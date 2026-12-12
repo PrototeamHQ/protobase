@@ -68,22 +68,29 @@ export const organizationsNoticed = (models: RelayModels, changes: readonly Reso
 }
 
 // Who a channel record lists in one state of it, and on which channel: its organization's members when it reaches the
-// whole organization; a soft-deleted record lists nobody.
-const listedIn = (listed: ListedModel, record: Row | undefined, organizations: OrganizationMembership) => {
+// whole organization, with those who left it (`left`) whose move may not have taken them out yet; a soft-deleted record
+// lists nobody.
+const listedIn = (listed: ListedModel, record: Row | undefined, organizations: OrganizationMembership, left?: OrganizationMembership) => {
   if (!record) return
   const value = record[listed.field]
   const deleted = listed.model.softDelete !== undefined && present(record[listed.model.softDelete])
-  const users = reachesOrganization(listed, record) ? (organizations.get(String(record[listed.tenant!])) ?? []) : Array.isArray(value) && !deleted ? value.filter(present).map(String) : []
+  const organization = () => String(record[listed.tenant!])
+  const users = reachesOrganization(listed, record)
+    ? [...(organizations.get(organization()) ?? []), ...(left?.get(organization()) ?? [])]
+    : Array.isArray(value) && !deleted
+      ? value.filter(present).map(String)
+      : []
   return { channel: channelName(listed.model.name, record[listed.model.primaryKey[0]!]), users: new Set(users) }
 }
 
 const missing = (from: Set<string> | undefined, other: Set<string> | undefined) => [...(from ?? [])].filter((user) => !other?.has(user))
 
-// For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before and after.
-const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership): MembersCommand[] => {
+// For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before,
+// those who left its organization included, and after.
+const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership): MembersCommand[] => {
   const listed = models.channels.get(change.resource)?.listed
   if (!listed) return []
-  const before = change.operation === 'create' || change.operation === 'undelete' ? undefined : listedIn(listed, change.before, organizations)
+  const before = change.operation === 'create' || change.operation === 'undelete' ? undefined : listedIn(listed, change.before, organizations, left)
   const after = change.operation === 'delete' ? undefined : listedIn(listed, change.after, organizations)
   const moved = before && after && before.channel !== after.channel
   const added = after ? missing(after.users, moved ? undefined : before?.users) : []
@@ -134,12 +141,19 @@ const reaches = (models: RelayModels, command: PublishCommand, open: ReadonlySet
  * first and hears `joined` of it on `people`, then each channel the record was or is on hears one notice, then a person
  * who left it leaves. A notice reaches every socket joined to its channel: one with members only its members joined, and
  * an open one hears it only while its record is public (`open`), so sockets that joined it before hear nothing once it is not. A record that reaches its whole organization, before or after its change,
- * moves its organization's members (`organizations`) as a list moves the people it lists. A notice of a channel with no
- * one to reach is left out.
+ * moves its organization's members (`organizations`) as a list moves the people it lists; one that reached it before
+ * its change also takes out those who left it (`left`), whose own move may have run before the record moved and so
+ * missed it. A notice of a channel with no one to reach is left out.
  */
-export const changeCommands = (models: RelayModels, changes: readonly ResourceChange[], open: ReadonlySet<string>, organizations: OrganizationMembership = new Map()): RelayCommand[] =>
+export const changeCommands = (
+  models: RelayModels,
+  changes: readonly ResourceChange[],
+  open: ReadonlySet<string>,
+  organizations: OrganizationMembership = new Map(),
+  left: OrganizationMembership = new Map(),
+): RelayCommand[] =>
   changes.flatMap((change) => {
-    const moved = [...membersCommands(models, change), ...listedCommands(models, change, organizations)]
+    const moved = [...membersCommands(models, change), ...listedCommands(models, change, organizations, left)]
     const notices = noticedChannels(models, change)
       .map((channel) => notice(models, change, channel))
       .filter((command) => reaches(models, command, open))

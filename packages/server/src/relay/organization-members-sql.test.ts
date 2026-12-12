@@ -12,14 +12,21 @@ describe('memberTableSql', () => {
   })
 
   it("names the columns the function reads in its comment, so the migration writes it again when they change", () => {
-    expect(statements).toContain("comment on function relay.organization_members_changed() is 'Protobase relay organization members 2: organization_id, person_id'")
+    expect(statements).toContain("comment on function relay.organization_members_changed() is 'Protobase relay organization members 3: organization_id, person_id'")
   })
 
   it('reads the columns under the names the store gives them, and an update only by the pairs it changes', () => {
     expect(statements).toContain('select "organization_id"::text as organization, "person_id"::text as "user" from added except select "organization_id"::text as organization, "person_id"::text as "user" from removed')
   })
 
-  it('drops the triggers before the function', () => {
-    expect(dropMemberTableSql('"auth"."member"').at(-1)).toBe('drop function if exists relay.organization_members_changed()')
+  it('records who a delete, or an update, takes out of an organization as a departure still to settle', () => {
+    expect(statements).toContain('create table if not exists relay.departures')
+    expect(statements).toContain(
+      'insert into relay.departures (organization, "user") select distinct p.organization, p."user" from (select "organization_id"::text as organization, "person_id"::text as "user" from removed except select "organization_id"::text as organization, "person_id"::text as "user" from added) as p on conflict (organization, "user") do update set settled_through = null',
+    )
+  })
+
+  it('drops the triggers before the function, then the departures', () => {
+    expect(dropMemberTableSql('"auth"."member"').slice(-2)).toEqual(['drop function if exists relay.organization_members_changed()', 'drop table if exists relay.departures'])
   })
 })

@@ -1,5 +1,7 @@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { changeCommands } from '../src/relay/change-commands'
+import { departuresOf, pruneDepartures, settleDepartures } from '../src/relay/departures-sql'
 import { memberships } from '../src/relay/members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers, organizationMemberships } from '../src/relay/organization-audience'
 import { memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
@@ -30,6 +32,8 @@ insert into auth.member values ('m1', 'a', 'ann', 'owner'), ('m2', 'a', 'bob', '
 create table channels (id integer primary key, organization_id text not null, member_ids jsonb, deleted_at timestamptz);
 create index channels_public on channels (organization_id) where member_ids is null and deleted_at is null;
 insert into channels values (1, 'a', null, null), (2, 'a', '["ann"]', null), (3, 'a', '[]', null), (4, 'b', null, null), (5, 'a', null, '2026-11-01');
+create schema changes;
+create table changes.outbox (id bigint primary key);
 `
 
 const statements = (list: readonly string[]) => `${list.join(';\n')};`
@@ -128,6 +132,34 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(commands.map((command) => command.channel)).not.toContain('channels/2')
     await sql`update channels set member_ids = null where id = 1`.execute(pg.db)
     await sql`update channels set member_ids = '["ann"]' where id = 2`.execute(pg.db)
+  })
+
+  it('take someone who left out of a public channel moved to another organization while their removal was refused, and forget them once no dispatch needs them', async () => {
+    // The earlier moves above never settled theirs.
+    await sql`delete from relay.departures`.execute(pg.db)
+    await sql`insert into auth.member values ('m6', 'a', 'fay', 'member')`.execute(pg.db)
+    await queued()
+    await sql`delete from auth.member where id = 'm6'`.execute(pg.db)
+    const left = await queued()
+    expect(await departuresOf(pg.db, ['a'])).toEqual(new Map([['a', ['fay']]]))
+    // The relay refused her move's removal; before it is tried again, public channel 1 moves to organization b, so her
+    // move no longer finds it, and its own change reads a's members without her.
+    await sql`update channels set organization_id = 'b' where id = 1`.execute(pg.db)
+    await sql`insert into changes.outbox values (1)`.execute(pg.db)
+    expect(membersMoves(await organizationMoves(pg.db, models, store, left, 'job-5')).map((command) => command.channel)).not.toContain('channels/1')
+    const movedChannel = { resource: 'channels', key: '1', sequence: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'b', member_ids: null } } as never
+    const reached = await organizationAudience(pg.db, models, store, [movedChannel])
+    const commands = changeCommands(models, [movedChannel], new Set(), reached, await departuresOf(pg.db, ['a']))
+    expect(membersMoves(commands).find((command) => command.kind === 'remove')).toEqual({ kind: 'remove', channel: 'channels/1', users: ['ann', 'fay'] })
+
+    // Her move goes through at last: it settles through the outbox's last change, whose dispatch may not have run yet.
+    await settleDepartures(pg.db, 'changes', left)
+    await pruneDepartures(pg.db, 'changes')
+    expect(await departuresOf(pg.db, ['a'])).toEqual(new Map([['a', ['fay']]]))
+    await sql`delete from changes.outbox`.execute(pg.db)
+    await pruneDepartures(pg.db, 'changes')
+    expect(await departuresOf(pg.db, ['a'])).toEqual(new Map())
+    await sql`update channels set organization_id = 'a' where id = 1`.execute(pg.db)
   })
 
   it("reads the member table's triggers as current for the migration, and as ones to drop once no channel needs them", async () => {
