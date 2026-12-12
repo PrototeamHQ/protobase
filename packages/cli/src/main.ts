@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Command, InvalidArgumentError } from 'commander'
 import { registerBuckets } from './buckets/register'
 import { registerEffects } from './effects/register'
-import { databaseCommands, useProjectPostgres } from './db/command-database'
+import { databaseCommands, readsDatabaseUrl, stopOnEnd, useProjectPostgres } from './db/command-database'
 import { defaultConnectionEnv, isConnectionString, resolveConnectionUrl } from './db/connection-url'
 import { parseHosts } from './dev/hosts'
 import { loadNearestEnvFile } from './dev/env'
@@ -53,12 +53,16 @@ program.hook('preAction', () => checkProjectVersion(process.cwd()))
 // The command's top-level name, such as users for `users create`.
 const topCommand = (command: Command): Command => (command.parent && command.parent !== program ? topCommand(command.parent) : command)
 
-// The project's own PostgreSQL for a command reading DATABASE_URL, but not one run --without-database; one it started
-// stops as the process exits, which some commands end themselves, so it waits for the server synchronously, as an exit
-// handler must.
+// What leaves the project's own PostgreSQL the running command uses: as the command ends, or as the process exits first,
+// which some commands end themselves, so it waits for the server synchronously, as an exit handler must.
+let leaveDatabase = () => undefined as void
+
+// The project's own PostgreSQL for a command reading DATABASE_URL, but not one run --without-database or given another
+// database.
 program.hook('preAction', async (_program, command) => {
   if (!databaseCommands.includes(topCommand(command).name()) || command.opts().withoutDatabase) return
-  process.once('exit', await useProjectPostgres(process.cwd(), (text) => process.stderr.write(text)))
+  if (!readsDatabaseUrl(command.args, command.opts().env)) return
+  leaveDatabase = stopOnEnd(await useProjectPostgres(process.cwd(), (text) => process.stderr.write(text)))
 })
 
 program
@@ -300,11 +304,18 @@ registerRelay(program)
 
 // Central error handler: commands throw, the user sees one line.
 export const run = (argv: string[]) =>
-  program.parseAsync(argv).catch((error: Error) => {
-    if (error instanceof ExitSignal) {
-      process.exitCode = error.code
-      return
-    }
-    process.stderr.write(`error: ${errorMessage(error)}\n`)
-    process.exitCode = 1
-  })
+  program
+    .parseAsync(argv)
+    .finally(() => {
+      const leave = leaveDatabase
+      leaveDatabase = () => undefined
+      leave()
+    })
+    .catch((error: Error) => {
+      if (error instanceof ExitSignal) {
+        process.exitCode = error.code
+        return
+      }
+      process.stderr.write(`error: ${errorMessage(error)}\n`)
+      process.exitCode = 1
+    })

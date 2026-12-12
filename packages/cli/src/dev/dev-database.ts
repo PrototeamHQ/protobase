@@ -11,8 +11,8 @@ export type DevDatabase = {
 
 /**
  * The database `protobase dev` serves: the URL in `envVar` when it is set; without one in DATABASE_URL, the project's
- * own PostgreSQL in .protobase/postgres, started for dev and stopped with it, unless it already ran. A variable named
- * with --env must be set.
+ * own PostgreSQL in .protobase/postgres, started for dev and stopped with it, unless a command using it still runs or it
+ * was started outside protobase's commands. A variable named with --env must be set.
  */
 export const devDatabase = async (envVar: string, projectDir: string, out: (text: string) => void): Promise<DevDatabase> => {
   const url = process.env[envVar]
@@ -20,6 +20,6 @@ export const devDatabase = async (envVar: string, projectDir: string, out: (text
   if (envVar !== 'DATABASE_URL') throw new Error(`${envVar} is not set; add it to .env, or leave out --env to run the project's own PostgreSQL`)
   const pg = await openProjectPostgres(projectDir, (message) => out(`${message}\n`))
   const where = path.relative(projectDir, pg.dir)
-  const how = pg.started ? 'stopped with dev' : 'already running, left running'
+  const how = { started: 'stopped with dev', shared: 'stopped once dev and the command that started it end', outside: 'already running, left running' }[pg.origin]
   return { url: pg.url, line: `  database ${where} (PostgreSQL ${postgresVersion.split('-')[0]} on port ${pg.port}, ${how})\n`, stop: pg.stop }
 }
