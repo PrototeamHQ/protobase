@@ -1,6 +1,6 @@
 {
   "(repeated)": [
-    {"sql":"select \"module\" as module, \"step\" as step, \"target\" as target from \"auth_steps\" order by 1, 2, 3","result":{"command":"SELECT","rowCount":33,"columns":[["module",25],["step",23],["target",25]],"rows":[
+    {"sql":"select \"module\" as module, \"step\" as step, \"target\" as target from \"auth_steps\" order by 1, 2, 3","result":{"command":"SELECT","rowCount":34,"columns":[["module",25],["step",23],["target",25]],"rows":[
       ["auth","1","auth"],
       ["auth","2","auth"],
       ["auth","3","auth"],
@@ -12,6 +12,7 @@
       ["auth","8","auth"],
       ["auth","8","organizations"],
       ["auth","9","auth"],
+      ["auth","10","auth"],
       ["mail_senders","1","mail_senders"],
       ["mail_senders","2","mail_senders"],
       ["mail_senders","3","mail_senders"],
