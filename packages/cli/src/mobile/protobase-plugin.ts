@@ -110,12 +110,12 @@ export const checkIosPlugins = async (ws: string) => {
   const stale = (what: string) => new Error(`The iOS app lacks Protobase's native plugin (${what}): delete ${ws} and run the command again`)
   const text = await readIosFile(ws, ...iosConfigParts)
   const classes = (text === undefined ? undefined : iosClasses(parseIosConfig(text))) ?? []
-  if (classes.includes(stockIosLiveUpdate)) throw new Error(`The iOS app lists ${stockIosLiveUpdate}, which hands page script the live updater unguarded: run protobase mobile again instead of cap sync`)
+  if (classes.includes(stockIosLiveUpdate)) throw new Error(`The iOS app lists ${stockIosLiveUpdate}, which hands page script the live updater unguarded: build it again with protobase ios run or build instead of cap sync`)
   const missing = protobaseIosPluginClasses.filter((name) => !classes.includes(name))
   if (missing.length > 0) throw stale(missing.join(', '))
   const manifest = await readIosFile(ws, 'CapApp-SPM', 'Package.swift')
   if (!manifest?.includes(`.product(name: "${protobaseIosProduct}"`)) throw stale(protobaseIosProduct)
   if (classes.includes(guardedIosLiveUpdate) && !manifest.includes(`.product(name: "${liveUpdateIosProduct}"`)) {
-    throw new Error(`The iOS app lists ${guardedIosLiveUpdate} without the live updater's ${liveUpdateIosProduct}: run protobase mobile again`)
+    throw new Error(`The iOS app lists ${guardedIosLiveUpdate} without the live updater's ${liveUpdateIosProduct}: build it again with protobase ios run or build`)
   }
 }

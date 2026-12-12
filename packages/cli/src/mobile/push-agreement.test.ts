@@ -31,7 +31,7 @@ const folder = async (config: string) => {
 const mobile = "mobile: { appId: 'net.example.shop' }"
 const onFor = (command: string) => `export default ({ command }: { command: string }) => ({ ${mobile}, ...(command === '${command}' && { notifications: {} }) })\n`
 
-// The push and fingerprint of the binary `protobase mobile` builds, and of the release a host fingerprints from the
+// The push and fingerprint of the binary `protobase ios` and `android` build, and of the release a host fingerprints from the
 // manifest of the bundle built from the same project.
 const bothProducers = async (dir: string, extensions: Extension[] = []) => {
   const binary = await loadMobileProject(dir, extensions)

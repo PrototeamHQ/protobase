@@ -39,4 +39,19 @@ describe('runChild', () => {
     await expect(running).rejects.toThrow('`gradlew :app:bundleRelease` ended on SIGTERM')
     expect(process.listenerCount('SIGTERM')).toBe(before)
   })
+
+  it('ends the child with SIGINT once its signal aborts, and starts none after', async () => {
+    const killed: string[] = []
+    const child = Object.assign(new EventEmitter(), { kill: (signal: string) => void killed.push(signal) })
+    const spawn = (() => child) as unknown as typeof import('node:child_process').spawn
+    const stopping = new AbortController()
+    const running = runChild('node', ['cap', 'run', 'ios'], { cwd: '/ws', env: {}, signal: stopping.signal }, spawn)
+    stopping.abort()
+    expect(killed).toEqual(['SIGINT'])
+    child.emit('close', 0, null)
+    await running
+    const { spawn: unused, calls } = fakeSpawn({ status: 0 })
+    await expect(runChild('npm', ['install'], { cwd: '/ws', env: {}, signal: stopping.signal }, unused)).rejects.toThrow('`npm install` was not started: the command is stopping')
+    expect(calls).toEqual([])
+  })
 })

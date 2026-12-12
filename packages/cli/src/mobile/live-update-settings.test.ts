@@ -32,7 +32,7 @@ describe('liveUpdateSettings', () => {
     expect(liveUpdateSettings({ ...input, apiOrigin: 'http://10.0.2.2:3000' })).toEqual({ note: expect.stringContaining('https only') })
   })
 
-  it('leaves the updater out with --live', () => {
+  it('leaves the updater out in a live run', () => {
     expect(liveUpdateSettings({ ...input, live: true })).toEqual({})
   })
 })

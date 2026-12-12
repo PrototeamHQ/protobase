@@ -5,9 +5,10 @@ import { registerBuckets } from './buckets/register'
 import { registerEffects } from './effects/register'
 import { databaseCommands, readsDatabaseUrl, stopOnEnd, useProjectPostgres } from './db/command-database'
 import { defaultConnectionEnv, isConnectionString, resolveConnectionUrl } from './db/connection-url'
-import { parseHosts } from './dev/hosts'
 import { loadNearestEnvFile } from './dev/env'
-import { parsePort } from './mobile/arguments'
+import { devServerOptions, runDevCommand } from './dev/command'
+import { parseTeamId } from './mobile/arguments'
+import { devDevice } from './mobile/dev-device'
 import { placeholderSecretWarning } from './project/placeholder-secret'
 import { registerOrganizations } from './organizations/register'
 import { registerFiles } from './files/register'
@@ -15,13 +16,13 @@ import { registerEject } from './eject/register'
 import { registerEncryption } from './encryption/register'
 import { registerMigration } from './migration/register'
 import { registerMobile } from './mobile/register'
+import { registerPlatforms } from './mobile/register-platform'
 import { registerNotifications } from './notifications/register'
 import { registerRelay } from './relay/register'
 import { registerSkill } from './skill/register'
 import { registerImport } from './supabase/register'
 import { registerToken, registerUsers } from './users/register'
 import type { UiSection } from './scaffold/ui-file'
-import type { DevOptions } from './dev/run'
 import { ExitSignal } from './exit-signal'
 import { errorMessage } from './error-message'
 import { protobaseVersion } from './version/version'
@@ -125,45 +126,12 @@ program
     if (errors > 0) process.exitCode = 1
   })
 
-type SharedDevOptions = Omit<DevOptions, 'envVar' | 'jobs'>
-
-const runUiDevAgainst = async (api: string, options: SharedDevOptions) => {
-  const [{ runUiDev }, { remoteApiOrigin }] = await Promise.all([import('./dev/run-ui'), import('./dev/remote-api')])
-  return runUiDev({ ...options, api: remoteApiOrigin(api) }, out)
-}
-
-const runFullDev = async (envVar: string, jobs: boolean, options: SharedDevOptions) => {
-  const [{ runDev }, { urlPortWarning }] = await Promise.all([import('./dev/run'), import('./dev/url-port')])
-  const server = await runDev({ ...options, envVar, jobs }, out)
-  warn(placeholderSecretWarning(process.env))
-  warn(urlPortWarning(process.env, options.port))
-  return server
-}
-
-program
-  .command('dev')
-  .description('Serve the admin app and API for the project in the current directory')
-  .option('--port <port>', "port for the app and API, kept as the project's port (default: the kept one, else a free random one)", parsePort)
-  .option('--env <variable>', 'environment variable holding the database URL', 'DATABASE_URL')
-  .option('--allowed-hosts <hosts>', 'extra Host headers to accept, comma separated; a leading dot matches subdomains (.trycloudflare.com)')
-  .option('--cache-dir <dir>', "Vite's dependency cache, so parallel dev servers do not share one")
-  .option('--extend <dir>', 'merge the protobase.config.ts and protobase.ui.tsx in this folder before the project\'s, repeatable', collect, [])
-  .option('--no-jobs', "run none of the app's jobs and deliver none of its events, such as against its hosted database")
-  .option('--api <url>', 'serve the admin app alone, with the API of the running Protobase instance at this URL; no database or API process')
-  .action(async (opts) => {
-    const [{ resolveExtensions }, { writeProjectTypes }, { devPort }] = await Promise.all([import('./project/extensions'), import('./project/project-types'), import('./dev/dev-port')])
-    await writeProjectTypes(process.cwd())
-    const shared = {
-      extensions: resolveExtensions(opts.extend),
-      port: await devPort(process.cwd(), opts.port),
-      projectDir: process.cwd(),
-      cacheDir: opts.cacheDir && path.resolve(opts.cacheDir),
-      allowedHosts: parseHosts(opts.allowedHosts),
-    }
-    const server = opts.api ? await runUiDevAgainst(opts.api, shared) : await runFullDev(opts.env, opts.jobs, shared)
-    process.once('SIGINT', () => void server.close().then(() => process.exit(0)))
-    process.once('SIGTERM', () => void server.close().then(() => process.exit(0)))
-  })
+devServerOptions(program.command('dev').description('Serve the admin app and API for the project in the current directory; with --ios or --android, also run the app live, as protobase ios dev and android dev do'))
+  .option('--ios', 'also run the iOS app live against this server, as protobase ios dev does')
+  .option('--android', 'also run the Android app live against this server, as protobase android dev does')
+  .option('--target <id>', 'with --ios or --android: the device or simulator to run on (default: Capacitor asks)')
+  .option('--team <id>', 'with --ios: your Apple Developer team id, which signs the app to run on your iPhone', parseTeamId)
+  .action((opts) => runDevCommand(opts, devDevice(opts)))
 
 program
   .command('build')
@@ -298,6 +266,7 @@ registerFiles(program)
 registerEncryption(program)
 registerSkill(program)
 registerImport(program)
+registerPlatforms(program)
 registerMobile(program)
 registerNotifications(program)
 registerRelay(program)

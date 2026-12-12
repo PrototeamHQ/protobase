@@ -12,7 +12,7 @@ describe('bundleMobile', () => {
     expect(bundleMobile({ appId: 'com.example.shop' }, true)).toEqual({ appId: 'com.example.shop', plugins: {}, push: true })
   })
 
-  it('refuses a section `protobase mobile` refuses', () => {
+  it('refuses a section `protobase ios` and `android` refuse', () => {
     expect(() => bundleMobile({ appId: 'shop' }, false)).toThrow()
     expect(() => bundleMobile({ appId: 'com.example.shop', plugins: { '@capacitor/camera': 8 } }, false)).toThrow('mobile.plugins must map')
   })

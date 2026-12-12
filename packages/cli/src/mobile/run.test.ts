@@ -202,7 +202,7 @@ describe('mobileRun', () => {
     const deps = { run: fakeRun(calls), build, fetch }
     const dir = project("{ appId: 'com.example.shop' }")
     await expect(mobileRun({ projectDir: dir, platform: 'android', api: 'http://192.168.1.10:3000', extensions: [] }, () => {}, deps)).rejects.toThrow('plain http is only for a server on this machine')
-    await expect(mobileRun({ projectDir: dir, platform: 'android', api: 'http://localhost:3000', live: 5173, extensions: [] }, () => {}, deps)).rejects.toThrow('leave out --api')
+    await expect(mobileRun({ projectDir: dir, platform: 'android', api: 'http://localhost:3000', live: 5173, extensions: [] }, () => {}, deps)).rejects.toThrow('it takes no --api')
     rmSync(root, { recursive: true, force: true })
     const pinned = project("{ appId: 'com.example.shop', plugins: { '@capawesome/capacitor-live-update': '8.7.1' } }")
     await expect(mobileRun({ projectDir: pinned, platform: 'ios', extensions: [], api: 'https://api.example.com' }, () => {}, deps)).rejects.toThrow("live updates come with Protobase's updater")
@@ -233,13 +233,6 @@ describe('mobileRun', () => {
       ])
       expect(readFileSync(path.join(ws, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8').match(/DEVELOPMENT_TEAM = ABCDE12345;/g)).toHaveLength(2)
     }
-  })
-
-  it('refuses --team on Android before anything is installed, as `mobile build` does', async () => {
-    const calls: Array<{ command: string; args: string[] } & ChildOptions> = []
-    const dir = project("{ appId: 'com.example.shop' }")
-    await expect(mobileRun({ projectDir: dir, platform: 'android', api: 'http://localhost:3000', team: 'ABCDE12345', extensions: [] }, () => {}, { run: fakeRun(calls), build, fetch })).rejects.toThrow('--team is for iOS')
-    expect(calls).toEqual([])
   })
 
   it('compiles the live updater into an Android or iOS app with mobile.publicKey and built-in files that name their build time', async () => {

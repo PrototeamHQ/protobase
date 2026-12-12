@@ -35,7 +35,7 @@ const capBuildManual = (team: string, { certificate, profile }: NonNullable<IosS
   profile,
 ]
 
-/** `protobase mobile build`: generates the native project as a release, builds it signed and copies the binary out. */
+/** `protobase ios build` and `android build`: generates the native project as a release, builds it signed and copies the binary out. */
 export const mobileBuild = async (input: MobileBuildInput, out: (text: string) => void, deps: MobileDeps = {}) => {
   const { version, outDir, ios, ...mobile } = input
   if (mobile.platform === 'ios' && !ios) throw new Error('An iOS release is signed by your Apple Developer team: pass --team')

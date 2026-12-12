@@ -11,7 +11,7 @@ describe('capRunArgs', () => {
     expect(capRunArgs({ platform: 'android', url: new URL('http://10.0.2.2:3000') })).toEqual(['run', 'android', '--no-sync'])
   })
 
-  it('opens protobase dev with --live, on its port', () => {
+  it('opens protobase dev in a live run, on its port', () => {
     expect(capRunArgs({ platform: 'android', url: new URL('http://localhost:5174'), live: 5174 })).toEqual(['run', 'android', '--no-sync', '--forwardPorts', '5174:5174', '--live-reload', '--host', 'localhost', '--port', '5174'])
     expect(capRunArgs({ platform: 'ios', url: new URL('http://localhost:5173'), live: 5173 })).toEqual(['run', 'ios', '--no-sync', '--live-reload', '--host', 'localhost', '--port', '5173'])
   })
