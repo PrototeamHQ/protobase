@@ -3,7 +3,7 @@ title: A mobile app
 description: Run a Protobase app on iOS and Android and build signed store releases from a mobile section in its config, without setting up Capacitor yourself.
 ---
 
-A Protobase app runs as an iOS or Android app with nothing more than a `mobile` section in its `protobase.config.ts`. `protobase mobile` wraps the app in [Capacitor](https://capacitorjs.com): the app's shell, its UI plugins, theme and favicon open from files on the device, and the app calls your server's API.
+A Protobase app runs as an iOS or Android app with nothing more than a `mobile` section in its `protobase.config.ts`. `protobase ios` and `protobase android` wrap the app in [Capacitor](https://capacitorjs.com): the app's shell, its UI plugins, theme and favicon open from files on the device, and the app calls your server's API.
 
 <gap>In the app, passkeys do not work yet.</gap> <gap>In the app, sign-in with another provider does not work yet.</gap> <gap>"Forgot password?" is not offered in the app, as the emailed link cannot lead back into it.</gap>
 
@@ -29,12 +29,12 @@ export default defineConfig({
 })
 ```
 
-- `appId` is the app's id in reverse-DNS form, the same on iOS and Android: at least two parts separated by dots, each starting with a letter and holding only letters and digits. Underscores and hyphens are refused, as iOS rejects underscores and Android rejects hyphens; `protobase mobile` stops early on such an id and suggests one without them.
+- `appId` is the app's id in reverse-DNS form, the same on iOS and Android: at least two parts separated by dots, each starting with a letter and holding only letters and digits. Underscores and hyphens are refused, as iOS rejects underscores and Android rejects hyphens; the `ios` and `android` commands stop early on such an id and suggests one without them.
 - `plugins`, optional, are extra native [Capacitor plugins](https://capacitorjs.com/docs/plugins), npm name to version. Capacitor itself, `@capacitor/app`, `@capacitor/keyboard`, `@capacitor/splash-screen` and `@capawesome/capacitor-live-update` come with Protobase at fixed versions and cannot be listed. A plugin runs native code with the app's rights, so list only plugins the app needs. A plugin's JavaScript cannot call `CapacitorHttp`, `CapacitorCookies` or `WebView`, and `Capacitor.convertFileSrc` URLs do not load: call those from the plugin's native code.
 
-The app is installed under the name it shows in its upper left, on iOS and Android alike: `protobase mobile` reads it from the server the app calls (its web manifest), so a `PROTOBASE_APP_NAME` the server runs with names the app on the phone too. When that server cannot be reached, `run` and `open` warn and take the project's own name, the config's `name` or `PROTOBASE_APP_NAME` in its environment, and `build` stops.
+The app is installed under the name it shows in its upper left, on iOS and Android alike: the `ios` and `android` commands read it from the server the app calls (its web manifest), so a `PROTOBASE_APP_NAME` the server runs with names the app on the phone too. When that server cannot be reached, `run`, `dev` and `open` warn and take the project's own name, the config's `name` or `PROTOBASE_APP_NAME` in its environment, and `build` stops.
 
-On the home screen the app shows [its own icon](#the-icon), or Protobase's without one, on iOS and Android alike. While it starts, its [splash screen](#the-splash-screen) shows that icon in the middle of the app's background, unless you set one of its own: the `--background` [token](/reference/theme/) of its `protobase.theme.css`, or the default without one, light or dark as the phone is. `protobase mobile` takes it as a colour such as `#f4f3ee`, `rgb()`, `hsl()` or `white`, and stops on one a phone's splash screen cannot show, such as `oklch()` or `var()`.
+On the home screen the app shows [its own icon](#the-icon), or Protobase's without one, on iOS and Android alike. While it starts, its [splash screen](#the-splash-screen) shows that icon in the middle of the app's background, unless you set one of its own: the `--background` [token](/reference/theme/) of its `protobase.theme.css`, or the default without one, light or dark as the phone is. The `ios` and `android` commands take it as a colour such as `#f4f3ee`, `rgb()`, `hsl()` or `white`, and stops on one a phone's splash screen cannot show, such as `oklch()` or `var()`.
 
 With a mobile section, the API answers the app's origins, `capacitor://localhost` on iOS and `https://localhost` on Android, through [CORS](/reference/api/#cors). Apps without one get no new dependency, and `protobase build` and `protobase dev` work as before.
 
@@ -55,7 +55,7 @@ Name one square image in the mobile section, and every icon size for iOS and And
 mobile: { appId: 'com.example.shop', icon: 'icon.png' },
 ```
 
-- `icon` is a path from the project's folder to a square PNG of at least 1024 × 1024 pixels, or a square SVG. `protobase mobile` stops on a missing file, any other format, an image that is not square or a smaller PNG, naming `mobile.icon`.
+- `icon` is a path from the project's folder to a square PNG of at least 1024 × 1024 pixels, or a square SVG. The `ios` and `android` commands stop on a missing file, any other format, an image that is not square or a smaller PNG, naming `mobile.icon`.
 - The icon sits on the app's [`backgroundColor`](/reference/app-identity/#the-colours), or on the splash screen's light background without one: iOS's App Store icon is filled with it, as the App Store takes no transparency, and it is the background of Android's adaptive icon. With an icon, `backgroundColor` must be an opaque colour such as `#ffffff`, `rgb()` or `hsl()`.
 - Android's adaptive icon draws the whole image within the middle 66 of its 108 dp, the safe zone no launcher's mask cuts into.
 - An image on a transparent background also gives iOS's dark icon, its mark on the dark background iOS draws, and its tinted icon, the mark in greyscale, and Android's themed icon, in the mark's shape. An image without transparency gives none of these: iOS makes its dark and tinted icons from the App Store icon, and Android shows the icon as it is. A mark on a transparent background suits every platform best.
@@ -74,8 +74,8 @@ mobile: {
 },
 ```
 
-- `image` is a path from the project's folder to a square PNG of at least 1152 × 1152 pixels, or a square SVG. Android shows it at 288 dp and only its middle circle, two thirds of its side across, so keep everything you want seen within that circle; iOS shows the same circle. `protobase mobile` stops on a missing file, any other format, an image that is not square or a smaller PNG, naming the setting.
-- `background` is an opaque colour such as `#0d9488`, `rgb()` or `hsl()`; `protobase mobile` stops on any other, naming the setting.
+- `image` is a path from the project's folder to a square PNG of at least 1152 × 1152 pixels, or a square SVG. Android shows it at 288 dp and only its middle circle, two thirds of its side across, so keep everything you want seen within that circle; iOS shows the same circle. The `ios` and `android` commands stop on a missing file, any other format, an image that is not square or a smaller PNG, naming the setting.
+- `background` is an opaque colour such as `#0d9488`, `rgb()` or `hsl()`; the `ios` and `android` commands stop on any other, naming the setting.
 - `dark` holds the image and background for dark mode. One left out there takes the light one, so a single image and colour serve both. A dark image needs a light one.
 - Each is optional: an image without a background sits on the theme background, and a background without an image shows the icon on it.
 
@@ -84,22 +84,22 @@ The splash image is a centred image, not full-screen artwork, as that is all And
 ## 3. Run it
 
 ```sh
-protobase mobile run android
-protobase mobile run ios
+protobase android run
+protobase ios run
 ```
 
 The first run installs Capacitor into `.protobase/mobile/`, which ignores itself in git. Every run builds the app's files as [`protobase build`](/reference/cli/#build) does and generates the native project from your config again, so never edit the projects in `.protobase/mobile/` by hand. Your own package.json gains nothing.
 
 In the app, the admin keeps clear of the status bar, the notch, the home indicator and Android's system bars, and it does not zoom: a focused input leaves the page at its scale, and so does a pinch. <gap>The status bar's text cannot follow the theme chosen in the app, only the phone's light or dark mode, because setting the status bar's style is not implemented.</gap>
 
-The app calls the server at the app's `url` (`PROTOBASE_URL` by default); pass `--api https://shop.example.com` for another one. Plain http is only for a server on this machine (`localhost`) or, on the Android emulator, its host `10.0.2.2`; any other server needs https. An Android phone on USB reaches a server on `localhost` through a forwarded port; an iPhone needs an https server. The app's UI plugins load from the device only when the server serves a built bundle (`protobase serve dist`): against `protobase dev`, use `--live`.
+The app calls the server at the app's `url` (`PROTOBASE_URL` by default); pass `--api https://shop.example.com` for another one. Plain http is only for a server on this machine (`localhost`) or, on the Android emulator, its host `10.0.2.2`; any other server needs https. An Android phone on USB reaches a server on `localhost` through a forwarded port; an iPhone needs an https server. The app's UI plugins load from the device only when the server serves a built bundle (`protobase serve dist`): against `protobase dev`, run it [live](#4-live-reload).
 
 `--target <id>` picks the simulator, emulator or device; without it Capacitor asks.
 
 To run on your iPhone, connect it, turn on its Developer Mode and pass your Apple team id, from a paid Apple Developer membership or the free personal team of the Apple ID you added in Xcode's settings:
 
 ```sh
-protobase mobile run ios --team ABCDE12345
+protobase ios run --team ABCDE12345
 ```
 
 Every run signs the app for development with that team, letting Xcode create the profile and register the phone, and installs it on the connected iPhone, or on `--target` when several are connected. The first time, trust your developer certificate on the phone in Settings, General, VPN & Device Management. A free team signs only an `appId` no one else has taken.
@@ -113,25 +113,25 @@ In the iOS and Android app, [Import](/guides/import-records/) and file fields op
 ## 4. Live reload
 
 ```sh
-protobase dev
-protobase mobile run android --live
+protobase android dev
+protobase ios dev
 ```
 
-With `--live` the app opens the running `protobase dev` instead of its own files, so it reloads as you save. `--port` names the dev server's port, by default the one `protobase dev` keeps for the project.
+starts `protobase dev` and runs the app against it in one command: the app opens the dev server instead of its own files, so it reloads as you save. It takes `protobase dev`'s options, such as `--port`, and `run`'s `--target`, and on iOS `--team`. `protobase dev --android` and `protobase dev --ios` are the same command. Ctrl+C stops the app's run first, which takes the dev server's address back out of the native project, then the dev server.
 
 ## 5. Open the native project
 
 ```sh
-protobase mobile open ios
+protobase ios open
 ```
 
-opens the generated project in Xcode, or Android Studio for `android`. To run it from Xcode on an iPhone, pick a signing team in Signing & Capabilities, or use `protobase mobile run ios --team`.
+opens the generated project in Xcode, or with `protobase android open` in Android Studio. To run it from Xcode on an iPhone, pick a signing team in Signing & Capabilities, or use `protobase ios run --team`.
 
 ## 6. Build a release
 
 ```sh
-protobase mobile build android --app-version 1.2.3 --build-number 7 --api https://shop.example.com
-protobase mobile build ios --app-version 1.2.3 --build-number 7 --api https://shop.example.com --team ABCDE12345
+protobase android build --app-version 1.2.3 --build-number 7 --api https://shop.example.com
+protobase ios build --app-version 1.2.3 --build-number 7 --api https://shop.example.com --team ABCDE12345
 ```
 
 makes a signed release binary: an `.aab` to upload to Google Play, an `.ipa` to upload to App Store Connect. It goes to `mobile-release/`, which ignores itself in git, named `<appId>-<version>-<build number>`; `--out <dir>` picks another folder.
@@ -140,7 +140,7 @@ makes a signed release binary: an `.aab` to upload to Google Play, an `.ipa` to 
 - A release calls its server over https, at `--api` or the app's `url`: plain http, `localhost` and `10.0.2.2` are refused.
 - `--app-version` is the version the stores show, one to three numbers such as `1.2.3`. `--build-number` is a whole number that must rise with every upload, such as your CI's run number.
 - Extra plugins run at build time with access to your signing key, so add only plugins you trust.
-- iOS and Android apps built by `protobase mobile run` and `protobase mobile build` carry nothing over to a new phone or from a backup, so no working session sits in a backup or on another phone. Android apps opt out of backup and device-to-device transfer; an iOS app keeps its session in a keychain item that never leaves the device, and its first launch after a restore, even on the same iPhone, or a move to a new one, removes everything the app kept before its page loads. On a new phone, or after restoring a backup, the app starts as a fresh install: your users sign in again, and unsent drafts and downloaded live updates are gone. Reinstalling an iOS app starts it as a fresh install too.
+- iOS and Android apps built by `run`, `dev` and `build` carry nothing over to a new phone or from a backup, so no working session sits in a backup or on another phone. Android apps opt out of backup and device-to-device transfer; an iOS app keeps its session in a keychain item that never leaves the device, and its first launch after a restore, even on the same iPhone, or a move to a new one, removes everything the app kept before its page loads. On a new phone, or after restoring a backup, the app starts as a fresh install: your users sign in again, and unsent drafts and downloaded live updates are gone. Reinstalling an iOS app starts it as a fresh install too.
 
 **Android.** Make an upload key once, outside the project, and never commit it:
 
@@ -212,7 +212,7 @@ You submit the app under your own developer account, on both stores: Apple rejec
 
 ## 9. Push notifications
 
-With [`notifications()`](/reference/notifications/) on, `protobase mobile` sets push up in the app itself: there is no push setting in the mobile section.
+With [`notifications()`](/reference/notifications/) on, the `ios` and `android` commands set push up in the app itself: there is no push setting in the mobile section.
 
 The user turns push on from the bell, or from your own button with [`usePushNotifications`](/reference/notifications/#in-the-browser). The phone asks for the permission then. Signing out removes the phone's registration.
 
@@ -220,12 +220,12 @@ A tap on a notification whose `url` is on your app's server opens that page insi
 
 ### Android
 
-Put your Firebase project's `google-services.json` in the project folder, next to `protobase.config.ts`. You download it from the Firebase console (Project settings, Your apps, an Android app whose package name is the mobile section's `appId`). Every `protobase mobile` run and build copies it into the Android app. Without it, the Android app builds without push and every run says so, naming the path. The server sends through FCM once you set [`PROTOBASE_FCM_SERVICE_ACCOUNT`](/reference/notifications/#android). Android asks for the permission from Android 13 on.
+Put your Firebase project's `google-services.json` in the project folder, next to `protobase.config.ts`. You download it from the Firebase console (Project settings, Your apps, an Android app whose package name is the mobile section's `appId`). Every `protobase android` run and build copies it into the Android app. Without it, the Android app builds without push and every run says so, naming the path. The server sends through FCM once you set [`PROTOBASE_FCM_SERVICE_ACCOUNT`](/reference/notifications/#android). Android asks for the permission from Android 13 on.
 
 ### iOS
 
-`protobase mobile` adds the push capability to the iOS app and forwards its APNs token to Capacitor itself, on every run and build. Automatic signing turns push on for the app id in your Apple developer account; with manual signing (`--certificate` and `--profile`), the provisioning profile must include push notifications. A free team cannot sign an app with push, so running one on a phone needs a paid team; the simulator needs none.
+`protobase ios` adds the push capability to the iOS app and forwards its APNs token to Capacitor itself, on every run and build. Automatic signing turns push on for the app id in your Apple developer account; with manual signing (`--certificate` and `--profile`), the provisioning profile must include push notifications. A free team cannot sign an app with push, so running one on a phone needs a paid team; the simulator needs none.
 
 The server sends through APNs once you create an APNs key in your Apple developer account (Certificates, Identifiers & Profiles, Keys) and set three variables on the server: the `.p8` file's text in `PROTOBASE_APNS_KEY`, with its line breaks or pasted on one line, the key's id in `PROTOBASE_APNS_KEY_ID` and your team's id in `PROTOBASE_APNS_TEAM_ID`. See [iOS in the notifications reference](/reference/notifications/#ios).
 
-Development runs (`protobase mobile run` and `open`) register with the APNs sandbox, and store builds (`protobase mobile build`) with production, so a phone gets push only from a server sending to the environment its build registered in.
+Development runs (`protobase ios run`, `dev` and `open`) register with the APNs sandbox, and store builds (`protobase ios build`) with production, so a phone gets push only from a server sending to the environment its build registered in.

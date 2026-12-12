@@ -8,7 +8,7 @@ import { installedPackage } from './installed-package'
  */
 export const pinnedPackages = new Set([mobilePackage.name, ...Object.keys(mobilePackage.dependencies)])
 
-/** The packages @protobase/mobile holds for `protobase mobile` itself, which run on the developer's machine, never in the app. */
+/** The packages @protobase/mobile holds for `protobase ios` and `android` themselves, which run on the developer's machine, never in the app. */
 export const buildTools = new Set(['sharp'])
 
 /** Every package @protobase/mobile pins, name → version. */

@@ -56,7 +56,7 @@ export default defineConfig(({ command, env }) => ({
 
 | | |
 | --- | --- |
-| `command` | `dev`, `build` (also `protobase mobile`, which builds the app's files as a deploy bundle), `serve` (also `protobase worker` and the serve runtime's `create-admin`; the runtime's `migrate` never reads the config), or `tool`, any other command over the project, such as `migration`, `users` or `doctor` |
+| `command` | `dev`, `build` (also `protobase ios` and `protobase android`, which build the app's files as a deploy bundle), `serve` (also `protobase worker` and the serve runtime's `create-admin`; the runtime's `migrate` never reads the config), or `tool`, any other command over the project, such as `migration`, `users` or `doctor` |
 | `env` | `process.env`, with the project's `.env` loaded |
 | `root` | the project's folder |
 
@@ -147,7 +147,7 @@ The other files belong to an option, and are described with it:
 
 ## Extensions
 
-`protobase dev --extend <dir>` and `protobase build --extend <dir>` merge an extension's folder into the app, before the project, and so do `protobase migration` and `protobase mobile` with the same option. The extension's folder has a config and code of its own, found by the same paths in that folder; its config is a `protobase.config.ts`, since an extension's `protobase.config.json` is not read.
+`protobase dev --extend <dir>` and `protobase build --extend <dir>` merge an extension's folder into the app, before the project, and so do `protobase migration`, `protobase ios` and `protobase android` with the same option. The extension's folder has a config and code of its own, found by the same paths in that folder; its config is a `protobase.config.ts`, since an extension's `protobase.config.json` is not read.
 
 ```tsx
 // protobase.ui.tsx

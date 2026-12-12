@@ -49,7 +49,7 @@ export const buildWebPart = async ({ projectDir, ws, extensions, apiOrigin, buil
   return { builtInOrder: releaseOrder(builtAt === undefined ? {} : { builtAt }) }
 }
 
-/** A stand-in for the app's files with `--live`, where the app opens `protobase dev` and never shows them. */
+/** A stand-in for the app's files in a live run (`ios dev`, `android dev`), where the app opens `protobase dev` and never shows them. */
 export const placeholderWebPart = async (ws: string) => {
   const web = path.join(ws, webPartDir)
   await rm(web, { recursive: true, force: true })

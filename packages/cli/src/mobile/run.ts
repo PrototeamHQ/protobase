@@ -40,8 +40,13 @@ export type MobileInput = {
   target?: string
   /** For `run` on iOS: the Apple Developer team that signs the app for development, to run it on a device. */
   team?: string
-  /** For `run`: the port of the running `protobase dev` to open instead of the app's own files. */
+  /** For `dev`: the port of the `protobase dev` this process runs, which the app opens instead of its own files. */
   live?: number
+  /**
+   * The environment for npm, Capacitor, Gradle and Xcode, when it was taken before something else wrote into this
+   * process's, as `protobase dev` does; default taken as the command starts, from `mobileChildEnv`.
+   */
+  env?: Record<string, string>
   /** For `build`: a store release, which calls its server over https only. */
   release?: boolean
 }
@@ -49,12 +54,17 @@ export type MobileInput = {
 /** What a mobile command runs, which tests replace. */
 export type MobileDeps = { run?: RunChild; capture?: CaptureChild; build?: WebPartInput['build']; fetch?: typeof fetch }
 
+/**
+ * The environment for npm, Capacitor, Gradle and Xcode: this process's as it is now, without the keys of the env files
+ * Bun loaded from the project's folder before the CLI started, nor the Android upload key's. Taken before the project's
+ * .env and config are loaded, or protobase dev starts, which all write into the environment.
+ */
+export const mobileChildEnv = (projectDir: string) => withoutAndroidSigning(childEnv({ ...process.env }, envFileKeys(projectEnvFiles(projectDir))))
+
 // Generates the platform's native project from the project's config, and gives what runs Capacitor in it.
-export const prepare = async ({ projectDir, platform, api, extensions, live, release }: MobileInput, { run = runChild, build, fetch }: MobileDeps) => {
-  // Taken before the project's .env and config are loaded, which may write into the environment, and without the keys
-  // of the env files Bun loaded from this folder before the CLI started, nor the Android upload key's.
-  const env = withoutAndroidSigning(childEnv({ ...process.env }, envFileKeys(projectEnvFiles(projectDir))))
-  if (live !== undefined && api !== undefined) throw new Error('--live opens protobase dev, which serves the API itself: leave out --api')
+export const prepare = async ({ projectDir, platform, api, extensions, live, release, env: takenEnv }: MobileInput, { run = runChild, build, fetch }: MobileDeps) => {
+  const env = takenEnv ?? mobileChildEnv(projectDir)
+  if (live !== undefined && api !== undefined) throw new Error('A live run opens protobase dev, which serves the API itself: it takes no --api')
   const project = await loadMobileProject(projectDir, extensions)
   const mobile = checkMobileConfig(project.mobile)
   // Read before anything is installed, so a theme the splash screen cannot take stops at once.
@@ -103,17 +113,16 @@ export const prepare = async ({ projectDir, platform, api, extensions, live, rel
 export const summary = (projectDir: string, { ws, url, fingerprint }: { ws: string; url: URL; fingerprint: string }) =>
   `workspace ${path.relative(projectDir, ws)}, api ${url.origin}, native fingerprint ${fingerprint}\n`
 
-/** `protobase mobile run`: generates the native project and runs the app on a simulator, emulator or device. */
+/** `protobase ios run` and `android run`: generates the native project and runs the app on a simulator, emulator or device. */
 export const mobileRun = async (input: MobileInput, out: (text: string) => void, deps: MobileDeps = {}) => {
-  if (input.platform === 'android' && input.team) throw new Error('--team is for iOS: Android runs the app signed with its debug key')
   const prepared = await prepare(input, deps)
   out(summary(input.projectDir, prepared))
   const target = input.team ? await signForDevelopment({ ws: prepared.ws, env: prepared.env, team: input.team, ...(input.target && { target: input.target }) }, deps) : input.target
   await prepared.cap(capRunArgs({ platform: input.platform, url: prepared.url, ...(target && { target }), ...(input.live !== undefined && { live: input.live }) }))
 }
 
-/** `protobase mobile open`: generates the native project and opens it in Xcode or Android Studio. */
-export const mobileOpen = async (input: Omit<MobileInput, 'target' | 'live' | 'team'>, out: (text: string) => void, deps: MobileDeps = {}) => {
+/** `protobase ios open` and `android open`: generates the native project and opens it in Xcode or Android Studio. */
+export const mobileOpen = async (input: Omit<MobileInput, 'target' | 'live' | 'team' | 'env'>, out: (text: string) => void, deps: MobileDeps = {}) => {
   const prepared = await prepare(input, deps)
   out(summary(input.projectDir, prepared))
   await prepared.cap(['open', input.platform])

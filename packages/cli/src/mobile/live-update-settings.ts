@@ -11,7 +11,7 @@ export type LiveUpdateInput = {
   /** The order of the app's own files, `undefined` when their bundle names no build time. */
   builtInOrder?: number[]
   apiOrigin: string
-  /** With `--live` the app opens protobase dev, which serves no release. */
+  /** In `ios dev` and `android dev` the app opens protobase dev, which serves no release. */
   live: boolean
 }
 
@@ -25,7 +25,7 @@ const ownOrigin = (origin: string) => {
 
 /**
  * Whether the app gets the live updater, on Android and iOS alike: with `mobile.publicKey`, the order of its own files and an
- * API origin it may take releases from, never with `--live`. `note` says why not, when the project could change it.
+ * API origin it may take releases from, never in a live run (`ios dev`, `android dev`). `note` says why not, when the project could change it.
  */
 export const liveUpdateSettings = ({ publicKey, builtInOrder, apiOrigin, live }: LiveUpdateInput): { settings?: LiveUpdateSettings; note?: string } => {
   if (live) return {}
