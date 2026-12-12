@@ -30,7 +30,7 @@ import { realtimeBinary } from '../../test-support/realtime-binary'
 // `client.relay.live`, on the whole stack: real Postgres with logical replication, protobase-changes reading its WAL,
 // and the relay. It hears each insert, update and delete of both, and nothing once the key is revoked: the relay closes
 // its socket, the changes service ends its live queries, and the app gives it no new ticket.
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 })
 
 const origin = 'http://localhost:5173'
 const password = 'correct horse battery'
@@ -107,6 +107,10 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
     // Its revocations table, which the app's triggers write.
     await promisify(execFile)(binary, ['--config', path.join(dir, 'changes.json'), '--migrate'])
     changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: 'ignore' })
+    // Its stream starts once its slot is made, which waits for every transaction open on the server, other tests' too,
+    // and has no confirmed position until then: until then it registers no live query.
+    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = ${slot} and database = current_database()`.execute(pg.db)).rows[0]?.made
+    await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
 
     const relayPort = await freePort()
     const relayUrl = `http://127.0.0.1:${relayPort}`
