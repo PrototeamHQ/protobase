@@ -7,10 +7,6 @@ import { Code } from '@astrojs/starlight/components'
 import domains from '../../../../../../docs-examples/effects/config/domains.ts?raw'
 import dns from '../../../../../../docs-examples/effects/dns.ts?raw'
 
-:::caution[Experimental]
-Effects may change in any release. They cannot order changes between records, remove what a record that is already gone left behind when they run again, or take changes from a source other than the outbox yet; [Limits](#limits) has the detail.
-:::
-
 An **effect** keeps an object outside the database in step with a record: a DNS record for each domain, a storage key for each move, a container for each app. You write what brings the objects in step with a batch of changed records; Protobase calls it after a record is inserted, after an update of the fields it names, and once the record is gone, whether it went through the API, through SQL or by a cascade. There is no call to make after a save, and no sweep that finds what was missed.
 
 <Code code={domains} lang="ts" title="config/domains.ts" />

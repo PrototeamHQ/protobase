@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { sql } from 'kysely'
+import type { Db } from '@protobase/query'
 import type { Entry } from '../registry'
 import { tableId } from '../sql-parts'
 import { contentRange } from './content-range'
@@ -10,6 +11,7 @@ import type { Filter } from './parse-filter'
 import type { OrderTerm } from './parse-order'
 import { parsePrefer, type Preferences } from './parse-prefer'
 import { parseQuery, type RestQuery } from './parse-query'
+import { readLive } from './live/live-read'
 import { readRows } from './read-rows'
 import { checkSingle, jsonType, objectType, onlyElement, pageResponse, wantsObject } from './respond'
 import { asCaller, queryParams, readBody, type RestDeps, type RestEnv } from './rest-context'
@@ -116,8 +118,12 @@ const read = async (deps: RestDeps, foreignKeys: ForeignKeys, c: Context<RestEnv
   const warning = await scanCheck(deps, entry, query.filters, query.order, shape)
   const alias = entry.model.table.name
   const source = { from: sql`${tableId(entry.model)} as ${sql.id(alias)}`, alias }
-  const page = await asCaller(deps, c, true, (trx) => readRows(trx, source, shape, query, prefer.count))
-  return pageResponse(page, query.range.offset, wantsObject(c.req.raw), warning)
+  const rows = (trx: Db) => readRows(trx, source, shape, query, prefer.count)
+  if (prefer.live) {
+    const live = await readLive(deps, c, entry, query.filters, rows)
+    return pageResponse(live.rows, query.range.offset, wantsObject(c.req.raw), { ...warning, ...live.headers })
+  }
+  return pageResponse(await asCaller(deps, c, true, rows), query.range.offset, wantsObject(c.req.raw), warning)
 }
 
 const insert = async (deps: RestDeps, foreignKeys: ForeignKeys, c: Context<RestEnv>) => {

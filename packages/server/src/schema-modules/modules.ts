@@ -14,6 +14,7 @@ import { mailFeedbackModule } from '../mail/feedback/mail-feedback-module'
 import { unsubscribesModule } from '../mail/unsubscribe/unsubscribes-module'
 import { notificationDevicesModule } from '../notifications/devices-module'
 import { notificationHistoryModule } from '../notifications/history-module'
+import { realtimeBroadcastsModule } from '../realtime/broadcasts-module'
 import { realtimeRelayModule } from '../realtime/relay/realtime-relay-module'
 import { relayModule } from '../relay/relay-module'
 import { statusModule } from '../status/status-module'
@@ -56,6 +57,7 @@ export const schemaModules = {
   calls: callsModule,
   relay: relayModule,
   realtime_relay: realtimeRelayModule,
+  realtime_broadcasts: realtimeBroadcastsModule,
   channel_sends: channelSendsModule,
   user_tables: userTablesModule,
   unsubscribes: unsubscribesModule,

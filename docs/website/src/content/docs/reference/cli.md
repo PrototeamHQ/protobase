@@ -162,9 +162,7 @@ Exit code is 1 when there are errors. Run it after the project's migrations and 
 
 ## `eject`
 
-:::caution[Beta]
 A table is taken over from the command line alone, keeps its name and stays in `user_tables`.
-:::
 
 ```sh
 protobase eject [connection string | --env VAR] <table>... [--config <dir>] [--dir db/migrations]
@@ -212,9 +210,7 @@ One port, two processes: Vite serves the admin app from `@protobase/ui`'s `src/a
 
 ### UI only
 
-:::caution[Beta]
 Sign-in with a passkey or an outside provider, such as Google, belongs to the instance's own address and does not return to the dev server; sign in with an emailed code or a password. Safari keeps no cookie of an `https` instance on `http://localhost`; use Chrome or Firefox.
-:::
 
 `--api <url>` serves the admin app with the project's UI, theme, icons and `--extend` folders, hot reloaded as above, and hands every request the API process would answer (`/api`, `/.well-known/webauthn`, the OAuth discovery documents and `/protobase.sw.js`), its WebSockets included, to the Protobase app already running at `<url>`, such as `https://staging.example.com` or another `protobase dev`. Nothing reads a database or the project's config: no `DATABASE_URL`, no `PROTOBASE_SECRET`, no migration checks and no jobs, and resources, roles and data are the instance's. Change the UI here and the server code where the instance runs.
 
@@ -311,7 +307,7 @@ By default the bundle runs on Node and on Bun. `--bun` makes it a bundle for Bun
 - `theme` is the project's [theme](/reference/theme/), which the app links at `/protobase.theme.css`. It is always there, empty when the project has none.
 - `nodeModules` is present only when the config module imports [native packages](#native-packages). It is always the `node_modules` folder beside `server`, where Bun and Node resolve the module's imports from, and holds plain packages: JavaScript, `package.json` files and native binaries for linux x64 and arm64 (glibc), which the runtime loads with `dlopen`. A host keeps it next to the server module and must not mount it `noexec` (an add-on there then fails with `failed to map segment from shared object`). Its binaries link nothing but glibc, `libstdc++.so.6`, `libgcc_s.so.1` and libraries in the bundle itself, so the run image must have those three. Without `nodeModules`, the server module is the only file the runtime reads.
 - `migrations` is present only when the project has a `db/migrations` folder: its `.sql` files, which the runtime's `migrate` applies (see [Deploy](/guides/deploy/)). A host never serves it.
-- `realtime` is present only when the config has [`realtime.relay`](/reference/realtime-relay/), or the app has sign-in and a live resource whose conversation page has `members`, which [the platform's switch](/reference/realtime-relay/#from-the-platform) can move to the relay: the app's part of its entry in the apps file of Protobase Realtime, the WebSocket relay, as [`relay app`](#relay-app) prints it, without the address, id or any key: `client_events`, when a channel resource has events, and with presence `presence`, the path of the app's presence endpoint and the reports' `grace_seconds`. A host that runs Realtime completes it with the app's id, keys, origin and presence key, and the presence endpoint at the app's address.
+- `realtime` is present only when the config has [`realtime.relay`](/reference/realtime-relay/), or the app has sign-in and a live resource whose conversation page has `members`, which [the platform's switch](/reference/realtime-relay/#from-the-platform) can move to the relay: the app's part of its entry in the apps file of Protobase Realtime, the WebSocket relay, as [`relay app`](#relay-app) prints it, without the address, id or any key: `client_events`, when a channel resource has events, `open_channels`, which opens the channels of [supabase-js topics](/reference/realtime-relay/#supabase-js-topics), and with presence `presence`, the path of the app's presence endpoint and the reports' `grace_seconds`. A host that runs Realtime completes it with the app's id, keys, origin and presence key, and the presence endpoint at the app's address.
 - `changes` is the change model a reader of the database's write-ahead log maps rows by (see [What the write-ahead log carries](/reference/events/#what-the-write-ahead-log-carries)): every resource of the config folder, by name, with its `table`, whose `schema` is `null` when the search path decides, and as column names its `key` in order, its `tenant` column or `null`, and in `personal` the column of its [owner](/reference/data-config/), `[]` without one. A bundle built before it names none. <gap>The change model cannot name the built-in resources, such as the users or the comments, because reading them without running `protobase.config.ts` is not implemented.</gap>
 - `api` lists the path prefixes the server answers. A path is under a prefix when it equals it or continues it with `/` (`/api` covers `/api/meta` and `/api/v1:batchWrite`, not `/apiary`). It is always `/api` and the two OAuth discovery documents [MCP clients](/reference/auth/#oauth-for-mcp-clients) read, which answer 404 without MCP: a bundle assumes the API lives under `/api`, with the resources at the default `apiPath` `/api/v1`, `/api/meta`, the docs, the API functions and the built-in assistant beside them and Better Auth at `/api/auth`. A bundle built before them sends them to the UI: rebuild it. The serve runtime refuses a config that sets another `apiPath`.
 - Every other path is the UI's. A `GET` or `HEAD` for a file in `public` gets that file; a folder gets its `index.html`. Otherwise a request whose `Accept` header contains `text/html` (a navigation) gets `spa` with status 200, so deep links such as `/orders/42` load the app; anything else gets 404. Other methods get 405.
@@ -569,10 +565,6 @@ The runtime may serve from a read replica of the app's database, such as one on 
 
 ### Mobile releases
 
-:::caution[In development]
-Mobile releases and the live updater are in development.
-:::
-
 With a `mobile` section, the server serves the [mobile app](/guides/mobile-app/) a newer copy of its files, for its live updater, so the app gets UI changes without a store release. The release is what the server serves the web, composed at startup: every file of `public/`, with the server's own shell where `protobase serve` uses it, and `index.html` naming the API origin, the app's `url` (https, or plain http to `localhost`, `127.0.0.1` or `[::1]`). There is none when the server serves the API alone, has no such `url`, or the bundle names no `native`, and with `PROTOBASE_MOBILE_SIGNING_KEY` none for a bundle that names no build time (one built before Protobase recorded it: build it again). Where `protobase serve` serves its own shell, the release's fingerprint names the `native` of that shell's `protobase.shell.json`, and there is none when it names none.
 
 - `GET /api/mobile/release?fingerprint=<native fingerprint>&shell_version=<x.y.z>` answers `{ "bundleId", "url", "required" }`: the release's id, a hash of its files, and its absolute base URL, both `null` when the release does not run on the asking binary, whose native fingerprint must equal the release's, or when the update is required, since the binary refuses a release of another shell version. `required` is true when the shell the app runs no longer works with the server's API: below 1.0 another minor, from 1.0 another major. A missing fingerprint or a shell version that is no x.y.z version gets 400.
@@ -703,9 +695,7 @@ It prints each file it applies, the framework's steps by part, and each `.after.
 
 ## `migration`
 
-:::caution[Beta]
 A project with auth migrations written before the snapshot starts it with `migration baseline`, against its database with those migrations applied; `migration` and `check` refuse such a project until then.
-:::
 
 ```sh
 protobase migration [--dir db/migrations] [--extend <dir>] [--off keep|archive|delete] [--force]
@@ -771,13 +761,9 @@ Queues every record that owns the [effect](/reference/effects/#running-it-again)
 protobase relay app
 ```
 
-Prints the app's entry for the apps file of [Realtime](/reference/realtime-relay/), as JSON: its `id`, `api_keys` and `ticket_keys` from `realtime.relay`, or else `PROTOBASE_REALTIME_RELAY_APP`, `PROTOBASE_REALTIME_RELAY_API_KEY` and `PROTOBASE_REALTIME_RELAY_TICKET_KEY`, and in `origins` the origin of the app's `url` (or `PROTOBASE_URL`); in `client_events` each channel resource's [client events](/reference/realtime-relay/#client-events), those of its conversation pages with `members` when it declares no `channels`, with `typing` on those whose conversation page types; with [presence](/reference/realtime-relay/#presence), `presence` with the app's presence endpoint at that `url`, the presence key (or `PROTOBASE_REALTIME_RELAY_PRESENCE_KEY`) and a `grace_seconds` of 30. Its `client_events` and presence path and grace are the bundle manifest's [`realtime`](#the-manifest). Add the relay's limits and options to it there. It reads `protobase.config.ts` with `command: 'tool'` and the `.env` nearest the current directory.
+Prints the app's entry for the apps file of [Realtime](/reference/realtime-relay/), as JSON: its `id`, `api_keys` and `ticket_keys` from `realtime.relay`, or else `PROTOBASE_REALTIME_RELAY_APP`, `PROTOBASE_REALTIME_RELAY_API_KEY` and `PROTOBASE_REALTIME_RELAY_TICKET_KEY`, and in `origins` the origin of the app's `url` (or `PROTOBASE_URL`); in `client_events` each channel resource's [client events](/reference/realtime-relay/#client-events), those of its conversation pages with `members` when it declares no `channels`, with `typing` on those whose conversation page types; in `open_channels` the prefixes of the channels of [supabase-js topics](/reference/realtime-relay/#supabase-js-topics), `sb:`, `sb-private:` and `sb-presence:`, with 10 MiB a second for them all; with [presence](/reference/realtime-relay/#presence), `presence` with the app's presence endpoint at that `url`, the presence key (or `PROTOBASE_REALTIME_RELAY_PRESENCE_KEY`) and a `grace_seconds` of 30. Its `client_events`, `open_channels` and presence path and grace are the bundle manifest's [`realtime`](#the-manifest). Add the relay's limits and options to it there. It reads `protobase.config.ts` with `command: 'tool'` and the `.env` nearest the current directory.
 
 ## `import supabase`
-
-:::caution[Beta]
-MFA factors and passkeys do not carry over yet, as the second run says.
-:::
 
 ```sh
 protobase import supabase [<connection> | --source-env <variable>] [--env DATABASE_URL] [--dir db/migrations] [--config config]

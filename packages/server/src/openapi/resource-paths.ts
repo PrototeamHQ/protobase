@@ -12,7 +12,7 @@ const json = (schema: object) => ({ 'application/json': { schema } })
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 
 export const listParameters = (entry: Entry) =>
-  ['filter', 'orderBy', 'pageSize', 'pageToken', 'fields', 'labels', 'photos', 'photosOrderBy', 'count', 'limitPer', 'etag', ...(entry.model.softDelete ? ['showDeleted'] : [])].map(param)
+  ['filter', 'orderBy', 'pageSize', 'pageToken', 'fields', 'labels', 'photos', 'photosOrderBy', 'count', 'limitPer', 'etag', 'estimate', ...(entry.model.softDelete ? ['showDeleted'] : [])].map(param)
 
 const field = (description: string) => ({ name: 'field', in: 'query', required: true, description, schema: { type: 'string' } })
 
@@ -38,12 +38,12 @@ const photos = {
 
 export const page = (name: string, seek = false) => json({
   type: 'object',
-  required: ['items', 'next_page_token', 'total_size_estimate'],
+  required: ['items', 'next_page_token'],
   properties: {
     items: { type: 'array', items: ref(name) },
     next_page_token: { type: 'string', description: 'Empty on the last page' },
     ...(seek && { prev_page_token: { type: 'string', description: 'Empty on the first page' } }),
-    total_size_estimate: { type: 'integer', description: 'The planner\'s estimate' },
+    total_size_estimate: { type: 'integer', description: 'The planner\'s estimate; left out with estimate=false' },
     total_size: { type: 'integer', description: 'Only with count=exact, and when at most 10,000 records match' },
     labels,
     photos,
@@ -411,7 +411,7 @@ export const resourcePaths = (access: RequestAccess) => {
         description: 'For scrollbar jumps: resolves a 0-based row position, within the rows the caller can see and in the given order, to a page of rows, with no OFFSET. The estimate behind it is scaled to the caller\'s own rows; no column statistics or boundary values are returned, only the page and its tokens.',
         parameters: [
           query('position', '0-based row position to jump to', { type: 'integer', minimum: 0 }, true),
-          param('orderBy'), param('filter'), param('pageSize'), param('fields'), param('labels'), param('photos'), param('photosOrderBy'), param('count'), param('etag'),
+          param('orderBy'), param('filter'), param('pageSize'), param('fields'), param('labels'), param('photos'), param('photosOrderBy'), param('count'), param('etag'), param('estimate'),
         ],
         responses: {
           200: { description: 'The page at that position; continue from either token', content: page(name, true) },

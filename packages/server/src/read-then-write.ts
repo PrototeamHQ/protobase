@@ -59,7 +59,7 @@ const planCreate = async (deps: Deps, access: RequestAccess, body: unknown, chai
   const decided = await decideParents(chain, access, 'create', targets, rows)
   const after = [
     ...checkWritten(access.entry, tenant, andFilters([access.resolved.rowFilter.create, filter])),
-    ...parentsWritten(chain, access, decided),
+    ...parentsWritten(chain, access, [row], decided),
     ...rankCheck(deps, access, null),
   ]
   return { before: parentsBefore(chain, access, [row], decided), write: readBack(access, insertStatement(access.entry, row, sql`*`), after.length > 0), after }
@@ -130,15 +130,17 @@ const planUpdate = async (deps: Deps, access: RequestAccess, request: Extract<Wr
   // An update that changes the key leaves the record at its new one
   const key = full.primaryKey.map((name, i) => (Object.hasOwn(values, name) ? values[name] : request.key[i]) as string | number)
   const rank = full.position?.field
+  // The parents it leaves and moves to
+  const parentRecords = [stored.current, { ...stored.current, ...values }]
   const after = [
     ...checkWritten(entry, tenant, andFilters([access.resolved.rowFilter.update, filter])),
     // The parent it moves to, as written
-    ...parentsWritten(chain, access, decided),
+    ...parentsWritten(chain, access, parentRecords, decided),
     ...(rank && Object.hasOwn(values, rank) ? rankCheck(deps, access, stored.current[rank]) : []),
   ]
   const lookups = lookupsAfter(access, key, tenant)
   return {
-    before: [...checkBefore(entry, request.key, tenant, stored.guarded, filter), ...parentsBefore(chain, access, [stored.current, { ...stored.current, ...values }], decided)],
+    before: [...checkBefore(entry, request.key, tenant, stored.guarded, filter), ...parentsBefore(chain, access, parentRecords, decided)],
     write: readBack(access, updateStatement(entry, request.key, tenant, values, sql`t.*`, stored.guarded), after.length > 0),
     after,
     probe: stored.probe,

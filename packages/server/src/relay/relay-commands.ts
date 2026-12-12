@@ -54,6 +54,11 @@ export const relayClient = (options: Pick<RealtimeRelaySettings, 'url' | 'app' |
       const { path, body } = commandRequest(command)
       return post(path, body)
     },
+    /**
+     * Adds sign-in sessions to a channel on the sockets they have open, or takes them out; `send: false` adds them to
+     * receive only.
+     */
+    sessions: (kind: 'add' | 'remove', body: { channel: string; sessions: string[]; send?: false }) => post(kind === 'add' ? 'channels/add' : 'channels/remove', body),
     closeSession: (session: string) => post('sessions/close', { session }),
   }
 }

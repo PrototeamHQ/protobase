@@ -1,15 +1,9 @@
 ---
 title: Features
-description: Every feature of Protobase, grouped by area, with whether it is stable.
+description: Every feature of Protobase, grouped by area.
 ---
 
-Every feature of Protobase is listed on the page of its area, one line per feature: its name and what it gives you. A linked name leads to the page that explains it in full.
-
-A feature without a mark is stable. The others say so after their name:
-
-- **beta**: built, released and usable, with the limits its page lists. It may change more than a stable feature.
-- **in development**: partly released, not usable on its own yet.
-- **coming soon**: documented, not built yet.
+Every feature of Protobase is listed on the page of its area, one line per feature: its name and what it gives you. A linked name leads to the page that explains it in full, with what it cannot do yet.
 
 ## Areas
 

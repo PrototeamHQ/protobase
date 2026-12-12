@@ -45,7 +45,7 @@ describe('withDevRelay', () => {
     expect(options).toMatchObject({ ...relay, url: 'http://127.0.0.1:4100' })
     expect(options.apiKey!.length).toBeGreaterThanOrEqual(32)
     expect(options.ticketKey!.length).toBeGreaterThanOrEqual(32)
-    expect(started).toHaveBeenCalledWith('/bin/relay', 4100, { id: 'chat', api_keys: [options.apiKey], ticket_keys: [options.ticketKey], origins: [devUrl], limits: { connections: 1000, channels_per_ticket: 200, request_bytes: 1048576 } }, expect.any(Function))
+    expect(started).toHaveBeenCalledWith('/bin/relay', 4100, { id: 'chat', api_keys: [options.apiKey], ticket_keys: [options.ticketKey], origins: [devUrl], open_channels: { prefixes: ['sb:', 'sb-private:', 'sb-presence:'], bytes_per_second: 10485760 }, limits: { connections: 1000, channels_per_ticket: 200, request_bytes: 1048576 } }, expect.any(Function))
   })
 
   it('takes the keys the config sets', async () => {
