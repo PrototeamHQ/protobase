@@ -32,13 +32,31 @@ A token acts with the role, and with [organizations](/reference/auth/#organizati
 
 ## Using one
 
-Send it as `Authorization: Bearer <token>`, wherever the app's own tokens work: the [resources API](/reference/api/), [API functions](/guides/api-functions/), [live updates](/reference/live/) and the [MCP endpoint](/reference/mcp/).
+Send it as `Authorization: Bearer <token>`, wherever the app's own tokens work: the [resources API](/reference/api/), [API functions](/guides/api-functions/), [live updates](/reference/live/), the [relay's tickets](#following-changes) and the [MCP endpoint](/reference/mcp/).
 
 ```sh
 curl -G -H "Authorization: Bearer $INVOICES_TOKEN" --data-urlencode 'filter=status = "draft"' https://erp.example.com/api/v1/invoices
 ```
 
 A request with it runs as the token's user, with its role, its organization and the app's [access rules](/reference/access/), as that person's own session would. It stands for no sign-in, so what only the person's own sign-in may do is refused, as with [`protobase token`](/reference/auth/#tokens-for-scripts-and-curl): registering a device for push notifications, or a value that needs a [recent strong sign-in](/reference/auth/#recent-strong-sign-in). At the MCP endpoint the token is the client, with the endpoint's scope.
+
+## Following changes
+
+A token is the API key a backend follows the app's changes with, over the [relay](/reference/realtime-relay/)'s live queries. This logs every change of customers and orders it may read, in Node or Bun:
+
+```ts
+import { createClient } from '@protobase/client'
+
+const client = createClient({ baseUrl: 'https://shop.example.com/api/v1', token: async () => process.env.SHOP_API_KEY })
+
+client.relay.live({ resources: ['customers', 'orders'], onChanges: (changes) => console.log(changes) })
+```
+
+Each change names its resource, the record's key and whether it was created, updated or deleted, such as `{ resource: 'orders', key: '42', operation: 'update' }`, never its values: read the record through the API for those. A [live token](/reference/live/#live-tokens) of the key covers what its user may read, as the app's access rules decide it when the token is read, and the client reads a new one every hour.
+
+The key's [ticket](/reference/realtime-relay/#tickets) only follows live queries: it joins no channel, and its user does not show as online for it. Revoking the key, deleting its user or organization, or banning its user closes its sockets on the relay and ends its live queries, in the same transaction (see [Live tokens](/reference/live/#live-tokens)); the client then stops, as the app gives the key no new ticket. A key that expires stops getting changes at its expiry.
+
+## The token
 
 A token is the prefix, 40 random characters and a 6-character checksum of both, all after the prefix in base62 (`0-9`, `A-Z`, `a-z`), so a double-click selects it whole. A token whose checksum does not match is refused before the store is read, so a typo or a made-up token costs no lookup. Each request with a valid one reads the store as a session's token does: the token by its hash, the user, and with organizations the membership. Its last use is noted at most once a minute.
 
@@ -54,6 +72,8 @@ These take effect on the next request, as for the app's own tokens checked in th
 | The user deleted | is refused, and deleted with them. |
 | The role it carries taken away | is refused, even when the person still holds another role. |
 | Removal from its organization | is refused, unless the role it carries is a global one, which still enters it. The organization's deletion deletes it. |
+
+A revoke, a ban and the deletion of the user or the organization also end the token's [live queries](#following-changes) at once; a lost role or membership ends them when their live token expires, within the hour. After a ban is lifted, the token's live queries are still refused for up to an hour, until the revocation the ban wrote runs out.
 
 Signing out, a password change and signing out everywhere leave the person's tokens working, since a script holds them and not a browser: revoke them on the account page.
 
