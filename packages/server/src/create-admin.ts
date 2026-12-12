@@ -107,7 +107,7 @@ import { appRelaySettings } from './relay/relay-switch'
 import { appRelayChannels } from './relay/realtime-channels'
 import { idleRelayJobs } from './relay/relay-jobs'
 import { relayRuntime } from './relay/relay-runtime'
-import { sessionEnd } from './relay/session-end'
+import { appSessionEnd } from './relay/session-end'
 import { liveTokens } from './live/token/live-tokens'
 import { liveRefresh } from './live/refresh/live-refresh'
 import { pageNotices } from './live/page-notices'
@@ -401,7 +401,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp)
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its key.
-  const tokens = relaySettings && auth && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, sessionEnd: sessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
+  const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
   const deps: Deps = {
     db,
     limiter: createLimiter(() => withoutAppPlugins(db, 'the rate limits count every organization in one table')),

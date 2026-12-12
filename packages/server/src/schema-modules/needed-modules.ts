@@ -90,7 +90,8 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.notifications && notificationsTargets(app.notifications, app.authStore)),
     ...(app.status && statusTargets(app.status, app.authStore)),
     ...(app.calls && { calls: noInput }),
-    ...(relayChannels && { relay: relayInput(relayChannels, app.models, app.authStore) }),
+    // Without sign-in there are no sessions to end and no members to keep, only visitors: the relay needs nothing of the database.
+    ...(relayChannels && app.signIn && { relay: relayInput(relayChannels, app.models, app.authStore) }),
     ...(relayed(app.realtime) && { realtime_relay: noInput }),
     ...(relayChannels && { realtime_broadcasts: noInput }),
     ...(sqlSends(app.realtime) && { channel_sends: noInput }),

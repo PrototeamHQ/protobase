@@ -18,7 +18,7 @@ export const bundleRealtime = async (config: MergedConfig, folder: ConfigFolder)
   const relay = config.realtime?.relay
   if (relay) {
     const exported = configExports(await projectResources(config))
-    const app = { views: exported.views.map((view) => view.toModel()), models: exported.resources.map((resource) => resource.toModel()), signIn: true }
+    const app = { views: exported.views.map((view) => view.toModel()), models: exported.resources.map((resource) => resource.toModel()), signIn: Boolean(config.auth) }
     return relayAppPart({ ...relay, channels: appRelayChannels(relay, app)! }, { apiPath: config.apiPath, views: app.views })
   }
   const channels = appRelayChannels(undefined, { ...folder, signIn: Boolean(config.auth) })

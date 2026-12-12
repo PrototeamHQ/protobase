@@ -28,7 +28,8 @@ describe('the change capture module', () => {
   it('writes on an empty database the statements the change capture wrote before it had steps', () => {
     const before = readFileSync(new URL('./steps/written-before-steps.sql', import.meta.url), 'utf8')
     const all = targets([orders.events((e) => e.crud()).history().live().toModel()])
-    const now = targetIds(all).filter((id) => id !== 'jobs').map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
+    // The jobs schema and the relay's broadcasts, which a live resource of an app without sign-in needs, are modules of their own.
+    const now = targetIds(all).filter((id) => id !== 'jobs' && id !== 'realtime_broadcasts').map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
     const upgrade = 'alter table "changes"."outbox" add column if not exists "database_role" text'
     expect(statements(now)).toEqual(new Set([...statements(before)].filter((statement) => statement !== upgrade)))
   })
