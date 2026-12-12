@@ -144,6 +144,8 @@ export const relayClient = (options: Options) => {
       }
     },
     status: () => status,
+    /** The ticket the socket connected with, such as for its `joinKey`; undefined while it has none. */
+    ticket: () => socket.ticket(),
     /** Whether the socket joined the channel, `<resource>/<key>`: the person is a member, or it is an open channel they asked for. */
     joined: (channel: string) => joined.has(channel),
     /**

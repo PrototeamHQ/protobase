@@ -1,6 +1,7 @@
 import type { SocketLike } from '../channel-connection'
 import { relayClient } from '../relay/relay-client'
 import { fetchTicket, ticketRefused } from '../relay/relay-ticket'
+import type { RelayTicket } from '../relay/relay-socket'
 import { sseSocket } from '../relay/sse-socket'
 import { createTransport } from '../transport'
 import { realtimeClient } from './realtime-client'
@@ -54,14 +55,13 @@ export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, 
   const baseUrl = `${origin}/api/v1`
   const send = createTransport({ baseUrl, headers: () => ({ apikey: key }), token, ...(fetcher && { fetch: fetcher }) })
   const openSocket = webSocket ?? ((address: string, protocols: string[]) => new WebSocket(address, protocols) as unknown as SocketLike)
-  // A visitor's ticket proves its anonymous session with `joinKey`, which each topic's join sends.
-  let joinKey: string | undefined
-  let ticketSession: string | undefined
+  // The sign-in session each ticket was asked for with, read once the socket took the ticket: one that went stale says nothing.
+  const sessions = new WeakMap<RelayTicket, string | undefined>()
   const relay = relayClient({
     ticket: async () => {
-      ticketSession = sessionOf(await token())
+      const session = sessionOf(await token())
       const ticket = await fetchTicket(send, baseUrl)
-      joinKey = (ticket as { joinKey?: string }).joinKey
+      sessions.set(ticket, session)
       return ticket
     },
     socket: (address) => openSocket(address, []),
@@ -73,8 +73,12 @@ export const createRealtimeClient = ({ url, key, accessToken, timeout = 10_000, 
     relay,
     rest: supabaseRest({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
     api: supabaseRealtimeApi({ url, key, accessToken: token, ...(fetcher && { fetch: fetcher }) }),
-    joinKey: () => joinKey,
-    ticketOutdated: async () => sessionOf(await token()) !== ticketSession,
+    // A visitor's ticket proves its anonymous session with `joinKey`, which each topic's join sends.
+    joinKey: () => relay.ticket()?.joinKey,
+    ticketOutdated: async () => {
+      const ticket = relay.ticket()
+      return ticket === undefined || sessionOf(await token()) !== sessions.get(ticket)
+    },
     warn: warnOnce(),
     now: () => new Date(),
     timeoutMs: timeout,
