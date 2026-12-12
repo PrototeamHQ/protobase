@@ -7,13 +7,12 @@ import path from 'node:path'
 import { isProcessAlive, lockFile } from './lock-file'
 
 /**
- * Takes the lock in `dir`, waiting for the command holding it, and returns what gives it back. A lock whose holder
- * ended without giving it back is taken over. Synchronous, so that a command leaves from its exit handler too.
+ * Takes the lock in `dir`, waiting for the commands ahead, and returns what gives it back. A command that ended without
+ * giving it back holds it no longer. Synchronous, so that a command leaves from its exit handler too.
  */
 export const lockProjectPostgres = (dir: string, timeoutMs = 120_000) => {
-  mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, 'lock')
-  return lockFile(file, timeoutMs, `another protobase command holds ${file}: wait for it to end, or delete the file if none runs`)
+  const lock = path.join(dir, 'lock')
+  return lockFile(lock, timeoutMs, `other protobase commands hold ${lock}: wait for them to end, or delete the folder if none runs`)
 }
 
 const usersDir = (dir: string) => path.join(dir, 'users')

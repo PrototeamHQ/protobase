@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -17,10 +17,10 @@ const contend = (file: string, log: string, rounds: number, start: string) =>
 
 describe('lockFile', () => {
   let dir: string
-  let file: string
+  let lock: string
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'protobase-lock-file-'))
-    file = path.join(dir, 'lock')
+    lock = path.join(dir, 'lock')
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -30,27 +30,37 @@ describe('lockFile', () => {
   })
 
   it('is held by one at a time, and given back', () => {
-    const unlock = lockFile(file, 100, 'busy')
-    expect(() => lockFile(file, 100, 'busy')).toThrow('busy')
+    const unlock = lockFile(lock, 100, 'busy')
+    expect(() => lockFile(lock, 100, 'busy')).toThrow('busy')
     unlock()
-    lockFile(file, 100, 'busy')()
-    expect(readdirSync(dir)).toEqual([])
+    lockFile(lock, 100, 'busy')()
+    expect(readdirSync(lock)).toEqual([])
   })
 
-  it('takes over a lock whose holder ended', () => {
-    writeFileSync(file, `${endedPid()} ended`)
-    const unlock = lockFile(file, 100, 'busy')
-    expect(readFileSync(file, 'utf8')).toMatch(new RegExp(`^${process.pid} `))
-    unlock()
-    expect(existsSync(file)).toBe(false)
+  it('waits for a running contender still choosing its ticket, however long it pauses', () => {
+    mkdirSync(lock)
+    writeFileSync(path.join(lock, `${process.pid}-paused.choosing`), '')
+    expect(() => lockFile(lock, 200, 'busy')).toThrow('busy')
+    expect(readdirSync(lock)).toEqual([`${process.pid}-paused.choosing`])
   })
 
-  it('lets processes that find the same ended holder in one at a time', { timeout: 60_000 }, async () => {
-    writeFileSync(file, `${endedPid()} ended`)
+  it('passes over the files of contenders that ended, wherever they ended', () => {
+    mkdirSync(lock)
+    const ended = endedPid()
+    for (const name of [`${ended}-holder.ticket`, `${ended}-choosing.choosing`, `${ended}-writing.draft`]) writeFileSync(path.join(lock, name), '1')
+    const unlock = lockFile(lock, 100, 'busy')
+    expect(readdirSync(lock)).toEqual([expect.stringMatching(new RegExp(`^${process.pid}-[0-9a-f]+\\.ticket$`))])
+    unlock()
+    expect(readdirSync(lock)).toEqual([])
+  })
+
+  it('lets processes that start together, after a holder that ended, in one at a time', { timeout: 60_000 }, async () => {
+    mkdirSync(lock)
+    writeFileSync(path.join(lock, `${endedPid()}-holder.ticket`), '1')
     const log = path.join(dir, 'log')
     const start = path.join(dir, 'start')
     writeFileSync(log, '')
-    const contenders = Promise.all(Array.from({ length: 6 }, () => contend(file, log, 5, start)))
+    const contenders = Promise.all(Array.from({ length: 6 }, () => contend(lock, log, 5, start)))
     for (const deadline = Date.now() + 30_000; readFileSync(log, 'utf8').split('ready').length < 7 && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 20))
     writeFileSync(start, '')
     expect(await contenders).toEqual([0, 0, 0, 0, 0, 0])
