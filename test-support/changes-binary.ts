@@ -7,12 +7,12 @@ import path from 'node:path'
 // release and checked against the sha256 its SHA256SUMS lists, or `PROTOBASE_CHANGES_BINARY`, unchecked, such as a
 // build of your own. A download that fails, or a machine the release has no build for, fails the test.
 const release = {
-  version: '0.1.1',
+  version: '0.1.3',
   sha256: {
-    'protobase-changes-linux-amd64': '296b2211596db58eddcb1eb5fded1038e14ff17007e788d5bb56685863d537e7',
-    'protobase-changes-linux-arm64': 'd69ce3a2d337a298664480782a800931485942791afa06e1370d69d402f1b478',
-    'protobase-changes-darwin-amd64': '2af03a580b993b37db287fd16fe35e3e9de5868bd7e05f133914866673b81ad4',
-    'protobase-changes-darwin-arm64': '680b211819a43cab0ee2d32d25314588e20c7d34b80bf4d7d88b1e47a1870424',
+    'protobase-changes-linux-amd64': '5ed313dd496462b5d8d3fa800d52b1c60ac7cbbc04b78c09a597b6071d4b9069',
+    'protobase-changes-linux-arm64': '36017b7e343bcb6586911445a9cc3802e4bbc76bdccd92192c141ac620ce64ed',
+    'protobase-changes-darwin-amd64': '915e853c82b5124fa4aeab32c6264d71537de57a9995f237d4c64cbf3ace6fda',
+    'protobase-changes-darwin-arm64': '3b65d07779288982a312e9a81ee11cbe3619c6d0a80ebe0e421749ae788b1f9f',
   } as Record<string, string>,
 }
 
