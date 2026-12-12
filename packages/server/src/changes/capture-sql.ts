@@ -198,15 +198,17 @@ export const resourceCaptureSql = (schema: string, { table, triggers, replaces =
     ...(replicaFull ? [`alter table ${table} replica identity full;`] : []),
   ].join('\n')
 
+/** Whether a resource's table logs its old rows whole for the change stream: a live table, not a view over others. */
+export const logsWhole = (model: ResourceModel) => model.live === true && !model.liveReads
+
 /** What the triggers of `model` are made from. */
 export const resourceCapture = (model: ResourceModel): ResourceCapture => {
   const replaces = cutNames(model.table)
-  const live = model.live === true && !model.liveReads
-  return { table: tableSql(model), triggers: resourceTriggers(model), ...(replaces.length > 0 && { replaces }), ...(live && { replicaFull: true as const }) }
+  return { table: tableSql(model), triggers: resourceTriggers(model), ...(replaces.length > 0 && { replaces }), ...(logsWhole(model) && { replicaFull: true as const }) }
 }
 
 /** Whether the change stream alone serves a resource's live updates (`.live({ triggers: false })`), with no trigger. */
-export const streamOnly = (model: ResourceModel) => model.live === true && !model.liveReads && model.liveTriggers === false
+export const streamOnly = (model: ResourceModel) => logsWhole(model) && model.liveTriggers === false
 
 /**
  * What a live table that no trigger captures is made from: no trigger, the capture triggers it may have had dropped,

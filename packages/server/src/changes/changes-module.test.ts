@@ -113,4 +113,11 @@ describe('the change capture module', () => {
     expect(Object.keys(taken.model.resources!.triggers!)).toEqual(['fresh'])
     expect(moduleDifference(changesModule, input([tickets.events((e) => e.crud()).toModel()]), taken.model).sql).toContain("-- The triggers that capture the changes of tickets.\n")
   })
+  it('logs whole old rows of a table a live resource shares with a captured one, which keeps its triggers', () => {
+    const live = resource('open_orders').table('sales.orders').fields({ id: f.integer(), status: f.text() }).primaryKey((r) => r.id).live({ triggers: false }).toModel()
+    const { model, sql } = moduleDifference(changesModule, input([orders.history().toModel(), live]), undefined)
+    expect(Object.keys(model.resources!.triggers!)).toEqual(['orders'])
+    expect(sql).toContain('alter table "sales"."orders" replica identity full;')
+    expect(sql).toContain('create trigger')
+  })
 })
