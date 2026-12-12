@@ -8,16 +8,16 @@ const textTypes = new Set(['text', 'enum', 'currency', 'country', 'mail_sender']
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-// A number the stream reads exactly as written: what a JS number prints back once leading and trailing zeros go.
-const exactNumber = (text: string) => {
+/** A number the stream reads exactly as written: what a JS number prints back once leading and trailing zeros go. */
+export const exactNumber = (text: string) => {
   if (!/^-?\d+(\.\d+)?$/.test(text)) return
   const plain = text.replace(/^(-?)0+(?=\d)/, '$1').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
   const number = Number(plain)
   return String(number) === plain ? number : undefined
 }
 
-// An integer as Postgres prints it, which a string compares equal with byte by byte where a JS number would round it.
-const integerOf = (text: string, ordered: boolean) => {
+/** An integer as Postgres prints it, which a string compares equal with byte by byte where a JS number would round it. */
+export const integerOf = (text: string, ordered: boolean) => {
   if (!/^-?\d+$/.test(text)) return
   const canonical = BigInt(text).toString()
   if (Number.isSafeInteger(Number(canonical))) return Number(canonical)

@@ -83,7 +83,7 @@ describe('neededModules', () => {
     const live = tickets.fields({ id: f.integer(), title: f.text(), members: f.json() }).live().toModel()
     const store = settingsStoreNames({})
     const relay = neededModules(app([live], { views: [view], signIn: true, authStore: store }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'limits'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'realtime_broadcasts', 'limits'])
     expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"', session_expires_at: '"expires_at"' })
     expect(relay.relay!.resources.members!.tickets).toMatchObject({ table: { name: 'tickets' }, input: { resource: 'tickets', table: '"tickets"', key: 'id', members: 'members', deleted: '' } })
     expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes'])
@@ -92,7 +92,7 @@ describe('neededModules', () => {
 
   it('needs the relay without channels for an app with sign-in and a live resource, whose sign-outs end its live tokens', () => {
     const relay = neededModules(app([tickets.live().toModel()], { signIn: true, authStore: settingsStoreNames({}) }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'limits'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'realtime_broadcasts', 'limits'])
     expect(relay.relay!.resources).toEqual({ members: {} })
   })
 
@@ -100,7 +100,7 @@ describe('neededModules', () => {
     expect(ids(app([tickets.toModel()]))).toEqual([])
     const declared = { realtime: { relay: { channels: { tickets: {} } } } }
     const relay = neededModules(app([tickets.toModel()], { ...declared, signIn: true, authStore: settingsStoreNames({}) }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'relay', 'limits'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'relay', 'realtime_broadcasts', 'limits'])
     expect(relay.relay!.resources).toEqual({ members: {} })
     expect(() => neededModules(app([tickets.toModel()], declared))).toThrow("relay needs the app's own sign-in (auth)")
   })

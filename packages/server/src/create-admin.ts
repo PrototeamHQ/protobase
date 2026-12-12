@@ -19,8 +19,11 @@ import type { AppIdentity } from './app-identity'
 import type { AppIcons } from './web-app/app-icons'
 import { apiKeySettings } from './api-keys/api-key-settings'
 import { apiKeyCaller } from './api-keys/resolve-caller'
+import { withSupabaseCallers } from './api-keys/caller-session'
 import { jwtVerifier } from './auth/jwt'
 import { unauthorized } from './problem'
+import { broadcastApi } from './realtime/broadcast-api'
+import { channelAccess } from './realtime/channel-access'
 import { realtimeHubs } from './realtime/realtime-hubs'
 import { channelRoutes } from './channels/channel-routes'
 import { channelSender } from './channels/channel-sender'
@@ -52,7 +55,7 @@ import { statusRoute } from './better-auth/status-route'
 import { betterAuthSessionToken } from './better-auth/session-token'
 import { goTrueTokens } from './gotrue/access-tokens'
 import { goTruePath } from './gotrue/keys'
-import { restPath, storagePath, supabaseFunctionsPath, supabasePath } from './supabase-paths'
+import { realtimePath, relayJoinPath, restPath, storagePath, supabaseFunctionsPath, supabasePath } from './supabase-paths'
 import { goTrueRoutes } from './gotrue/routes'
 import { wakeDispatch } from './changes/actor'
 import { capturedBy } from './changes/capture-sql'
@@ -586,7 +589,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   if (engine) app.route(workflowTypesPath(systemPath), guarded((routes) => void routes.route('/', workflowTypesRoute(deps, engine.types.types, engine.customTypes, engine.types.templates))))
   if (engine) app.route(workflowRunsPath(systemPath), guarded((routes) => void routes.route('/', workflowTraceRoute(deps, engine.readTrace))))
-  if (relay) app.route(relayTicketPath(systemPath), guarded((routes) => void routes.route('/', relay.routes()), withAnonymous(authenticate, options.roles)))
+  // A relay ticket for a page signed in with the app's own sign-in, or with supabase-js's key and access token.
+  const supabaseCaller = servesKeys ? apiKeyCaller({ keys: apiKeys, verify: verifyToken ?? verifyGoTrue }) : undefined
+  const ticketCaller = withAnonymous(authenticate, options.roles)
+  if (relay) app.route(relayTicketPath(systemPath), guarded((routes) => void routes.route('/', relay.routes()), supabaseCaller ? withSupabaseCallers(ticketCaller, supabaseCaller) : ticketCaller))
+  if (relay && supabaseCaller) app.route(relayJoinPath, relay.supabaseJoin(supabaseCaller))
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
   if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))
@@ -601,12 +608,13 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const links = unsubscribe && unsubscribeLinks({ appUrl: unsubscribe.appUrl, path: unsubscribePath(systemPath), secret: unsubscribeSecret(secret) })
   if (links) app.route(unsubscribePath(systemPath), unsubscribeRoutes(links, (target) => recordUnsubscribe(db, target), locale))
   if (mailFeedback) app.route(mailFeedbackPath(systemPath), mailFeedbackApp(db, globalThis.process?.env ?? {}))
-  // supabase-js's `from()`, `rpc()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
-  if (servesKeys) {
-    const verify = verifyToken ?? (auth ? jwtVerifier(goTrueTokens({ auth })) : () => Promise.reject(unauthorized('This app signs no user tokens')))
-    const caller = apiKeyCaller({ keys: apiKeys, verify })
+  // supabase-js's `from()`, `rpc()`, `channel()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
+  if (supabaseCaller) {
+    const caller = supabaseCaller
     // `from()` and `rpc()` under the tables' RLS.
     app.route(restPath, restRoutes({ deps: { ...deps, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
+    // `channel()`'s broadcasts sent without joining, on to the relay's channels of their topics.
+    if (relay) app.route(`${realtimePath}/api/broadcast`, broadcastApi({ caller, access: channelAccess({ db, statementTimeoutMs: deps.statementTimeoutMs }), report, relayed: relay.supabaseBroadcasts }))
     // `storage` under the storage schema's RLS.
     if (files?.storage) {
       const storage = { db, statementTimeoutMs: deps.statementTimeoutMs, ...(deps.actorSetting && { actorSetting: deps.actorSetting }), store: files.providers[files.storage.provider]!.store, signer: files.signer, maxBytes: files.storage.maxBytes, caller }

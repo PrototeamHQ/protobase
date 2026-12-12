@@ -14,6 +14,7 @@ import { peopleChannel } from './presence-commands'
 import type { RelayJobs } from './relay-jobs'
 import { hasMembers, type RelayModels } from './relay-models'
 import type { RealtimeRelaySettings } from './relay-options'
+import { joinKey } from './join-key'
 import { signTicket, type TicketSubject } from './ticket'
 
 /** Where the ticket endpoint is mounted under the system path. */
@@ -96,7 +97,9 @@ export const ticketRoutes = ({ deps, options, models, organizations, jobs, sessi
     const channels = [...new Set([...member, ...open])]
     if (channels.length > maxTicketChannels) throw new HttpProblem(422, 'too-many-channels', 'Unprocessable Content', `The ticket would list ${channels.length} channels, over the ${maxTicketChannels} the relay takes`)
     const { ticket, expiresAt } = await signTicket(options, subject, channels)
-    return c.json({ ticket, url: options.socketUrl, channels, expiresAt: expiresAt.toISOString() }, 200, noStore)
+    // A visitor's ticket names an anonymous session of its own, which its join key proves to the join of a supabase-js topic.
+    const visitor = 'anonymous' in subject && { joinKey: joinKey(options.ticketKey, subject.session) }
+    return c.json({ ticket, url: options.socketUrl, channels, expiresAt: expiresAt.toISOString(), ...visitor }, 200, noStore)
   })
 
   return app
