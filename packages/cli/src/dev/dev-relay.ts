@@ -55,11 +55,15 @@ const stopRunning = async (state: DevRelay) => {
   await running?.relay.stop()
 }
 
-// Stops the changes service, and keeps trying to drop its slot while a connection still holds it.
+// Stops the changes service, and keeps trying to drop its slot while a connection still holds it. The slot is among
+// those to drop while the service stops, so a stop that fails leaves it to the last try (`releaseLast`).
 const stopChanges = async (state: DevRelay) => {
   const service = state.changes?.service
   state.changes = undefined
-  if (service && !(await service.stop())) releaseLater(state, service, releaseTries)
+  if (!service) return
+  state.releasing.add(service)
+  if (await service.stop()) state.releasing.delete(service)
+  else tryRelease(state, service, releaseTries)
 }
 
 // The relay for the apps file `apps`: the running one when it serves that file, otherwise a new one in place of it.
@@ -167,17 +171,27 @@ const tryRelease = (state: DevRelay, ended: DevChanges, tries: number) => {
 const lastTries = 10
 const lastRetryMs = 200
 
-// The last try at the slots protobase dev still has to drop, as it stops: it says which are left to the developer.
+// The last try at the slots protobase dev still has to drop, as it stops: it says which are left to the developer,
+// and names a slot before the error a try failed with reaches the stop.
 const releaseLast = async (state: DevRelay) => {
   for (const ended of state.releasing) {
+    const gone = await lastRelease(ended).catch((error: unknown) => {
+      state.releasing.delete(ended)
+      slotLeft(ended.slot)
+      throw error
+    })
     state.releasing.delete(ended)
-    let gone = await ended.release()
-    for (let tries = 1; !gone && tries < lastTries; tries++) {
-      await new Promise((resolve) => setTimeout(resolve, lastRetryMs))
-      gone = await ended.release()
-    }
     if (!gone) slotLeft(ended.slot)
   }
+}
+
+const lastRelease = async (ended: DevChanges) => {
+  let gone = await ended.release()
+  for (let tries = 1; !gone && tries < lastTries; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, lastRetryMs))
+    gone = await ended.release()
+  }
+  return gone
 }
 
 /**
@@ -228,6 +242,9 @@ export const withDevRelay = async <Config extends Pick<ProtobaseConfig, 'realtim
 export const stopDevRelay = () =>
   inTurn(async (state) => {
     await stopRunning(state)
-    await stopChanges(state)
-    await releaseLast(state)
+    try {
+      await stopChanges(state)
+    } finally {
+      await releaseLast(state)
+    }
   })

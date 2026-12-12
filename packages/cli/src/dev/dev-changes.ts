@@ -34,6 +34,11 @@ const insufficientPrivilege = '42501'
 const objectInUse = '55006'
 const undefinedObject = '42704'
 
+// What a database protobase dev cannot reach, such as one that stopped, fails with: postgres.js's own codes, the
+// system's for a connection refused or cut off, and Postgres's connection exceptions (class 08) and shutdowns.
+const unreachableCodes = new Set(['CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'CONNECT_TIMEOUT', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE', 'ETIMEDOUT', '57P01', '57P02', '57P03'])
+const unreachable = (code: string | undefined) => code !== undefined && (unreachableCodes.has(code) || code.startsWith('08'))
+
 /**
  * Makes the database at `databaseUrl` ready to be followed: `wal_level = logical`, and the publication of every table,
  * which protobase dev creates when it is missing. Answers the slot to follow it through, named after the database the
@@ -66,7 +71,8 @@ export const prepareChangesDatabase = async (databaseUrl: string): Promise<{ slo
 
 // Drops the database's slot once its service let it go, so a dev database keeps no WAL for it while dev is stopped, and
 // answers whether the slot is gone. A slot a connection still holds is left: one its service had when it was cut off
-// stays held until Postgres notices, and the next start takes up a slot still there.
+// stays held until Postgres notices, and the next start takes up a slot still there. A database out of reach leaves
+// the slot too, for a later try.
 const dropSlot = async (databaseUrl: string, slot: string) => {
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
   const drop = async () => {
@@ -83,7 +89,12 @@ const dropSlot = async (databaseUrl: string, slot: string) => {
       },
     )
   }
-  return drop().finally(() => sql.end())
+  return drop()
+    .catch((error: { code?: string }) => {
+      if (unreachable(error.code)) return false
+      throw error
+    })
+    .finally(() => sql.end())
 }
 
 /**
