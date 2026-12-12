@@ -87,8 +87,9 @@ describe("the store's names", () => {
       const resolved = optionsWith([...features], tables)
       const found = betterAuthTables(resolved.options)
       expect(modelTables(resolved, Object.keys(found))).toEqual(found)
-      // The record of steps, the From address verifications, the token revocations and revisions are the store's alone.
-      expect(Object.keys(found).length).toBe(Object.keys(resolved.names.tables).length - 4)
+      // The record of steps, the From address verifications, the token revocations and revisions, and the session
+      // audiences are the store's alone.
+      expect(Object.keys(found).length).toBe(Object.keys(resolved.names.tables).length - 5)
     }
   })
 

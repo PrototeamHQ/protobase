@@ -37,8 +37,12 @@ export const auth = {
         user_id: field('userId'),
         impersonated_by: field('impersonatedBy'),
         active_role: own('activeRole', { type: 'string', required: false, input: false }),
+        // The token sign-in a session began with: its provider, the provider's session id (`sid`) and the device's name.
+        sign_in_provider: own('signInProvider', { type: 'string', required: false, input: false }),
+        sign_in_sid: own('signInSid', { type: 'string', required: false, input: false, returned: false }),
+        device_name: own('deviceName', { type: 'string', required: false, input: false }),
       },
-      indexes: ['session_user_id_idx'],
+      indexes: ['session_user_id_idx', 'session_sign_in_sid_idx'],
     },
     account: {
       model: 'account',

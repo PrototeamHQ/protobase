@@ -1,0 +1,40 @@
+{
+  "owner": "postgres",
+  "grants": [
+    {
+      "grantee": "public",
+      "privilege": "CONNECT",
+      "grantable": false
+    },
+    {
+      "grantee": "public",
+      "privilege": "TEMPORARY",
+      "grantable": false
+    },
+    {
+      "grantee": "supabase_etl_admin",
+      "privilege": "CREATE",
+      "grantable": false
+    },
+    {
+      "grantee": "supabase_storage_admin",
+      "privilege": "CREATE",
+      "grantable": false
+    },
+    {
+      "grantee": "dashboard_user",
+      "privilege": "CONNECT",
+      "grantable": false
+    },
+    {
+      "grantee": "dashboard_user",
+      "privilege": "CREATE",
+      "grantable": false
+    },
+    {
+      "grantee": "dashboard_user",
+      "privilege": "TEMPORARY",
+      "grantable": false
+    }
+  ]
+}
