@@ -85,16 +85,18 @@ const missing = (from: Set<string> | undefined, other: Set<string> | undefined) 
 
 const members = (kind: MembersCommand['kind'], channel: string, users: string[]): MembersCommand[] => (users.length > 0 ? [{ kind, channel, users }] : [])
 
-// For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before,
-// those who left its organization included, and after. Those who left (`gone`) go before the change's notice, as they
-// may no longer hear of it; the rest after it.
+// For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before
+// and after. Those who left its organization count as listed before only for removals, as their move may have taken
+// them out already: one the change lists is added again. Those who left (`gone`) go before the change's notice, as
+// they may no longer hear of it; the rest after it.
 const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership) => {
   const listed = models.channels.get(change.resource)?.listed
   if (!listed) return { moved: [], gone: [] }
   const before = change.operation === 'create' || change.operation === 'undelete' ? undefined : listedIn(listed, change.before, organizations, left)
   const after = change.operation === 'delete' ? undefined : listedIn(listed, change.after, organizations)
   const moved = before && after && before.channel !== after.channel
-  const added = after ? missing(after.users, moved ? undefined : before?.users) : []
+  const stayed = before && new Set([...before.users].filter((user) => !before.departed.has(user)))
+  const added = after ? missing(after.users, moved ? undefined : stayed) : []
   const removed = before ? missing(before.users, moved ? undefined : after?.users) : []
   return {
     moved: [...members('add', after?.channel ?? '', added), ...members('remove', before?.channel ?? '', removed.filter((user) => !before!.departed.has(user)))],

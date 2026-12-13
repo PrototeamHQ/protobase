@@ -41,6 +41,12 @@ describe('changeCommands of a channel whose record reaches its organization when
     expect(shape(changeCommands(models, [reopened], none, organizations, left))).toEqual(['add bob', 'joined bob', 'change'])
   })
 
+  it('adds someone who left the organization back to a public channel that turns into a list naming them, as their move may have taken them out', () => {
+    const left = new Map([['o1', ['dora']]])
+    const named = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: ['ann', 'dora'] } })
+    expect(shape(changeCommands(models, [named], none, organizations, left))).toEqual(['add dora', 'joined dora', 'change', 'remove bob'])
+  })
+
   it('names the organizations a batch reaches before or after its changes, never through a list or a soft-deleted record', () => {
     const changes = [
       change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: ['ann'] } }),
