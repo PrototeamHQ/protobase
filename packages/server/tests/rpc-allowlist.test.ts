@@ -6,8 +6,9 @@ import { openSnapshotDb, type SnapshotDb } from '../../../test-support/sql-snaps
 const publishable = 'sb_publishable_rpc_allowlist_test'
 const anon = { apikey: publishable, authorization: `Bearer ${publishable}`, 'content-type': 'application/json' }
 
-// Supabase's API roles, two functions the app made before its migrations, each granted to anon by name, and the app's
-// role's defaults: none for PUBLIC in every schema, which it took itself, but EXECUTE in the public schema.
+// Supabase's API roles, two functions the app made before its migrations, each granted to anon by name, a procedure of
+// the app's, a function another role owns, and the app's role's defaults: none for PUBLIC in every schema, which it
+// took itself, but EXECUTE in the public schema.
 const before = `
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
@@ -17,6 +18,10 @@ insert into public.inventory values (1, false), (2, false);
 create function public.add(a integer, b integer) returns integer language sql immutable as $f$ select a + b $f$;
 create function public.inventory_count() returns integer language sql security definer set search_path = '' as $f$ select count(*)::int from public.inventory $f$;
 grant execute on function public.add(integer, integer), public.inventory_count() to anon;
+create procedure public.restock() language sql as $f$ update public.inventory set taken = false $f$;
+do $$ begin create role rpc_other_owner nologin; exception when duplicate_object then null; end $$;
+create function public.owned_elsewhere() returns integer language sql as $f$ select 1 $f$;
+alter function public.owned_elsewhere() owner to rpc_other_owner;
 alter default privileges revoke execute on functions from public;
 alter default privileges in schema public grant execute on functions to public;
 `
@@ -64,7 +69,7 @@ describe("rpc() of an app's functions", () => {
     expect(read).toEqual({ before: undefined, after: { lastStep: 1, replaceables: {} } })
   })
 
-  it('makes the functions made after the migrations executable by no one but their owner', async () => {
+  it("makes the app's functions and procedures, and those made after the migrations, executable by no one but their owner, leaving another owner's", async () => {
     const [found] = await pg.db.selectNoFrom((eb) => [
       eb.fn<boolean>('has_function_privilege', [eb.val('anon'), eb.val('public.take_inventory_items()'), eb.val('execute')]).as('anon'),
       eb.fn<boolean>('has_function_privilege', [eb.val('authenticated'), eb.val('public.take_inventory_items()'), eb.val('execute')]).as('authenticated'),
@@ -73,7 +78,7 @@ describe("rpc() of an app's functions", () => {
     const { rows } = await pg.query<{ name: string; public: boolean }>(`
       select p.proname as name, exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public
       from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`)
-    expect(rows).toEqual([{ name: 'add', public: false }, { name: 'inventory_count', public: false }, { name: 'take_inventory_items', public: false }])
+    expect(rows).toEqual([{ name: 'add', public: false }, { name: 'inventory_count', public: false }, { name: 'owned_elsewhere', public: true }, { name: 'restock', public: false }, { name: 'take_inventory_items', public: false }])
   })
 
   it('calls a function the config lists, under its grant', async () => {

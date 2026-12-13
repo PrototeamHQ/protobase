@@ -3,20 +3,27 @@ import type { Db } from '@protobase/query'
 import type { ModuleModel, SchemaModule } from '../schema-modules/schema-module'
 
 /**
- * Takes EXECUTE from PUBLIC, which Postgres gives every new function, on the functions of the `public` schema, and on
- * every function the migrating role, the app's own, makes from then on: only roles granted one by name may call it,
- * such as `anon` and `authenticated` through `/api/sb`. The owner keeps it. Postgres cannot take a default from PUBLIC
- * for one schema only, so the default privileges are the role's in every schema; the framework's own functions need
- * none, being trigger functions or called by the app's own role. A default the role's earlier SQL added for the
- * `public` schema alone, which Postgres adds to the global one, goes too. Functions another role owns keep their
- * privileges, and that role's defaults.
+ * Takes EXECUTE from PUBLIC, which Postgres gives every new function, on the routines of the `public` schema the
+ * migrating role, the app's own, owns, and on every one it makes from then on: only roles that hold it, by a grant to
+ * them or to a role they are members of, may call it, such as `anon` and `authenticated` through `/api/sb`. The owner
+ * keeps it. Postgres cannot take a default from PUBLIC for one schema only, so the default privileges are the role's
+ * in every schema; the framework's own functions need none, being trigger functions or called by the app's own role.
+ * A default the role's earlier SQL added for the `public` schema alone, which Postgres adds to the global one, goes
+ * too; one it added for another schema stays. Routines another role owns keep their privileges, even when a superuser
+ * migrates, and so do that role's defaults.
  */
-export const functionPrivilegesSql = `revoke execute on all functions in schema public from public;
+export const functionPrivilegesSql = `do $$
+declare routine regprocedure;
+begin
+  for routine in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proowner = (select oid from pg_roles where rolname = current_user) loop
+    execute format('revoke execute on routine %s from public', routine);
+  end loop;
+end $$;
 alter default privileges revoke execute on functions from public;
 alter default privileges in schema public revoke execute on functions from public;`
 
 // Whether the migrating role's default privileges on functions, in every schema, leave EXECUTE out of PUBLIC's, none
-// it adds for the `public` schema gives it back, and no function of `public` it owns has it.
+// it adds for the `public` schema gives it back, and no routine of `public` it owns, procedures included, has it.
 const readFunctionPrivileges = async (db: Db): Promise<ModuleModel | undefined> => {
   const { rows } = await sql<{ revoked: boolean }>`select
       exists (
