@@ -86,7 +86,7 @@ const liveTables = (live: string[]) => {
   return [
     `## Live tables
 
-The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`, whose open pages hear of their changes over the realtime relay.
+The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. The app serves no Realtime socket of its own, so the app's \`supabase.channel(...)\` listeners hear nothing until they move to \`createRealtimeClient(...).channel(...)\` of \`@protobase/client/realtime\`, with the same listeners, and the app runs with its realtime relay and the relay's changes service, protobase-changes: see Supabase Realtime in the docs.
 
 ${live.map((table) => `- ${table}`).join('\n')}
 `,

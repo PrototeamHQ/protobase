@@ -73,11 +73,11 @@ Each line is a pg_cron job, its schedule, its command and why it did not come ov
 
 ### Live tables
 
-Nothing to do but step 2 of the loop, which writes their capture triggers.
+Step 2 of the loop writes their capture triggers. The app serves no Realtime socket of its own, so its `supabase.channel(...).on('postgres_changes', ...)` listeners hear nothing as they are: move each to `realtime.channel(...)` of `createRealtimeClient` from `@protobase/client/realtime`, loaded with a dynamic import, with the same listeners and callbacks, and run the app with its realtime relay and the relay's changes service. See [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
 
 ### Realtime tables
 
-Give each table a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code), so open pages hear of its changes over the realtime relay. A table without a primary key needs one first, as a migration, only when the user agrees. See [Live updates](../protobase/references/reference/live.md).
+Give each table a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code), then move those listeners to `@protobase/client/realtime` as for the live tables. A table without a primary key needs one first, as a migration, only when the user agrees. See [Live updates](../protobase/references/reference/live.md) and [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
 
 ### Vault secrets
 
