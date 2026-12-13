@@ -41,6 +41,9 @@ const tables = 'create table posts (id integer generated always as identity prim
 // The rules before: everyone reads each post's title. After: only its id.
 const before = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id', 'title'] }], admin: ['posts.read'] })
 const after = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id'] }], admin: [{ 'posts.read': ['id'] }] })
+// The SHA-256 of each one's config module, as a bundle's manifest names it.
+const configBefore = 'a'.repeat(64)
+const configAfter = 'b'.repeat(64)
 
 type Frame = [string | null, string | null, string, string, Record<string, unknown>]
 
@@ -75,17 +78,20 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
   const sockets: InstanceType<typeof npmWs.WebSocket>[] = []
   const errors: unknown[] = []
 
-  // The app's server as it starts with `roles`, reading the access id `migrate` recorded.
-  const startApp = async (roles: typeof before) =>
-    createAdmin({
+  // The app's server as it starts with `roles` from a bundle whose config module has the SHA-256 `config`, reading the
+  // access id `migrate` recorded for it.
+  const startApp = async (roles: typeof before, config: string) => {
+    const liveAccess = await readLiveAccess(pg.db, config)
+    return createAdmin({
       resources,
       db: pg.db,
       authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles),
       auth,
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'blog', ...keys, channels: {} } },
       options: { roles, onUnhandledError: (error) => errors.push(error) },
-      liveAccess: (await readLiveAccess(pg.db))!,
+      ...(liveAccess !== undefined && { liveAccess }),
     })
+  }
   type App = Awaited<ReturnType<typeof startApp>>
 
   // A release's `migrate` of the config whose code has the SHA-256 `config`, and what it printed.
@@ -172,7 +178,7 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
   afterAll(async () => {
     for (const socket of sockets) socket.close()
     relay?.kill()
-    if (changes && changes.exitCode === null) {
+    if (changes && changes.exitCode === null && changes.signalCode === null) {
       const exited = new Promise((resolve) => changes.once('exit', resolve))
       changes.kill()
       await exited
@@ -191,13 +197,13 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
 
   it("ends a visitor's and a person's live list read under the rules before, which the new rules then follow", async () => {
     // The first migrate records the first id, and one of the same config changes nothing.
-    expect(await migrate('a'.repeat(64))).toBe('')
+    expect(await migrate(configBefore)).toBe('')
     const first = await readLiveAccess(pg.db)
     expect(first).toBeDefined()
-    expect(await migrate('a'.repeat(64))).toBe('')
+    expect(await migrate(configBefore)).toBe('')
     expect(await readLiveAccess(pg.db)).toBe(first)
 
-    const old = await startApp(before)
+    const old = await startApp(before, configBefore)
     const signedIn = await old.request(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ email: 'ana@example.com', password }) })
     expect(signedIn.status).toBe(200)
     const visitor = caller()
@@ -212,7 +218,7 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     await vi.waitFor(() => expect([visitorSocket.rows('live:posts'), personSocket.rows('live:posts')]).toEqual([[{ id: '1', title: 'Hello' }], [{ id: '1', title: 'Hello' }]]), { timeout: 20_000, interval: 100 })
 
     // A release with another config: its migrate revokes the id the tokens carry, and records a new one.
-    expect(await migrate('b'.repeat(64))).toBe('ended the live tokens given under the config before\n')
+    expect(await migrate(configAfter)).toBe('ended the live tokens given under the config before\n')
     expect(await readLiveAccess(pg.db)).not.toBe(first)
     await vi.waitFor(() => expect([visitorSocket.closed('live:posts'), personSocket.closed('live:posts')]).toEqual([['revoked'], ['revoked']]), { timeout: 20_000, interval: 100 })
 
@@ -224,8 +230,12 @@ describe.skipIf(!(await logical()))("a release that changes the app's access rul
     const ended = (socket: Awaited<ReturnType<typeof connect>>) => [socket.closed('live:again'), socket.closed('live:old')]
     await vi.waitFor(() => expect([ended(visitorSocket), ended(personSocket)]).toEqual([[['revoked'], ['revoked']], [['revoked'], ['revoked']]]), { timeout: 20_000, interval: 100 })
 
+    // A server of the old config that starts again reads no id, as the one there is the new config's, and gives no token.
+    const restarted = await startApp(before, configBefore)
+    expect([await visitor.read(restarted), await person.read(restarted)]).toEqual([null, null])
+
     // The new config's server gives tokens of the new rules, which follow the list.
-    const current = await startApp(after)
+    const current = await startApp(after, configAfter)
     expect(await visitorSocket.join('live:new', (await visitor.read(current))!)).toBe('ok')
     expect(await personSocket.join('live:new', (await person.read(current))!)).toBe('ok')
     await sql`insert into posts (title) values ('World')`.execute(pg.db)
