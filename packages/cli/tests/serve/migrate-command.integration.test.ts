@@ -39,12 +39,12 @@ const createDatabase = async () => {
 // A bundle as `protobase build` lays it out, whose config turns on nothing of the framework's schema, which `migrate`
 // loads for the names of the framework's steps.
 const folders: string[] = []
-const createBundle = async (migrations: Record<string, string> | undefined, versions = { protobase: protobaseVersion, shell: protobaseVersion }) => {
+const createBundle = async (migrations: Record<string, string> | undefined, versions = { protobase: protobaseVersion, shell: protobaseVersion }, access?: string) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-migrate-bundle-'))
   folders.push(dir)
   const shell = { protobase: versions.shell, pluginApi: 1, paths: ['/index.html'] }
   const manifest = { version: 3, protobase: versions.protobase, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], plugins: [], theme: 'protobase.theme.css', shell }
-  await writeFile(path.join(dir, manifestFile), JSON.stringify(migrations ? { ...manifest, migrations: 'migrations' } : manifest))
+  await writeFile(path.join(dir, manifestFile), JSON.stringify({ ...manifest, ...(migrations && { migrations: 'migrations' }), ...(access && { access }) }))
   await writeFile(path.join(dir, 'protobase.config.js'), "export const own = { config: { url: 'http://localhost:1', auth: false }, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n")
   if (!migrations) return dir
   await mkdir(path.join(dir, 'migrations'))
@@ -116,6 +116,18 @@ describe.skipIf(!reachable)('protobase-serve migrate', () => {
     const result = await migrate(await createBundle(undefined), {})
     expect(result.stdout).toBe('the bundle has no migrations\n')
     expect(result.status).toBe(0)
+  })
+
+  it("gives the live tokens a new access id for a bundle without migrations of another config", async () => {
+    const databaseUrl = await createDatabase()
+    const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
+    await sql.unsafe("create schema relay; create table relay.live_access (one boolean primary key default true check (one), id text not null, config text not null); insert into relay.live_access (id, config) values ('a1', 'before')")
+    const result = await migrate(await createBundle(undefined, undefined, 'ab'.repeat(32)), { DATABASE_URL: databaseUrl })
+    expect(result.stdout).toBe('the bundle has no migrations\n')
+    expect(result.status).toBe(0)
+    const [row] = await sql<{ id: string; config: string }[]>`select id, config from relay.live_access`
+    await sql.end()
+    expect(row).toEqual({ id: expect.not.stringMatching(/^a1$/), config: 'ab'.repeat(32) })
   })
 
   it('fails without DATABASE_URL, or when the folder the manifest names is missing', async () => {

@@ -3,18 +3,32 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import postgres from 'postgres'
 import { manifestFile, readManifest } from '../bundle/manifest'
-import { applyMigrations } from '../migration/apply-migrations'
+import { applyMigrations, lockKey, lockTaken } from '../migration/apply-migrations'
+import { rotateLiveAccess } from '../migration/rotate-live-access'
 import { bundleConfigFile } from '../worker/start-worker'
 import { configFramework } from '../migration/framework/project-framework'
 import { checkBundleManifest } from './bundle-manifest'
 import { loadBundle } from './load-bundle'
 import { protobaseVersion } from '../version/version'
 
+// The live tokens' access id (`rotateLiveAccess`) in a transaction of its own, behind the lock `migrate` takes.
+const rotateAlone = async (url: string, config: string | undefined, out: (text: string) => void) => {
+  const sql = postgres(url, { max: 1, onnotice: () => {} })
+  await sql.begin(async (tx) => {
+    const [lock] = await tx<{ locked: boolean }[]>`select pg_try_advisory_xact_lock(${lockKey}) as locked`
+    if (!lock!.locked) throw new Error(lockTaken)
+    await rotateLiveAccess(tx, config, out)
+  })
+  await sql.end()
+}
+
 /**
  * The runtime's `migrate`: applies the migrations the bundle carries to DATABASE_URL with the framework's own steps
  * its protobase.snapshot.json records (see applyMigrations), and gives the live tokens a new access id when the
  * manifest's `access`, the config module's SHA-256, differs from the one the database holds (`rotateLiveAccess`). It
- * loads the bundle's config for the steps' names, and runs no other code of the app. On a failure the error ends the process, which closes the connection.
+ * loads the bundle's config for the steps' names, and runs no other code of the app. A bundle without migrations needs
+ * no database, and with DATABASE_URL still gives the live tokens a new access id. On a failure the error ends the
+ * process, which closes the connection.
  */
 export const migrateBundle = async (bundle: string, env: Record<string, string | undefined>, out: (text: string) => void) => {
   const file = await bundleConfigFile(bundle)
@@ -23,6 +37,7 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   const manifest = await readManifest(dir)
   if (!manifest.migrations) {
     out('the bundle has no migrations\n')
+    if (env.DATABASE_URL) await rotateAlone(env.DATABASE_URL, manifest.access, out)
     return
   }
   if (!env.DATABASE_URL) throw new Error('No database: set DATABASE_URL')
