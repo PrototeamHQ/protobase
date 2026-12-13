@@ -13,7 +13,7 @@ import { callsCommands } from './calls-commands'
 import { changeCommands, openChannels, organizationsNoticed } from './change-commands'
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
 import { coMembers } from './members-sql'
-import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
+import { organizationAudience, presenceOrganizations } from './organization-audience'
 import { organizationMembersOf } from './organization-members'
 import { organizationMoves, type MemberPair } from './organization-moves'
 import { peopleCommands } from './people-commands'
@@ -27,7 +27,7 @@ import { supabaseJoinRoutes } from './supabase-join-route'
 import { relayJobs } from './relay-jobs'
 import { relayModels } from './relay-models'
 import { publicChannels } from './public-channels'
-import type { RealtimeRelaySettings } from './relay-options'
+import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { appSessionEnd } from './session-end'
 import { ticketRoutes } from './ticket-route'
 
@@ -46,18 +46,18 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const commands = relayClient(options)
   const departures = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? departuresAt(db, pairs) : [])
   const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
-  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle })
+  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle, requestBytes: options.requestBytes ?? defaultRequestBytes })
 
   // The batch's commands, read once in the dispatch's transaction: the members of the organizations a channel record
   // reaches, which move with it, then those who left them whose departure is still counted, and which open channels'
-  // records the anonymous role reads as they stand now, after every change of the batch. The departures no later
-  // dispatch needs go.
+  // records the anonymous role reads as they stand now, after every change of the batch. Presence reads only which
+  // organizations hear of it, never their members. The departures no later dispatch needs go.
   const onChanges = async (trx: Db, batch: readonly ResourceChange[]) => {
     const reached = await organizationAudience(trx, models, organizations, batch)
     const left = organizations ? await departuresOf(trx, organizationsNoticed(models, batch)) : new Map<string, string[]>()
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, batch))
     const people = presencePeople(models, batch)
-    const present = mergedAudience(await coMembers(trx, models, people), await organizationCoMembers(trx, models, organizations, people))
+    const present = { coMembers: await coMembers(trx, models, people), organizations: await presenceOrganizations(trx, models, organizations, people) }
     await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left), ...presenceCommands(models, batch, present)])
     if (organizations) await pruneDepartures(trx, changes)
   }
