@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import { defineJob } from '../jobs/define-job'
 import type { Db } from '@protobase/query'
 import { commandBatches, droppedError } from './command-batches'
@@ -33,7 +34,9 @@ type RelayJobsInput = {
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
  * - `relay.organization-members`, which a change of the auth store's member table queues: it queues the commands that
- *   move those people in or out of the organization-wide channels, after the sends queued before it.
+ *   move those people in or out of the organization-wide channels, after the sends queued before it. One runs at a
+ *   time across workers, so a job that read who is a member before a later change never queues its commands after
+ *   that change's.
  */
 export const relayJobs = ({ client, sessionEnd, report, moves, requestBytes }: RelayJobsInput) => {
   const send = defineJob<{ commands: RelayCommand[] }>({
@@ -77,9 +80,13 @@ export const relayJobs = ({ client, sessionEnd, report, moves, requestBytes }: R
   const organizationMembers = defineJob<{ members: MemberPair[] }>({
     name: organizationMembersJob,
     retryDelay: '5 seconds',
-    run: async ({ members }, { db, job }) => {
-      await queue(db, await moves(db, members, job.id))
-    },
+    // Read and queued in a transaction that starts once the lock is held, after the last job's committed: pg-boss
+    // runs a group's jobs by their transaction's start, so its sends go after that job's.
+    run: async ({ members }, { db, job }) =>
+      db.transaction().execute(async (lock) => {
+        await sql`select pg_advisory_xact_lock(hashtextextended(${organizationMembersJob}, 0))`.execute(lock)
+        await db.transaction().execute(async (trx) => queue(trx, await moves(trx, members, job.id)))
+      }),
   })
 
   // The commands in jobs of bounded size, reporting at once those the relay would refuse.

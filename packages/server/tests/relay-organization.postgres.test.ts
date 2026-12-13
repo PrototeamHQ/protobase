@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { channelMembers, memberships } from '../src/relay/members-sql'
 import { maxCommandUsers } from '../src/relay/command-users'
 import { mergedAudience, organizationAudience, organizationMemberships, presenceOrganizations } from '../src/relay/organization-audience'
@@ -8,6 +8,8 @@ import { organizationMoves, type MemberPair } from '../src/relay/organization-mo
 import type { OrganizationMembers } from '../src/relay/organization-members'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql } from '../src/relay/realtime-members-sql'
 import { presenceCommands } from '../src/relay/presence-commands'
+import { relayJobs } from '../src/relay/relay-jobs'
+import type { RelayCommand } from '../src/relay/relay-commands'
 import { relayModels } from '../src/relay/relay-models'
 import { relayModule } from '../src/relay/relay-module'
 import { resourceEntry } from '../src/schema-modules/resource-difference'
@@ -140,6 +142,37 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(moves.flatMap((command) => (command.kind === 'add' ? command.users : [])).length).toBe(20000)
     expect(Math.max(...moves.map((command) => command.users?.length ?? 0))).toBe(maxCommandUsers)
     expect(Math.max(...moves.map((command) => JSON.stringify(command).length))).toBeLessThan(64 * 1024)
+  })
+
+  it('run membership jobs one at a time across workers, a later one reading and queuing in a transaction after the earlier one', async () => {
+    const events: string[] = []
+    const starts = new Map<string, string>()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const moves = async (_db: unknown, pairs: readonly MemberPair[]): Promise<RelayCommand[]> => {
+      const { user } = pairs[0]!
+      events.push(`read ${user}`)
+      if (user === 'ann') await held
+      return [{ kind: 'add', channel: 'people/a', users: [user] }]
+    }
+    const [send, , , organizationMembers] = relayJobs({ client: { send: vi.fn(), closeSession: vi.fn() }, sessionEnd: async () => undefined, moves, report: vi.fn(), requestBytes: 65536 }).jobs
+    vi.spyOn(send!, 'enqueueMany').mockImplementation(async (db: unknown, jobs: readonly { payload: unknown; options?: unknown }[]) => {
+      const [user] = (jobs[0]!.payload as { commands: RelayCommand[] }).commands[0]!.users!
+      events.push(`queued ${user}`)
+      starts.set(user!, (await sql<{ at: string }>`select to_char(transaction_timestamp(), 'YYYY-MM-DD HH24:MI:SS.US') as at`.execute(db as never)).rows[0]!.at)
+      expect(jobs[0]!.options).toEqual({ group: 'relay' })
+      return []
+    })
+    const run = (user: string, id: string) => organizationMembers!.options.run({ members: [{ organization: 'a', user }] } as never, { db: pg.db, job: { id } } as never)
+    const first = run('ann', 'job-5')
+    await vi.waitFor(() => expect(events).toEqual(['read ann']))
+    const second = run('bob', 'job-6')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(events).toEqual(['read ann'])
+    release()
+    await Promise.all([first, second])
+    expect(events).toEqual(['read ann', 'queued ann', 'read bob', 'queued bob'])
+    expect(starts.get('bob')! > starts.get('ann')!).toBe(true)
   })
 
   it("reads the member table's triggers as current for the migration, and as ones to drop once no channel needs them", async () => {

@@ -53,19 +53,6 @@ describe('relayJobs', () => {
     expect(enqueue).toHaveBeenCalledWith(db, { session: 's1' }, { key: 's1', runAt: later })
   })
 
-  it("queues the moves of an organization's members after the sends queued before, and nothing without any", async () => {
-    const add = { kind: 'add' as const, channel: 'channels/1', users: ['ann'] }
-    const moves = vi.fn(async (_db: unknown, pairs: readonly unknown[]) => (pairs.length > 0 ? [add] : []))
-    const [send, , , organizationMembers] = relayJobs({ client: fakeClient(), sessionEnd: async () => undefined, moves, report: vi.fn(), requestBytes }).jobs
-    const enqueue = vi.spyOn(send!, 'enqueueMany').mockResolvedValue([])
-    const job = { db, job: { id: 'job-1' } } as never
-    await organizationMembers!.options.run({ members: [{ organization: 'o1', user: 'ann' }] } as never, job)
-    expect(moves).toHaveBeenCalledWith(db, [{ organization: 'o1', user: 'ann' }], 'job-1')
-    expect(enqueue).toHaveBeenCalledWith(db, [{ payload: { commands: [add] }, options: { group: 'relay' } }])
-    await organizationMembers!.options.run({ members: [] } as never, job)
-    expect(enqueue).toHaveBeenLastCalledWith(db, [])
-  })
-
   it('queues commands in jobs of bounded size, and reports once those over the relay limit instead of queuing them', async () => {
     const report = vi.fn()
     const relay = relayJobs({ client: fakeClient(), sessionEnd: async () => undefined, moves: async () => [], report, requestBytes: 100 })
