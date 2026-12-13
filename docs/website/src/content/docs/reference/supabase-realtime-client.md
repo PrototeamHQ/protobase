@@ -50,7 +50,7 @@ Each change comes as realtime-js hands it to a listener: `{ schema, table, commi
 - A delete reaches a listener whose filter or policy reads columns other than the key only when the table has `replica identity full`, since the change stream otherwise does not know the deleted row's other columns.
 - `commit_timestamp` is when the page received the change. <gap>A change cannot carry its commit time because passing it on through the relay is not implemented.</gap>
 
-Changes come in commit order. When the live token expires, after an hour at most, the socket connects again, or the person's [access changes](/reference/live/#refreshing-access), each live query joins again with a fresh token after the last change it heard, so nothing in between is missed; when the changes service no longer has those changes, it starts again from a new read, and what went by meanwhile is not sent.
+Changes come in commit order. When the live token expires, after an hour at most, the socket connects again, or the person's [access changes](/reference/live/#refreshing-access), each live query joins again with a fresh token after the last change it heard, so nothing in between is missed; when the changes service no longer has those changes, it starts again from a new read, and what went by meanwhile is not sent. A live query the relay ends because a release [changed the access rules](/reference/live/#when-the-access-rules-change) starts again from a new read the same way; one ended more than three times in a minute waits 30 seconds before it joins again, and one whose read is refused, as once the session ended, reports `CHANNEL_ERROR`.
 
 ## Statuses
 
