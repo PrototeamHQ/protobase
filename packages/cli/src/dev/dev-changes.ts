@@ -39,6 +39,10 @@ const undefinedObject = '42704'
 const unreachableCodes = new Set(['CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'CONNECT_TIMEOUT', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE', 'ETIMEDOUT', '57P01', '57P02', '57P03'])
 const unreachable = (code: string | undefined) => code !== undefined && (unreachableCodes.has(code) || code.startsWith('08'))
 
+// From Postgres 18, the publication publishes stored generated columns: a live table logs its old rows whole, and Postgres
+// refuses an update or delete of a table whose logged row holds a column the publication leaves out.
+export const generatedColumns = (version: number) => (version >= 180000 ? ' with (publish_generated_columns = stored)' : '')
+
 /**
  * Makes the database at `databaseUrl` ready to be followed: `wal_level = logical`, and the publication of every table,
  * which protobase dev creates when it is missing. Answers the slot to follow it through, named after the database the
@@ -48,14 +52,14 @@ const unreachable = (code: string | undefined) => code !== undefined && (unreach
 export const prepareChangesDatabase = async (databaseUrl: string): Promise<{ slot: string } | { unready: string }> => {
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
   const prepare = async () => {
-    const [setting] = await sql<{ level: string; database: string }[]>`select current_setting('wal_level') as level, current_database() as database`
+    const [setting] = await sql<{ level: string; database: string; version: number }[]>`select current_setting('wal_level') as level, current_database() as database, current_setting('server_version_num')::int as version`
     if (setting!.level !== 'logical') return { unready: `its wal_level is ${setting!.level}, not logical: set wal_level = logical and restart Postgres, such as with postgres -c wal_level=logical` }
     const slot = devSlot(setting!.database)
     const [held] = await sql<{ pid: number }[]>`select active_pid as pid from pg_replication_slots where slot_name = ${slot} and active`
     if (held) return { unready: `process ${held.pid} holds its replication slot ${slot}, such as one serving a changes service that ended until Postgres notices, or another protobase dev on it` }
     const [publication] = await sql<{ found: boolean }[]>`select exists (select from pg_publication where pubname = ${changesPublication}) as found`
     if (publication!.found) return { slot }
-    const refused = await sql.unsafe(`create publication ${changesPublication} for all tables`).then(
+    const refused = await sql.unsafe(`create publication ${changesPublication} for all tables${generatedColumns(setting!.version)}`).then(
       () => false,
       (error: { code?: string }) => {
         if (error.code === insufficientPrivilege) return true

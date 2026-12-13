@@ -42,6 +42,7 @@ import { readOperatorSettings, resolveOperator, type OperatorProvider, type Reso
 import { defaultInvitationSeconds } from './invitations/invitation-link-hook'
 import { lastAdminGuardPlugin } from './last-admin-guard'
 import { leakedPasswordsPlugin } from './leaked-passwords'
+import { boundedJoinsPlugin } from './bounded-joins'
 import { lockedAccountsPlugin, readLockedAccounts } from './locked-accounts'
 import { selfDeletionCallbackPath, selfDeletionOptions, selfDeletionPath } from './self-deletion'
 import { userDeletion, type UserDeletion } from './user-deletion'
@@ -616,6 +617,8 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
     plugins: [
       // First, so every other plugin writes through the adapter it guards.
       ...(lockedAccounts.length > 0 ? [lockedAccountsPlugin(lockedAccounts)] : []),
+      // A join runs as one statement only where it cannot fan out (`boundJoins`).
+      boundedJoinsPlugin(),
       // Without a default role the plugin's own default is a name outside the list, which the hook below refuses.
       admin({ schema: named.schema('user', 'session'), defaultRole: defaultRole ?? 'unassigned', roles: Object.fromEntries(roles.map((role) => [role, role === 'admin' ? adminAc : userAc])) }),
       jwt(jwtOptions),
@@ -748,6 +751,9 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
         // Better Auth would compare the store's tables with its own at every start; the database's record of migrations
         // says where it is instead (`checkMigrationRecord`), and `protobase dev` compares them on the developer's machine.
         validateSchema: false,
+        // A session is read with its user, and a user with their accounts, in one statement each rather than one per table;
+        // an organization's members and invitations are still read on their own, each limited (`boundedJoinsPlugin`).
+        joins: true,
         // Every id column is a uuid then, also each that points at a user; the other tables' ids come from their default,
         // a user's from `newUserId`, as a table another system made may have no default.
         ...(options.generateUserId === 'uuid' && { generateId: 'uuid' as const }),

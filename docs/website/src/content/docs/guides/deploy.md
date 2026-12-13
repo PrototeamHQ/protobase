@@ -255,7 +255,7 @@ configs:
       create role app login replication password :'app_password';
       create database app owner app;
       \connect app
-      create publication protobase_changes for all tables;
+      create publication protobase_changes for all tables with (publish_generated_columns = stored);
   changes:
     content: |
       { "listen": ":4100", "apps": [{ "name": "app", "database_url": "postgres://app:${APP_DB_PASSWORD:?set it in .env}@postgres:5432/app",
@@ -323,7 +323,7 @@ An install of a template from before the relay takes the template's new services
 
 ```sh
 docker compose up -d postgres    # recreated with wal_level=logical
-docker compose exec -T postgres psql -U postgres -d app -c 'alter role app replication' -c 'create publication protobase_changes for all tables'
+docker compose exec -T postgres psql -U postgres -d app -c 'alter role app replication' -c 'create publication protobase_changes for all tables with (publish_generated_columns = stored)'
 ```
 
 When a migration fails, `migrate` exits with an error and rolls back the transaction it was in, so the schema is unchanged unless a batch before it committed, or the failure was an `.after.sql`, which runs once its transaction commits; the next `migrate` goes on from there. Set `APP_VERSION` back and `docker compose start app` brings the old version back on it, which refuses to start when what committed breaks it or an `.after.sql` is left unfinished: then fix the file and run `migrate` again, or restore the backup. A plain `docker compose up -d` with the new version also stops the old one before `migrate`, but after a failure nothing serves until `APP_VERSION` is set back and `up -d` runs again. Going back after a migration that succeeded needs the backup.

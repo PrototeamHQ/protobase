@@ -455,7 +455,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(tokens && { liveTokens: tokens }),
   }
 
-  const relay = relaySettings && relayRuntime(relaySettings, auth, deps)
+  const relay = relaySettings && relayRuntime(relaySettings, auth, deps, changes)
   // A person's pages hear that their access or rings changed on the relay's `people` channel; without the relay, on their poll.
   const personPages = pageNotices(relay ? relay.tellPeople : undefined)
   // A record's readers hear its calls changed on its relay channel, or on its own channel without the relay.
