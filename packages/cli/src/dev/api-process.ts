@@ -82,8 +82,9 @@ const stopOnce = async () => {
   const devSupport = await vite.ssrLoadModule(support)
   await devSupport.stopDevJobs()
   await devSupport.stopDevRealtimePrune()
-  await devSupport.stopDevRelay()
-  await vite.close()
+  // The dev server closes even when a slot of the relay's changes service could not be dropped; that error ends the
+  // process after it.
+  await devSupport.stopDevRelay().finally(() => vite.close())
   process.exit(process.exitCode ?? 0)
 }
 

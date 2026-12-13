@@ -10,10 +10,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-    # Bulk-load friendly settings for the seed script, not for production, and logical replication, whose messages
-    # the Postgres suite's broadcasts test reads.
+    # Bulk-load friendly settings for the seed script, not for production, and logical replication, which protobase
+    # dev's changes service follows and whose messages the Postgres suite's broadcasts test reads.
     command: >
       postgres
+      -c wal_level=logical
       -c shared_buffers=512MB
       -c maintenance_work_mem=512MB
       -c max_wal_size=8GB

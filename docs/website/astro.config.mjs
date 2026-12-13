@@ -2,7 +2,7 @@ import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
 import starlightLinksValidator from 'starlight-links-validator'
 import starlightTypeDoc, { typeDocSidebarGroup } from 'starlight-typedoc'
-import { architecture, features, featuresPage, gettingStarted, guides, referenceGroups } from './sidebar.mjs'
+import { architecture, features, featuresPage, gettingStarted, guides, integrate, integratePage, referenceGroups } from './sidebar.mjs'
 import { description } from './site.mjs'
 
 export default defineConfig({
@@ -23,6 +23,7 @@ export default defineConfig({
         gettingStarted,
         { label: 'Reference', items: referenceGroups.map((group) => ({ ...group, collapsed: true })) },
         { label: 'Guides', items: [{ label: 'All guides', link: '/guides/' }, ...guides] },
+        { label: 'Integrate', items: [integratePage, ...integrate] },
         { label: 'Features', items: [featuresPage, ...features], collapsed: true },
         { label: 'Architecture', items: architecture },
         { label: 'API', items: [{ label: '@protobase/schema', link: '/api/schema/' }, typeDocSidebarGroup] },

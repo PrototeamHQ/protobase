@@ -9,10 +9,11 @@ export type LiveSubject = { user: string; session: string; expiresAt: Date } | {
 
 /**
  * What a live token holds besides its subject: `subs`, each table read with `where`, the read's filter on the row alone
- * as a change stream condition (none when the read keeps no row out), the fields whose values a subscriber may get, and
+ * as a change stream condition (none when the read keeps no row out), with `every` and its key columns `key` when it hears
+ * at most once per that many milliseconds, the fields whose values a subscriber may get, and
  * `snapshot`, the read's `pg_current_snapshot()`, which tells which transactions the read saw.
  */
-export type LiveRead = { subs: { resource: string; where?: ChangeCondition }[]; fields: string[]; snapshot: string }
+export type LiveRead = { subs: { resource: string; where?: ChangeCondition; every?: number; key?: string[] }[]; fields: string[]; snapshot: string }
 
 /** The largest token sent: the response's whole header block stays under a proxy's default 4 KB buffer. */
 export const maxLiveTokenBytes = 3000

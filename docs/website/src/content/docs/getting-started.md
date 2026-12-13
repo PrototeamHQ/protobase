@@ -19,22 +19,29 @@ It downloads `protobase-try.exe` from the latest release, about 75 MB, and Postg
 
 ## Start an app
 
-`npm create protobase my-app` asks which preset to start from, scratch (the default), automations (scratch with [workflows](/reference/workflows/) on), the ERP, the property portal or real estate, writes the project into `my-app`, with the `@protobase` packages in `devDependencies` at the caret range of the latest release, so it is [bundled](/reference/versioning/#bundled-and-locked-projects): dev, the build and its scripts run the CLI's own copies, and a newer CLI in that range updates it with no change to its files. It prints the next steps. Without a folder it asks for one too. `--preset <name>` picks the preset without asking; without a terminal it takes scratch. `bun create protobase` and `pnpm create protobase` do the same, and take `--preset` without the `--` that npm needs. It needs Node 22.12 or later. Each preset has an `AGENTS.md` with the rules for a coding agent that changes the app, such as a new migration file for every schema change.
+`npm create protobase my-app` asks which preset to start from, scratch (the default), automations (scratch with [workflows](/reference/workflows/) on), the ERP, the property portal or real estate, writes the project into `my-app`, with the `@protobase` packages in `devDependencies` at the caret range of the latest release, so it is [bundled](/reference/versioning/#bundled-and-locked-projects): dev, the build and its scripts run the CLI's own copies, and a newer CLI in that range updates it with no change to its files. It prints the next steps. Without a folder it asks for one too. `--preset <name>` picks the preset without asking; without a terminal it takes scratch. `--docker` runs the project's Postgres in Docker in place of its own PostgreSQL (below). `bun create protobase` and `pnpm create protobase` do the same, and take `--preset` without the `--` that npm needs. It needs Node 22.12 or later. Each preset has an `AGENTS.md` with the rules for a coding agent that changes the app, such as a new migration file for every schema change.
 
 ```sh
 npm create protobase my-app
 npm create protobase my-app -- --preset real-estate
 ```
 
-The project comes with its own Postgres for development: a `docker-compose.yml` with Postgres 18, started by `bun run db:up` and stopped by `bun run db:down`, on port 55432 or, when something listens there already, the next free one. Its `.env` points at that database and has a `PROTOBASE_SECRET` of its own. Without Docker, set `DATABASE_URL` in `.env` to a Postgres database of yours. The next steps install it with Bun, which runs the project's scripts, start the database, migrate it, load the preset's base data, if it has any, create a user and run `bun run dev`. For scratch:
+The project comes with its own PostgreSQL 18 for development, with nothing to install or start: its `.env` sets no `DATABASE_URL`, so `protobase dev` and the `db:*` scripts run [the project's own PostgreSQL](/reference/cli/#the-projects-own-postgresql) in `.protobase/postgres`, which the project's `.gitignore` leaves out. The first command that needs it downloads PostgreSQL once, from the npm package `@embedded-postgres/<platform>` for Linux, macOS or Windows; `protobase dev` stops it when it stops. The `.env` has a `PROTOBASE_SECRET` of its own. To use a Postgres database of yours instead, set `DATABASE_URL` in `.env`. With `--docker` the project gets a `docker-compose.yml` with Postgres 18 instead, started by `bun run db:up` and stopped by `bun run db:down`, on port 55432 or, when something listens there already, the next free one, and its `.env` points at it. The next steps install the project with Bun, which runs its scripts, migrate the database, load the preset's base data, if it has any, create a user and run `bun run dev`. For scratch:
 
 ```sh
 cd my-app
 bun install
-bun run db:up
-bun run db:migrate
+bun run db:migrate                  # downloads PostgreSQL 18 once, its data in .protobase/postgres
 bun run protobase users create you@example.com --generate-password
 bun run dev                         # prints its address, http://localhost:<port>
+```
+
+```sh
+npm create protobase my-app -- --docker
+cd my-app
+bun install
+bun run db:up                       # Postgres 18 in Docker
+bun run db:migrate
 ```
 
 ### The first table

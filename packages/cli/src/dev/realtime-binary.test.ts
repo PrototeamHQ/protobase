@@ -98,6 +98,14 @@ describe('realtimeBinary', () => {
     expect(fetchAsset).toHaveBeenCalledTimes(3)
   })
 
+  it('tries the download again when its body breaks off', async () => {
+    const cutOff = () => new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) }))
+    const answers = [() => Promise.resolve(cutOff()), () => Promise.resolve(new Response(binary))]
+    const fetchAsset = vi.fn(() => answers.shift()!())
+    expect(await readFile(await resolve({ fetch: fetchAsset }))).toEqual(binary)
+    expect(fetchAsset).toHaveBeenCalledTimes(2)
+  })
+
   it('fails with the last attempt\'s reason once every attempt failed', async () => {
     const fetchAsset = vi.fn(() => Promise.resolve(new Response(null, { status: 503 })))
     await expect(resolve({ fetch: fetchAsset })).rejects.toThrow(/could not download Protobase Realtime from .* \(HTTP 503\): check the connection/)

@@ -22,6 +22,10 @@ export type AppServerOptions = {
   allowedHosts: string[]
 }
 
+// Files the dev server never serves, though they lie in a folder it serves from: Vite's own list, which a list given
+// replaces, and the project's own PostgreSQL, whose folder holds its superuser password and data.
+const servedFilesDenied = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', '**/.protobase/postgres/**']
+
 // The app's browser dependencies, optimised up front: when Vite discovers them while serving the first page
 // it re-optimises and answers 504 "Outdated Optimize Dep", which shows up as a blank first load.
 const appDependencies = [
@@ -69,7 +73,7 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
       port: options.port,
       strictPort: true,
       ...(options.allowedHosts.length > 0 && { allowedHosts: options.allowedHosts }),
-      fs: { allow: [searchForWorkspaceRoot(options.projectDir), uiPackageDir, ...projectDirs, ...(bundled ? bundledPackageDirs() : [])] },
+      fs: { allow: [searchForWorkspaceRoot(options.projectDir), uiPackageDir, ...projectDirs, ...(bundled ? bundledPackageDirs() : [])], deny: servedFilesDenied },
     },
     plugins: [
       ...plugins,

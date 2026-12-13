@@ -55,6 +55,13 @@ describe('liveTokens', () => {
     expect(payload.subs).toEqual([{ resource: 'chat.channels' }])
   })
 
+  it('asks to hear at most once per every, the latest change of each row by its key columns', async () => {
+    const subject = (await tokens.subject({ user: { id: '', roles: [] }, anonymous: true }))!
+    const token = await tokens.seal(answering({ snapshot: '1:1:', revocable: true }, []), subject, { model: channels, scope: {}, fields: ['id'], every: 1000 })
+    const { payload } = await jwtDecrypt(token!, await liveTokenKey(ticketKey))
+    expect(payload.subs).toEqual([{ resource: 'channels', every: 1000, key: ['id'] }])
+  })
+
   it('gives no token while the database has no changes.revocations to end it with its session', async () => {
     const subject = (await tokens.subject({ user: { id: 'u1', roles: [] }, signIn: { session: 's1', staff: false } }))!
     expect(await tokens.seal(answering({ snapshot: '1:1:', revocable: false }, []), subject, { model: channels, scope: {}, fields: ['id'] })).toBeUndefined()
