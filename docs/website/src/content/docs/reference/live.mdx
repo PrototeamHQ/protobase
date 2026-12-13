@@ -19,7 +19,7 @@ Pages hear of changes over the [realtime relay](/reference/realtime-relay/), the
 - the relay, with [`realtime.relay`](/reference/realtime-relay/#config) or [the platform's switch](/reference/realtime-relay/#from-the-platform);
 - protobase-changes as the relay's changes service, on a database with `wal_level = logical` and a publication of every table, as [protobase-changes' requirements](https://github.com/PrototeamHQ/protobase-changes#postgres-requirements) list them.
 
-[`protobase dev`](/reference/realtime-relay/#local-development) runs the relay and protobase-changes itself for an app with sign-in and a live resource, and a new project's Postgres has logical replication on. [A self-hosted image](/guides/deploy/#compose-template) runs both beside the app.
+[`protobase dev`](/reference/realtime-relay/#local-development) runs the relay and protobase-changes itself for an app with a live resource, and a new project's Postgres has logical replication on. [A self-hosted image](/guides/deploy/#compose-template) runs both beside the app.
 
 Without them, open pages read what they show of each live resource again every 30 seconds, and whenever the window gets the focus again, as every query does: no change reaches them at once. A visitor of an app without sign-in is such a page.
 
