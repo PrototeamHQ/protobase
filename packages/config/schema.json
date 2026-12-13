@@ -6981,7 +6981,7 @@
           "$ref": "#/definitions/RelayPresence"
         },
         "requestBytes": {
-          "description": "The relay's request limit for the app, its `limits.request_bytes`: a notice over it, which the relay would refuse,\nis dropped and reported where it is queued. 65536 by default, at most 524288.",
+          "description": "The relay's request limit for the app, its `limits.request_bytes`: a join or leave goes in requests within it, and\na notice over it, or a join or leave of someone whose request alone is, which the relay would refuse, is dropped and\nreported where it is queued. 65536 by default, at most 524288.",
           "anyOf": [
             {
               "type": "number"

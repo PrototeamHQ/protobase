@@ -23,9 +23,34 @@ describe('commandBatches', () => {
     expect(commandBatches([fits, over, after], 1000)).toEqual({ batches: [[fits, after]], dropped: [{ command: over, bytes: 1001 }] })
   })
 
-  it('keeps a join or leave over the request limit, which the client sends in parts', () => {
-    const add = { kind: 'add' as const, channel: 'c/1', users: Array.from({ length: 5000 }, (_, n) => `user-${n}`) }
-    expect(commandBatches([add], 1000)).toEqual({ batches: [[add]], dropped: [] })
+  it('splits a join or leave over the request limit into parts in its place, each body within it', () => {
+    const before = publish('1', ['ann'])
+    const remove = { kind: 'remove' as const, channel: 'c/1', users: Array.from({ length: 5000 }, (_, n) => `user-${n}`) }
+    const after = publish('2', ['bob'])
+    const { batches, dropped } = commandBatches([before, remove, after], 1000)
+    const commands = batches.flat()
+    expect(dropped).toEqual([])
+    expect(commands[0]).toEqual(before)
+    expect(commands.at(-1)).toEqual(after)
+    const parts = commands.slice(1, -1)
+    expect(parts.length).toBeGreaterThan(1)
+    expect(parts.every((part) => part.kind === 'remove' && part.channel === 'c/1')).toBe(true)
+    expect(parts.flatMap((part) => (part.kind === 'remove' ? part.users : []))).toEqual(remove.users)
+    for (const part of parts) expect(Buffer.byteLength(JSON.stringify({ channel: 'c/1', users: part.kind === 'remove' ? part.users : [] }))).toBeLessThanOrEqual(1000)
+  })
+
+  it("keeps a whole organization's leave within jobs the queue takes, which one command of it would not fit", () => {
+    const remove = { kind: 'remove' as const, channel: 'channels/1', users: Array.from({ length: 40_000 }, (_, n) => String(n).padStart(32, '0')) }
+    const { batches, dropped } = commandBatches([remove], 65536)
+    expect(dropped).toEqual([])
+    expect(batches.length).toBeGreaterThan(1)
+    for (const batch of batches) expect(Buffer.byteLength(JSON.stringify(batch))).toBeLessThanOrEqual(sendJobBytes + 1024)
+    expect(batches.flat().flatMap((part) => (part.kind === 'remove' ? part.users : []))).toEqual(remove.users)
+  })
+
+  it('drops a join or leave of someone whose body alone is over the request limit, which the relay refuses on every try', () => {
+    const add = { kind: 'add' as const, channel: 'c/1', users: ['x'.repeat(100)] }
+    expect(commandBatches([add], 50)).toEqual({ batches: [], dropped: [{ command: add, bytes: Buffer.byteLength(JSON.stringify({ channel: 'c/1', users: add.users })) }] })
   })
 
   it('starts a new job where the next command would take the job over its size, keeping their order', () => {

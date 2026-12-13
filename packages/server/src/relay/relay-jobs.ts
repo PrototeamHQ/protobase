@@ -19,7 +19,7 @@ type RelayJobsInput = {
   departures: (db: Db, pairs: readonly MemberPair[]) => Promise<Departure[]>
   /** Marks the departures a move read settled, once the relay took every command of it. */
   settle: (db: Db, read: readonly Departure[]) => Promise<void>
-  /** The relay's request limit for the app: a notice over it is dropped where it is queued. */
+  /** The relay's request limit for the app: a join or leave is split within it, and a command it cannot fit is dropped where it is queued. */
   requestBytes: number
 }
 
@@ -34,7 +34,8 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
  *   reads as membership stands when it runs; in order, one at a time. A relay that is down holds back the later ones,
  *   which keep trying, once a minute at most; every command is idempotent, so a retry sends them all again. A command
  *   the relay refuses is reported; a notice or join is then passed over, but a removal holds back the later ones like a
- *   relay that is down, so no one who left hears them. A notice over the relay's request limit is dropped and reported
+ *   relay that is down, so no one who left hears them. A join or leave goes as several, each request within the relay's
+ *   request limit; a notice over it, or a join or leave of someone whose request alone is, is dropped and reported
  *   where it is queued or read, since the relay would refuse it on every try. Once the relay took a move's commands,
  *   the departures it read before reading who is in each organization are settled; one recorded after that read stays
  *   for its own move.

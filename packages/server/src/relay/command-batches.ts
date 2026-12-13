@@ -1,3 +1,4 @@
+import { membersParts } from './members-parts'
 import { commandRequest, type RelayCommand } from './relay-commands'
 import { maxRequestBytes } from './relay-options'
 
@@ -12,22 +13,30 @@ export type DroppedCommand = { command: RelayCommand; bytes: number }
 
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 
+// A command as those whose request bodies are each within `requestBytes`: a join or leave in parts of its people, in
+// order; none for one the relay would refuse whatever its tries, a notice over it or a person whose body alone is.
+const withinRequest = (command: RelayCommand, requestBytes: number) => {
+  if (command.kind !== 'publish') return membersParts(command, requestBytes)
+  return bytesOf(commandRequest(command).body) > requestBytes ? undefined : [command]
+}
+
 /**
- * Commands as the jobs of `relay.send` that carry them, in order, each job's at most `sendJobBytes` as JSON. A notice
- * whose request body is over `requestBytes` is left out, in `dropped`: the relay refuses it whatever its tries. A
- * members command never is, as the client sends its people in requests of `membersBytes`.
+ * Commands as the jobs of `relay.send` that carry them, in order, each job's at most `sendJobBytes` as JSON. A join or
+ * leave goes as several, each request body within `requestBytes`, in its place. A command the relay would refuse
+ * whatever its tries, a notice whose request body is over `requestBytes` or a join or leave of someone whose body alone
+ * is, is left out, in `dropped`.
  */
 export const commandBatches = (commands: readonly RelayCommand[], requestBytes: number) => {
   const batches: RelayCommand[][] = []
   const dropped: DroppedCommand[] = []
   let batch: RelayCommand[] = []
   let batchBytes = 0
-  for (const command of commands) {
-    const request = command.kind === 'publish' ? bytesOf(commandRequest(command).body) : 0
-    if (request > requestBytes) {
-      dropped.push({ command, bytes: request })
-      continue
-    }
+  const parts = commands.flatMap((command) => {
+    const within = withinRequest(command, requestBytes)
+    if (!within) dropped.push({ command, bytes: bytesOf(commandRequest(command).body) })
+    return within ?? []
+  })
+  for (const command of parts) {
     const bytes = bytesOf(command)
     if (batch.length > 0 && batchBytes + bytes > sendJobBytes) {
       batches.push(batch)

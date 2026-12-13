@@ -101,8 +101,9 @@ export type RealtimeRelayOptions = {
   /** Turns on presence: the relay reports who is online, away or offline, and the app keeps it in this resource. */
   presence?: RelayPresence
   /**
-   * The relay's request limit for the app, its `limits.request_bytes`: a notice over it, which the relay would refuse,
-   * is dropped and reported where it is queued. 65536 by default, at most 524288.
+   * The relay's request limit for the app, its `limits.request_bytes`: a join or leave goes in requests within it, and
+   * a notice over it, or a join or leave of someone whose request alone is, which the relay would refuse, is dropped and
+   * reported where it is queued. 65536 by default, at most 524288.
    */
   requestBytes?: number
   /**

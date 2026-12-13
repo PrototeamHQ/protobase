@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { membersBytes, relayClient, RelayRefusal } from './relay-commands'
+import { relayClient, RelayRefusal } from './relay-commands'
 
 const options = { url: 'https://relay.example.com/', app: 'chat', apiKey: 'k'.repeat(32) }
 
-const recording = (status = 200, body = '{"sockets":2}') => {
+const recording = (status = 200, body = '{"sockets":2}', requestBytes?: number) => {
   const calls: { url: string; init: RequestInit }[] = []
   const fetcher = async (url: string, init: RequestInit) => {
     calls.push({ url, init })
     return new Response(body, { status })
   }
-  return { calls, client: relayClient(options, fetcher) }
+  return { calls, client: relayClient({ ...options, requestBytes }, fetcher) }
 }
 
 describe('relayClient', () => {
@@ -33,13 +33,13 @@ describe('relayClient', () => {
     ])
   })
 
-  it("splits a members command into runs of user ids within the relay's default request size, in order", async () => {
-    const { calls, client } = recording()
+  it("splits a members command into requests within the relay's request limit, in order", async () => {
+    const { calls, client } = recording(200, '{"sockets":2}', 4096)
     const users = Array.from({ length: 2_000 }, (_, i) => `user-${String(i).padStart(30, '0')}`)
     expect(await client.send({ kind: 'remove', channel: 'channels/1', users })).toBe(2 * calls.length)
     const bodies = calls.map((call) => call.init.body as string)
     expect(bodies.length).toBeGreaterThan(1)
-    expect(bodies.every((body) => body.length < membersBytes + 100)).toBe(true)
+    expect(bodies.every((body) => Buffer.byteLength(body) <= 4096)).toBe(true)
     expect(bodies.flatMap((body) => (JSON.parse(body) as { users: string[] }).users)).toEqual(users)
   })
 
