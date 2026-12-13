@@ -2,9 +2,7 @@ import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { effect, f, resource, type Effect } from '@protobase/schema'
 import { captureSchemaSql, createAdmin, jobsSchemaSql, startJobs, subscription, type JobsRuntime } from '@protobase/server'
-import { serverReachable } from '../../scripts/test-db/templates'
-import type { TestDatabase } from './capture-scenarios'
-import { freshDeliveryDatabases } from './delivery-database'
+import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 
 // Workers poll and retry on real timers, which a busy machine stretches.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -22,9 +20,8 @@ const items = resource('items')
   .primaryKey((r) => r.id)
   .events((e) => e.crud())
 
-describe.skipIf(!(await serverReachable()))('a change whose change hooks the database refuses on every try, on Postgres', () => {
-  const connect = freshDeliveryDatabases()
-  let database: TestDatabase
+describe.skipIf(!(await postgresTemplateReady('empty')))('a change whose change hooks the database refuses on every try, on Postgres', () => {
+  let database: PostgresDatabase
   let db: Kysely<any>
   let runtime: JobsRuntime
   const delivered: string[] = []
@@ -32,7 +29,7 @@ describe.skipIf(!(await serverReachable()))('a change whose change hooks the dat
   const errors: unknown[] = []
 
   beforeAll(async () => {
-    database = await connect()
+    database = await openPostgresDatabase('empty')
     db = database.db
     await database.exec(jobsSchemaSql())
     await database.exec('create table items (id integer generated always as identity primary key, body text not null, synced jsonb)')
