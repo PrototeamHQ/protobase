@@ -193,7 +193,7 @@ return acceptWebSocket(
 | `title`, `body` | What the ring and the bell say. |
 | `url` | Where the bell's entry leads, an absolute URL; the record's page by default. |
 
-A ring lasts 30 seconds. Accept opens the record's page joining the call, on that device only, after the click; joining the call from any device stops the ring on every page of that person, and so do Decline and the end of the call. The ring reaches open pages over the app's [relay](/reference/realtime-relay/), on the `people` channel the page's socket already joins, so it opens no connection of its own; in an app without the relay, each page reads its rings again every 30 seconds, and whenever the window gets the focus again.
+A ring lasts 30 seconds. Accept opens the record's page joining the call, on that device only, after the click; joining the call from any device stops the ring on every page of that person, and so do Decline and the end of the call. The ring reaches open pages over the app's [relay](/reference/realtime-relay/), on the `people` channel the page's socket already joins, so it opens no connection of its own; in an app without the relay, each page reads its rings again every 5 seconds, so each ring shows within its 30 seconds, and whenever the window gets the focus again.
 
 With [notifications](/reference/notifications/), each person rung also gets the call in their bell, where a missed call stays, and as a push on their devices, which reaches a closed app. With [status](/reference/status/), someone on do not disturb is not rung on any page or device; the call waits in their bell. Busy rings as usual.
 

@@ -6,15 +6,19 @@ import { useFollowLive } from '../data/use-follow-live'
 import { keys } from '../data/query-keys'
 import { ringingAt, ringsUntil, type ShownRing } from './ringing'
 
+// Without the relay, how often the rings are read again: well within the 30 seconds a call rings, so each shows.
+const ringPollMs = 5_000
+
 /**
  * The calls ringing the signed-in user now, while `enabled`: read on load, and again whenever the relay the page
- * already holds says they changed, or on a poll without the relay, as when the user answers on another device, declines or the call ends;
- * each stops by itself once its time is up. `decline` stops one on every page of theirs, `hide` only on this one.
+ * already holds says they changed, as when the user answers on another device, declines or the call ends, or every
+ * `ringPollMs` without the relay; each stops by itself once its time is up. `decline` stops one on every page of
+ * theirs, `hide` only on this one.
  */
 export const useRings = (enabled: boolean) => {
   const client = useClient()
   const queryClient = useQueryClient()
-  const followLive = useFollowLive()
+  const followLive = useFollowLive(ringPollMs)
   const query = useQuery({ queryKey: keys.rings, queryFn: async () => ringsUntil(await client.rings.list(), Date.now()), enabled })
 
   useEffect(() => {
