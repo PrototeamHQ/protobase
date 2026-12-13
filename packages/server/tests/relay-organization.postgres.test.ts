@@ -1,11 +1,13 @@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { f, resource } from '@protobase/schema'
 import { changeCommands } from '../src/relay/change-commands'
 import { departuresOf, pruneDepartures, settleDepartures } from '../src/relay/departures-sql'
 import { memberships } from '../src/relay/members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers, organizationMemberships } from '../src/relay/organization-audience'
 import { memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
+import { departedChannels } from '../src/relay/organization-channels-sql'
 import type { OrganizationMembers } from '../src/relay/organization-members'
 import { listedTable, listedTableSql, membersFunctionsSql, membersTableSql } from '../src/relay/realtime-members-sql'
 import { relayModels } from '../src/relay/relay-models'
@@ -167,6 +169,14 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await pruneDepartures(pg.db, 'changes')
     expect(await departuresOf(pg.db, ['a'])).toEqual(new Map())
     await sql`update channels set organization_id = 'a' where id = 1`.execute(pg.db)
+  })
+
+  it("find the channels someone left on a table whose columns share the names of the people the query reads", async () => {
+    const rooms = resource('rooms').table('rooms').fields({ user: f.text(), organization: f.text(), member_ids: f.json().optional() }).primaryKey((r) => r.user).tenant((r) => r.organization).live().toModel()
+    const listed = relayModels({ channels: { rooms: { members: { field: 'member_ids', organization: 'when-null' } } } }, [rooms]).channels.get('rooms')!.listed!
+    await pg.exec(`create table rooms ("user" text primary key, organization text not null, member_ids jsonb); insert into rooms values ('r1', 'a', null), ('r2', 'a', '["fay"]'), ('r3', 'b', null)`)
+    const { rows } = await departedChannels([['rooms', listed]], [{ organization: 'a', user: 'fay' }]).execute(pg.db)
+    expect(rows).toEqual([{ resource: 'rooms', channel: 'r1', user: 'fay' }])
   })
 
   it("reads the member table's triggers as current for the migration, and as ones to drop once no channel needs them", async () => {

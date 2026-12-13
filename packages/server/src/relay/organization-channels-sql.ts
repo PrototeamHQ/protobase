@@ -4,7 +4,8 @@ import type { ListedModel } from './relay-models'
 
 type Row = { resource: string; channel: string; organization: string }
 
-const column = (listed: ListedModel, field: string) => sql.raw(quoteIdent(listed.model.fields[field]!.column))
+// A field's column, qualified by the table's alias in a query that joins another relation.
+const column = (listed: ListedModel, field: string, alias?: string) => sql.raw(`${alias ? `${alias}.` : ''}${quoteIdent(listed.model.fields[field]!.column)}`)
 
 // A record whose members field is null, and not soft-deleted, reaches its organization.
 const open = (listed: ListedModel) => {
@@ -22,11 +23,11 @@ export const organizationChannels = (resources: ReadonlyArray<[string, ListedMod
     sql` union all `,
   )}`
 
-// A record that lists the person now, and is not soft-deleted, keeps them; an organization-wide one lists nobody.
+// A record (`c`) that lists the person now, and is not soft-deleted, keeps them; an organization-wide one lists nobody.
 const lists = (listed: ListedModel) => {
-  const named = sql`${column(listed, listed.field)}::jsonb @> jsonb_build_array(p."user")`
+  const named = sql`${column(listed, listed.field, 'c')}::jsonb @> jsonb_build_array(p."user")`
   const deleted = listed.model.softDelete
-  return deleted === undefined ? named : sql`${named} and ${column(listed, deleted)} is null`
+  return deleted === undefined ? named : sql`${named} and ${column(listed, deleted, 'c')} is null`
 }
 
 /**
@@ -40,9 +41,9 @@ export const departedChannels = (resources: ReadonlyArray<[string, ListedModel]>
   return sql<{ resource: string; channel: string; user: string }>`${sql.join(
     resources.map(
       ([resource, listed]) =>
-        sql`select ${resource}::text as resource, ${column(listed, listed.model.primaryKey[0]!)}::text as channel, p."user" from ${sql.raw(tableSql(listed.model))}
-          join unnest(${organizations}::text[], ${users}::text[]) as p (organization, "user") on ${column(listed, listed.tenant!)}::text = p.organization
-          where ${column(listed, listed.tenant!)} = any(${[...new Set(organizations)]}) and not coalesce(${lists(listed)}, false)`,
+        sql`select ${resource}::text as resource, ${column(listed, listed.model.primaryKey[0]!, 'c')}::text as channel, p."user" from ${sql.raw(tableSql(listed.model))} as c
+          join unnest(${organizations}::text[], ${users}::text[]) as p (organization, "user") on ${column(listed, listed.tenant!, 'c')}::text = p.organization
+          where ${column(listed, listed.tenant!, 'c')} = any(${[...new Set(organizations)]}) and not coalesce(${lists(listed)}, false)`,
     ),
     sql` union all `,
   )}`
