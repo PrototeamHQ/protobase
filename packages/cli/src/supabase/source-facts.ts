@@ -169,21 +169,27 @@ export const routinesIn = async (sql: Sql, schemas: string[], languages: string[
 /**
  * The functions of the `public` schema supabase-js's `rpc()` calls: those `anon` or `authenticated` may execute, by
  * name, but trigger functions and those of extensions. With them, a grant to each role that may execute one only
- * through PUBLIC, which the imported app takes from the functions of `public`.
+ * through PUBLIC, which the imported app takes from the functions of `public`, but of the functions in `leftOut`
+ * languages, which the schema migration leaves out. Runs in a transaction, as the dump's snapshot does.
  */
-export const exposedFunctions = async (sql: Sql) => {
+export const exposedFunctions = async (sql: Sql, leftOut: string[]) => {
+  // Under pg_catalog alone, an argument type names its schema whatever the session's search_path, then that again.
+  const [saved] = await sql<{ path: string }[]>`select current_setting('search_path') as path`
+  await sql`select set_config('search_path', 'pg_catalog', true)`
   // Each function of the app's in `public` that anon or authenticated may execute, and whether only PUBLIC gives it.
   const rows = await sql<{ name: string; granted: string | null }[]>`
-    select p.proname as name, case when not exists (
+    select p.proname as name, case when l.lanname <> all(${leftOut}) and not exists (
         select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
         where a.privilege_type = 'EXECUTE' and a.grantee <> 0 and pg_has_role(r.rolname, a.grantee, 'member')
       ) then format('grant execute on function public.%I(%s) to %I;', p.proname, pg_get_function_identity_arguments(p.oid), r.rolname) end as granted
-    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_roles r on r.rolname in ('anon', 'authenticated')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+      join pg_roles r on r.rolname in ('anon', 'authenticated')
     where n.nspname = 'public' and p.prokind = 'f' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
       and has_function_privilege(r.rolname, p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
     order by 1, 2
   `
+  await sql`select set_config('search_path', ${saved!.path}, true)`
   return { names: [...new Set(rows.map((row) => row.name))], grants: rows.flatMap((row) => (row.granted ? [row.granted] : [])) }
 }
 

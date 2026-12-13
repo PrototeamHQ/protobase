@@ -82,7 +82,7 @@ const readSource = async (sql: Sql, targetUrl: string) => {
     hypertables: await hypertables(sql, schemas),
     routinesLeftOut: await routinesIn(sql, schemas, plan.missing.languages),
   } satisfies Partial<ImportManifest>
-  return { manifest, plan, exposed: await exposedFunctions(sql), realtimePolicies: await realtimePolicies((text, params) => sql.unsafe(text, params as never[])), replay: replayScript({ secrets: secrets ?? [], queues: replayed, cronJobs: rescheduled }) }
+  return { manifest, plan, exposed: await exposedFunctions(sql, plan.missing.languages), realtimePolicies: await realtimePolicies((text, params) => sql.unsafe(text, params as never[])), replay: replayScript({ secrets: secrets ?? [], queues: replayed, cronJobs: rescheduled }) }
 }
 
 /**
