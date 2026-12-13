@@ -242,7 +242,13 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
         await exited
       },
       // The slot holds the clone open: it goes before the database does.
-      async () => pg?.exec(`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = '${slot}' and database = current_database()`),
+      async () => {
+        if (!pg) return
+        // Once Postgres saw the service leave it.
+        const active = async () => (await sql<{ active: boolean }>`select active from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)).rows[0]?.active
+        await vi.waitFor(async () => expect(await active()).not.toBe(true), { timeout: 10_000, interval: 100 })
+        await pg.exec(`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = '${slot}' and database = current_database()`)
+      },
       async () => dir && rm(dir, { recursive: true, force: true }),
       async () => pg?.close(),
     ]

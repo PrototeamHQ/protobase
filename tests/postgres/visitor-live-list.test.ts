@@ -155,7 +155,7 @@ describe.skipIf(!(await logical()))('a visitor of an app without sign-in followi
   afterAll(async () => {
     for (const socket of sockets) socket.close()
     relay?.kill()
-    if (changes && changes.exitCode === null) {
+    if (changes && changes.exitCode === null && changes.signalCode === null) {
       const exited = new Promise((resolve) => changes.once('exit', resolve))
       changes.kill()
       await exited

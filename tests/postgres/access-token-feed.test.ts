@@ -142,14 +142,18 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
   afterAll(async () => {
     await runtime?.stop()
     relay?.kill()
-    if (changes && changes.exitCode === null) {
+    if (changes && changes.exitCode === null && changes.signalCode === null) {
       const exited = new Promise((resolve) => changes.once('exit', resolve))
       changes.kill()
       await exited
     }
     await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)))
-    // A slot holds the WAL and its database: it goes before the clone does.
-    if (pg) await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    // A slot holds the WAL and its database: it goes before the clone does, once Postgres saw the service leave it.
+    if (pg) {
+      const active = async () => (await sql<{ active: boolean }>`select active from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)).rows[0]?.active
+      await vi.waitFor(async () => expect(await active()).not.toBe(true), { timeout: 10_000, interval: 100 })
+      await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    }
     if (dir) await rm(dir, { recursive: true, force: true })
     await pg?.close()
     expect(errors).toEqual([])
