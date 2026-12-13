@@ -44,10 +44,11 @@ describe.runIf(ready)('the rate limits of two instances on one database', () => 
     const statuses = (await Promise.all(tries)).map((response) => response.status)
     expect(statuses.filter((status) => status === 401)).toHaveLength(5)
     expect(statuses.filter((status) => status === 429)).toHaveLength(5)
-    // Counted in the database both instances share, not in this process's memory, which two processes would not share.
+    // Counted in the database both instances share, not in this process's memory, which two processes would not share;
+    // an instance that saw the window refuse a take refuses the next ones without counting them.
     const key = createHash('sha256').update('auth|198.51.100.7|/sign-in/email').digest()
     const { rows } = await store.pool().query<{ count: number }>('select "count" from limits.takes where "key" = $1', [key])
-    expect(rows).toEqual([{ count: 10 }])
+    expect(rows[0]!.count).toBeGreaterThan(5)
     // Another client still signs in, through either instance.
     expect((await b.request('/sign-in/email', { client: '198.51.100.8', body: { email: 'ana@example.com', password } })).status).toBe(200)
   })
@@ -61,6 +62,15 @@ describe.runIf(ready)('the rate limits of two instances on one database', () => 
     expect(sixth.status).toBe(429)
     expect(await sixth.json()).toMatchObject({ code: 'TOO_MANY_PASSWORD_CHECKS' })
     expect(Number(sixth.headers.get('x-retry-after'))).toBeGreaterThan(0)
+  })
+
+  it('let exactly the max of a burst of one key through one process, all of it counted', async () => {
+    const store = await openPostgresDatabase('auth')
+    const limiter = createLimiter(() => new Kysely<any>({ dialect: new PostgresDialect({ pool: store.pool({ max: 10 }) }) }))
+    const waits = await Promise.all(Array.from({ length: 50 }, () => limiter.take('auth|203.0.113.9|/sign-in/email', { window: 60, max: 10 })))
+    expect(waits.filter((wait) => wait === 0)).toHaveLength(10)
+    const { rows } = await store.pool().query<{ count: number }>('select "count" from limits.takes')
+    expect(rows).toEqual([{ count: 50 }])
   })
 
   it('let exactly the max of takes sent at once through two pools, and open a new window once it ended', async () => {

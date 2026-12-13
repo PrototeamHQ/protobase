@@ -10,8 +10,9 @@ import type { Deps } from '../deps'
 import { runningJobs } from '../jobs/current'
 import { channelAccess } from '../realtime/channel-access'
 import { callsCommands } from './calls-commands'
-import { audienceChannels, changeCommands, openChannels } from './change-commands'
-import { channelMembers, coMembers } from './members-sql'
+import { changeCommands, openChannels, organizationsNoticed } from './change-commands'
+import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
+import { coMembers } from './members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
 import { organizationMembersOf } from './organization-members'
 import { organizationMoves, type MemberPair } from './organization-moves'
@@ -33,28 +34,32 @@ import { ticketRoutes } from './ticket-route'
 /**
  * The app's side of the relay: its jobs, the dispatch's hook that hands the relay each batch of changes, the ticket
  * endpoint and, with presence, the endpoint of the relay's presence reports. A person's ticket names their session of
- * the app's own sign-in (`auth`); without it, tickets are for visitors only.
+ * the app's own sign-in (`auth`); without it, tickets are for visitors only. `changes` is the schema of its outbox, which
+ * departures settle against.
  */
-export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | undefined, deps: Deps) => {
+export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | undefined, deps: Deps, changes: string) => {
   const models = relayModels(options, deps.registry.entries.map((entry) => entry.model))
   // The auth store's member table, when a channel's records reach their whole organization.
   const organizations = organizationMembersOf(models, auth?.names)
   const ends = appSessionEnd(auth)
   const moves = async (db: Db, pairs: readonly MemberPair[], id: string) => (organizations ? organizationMoves(db, models, organizations, pairs, id) : [])
   const commands = relayClient(options)
-  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves })
+  const departures = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? departuresAt(db, pairs) : [])
+  const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
+  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle })
 
-  // The batch's commands, each change's audience read once in the dispatch's transaction: the members tables and the
-  // organizations' members, and which open channels' records the anonymous role reads as they stand now, after every
-  // change of the batch.
-  const onChanges = async (trx: Db, changes: readonly ResourceChange[]) => {
-    const channels = audienceChannels(models, changes)
-    const wide = await organizationAudience(trx, models, organizations, changes, channels)
-    const members = mergedAudience(await channelMembers(trx, models, channels), wide.channels)
-    const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, changes))
-    const people = presencePeople(models, changes)
+  // The batch's commands, read once in the dispatch's transaction: the members of the organizations a channel record
+  // reaches, which move with it, then those who left them whose departure is still counted, and which open channels'
+  // records the anonymous role reads as they stand now, after every change of the batch. The departures no later
+  // dispatch needs go.
+  const onChanges = async (trx: Db, batch: readonly ResourceChange[]) => {
+    const reached = await organizationAudience(trx, models, organizations, batch)
+    const left = organizations ? await departuresOf(trx, organizationsNoticed(models, batch)) : new Map<string, string[]>()
+    const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, batch))
+    const people = presencePeople(models, batch)
     const present = mergedAudience(await coMembers(trx, models, people), await organizationCoMembers(trx, models, organizations, people))
-    await jobs.queue(trx, [...changeCommands(models, changes, members, open, wide.organizations), ...presenceCommands(models, changes, present)])
+    await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left), ...presenceCommands(models, batch, present)])
+    if (organizations) await pruneDepartures(trx, changes)
   }
 
   // A report's records are written, then this process's dispatcher raises their events at once rather than at its next poll.

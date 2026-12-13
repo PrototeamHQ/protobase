@@ -23,9 +23,36 @@ export class RelayRefusal extends Error {
 type Fetch = (input: string, init: RequestInit) => Promise<Response>
 
 /**
+ * The most bytes of user ids, as JSON, that one `channels/add` or `channels/remove` carries: half the relay's default
+ * `request_bytes` of 64 KB, so a move of a whole organization goes in several commands rather than one the relay refuses.
+ */
+export const membersBytes = 32_768
+
+const encoder = new TextEncoder()
+
+// `users` in order, in runs whose ids take at most `membersBytes` as JSON, each holding one at least.
+const runsOf = (users: readonly string[]) => {
+  const runs: string[][] = []
+  let run: string[] = []
+  let bytes = 0
+  for (const user of users) {
+    const size = encoder.encode(JSON.stringify(user)).length + 1
+    if (run.length > 0 && bytes + size > membersBytes) {
+      runs.push(run)
+      run = []
+      bytes = 0
+    }
+    run.push(user)
+    bytes += size
+  }
+  return run.length > 0 ? [...runs, run] : runs
+}
+
+/**
  * The relay's app API for the app of `options`: each call is one `POST` with the app's API key and answers how many
  * sockets it reached. A refusal throws a `RelayRefusal`; any other failure, such as a relay that is down, an `Error`.
- * Every command is idempotent, so a caller may send it again.
+ * Every command is idempotent, so a caller may send it again. A members command goes as several, each within
+ * `membersBytes` of user ids.
  */
 export const relayClient = (options: Pick<RealtimeRelaySettings, 'url' | 'app' | 'apiKey'>, fetcher: Fetch = fetch) => {
   const base = `${options.url.replace(/\/+$/, '')}/apps/${encodeURIComponent(options.app)}`
@@ -41,12 +68,14 @@ export const relayClient = (options: Pick<RealtimeRelaySettings, 'url' | 'app' |
     return (JSON.parse(text) as { sockets: number }).sockets
   }
   return {
-    send: (command: RelayCommand) => {
+    send: async (command: RelayCommand) => {
       if (command.kind === 'publish') {
         const { kind: _, ...body } = command
         return post('publish', body)
       }
-      return post(command.kind === 'add' ? 'channels/add' : 'channels/remove', { channel: command.channel, users: command.users })
+      let sockets = 0
+      for (const users of runsOf(command.users)) sockets += await post(command.kind === 'add' ? 'channels/add' : 'channels/remove', { channel: command.channel, users })
+      return sockets
     },
     /**
      * Adds sign-in sessions to a channel on the sockets they have open, or takes them out; `send: false` adds them to
