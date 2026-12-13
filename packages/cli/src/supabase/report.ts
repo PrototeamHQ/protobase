@@ -80,13 +80,17 @@ const recurringJobs = (manifest: ImportManifest, jobsWired: boolean, target: Imp
 
 const tableName = (table: { schema: string; table: string }) => `${table.schema}.${table.table}`
 
+/** What the app's supabase-js Realtime listeners need, which the app's own socket no longer serves. */
+const listenersMove =
+  "The app serves no Realtime socket of its own, so the app's `supabase.channel(...)` listeners hear nothing until they move to `createRealtimeClient(...).channel(...)` of `@protobase/client/realtime` and the app runs with its realtime relay and the relay's changes service, protobase-changes. A listener there follows one table of the `public` schema: one of a whole schema becomes one listener per table, with its `table`, and one of another schema, such as `auth.users`, has none. See Supabase Realtime in the docs."
+
 /** The tables of the `supabase_realtime` publication the scaffold gave `.live()`, or nothing when it gave none. */
 const liveTables = (live: string[]) => {
   if (live.length === 0) return []
   return [
     `## Live tables
 
-The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. The app serves no Realtime socket of its own, so the app's \`supabase.channel(...)\` listeners hear nothing until they move to \`createRealtimeClient(...).channel(...)\` of \`@protobase/client/realtime\`, with the same listeners, and the app runs with its realtime relay and the relay's changes service, protobase-changes: see Supabase Realtime in the docs.
+The \`supabase_realtime\` publication sent these tables' changes to Realtime clients, so the scaffold gave each resource \`.live()\`. ${listenersMove}
 
 ${live.map((table) => `- ${table}`).join('\n')}
 `,
@@ -165,7 +169,7 @@ export const importReport = (manifest: ImportManifest, doctor: string | undefine
     ...liveTables(live),
     section(
       'Realtime tables',
-      "The `supabase_realtime` publication sends these tables' changes to Realtime clients, but the scaffold made no resource of them, such as for a table without a primary key or one in auth or storage, so no page hears of their changes. Give each a resource with `.live()` where the app listens to its changes.",
+      `The \`supabase_realtime\` publication sends these tables' changes to Realtime clients, but the scaffold made no resource of them, such as for a table without a primary key or one in auth or storage, so no page hears of their changes. Give each one of the \`public\` schema a resource with \`.live()\` where the app listens to its changes. ${listenersMove}`,
       manifest.realtimeTables.map(tableName).filter((table) => !live.includes(table)),
     ),
     section(
