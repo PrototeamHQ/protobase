@@ -314,14 +314,17 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * [Live updates](docs/website/src/content/docs/reference/live.mdx). `reads` names the resources whose changes
    * refresh it in place of its own, for one backed by a database view, which takes no trigger: see
    * [Resources backed by a view](docs/website/src/content/docs/reference/live.mdx#resources-backed-by-a-view).
+   * `triggers: false` leaves its live updates to the live queries of the realtime relay's change stream, which reads
+   * the WAL: no trigger captures its changes for them, so a write that changes many of its rows stays one write each,
+   * and pages without the relay do not hear of them.
    *
    * @example
    * ```ts
    * .live({ reads: ['messages', 'replies'] })
    * ```
    */
-  live(spec: { reads?: string[] } = {}) {
-    return this.next({ live: true, ...(spec.reads && { liveReads: [...spec.reads] }) })
+  live(spec: { reads?: string[]; triggers?: false } = {}) {
+    return this.next({ live: true, ...(spec.reads && { liveReads: [...spec.reads] }), ...(spec.triggers === false && { liveTriggers: false as const }) })
   }
 
   /**

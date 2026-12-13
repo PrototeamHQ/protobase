@@ -7,16 +7,30 @@ const db = {} as never
 const context = { db } as never
 
 describe('relayJobs', () => {
-  it('sends every command, passing over and reporting one the relay refuses', async () => {
+  it('sends every command, passing over and reporting a join or notice the relay refuses', async () => {
     const refusal = new RelayRefusal(400, 'refused')
     const client = fakeClient(async (command) => {
       if (command.kind === 'add') throw refusal
       return 1
     })
     const report = vi.fn()
-    const [send] = relayJobs({ client, sessionEnd: async () => undefined, moves: async () => [], report }).jobs
+    const [send] = relayJobs({ settle: async () => {}, departures: async () => [], client, sessionEnd: async () => undefined, moves: async () => [], report }).jobs
     await send!.options.run({ commands: [{ kind: 'add', channel: 'c/1', users: ['u1'] }, { kind: 'remove', channel: 'c/1', users: ['u1'] }] } as never, context)
     expect(client.send).toHaveBeenCalledTimes(2)
+    expect(report).toHaveBeenCalledWith(refusal)
+  })
+
+  it('reports a removal the relay refuses and fails the send, holding back the commands after it until the relay takes it', async () => {
+    const refusal = new RelayRefusal(413, 'too large')
+    const client = fakeClient(async (command) => {
+      if (command.kind === 'remove') throw refusal
+      return 1
+    })
+    const report = vi.fn()
+    const [send] = relayJobs({ settle: async () => {}, departures: async () => [], client, sessionEnd: async () => undefined, moves: async () => [], report }).jobs
+    const notice = { kind: 'publish' as const, id: 'n1', channel: 'c/1', event: 'change', payload: {} }
+    await expect(send!.options.run({ commands: [{ kind: 'remove', channel: 'c/1', users: ['u1'] }, notice] } as never, context)).rejects.toBe(refusal)
+    expect(client.send).toHaveBeenCalledTimes(1)
     expect(report).toHaveBeenCalledWith(refusal)
   })
 
@@ -24,20 +38,20 @@ describe('relayJobs', () => {
     const client = fakeClient(async () => {
       throw new Error('down')
     })
-    const [send] = relayJobs({ client, sessionEnd: async () => undefined, moves: async () => [], report: vi.fn() }).jobs
+    const [send] = relayJobs({ settle: async () => {}, departures: async () => [], client, sessionEnd: async () => undefined, moves: async () => [], report: vi.fn() }).jobs
     await expect(send!.options.run({ commands: [{ kind: 'add', channel: 'c/1', users: ['u1'] }] } as never, context)).rejects.toThrow('down')
   })
 
   it("closes each deleted session's sockets", async () => {
     const client = fakeClient()
-    const [, closeSessions] = relayJobs({ client, sessionEnd: async () => undefined, moves: async () => [], report: vi.fn() }).jobs
+    const [, closeSessions] = relayJobs({ settle: async () => {}, departures: async () => [], client, sessionEnd: async () => undefined, moves: async () => [], report: vi.fn() }).jobs
     await closeSessions!.options.run({ sessions: ['s1', 's2'] } as never, context)
     expect(client.closeSession.mock.calls).toEqual([['s1'], ['s2']])
   })
 
   it("closes an expired or gone session's sockets at its expiry", async () => {
     const client = fakeClient()
-    const [, , expiry] = relayJobs({ client, sessionEnd: async () => new Date(Date.now() - 1000), moves: async () => [], report: vi.fn() }).jobs
+    const [, , expiry] = relayJobs({ settle: async () => {}, departures: async () => [], client, sessionEnd: async () => new Date(Date.now() - 1000), moves: async () => [], report: vi.fn() }).jobs
     await expiry!.options.run({ session: 's1' } as never, context)
     expect(client.closeSession).toHaveBeenCalledWith('s1')
   })
@@ -45,17 +59,44 @@ describe('relayJobs', () => {
   it('waits for the new expiry of a session that was extended', async () => {
     const client = fakeClient()
     const later = new Date(Date.now() + 60_000)
-    const [, , expiry] = relayJobs({ client, sessionEnd: async () => later, moves: async () => [], report: vi.fn() }).jobs
+    const [, , expiry] = relayJobs({ settle: async () => {}, departures: async () => [], client, sessionEnd: async () => later, moves: async () => [], report: vi.fn() }).jobs
     const enqueue = vi.spyOn(expiry!, 'enqueue').mockResolvedValue(undefined as never)
     await expiry!.options.run({ session: 's1' } as never, context)
     expect(client.closeSession).not.toHaveBeenCalled()
     expect(enqueue).toHaveBeenCalledWith(db, { session: 's1' }, { key: 's1', runAt: later })
   })
 
-  it("queues the moves of an organization's members after the sends queued before, and nothing without any", async () => {
+  it("sends the moves of an organization's members the member table's trigger queued, read as membership stands when it runs, then settles the departures read before them", async () => {
+    const remove = { kind: 'remove' as const, channel: 'channels/1', users: ['bob'] }
+    const read = [{ organization: 'o1', user: 'bob', generation: '7' }]
+    const departures = vi.fn(async () => read)
+    const moves = vi.fn(async () => [remove])
+    const client = fakeClient()
+    const settle = vi.fn(async () => {})
+    const [send] = relayJobs({ settle, departures, client, sessionEnd: async () => undefined, moves, report: vi.fn() }).jobs
+    await send!.options.run({ members: [{ organization: 'o1', user: 'bob' }] } as never, { db, job: { id: 'job-2' } } as never)
+    expect(departures).toHaveBeenCalledWith(db, [{ organization: 'o1', user: 'bob' }])
+    expect(departures.mock.invocationCallOrder[0]).toBeLessThan(moves.mock.invocationCallOrder[0]!)
+    expect(moves).toHaveBeenCalledWith(db, [{ organization: 'o1', user: 'bob' }], 'job-2')
+    expect(client.send).toHaveBeenCalledWith(remove)
+    expect(settle).toHaveBeenCalledWith(db, read)
+  })
+
+  it('leaves the departures of a move unsettled while the relay refuses its removal, so dispatches still take those people out', async () => {
+    const remove = { kind: 'remove' as const, channel: 'channels/1', users: ['bob'] }
+    const client = fakeClient(async () => {
+      throw new RelayRefusal(413, 'too large')
+    })
+    const settle = vi.fn(async () => {})
+    const [send] = relayJobs({ settle, departures: async () => [], client, sessionEnd: async () => undefined, moves: async () => [remove], report: vi.fn() }).jobs
+    await expect(send!.options.run({ members: [{ organization: 'o1', user: 'bob' }] } as never, { db, job: { id: 'job-3' } } as never)).rejects.toThrow('too large')
+    expect(settle).not.toHaveBeenCalled()
+  })
+
+  it("queues the moves of an organization's members an earlier trigger queued after the sends queued before, and nothing without any", async () => {
     const add = { kind: 'add' as const, channel: 'channels/1', users: ['ann'] }
     const moves = vi.fn(async (_db: unknown, pairs: readonly unknown[]) => (pairs.length > 0 ? [add] : []))
-    const [send, , , organizationMembers] = relayJobs({ client: fakeClient(), sessionEnd: async () => undefined, moves, report: vi.fn() }).jobs
+    const [send, , , organizationMembers] = relayJobs({ settle: async () => {}, departures: async () => [], client: fakeClient(), sessionEnd: async () => undefined, moves, report: vi.fn() }).jobs
     const enqueue = vi.spyOn(send!, 'enqueue').mockResolvedValue(undefined as never)
     const job = { db, job: { id: 'job-1' } } as never
     await organizationMembers!.options.run({ members: [{ organization: 'o1', user: 'ann' }] } as never, job)

@@ -7,32 +7,33 @@ const plain = (groups: ReturnType<typeof moveGroups>) => ({
 })
 
 describe('moveGroups', () => {
-  it("puts members in their organization's channels and the rest out of them, each person once", () => {
-    const current = new Map([['ann', ['acme']], ['bob', ['acme', 'globex']]])
-    const rows = [
+  it("puts people who joined in their organization's channels and those who left out of the channels read for them, each person once", () => {
+    const reached = [
       { resource: 'channels', channel: '1', organization: 'acme' },
       { resource: 'channels', channel: '2', organization: 'acme' },
       { resource: 'rooms', channel: '9', organization: 'globex' },
     ]
-    const pairs = [
+    const joined = [
       { organization: 'acme', user: 'ann' },
       { organization: 'acme', user: 'bob' },
       { organization: 'acme', user: 'ann' },
-      { organization: 'globex', user: 'ann' },
-      { organization: 'initech', user: 'bob' },
     ]
-    expect(plain(moveGroups(current, rows, pairs))).toEqual({
+    const departed = [
+      { resource: 'rooms', channel: '9', user: 'ann' },
+      { resource: 'rooms', channel: '8', user: 'ann' },
+      { resource: 'rooms', channel: '9', user: 'carl' },
+    ]
+    expect(plain(moveGroups(reached, joined, departed))).toEqual({
       add: { 'channels/1': ['ann', 'bob'], 'channels/2': ['ann', 'bob'] },
-      remove: { 'rooms/9': ['ann'] },
+      remove: { 'rooms/9': ['ann', 'carl'], 'rooms/8': ['ann'] },
     })
   })
 
   it('groups 10,000 members joining 10 channels at once in linear time', () => {
     const users = Array.from({ length: 10_000 }, (_, index) => `user-${index}`)
-    const current = new Map(users.map((user) => [user, ['acme']]))
-    const rows = Array.from({ length: 10 }, (_, index) => ({ resource: 'channels', channel: String(index), organization: 'acme' }))
+    const reached = Array.from({ length: 10 }, (_, index) => ({ resource: 'channels', channel: String(index), organization: 'acme' }))
     const started = performance.now()
-    const groups = moveGroups(current, rows, users.map((user) => ({ organization: 'acme', user })))
+    const groups = moveGroups(reached, users.map((user) => ({ organization: 'acme', user })), [])
     expect(performance.now() - started).toBeLessThan(500)
     expect([...groups.add.values()].map((members) => members.size)).toEqual(Array(10).fill(10_000))
   })

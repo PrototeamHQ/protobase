@@ -46,12 +46,20 @@ const readTriggers = async (db: Db, captureOid: string): Promise<FoundTrigger[]>
 // Whether `found` is on the table a resource's input names: by name, and by schema when the input names one.
 const onTable = (found: FoundTrigger, table: TableName) => found.table === table.name && (table.schema === undefined || found.schema === table.schema)
 
+// Of `tables`, each as a resource's input names it in SQL, those that log their old rows whole (`REPLICA IDENTITY FULL`), in one read.
+const loggedWhole = async (db: Db, tables: readonly string[]) => {
+  if (tables.length === 0) return new Set<string>()
+  const rows = await rowsOf(db, sql<{ table: string }>`select t.name as table from unnest(${tables}::text[]) as t(name) join pg_class c on c.oid = to_regclass(t.name) where c.relreplident = 'f'`)
+  return new Set(rows.map((row) => row.table))
+}
+
 /**
  * The change capture as the database has it for `input`: step 1 once the outbox is there, `capture()` at its version
  * when its body is the one this version writes, and each resource of the input whose table has triggers calling it,
- * at the digest of its input when they are the ones it makes, enabled, else at none, so they are written again; and the
- * triggers on other tables, by the resource they capture (`readTriggers`). Refuses an outbox of an earlier shape, which
- * no step records.
+ * at the digest of its input when they are the ones it makes, enabled, and its table logs its old rows whole where its
+ * input asks it to (`replicaFull`), else at none, so they are written again; a live table only the change stream serves,
+ * with no trigger, at its digest once it logs them whole; and the triggers on other tables, by the resource they capture
+ * (`readTriggers`). Refuses an outbox of an earlier shape, which no step records.
  */
 export const readCapture = (triggers: ResourceReplaceable) => async (db: Db, input: ModuleInput): Promise<ModuleModel | undefined> => {
   const schema = input.names.schema!
@@ -70,18 +78,22 @@ export const readCapture = (triggers: ResourceReplaceable) => async (db: Db, inp
   )
   const current = capture && capture.definer && capture.source === captureBody(schema)
   const found = capture ? await readTriggers(db, capture.oid) : []
+  const given = Object.entries(input.resources[triggers.name] ?? {})
+  const whole = await loggedWhole(db, given.flatMap(([, one]) => ((one.input as ResourceCapture).replicaFull ? [(one.input as ResourceCapture).table] : [])))
   const entries: Record<string, ResourceEntry> = {}
-  for (const [key, given] of Object.entries(input.resources[triggers.name] ?? {})) {
-    const own = found.filter((one) => onTable(one, given.table))
-    if (own.length === 0) continue
-    const entry = resourceEntry(triggers, input.names, given)
-    entries[key] = sameTriggers(own, given.input as ResourceCapture) ? entry : { ...entry, digest: '' }
+  for (const [key, one] of given) {
+    const wanted = one.input as ResourceCapture
+    const own = found.filter((trigger) => onTable(trigger, one.table))
+    const logged = !wanted.replicaFull || whole.has(wanted.table)
+    if (own.length === 0 && !(wanted.triggers.length === 0 && wanted.replicaFull && logged)) continue
+    const entry = resourceEntry(triggers, input.names, one)
+    entries[key] = sameTriggers(own, wanted) && logged ? entry : { ...entry, digest: '' }
   }
   // Triggers on a table no resource of the input has, recorded by the resource they capture, which is their first
   // argument, at no digest: kept while another resource is captured, and dropped once none is.
   for (const one of found) {
     const resource = one.args[0] ?? one.name
-    if (entries[resource] || Object.values(input.resources[triggers.name] ?? {}).some((given) => onTable(one, given.table))) continue
+    if (entries[resource] || given.some(([, other]) => onTable(one, other.table))) continue
     entries[resource] = { version: triggers.version, digest: '', table: { schema: one.schema, name: one.table } }
   }
   return {

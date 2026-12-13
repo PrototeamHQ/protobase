@@ -1,10 +1,10 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.11",
   "sha256": {
-    "protobase-changes-linux-amd64": "296b2211596db58eddcb1eb5fded1038e14ff17007e788d5bb56685863d537e7",
-    "protobase-changes-linux-arm64": "d69ce3a2d337a298664480782a800931485942791afa06e1370d69d402f1b478",
-    "protobase-changes-darwin-amd64": "2af03a580b993b37db287fd16fe35e3e9de5868bd7e05f133914866673b81ad4",
-    "protobase-changes-darwin-arm64": "680b211819a43cab0ee2d32d25314588e20c7d34b80bf4d7d88b1e47a1870424",
-    "protobase-changes-windows-amd64.exe": "dccb87da0bc2a675a1c18ec8887e3b736c0dd0ed17f36886b448a3784a176c79"
+    "protobase-changes-linux-amd64": "884b44d6239012841ca78cbac92f36727e15e084add76cca3412bc7978c00e70",
+    "protobase-changes-linux-arm64": "6246b8297a1262c955d222a8ac9d344d7e945eaad6ad41a0817d746a1c0d15ba",
+    "protobase-changes-darwin-amd64": "b12c3f9812394751e88018170734d9003b7d9600b73b9ebbc5cdace609c99918",
+    "protobase-changes-darwin-arm64": "5763f2c3f44e7c87b94f10f0e66c30a92721913258aa889c3d1b2b094a50cbe1",
+    "protobase-changes-windows-amd64.exe": "8b044210f99c064caad95697a869b450ea51268cdb4d85e48e60cafb16e1e9e1"
   }
 }
