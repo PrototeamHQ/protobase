@@ -9,6 +9,7 @@ import { commentsModule } from '../comments/comments-module'
 import { historyModule } from '../history/history-module'
 import { jobsModule } from '../jobs/jobs-module'
 import { limitsModule } from '../limits/limits-module'
+import { liveAccessModule } from '../live/access/live-access-module'
 import { noticesModule } from '../live/notices-module'
 import { mailFeedbackModule } from '../mail/feedback/mail-feedback-module'
 import { unsubscribesModule } from '../mail/unsubscribe/unsubscribes-module'
@@ -58,6 +59,7 @@ export const schemaModules = {
   relay: relayModule,
   realtime_relay: realtimeRelayModule,
   realtime_broadcasts: realtimeBroadcastsModule,
+  live_access: liveAccessModule,
   channel_sends: channelSendsModule,
   user_tables: userTablesModule,
   unsubscribes: unsubscribesModule,

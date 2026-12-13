@@ -12,5 +12,8 @@ export const sessionEnd = (auth: AdminAuth) => async (id: string) => {
   return expires === undefined ? undefined : new Date(expires)
 }
 
+/** `sessionEnd` of the app's own sign-in, or none ever for an app without one, which has no sessions, only visitors. */
+export const appSessionEnd = (auth: AdminAuth | undefined) => (auth ? sessionEnd(auth) : async (_id: string): Promise<Date | undefined> => undefined)
+
 /** The sign-in sessions table, as SQL names it. */
 export const sessionsTable = (auth: AdminAuth) => String(auth.names.table('session'))

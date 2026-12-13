@@ -33,7 +33,7 @@ const readElsewhere = (cache: QueryCache, own: ReadonlySet<string>) =>
 /**
  * Keeps what the page shows of the app's `.live()` resources current: hears which records change and reads again the
  * lists, records and counts of their resources. With the app's realtime relay, the resources it notices are heard of
- * from it, only those of the channel an open conversation shows while one is open, and all of them read again once
+ * from it by a signed-in person, only those of the channel an open conversation shows while one is open, and all of them read again once
  * after it reconnects or joins a channel the person was added to, such as a new direct message; the others over live
  * queries on the relay, or from `client.live` without it (`useFollowLive`); with the relay, those a conversation page
  * shows only over the live topics of its own queries (`ownQueryResources`), but while a query of another kind open on
@@ -45,7 +45,8 @@ export const useLiveUpdates = (meta: MetaData) => {
   const relay = useRelay()
   const queryClient = useQueryClient()
   const focusRefresh = useContext(FocusRefreshContext)
-  const noticed = useMemo(() => (relay ? new Set(meta.relay?.resources ?? []) : new Set<string>()), [relay, meta.relay])
+  // A visitor's ticket names no channels, so the notices of their records never reach them: they follow those too.
+  const noticed = useMemo(() => (relay?.me !== undefined ? new Set(meta.relay?.resources ?? []) : new Set<string>()), [relay, meta.relay])
   const own = useMemo(() => (relay ? ownQueryResources(meta) : new Set<string>()), [relay, meta])
   const cache = queryClient.getQueryCache()
   const elsewhere = useSyncExternalStore(useCallback((changed: () => void) => cache.subscribe(changed), [cache]), () => readElsewhere(cache, own))

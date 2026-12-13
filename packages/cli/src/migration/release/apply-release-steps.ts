@@ -8,9 +8,10 @@ export type FindSteps = (tx: TransactionSql) => Promise<ReleaseStep[]>
 /**
  * Applies the steps `find` gives in one transaction, behind the lock `migrate` takes, refusing while another run holds
  * it, each as `migrate` runs a file, so none commits early: when one fails, such as a check that refuses the rows
- * already there, none is applied. `find` runs once the lock is held, so it finds the steps from what is committed.
+ * already there, none is applied. `find` runs once the lock is held, so it finds the steps from what is committed;
+ * `then` runs in the same transaction once they are applied.
  */
-export const applyReleaseSteps = async (sql: Sql, find: FindSteps, out: (text: string) => void) => {
+export const applyReleaseSteps = async (sql: Sql, find: FindSteps, out: (text: string) => void, then?: (tx: TransactionSql) => Promise<void>) => {
   const applied = await sql.begin(async (tx) => {
     const [lock] = await tx<{ locked: boolean }[]>`select pg_try_advisory_xact_lock(${lockKey}) as locked`
     if (!lock!.locked) throw new Error(lockTaken)
@@ -20,6 +21,7 @@ export const applyReleaseSteps = async (sql: Sql, find: FindSteps, out: (text: s
       await tx`select set_config('migrations.file', ${step.sql}, true)`
       await tx.unsafe(executeFile)
     }
+    await then?.(tx)
     return steps
   })
   out(applied.length > 0 ? `applied ${applied.length} steps\n` : 'the database is up to date\n')

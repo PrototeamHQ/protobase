@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -59,7 +59,7 @@ describe('buildDeployBundle of a project with one resource and a page', () => {
     expect(manifest.builtAt).toBeGreaterThanOrEqual(manifest.shell.builtAt!)
     expect(manifest.builtAt).toBeLessThanOrEqual(Date.now())
     const plugins = [{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }]
-    const expected = { version: 3, protobase: protobaseVersion, builtAt: manifest.builtAt, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api', ...oauthWellKnownPaths], plugins, theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: pinnedNative, changes: { resources: { things: { table: { schema: null, name: 'things' }, key: ['id'], tenant: null, personal: [] } } } }
+    const expected = { version: 3, protobase: protobaseVersion, builtAt: manifest.builtAt, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api', ...oauthWellKnownPaths], plugins, theme: 'protobase.theme.css', shell, icons: { favicon: false, png: [] }, native: pinnedNative, changes: { resources: { things: { table: { schema: null, name: 'things' }, key: ['id'], tenant: null, personal: [] } } }, access: createHash('sha256').update(await readFile(path.join(outDir, 'protobase.config.js'))).digest('hex') }
     expect(manifest).toEqual(expected)
     expect(JSON.parse(await readFile(path.join(outDir, 'protobase.bundle.json'), 'utf8'))).toEqual(expected)
     expect(existsSync(path.join(outDir, 'node_modules'))).toBe(false)

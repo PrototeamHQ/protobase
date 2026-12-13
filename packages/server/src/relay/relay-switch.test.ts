@@ -45,15 +45,20 @@ describe('appRelaySettings', () => {
     expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, appOf([conversationView('directs')]), noLog)?.channels).toEqual({})
   })
 
-  it('leaves the relay off on the switch for an app the relay cannot serve, and says why', () => {
+  it('moves an app without sign-in on the switch for its live resources, with no channels', () => {
+    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, { ...appOf([]), signIn: false }, noLog)?.channels).toEqual({})
+  })
+
+  it('leaves the relay off on the switch for an app with no live resource, with or without sign-in, and says why', () => {
     const on = { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }
     const log = vi.fn()
-    expect(appRelaySettings(undefined, on, { ...appOf([conversationView('directs', { members: 'members' })]), signIn: false }, log)).toBeUndefined()
-    expect(log).toHaveBeenCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no sign-in of its own for the relay to serve')
-    const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id)
-    expect(appRelaySettings(undefined, on, { views: [], models: [notes.toModel()], signIn: true }, log)).toBeUndefined()
-    expect(log).toHaveBeenLastCalledWith('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no live resource for the relay to serve')
-    expect(log).toHaveBeenCalledTimes(2)
+    const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id).toModel()
+    expect(appRelaySettings(undefined, on, { views: [], models: [notes], signIn: true }, log)).toBeUndefined()
+    expect(appRelaySettings(undefined, on, { views: [], models: [notes], signIn: false }, log)).toBeUndefined()
+    expect(log.mock.calls).toEqual([
+      ['PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no live resource for the relay to serve'],
+      ['PROTOBASE_REALTIME_RELAY_ENABLED is true, but the relay stays off: the app has no realtime.relay, and no live resource for the relay to serve'],
+    ])
   })
 
   it('refuses a switch that is neither true nor false, with realtime.relay too', () => {
