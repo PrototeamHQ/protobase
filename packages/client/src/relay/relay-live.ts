@@ -5,6 +5,7 @@ import { NetworkError } from '../network-error'
 import { isLiveEntry, liveChangesOf } from './live-entry'
 import { liveTopicPrefix, peopleTopic, type RelayClient } from './relay-client'
 import { RelayRefusal } from './relay-types'
+import { rejoinLimit } from './rejoin-limit'
 
 /** How often a resource the relay cannot keep live is read again, such as in an app whose relay has no changes service. */
 export const pollMs = 30_000
@@ -23,9 +24,10 @@ export type RelayLiveHandlers = LiveHandlers & {
   polled?: readonly string[]
 }
 
-// A resource's live query: how many followers hear it, where it resumes, the poll while the relay cannot keep it, and
-// whether each poll tries the join again, after a token read that got no answer.
-type Topic = { resource: string; joins: boolean; followers: number; cursor?: string; poll?: ReturnType<typeof setInterval>; retry: boolean; attempt: number }
+// A resource's live query: how many followers hear it, where it resumes, the poll while the relay cannot keep it,
+// whether each poll tries the join again, after a token read that got no answer or a query revoked again and again, and
+// whether a revocation joins again at once (`rejoinLimit`).
+type Topic = { resource: string; joins: boolean; followers: number; cursor?: string; poll?: ReturnType<typeof setInterval>; retry: boolean; attempt: number; rejoins: () => boolean }
 
 // What a failed token read leaves to the poll: `retry` for no answer, which a later read may get; undefined for an
 // answer that is no token, which the next refresh reads again.
@@ -42,6 +44,9 @@ const unreadable = (error: unknown) => {
  * when the read gives no token, the app's relay has no changes service or lost it, or the socket is down, is read again
  * every `pollMs` until it can; the page's return to the window reads it again too, as every query does. A token read
  * that got no answer is tried again at each poll, until the join succeeds.
+ *
+ * A query the relay revoked, as when a release changed the app's access rules, joins again with the token of a new
+ * read, which makes its resource stale; one revoked again and again polls, trying the join at each poll.
  *
  * Followers hear `onResync` once the socket connected again after a drop, or the app said their access changed on
  * `people`: their tokens are read again then. The `rings` the app says changed come as a change of `ringNotice`.
@@ -114,9 +119,13 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
     if (event === 'phx_error') return poll(topic)
     if (event !== 'phx_close') return
     if (payload.reason === 'expired') return void join(topic)
-    if (payload.reason === 'revoked') return unpoll(topic)
-    // `gap`, `refused` or another end: the changes since the cursor are not all there, so it starts from a new read.
+    // `revoked`, `gap`, `refused` or another end: the changes since the cursor are not all there, or not the caller's
+    // to hear, so it starts from a new read.
     topic.cursor = undefined
+    if (payload.reason === 'revoked' && !topic.rejoins()) {
+      topic.retry = true
+      return poll(topic)
+    }
     void join(topic)
   }
 
@@ -142,7 +151,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
   const add = (resource: string, joins: boolean) => {
     const known = topics.get(resource)
     if (known) return void known.followers++
-    const topic: Topic = { resource, joins, followers: 1, retry: false, attempt: 0 }
+    const topic: Topic = { resource, joins, followers: 1, retry: false, attempt: 0, rejoins: rejoinLimit() }
     topics.set(resource, topic)
     if (!joins) return poll(topic)
     if (relay.status() === 'open') void join(topic)

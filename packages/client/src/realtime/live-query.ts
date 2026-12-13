@@ -1,6 +1,7 @@
 import { NetworkError } from '../network-error'
 import type { RelayClient } from '../relay/relay-client'
 import { RelayRefusal } from '../relay/relay-types'
+import { rejoinLimit } from '../relay/rejoin-limit'
 import type { EntryChange } from './change-payload'
 import { ReadRefused, type LiveColumns, type LiveRead, type LiveUnavailable } from './supabase-rest'
 
@@ -18,6 +19,8 @@ export type LiveQueryOptions = {
   onJoined: () => void
   /** The query cannot be followed, with why; it is joined again only by `join`. */
   onFailed: (reason: string) => void
+  /** How long a query revoked again and again waits before it joins again. */
+  rejoinMs?: number
   /** The read gives no live token, with why: the rows are to be read again instead. */
   onUnavailable: (unavailable: LiveUnavailable) => void
 }
@@ -31,12 +34,16 @@ const readFailure = (error: unknown) => {
 /**
  * One live query on the relay's socket: joined with the token of a fresh read, resumed after the cursor of the last
  * change heard of when the token expires or `join` is called again, as after a reconnect, and from a new read when the
- * changes service no longer has every change since then. A join that a later one overtook changes nothing.
+ * changes service no longer has every change since then, or revoked the query, as when a release changed the app's
+ * access rules; a query revoked again and again waits `rejoinMs` first (`rejoinLimit`), and one whose sign-in session
+ * ended fails, as its read is refused. A join that a later one overtook changes nothing.
  */
-export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, onFailed, onUnavailable }: LiveQueryOptions) => {
+export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, onFailed, onUnavailable, rejoinMs = 30_000 }: LiveQueryOptions) => {
   let cursor: string | undefined
   let attempt = 0
   let stopped = false
+  let waiting: ReturnType<typeof setTimeout> | undefined
+  const rejoins = rejoinLimit()
 
   const join = async () => {
     const current = ++attempt
@@ -67,9 +74,14 @@ export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, 
     }
     // The changes service dropped: the relay registers the query again after its last cursor once it is back.
     if (event !== 'phx_close') return
-    if (payload.reason === 'revoked') return onFailed('the sign-in session ended')
-    // `gap`, `refused` or another end: the changes since the cursor are not all there, so it starts from a new read.
+    // `revoked`, `gap`, `refused` or another end: the changes since the cursor are not all there, or not the caller's
+    // to hear, so it starts from a new read.
     if (payload.reason !== 'expired') cursor = undefined
+    if (payload.reason === 'revoked' && !rejoins()) {
+      clearTimeout(waiting)
+      waiting = setTimeout(() => void join(), rejoinMs)
+      return
+    }
     void join()
   }
 
@@ -81,6 +93,7 @@ export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, 
     /** Leaves the topic, which unregisters the query. */
     stop: () => {
       stopped = true
+      clearTimeout(waiting)
       relay.leaveLive(topic)
     },
   }

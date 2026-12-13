@@ -5,7 +5,8 @@ import { ReadRefused, type LiveRead } from './supabase-rest'
 
 const columns = { key: ['id'], columns: { id: 'int8', title: 'text' } }
 
-const setup = ({ reads = [{ token: 't1', columns }, { token: 't2' }, { token: 't3' }] as LiveRead[], refusals = [] as (string | undefined)[] } = {}) => {
+// `refused`: the reads past `reads` are refused, as once the sign-in session ended; otherwise they give nothing.
+const setup = ({ reads = [{ token: 't1', columns }, { token: 't2' }, { token: 't3' }] as LiveRead[], refusals = [] as (string | undefined)[], refused = false } = {}) => {
   const joins: { topic: string; payload: { live: string; cursor?: string } }[] = []
   const relay = {
     joinLive: vi.fn(async (topic: string, payload: { live: string; cursor?: string }) => {
@@ -20,7 +21,11 @@ const setup = ({ reads = [{ token: 't1', columns }, { token: 't2' }, { token: 't
   const query = liveQuery({
     relay,
     topic: 'live:realtime-1',
-    read: async () => reads[count++] ?? {},
+    read: async () => {
+      const next = reads[count++]
+      if (!next && refused) throw new ReadRefused('the sign-in session ended')
+      return next ?? {}
+    },
     onColumns: (named) => void heard.columns.push(named),
     onChanges: (changes) => heard.changes.push(changes),
     onJoined: () => void (heard.joined += 1),
@@ -49,15 +54,34 @@ describe('liveQuery', () => {
     expect(joins.map((join) => join.payload)).toEqual([{ live: 't1' }, { live: 't2', cursor: 'c1' }, { live: 't3', cursor: 'c1' }])
   })
 
-  it('starts from a new read after a gap, and stops on a revoked session', async () => {
-    const { query, joins, heard } = setup()
+  it('starts from a new read after a gap or a revocation, and fails once the read is refused, as for an ended session', async () => {
+    const { query, joins, heard } = setup({ refused: true })
     await query.join()
     query.hear('change', { id: 'r1', cursor: 'c1', changes: [] })
     query.hear('phx_close', { reason: 'gap' })
     await vi.waitFor(() => expect(joins).toHaveLength(2))
+    query.hear('change', { id: 'r2', cursor: 'c2', changes: [] })
     query.hear('phx_close', { reason: 'revoked' })
-    expect(joins.at(-1)!.payload).toEqual({ live: 't2' })
-    expect(heard.failed).toEqual(['the sign-in session ended'])
+    await vi.waitFor(() => expect(joins).toHaveLength(3))
+    expect(joins.map((join) => join.payload)).toEqual([{ live: 't1' }, { live: 't2' }, { live: 't3' }])
+    query.hear('phx_close', { reason: 'revoked' })
+    await vi.waitFor(() => expect(heard.failed).toEqual(['the sign-in session ended']))
+  })
+
+  it('waits before it joins again once revoked again and again, as while an older server still serves', async () => {
+    vi.useFakeTimers()
+    const { query, joins } = setup({ reads: Array.from({ length: 6 }, (_, i) => ({ token: `t${i + 1}` })) })
+    await query.join()
+    for (const expected of [2, 3, 4]) {
+      query.hear('phx_close', { reason: 'revoked' })
+      await vi.waitFor(() => expect(joins).toHaveLength(expected))
+    }
+    query.hear('phx_close', { reason: 'revoked' })
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(joins).toHaveLength(4)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(joins).toHaveLength(5)
+    vi.useRealTimers()
   })
 
   it('says why a read gives no token, so the table is read again instead', async () => {
