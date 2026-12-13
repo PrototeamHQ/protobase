@@ -13,9 +13,10 @@ import { defineJob } from '../jobs/define-job'
 import { liveNotices } from '../live/live-notices'
 import { writeNotices } from '../live/notices-sql'
 import { FatalJobError } from '../jobs/run-job'
-import { maxPayloadBytes, PayloadTooLarge, payloadBytes } from '../jobs/payload-size'
+import { PayloadTooLarge } from '../jobs/payload-size'
 import { unfinishedGroups } from '../jobs/unfinished-groups'
 import { attemptDelivery, type AttemptResult } from './attempt'
+import { firstTry, nextTry, type DeliveryPayload } from './delivery-tries'
 import { recurs } from './recurring-error'
 import { maxTries, nextRetryDelay } from './retry-schedule'
 import { subscriptionProblems, subscriptionRouter } from './route-events'
@@ -46,8 +47,7 @@ export type WebhooksInput = {
   onChanges?: (trx: Db, changes: readonly ResourceChange[]) => Promise<void>
 }
 
-/** A delivery waiting in the job queue: the event as its subscriber sees it, never a sensitive value. */
-export type DeliveryPayload = { subscription: string; event: SubscriptionEvent; attempt: number; lastError?: string }
+export type { DeliveryPayload } from './delivery-tries'
 
 /**
  * The ordered deliveries of one dispatch to one subscription for one record, in commit order. One job holds them all:
@@ -69,7 +69,10 @@ type Failure = { change: ResourceChange; subscription: string; error: EventCodeE
 /** Outbox rows one dispatch reads at a time. */
 const batchSize = 500
 
-/** The most their old and new columns take as stored, past which a dispatch reads no more rows; a larger row is read alone. */
+/**
+ * The most their old and new columns take as stored, past which a dispatch reads no more rows but the rest of the
+ * transactions it read; a larger row is read alone.
+ */
 const batchBytes = 4 * 1024 * 1024
 
 /** Receivers tried at once by one worker process, for each of the delivery jobs. */
@@ -189,10 +192,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       if (result.ok) return
       const delay = result.final ? undefined : nextRetryDelay(payload.attempt, result.retryAfterMs)
       if (delay === undefined) throw new FatalJobError(result.error)
-      // The error is left out of a retry it would take over the payload limit, which the delivery fit within.
-      const retry = { ...payload, event, attempt: payload.attempt + 1, lastError: result.error }
-      const { lastError: _, ...bare } = retry
-      await deliver.enqueue(db, payloadBytes(retry) <= maxPayloadBytes ? retry : bare, { key: deliveryKey(payload), delay })
+      await deliver.enqueue(db, nextTry(payload, event, result.error), { key: deliveryKey(payload), delay })
     },
   })
 
@@ -256,7 +256,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
   const queueDeliveries = async (db: Db, deliveries: Delivery[]) => {
     const unordered = deliveries.filter(({ subscription }) => !subscription.options.ordered)
     await deliver.enqueueMany(db, unordered.map(({ subscription, event }) => {
-      const payload = { subscription: subscription.name, event, attempt: 1 }
+      const payload = firstTry(deliver.name, subscription.name, event)
       return { payload, options: { key: deliveryKey(payload) } }
     }))
     const groups = new Map<string, OrderedDeliveryPayload>()
