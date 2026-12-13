@@ -10,6 +10,6 @@ export const editableErrors = (name: string, model: ResourceModel, hints: FieldV
   if (!field) return [`"${name}" is not a field of ${model.name}`]
   if (field.readOnly) return [`"${name}" is read-only`]
   if (!cellTypes.has(field.type)) return [`"${name}" is a ${field.type} field, which is not edited in a cell`]
-  if (hints?.multiline || hints?.markdown) return [`"${name}" runs over several lines, which a cell does not hold`]
+  if (hints?.multiline || hints?.markdown || hints?.html) return [`"${name}" runs over several lines, which a cell does not hold`]
   return []
 }

@@ -74,6 +74,8 @@ export { Carousel, type CarouselImage, type CarouselProps } from './carousel'
 export { DiffNoteView, DiffView, diffStats, parsePatch, parseDiff, type DiffLine, type DiffNote, type DiffViewProps, type PatchFile } from './diff-view'
 export { CompactTable, type CompactTableProps } from './compact-table'
 export { Markdown } from './markdown/markdown'
+export { Html } from './html/html'
+export type { HtmlContentProps as HtmlProps } from './html/html-content'
 export type { MarkdownContentProps as MarkdownProps } from './markdown/markdown-content'
 // The pieces of the sign-in pages, for a host's own pages that look like the app's; `@protobase/ui/styles.css` styles them,
 // and `showTextsIn` loads their texts in a language and draws them in it.

@@ -96,6 +96,7 @@
     "conventional-changelog": "^8.1.0",
     "conventional-changelog-conventionalcommits": "^10.2.1",
     "jose": "^6.2.12",
+    "jsdom": "^31.3.0",
     "kysely": "^0.29.6",
     "pg": "^8.23.1",
     "playwright": "^1.63.0",

@@ -5,6 +5,8 @@ import { badgeWidth, headerWidth } from '../data-grid/content-widths'
 import { humanize } from './naming'
 import { markdownExcerpt } from '../markdown/markdown-excerpt'
 import { isMarkdown } from '../markdown/markdown-hint'
+import { htmlExcerpt } from '../html/html-text'
+import { isHtml } from '../html/html-hint'
 import { recordTitleField } from './model-helpers'
 import { contactFormat } from './contact-links'
 import { valueTone } from './value-color'
@@ -94,6 +96,7 @@ export const columnsFromModel = (resource: ResourceModel, view: ViewModel | unde
       ...((kind === 'datetime' || kind === 'date') && { value: (row: { [key: string]: unknown }) => (row[name] == null ? null : Date.parse(String(row[name]))) }),
       ...(field.type === 'json' && { value: (row: { [key: string]: unknown }) => (row[name] == null ? null : jsonSummary(row[name])) }),
       ...(isMarkdown(field, viewField) && { value: (row: { [key: string]: unknown }) => (typeof row[name] === 'string' ? markdownExcerpt(row[name]) : row[name]) }),
+      ...(isHtml(field, viewField) && { value: (row: { [key: string]: unknown }) => (typeof row[name] === 'string' ? htmlExcerpt(row[name]) : row[name]) }),
       ...((kind === 'percent' || (kind === 'number' && field.type === 'decimal')) && { value: (row: { [key: string]: unknown }) => (row[name] == null ? null : Number(row[name])) }),
     }
     return [spec]

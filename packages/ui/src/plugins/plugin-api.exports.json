@@ -34,6 +34,7 @@
     "FocusPanel",
     "FocusSlot",
     "Form",
+    "Html",
     "HtmlFrame",
     "InPlaceForm",
     "Input",
