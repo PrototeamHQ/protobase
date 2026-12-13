@@ -106,13 +106,14 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
     // The filter keeps only rows without a parent here, which the filter itself already says.
     if (fixedText === null) return () => ({ kind: 'isNull', field: read.field, span })
     // Keys spelled another way than Postgres writes them, or of a type with no one spelling, narrow nothing.
-    const fixed = fixedText && asWritten(fixedText, read.parent.items ?? read.parent.key.type)
+    const written = fixedText && asWritten(fixedText, read.parent.items ?? read.parent.key.type)
+    const fixed = written && new Set(written)
     const subfilter = read.related?.filter ? [compileFilter(read.related.model, read.related.filter)] : []
     const index = pending(parentKeys(read.parent, read.related?.page, [...readConditions(read.parent.model, read.parent.scope), ...subfilter]))
     return (resolved) => {
       const keys = read.parent!.items ? read.parent!.items === 'integer' || read.parent!.items === 'bigint' : numeric(read.parent!.key)
       // The filter keeps the rows of these parents alone: of them, only those the caller reads count.
-      const readable = fixed ? resolved[index]!.filter((key) => fixed.includes(key)) : resolved[index]!
+      const readable = fixed ? resolved[index]!.filter((key) => fixed.has(key)) : resolved[index]!
       const within = among(read.field, readable, keys)
       return read.field.nullable && !read.related && !fixed ? { kind: 'or', args: [{ kind: 'isNull', field: read.field, span }, within], span } : within
     }
