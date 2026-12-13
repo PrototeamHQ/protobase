@@ -1,9 +1,9 @@
-import type { Client, RecordCall } from '@protobase/client'
+import type { Client } from '@protobase/client'
 import { callsChannelEvent } from '@protobase/schema/internal'
 import type { RelayContextValue } from '../relay/relay-context'
 
-/** What following a record's calls does with what it hears: takes the calls the server sent, or reads them again. */
-export type CallsFollower = { set: (items: RecordCall[]) => void; reread: () => void }
+/** What following a record's calls does as it hears they changed: reads them again, through the record's calls endpoint. */
+export type CallsFollower = { reread: () => void }
 
 /**
  * Which channel carries a record's calls to the page: `relay` says the app's relay carries its resource's calls, as
@@ -11,12 +11,13 @@ export type CallsFollower = { set: (items: RecordCall[]) => void; reread: () => 
  */
 export type CallsTransport = { relay: boolean; context: RelayContextValue | undefined }
 
-// The record's own channel, on the one socket the page shares for every channel it holds. Read again whenever the
-// channel joins, as after a lost connection.
+// The record's own channel, on the one socket the page shares for every channel it holds. The server says there that
+// the calls changed, without them, as a visitor joins a public record's channel yet reads no calls: the calls endpoint
+// checks that. Read again too whenever the channel joins, as after a lost connection.
 const overRecordChannel = (client: Client, resource: string, key: string, follower: CallsFollower) => {
   const channel = client.channel(resource, key)
   // Only the server's own message: anyone on the channel can broadcast under the same event.
-  const offCalls = channel.on(callsChannelEvent, (message) => message.server && follower.set((message.payload as { items: RecordCall[] }).items))
+  const offCalls = channel.on(callsChannelEvent, (message) => message.server && follower.reread())
   const offStatus = channel.onStatus((status) => status.state === 'joined' && follower.reread())
   return () => {
     offCalls()
