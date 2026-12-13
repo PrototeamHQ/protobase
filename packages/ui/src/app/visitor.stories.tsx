@@ -146,11 +146,12 @@ export const NoRecordUrl: StoryObj = {
 // writes shows without a reload.
 const posts = resource('posts').table('posts').fields({ id: f.integer().readOnly().filterable().sortable(), title: f.text() }).primaryKey((r) => r.id).live()
 const postsView = view<typeof posts>('posts').title((r) => r.title).names({ singular: 'Post', plural: 'Posts' })
-const relay = fakeRelay()
+let relay = fakeRelay()
 let storedPosts: Array<Record<string, unknown>> = []
 
-const LivePosts = () => {
+const LivePosts = ({ noticed = [] }: { noticed?: string[] }) => {
   const [client] = useState(() => {
+    relay = fakeRelay({ noticed })
     const created = fakeApi({ resources: [posts.toModel()], views: [postsView.toModel()], rows: { posts: [{ id: 1, title: 'Hello' }] }, permissions: { posts: readOnly }, relay })
     storedPosts = created.rows.posts!
     return created.client
@@ -166,6 +167,21 @@ export const LiveListOverRelay: StoryObj = {
   name: 'A live list over the relay',
   tags: ['play'],
   render: () => <LivePosts />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText('Hello')
+    storedPosts.push({ id: 2, title: 'Written by someone else' })
+    relay.push([{ resource: 'posts', key: '2', operation: 'create' }])
+    expect(await canvas.findByText('Written by someone else')).toBeVisible()
+  },
+}
+
+// Posts are an open channel's records too, whose notices reach members only: a visitor, a member of none, still
+// follows the list over its live query.
+export const LiveListBesideOpenChannel: StoryObj = {
+  name: 'A live list over the relay, of an open channel',
+  tags: ['play'],
+  render: () => <LivePosts noticed={['posts']} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByText('Hello')
