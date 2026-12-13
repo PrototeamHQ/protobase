@@ -15,7 +15,7 @@ const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 
 // A command as those whose request bodies are each within `requestBytes`: a join or leave in parts of its people, in
 // order; none for one the relay would refuse whatever its tries, a notice over it or a person whose body alone is.
-const withinRequest = (command: RelayCommand, requestBytes: number) => {
+const withinRequest = (command: RelayCommand, requestBytes: number): RelayCommand[] | undefined => {
   if (command.kind !== 'publish') return membersParts(command, requestBytes)
   return bytesOf(commandRequest(command).body) > requestBytes ? undefined : [command]
 }
