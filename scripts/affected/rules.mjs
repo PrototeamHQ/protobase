@@ -180,7 +180,7 @@ export const postgresSuite = [
   'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket,ticket-route}.ts',
   // An app without sign-in, whose visitors follow their live lists over the relay.
   'packages/server/src/relay/{realtime-channels,relay-runtime,session-end}.ts',
-  // A release that changes the config, whose migrate ends the live tokens given under the config before.
+  // The live tokens' access id, which the suite's tests that seal a token record.
   'packages/server/src/live/access/**',
   'packages/cli/src/migration/rotate-live-access.ts',
   // A personal access token's change feed, ended by the triggers its revoke or ban fires.
