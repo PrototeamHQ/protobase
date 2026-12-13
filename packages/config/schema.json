@@ -6981,7 +6981,7 @@
           "$ref": "#/definitions/RelayPresence"
         },
         "requestBytes": {
-          "description": "The relay's request limit for the app, its `limits.request_bytes`: a command over it, which the relay would refuse,\nis dropped and reported where it is queued. 65536 by default, at most 524288.",
+          "description": "The relay's request limit for the app, its `limits.request_bytes`: a notice over it, which the relay would refuse,\nis dropped and reported where it is queued. 65536 by default, at most 524288.",
           "anyOf": [
             {
               "type": "number"
@@ -6990,6 +6990,10 @@
               "$ref": "#/definitions/EnvValue"
             }
           ]
+        },
+        "notices": {
+          "description": "`false`: no change of a record is noticed on the channels, which then carry their members' events and who is in\nthem alone, and pages follow the records over live queries, as they do the resources of no channel. On by default.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false

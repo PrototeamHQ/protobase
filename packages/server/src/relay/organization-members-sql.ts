@@ -4,11 +4,26 @@ import { quoteIdent } from '../changes/capture-sql'
 import { jobsSchema } from '../jobs/schema'
 import { relaySchema } from './sessions-sql'
 
-/** The job a change of who is in an organization queues, which moves them in or out of its organization-wide channels. */
+/**
+ * The job an earlier version's trigger queued for a change of who is in an organization, which moves them in or out of
+ * its organization-wide channels; the trigger now queues `relay.send` itself.
+ */
 export const organizationMembersJob = 'relay.organization-members'
 
+/** The relay's ordered commands, and their one group: what the trigger queues, so a move goes before later notices. */
+export const relaySendJob = 'relay.send'
+export const relaySendGroup = 'relay'
+
 /** Bumped whenever the objects below change, so the next migration writes them again. */
-export const organizationMembersVersion = 1
+export const organizationMembersVersion = 3
+
+/**
+ * Who left an organization while the relay may still have them on its channels: the trigger adds each person a
+ * statement takes out, their move marks them `settled_through` the outbox's last id once the relay took it, and a
+ * dispatch drops them once it dispatched every change up to it. Until then a dispatch counts them among the people a
+ * record that reached the organization reached, so its move off the organization takes them out too.
+ */
+export const departuresTable = `${relaySchema}.departures`
 
 /** The auth store's member table by the SQL names the trigger reads: the table as SQL names it, and its columns. */
 export type MemberTable = { table: string; organization: string; user: string }
@@ -27,18 +42,22 @@ export const memberFunctionComment = ({ organization, user }: Pick<MemberTable, 
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 
 /**
- * The function and triggers that queue one `relay.organization-members` job for each statement that changes who is in
- * an organization, in its transaction, with each `{ organization, user }` it puts in or takes out, whatever wrote it:
- * an invitation accepted, a member removed, an organization or user deleted, or SQL. An update queues only the pairs
- * it changes, so a new role queues nothing. The job reads who is a member as it stands, so a pair names only whom to
- * look at again.
+ * The function and triggers that queue one `relay.send` job for each statement that changes who is in an organization,
+ * in its transaction, with each `{ organization, user }` it puts in or takes out, whatever wrote it: an invitation
+ * accepted, a member removed, an organization or user deleted, or SQL. An update queues only the pairs it changes, so a
+ * new role queues nothing. The job runs in the relay's one ordered group, so the move reaches the relay before any
+ * notice a later transaction queues: someone who left hears none of them. It reads who is a member as it stands then,
+ * so a pair names only whom to look at again.
  */
 export const memberTableSql = (member: MemberTable) => {
   const { table, organization, user } = member
   const pairs = (from: string) => `select ${quoteIdent(organization)}::text as organization, ${quoteIdent(user)}::text as "user" from ${from}`
   const aggregate = (from: string) => `select jsonb_agg(distinct jsonb_build_object('organization', p.organization, 'user', p."user")) into moved from (${from}) as p`
+  const depart = (from: string) =>
+    `insert into ${departuresTable} (organization, "user") select distinct p.organization, p."user" from (${from}) as p on conflict (organization, "user") do update set settled_through = null, generation = excluded.generation`
   return [
     `create schema if not exists ${relaySchema}`,
+    `create table if not exists ${departuresTable} (organization text not null, "user" text not null, generation bigserial, settled_through bigint, primary key (organization, "user"))`,
     `create or replace function ${functionName} returns trigger
 language plpgsql as $$
 declare
@@ -48,11 +67,13 @@ begin
     ${aggregate(pairs('added'))};
   elsif tg_op = 'DELETE' then
     ${aggregate(pairs('removed'))};
+    ${depart(pairs('removed'))};
   else
     ${aggregate(`(${pairs('added')} except ${pairs('removed')}) union (${pairs('removed')} except ${pairs('added')})`)};
+    ${depart(`${pairs('removed')} except ${pairs('added')}`)};
   end if;
   if moved is not null then
-    perform ${jobsSchema}.enqueue('${organizationMembersJob}', jsonb_build_object('members', moved));
+    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('members', moved), group_key => '${relaySendGroup}');
   end if;
   return null;
 end
@@ -65,8 +86,12 @@ $$`,
   ]
 }
 
-/** Drops the triggers from the member table, then the function once no trigger calls it. */
-export const dropMemberTableSql = (table: string) => [...Object.values(memberTriggers).map((name) => `drop trigger if exists ${name} on ${table}`), `drop function if exists ${functionName}`]
+/** Drops the triggers from the member table, then the function once no trigger calls it, and the departures. */
+export const dropMemberTableSql = (table: string) => [
+  ...Object.values(memberTriggers).map((name) => `drop trigger if exists ${name} on ${table}`),
+  `drop function if exists ${functionName}`,
+  `drop table if exists ${departuresTable}`,
+]
 
 /**
  * The tables the triggers stand on, by schema and name, each with whether all three are there and fire (`complete`),

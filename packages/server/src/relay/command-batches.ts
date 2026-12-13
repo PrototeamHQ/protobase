@@ -13,8 +13,9 @@ export type DroppedCommand = { command: RelayCommand; bytes: number }
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 
 /**
- * Commands as the jobs of `relay.send` that carry them, in order, each job's at most `sendJobBytes` as JSON. A command
- * whose request body is over `requestBytes` is left out, in `dropped`: the relay refuses it whatever its tries.
+ * Commands as the jobs of `relay.send` that carry them, in order, each job's at most `sendJobBytes` as JSON. A notice
+ * whose request body is over `requestBytes` is left out, in `dropped`: the relay refuses it whatever its tries. A
+ * members command never is, as the client sends its people in requests of `membersBytes`.
  */
 export const commandBatches = (commands: readonly RelayCommand[], requestBytes: number) => {
   const batches: RelayCommand[][] = []
@@ -22,7 +23,7 @@ export const commandBatches = (commands: readonly RelayCommand[], requestBytes: 
   let batch: RelayCommand[] = []
   let batchBytes = 0
   for (const command of commands) {
-    const request = bytesOf(commandRequest(command).body)
+    const request = command.kind === 'publish' ? bytesOf(commandRequest(command).body) : 0
     if (request > requestBytes) {
       dropped.push({ command, bytes: request })
       continue

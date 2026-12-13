@@ -23,6 +23,11 @@ describe('commandBatches', () => {
     expect(commandBatches([fits, over, after], 1000)).toEqual({ batches: [[fits, after]], dropped: [{ command: over, bytes: 1001 }] })
   })
 
+  it('keeps a join or leave over the request limit, which the client sends in parts', () => {
+    const add = { kind: 'add' as const, channel: 'c/1', users: Array.from({ length: 5000 }, (_, n) => `user-${n}`) }
+    expect(commandBatches([add], 1000)).toEqual({ batches: [[add]], dropped: [] })
+  })
+
   it('starts a new job where the next command would take the job over its size, keeping their order', () => {
     const big = Array.from({ length: 5 }, (_, n) => publishOf(String(n), 200 * 1024))
     const { batches, dropped } = commandBatches(big, 256 * 1024)

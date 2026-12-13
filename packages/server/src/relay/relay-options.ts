@@ -101,10 +101,15 @@ export type RealtimeRelayOptions = {
   /** Turns on presence: the relay reports who is online, away or offline, and the app keeps it in this resource. */
   presence?: RelayPresence
   /**
-   * The relay's request limit for the app, its `limits.request_bytes`: a command over it, which the relay would refuse,
+   * The relay's request limit for the app, its `limits.request_bytes`: a notice over it, which the relay would refuse,
    * is dropped and reported where it is queued. 65536 by default, at most 524288.
    */
   requestBytes?: number
+  /**
+   * `false`: no change of a record is noticed on the channels, which then carry their members' events and who is in
+   * them alone, and pages follow the records over live queries, as they do the resources of no channel. On by default.
+   */
+  notices?: boolean
 }
 
 /** `realtime.relay` with its address, id and keys, the presence key included, from the config or the environment. */
