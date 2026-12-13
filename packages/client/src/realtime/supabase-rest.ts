@@ -3,8 +3,11 @@ import { reportingNoAnswer } from '../network-error'
 /** A table's key and the type of each column its reader may select, which a live read names in `Protobase-Live-Columns`. */
 export type LiveColumns = { key: string[]; columns: Record<string, string> }
 
-/** Why a read gave no live token, as `Protobase-Live-Unavailable` says it: the table, the policy or filter, why, and a hint. */
-export type LiveUnavailable = { table: string; reason: string; hint: string; policy?: string; class?: 'B' | 'C'; filter?: true }
+/**
+ * Why a read gave no live token, as `Protobase-Live-Unavailable` says it: the table, the policy or filter, why, and a
+ * hint; `ended` when the access token's sign-in session ended, which nothing follows.
+ */
+export type LiveUnavailable = { table: string; reason: string; hint: string; policy?: string; class?: 'B' | 'C'; filter?: true; ended?: true }
 
 /** What a live read answered: a token of its rows, or why there is none, and the table's columns once it read the table. */
 export type LiveRead = { token?: string; unavailable?: LiveUnavailable; columns?: LiveColumns }

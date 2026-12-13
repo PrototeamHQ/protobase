@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ViewModel } from '@protobase/schema'
+import { f, resource, type ViewModel } from '@protobase/schema'
 import { appRelaySettings, readRelaySwitch } from './relay-switch'
 import { chatRelay, conversationView, directsModel } from './testing/chat-models'
 
@@ -40,11 +40,15 @@ describe('appRelaySettings', () => {
     expect(appRelaySettings({}, env, appOf(views))?.channels).toEqual({ directs: { members: { field: 'members' } } })
   })
 
-  it('stops on the switch with no channels to derive, naming the switch', () => {
+  it('moves an app without sign-in on the switch for its live resources, with no channels', () => {
+    expect(appRelaySettings(undefined, { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }, { ...appOf([]), signIn: false })?.channels).toEqual({})
+  })
+
+  it('stops on the switch with nothing for the relay to serve, naming the switch', () => {
     const on = { ...env, PROTOBASE_REALTIME_RELAY_ENABLED: 'true' }
-    const stops = 'PROTOBASE_REALTIME_RELAY_ENABLED is true, but the app has no realtime.relay, and no live conversation resource whose page has members, with sign-in'
-    expect(() => appRelaySettings(undefined, on, appOf([conversationView('directs')]))).toThrow(stops)
-    expect(() => appRelaySettings(undefined, on, { ...appOf([conversationView('directs', { members: 'members' })]), signIn: false })).toThrow(stops)
+    expect(() => appRelaySettings(undefined, on, appOf([conversationView('directs')]))).toThrow('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the app has no realtime.relay, and no live conversation resource whose page has members')
+    const quiet = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id).toModel()
+    expect(() => appRelaySettings(undefined, on, { views: [], models: [quiet], signIn: false })).toThrow('PROTOBASE_REALTIME_RELAY_ENABLED is true, but the app has no realtime.relay, and no live resource for the relay to serve its visitors')
   })
 
   it('refuses a switch that is neither true nor false, with realtime.relay too', () => {

@@ -30,8 +30,9 @@ describe('checkRelayOptions', () => {
     for (const requestBytes of [0, 1.5, 524289, 'lots']) expect(() => checkRelayOptions({ ...chatRelay, requestBytes: requestBytes as number })).toThrow('realtime.relay.requestBytes must be a whole number from 1 to 524288')
   })
 
-  it('refuses options without channel resources', () => {
-    expect(() => checkRelayOptions({ ...chatRelay, channels: {} })).toThrow('realtime.relay.channels must name at least one channel resource')
+  it('takes options without channel resources, for an app the relay serves live queries only', () => {
+    expect(checkRelayOptions({ ...chatRelay, channels: {} }).channels).toEqual({})
+    expect(() => checkRelayOptions({ ...chatRelay, channels: [] as never })).toThrow('realtime.relay.channels must be an object of channel resources by name')
   })
 
   it("refuses a channel resource named people, whose channels would be organizations' presence channels", () => {

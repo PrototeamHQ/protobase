@@ -188,7 +188,7 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
     const value = options[key]
     if (typeof value !== 'string' || value.length < minKeyLength) throw new Error(`realtime.relay.${key} or ${realtimeVariables[key]} must be a string of at least ${minKeyLength} characters`)
   }
-  if (typeof options.channels !== 'object' || options.channels === null || Object.keys(options.channels).length === 0) throw new Error('realtime.relay.channels must name at least one channel resource')
+  if (typeof options.channels !== 'object' || options.channels === null || Array.isArray(options.channels)) throw new Error('realtime.relay.channels must be an object of channel resources by name')
   for (const [name, channel] of Object.entries(options.channels)) {
     if (name === peopleChannel) throw new Error(`realtime.relay.channels.${peopleChannel}: ${peopleChannel}/<organization> is the channel of an organization's presence, so no channel resource takes the name ${peopleChannel}`)
     if (!membersShape(channel?.members)) throw new Error(`realtime.relay.channels.${name}.members must be { resource, channel, user } or { field, organization?: 'when-null' }`)

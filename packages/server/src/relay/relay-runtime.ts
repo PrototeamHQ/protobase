@@ -28,20 +28,20 @@ import { relayJobs } from './relay-jobs'
 import { relayModels } from './relay-models'
 import { publicChannels } from './public-channels'
 import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
-import { sessionEnd } from './session-end'
+import { appSessionEnd } from './session-end'
 import { ticketRoutes } from './ticket-route'
 
 /**
  * The app's side of the relay: its jobs, the dispatch's hook that hands the relay each batch of changes, the ticket
- * endpoint and, with presence, the endpoint of the relay's presence reports. Needs the app's
- * own sign-in, whose sessions the tickets name, and the schema of its outbox (`changes`), which departures settle against.
+ * endpoint and, with presence, the endpoint of the relay's presence reports. A person's ticket names their session of
+ * the app's own sign-in (`auth`); without it, tickets are for visitors only. `changes` is the schema of its outbox, which
+ * departures settle against.
  */
 export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | undefined, deps: Deps, changes: string) => {
-  if (!auth) throw new Error("relay needs the app's own sign-in (auth), whose sessions its tickets name and end")
   const models = relayModels(options, deps.registry.entries.map((entry) => entry.model))
   // The auth store's member table, when a channel's records reach their whole organization.
-  const organizations = organizationMembersOf(models, auth.names)
-  const ends = sessionEnd(auth)
+  const organizations = organizationMembersOf(models, auth?.names)
+  const ends = appSessionEnd(auth)
   const moves = async (db: Db, pairs: readonly MemberPair[], id: string) => (organizations ? organizationMoves(db, models, organizations, pairs, id) : [])
   const commands = relayClient(options)
   const departures = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? departuresAt(db, pairs) : [])

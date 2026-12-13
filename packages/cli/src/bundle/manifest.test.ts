@@ -57,6 +57,13 @@ describe('parseManifest', () => {
     expect(() => parseManifest({ ...manifest, changes: { resources: { orders: { ...orders, table: 'orders' } } } }, 'm.json')).toThrow('m.json has a changes that is not { resources }')
   })
 
+  it("keeps the config module's SHA-256, and refuses anything else as it", () => {
+    const access = 'ab'.repeat(32)
+    expect(parseManifest({ ...manifest, access }, 'm.json')).toEqual({ ...manifest, access })
+    expect(() => parseManifest({ ...manifest, access: 'AB'.repeat(32) }, 'm.json')).toThrow('m.json has an access that is no SHA-256 in hex')
+    expect(() => parseManifest({ ...manifest, access: 1 }, 'm.json')).toThrow('m.json has an access that is no SHA-256 in hex')
+  })
+
   it('keeps when the bundle and its shell were built', () => {
     const built = { ...manifest, builtAt: 1_800_000_000_000, shell: { ...shell, builtAt: 1_700_000_000_000 } }
     expect(parseManifest(built, 'm.json')).toEqual(built)

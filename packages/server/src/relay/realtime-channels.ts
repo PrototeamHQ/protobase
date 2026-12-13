@@ -29,15 +29,26 @@ export const defaultRelayChannels = ({ views, models }: Pick<RelayApp, 'views' |
   return Object.fromEntries([...fields].map(([resource, field]) => [resource, { members: { field } }]))
 }
 
+// An app without sign-in has visitors only, who are no one's members: its channels are the open ones it declares, and
+// it can be moved to the relay with a live resource, whose pages follow their list and record queries over it.
+const visitorChannels = (declared: RealtimeRelayOptions | undefined, models: readonly ResourceModel[]) => {
+  const channels = declared?.channels ?? {}
+  const listing = Object.keys(channels).find((name) => channels[name]?.members !== undefined)
+  if (listing !== undefined) throw new Error(`realtime.relay.channels.${listing} has members, but the app has no sign-in of its own for anyone to be one: without sign-in, a channel is open`)
+  if (declared || models.some((model) => model.live)) return channels
+  return
+}
+
 /**
- * The channels of the relay the app uses or can be moved to: `realtime.relay`'s, else the defaults. Undefined when the
- * app cannot use the relay: no `realtime.relay`, and no sign-in, whose sessions tickets name, or no default channel.
+ * The channels of the relay the app uses or can be moved to. With sign-in: `realtime.relay`'s, else the defaults,
+ * undefined without a default channel. Without sign-in, for its visitors: `realtime.relay`'s open channels, none when it
+ * declares none, and undefined when it has neither `realtime.relay` nor a live resource; a channel with members stops it.
  * It decides whether `protobase migration` writes the relay's part, the build's manifest entry, and what the
  * platform's switch turns on.
  */
 export const appRelayChannels = (declared: RealtimeRelayOptions | undefined, app: RelayApp) => {
+  if (!app.signIn) return visitorChannels(declared, app.models)
   if (declared) return declared.channels ?? defaultRelayChannels(app)
-  if (!app.signIn) return
   const derived = defaultRelayChannels(app)
   return Object.keys(derived).length > 0 ? derived : undefined
 }

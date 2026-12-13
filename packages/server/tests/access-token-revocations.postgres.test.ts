@@ -15,7 +15,7 @@ import { liveTokenSeconds } from '../src/live/token/live-subject'
 import { storeNames } from '../src/better-auth/store/store-names'
 import { relayModule } from '../src/relay/relay-module'
 import { relayInput } from '../src/relay/relay-targets'
-import { relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
+import { liveAccessSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { moduleDifference } from '../src/schema-modules/module-difference'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 
@@ -83,7 +83,10 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('personal access tokens 
     await db.exec(relaySchemaSql(auth, channels, [rooms.toModel()]))
     // As the changes service's migration creates it.
     await db.exec('create table changes.revocations (sid text not null, exp bigint not null)')
-    app = createAdmin({ resources: [rooms], db: db.db, authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles), auth, realtime: { relay: { url: 'http://127.0.0.1:9', app: 'chat', ...keys, channels } }, options: { roles } })
+    // The access id the live tokens carry, which a release's migrate records.
+    await db.exec(liveAccessSchemaSql())
+    await db.exec("insert into relay.live_access (id, config) values ('a1', '')")
+    app = createAdmin({ resources: [rooms], db: db.db, authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles), auth, realtime: { relay: { url: 'http://127.0.0.1:9', app: 'chat', ...keys, channels } }, options: { roles }, liveAccess: 'a1' })
   })
 
   afterAll(async () => {

@@ -59,7 +59,7 @@ Once it read the table, the answer also has `Protobase-Live-Columns`, JSON of th
 
 A caller gets a token for the publishable key alone, as a visitor, or for a person's access token, bound to the sign-in session it names. The secret key gets none, as it is no one's.
 
-Without a token, the answer says why in `Protobase-Live-Unavailable`, as JSON: the `table`, the `policy` and its `class` or `filter: true`, the `reason` and a `hint` on how to write it so it follows. A page reads such a table again instead.
+Without a token, the answer says why in `Protobase-Live-Unavailable`, as JSON: the `table`, the `policy` and its `class` or `filter: true`, the `reason` and a `hint` on how to write it so it follows. A page reads such a table again instead, unless it says `ended: true`: the access token's sign-in session ended, and nothing follows the table for it.
 
 - **A policy that reads other rows** (class B), such as `org_id in (select org_id from members where user_id = auth.uid())`, `exists (...)` or a function of the app's, such as `is_member(org_id)`: a token holds conditions on the row alone, and those rows change without the table's. Put what it reads in a claim of the access token and compare the row with it, or send the table's changes to a private channel with `realtime.broadcast_changes()`.
 - **A policy with no form in the change stream** (class C), such as `published_at <= now()`, `title like 'public:%'`, `data ->> 'kind' = 'a'`, two columns compared, a column under a cast, an order on text, or a comparison of a `real` column or of text under a nondeterministic collation, such as a case-insensitive one: keep the value in a stored generated column, or a column a job sets, and compare that.
