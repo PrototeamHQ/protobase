@@ -75,6 +75,10 @@ export type BundleManifest = {
   // The change model a reader of the database's WAL maps rows by (`bundleChanges`): each resource's table, key, tenant
   // and personal columns. A bundle built before it names none.
   changes?: BundleChanges
+  // The SHA-256 of the config module (`server`), which holds every access rule: the runtime's `migrate` revokes the live
+  // tokens given under the config before when the database holds another (`rotateLiveAccess`). A bundle built before it
+  // names none.
+  access?: string
 }
 
 export const isApiPath = (api: readonly string[], pathname: string) =>
@@ -141,7 +145,7 @@ export type BundleLayout = Omit<BundleManifest, 'protobase'>
 export const parseManifest = (value: unknown, file: string): BundleLayout => {
   const manifest = value as Partial<BundleManifest> | null
   if (manifest?.version !== 3) throw new Error(`${file} is not a version 3 bundle manifest; rebuild it with \`protobase build\``)
-  const { builtAt, server, public: publicDir, api, spa, plugins, theme, shell, icons, native, mobile, nodeModules, migrations, realtime, changes } = manifest
+  const { builtAt, server, public: publicDir, api, spa, plugins, theme, shell, icons, native, mobile, nodeModules, migrations, realtime, changes, access } = manifest
   if (typeof server !== 'string' || typeof publicDir !== 'string' || typeof spa !== 'string' || typeof theme !== 'string' || !isStringList(api)) {
     throw new Error(`${file} needs server, public, spa and theme paths and an api list`)
   }
@@ -157,6 +161,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
   if (migrations !== undefined && typeof migrations !== 'string') throw new Error(`${file} has a migrations that is no path`)
   if (realtime !== undefined && !isRealtime(realtime)) throw new Error(`${file} has a realtime that is not { client_events, open_channels, presence } with its channels, open prefixes and budget, and a presence path and grace`)
   if (changes !== undefined && !isChanges(changes)) throw new Error(`${file} has a changes that is not { resources } with each resource's table, key, tenant and personal columns`)
+  if (access !== undefined && (typeof access !== 'string' || !/^[0-9a-f]{64}$/.test(access))) throw new Error(`${file} has an access that is no SHA-256 in hex`)
   return {
     version: 3,
     ...(builtAt !== undefined && { builtAt }),
@@ -174,6 +179,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
     ...(migrations === undefined ? {} : { migrations }),
     ...(realtime && { realtime }),
     ...(changes && { changes }),
+    ...(access !== undefined && { access }),
   }
 }
 

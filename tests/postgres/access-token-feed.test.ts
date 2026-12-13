@@ -21,7 +21,7 @@ import { createAdmin } from '../../packages/server/src/create-admin'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
 import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
-import { relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
+import { liveAccessSchemaSql, relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { changesBinary } from '../../test-support/changes-binary'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
@@ -92,6 +92,9 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(models))
+    // The access id the live tokens carry, which a release's migrate records.
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec("insert into relay.live_access (id, config) values ('a1', '')")
     await pg.exec(relaySchemaSql(auth, channels, models))
     await pg.exec('create publication protobase_changes for all tables')
 
@@ -126,6 +129,7 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
       auth,
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'shop', ...keys, channels } },
       options: { roles, onUnhandledError: (error) => errors.push(error) },
+      liveAccess: 'a1',
     })
     const appPort = await freePort()
     appUrl = `http://127.0.0.1:${appPort}`

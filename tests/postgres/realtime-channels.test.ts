@@ -21,6 +21,7 @@ import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
 import { broadcastChangesFunctionSql, broadcastsSchemaSql, sendFunctionSql } from '../../packages/server/src/realtime/broadcasts-schema-sql'
 import { supabaseChannelPrefixes } from '../../packages/server/src/relay/supabase-channels'
+import { liveAccessSchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { changesBinary } from '../../test-support/changes-binary'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
@@ -147,6 +148,9 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
     await pg.exec(tables)
     await pg.exec(`insert into members values ('red', '${people.alice}')`)
     await pg.exec(vaultPolicies(people.alice))
+    // The access id the live tokens carry, which a release's migrate records.
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec("insert into relay.live_access (id, config) values ('a1', '')")
     await pg.exec('create publication protobase_changes for all tables')
 
     dir = await mkdtemp(path.join(tmpdir(), 'realtime-channels-'))
@@ -213,6 +217,7 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'chat', ...keys, channels: { rooms: {} } } },
       files: { storage: false },
       options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
+      liveAccess: 'a1',
     })
     server = createAdaptorServer({ fetch: admin.fetch }) as Server
     await new Promise<void>((resolve, reject) => {

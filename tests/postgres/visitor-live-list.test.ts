@@ -16,6 +16,7 @@ import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
 import { sealLiveToken } from '../../packages/server/src/live/token/live-token'
 import { MissingCredentials } from '../../packages/server/src/problem'
 import { signTicket } from '../../packages/server/src/relay/ticket'
+import { liveAccessSchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { npmWs } from '../../packages/server/tests/support/npm-ws'
 import { changesBinary } from '../../test-support/changes-binary'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -111,6 +112,9 @@ describe.skipIf(!(await logical()))('a visitor of an app without sign-in followi
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(models))
+    // The access id the live tokens carry, which a release's migrate records.
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec("insert into relay.live_access (id, config) values ('a1', '')")
     await pg.exec('create publication protobase_changes for all tables')
 
     // The changes service opens the app's live tokens with the key the app seals them with, derived from the relay's
@@ -144,6 +148,7 @@ describe.skipIf(!(await logical()))('a visitor of an app without sign-in followi
       authenticate: noSignIn,
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'blog', ...keys } },
       options: { roles, onUnhandledError: (error) => errors.push(error) },
+      liveAccess: 'a1',
     })
   })
 
@@ -155,8 +160,12 @@ describe.skipIf(!(await logical()))('a visitor of an app without sign-in followi
       changes.kill()
       await exited
     }
-    // A slot holds the WAL and its database: it goes before the clone does.
-    if (pg) await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    // A slot holds the WAL and its database: it goes before the clone does, once Postgres saw the service leave it.
+    if (pg) {
+      const active = async () => (await sql<{ active: boolean }>`select active from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)).rows[0]?.active
+      await vi.waitFor(async () => expect(await active()).not.toBe(true), { timeout: 10_000, interval: 100 })
+      await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    }
     if (dir) await rm(dir, { recursive: true, force: true })
     await pg?.close()
     expect(errors).toEqual([])
@@ -179,7 +188,7 @@ describe.skipIf(!(await logical()))('a visitor of an app without sign-in followi
     expect(await person.join('live:posts', await liveRead())).toEqual({ status: 'error', reason: 'invalid_live_token' })
 
     const { rows } = await sql<{ snapshot: string }>`select pg_current_snapshot()::text as snapshot`.execute(pg.db)
-    const read = { subs: [{ resource: 'posts' }], fields: ['id', 'title'], snapshot: rows[0]!.snapshot }
+    const read = { subs: [{ resource: 'posts' }], fields: ['id', 'title'], snapshot: rows[0]!.snapshot, access: 'a1' }
     const personToken = await sealLiveToken(await liveTokenKey(keys.ticketKey), 'blog', read, { user: 'u1', session: 's1', expiresAt: new Date(Date.now() + 60_000) })
     const visitor = await connect((await visitorTicket()).ticket)
     expect(await visitor.join('live:posts', personToken!)).toEqual({ status: 'error', reason: 'invalid_live_token' })

@@ -22,7 +22,7 @@ import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
 import { relayClientEvents } from '../src/relay/client-events'
-import { callsSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
+import { callsSchemaSql, liveAccessSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { subscription, type SubscriptionEvent } from '../src/webhooks/subscription'
 import { npmWs } from './support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
@@ -182,6 +182,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await pg.exec(callsSchemaSql())
     // The changes service's table of ended sessions, without which reads give no live token.
     await pg.exec('create table changes.revocations (sid text not null, exp bigint not null)')
+    // The access id the live tokens carry, which a release's migrate records.
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec("insert into relay.live_access (id, config) values ('a1', '')")
 
     const port = await freePort()
     const appPort = await freePort()
@@ -220,6 +223,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
       upgradeWebSocket,
       subscriptions: [subscription('went_offline', { events: ['presences.wentOffline'], run: (event) => void wentOffline.push(event) })],
       options: { roles, onUnhandledError: (error) => errors.push(error) },
+      liveAccess: 'a1',
     })
     // The sockets of the app's functions, such as a call's members, capped as protobase serve caps them.
     const functionSockets = new npmWs.WebSocketServer({ noServer: true })

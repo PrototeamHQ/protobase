@@ -295,6 +295,11 @@ export type CreateAdminInput = {
    * its data is outdated while the replica is disconnected or far behind (see `watchReplica`).
    */
   replica?: ReplicaWatch
+  /**
+   * The live tokens' access id the database holds (`readLiveAccess`), read as the server starts: with the relay, every
+   * live token carries it, and without it reads give none.
+   */
+  liveAccess?: string
 }
 
 // The roles a user can hold, from the auth instance and `defineRoles`; unknown when the app declares neither.
@@ -304,7 +309,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -400,8 +405,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const accessOptions = { ...(options.roles && { roles: options.roles }), ...(options.defaultAccess && { defaultAccess: options.defaultAccess }) }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
   const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp)
-  // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its key.
-  const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
+  // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its
+  // key, and the database holds an access id, which ends the token once a release changes the config code.
+  const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, access: liveAccess, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
   const deps: Deps = {
     db,
     limiter: createLimiter(() => withoutAppPlugins(db, 'the rate limits count every organization in one table')),

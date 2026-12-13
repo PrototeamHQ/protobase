@@ -12,8 +12,9 @@ import { protobaseVersion } from '../version/version'
 
 /**
  * The runtime's `migrate`: applies the migrations the bundle carries to DATABASE_URL with the framework's own steps
- * its protobase.snapshot.json records (see applyMigrations). It loads the bundle's config for the steps' names, and
- * runs no other code of the app. On a failure the error ends the process, which closes the connection.
+ * its protobase.snapshot.json records (see applyMigrations), and gives the live tokens a new access id when the
+ * manifest's `access`, the config module's SHA-256, differs from the one the database holds (`rotateLiveAccess`). It
+ * loads the bundle's config for the steps' names, and runs no other code of the app. On a failure the error ends the process, which closes the connection.
  */
 export const migrateBundle = async (bundle: string, env: Record<string, string | undefined>, out: (text: string) => void) => {
   const file = await bundleConfigFile(bundle)
@@ -34,6 +35,6 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   const framework = await configFramework(await loadBundle(file, 'tool'), migrations, env.DATABASE_URL)
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
-  await applyMigrations(sql, migrations, out, { framework })
+  await applyMigrations(sql, migrations, out, { framework, access: { ...(manifest.access && { config: manifest.access }) } })
   await sql.end()
 }

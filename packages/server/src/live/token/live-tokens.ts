@@ -25,8 +25,9 @@ export type LiveTokens = {
   /** Whom a token would be for, before the read's transaction opens; undefined when the caller gets none. */
   subject: (session: Session) => Promise<LiveSubject | undefined>
   /**
-   * The token for the read, in its REPEATABLE READ transaction; undefined when it cannot be made or is too long, and
-   * while `changes.revocations` is missing, where no sign-out would be recorded to end it.
+   * The token for the read, in its REPEATABLE READ transaction; undefined when it cannot be made or is too long,
+   * while `changes.revocations` is missing, where no sign-out would be recorded to end it, and without the access id
+   * this server read as it started, whose revocation would end it.
    */
   seal: (trx: Db, subject: LiveSubject, read: LiveTokenRead) => Promise<string | undefined>
   /**
@@ -40,15 +41,18 @@ export type LiveTokens = {
 }
 
 /**
- * Live tokens sealed with the key derived from the relay's ticket key, for the app the relay knows as `app`. `keyTypesOf`
- * gives the key types of a resource a relation points at, which its conditions compare by.
+ * Live tokens sealed with the key derived from the relay's ticket key, for the app the relay knows as `app`, each
+ * carrying `access`, the database's access id (`readLiveAccess`), which a release that changes the config code revokes;
+ * none without it.
+ * `keyTypesOf` gives the key types of a resource a relation points at, which its conditions compare by.
  */
-export const liveTokens = (options: { app: string; ticketKey: string; sessionEnd: (id: string) => Promise<Date | undefined>; keyTypesOf: KeyTypesOf }): LiveTokens => {
+export const liveTokens = (options: { app: string; ticketKey: string; access: string | undefined; sessionEnd: (id: string) => Promise<Date | undefined>; keyTypesOf: KeyTypesOf }): LiveTokens => {
   const key = liveTokenKey(options.ticketKey)
   const sealRows: LiveTokens['sealRows'] = async (trx, subject, { fields, ...sub }) => {
+    if (options.access === undefined) return
     const { rows } = await sql<{ snapshot: string; revocable: boolean }>`select pg_current_snapshot()::text as snapshot, ${sql.raw(revocationsTableExists)} as revocable`.execute(trx)
     if (!rows[0]!.revocable) return
-    const claims = { subs: [sub], fields, snapshot: rows[0]!.snapshot }
+    const claims = { subs: [sub], fields, snapshot: rows[0]!.snapshot, access: options.access }
     return sealLiveToken(await key, options.app, claims, subject)
   }
   return {

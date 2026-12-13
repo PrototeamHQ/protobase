@@ -94,6 +94,8 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(relayChannels && app.signIn && { relay: relayInput(relayChannels, app.models, app.authStore) }),
     ...(relayed(app.realtime) && { realtime_relay: noInput }),
     ...(relayChannels && { realtime_broadcasts: noInput }),
+    // The id the relay's live tokens carry, which a release's migrate changes and revokes when the config code changed.
+    ...(relayChannels && { live_access: noInput }),
     ...(sqlSends(app.realtime) && { channel_sends: noInput }),
     ...(app.userTables && { user_tables: noInput }),
     ...(app.unsubscribe && { unsubscribes: noInput }),

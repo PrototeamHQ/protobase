@@ -17,7 +17,7 @@ describe('neededModules', () => {
     expect(ids(app([summarised.toModel()]))).toEqual(['jobs'])
     const thread = resource('thread').table('thread').fields({ id: f.text() }).primaryKey((r) => r.id).live({ reads: ['tickets'] })
     // A live resource of an app without sign-in can move its visitors to the relay, which broadcasts reach.
-    expect(ids(app([tickets.toModel(), thread.toModel()]))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts'])
+    expect(ids(app([tickets.toModel(), thread.toModel()]))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts', 'live_access'])
     const readings = resource('readings').table('readings').fields({ id: f.bigint().readOnly(), taken_at: f.timestamp() }).primaryKey((r) => r.id)
     const hourly = resource('readings_hourly').table('readings_hourly').bucketsOf(readings, { time: (r) => r.taken_at, every: 'hour', by: () => [], late: '2 hours' })
     expect(ids(app([readings.toModel(), hourly.toModel()]))).toEqual(['jobs', 'computed'])
@@ -83,11 +83,11 @@ describe('neededModules', () => {
     const live = tickets.fields({ id: f.integer(), title: f.text(), members: f.json() }).live().toModel()
     const store = settingsStoreNames({})
     const relay = neededModules(app([live], { views: [view], signIn: true, authStore: store }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay', 'realtime_broadcasts', 'limits'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay', 'realtime_broadcasts', 'live_access', 'limits'])
     expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"', session_expires_at: '"expires_at"' })
     expect(relay.relay!.resources.members!.tickets).toMatchObject({ table: { name: 'tickets' }, input: { resource: 'tickets', table: '"tickets"', key: 'id', members: 'members', deleted: '' } })
     // Without sign-in the relay serves the live resource's visitors, and needs nothing of the database.
-    expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts'])
+    expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts', 'live_access'])
     expect(ids(app([tickets.fields({ id: f.integer(), members: f.json() }).toModel()], { views: [view], signIn: true, authStore: store }))).toEqual(['limits'])
   })
 
@@ -95,9 +95,9 @@ describe('neededModules', () => {
     expect(ids(app([tickets.toModel()]))).toEqual([])
     const declared = { realtime: { relay: { channels: { tickets: {} } } } }
     const relay = neededModules(app([tickets.toModel()], { ...declared, signIn: true, authStore: settingsStoreNames({}) }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'relay', 'realtime_broadcasts', 'limits'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'relay', 'realtime_broadcasts', 'live_access', 'limits'])
     expect(relay.relay!.resources).toEqual({ members: {} })
-    expect(ids(app([tickets.toModel()], declared))).toEqual(['jobs', 'realtime_broadcasts'])
+    expect(ids(app([tickets.toModel()], declared))).toEqual(['jobs', 'realtime_broadcasts', 'live_access'])
     expect(() => neededModules(app([tickets.toModel()], { ...declared, signIn: true }))).toThrow("relay needs the app's own sign-in (auth)")
   })
 
@@ -144,7 +144,7 @@ describe('neededModules', () => {
     expect(targets.changes!.names).toEqual({ schema: 'events' })
     expect(targets.changes!.resources.triggers!.tickets).toMatchObject({ table: { name: 'tickets' } })
     expect(Object.keys(neededModules(app([withEvents.history().toModel()])))).toEqual(['jobs', 'changes', 'history'])
-    expect(Object.keys(neededModules(app([tickets.live().toModel()])))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts'])
+    expect(Object.keys(neededModules(app([tickets.live().toModel()])))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts', 'live_access'])
     expect(neededModules(app([tickets.live().toModel()])).notices).toEqual({ names: { schema: 'changes' }, resources: {} })
   })
 
