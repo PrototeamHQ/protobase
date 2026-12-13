@@ -52,6 +52,15 @@ describe('compileReadPlan', () => {
     })
   })
 
+  it('reads every record with no page anywhere when complete, as a document draws them all', () => {
+    const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: Field({ source: 'claimed_at' }) }) }))] })
+    const [tasks, claims] = compileReadPlan(tree, { models, complete: true }).plan.reads
+    expect(tasks).not.toHaveProperty('pageSize')
+    expect(claims).toMatchObject({ kind: 'list', filter: `related(task_id, tasks.id, (status = "open"))` })
+    expect(claims).not.toHaveProperty('pageSize')
+    expect(claims).not.toHaveProperty('limitPer')
+  })
+
   it('nests related() two levels deep, reading all the middle records of the outer ones', () => {
     const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', children: RecordsIterator({ children: Field({ source: 'name' }) }) })
     const tree = Page({ title: 'Tasks', children: [openTasks(ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: steps }) }))] })

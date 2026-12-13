@@ -21,6 +21,9 @@ const problemsOf = (document: DocumentModel, models: Record<string, ResourceMode
   return [...stored, ...problems]
 }
 
+/** The reads a document is drawn with: like a page's, but each holds every record it finds, as a document draws them all. */
+export const documentPlan = (tree: DocumentModel['tree'], models: Record<string, ResourceModel>, resource: string): ReadPlan => compileReadPlan(tree, { models, root: resource, complete: true }).plan
+
 /**
  * Checks the documents and plans their reads: each names a resource, a name no resource has, a renderer of its root, a
  * stored file field when it names one, and fields and relations the resources have. Throws every problem at once.
@@ -44,8 +47,7 @@ export const checkDocuments = (documents: readonly DocumentModel[], models: Reco
     const found = problemsOf(document, models, byRoot)
     problems.push(...found.map((problem) => `${at}: ${problem}`))
     if (found.length > 0) continue
-    const { plan } = compileReadPlan(document.tree, { models, root: document.resource })
-    own.set(document.name, { model: document, plan, renderer: byRoot.get(document.tree.type)! })
+    own.set(document.name, { model: document, plan: documentPlan(document.tree, models, document.resource), renderer: byRoot.get(document.tree.type)! })
     registry.set(document.resource, own)
   }
   if (problems.length > 0) throw new Error(`The documents are not valid:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)

@@ -16,7 +16,7 @@
       ]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
-      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"invoice_id\" as \"invoiceId\", \"t\".\"description\" as \"description\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoice_lines\" as \"t\" where \"t\".\"invoice_id\" = $1 order by \"t\".\"id\" asc limit $2","params":["1","26"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["invoiceId",23],["description",25],["__pb_key0",25]],"rows":[
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"invoice_id\" as \"invoiceId\", \"t\".\"description\" as \"description\", \"t\".\"id\"::text as \"__pb_key0\" from \"invoice_lines\" as \"t\" where \"t\".\"invoice_id\" = $1 order by \"t\".\"id\" asc limit $2","params":["1","51"],"result":{"command":"SELECT","rowCount":2,"columns":[["id",23],["invoiceId",23],["description",25],["__pb_key0",25]],"rows":[
         ["1","1","Bike","1"],
         ["2","1","Lock","2"]
       ]}},

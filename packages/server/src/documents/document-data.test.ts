@@ -1,4 +1,5 @@
 import { compileReadPlan } from '@protobase/layout'
+import { documentPlan } from './check-documents'
 import { describe, expect, it } from 'vitest'
 import type { ToolRecords } from '../assistant/records'
 import { documentData } from './document-data'
@@ -43,5 +44,25 @@ describe('documentData', () => {
     expect(await data.holds("clientId.name = 'Bob'", data.scope)).toBe(false)
     expect(await data.holds('invoice_lines.count > 4', data.scope)).toBe(true)
     expect(asked.map((each) => each.resource)).toEqual(['clients', 'invoice_lines'])
+  })
+
+  it('reads every record of a list inside a record the document reads, past one page and past its perPage', async () => {
+    const asked: Record<string, unknown>[] = []
+    // The client's 30 invoices, ten to a page
+    const clientInvoices = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, clientId: 3, number: `INV-${index + 1}` }))
+    const list: ToolRecords['list'] = async (resource, params = {}) => {
+      if (resource === 'clients') return { items: clients, next_page_token: '' } as never
+      asked.push(params)
+      const start = Number(params.page_token || 0)
+      const size = Math.min(10, Number(params.page_size ?? 10))
+      return { items: clientInvoices.slice(start, start + size), next_page_token: start + size < clientInvoices.length ? String(start + size) : '' } as never
+    }
+    const others = node('ReferenceField', { source: 'clientId', reference: 'clients' }, node('ReferenceManyField', { reference: 'invoices', target: 'clientId', perPage: 5 }, node('RecordsIterator', {}, node('TextField', { source: 'number' }))))
+    const plan = documentPlan(node('Document', { resource: 'invoices' }, others), models, 'invoices')
+    const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never }, models, plan, resource: 'invoices', record: invoice })
+    const client = data.rows('/children/0', data.scope)[0]!
+    const scope = { ...data.scope, stack: [{ record: client }] } as never
+    expect(data.rows('/children/0/children/0', scope)).toHaveLength(30)
+    expect(asked.every((params) => params.limit_per === undefined)).toBe(true)
   })
 })

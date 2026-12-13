@@ -5,9 +5,9 @@ import type { Row } from '../types'
 import type { DocumentData } from './document-renderer'
 import { recordLoader } from './record-loader'
 
-// What a renderer draws one record's document from: its read plan run under the caller's access, every page of a list
-// of the document's own record, so a document draws all of its lines, and its conditions decided, a path through a relation reading the record
-// it points at.
+// What a renderer draws one record's document from: its read plan run under the caller's access, every page of each
+// list, so a document draws all of its lines, however deep, and its conditions decided, a path through a relation
+// reading the record it points at.
 
 type Records = Pick<ToolRecords, 'list' | 'aggregate'>
 
@@ -22,14 +22,14 @@ const readAll = async (records: Records, read: PlanRead): Promise<PlanResult> =>
     const page = await records.list(read.resource, { ...(filter && { filter }), page_size: 1, count: 'exact', ...(read.fields && { fields: read.fields }) })
     return { rows: [], total: page.total_size ?? page.total_size_estimate }
   }
-  const params = { ...(filter && { filter }), ...(read.orderBy && { order_by: read.orderBy }), ...(read.fields && { fields: read.fields }), ...(read.limitPer && { limit_per: `${read.limitPer.field}:${read.limitPer.count}` }) }
+  const params = { ...(filter && { filter }), ...(read.orderBy && { order_by: read.orderBy }), ...(read.fields && { fields: read.fields }) }
   const rows: Row[] = []
   let token = ''
   do {
     const page = await records.list(read.resource, { ...params, ...(read.pageSize !== undefined && { page_size: read.pageSize }), ...(token && { page_token: token }) })
     rows.push(...page.items)
-    // A read inside the records of another holds each one's rows in one page, as a page's does
-    token = read.split || read.limitPer ? '' : page.next_page_token
+    // A document's reads hold every record they find, a read inside the records of another too
+    token = page.next_page_token
   } while (token !== '')
   return { rows }
 }
