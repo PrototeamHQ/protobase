@@ -116,6 +116,16 @@ describe('the deploy guide\'s self-hosted template', () => {
     expect(upgrade).toContain('docker compose pull --ignore-buildable\n')
     expect(upgrade).toContain('docker compose run --rm changes-migrate\n')
   })
+
+  it('gives an install from before the relay, once, what the init file gives only an empty volume', () => {
+    const upgrade = section.slice(section.indexOf('### Upgrade'))
+    expect(upgrade).toContain('docker compose up -d postgres')
+    expect(upgrade).toContain("psql -U postgres -d app -c 'alter role app replication' -c 'create publication protobase_changes for all tables'")
+  })
+
+  it('tunnels the relay\'s port with the app\'s, where the template points pages at it', () => {
+    expect(section).toContain('ssh -L 8787:localhost:8787 -L 4000:localhost:4000 <server>')
+  })
 })
 
 describe('the docs\' runtime examples', () => {
