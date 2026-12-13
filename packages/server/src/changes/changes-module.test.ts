@@ -113,6 +113,15 @@ describe('the change capture module', () => {
     expect(Object.keys(taken.model.resources!.triggers!)).toEqual(['fresh'])
     expect(moduleDifference(changesModule, input([tickets.events((e) => e.crud()).toModel()]), taken.model).sql).toContain("-- The triggers that capture the changes of tickets.\n")
   })
+  it('writes no kept triggers on a table only the change stream serves, however its resources qualify it', () => {
+    const parcels = resource('parcels').table('parcels').fields({ id: f.integer(), status: f.text() }).primaryKey((r) => r.id)
+    const streamed = resource('open_parcels').table('public.parcels').fields({ id: f.integer() }).primaryKey((r) => r.id).live({ triggers: false }).toModel()
+    const captured = refunds.events((e) => e.crud()).toModel()
+    const first = moduleDifference(changesModule, input([parcels.history().toModel(), captured]), undefined)
+    const streamOnly = moduleDifference(changesModule, input([parcels.toModel(), streamed, captured]), first.model)
+    const changed = parcels.fields({ id: f.integer(), status: f.text(), note: f.text().optional() }).toModel()
+    expect(moduleDifference(changesModule, input([changed, streamed, captured]), streamOnly.model).sql ?? '').not.toContain('create trigger')
+  })
   it('logs whole old rows of a table a live resource shares with a captured one, which keeps its triggers', () => {
     const live = resource('open_orders').table('sales.orders').fields({ id: f.integer(), status: f.text() }).primaryKey((r) => r.id).live({ triggers: false }).toModel()
     const { model, sql } = moduleDifference(changesModule, input([orders.history().toModel(), live]), undefined)
