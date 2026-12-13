@@ -1,5 +1,3 @@
-import type { MembersCommand } from './relay-commands'
-
 const encoder = new TextEncoder()
 const bytesOf = (value: unknown) => encoder.encode(JSON.stringify(value)).length
 
@@ -7,9 +5,9 @@ const bytesOf = (value: unknown) => encoder.encode(JSON.stringify(value)).length
  * A join or leave as the commands that carry its people in order, each one's request body, `{ channel, users }` as
  * JSON, at most `requestBytes`. `undefined` when one person's body alone is over it, which the relay refuses on every try.
  */
-export const membersParts = (command: MembersCommand, requestBytes: number): MembersCommand[] | undefined => {
+export const membersParts = <Command extends { channel: string; users: readonly string[] }>(command: Command, requestBytes: number): Command[] | undefined => {
   const envelope = bytesOf({ channel: command.channel, users: [] })
-  const parts: MembersCommand[] = []
+  const parts: Command[] = []
   let users: string[] = []
   let bytes = envelope
   for (const user of command.users) {
