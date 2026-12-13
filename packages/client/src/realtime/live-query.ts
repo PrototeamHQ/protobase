@@ -36,7 +36,8 @@ const readFailure = (error: unknown) => {
  * change heard of when the token expires or `join` is called again, as after a reconnect, and from a new read when the
  * changes service no longer has every change since then, or revoked the query, as when a release changed the app's
  * access rules; a query revoked again and again waits `rejoinMs` first (`rejoinLimit`), and one whose sign-in session
- * ended fails, as its read is refused or says so (`ended`). A join that a later one overtook changes nothing.
+ * ended fails, as its read is refused or says so (`ended`). A join that a later one overtook changes nothing, and a
+ * join cancels the wait.
  */
 export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, onFailed, onUnavailable, rejoinMs = 30_000 }: LiveQueryOptions) => {
   let cursor: string | undefined
@@ -47,6 +48,7 @@ export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, 
 
   const join = async () => {
     const current = ++attempt
+    clearTimeout(waiting)
     const answer = await read().catch(readFailure)
     if (stopped || current !== attempt) return
     if ('failed' in answer) return onFailed(answer.failed)
@@ -79,7 +81,8 @@ export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, 
     // to hear, so it starts from a new read.
     if (payload.reason !== 'expired') cursor = undefined
     if (payload.reason === 'revoked' && !rejoins()) {
-      clearTimeout(waiting)
+      // A join under way would end the wait it did not start, and the query's joined state with it.
+      attempt += 1
       waiting = setTimeout(() => void join(), rejoinMs)
       return
     }

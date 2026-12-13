@@ -123,6 +123,8 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
     // to hear, so it starts from a new read.
     topic.cursor = undefined
     if (payload.reason === 'revoked' && !topic.rejoins()) {
+      // A join under way, as one whose reply came with this close, would end the poll: the poll's own joins win.
+      topic.attempt += 1
       topic.retry = true
       return poll(topic)
     }

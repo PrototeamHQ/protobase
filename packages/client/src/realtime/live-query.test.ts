@@ -78,6 +78,22 @@ describe('liveQuery', () => {
     expect(heard.unavailable).toEqual([])
   })
 
+  it('drops the wait of a revoked query once it joins again sooner, as after a reconnect', async () => {
+    vi.useFakeTimers()
+    const { query, joins } = setup({ reads: Array.from({ length: 6 }, (_, i) => ({ token: `t${i + 1}` })) })
+    await query.join()
+    for (const expected of [2, 3, 4]) {
+      query.hear('phx_close', { reason: 'revoked' })
+      await vi.waitFor(() => expect(joins).toHaveLength(expected))
+    }
+    query.hear('phx_close', { reason: 'revoked' })
+    await query.join()
+    expect(joins).toHaveLength(5)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(joins).toHaveLength(5)
+    vi.useRealTimers()
+  })
+
   it('waits before it joins again once revoked again and again, as while an older server still serves', async () => {
     vi.useFakeTimers()
     const { query, joins } = setup({ reads: Array.from({ length: 6 }, (_, i) => ({ token: `t${i + 1}` })) })
