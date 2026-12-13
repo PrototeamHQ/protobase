@@ -1,4 +1,3 @@
-import { sql } from 'kysely'
 import { defineJob } from '../jobs/define-job'
 import type { Db } from '@protobase/query'
 import { commandBatches, droppedError } from './command-batches'
@@ -9,6 +8,12 @@ import { closeSessionsJob } from './sessions-sql'
 
 /** The group the relay's commands run in, one job at a time, in the order the dispatches queued them. */
 const sendGroup = 'relay'
+
+/** The people one `relay.send` job moves, so a statement that moves many queues jobs well under the payload limit. */
+export const membersPerSend = 1000
+
+/** A dispatch's commands, or people to move in or out of their organizations' channels, read as the job runs. */
+type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[]; id: string }
 
 type RelayJobsInput = {
   client: Pick<RelayClient, 'send' | 'closeSession'>
@@ -29,25 +34,25 @@ type RelayJobsInput = {
  *   one's commands within `sendJobBytes`. A relay that is down holds back the later ones, which keep trying, once a
  *   minute at most; every command is idempotent, so a retry sends them all again. A command the relay refuses is
  *   reported and passed over, and one over its request limit is dropped and reported as it is queued, since the relay
- *   would refuse it on every try.
+ *   would refuse it on every try. A job of people to move reads who is a member as it runs, so as the group's jobs
+ *   run one at a time across workers, the last one to run reads the last change, whatever order they were queued in.
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
- * - `relay.organization-members`, which a change of the auth store's member table queues: it queues the commands that
- *   move those people in or out of the organization-wide channels, after the sends queued before it. One runs at a
- *   time across workers, so a job that read who is a member before a later change never queues its commands after
- *   that change's.
+ * - `relay.organization-members`, which a change of the auth store's member table queues: it queues those people as
+ *   `relay.send` jobs of `membersPerSend`, after the sends queued before it, which move them in or out of the
+ *   organization-wide channels.
  */
 export const relayJobs = ({ client, sessionEnd, report, moves, requestBytes }: RelayJobsInput) => {
-  const send = defineJob<{ commands: RelayCommand[] }>({
+  const send = defineJob<SendPayload>({
     name: 'relay.send',
     ordered: true,
     maxAttempts: 1_000_000,
     retryDelay: '1 second',
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
-    run: async ({ commands }) => {
-      for (const command of commands) {
+    run: async (payload, { db }) => {
+      for (const command of 'commands' in payload ? payload.commands : await movesNow(db, payload.members, payload.id)) {
         await client.send(command).catch((error: unknown) => {
           if (!(error instanceof RelayRefusal)) throw error
           report(error)
@@ -80,13 +85,11 @@ export const relayJobs = ({ client, sessionEnd, report, moves, requestBytes }: R
   const organizationMembers = defineJob<{ members: MemberPair[] }>({
     name: organizationMembersJob,
     retryDelay: '5 seconds',
-    // Read and queued in a transaction that starts once the lock is held, after the last job's committed: pg-boss
-    // runs a group's jobs by their transaction's start, so its sends go after that job's.
-    run: async ({ members }, { db, job }) =>
-      db.transaction().execute(async (lock) => {
-        await sql`select pg_advisory_xact_lock(hashtextextended(${organizationMembersJob}, 0))`.execute(lock)
-        await db.transaction().execute(async (trx) => queue(trx, await moves(trx, members, job.id)))
-      }),
+    // Each job's `joined` ids start from its own id, apart from those of a channel's later groups of people.
+    run: async ({ members }, { db, job }) => {
+      const groups = Array.from({ length: Math.ceil(members.length / membersPerSend) }, (_, index) => members.slice(index * membersPerSend, (index + 1) * membersPerSend))
+      await send.enqueueMany(db, groups.map((group, index) => ({ payload: { members: group, id: index === 0 ? job.id : `${job.id}/${index}` }, options: { group: sendGroup } })))
+    },
   })
 
   // The commands in jobs of bounded size, reporting at once those the relay would refuse.
@@ -94,6 +97,13 @@ export const relayJobs = ({ client, sessionEnd, report, moves, requestBytes }: R
     const { batches, dropped } = commandBatches(commands, requestBytes)
     if (dropped.length > 0) report(droppedError(dropped, requestBytes))
     await send.enqueueMany(db, batches.map((batch) => ({ payload: { commands: batch }, options: { group: sendGroup } })))
+  }
+
+  // The commands that move these people as they are now, without those the relay would refuse, reported.
+  const movesNow = async (db: Db, members: readonly MemberPair[], id: string) => {
+    const { batches, dropped } = commandBatches(await moves(db, members, id), requestBytes)
+    if (dropped.length > 0) report(droppedError(dropped, requestBytes))
+    return batches.flat()
   }
 
   return {
