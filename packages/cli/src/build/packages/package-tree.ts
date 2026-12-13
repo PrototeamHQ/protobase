@@ -19,9 +19,9 @@ const lookupPath = (dest: string, name: string) => {
 const runsOnTarget = (json: PackageJson) => !isPlatformPackage(json) || packageTargets(json).length > 0
 
 // The imported packages and every package they need at runtime (dependencies, and optional ones that are installed),
-// laid out as one node_modules folder: each at the top, unless another version is there already, then under the
+// but those the serve runtime supplies (`supplied`), such as the @protobase packages, laid out as one node_modules folder: each at the top, unless another version is there already, then under the
 // package that needs it. Node's resolution then finds from every package what it found where they are installed.
-export const packageTree = async (imports: NativeImport[]): Promise<PlacedPackage[]> => {
+export const packageTree = async (imports: NativeImport[], supplied: ReadonlySet<string> = new Set()): Promise<PlacedPackage[]> => {
   const placed = new Map<string, string>()
   const tree: PlacedPackage[] = []
   const place = (pkg: PlacedPackage) => {
@@ -43,6 +43,7 @@ export const packageTree = async (imports: NativeImport[]): Promise<PlacedPackag
     const parent = tree[i]!
     const optional = parent.json.optionalDependencies ?? {}
     for (const name of new Set([...Object.keys(parent.json.dependencies ?? {}), ...Object.keys(optional)])) {
+      if (supplied.has(name)) continue
       const dir = await findPackageDir(name, parent.dir)
       if (!dir && name in optional) continue
       if (!dir) throw new Error(`${name}, which ${parent.name} needs, is not installed`)

@@ -14,7 +14,6 @@ export const hostModuleIds = [
   '@protobase/layout/jsx-runtime',
   '@protobase/query',
   '@protobase/server',
-  '@protobase/server/pdf',
   '@protobase/workflows/plugin',
   ...lazyHostModuleIds,
   'kysely',

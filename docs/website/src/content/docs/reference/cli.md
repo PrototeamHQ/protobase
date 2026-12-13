@@ -350,15 +350,12 @@ The modules the app shares with plugins, `react`, `react/jsx-runtime`, `react-do
   | `better-auth`, `hono`, `jose`, `zod`, `aip-parsers`, `@hono/node-server`, `@scalar/hono-api-reference` | the main entry of each other dependency the `@protobase` packages run on the server |
   | `hono/cors`, `hono/http-exception`, `hono/validator` | Hono middleware for [API functions](/guides/api-functions/) |
   | `react`, `react/jsx-runtime`, `@react-email/render` | what [email templates](/reference/email/#in-a-bundle) render with, so a template's component and the renderer share one React |
-  | `@protobase/server/pdf` | React PDF's components, which [PDF documents](/reference/pdf/#in-a-bundle) are built from; `definePdf` renders them with the runtime's React PDF, loaded on the first document rendered |
   | `@protobase/server/email` | the [look of Protobase's own mail](/reference/email/#the-look-of-protobases-own-mail), loaded when the bundle first imports it rather than when the runtime starts |
 
   `react-email` is a dependency of `@protobase/server` that the runtime does not supply: the server loads it only to send its own mail, or for `@protobase/server/email`, so a config that imports it inlines its own copy, like any other package.
 
-  `@react-pdf/renderer` is a dependency of `@protobase/server` that the runtime keeps to itself: a config imports React PDF's components from `@protobase/server/pdf` instead.
-
-  Importing any other `@protobase` package or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as `react-email` does with `tailwindcss`, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.
-- Packages with a native add-on stay imports too, and the bundle carries them in `node_modules/` (see [Native packages](#native-packages)). Node's built-in modules stay imports.
+  Importing any other `@protobase` package the runtime is built from or dependency of one (`@protobase/ui`, `react-dom`, `better-auth/plugins`, `zod/v4`, ...) fails the build with this list, also from inside an inlined package, when the finished bundle still imports it: an inlined package may re-export a module that imports one, as `react-email` does with `tailwindcss`, as long as the project leaves that export unused. The runtime supplies them at its own versions, whichever the project installed. The list is `packages/cli/src/serve/host-module-ids.ts`, and each release of `@protobase/cli` publishes it as `@protobase/cli/host-modules.json`, a JSON array of the module names, so a host reads the list of the version that serves a bundle without running it; the set of packages comes from the `package.json` of `@protobase/cli` and of every `@protobase` package it depends on.
+- Packages with a native add-on stay imports too, and the bundle carries them in `node_modules/` (see [Native packages](#native-packages)), as it carries a package that asks to be loaded from disk (see [Packages loaded from disk](#packages-loaded-from-disk)). Node's built-in modules stay imports.
 - Everything else (the project's files and its other packages) is inlined. Nothing is minified.
 - Layout files (`@jsxImportSource @protobase/layout`) compile to calls of `@protobase/layout/jsx-runtime`, for production whatever `NODE_ENV` says. The build refuses one with a function, class, `new` value or hook in its JSX, naming the file, line and column ([what a layout may hold](/reference/layouts/#what-a-layout-may-hold)).
 - It exports the configs as they are, not called: `own` (the project's), `extensions` and `packages`. The serve runtime reads the configs again, a config function called with `command: 'serve'` and the host's environment, merges them as `protobase dev` does and builds the app from them.
@@ -403,6 +400,10 @@ docker run --rm -p 127.0.0.1:8787:8787 -e DATABASE_URL -e PROTOBASE_URL -e PROTO
   -v "$PWD/dist:/app:ro" -v "$PWD/protobase-serve.js:/opt/protobase/protobase-serve.js:ro" \
   protobase-run --no-install /opt/protobase/protobase-serve.js /app/protobase.config.js
 ```
+
+### Packages loaded from disk
+
+A package whose `package.json` says `"protobase": { "inline": false }` is never inlined: it stays an import, and the bundle carries it and what it needs in `node_modules/`, as it carries a [native package](#native-packages). A package does this when it reads files of its own or of its dependencies at runtime, which an inlined copy no longer has beside it, as `@protobase/documents` does through React PDF's fonts and Unicode data. Packages the runtime supplies stay the runtime's: the bundle does not carry a copy of them.
 
 ## `types`
 

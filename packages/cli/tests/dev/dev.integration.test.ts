@@ -47,8 +47,8 @@ const untilReady = (child: ChildProcess) =>
 
 // A function that answers a PDF document, as `definePdf` renders it with React PDF.
 const receiptFunction = `import { createElement as h } from 'react'
-import { defineFunction, definePdf } from '@protobase/server'
-import { Document, Page, Text } from '@protobase/server/pdf'
+import { defineFunction } from '@protobase/server'
+import { definePdf, Document, Page, Text } from '@protobase/documents/pdf'
 const receipt = definePdf({ name: 'receipt', component: ({ number }: { number: string }) => h(Document, null, h(Page, null, h(Text, null, \`Receipt \${number}\`))) })
 export default defineFunction(async (request) => new Response(await receipt.render({ number: new URL(request.url).pathname.slice(1) }), { headers: { 'content-type': 'application/pdf' } }))
 `
