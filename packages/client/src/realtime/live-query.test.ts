@@ -68,6 +68,16 @@ describe('liveQuery', () => {
     await vi.waitFor(() => expect(heard.failed).toEqual(['the sign-in session ended']))
   })
 
+  it('fails when the read says the sign-in session ended, instead of reading the table again', async () => {
+    const ended = { table: 'public.docs', reason: 'the access token names no sign-in session that is still open', hint: 'Sign in again.', ended: true as const }
+    const { query, joins, heard } = setup({ reads: [{ token: 't1', columns }, { unavailable: ended }] })
+    await query.join()
+    query.hear('phx_close', { reason: 'revoked' })
+    await vi.waitFor(() => expect(heard.failed).toEqual([ended.reason]))
+    expect(joins).toHaveLength(1)
+    expect(heard.unavailable).toEqual([])
+  })
+
   it('waits before it joins again once revoked again and again, as while an older server still serves', async () => {
     vi.useFakeTimers()
     const { query, joins } = setup({ reads: Array.from({ length: 6 }, (_, i) => ({ token: `t${i + 1}` })) })

@@ -38,7 +38,7 @@ export const callerSubject = async (liveTokens: LiveTokens, caller: Caller, tabl
   if (caller.role === 'app') return { unavailable: callerUnavailable(table, 'the secret key is the app’s own, no one’s, and gets no live token', 'Read with the publishable key, and a person’s access token when someone is signed in.') }
   const session = caller.claims.session_id
   const subject = typeof session === 'string' && session !== '' ? await liveTokens.sessionSubject(String(caller.claims.sub), session) : undefined
-  return subject ?? { unavailable: callerUnavailable(table, 'the access token names no sign-in session that is still open', 'Sign in again.') }
+  return subject ?? { unavailable: { ...callerUnavailable(table, 'the access token names no sign-in session that is still open', 'Sign in again.'), ended: true } }
 }
 
 /**

@@ -36,7 +36,7 @@ const readFailure = (error: unknown) => {
  * change heard of when the token expires or `join` is called again, as after a reconnect, and from a new read when the
  * changes service no longer has every change since then, or revoked the query, as when a release changed the app's
  * access rules; a query revoked again and again waits `rejoinMs` first (`rejoinLimit`), and one whose sign-in session
- * ended fails, as its read is refused. A join that a later one overtook changes nothing.
+ * ended fails, as its read is refused or says so (`ended`). A join that a later one overtook changes nothing.
  */
 export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, onFailed, onUnavailable, rejoinMs = 30_000 }: LiveQueryOptions) => {
   let cursor: string | undefined
@@ -50,6 +50,7 @@ export const liveQuery = ({ relay, topic, read, onColumns, onChanges, onJoined, 
     const answer = await read().catch(readFailure)
     if (stopped || current !== attempt) return
     if ('failed' in answer) return onFailed(answer.failed)
+    if (answer.unavailable?.ended) return onFailed(answer.unavailable.reason)
     if (answer.columns) onColumns(answer.columns)
     if (!answer.token) return onUnavailable(answer.unavailable ?? { table: '', reason: 'the read gave no live token', hint: '' })
     const refusal = await relay.joinLive(topic, { live: answer.token, ...(cursor !== undefined && { cursor }) }).then(
