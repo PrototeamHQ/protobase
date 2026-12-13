@@ -13,7 +13,8 @@ describe('supabaseApiSettings', () => {
     expect(supabaseApiSettings({ rpc: ['add', 'todo_count', 'add'] })).toEqual({ rpc: new Set(['add', 'todo_count']) })
   })
 
-  it('stops on a name that is not one', () => {
-    expect(() => supabaseApiSettings({ rpc: ['add', ' ', 'public.add '] })).toThrow('supabaseApi.rpc names functions of the public schema by name; these are not one: " ", "public.add "')
+  it('stops on a name that is not one, and keeps any other as it is, spaces included', () => {
+    expect(() => supabaseApiSettings({ rpc: ['add', '', 7 as never] })).toThrow('supabaseApi.rpc names functions of the public schema by name; these are not one: "", 7')
+    expect(supabaseApiSettings({ rpc: ['add ', ' '] })?.rpc).toEqual(new Set(['add ', ' ']))
   })
 })

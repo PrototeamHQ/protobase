@@ -15,7 +15,8 @@ export const supabaseApiKey = 'supabaseApi'
 export const supabaseApiSettings = (option: SupabaseApiOptions | undefined): SupabaseApi | undefined => {
   if (!option) return
   const rpc = option === true ? [] : (option.rpc ?? [])
-  const wrong = rpc.filter((name) => typeof name !== 'string' || name.trim() === '' || name !== name.trim())
+  // Any other text is a name: Postgres takes spaces, and any other character, in a quoted identifier.
+  const wrong = rpc.filter((name) => typeof name !== 'string' || name === '')
   if (wrong.length > 0) throw new Error(`${supabaseApiKey}.rpc names functions of the public schema by name; these are not one: ${wrong.map((name) => JSON.stringify(name)).join(', ')}`)
   return { rpc: new Set(rpc) }
 }
