@@ -1477,6 +1477,7 @@ export type ActionRun =
        * the server makes it a `link` to the record's address with `document`, so the app draws it as any link.
        */
       kind: 'open'
+      /** The name of the record's document, as `document(name, ...)` in the config gives it. */
       document: string
     }
   | {
