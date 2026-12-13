@@ -101,13 +101,20 @@ describe('the deploy guide\'s self-hosted template', () => {
     expect(caddyfile[1]).toContain('reverse_proxy 127.0.0.1:8787')
     expect(caddyfile.index).toBeLessThan(firstAdmin)
     const after = section.slice(caddyfile.index, firstAdmin)
-    expect(after).toMatch(/PROTOBASE_URL=https:\/\/[^`]*` in `app\.env` and run `docker compose up -d`/)
+    // The relay allows pages only from the origin its entry holds, so the new address needs a new entry and relay.
+    expect(after).toMatch(/PROTOBASE_URL=https:\/\/[^`]*` in `app\.env`[^\n]*write `relay-apps\.json` again[^\n]*run `docker compose up -d` and `docker compose up -d --force-recreate --no-deps relay`/)
     expect(after).toMatch(/append the client's address to `X-Forwarded-For` \(see \[Client addresses\]\(\/reference\/auth\/#client-addresses\)\)/)
   })
 
   it('has the first admin sign in at the https address once the proxy is in front', () => {
     const firstAdmin = section.slice(section.indexOf('### First admin'), section.indexOf('### Upgrade'))
     expect(firstAdmin).toMatch(/open the address in `PROTOBASE_URL`[^\n]*`https:\/\/app\.example\.com` once the proxy is in front/)
+  })
+
+  it('upgrades pulling only the images compose cannot build, as no registry has protobase-changes\' own', () => {
+    const upgrade = section.slice(section.indexOf('### Upgrade'))
+    expect(upgrade).toContain('docker compose pull --ignore-buildable\n')
+    expect(upgrade).toContain('docker compose run --rm changes-migrate\n')
   })
 })
 

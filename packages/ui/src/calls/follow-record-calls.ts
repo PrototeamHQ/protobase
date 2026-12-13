@@ -5,8 +5,11 @@ import type { RelayContextValue } from '../relay/relay-context'
 /** What following a record's calls does with what it hears: takes the calls the server sent, or reads them again. */
 export type CallsFollower = { set: (items: RecordCall[]) => void; reread: () => void }
 
-/** Which channel carries a record's calls to the page: `app` says the app has a relay, `context` is the page's, undefined for a visitor. */
-export type CallsTransport = { app: boolean; context: RelayContextValue | undefined }
+/**
+ * Which channel carries a record's calls to the page: `relay` says the app's relay carries its resource's calls, as
+ * `/meta` names, `context` is the page's relay, undefined for a visitor.
+ */
+export type CallsTransport = { relay: boolean; context: RelayContextValue | undefined }
 
 // The record's own channel, on the one socket the page shares for every channel it holds. Read again whenever the
 // channel joins, as after a lost connection.
@@ -35,11 +38,12 @@ const overRelay = ({ relay, store }: RelayContextValue, channel: string, followe
 }
 
 /**
- * Follows a record's calls until the returned function is called: over the realtime relay in an app with one, which
- * never joins the record's own channel, so not at all for a visitor there; over the record's own channel otherwise.
+ * Follows a record's calls until the returned function is called: over the realtime relay when it carries the record's
+ * resource's calls, which never joins the record's own channel, so not at all for a visitor there; over the record's
+ * own channel otherwise, a resource the relay has no channel with members of included.
  */
 export const followRecordCalls = (client: Client, transport: CallsTransport, resource: string, key: string, follower: CallsFollower) => {
-  if (!transport.app) return overRecordChannel(client, resource, key, follower)
+  if (!transport.relay) return overRecordChannel(client, resource, key, follower)
   if (!transport.context) return () => {}
   return overRelay(transport.context, `${resource}/${key}`, follower)
 }

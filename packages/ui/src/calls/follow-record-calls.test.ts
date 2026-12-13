@@ -17,15 +17,16 @@ const recordChannel = () => {
   return { channel, hear: (message: Parameters<typeof heard>[0]) => heard(message), status: (state: string) => status({ state }) }
 }
 
-const setup = (transport: 'record' | 'relay' | 'visitor') => {
+// `uncarried`: a page of an app with the relay, on a record of a resource whose calls the relay does not carry.
+const setup = (transport: 'record' | 'relay' | 'visitor' | 'uncarried') => {
   const record = recordChannel()
   const client = { channel: vi.fn(() => record.channel) } as unknown as Client
   const leave = vi.fn()
   const relay = { join: vi.fn(() => leave) } as unknown as RelayClient
   const store = createRelayStore()
   const follower = { set: vi.fn(), reread: vi.fn() }
-  const context = transport === 'relay' ? { relay, store, me: 'u2' } : undefined
-  const stop = followRecordCalls(client, { app: transport !== 'record', context }, 'conversations', '7', follower)
+  const context = transport === 'relay' || transport === 'uncarried' ? { relay, store, me: 'u2' } : undefined
+  const stop = followRecordCalls(client, { relay: transport === 'relay' || transport === 'visitor', context }, 'conversations', '7', follower)
   return { client, relay, leave, store, record, follower, stop }
 }
 
@@ -65,6 +66,14 @@ describe('followRecordCalls', () => {
     expect(follower.reread).toHaveBeenCalled()
     stop()
     expect(record.channel.leave).toHaveBeenCalled()
+    expect(relay.join).not.toHaveBeenCalled()
+  })
+
+  it("follows the record's own channel in an app with the relay when the relay does not carry its resource's calls", () => {
+    const { client, relay, record, follower } = setup('uncarried')
+    expect(client.channel).toHaveBeenCalledWith('conversations', '7')
+    record.hear({ event: 'calls', payload: { items: calls }, server: true })
+    expect(follower.set).toHaveBeenCalledWith(calls)
     expect(relay.join).not.toHaveBeenCalled()
   })
 })
