@@ -67,12 +67,15 @@ describe('withDevRelay', () => {
     expect(changesStarted).toHaveBeenCalledWith('/bin/changes', { app: 'chat', ticketKey: options.ticketKey, databaseUrl, slot }, expect.any(Function))
   })
 
-  it('runs the relay for an app with sign-in and a live resource and no realtime.relay, under an id of its own', async () => {
-    const notes = resource('notes').table('notes').fields({ id: f.integer(), body: f.text() }).primaryKey((r) => r.id).live()
-    const served = await withDevRelay({} as ProtobaseConfig, devUrl, { views: [], models: [notes.toModel()], signIn: true }, databaseUrl)
+  it('runs the relay for an app with a live resource and no realtime.relay, with sign-in or for its visitors, under an id of its own', async () => {
+    const notes = resource('notes').table('notes').fields({ id: f.integer(), body: f.text() }).primaryKey((r) => r.id)
+    const served = await withDevRelay({} as ProtobaseConfig, devUrl, { views: [], models: [notes.live().toModel()], signIn: true }, databaseUrl)
     expect(served.realtime!.relay).toMatchObject({ app: 'app', channels: {}, url: 'http://127.0.0.1:4100' })
     expect(started.mock.calls[0]![2]).toMatchObject({ apps: [{ id: 'app', changes: 'dev' }], changes: changesEntry })
-    await withDevRelay({}, devUrl, { views: [], models: [notes.toModel()], signIn: false }, databaseUrl)
+    const visitors = await withDevRelay({} as ProtobaseConfig, devUrl, { views: [], models: [notes.live().toModel()], signIn: false }, databaseUrl)
+    expect(visitors.realtime!.relay).toMatchObject({ app: 'app', channels: {} })
+    expect(stop).not.toHaveBeenCalled()
+    await withDevRelay({}, devUrl, { views: [], models: [notes.toModel()], signIn: true }, databaseUrl)
     expect(stop).toHaveBeenCalledTimes(1)
     expect(changesStop).toHaveBeenCalledTimes(1)
   })
