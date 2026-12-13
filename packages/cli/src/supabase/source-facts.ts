@@ -168,17 +168,23 @@ export const routinesIn = async (sql: Sql, schemas: string[], languages: string[
 
 /**
  * The functions of the `public` schema supabase-js's `rpc()` calls: those `anon` or `authenticated` may execute, by
- * name, but trigger functions and those of extensions.
+ * name, but trigger functions and those of extensions. With them, a grant to each role that may execute one only
+ * through PUBLIC, which the imported app takes from the functions of `public`.
  */
 export const exposedFunctions = async (sql: Sql) => {
-  const rows = await sql<{ name: string }[]>`
-    select distinct p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  // Each function of the app's in `public` that anon or authenticated may execute, and whether only PUBLIC gives it.
+  const rows = await sql<{ name: string; granted: string | null }[]>`
+    select p.proname as name, case when not exists (
+        select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        where a.privilege_type = 'EXECUTE' and a.grantee <> 0 and pg_has_role(r.rolname, a.grantee, 'member')
+      ) then format('grant execute on function public.%I(%s) to %I;', p.proname, pg_get_function_identity_arguments(p.oid), r.rolname) end as granted
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_roles r on r.rolname in ('anon', 'authenticated')
     where n.nspname = 'public' and p.prokind = 'f' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
-      and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+      and has_function_privilege(r.rolname, p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
-    order by 1
+    order by 1, 2
   `
-  return rows.map((row) => row.name)
+  return { names: [...new Set(rows.map((row) => row.name))], grants: rows.flatMap((row) => (row.granted ? [row.granted] : [])) }
 }
 
 export const realtimeTables = (sql: Sql) => sql<{ schema: string; table: string }[]>`

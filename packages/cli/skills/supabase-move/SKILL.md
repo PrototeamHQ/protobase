@@ -42,7 +42,7 @@ First record as applied, with the statements it gives for the import's, every ot
 
 ### API keys
 
-The import turned on the Supabase-compatible API with `supabaseApi` in `protobase.config.ts`, its `rpc` listing the functions the Supabase project let `anon` or `authenticated` execute: keep it on, and add a function to the list only when the app's own code calls it with `rpc()`. Unless `protobase.config.ts` sets `apiKeys`, add `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY` to `.env.example` with empty values: the user enters the keys, never you. Then point every `createClient` at the app's `/api/sb` with the publishable key, in place of the Supabase project's URL and anon key, reading both from the app's own settings, not the Supabase ones. See [Supabase client API](../protobase/references/reference/supabase-rest.md#keys-and-roles).
+The import turned on the Supabase-compatible API with `supabaseApi` in `protobase.config.ts`, its `rpc` listing the functions the Supabase project let `anon` or `authenticated` execute, and granted those roles by name what they could execute only through `PUBLIC`: keep it on, and add a function to the list only when the app's own code calls it with `rpc()`. Unless `protobase.config.ts` sets `apiKeys`, add `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY` to `.env.example` with empty values: the user enters the keys, never you. Then point every `createClient` at the app's `/api/sb` with the publishable key, in place of the Supabase project's URL and anon key, reading both from the app's own settings, not the Supabase ones. See [Supabase client API](../protobase/references/reference/supabase-rest.md#keys-and-roles).
 
 ### Sign-in
 
