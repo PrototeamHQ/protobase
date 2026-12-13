@@ -93,6 +93,14 @@ export const actions = {
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
     return { ...named(name, o), ...built, run: { kind: 'update', values: o.set } }
   },
+  /**
+   * Opens the record's `document` (`document()` in the config), such as an invoice's PDF, in the viewer the app has for
+   * its media type, as a link to the record's address with `?document=<name>`.
+   */
+  open: (name: string, o: Omit<ActionOptions, 'confirm'> & { document: string }): ActionModel => {
+    const { document, ...rest } = o
+    return { ...named(name, rest), run: { kind: 'open', document } }
+  },
   /** Deletes the record (soft delete when the resource has one). */
   remove: (name: string, o: ActionOptions): ActionModel => ({ ...named(name, o), run: { kind: 'delete' } }),
   /**

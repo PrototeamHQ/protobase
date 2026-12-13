@@ -13,6 +13,7 @@ import type { FilterExpr } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import type { Entry } from '../registry'
 import type { AdminEnv } from '../types'
+import { documentResponse } from '../documents/document-response'
 import { uploadFile } from '../files/upload'
 import { runWrite } from '../write-pipeline'
 import { returnPreference } from './preferences'
@@ -69,8 +70,14 @@ export const collectionRoutes = (deps: Deps) => {
     return { parent, entry, action, key: keyFromPath(c, parent) }
   }
 
-  // GET /{parent}/{key}/{resource}: a list of the records that belong to a record, a filter the path spells out
+  // GET /{parent}/{key}/{resource}: a list of the records that belong to a record, a filter the path spells out; or the
+  // file of the record's document of that name, which no resource has
   app.get('/:parent/:key/:target', async (c) => {
+    const document = deps.documents?.get(c.req.param('parent'))?.has(c.req.param('target'))
+    if (document) {
+      const parent = deps.registry.find(c.req.param('parent'))!
+      return documentResponse(deps, parent, c.get('session'), keyFromPath(c, parent), c.req.param('target'))
+    }
     const { parent, entry, action, key } = underRecord(c)
     return listMethod(c, deps, entry, action, c.req.query(), await belongingFilter(deps, entry, c.get('session'), parent, key))
   })

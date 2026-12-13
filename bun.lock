@@ -178,13 +178,22 @@
       "name": "@protobase/documents",
       "version": "0.14.2",
       "dependencies": {
+        "@protobase/layout": "workspace:*",
+        "@protobase/schema": "workspace:*",
         "@react-pdf/primitives": "^4.4.0",
         "@react-pdf/renderer": "^4.9.1",
+        "fontkit": "^3.0.0",
         "react": "^19.3.0",
       },
       "devDependencies": {
+        "@napi-rs/canvas": "1.1.1",
+        "@types/fontkit": "^2.0.9",
+        "pdfjs-dist": "6.5.438",
         "tsdown": "^0.23.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
+      },
+      "peerDependencies": {
+        "@protobase/server": "workspace:^",
       },
     },
     "packages/image-viewer": {

@@ -22,6 +22,18 @@ import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 
+/** A record's document as `/meta` names it: its name, its media type, and its file name's `{{path}}` text when it has one. */
+/** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
+export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
+
+// The documents of the resources the caller may read
+const callerDocuments = (deps: Deps, readable: readonly string[]) =>
+  Object.fromEntries(readable.flatMap((resource) => {
+    const served = deps.documents?.get(resource)
+    if (!served) return []
+    return [[resource, [...served.values()].map(({ model, renderer }): MetaDocument => ({ name: model.name, type: renderer.type, extension: renderer.extension, ...(model.filename !== undefined && { filename: model.filename }) }))]]
+  }))
+
 export type ResourcePermissions = {
   read: boolean
   create: boolean
@@ -86,6 +98,8 @@ export type CallerMeta = {
   texts?: ReaderTexts
   /** The hosts besides the app's own whose images the admin app draws with the page's referrer, when there are any. */
   files?: { trustedHosts: string[] }
+  /** The documents of the resources the caller may read, by resource: what `?document=<name>` opens in a viewer. */
+  documents?: Record<string, MetaDocument[]>
   /** The plugins the admin app loads for the caller: those for everyone, and those for one of their roles. */
   plugins?: PluginRef[]
   /** The other APIs whose resources the admin app draws for the caller: those for everyone, and those for one of their roles. */
@@ -157,6 +171,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const plugins = pluginsFor(deps.plugins, session.user.roles)
     const sources = sourcesFor(deps.sources, session.user.roles)
     const replica = deps.replica?.state()
+    const documents = callerDocuments(deps, visible.filter(({ resolved }) => resolved.operations.read).map(({ entry }) => entry.name))
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -190,6 +205,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(deps.files && deps.files.trustedHosts.length > 0 && { files: { trustedHosts: deps.files.trustedHosts } }),
       ...(plugins.length > 0 && { plugins }),
       ...(sources.length > 0 && { sources }),
+      ...(Object.keys(documents).length > 0 && { documents }),
     }
     return { body, etag: `"${(await sha256Hex(stableJson(body))).slice(0, 32)}"` }
   }

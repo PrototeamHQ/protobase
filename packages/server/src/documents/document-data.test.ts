@@ -1,0 +1,47 @@
+import { compileReadPlan } from '@protobase/layout'
+import { describe, expect, it } from 'vitest'
+import type { ToolRecords } from '../assistant/records'
+import { documentData } from './document-data'
+import { models, node } from './test-models'
+
+const lines = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, invoiceId: 7, description: `Line ${index + 1}` }))
+const clients = [{ id: 3, name: 'Ada', vip: true }]
+
+// Records that answer lists of invoice lines two to a page, and of clients by key, writing down every list
+const fakeRecords = () => {
+  const asked: { resource: string; params: Record<string, unknown> }[] = []
+  const list: ToolRecords['list'] = async (resource, params = {}) => {
+    asked.push({ resource, params })
+    if (resource === 'clients') return { items: clients, next_page_token: '', total_size: clients.length } as never
+    const start = Number(params.page_token || 0)
+    const next = start + 2 < lines.length ? String(start + 2) : ''
+    return { items: lines.slice(start, start + 2), next_page_token: next, total_size: lines.length } as never
+  }
+  return { asked, records: { list, aggregate: async () => ({ groups: [] }) as never } }
+}
+
+const invoice = { id: 7, number: 'INV-7', clientId: 3 }
+const linesList = node('ReferenceManyField', { reference: 'invoice_lines', target: 'invoiceId', sort: ['id'] }, node('RecordsIterator', {}, node('TextField', { source: 'description' })))
+const tree = node('Document', { resource: 'invoices' }, linesList)
+
+describe('documentData', () => {
+  it("reads every page of a list of the document's own record before drawing starts", async () => {
+    const { asked, records } = fakeRecords()
+    const { plan } = compileReadPlan(tree, { models, root: 'invoices' })
+    const data = await documentData({ records, models, plan, resource: 'invoices', record: invoice })
+    expect(asked.map((each) => each.params.page_token ?? '')).toEqual(['', '2', '4'])
+    expect(data.rows('/children/0', data.scope).map((row) => row.description)).toEqual(['Line 1', 'Line 2', 'Line 3', 'Line 4', 'Line 5'])
+    expect(data.rows('/children/9', data.scope)).toEqual([])
+  })
+
+  it('decides a condition on the record, through its relations, and on a count of records', async () => {
+    const { asked, records } = fakeRecords()
+    const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
+    const data = await documentData({ records, models, plan, resource: 'invoices', record: invoice })
+    expect(await data.holds("number = 'INV-7'", data.scope)).toBe(true)
+    expect(await data.holds('clientId.vip = true', data.scope)).toBe(true)
+    expect(await data.holds("clientId.name = 'Bob'", data.scope)).toBe(false)
+    expect(await data.holds('invoice_lines.count > 4', data.scope)).toBe(true)
+    expect(asked.map((each) => each.resource)).toEqual(['clients', 'invoice_lines'])
+  })
+})

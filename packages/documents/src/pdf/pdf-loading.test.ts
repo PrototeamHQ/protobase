@@ -9,6 +9,8 @@ const entry = (file: string) => JSON.stringify(fileURLToPath(new URL(`../${file}
 const rendererLoadedBy = (then: string) => {
   const script = [
     `const { createElement: h } = await import('react')`,
+    `await import(${entry('index.ts')})`,
+    `await import(${entry('server.ts')})`,
     `const { definePdf, Document, Page } = await import(${entry('pdf.ts')})`,
     `const empty = definePdf({ name: 'empty', component: () => h(Document, null, h(Page)) })`,
     then,

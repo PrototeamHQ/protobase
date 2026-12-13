@@ -21,7 +21,7 @@ import { lanesToWake } from './lanes-to-wake'
 import { enqueueInNewQueue, replaceInNewQueue, type NewQueueJob } from './new-queue'
 import { queueOptions, queueSettingsDiffer, sendOptions, workOptions } from './options'
 import { checkPayloadSize } from './payload-size'
-import { runJob, validatePayload } from './run-job'
+import { runJob, validatePayload, type JobServices } from './run-job'
 import { scheduleKey } from './schedule'
 import { createSchedules } from './schedules'
 import { jobsSchema } from './schema'
@@ -65,6 +65,8 @@ export type StartJobsOptions = {
   unsubscribe?: UnsubscribeLinks
   /** The app's read of encrypted fields (`createAdmin(...).decryptField`), which each job's context binds to the job. */
   decryptField?: FieldDecrypter
+  /** The app's documents as a caller (`createAdmin(...).documents`), which each job's context draws as the job's roles. */
+  documents?: JobServices['documents']
 }
 
 /** What a drain left: whether no job is due or running any more, how many are, and when the next one is due. */
@@ -74,7 +76,7 @@ export type JobsRuntime = JobsEnqueuer & {
   /** Whether this process runs the jobs, or only enqueues them. */
   readonly works: boolean
   /** Takes the project's jobs again, as `protobase dev` does when their files change, with the rebuilt app's `decryptField`. */
-  update(jobs: JobDefinition[], decryptField?: FieldDecrypter): Promise<void>
+  update(jobs: JobDefinition[], decryptField?: FieldDecrypter, documents?: JobServices['documents']): Promise<void>
   /**
    * Runs the jobs that are due until none is due or running, or `seconds` have passed: for a host that wakes a sleeping
    * app to run its jobs. Needs this process to run jobs.
@@ -113,10 +115,11 @@ const createBoss = (db: BossDb, work: boolean) =>
  * while an update holds them: with `work` false it writes nothing at start, and with `work` it only enqueues until its
  * queues, schedules and workers can be set up, which it tries again every few seconds. Enqueueing through `defineJob(...).enqueue` reaches the runtime started here.
  */
-export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField }: StartJobsOptions): Promise<JobsRuntime> => {
+export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work = true, pollSeconds = 2, shutdownSeconds = 30, onError, now = () => new Date(), builtAt, mailer, unsubscribe, decryptField, documents }: StartJobsOptions): Promise<JobsRuntime> => {
   const base = mailer === undefined ? platformMailer() : mailer || undefined
   const mail = base && appBulkMailer(base, db, unsubscribe)
   let decrypter = decryptField
+  let documenter = documents
   const database = busyDatabase(jobsDatabase(db))
   const boss = createBoss(database.db, work)
   // Whether this process runs the jobs now, or is trying to: one that runs them only enqueues while the database
@@ -179,7 +182,7 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
           if (job!.singletonKey === scheduleKey && job!.retryCount > 0) await schedules.follow(current.name)
           if (job!.singletonKey === scheduleKey && job!.retryCount === 0 && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
           // A job may send notifications when the app's jobs deliver them.
-          return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
+          return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(documenter && { documents: documenter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
         }, { longQueries: current.options.longQueries })
       },
     )
@@ -193,8 +196,9 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     return { payload, ...send, ...(definition.options.ordered ? { group: singletonKey } : { key: singletonKey }) }
   }
 
-  const update = async (next: JobDefinition[], nextDecrypter?: FieldDecrypter) => {
+  const update = async (next: JobDefinition[], nextDecrypter?: FieldDecrypter, nextDocuments?: JobServices['documents']) => {
     if (nextDecrypter) decrypter = nextDecrypter
+    if (nextDocuments) documenter = nextDocuments
     unmade.clear()
     for (const definition of next) await ensureQueue(definition)
     for (const name of definitions.keys()) {

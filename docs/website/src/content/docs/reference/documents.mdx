@@ -1,0 +1,176 @@
+---
+title: Documents
+description: Files of one record, such as an invoice's PDF, declared in one layout file, served at the record's address and drawn under the reader's access.
+---
+
+A document is a file of one record, such as an invoice's PDF, that the app declares rather than codes: one layout file says what it draws, and Protobase reads the record and its related records under the reader's access, draws the file, and serves it at the record's own address:
+
+```
+GET /api/v1/invoices/7/pdf
+```
+
+The documents package draws PDF files with [React PDF](https://react-pdf.org): each of its blocks is one React PDF element, so a document draws exactly what the same elements written by hand draw. For a PDF the blocks cannot describe, an app writes React PDF itself with [`definePdf`](/reference/pdf/).
+
+## Setup
+
+The project adds the package and lists its renderer in the config:
+
+```sh
+bun add @protobase/documents
+```
+
+```ts title="protobase.config.ts"
+export default defineConfig({
+  // ...
+  documents: { renderers: ['@protobase/documents/server'] },
+})
+```
+
+A renderer is a package whose default export draws one root block, here `Document`, into a file of one media type. The server loads it from the project's packages: Protobase holds no renderer of its own. A [bundle](/reference/cli/#the-config-module) carries the package in its `node_modules/` (see [Packages loaded from disk](/reference/cli/#packages-loaded-from-disk)).
+
+## Writing a document
+
+A document is a layout file in `config/` that exports `document(name, tree)` from `@protobase/documents`. Its root, `Document`, names the `resource` whose records it draws:
+
+```tsx title="config/invoices/invoice-pdf.tsx"
+/** @jsxImportSource @protobase/layout */
+import { Column, document, Document, NumberField, Page, PageNumber, RecordsIterator, ReferenceManyField, Row, Show, Text, TextField, Watermark } from '@protobase/documents'
+
+const styles = {
+  page: { padding: 40, fontSize: 10 },
+  heading: { fontSize: 18, fontFamily: 'Helvetica-Bold' },
+  line: { paddingVertical: 4, borderBottom: '0.5pt solid #d0d0d0' },
+  description: { flexGrow: 1 },
+  amount: { width: 90, textAlign: 'right' },
+  watermark: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  watermarkText: { fontSize: 120, color: '#d93333', opacity: 0.18, transform: 'rotate(-45deg)' },
+}
+
+export const invoicePdf = document(
+  'pdf',
+  <Document resource="invoices" title="Invoice {{number}}" filename="{{file_name}}" stored="pdf" styles={styles}>
+    <Page size="A4" style="page">
+      <Text style="heading">Invoice <TextField source="number" /></Text>
+      <ReferenceManyField reference="invoice_lines" target="invoice_id" sort={['position']}>
+        <RecordsIterator>
+          <Row style="line" wrap={false}>
+            <Text style="description"><TextField source="description" /></Text>
+            <Text style="amount"><NumberField source="amount" locales="en-US" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
+          </Row>
+        </RecordsIterator>
+      </ReferenceManyField>
+      <Show when="status = 'draft'">
+        <Watermark style="watermark" textStyle="watermarkText">DRAFT</Watermark>
+      </Show>
+      <PageNumber format="{page} / {pages}" fixed />
+    </Page>
+  </Document>,
+)
+```
+
+A document's name is the last part of its address, so it is never the name of a resource: `invoices/7/invoice_lines` is the list of the invoice's lines. The server refuses one that is when it starts, as it refuses a document whose fields, relations, sorts, filters or style names do not exist.
+
+| `Document` prop | |
+| --- | --- |
+| `resource` | The resource whose records the document draws. |
+| `title`, `author`, `subject`, `language` | The PDF file's own properties; `{{path}}` is filled from the record. |
+| `filename` | The file's name, such as `"{{file_name}}"`, a column the database generates from the record's values. Without one, or when it fills to nothing, the file is `<name>.pdf`. |
+| `stored` | A file field of the resource: once it holds a file, the address serves that file and draws nothing (see [Stored copies](#stored-copies)). |
+| `styles` | The style sheet every page reads (see [Styles](#styles)). |
+| `fonts` | Fonts the styles may name (see [Fonts](#fonts)). |
+
+## Blocks
+
+Each block is one React PDF element, with no element around it:
+
+| Block | Draws |
+| --- | --- |
+| `Page` | React PDF's `Page`: `size`, `orientation`, `wrap`, `style`, and `styles` that add to the document's. It runs onto more pages as its content needs. |
+| `Box` | A `View`. `wrap={false}` keeps it whole on one page; `fixed` repeats it on every page. |
+| `Row`, `Column` | A `View` whose children sit side by side or one under another: `flexDirection` before its own styles. |
+| `Text` | A `Text` of text and field components, written as one run. It draws nothing when all of it is empty. |
+| `Watermark` | A fixed `View` (`style`) around a `Text` (`textStyle`), such as DRAFT across every page. |
+| `PageNumber` | A `Text` of `format` with `{page}` and `{pages}` filled, such as `"{page} / {pages}"`. |
+
+Text sits only in a `Text`, and every block but `Document` sits in a `Page`.
+
+### Data
+
+A document reads and shows its data with the blocks a [layout](/reference/layouts/) reads it with, each drawing no element of its own:
+
+- **Values:** `TextField`, `NumberField`, `DateField` and `DateRangeField` in a `Text` write a value as a page writes it, with their `locales` and Intl `options`, whose `{{path}}` slots are filled from the record, such as `currency: '{{currency}}'`. A `TextField` with `format="country"` writes a country code as its name, and `format="currencySign"` a currency code as its sign. A document is drawn once and kept, so `DateField`'s relative format is refused.
+- **Related records:** `ReferenceField` and `RecordCard` read one record, `ReferenceManyField` with `RecordsIterator` a list. A list of the document's own record holds all of its records, not one page.
+- **Conditions:** `Show` and `Switch` with `Match` draw a part when a [condition](/reference/layouts/#conditions) holds, such as `status = 'draft'`, `client.vip = true` through a relation, or `invoice_lines.count > 0`.
+
+## Styles
+
+A block's `style` names styles of the document's or its page's `styles`, separated by spaces as class names are, and applied in that order: `style="heading total"`. A style is what React PDF's `StyleSheet.create` takes, as [React PDF's styling](https://react-pdf.org/styling) describes it. A name the sheets do not hold is refused when the server starts.
+
+## Fonts
+
+Text is set in the PDF standard fonts, `Helvetica` (the default), `Times-Roman` and `Courier` with their bold and italic faces, such as `Helvetica-Bold`. They write the characters of Windows-1252, the Latin script of Western European languages, the euro sign included.
+
+`fonts` adds TrueType or OpenType fonts the styles may name as their `fontFamily`, each a face of a family:
+
+```tsx
+<Document
+  resource="invoices"
+  fonts={[
+    { family: 'Noto Sans', src: '/srv/fonts/NotoSans-Regular.ttf' },
+    { family: 'Noto Sans', src: '/srv/fonts/NotoSans-Bold.ttf', fontWeight: 'bold' },
+  ]}
+  styles={{ page: { fontFamily: 'Noto Sans' } }}
+>
+```
+
+`src` is the font file's absolute path on the server or an `https:` URL; the app chooses it, never a user. Each document's family is its own, so two documents may name one family with other files.
+
+A document that would print a character its font lacks is not drawn: the address answers `422` with `unprintable-text`, naming the character and the text it is in, instead of a file with an empty box in its place.
+
+## Reading a document
+
+`GET <api>/<resource>/<key>/<name>` serves the record's document, `inline` with its `filename`, as `private, no-cache`. Everything it draws is read as the caller reads it: the record, its related records and each condition's records under the caller's [access](/reference/access/). A caller who may not read the record gets `404`, as for a record or a document there is none of, so the address says nothing about records the caller cannot see.
+
+`client.documentUrl(resource, key, name)` gives the address, and `/meta` lists each resource's documents the caller may read.
+
+### Stored copies
+
+A document with `stored` serves the file its field holds once it holds one, and draws only while it holds none. An app keeps an issued invoice as it was issued by storing its file in that field, for example from a job:
+
+```ts
+const { bytes, filename, type } = await ctx.documents.render('invoices', invoiceId, 'pdf')
+```
+
+and writing the file to the field as any [upload](/reference/files/) is written. From then on, a change to the record, a related record or the document's layout changes nothing in the file the address serves.
+
+## Opening a document from a view
+
+`a.open` opens the record's document in the app's [viewer](/reference/files/#viewers) for its file type:
+
+```ts
+view<typeof invoices>('invoices').actions((a) => [a.open('pdf', { label: 'Invoice PDF', icon: 'file-text', document: 'pdf' })])
+```
+
+The action is a real link to the record's address with `?document=pdf`, so it can be opened in a new tab or copied, and is drawn as a link wherever the view's actions are. The server refuses, when it starts, an `a.open` whose resource has no such document.
+
+## Drawing in functions and jobs
+
+`documents.render(resource, key, name)` on an [API function's](/guides/api-functions/) caller and on a [job's](/reference/jobs/) context draws a document as the address does when it holds no stored file, and gives `{ bytes, type, filename }`, such as for an email's [attachment](/reference/email/#attachments). A function draws as its caller. A job draws as its `roles` in the config, and with none it reads only what a caller with no role may:
+
+```ts title="protobase.config.ts"
+jobs: { 'email-invoice': { arguments: { invoiceId: 'bigint' }, roles: ['billing'] } },
+```
+
+```ts title="jobs/email-invoice.ts"
+export default (async ({ invoiceId }, { documents, mail }) => {
+  const pdf = await documents.render('invoices', invoiceId, 'pdf')
+  await mail!.send({ to: 'billing@example.com', subject: `Invoice ${pdf.filename}`, text: 'The invoice is attached.', attachments: [{ filename: pdf.filename, content: pdf.bytes, contentType: pdf.type }] })
+}) satisfies JobRun<{ invoiceId: number }>
+```
+
+## Limits
+
+- <gap>A document cannot draw an image because the documents package has no `Image` block.</gap>
+- <gap>A document cannot write a translated text (`Trans`) because the documents package does not read the app's texts.</gap>
+- <gap>A document cannot be drawn for a resource whose key is more than one field because its address and the action that opens it take one key.</gap>
+- <gap>`a.open` cannot open a document an API function makes because it opens only a document of the config.</gap>

@@ -44,6 +44,8 @@ const kindDetail = (target: ActionTarget, ui: boolean, locale: Locale) => {
   if (run.kind === 'flow') return flowDetail(target, ui, locale)
   if (run.kind === 'ai') return { writes: run.writes, input_schema: noInputs }
   if (run.kind === 'delete') return { input_schema: noInputs }
+  // The server makes every open action a link as it starts (`withOpenLinks`), so a served view has none
+  if (run.kind === 'open') throw new Error('An open action is served as a link')
   const inputs = action.inputs ?? []
   return { sets: Object.keys(run.values), input_schema: inputsSchema(inputs, read.record, locale), ...(ui && inputs.length > 0 && { ui: { inputs } }) }
 }

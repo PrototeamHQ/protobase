@@ -135,6 +135,39 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
 }
 
 /**
+ * The problems of one built-in block where `scope` is, without the models: its props and children against its spec, a
+ * record around the blocks that show a record's fields, and its links, pictures, text, conditions and `{{path}}`s.
+ * Wherever it sits in the tree, as another tree that takes built-in blocks, such as a document's, checks them.
+ */
+export const blockProblems = (node: LayoutNode, scope: Scope): string[] => {
+  const spec = blockSpecs[node.type]
+  if (node.custom || !spec) return []
+  return [
+    ...propProblems(spec, node.props, node.children.length),
+    ...recordProblems(node, scope),
+    ...(node.type === 'Stat' ? statProblems(node) : []),
+    ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
+    ...(node.type === 'Link' ? linkProblems(node) : []),
+    ...(node.type === 'ReferenceField' && isLink(node) ? nestedLinkProblems(node) : []),
+    ...listProblems(node, scope),
+    ...(node.type === 'Image' ? imageProblems(node) : []),
+    ...(node.type === 'Text' ? textProblems(node) : []),
+    ...detailsProblems(node),
+    ...inlineFieldProblems(node),
+    ...switchProblems(node),
+    ...placeholderProblems(node),
+    ...conditionProblems(node),
+  ]
+}
+
+// A `Show`'s or `Match`'s condition parses; its `{{path}}` slots stand in for values, which the page fills before it evaluates the condition
+const conditionProblems = (node: LayoutNode): string[] => {
+  if ((node.type !== 'Show' && node.type !== 'Match') || typeof node.props.when !== 'string') return []
+  const parsed = parseCondition(sampleSlots(node.props.when).text)
+  return parsed.ok ? [] : [`"when" is not a valid condition: ${parsed.message}`]
+}
+
+/**
  * Checks a page's tree without the models: the root is one `Page`, every built-in element has known props of the right
  * kind, elements that show a record's fields sit inside one, tabs are placed as their address needs, and conditions
  * parse. Returns the problems, each with where it is. With `scope.root`, it is a record page's tree (`l.blocks`), whose
@@ -151,30 +184,12 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (record) recordTreeProblems(node).forEach(report)
     mailProblems(node, mail).forEach(report)
     if (node.custom) return
-    const spec = blockSpecs[node.type]
-    if (!spec) return report(`<${node.type}> is not a block; custom components are declared with component('${node.type}')`)
+    if (!blockSpecs[node.type]) return report(`<${node.type}> is not a block; custom components are declared with component('${node.type}')`)
     if (!record && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
     if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
-    propProblems(spec, node.props, node.children.length).forEach(report)
-    recordProblems(node, scope).forEach(report)
-    if (node.type === 'Stat') statProblems(node).forEach(report)
-    if (node.type === 'Chart') chartStructureProblems(node).forEach(report)
-    if (node.type === 'Link') linkProblems(node).forEach(report)
-    if (node.type === 'ReferenceField' && isLink(node)) nestedLinkProblems(node).forEach(report)
-    listProblems(node, scope).forEach(report)
-    if (node.type === 'Image') imageProblems(node).forEach(report)
-    if (node.type === 'Text') textProblems(node).forEach(report)
-    detailsProblems(node).forEach(report)
-    inlineFieldProblems(node).forEach(report)
-    switchProblems(node).forEach(report)
-    placeholderProblems(node).forEach(report)
-    if ((node.type === 'Show' || node.type === 'Match') && typeof node.props.when === 'string') {
-      // Its `{{path}}` slots stand in for values, which the page fills before it evaluates the condition
-      const parsed = parseCondition(sampleSlots(node.props.when).text)
-      if (!parsed.ok) report(`"when" is not a valid condition: ${parsed.message}`)
-    }
+    blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
   return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
 }

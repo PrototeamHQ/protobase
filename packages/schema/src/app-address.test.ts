@@ -129,6 +129,13 @@ describe('readAppPath', () => {
     expect(readAppPath('/attachments/7?file=', pages)).toEqual({ kind: 'record', resource: 'attachments', key: '7' })
   })
 
+  it("writes a record's document opened in its viewer as document=<name>, and reads an empty one as none", () => {
+    const address: AppAddress = { kind: 'record', resource: 'invoices', key: '7', document: 'pdf' }
+    expect(appPath(address)).toBe('/invoices/7?document=pdf')
+    expect(readAppPath(appPath(address), pages)).toEqual(address)
+    expect(readAppPath('/invoices/7?document=', pages)).toEqual({ kind: 'record', resource: 'invoices', key: '7' })
+  })
+
   it("writes a conversation's open thread as thread=<key>, and reads an empty one as none", () => {
     const address: AppAddress = { kind: 'record', resource: 'channels', key: '1', thread: '12' }
     expect(appPath(address)).toBe('/channels/1?thread=12')

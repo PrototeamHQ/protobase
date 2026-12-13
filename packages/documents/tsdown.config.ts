@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
-  entry: ['src/pdf.ts'],
+  entry: ['src/index.ts', 'src/server.ts', 'src/pdf.ts'],
   unbundle: true,
   fixedExtension: false,
   dts: true,

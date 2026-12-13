@@ -177,6 +177,12 @@ const workflowPlugins = async (config: MergedConfig, packages: readonly string[]
   return [...fromPackages, ...fromFolders]
 }
 
+/** The renderers of the app's documents: the default export of each package of `documents.renderers`, by package name. */
+export const projectDocumentRenderers = async (config: MergedConfig): Promise<unknown[]> => {
+  const project = config.sources.at(-1)!.files
+  return Promise.all((config.documents?.renderers ?? []).map(async (name) => (await project.package(name)).default))
+}
+
 /** The workflows options, with the roles of workflows/saved-by-roles.ts when a config's folder has it, and the app's plugins. */
 export const projectWorkflows = async (config: MergedConfig): Promise<WorkflowsOptions | undefined> => {
   if (!config.workflows) return undefined

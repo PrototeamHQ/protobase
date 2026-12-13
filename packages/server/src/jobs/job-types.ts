@@ -1,4 +1,5 @@
 import type { Db, ScopedDb } from '@protobase/query'
+import type { FunctionDocuments } from '../documents/function-documents'
 import type { DecryptField } from '../encryption/decrypt-field-types'
 import type { StandardSchema } from '../functions/read-json'
 import type { Mailer } from '../mail/smtp-mailer'
@@ -24,6 +25,11 @@ export type JobContext = {
   mail?: Mailer
   /** Sends a notification as `sendNotification` does; `undefined` when the app has no `notifications`. */
   sendNotification?: SendNotification
+  /**
+   * The app's documents drawn as the job's `roles` read their records, under the access rules of the REST API: a job
+   * that names no roles reads as a caller with none.
+   */
+  documents: FunctionDocuments
 }
 
 export type JobOptions<Payload> = {
@@ -59,6 +65,8 @@ export type JobOptions<Payload> = {
   schedule?: string
   /** The time zone `schedule` is read in, such as `Europe/Amsterdam`. Default `UTC`. */
   timezone?: string
+  /** The roles it reads records as through `documents`, such as `['accountant']`. Default none. */
+  roles?: string[]
 }
 
 /** Where and how one enqueue lands; a job runs as soon as possible by default. */
