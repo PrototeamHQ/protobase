@@ -73,4 +73,20 @@ describe('managing members', () => {
     expect((await app.request('/api/auth/organization/remove-member', { cookie: await app.signIn('bo@example.com'), body: { memberIdOrEmail: 'sanne@example.com', organizationId: '1' } })).status).toBe(200)
     expect((await app.request('/api/auth/organization/people', { cookie: sanne })).status).toBe(403)
   })
+
+  // Members and invitations are read each on their own, limited, rather than every pair of them in one statement.
+  it('answers the full organization with each member and invitation once, and as many members as asked', async () => {
+    const app = await serve({}, { people: true })
+    const bo = await app.signIn('bo@example.com')
+    for (const email of ['jan@ledger.example', 'eva@ledger.example']) {
+      expect((await app.request('/api/auth/organization/invite-member', { cookie: bo, body: { email, role: 'member', appRoles: ['sales'] } })).status).toBe(200)
+    }
+    const full = await (await app.request('/api/auth/organization/get-full-organization?organizationId=1', { cookie: bo })).json()
+    expect(full).toMatchObject({ id: '1', name: 'Acme' })
+    expect(full.members.map((member: { user: { email: string } }) => member.user.email).sort()).toEqual(['bo@example.com', 'sanne@example.com'])
+    expect(full.invitations.map((invitation: { email: string }) => invitation.email).sort()).toEqual(['eva@ledger.example', 'jan@ledger.example'])
+    const one = await (await app.request('/api/auth/organization/get-full-organization?organizationId=1&membersLimit=1', { cookie: bo })).json()
+    expect(one.members).toHaveLength(1)
+    expect(one.invitations).toHaveLength(2)
+  })
 })
