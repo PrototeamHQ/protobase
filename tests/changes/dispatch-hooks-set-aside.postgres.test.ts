@@ -89,7 +89,12 @@ describe.skipIf(!(await serverReachable()))('a change whose change hooks the dat
     expect(await syncedBody()).toBeNull()
     // Once the database takes them, they run in order, and the effect acts on the record as it is now.
     await database.exec('delete from refused')
-    await until(async () => expect(await hookJobs()).toEqual(['first completed', 'second completed']))
+    // The effect's own write is a later change of the record too, whose hooks queue behind theirs while they run.
+    await until(async () => {
+      const jobs = await hookJobs()
+      expect(jobs.slice(0, 2)).toEqual(['first completed', 'second completed'])
+      expect(jobs.filter((job) => !job.endsWith(' completed'))).toEqual([])
+    })
     await until(async () => expect(await syncedBody()).toEqual({ synced: true }))
   })
 })
