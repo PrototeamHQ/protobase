@@ -161,9 +161,11 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(sortedMoves(await organizationMoves(pg.db, models, store, left, 'job-5')).map((command) => command.channel)).not.toContain('channels/1')
     const movedChannel = { resource: 'channels', key: '1', sequence: '1', operation: 'update', before: { id: 1, organization_id: 'a', member_ids: null }, after: { id: 1, organization_id: 'b', member_ids: null } } as never
     const reached = await organizationAudience(pg.db, models, store, [movedChannel])
-    // b's members join it; she leaves before the channel's notice goes out; ann, still in a, hears it before leaving.
+    // b's members join it, and b's presence channel; she leaves before the channel's notice goes out; ann, still in a, hears it before leaving.
     const commands = changeCommands(models, [movedChannel], new Set(), reached, await departuresOf(pg.db, ['a']))
     expect(commands.map((command) => (command.kind === 'publish' ? `${command.event} ${command.channel}` : `${command.kind} ${command.channel} ${[...command.users].sort().join(',')}`))).toEqual([
+      'add people/b carl,dora',
+      'joined people',
       'add channels/1 carl,dora',
       'joined people',
       'remove channels/1 fay',

@@ -2,7 +2,7 @@ import type { ResourceChange } from '../changes/resource-change'
 import type { Row } from '../types'
 import type { MembersCommand, PublishCommand, RelayCommand } from './relay-commands'
 import { hasMembers, type ListedModel, type MembersModel, type RelayModels } from './relay-models'
-import { peopleChannel } from './people-channel'
+import { organizationPeopleChannel, peopleChannel } from './people-channel'
 
 /** The event every notice of a change is published as. */
 export const changeEvent = 'change'
@@ -75,10 +75,11 @@ const listedIn = (listed: ListedModel, record: Row | undefined, organizations: O
   const value = record[listed.field]
   const deleted = listed.model.softDelete !== undefined && present(record[listed.model.softDelete])
   const channel = channelName(listed.model.name, record[listed.model.primaryKey[0]!])
-  if (!reachesOrganization(listed, record)) return { channel, users: new Set(Array.isArray(value) && !deleted ? value.filter(present).map(String) : []), departed: new Set<string>() }
-  const members = new Set(organizations.get(String(record[listed.tenant!])) ?? [])
-  const departed = new Set((left?.get(String(record[listed.tenant!])) ?? []).filter((user) => !members.has(user)))
-  return { channel, users: new Set([...members, ...departed]), departed }
+  if (!reachesOrganization(listed, record)) return { channel, users: new Set(Array.isArray(value) && !deleted ? value.filter(present).map(String) : []), departed: new Set<string>(), organization: undefined }
+  const organization = String(record[listed.tenant!])
+  const members = new Set(organizations.get(organization) ?? [])
+  const departed = new Set((left?.get(organization) ?? []).filter((user) => !members.has(user)))
+  return { channel, users: new Set([...members, ...departed]), departed, organization }
 }
 
 const missing = (from: Set<string> | undefined, other: Set<string> | undefined) => [...(from ?? [])].filter((user) => !other?.has(user))
@@ -88,7 +89,9 @@ const members = (kind: MembersCommand['kind'], channel: string, users: string[])
 // For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before
 // and after. Those who left its organization count as listed before only for removals, as their move may have taken
 // them out already: one the change lists is added again. Those who left (`gone`) go before the change's notice, as
-// they may no longer hear of it; the rest after it.
+// they may no longer hear of it; the rest after it. People a record that reaches its whole organization adds join that
+// organization's `people/<organization>` too, first, as its presence goes there once a channel reaches it, such as
+// the organization's first: their open sockets then hear it without a new ticket.
 const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership) => {
   const listed = models.channels.get(change.resource)?.listed
   if (!listed) return { moved: [], gone: [] }
@@ -99,7 +102,10 @@ const listedCommands = (models: RelayModels, change: ResourceChange, organizatio
   const added = after ? missing(after.users, moved ? undefined : stayed) : []
   const removed = before ? missing(before.users, moved ? undefined : after?.users) : []
   return {
-    moved: [...members('add', after?.channel ?? '', added), ...members('remove', before?.channel ?? '', removed.filter((user) => !before!.departed.has(user)))],
+    moved: [
+      ...(after?.organization === undefined ? [] : members('add', organizationPeopleChannel(after.organization), added)),
+      ...members('add', after?.channel ?? '', added),
+      ...members('remove', before?.channel ?? '', removed.filter((user) => !before!.departed.has(user)))],
     gone: members('remove', before?.channel ?? '', removed.filter((user) => before!.departed.has(user))),
   }
 }
