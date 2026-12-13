@@ -447,7 +447,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(calls && {
       calls: callsService(() => deps, calls, {
         tellRings: (ringDb: Db, userIds: readonly string[]) => personPages.rings(ringDb, userIds),
-        announce: (callsDb, record, items) => recordCalls(callsDb, record, items),
+        announce: (callsDb, record) => recordCalls(callsDb, record),
         notifications: Boolean(notifications),
         organizations: Boolean(auth?.organizations),
         ...(auth?.origins[0] && { origin: auth.origins[0] }),

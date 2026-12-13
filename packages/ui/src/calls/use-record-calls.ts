@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect } from 'react'
-import type { RecordCall } from '@protobase/client'
 import { useClient } from '../data/api-provider'
 import { MetaContext } from '../data/meta-context'
 import { keys } from '../data/query-keys'
@@ -9,9 +8,9 @@ import { followRecordCalls } from './follow-record-calls'
 
 /**
  * A record's latest calls, the one going on first, kept current whenever they change: read again as the record's channel
- * of the app's realtime relay says they changed when the relay carries its resource's calls, else as the server sends them on the record's
- * own channel, on the one socket the page shares for every channel it holds. Either way, following a record's calls
- * opens no connection of its own on a page that holds a channel already.
+ * of the app's realtime relay says they changed when the relay carries its resource's calls, else as the server says so
+ * on the record's own channel, on the one socket the page shares for every channel it holds. Either way, following a
+ * record's calls opens no connection of its own on a page that holds a channel already.
  */
 export const useRecordCalls = (resource: string, recordKey: string) => {
   const client = useClient()
@@ -24,10 +23,7 @@ export const useRecordCalls = (resource: string, recordKey: string) => {
 
   useEffect(() => {
     const queryKey = keys.recordCalls(resource, recordKey)
-    return followRecordCalls(client, { relay, context }, resource, recordKey, {
-      set: (items) => queryClient.setQueryData<RecordCall[]>(queryKey, items),
-      reread: () => void queryClient.invalidateQueries({ queryKey }),
-    })
+    return followRecordCalls(client, { relay, context }, resource, recordKey, { reread: () => void queryClient.invalidateQueries({ queryKey }) })
   }, [client, queryClient, relay, context, resource, recordKey])
 
   return { ...query, ongoing: query.data?.find((call) => call.ended_at === null) }

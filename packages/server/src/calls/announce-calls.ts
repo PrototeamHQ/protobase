@@ -1,7 +1,6 @@
 import type { Db } from '@protobase/query'
 import { callsChannelEvent } from '@protobase/schema/internal'
 import type { ChannelSender } from '../channels/channel-sender'
-import type { CallItem } from './call-reads'
 import type { CallRecord } from './call-store'
 
 /**
@@ -12,10 +11,11 @@ export type CallsOnRelay = { resources: ReadonlySet<string>; announce: (db: Db, 
 
 /**
  * How the app tells a record's readers its calls changed, under the `calls` event: on the record's relay channel when
- * the relay carries its resource's calls, as their pages join no record channel, without the calls, which they read
- * again; else on the record's own channel with them, `{ items }`, as only those who read the record join it.
+ * the relay carries its resource's calls, as their pages join no record channel, else on the record's own channel.
+ * Either way without the calls, which the pages read again through the record's calls endpoint, as it checks that they
+ * may: a visitor joins the channel of a record that is public, yet reads no calls.
  */
 export const announceCalls =
   (relay: CallsOnRelay | undefined, channels: () => ChannelSender) =>
-  (db: Db, record: CallRecord, items: CallItem[]): Promise<void> =>
-    relay?.resources.has(record.resource) ? relay.announce(db, record) : channels().broadcast({ resource: record.resource, key: record.key, event: callsChannelEvent, payload: { items } })
+  (db: Db, record: CallRecord): Promise<void> =>
+    relay?.resources.has(record.resource) ? relay.announce(db, record) : channels().broadcast({ resource: record.resource, key: record.key, event: callsChannelEvent, payload: {} })

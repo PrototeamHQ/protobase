@@ -170,7 +170,7 @@ A [conversation page](/reference/ui-config/#calls) with `call` places the call v
 <CallMark resource="conversations" recordKey={id} />
 ```
 
-The mark follows the record's calls over its [record channel](/reference/channels/), on the one socket a page shares for all its channels, so a page that holds a channel already, such as for typing, opens no other connection for it. In an app with the [realtime relay](/reference/realtime-relay/#pages), it reads them again as the record's relay channel says they changed, and joins no record channel, so the app's server holds no socket for it: the record's resource then needs to be a channel resource with members, as the app says nothing of calls on an open channel, which visitors join. `useRecordCalls(resource, key)` gives you the same calls, live, for a mark of your own.
+The mark reads the record's calls again as the server says on its [record channel](/reference/channels/) that they changed, and each time it joins it, on the one socket a page shares for all its channels, so a page that holds a channel already, such as for typing, opens no other connection for it. The message carries no calls: a visitor joins the channel of a record that is public, yet reads no calls, which the calls endpoint checks. In an app with the [realtime relay](/reference/realtime-relay/#pages), the mark of a record of a channel resource with members does the same on the record's relay channel, and joins no record channel, so the app's server holds no socket for it; the mark of any other record, such as one on an open channel, which visitors join, follows its record channel as without the relay. `useRecordCalls(resource, key)` gives you the same calls, live, for a mark of your own.
 
 ### Ringing
 
