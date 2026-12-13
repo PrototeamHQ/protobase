@@ -29,11 +29,12 @@ const accessTokenInput = (store: StoreNames) => {
  * `store` names and its end column, as SQL names them, each channel resource whose records list their members, by its table, and the store's
  * member table under `member` when a channel's records reach their whole organization, and with personal access tokens
  * their table under `token` of `access_tokens`. Refuses an app without its own sign-in, whose sessions the relay's
- * tickets name and end, and organization-wide channels without organizations.
+ * tickets name and end, organization-wide channels without organizations, and channels `relayModels` refuses with
+ * `notices` as the app sets them.
  */
-export const relayInput = (channels: RealtimeRelaySettings['channels'], models: readonly ResourceModel[], store: StoreNames | undefined): ModuleInput => {
+export const relayInput = (channels: RealtimeRelaySettings['channels'], models: readonly ResourceModel[], store: StoreNames | undefined, notices?: boolean): ModuleInput => {
   if (!store) throw new Error("relay needs the app's own sign-in (auth), whose sessions its tickets name and end")
-  const relay = relayModels({ channels }, models)
+  const relay = relayModels({ channels, notices }, models)
   const listed = [...relay.channels.values()].flatMap((channel) => (channel.listed ? [channel.listed] : []))
   const members = Object.fromEntries(
     listed.map((one) => {

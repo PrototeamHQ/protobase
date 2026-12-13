@@ -49,16 +49,12 @@
       ]}}
     ]
   },
-  "realtime.members > serves a person's channels, a channel's members and who shares one with whom": {
+  "realtime.members > serves a person's channels and who shares one with whom": {
     "(hooks)#0": [
       {"sql":"insert into directs values (4, '[\"dora\", \"eve\"]', null)","result":{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}},
       {"sql":"select resource, channel_key as channel from realtime.members where user_id = $1 and resource = any($2::text[])","params":["dora","{\"directs\"}"],"result":{"command":"SELECT","rowCount":2,"columns":[["resource",25],["channel",25]],"rows":[
         ["directs","1"],
         ["directs","4"]
-      ]}},
-      {"sql":"select resource, channel_key as channel, user_id as \"user\" from realtime.members where resource = $1 and channel_key = any($2::text[])","params":["directs","{\"1\",\"9\"}"],"result":{"command":"SELECT","rowCount":2,"columns":[["resource",25],["channel",25],["user",25]],"rows":[
-        ["directs","1","bob"],
-        ["directs","1","dora"]
       ]}},
       {"sql":"select a.user_id as person, b.user_id as other from realtime.members a\n    join realtime.members b on b.resource = a.resource and b.channel_key = a.channel_key\n    where a.user_id = any($1::text[]) and a.resource = any($2::text[])","params":["{\"eve\"}","{\"directs\"}"],"result":{"command":"SELECT","rowCount":2,"columns":[["person",25],["other",25]],"rows":[
         ["eve","dora"],

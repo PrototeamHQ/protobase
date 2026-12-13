@@ -4,7 +4,8 @@ import type { ListedModel } from './relay-models'
 
 type Row = { resource: string; channel: string; organization: string }
 
-const column = (listed: ListedModel, field: string) => sql.raw(quoteIdent(listed.model.fields[field]!.column))
+// A field's column, qualified by the table's alias in a query that joins another relation.
+const column = (listed: ListedModel, field: string, alias?: string) => sql.raw(`${alias ? `${alias}.` : ''}${quoteIdent(listed.model.fields[field]!.column)}`)
 
 // A record whose members field is null, and not soft-deleted, reaches its organization.
 const open = (listed: ListedModel) => {
@@ -22,12 +23,31 @@ export const organizationChannels = (resources: ReadonlyArray<[string, ListedMod
     sql` union all `,
   )}`
 
-/** Of the named records of each resource, by key, those that reach their whole organization, with it. */
-export const organizationWide = (named: ReadonlyArray<{ resource: string; listed: ListedModel; keys: string[] }>) =>
-  sql<Row>`${sql.join(
-    named.map(({ resource, listed, keys }) => sql`${select(resource, listed)} where ${column(listed, listed.model.primaryKey[0]!)} = any(${keys}) and ${open(listed)}`),
+// A record (`c`) that lists the person now, and is not soft-deleted, keeps them; an organization-wide one lists nobody.
+const lists = (listed: ListedModel) => {
+  const named = sql`${column(listed, listed.field, 'c')}::jsonb @> jsonb_build_array(p."user")`
+  const deleted = listed.model.softDelete
+  return deleted === undefined ? named : sql`${named} and ${column(listed, deleted, 'c')} is null`
+}
+
+/**
+ * For each person who left an organization, the channels of its records that do not list them now: those that reach
+ * the organization, and those that may have reached it while they were in it, such as one that stopped reaching it
+ * before the person's move ran, whose own change then moved only the members it read.
+ */
+export const departedChannels = (resources: ReadonlyArray<[string, ListedModel]>, pairs: ReadonlyArray<{ organization: string; user: string }>) => {
+  const organizations = pairs.map((pair) => pair.organization)
+  const users = pairs.map((pair) => pair.user)
+  return sql<{ resource: string; channel: string; user: string }>`${sql.join(
+    resources.map(
+      ([resource, listed]) =>
+        sql`select ${resource}::text as resource, ${column(listed, listed.model.primaryKey[0]!, 'c')}::text as channel, p."user" from ${sql.raw(tableSql(listed.model))} as c
+          join unnest(${organizations}::text[], ${users}::text[]) as p (organization, "user") on ${column(listed, listed.tenant!, 'c')}::text = p.organization
+          where ${column(listed, listed.tenant!, 'c')} = any(${[...new Set(organizations)]}) and not coalesce(${lists(listed)}, false)`,
+    ),
     sql` union all `,
   )}`
+}
 
 /** Of these organizations, those with a record of these resources that reaches the whole organization. */
 export const organizationsReached = (resources: ReadonlyArray<[string, ListedModel]>, organizations: readonly string[]) =>

@@ -26,6 +26,25 @@ describe('working in another organization', () => {
     expect(await claimsOf(app, await app.signIn('ana@example.com'))).toMatchObject({ org: '2' })
   })
 
+  it('writes no session that is already in the organization, and keeps it as the next sign-in start once', async () => {
+    const app = await serve({}, { people: true })
+    const sanne = await app.signIn('sanne@example.com')
+    const { internalAdapter } = await app.auth.$context
+    const stored = async () => {
+      const found = (await internalAdapter.findUserByEmail('sanne@example.com'))!.user as { id: string; lastOrganizationId?: string | null; updatedAt: Date }
+      const [session] = await internalAdapter.listSessions(found.id)
+      return { last: found.lastOrganizationId, userUpdated: found.updatedAt.getTime(), sessionUpdated: new Date(session!.updatedAt).getTime() }
+    }
+    const before = await stored()
+    expect(before.last).toBeNull()
+    expect((await app.request('/api/auth/organization/switch', { cookie: sanne, body: { organizationId: '1' } })).status).toBe(200)
+    const kept = await stored()
+    expect(kept).toMatchObject({ last: '1', sessionUpdated: before.sessionUpdated })
+    expect((await app.request('/api/auth/organization/switch', { cookie: sanne, body: { organizationId: '1' } })).status).toBe(200)
+    expect(await stored()).toEqual(kept)
+    expect((await claimsOf(app, sanne)).org).toBe('1')
+  })
+
   it('refuses someone without a global role an organization they are not in, and the search', async () => {
     const app = await serve({}, { people: true })
     const sanne = await app.signIn('sanne@example.com')
