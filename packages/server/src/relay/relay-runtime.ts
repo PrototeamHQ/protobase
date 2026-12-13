@@ -91,7 +91,7 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     supabaseJoinRoutes({ caller, access: channelAccess({ db: deps.db, statementTimeoutMs: deps.statementTimeoutMs }), sessions: commands.sessions, ticketKey: options.ticketKey, report: (error) => deps.report(error) })
 
   // The broadcast API's broadcasts, on to the relay's channels of their supabase-js topics.
-  const supabaseBroadcasts = relayBroadcasts(commands.send, (error) => deps.report(error))
+  const supabaseBroadcasts = relayBroadcasts(commands.send)
 
   return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, supabaseJoin, supabaseBroadcasts, routes: () => ticketRoutes({ deps, options, models, organizations, jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
 }

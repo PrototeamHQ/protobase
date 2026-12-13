@@ -12,8 +12,8 @@ export type BroadcastApiOptions = {
   caller: (request: Request) => Promise<Caller>
   access: ChannelAccess
   report: (error: unknown) => void
-  /** Sends the broadcasts to the relay's channels of their topics. */
-  relayed: (publications: readonly Publication[]) => Promise<void>
+  /** Sends the broadcasts to the relay's channels of their topics, and gives those the relay refused. */
+  relayed: (publications: readonly Publication[]) => Promise<readonly Publication[]>
   now?: () => number
 }
 
@@ -40,7 +40,9 @@ const parsedJson = async (c: Context) => {
  * and its body is at most 256 KiB. A private message is sent only when the caller may send broadcasts on its topic by the
  * policies on `realtime.messages`: the batch drops one it may not, as Supabase does, and the single message is refused
  * with 403. A topic takes `realtimeLimits.topicBroadcastsPerSecond` a second in this process; a request over it is
- * refused with 429 and sends nothing. The relay carries JSON objects only, so a binary payload is refused with 415.
+ * refused with 429 and sends nothing. The relay carries JSON objects only, so a binary payload is refused with 415. A
+ * message the relay refuses, such as one of an event name it keeps for itself, is answered with 422, after a batch sent
+ * its others.
  */
 export const broadcastApi = ({ caller, access, report, relayed, now }: BroadcastApiOptions) => {
   const app = new Hono<CallerEnv>()
@@ -79,7 +81,11 @@ export const broadcastApi = ({ caller, access, report, relayed, now }: Broadcast
     const takes = new Map<string, number>()
     for (const { topic } of publications) takes.set(topic, (takes.get(topic) ?? 0) + 1)
     if (!rate.all(takes)) throw tooFast()
-    await relayed(publications)
+    const refused = await relayed(publications)
+    if (refused.length === 0) return
+    const events = [...new Set(refused.map(({ event }) => event))].join(', ')
+    const sentOthers = refused.length < publications.length ? '; it sent the others' : ''
+    throw broadcastProblem(422, 'refused-broadcast', 'Unprocessable Content', `The relay refused the messages of the events ${events}, such as of a name it keeps for itself${sentOthers}`)
   }
 
   app.post('/', admitted, limited, async (c) => {

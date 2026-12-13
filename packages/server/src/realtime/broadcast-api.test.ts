@@ -27,7 +27,11 @@ const setup = () => {
     if (request.headers.get('apikey') !== 'app') throw unauthorized('The apikey header holds no key of this app')
     return anon
   }
-  const relayed = async (publications: readonly Publication[]) => void sent.push(...publications)
+  // The relay keeps `presence` for itself, and refuses it.
+  const relayed = async (publications: readonly Publication[]) => {
+    sent.push(...publications.filter(({ event }) => event !== 'presence'))
+    return publications.filter(({ event }) => event === 'presence')
+  }
   const app = new Hono().route('/api/broadcast', broadcastApi({ caller, access, report: (error) => void reported.push(error), relayed, now: () => 0 }))
   app.onError(createErrorHandler((error) => { throw error }))
   const post = (path: string, body: BodyInit, type = 'application/json', apikey = 'app') => app.request(path, { method: 'POST', headers: { apikey, 'content-type': type }, body })
@@ -88,6 +92,16 @@ describe('broadcastApi', () => {
     const refused = await post('/api/broadcast/closed/events/hi?private=true', '{}')
     expect([refused.status, (await refused.json()).message]).toEqual([403, 'Unauthorized'])
     expect((await post('/api/broadcast/room/events/hi', '[1]')).status).toBe(422)
+    expect((await post('/api/broadcast/room/events/hi', 'hi', 'text/plain')).status).toBe(415)
     expect(heard()).toEqual([['realtime:room', 'hi', { n: 1 }, false]])
+  })
+
+  it('answers 422 for a message the relay refused, after a batch sent its others', async () => {
+    const { heard, post, batch } = setup()
+    const one = await post('/api/broadcast/room/events/presence', '{}')
+    expect([one.status, (await one.json()).message]).toEqual([422, 'The relay refused the messages of the events presence, such as of a name it keeps for itself'])
+    const some = await batch([{ topic: 'room', event: 'presence', payload: {} }, { topic: 'room', event: 'hi', payload: {} }])
+    expect([some.status, (await some.json()).message]).toEqual([422, 'The relay refused the messages of the events presence, such as of a name it keeps for itself; it sent the others'])
+    expect(heard()).toEqual([['realtime:room', 'hi', {}, false]])
   })
 })
