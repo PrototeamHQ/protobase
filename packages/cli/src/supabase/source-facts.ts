@@ -166,6 +166,21 @@ export const routinesIn = async (sql: Sql, schemas: string[], languages: string[
   return [...rows]
 }
 
+/**
+ * The functions of the `public` schema supabase-js's `rpc()` calls: those `anon` or `authenticated` may execute, by
+ * name, but trigger functions and those of extensions.
+ */
+export const exposedFunctions = async (sql: Sql) => {
+  const rows = await sql<{ name: string }[]>`
+    select distinct p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prokind = 'f' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+      and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+      and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+    order by 1
+  `
+  return rows.map((row) => row.name)
+}
+
 export const realtimeTables = (sql: Sql) => sql<{ schema: string; table: string }[]>`
   select schemaname as schema, tablename as table from pg_publication_tables where pubname = 'supabase_realtime' order by 1, 2
 `

@@ -115,5 +115,5 @@ export const planAuthConfig = async (projectDir: string, users: UsersConfig) => 
   const file = path.join(projectDir, 'protobase.config.ts')
   if (!existsSync(file)) throw new Error('The project has no protobase.config.ts with its `auth`: start from a project made by create-protobase')
   const text = withSupabaseUsers(await readFile(file, 'utf8'), path.relative(projectDir, file), users)
-  return { file, write: () => writeFile(file, text) }
+  return { file, text, write: (written = text) => writeFile(file, written) }
 }

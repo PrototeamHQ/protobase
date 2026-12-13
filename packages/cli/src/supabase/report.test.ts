@@ -90,6 +90,7 @@ describe('importReport', () => {
     expect(report).toContain('## API keys\n\n')
     expect(report).toContain(`\`apiKeys\` in \`protobase.config.ts\`, \`{ publishable_key, secret_key }\`, or else \`${apiKeyVariables.publishable_key}\` and \`${apiKeyVariables.secret_key}\` in the app's environment`)
     expect(report).toContain('Without either, or with `apiKeys: false`, the app serves none of them.')
+    expect(report).toContain('The import turned on the Supabase-compatible API with `supabaseApi` in `protobase.config.ts`')
     expect(report).toContain("anon or publishable key and is safe in a browser; the secret key takes the place of its service_role or secret key")
     expect(report).toContain("createClient('https://<the app's origin>/api/sb', '<the publishable key>')")
   })
