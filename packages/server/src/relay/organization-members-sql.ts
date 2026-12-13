@@ -14,8 +14,11 @@ export const organizationMembersJob = 'relay.organization-members'
 export const relaySendJob = 'relay.send'
 export const relaySendGroup = 'relay'
 
+/** The most people one `relay.send` job of the trigger's moves, so a statement that moves many queues jobs well under the payload limit. */
+export const membersPerSend = 1000
+
 /** Bumped whenever the objects below change, so the next migration writes them again. */
-export const organizationMembersVersion = 3
+export const organizationMembersVersion = 4
 
 /**
  * Who left an organization while the relay may still have them on its channels: the trigger adds each person a
@@ -42,17 +45,22 @@ export const memberFunctionComment = ({ organization, user }: Pick<MemberTable, 
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 
 /**
- * The function and triggers that queue one `relay.send` job for each statement that changes who is in an organization,
- * in its transaction, with each `{ organization, user }` it puts in or takes out, whatever wrote it: an invitation
- * accepted, a member removed, an organization or user deleted, or SQL. An update queues only the pairs it changes, so a
- * new role queues nothing. The job runs in the relay's one ordered group, so the move reaches the relay before any
- * notice a later transaction queues: someone who left hears none of them. It reads who is a member as it stands then,
- * so a pair names only whom to look at again.
+ * The function and triggers that queue `relay.send` jobs for each statement that changes who is in an organization, in
+ * its transaction, with each `{ organization, user }` it puts in or takes out, `membersPerSend` to a job, whatever wrote
+ * it: an invitation accepted, a member removed, an organization or user deleted, or SQL. An update queues only the pairs
+ * it changes, so a new role queues nothing. The jobs run in the relay's one ordered group, so the move reaches the relay
+ * before any notice a later transaction queues: someone who left hears none of them. Each reads who is a member as it
+ * stands then, so a pair names only whom to look at again.
  */
 export const memberTableSql = (member: MemberTable) => {
   const { table, organization, user } = member
   const pairs = (from: string) => `select ${quoteIdent(organization)}::text as organization, ${quoteIdent(user)}::text as "user" from ${from}`
-  const aggregate = (from: string) => `select jsonb_agg(distinct jsonb_build_object('organization', p.organization, 'user', p."user")) into moved from (${from}) as p`
+  // One job for each `membersPerSend` distinct pairs, in order, so a statement that moves many queues small jobs.
+  const queue = (from: string) => `for moved in select jsonb_agg(jsonb_build_object('organization', p.organization, 'user', p."user") order by p.organization, p."user")
+    from (select q.organization, q."user", (row_number() over (order by q.organization, q."user") - 1) / ${membersPerSend} as part from (select distinct d.organization, d."user" from (${from}) as d) as q) as p
+    group by p.part order by p.part loop
+    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('members', moved), group_key => '${relaySendGroup}');
+  end loop`
   const depart = (from: string) =>
     `insert into ${departuresTable} (organization, "user") select distinct p.organization, p."user" from (${from}) as p on conflict (organization, "user") do update set settled_through = null, generation = excluded.generation`
   return [
@@ -64,16 +72,13 @@ declare
   moved jsonb;
 begin
   if tg_op = 'INSERT' then
-    ${aggregate(pairs('added'))};
+    ${queue(pairs('added'))};
   elsif tg_op = 'DELETE' then
-    ${aggregate(pairs('removed'))};
+    ${queue(pairs('removed'))};
     ${depart(pairs('removed'))};
   else
-    ${aggregate(`(${pairs('added')} except ${pairs('removed')}) union (${pairs('removed')} except ${pairs('added')})`)};
+    ${queue(`(${pairs('added')} except ${pairs('removed')}) union (${pairs('removed')} except ${pairs('added')})`)};
     ${depart(`${pairs('removed')} except ${pairs('added')}`)};
-  end if;
-  if moved is not null then
-    perform ${jobsSchema}.enqueue('${relaySendJob}', jsonb_build_object('members', moved), group_key => '${relaySendGroup}');
   end if;
   return null;
 end

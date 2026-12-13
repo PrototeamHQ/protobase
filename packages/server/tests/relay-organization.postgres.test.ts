@@ -6,7 +6,7 @@ import { maxCommandUsers } from '../src/relay/command-users'
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures } from '../src/relay/departures-sql'
 import { memberships } from '../src/relay/members-sql'
 import { organizationAudience, organizationMemberships, presenceOrganizations } from '../src/relay/organization-audience'
-import { memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
+import { membersPerSend, memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
 import { departedChannels } from '../src/relay/organization-channels-sql'
 import type { OrganizationMembers } from '../src/relay/organization-members'
@@ -212,7 +212,7 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(rows).toEqual([{ resource: 'rooms', channel: 'r1', user: 'fay' }])
   })
 
-  it('keep a presence change small in an organization of 10,000 members, and moving them all at once in commands the relay takes', async () => {
+  it('keep a presence change small in an organization of 10,000 members, and moving them all at once in small jobs and commands the relay takes', async () => {
     await queued()
     await sql`insert into channels values (6, 'big', null, null)`.execute(pg.db)
     await sql`insert into auth.member select 'big-' || g, 'big', md5(g::text), 'member' from generate_series(1, 10000) g`.execute(pg.db)
@@ -223,6 +223,9 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(commands.map((command) => command.channel)).toEqual(['people/big'])
     expect(JSON.stringify(commands).length).toBeLessThan(300)
 
+    const jobs = (await sql<{ size: number }>`select octet_length(data::text) as size from jobs.job where name = ${relaySendJob}`.execute(pg.db)).rows
+    expect(jobs).toHaveLength(10_000 / membersPerSend)
+    expect(Math.max(...jobs.map((job) => job.size))).toBeLessThan(100 * 1024)
     const joined = await queued()
     expect(joined).toHaveLength(10000)
     const moves = await organizationMoves(pg.db, models, store, joined, 'job-6')
