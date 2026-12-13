@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Table, Thread } from './blocks'
 import { component } from './component'
+import { NumberField } from './inline-fields'
 import { fillComponentReads, fillProps, scopeValue, type ValueScope } from './scope-values'
 
 const task = { id: 7, title: 'Ship it', status: 'open', a: { b: 'outer' } }
@@ -36,6 +37,11 @@ describe('scopeValue', () => {
 })
 
 describe('fillProps', () => {
+  it("fills a field component's Intl options from the record", () => {
+    const node = fillProps(NumberField({ source: 'amount', options: { style: 'currency', currency: '{{currency}}' } }), { stack: [{ record: { currency: 'GBP' } }] })
+    expect(node.props.options).toEqual({ style: 'currency', currency: 'GBP' })
+  })
+
   it("fills a thread's tool calls filter, from the record page's own record too", () => {
     const calls = { resource: 'tool_calls', filter: 'task_id = {{@root.id}}', name: 'tool', time: 'at', status: 'state' }
     const node = fillProps(Thread({ resource: 'notes', filter: 'task_id = {{@root.id}}', time: 'at', text: 'body', calls }), { stack: [], root: { id: 7 } })

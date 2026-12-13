@@ -95,20 +95,26 @@ export {
   BooleanField,
   ChipField,
   DateField,
+  DateRangeField,
   NumberField,
   TextField,
   UrlField,
+  inlineFieldPaths,
   inlineFieldTypes,
   isInlineChild,
   type BooleanFieldProps,
   type ChipFieldProps,
   type DateFieldProps,
+  type DateRangeFieldProps,
   type InlineFieldProps,
   type IntlOptions,
   type NumberFieldProps,
   type TextFieldProps,
+  type TextFormat,
   type UrlFieldProps,
 } from './inline-fields'
+export { codeText } from './code-format'
+export { dateRangeText, defaultRangeSeparator } from './date-range-format'
 export { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText, type DateTextInput } from './field-format'
 export { component, type ComponentOptions } from './component'
 export { accountBlocks, accountPageName } from './check-account'

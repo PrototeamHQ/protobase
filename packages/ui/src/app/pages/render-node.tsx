@@ -14,7 +14,7 @@ import { DiffBlock } from './blocks/diff'
 import { FieldBlock } from './blocks/field'
 import { GridBlock } from './blocks/grid'
 import { ImageBlock } from './blocks/image'
-import { BooleanFieldBlock, ChipFieldBlock, DateFieldBlock, NumberFieldBlock, TextFieldBlock, UrlFieldBlock } from './blocks/inline-field'
+import { BooleanFieldBlock, ChipFieldBlock, DateFieldBlock, DateRangeFieldBlock, NumberFieldBlock, TextFieldBlock, UrlFieldBlock } from './blocks/inline-field'
 import { LinkBlock } from './blocks/link'
 import { ModalFormBlock } from './blocks/modal-form'
 import { PageBlock } from './blocks/page-block'
@@ -119,6 +119,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   TextField: TextFieldBlock,
   NumberField: NumberFieldBlock,
   DateField: DateFieldBlock,
+  DateRangeField: DateRangeFieldBlock,
   BooleanField: BooleanFieldBlock,
   UrlField: UrlFieldBlock,
   ChipField: ChipFieldBlock,

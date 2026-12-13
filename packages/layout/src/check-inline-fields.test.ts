@@ -4,7 +4,7 @@ import { pageProblems } from './check-page'
 import { structureProblems } from './check-structure'
 import { Details, Summary } from './details'
 import { Text } from './elements'
-import { BooleanField, ChipField, DateField, NumberField, TextField, UrlField } from './inline-fields'
+import { BooleanField, ChipField, DateField, DateRangeField, NumberField, TextField, UrlField } from './inline-fields'
 import type { LayoutChildren } from './node'
 import { models } from './testing/models'
 
@@ -51,6 +51,18 @@ describe('field components and Details', () => {
     expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', showDate: false, showTime: true, options: { dateStyle: 'full' } })))).toEqual([optionProblem])
     expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', showTime: true, options: { dateStyle: 'full', timeStyle: 'short' } })))).toEqual([])
     expect(structureProblems(inInvoice(DateField({ source: 'issuedOn', format: 'relative', showTime: true })))[0]).toMatch(/format="relative" takes no showDate/)
+  })
+
+  it('take options that read the record, checked with a value Intl takes for them', () => {
+    expect(structureProblems(inInvoice(Text({ children: NumberField({ source: 'total', locales: 'en-IE', options: { style: 'currency', currency: '{{number}}' } }) })))).toEqual([])
+    expect(structureProblems(inInvoice(Text({ children: TextField({ source: 'number', format: 'currencySign', locales: 'en-IE' }) })))).toEqual([])
+  })
+
+  it('read both ends of a DateRangeField, and refuse options Intl does not take', () => {
+    const range = (to: string, options?: Record<string, string>) => inInvoice(Text({ children: DateRangeField({ source: 'issuedOn', to, ...(options && { options }) }) }))
+    expect(structureProblems(range('issuedOn', { timeStyle: 'short' }))).toEqual([`${card} › <Text> › <DateRangeField source="issuedOn">: "locales" or "options" holds a locale or an option Intl does not take, or a value it does not take for one`])
+    expect(pageProblems({ name: 'x', title: 'x', tree: range('issuedOm') }, input)).toEqual([`${card} › <Text> › <DateRangeField source="issuedOn">: "issuedOm" is no field of invoices; did you mean issuedOn?`])
+    expect(pageProblems({ name: 'x', title: 'x', tree: range('issuedOn', { month: 'short', timeZone: 'UTC' }) }, input)).toEqual([])
   })
 
   it('refuse a UrlField in a Link, which would be a link in a link', () => {

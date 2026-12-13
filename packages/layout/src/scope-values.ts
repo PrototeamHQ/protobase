@@ -64,6 +64,9 @@ const fillFilterObject = (filter: Record<string, LayoutValue>, lookup: PathLooku
 /** Props drawn as text, each `{{path}}` replaced by its value. */
 const textProps = ['title', 'description', 'empty', 'label', 'recordKey']
 
+/** A field component's Intl options, whose `{{path}}`s read the records around it. */
+const intlProps = ['options', 'sameYear']
+
 /** Props that are filters or conditions, where a quoted `'{{path}}'` is escaped so any text stays one value. */
 const filterProps = ['filter', 'when', 'working', 'edgeFilter', 'animated', 'dashed', 'dotted']
 
@@ -76,7 +79,7 @@ const fillValues = (value: LayoutValue, lookup: PathLookup): LayoutValue => {
 
 /**
  * The element with every `{{path}}` in its text props (`title`, `description`, `empty`, `label`, `recordKey`), its
- * filters and conditions (`filter`, `when`, `working`, a graph's `edgeFilter` and edge conditions, a thread's `calls.filter`) and its `values` replaced by the values where `scope` is. A
+ * filters and conditions (`filter`, `when`, `working`, a graph's `edgeFilter` and edge conditions, a thread's `calls.filter`), its `values` and a field component's Intl options (`options`, `sameYear`) replaced by the values where `scope` is. A
  * missing value becomes empty, as in Mustache. Custom components and other props are left as they are.
  */
 export const fillProps = (node: LayoutNode, scope: ValueScope): LayoutNode => {
@@ -93,6 +96,8 @@ export const fillProps = (node: LayoutNode, scope: ValueScope): LayoutNode => {
   for (const name of filterProps) if (typeof props[name] === 'string') props[name] = fillFilter(props[name], lookup)
   if (isObject(props.filter)) props.filter = fillFilterObject(props.filter as Record<string, LayoutValue>, lookup)
   if (props.values !== undefined) props.values = fillValues(props.values, lookup)
+  // A field component's Intl options may read the record, such as a currency `{{currency}}`
+  for (const name of intlProps) if (isObject(props[name])) props[name] = fillValues(props[name], lookup)
   // A thread's tool calls are read by a filter of their own
   if (isObject(props.calls) && typeof props.calls.filter === 'string') props.calls = { ...props.calls, filter: fillFilter(props.calls.filter, lookup) }
   return { ...node, props }

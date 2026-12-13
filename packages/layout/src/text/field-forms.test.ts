@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Details, Summary } from '../details'
 import { Text } from '../elements'
-import { BooleanField, ChipField, DateField, NumberField, TextField, UrlField } from '../inline-fields'
+import { BooleanField, ChipField, DateField, DateRangeField, NumberField, TextField, UrlField } from '../inline-fields'
 import { renderText } from './render-text'
 
-const record = { title: 'Fix the brakes', hours: 1200.5, due_at: '2026-11-14T09:00:00Z', done: false, flagged: null, website: 'https://example.com/a b', script: 'javascript:alert(1)', state: 'in_progress', note: '' }
+const record = { title: 'Fix the brakes', hours: 1200.5, due_at: '2026-11-14T09:00:00Z', done: false, flagged: null, website: 'https://example.com/a b', script: 'javascript:alert(1)', state: 'in_progress', note: '', country: 'IE', currency: 'GBP', starts_on: '2026-10-26', ends_on: '2026-10-30' }
 const options = { record, locale: 'en-US', fields: { state: { valueLabels: { in_progress: 'In progress' } } } }
 
 describe('field components as text', () => {
@@ -30,6 +30,13 @@ describe('field components as text', () => {
   it('links a safe address and shows any other as text', () => {
     expect(renderText(UrlField({ source: 'website', content: 'Site' }), options)).toBe('[Site](https://example.com/a%20b)')
     expect(renderText(UrlField({ source: 'script' }), options)).toBe('javascript:alert(1)')
+  })
+
+  it("writes a code's name or sign, and a period", () => {
+    expect(renderText(TextField({ source: 'country', format: 'country' }), options)).toBe('Ireland')
+    expect(renderText(TextField({ source: 'currency', format: 'currencySign', locales: 'en-IE' }), options)).toBe('£')
+    const period = DateRangeField({ source: 'starts_on', to: 'ends_on', locales: 'en-GB', options: { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } })
+    expect(renderText(period, options)).toBe('26 Oct 2026 – 30 Oct 2026')
   })
 
   it('reads nothing where the text has no record', () => {

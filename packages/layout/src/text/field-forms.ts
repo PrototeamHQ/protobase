@@ -1,7 +1,9 @@
 import { enumLabel } from '@protobase/schema'
 import { parseTemplatePath } from '@protobase/schema/internal'
 import { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText } from '../field-format'
-import type { BooleanFieldProps, DateFieldProps, InlineFieldProps, NumberFieldProps, UrlFieldProps } from '../inline-fields'
+import { codeText } from '../code-format'
+import { dateRangeText } from '../date-range-format'
+import type { BooleanFieldProps, DateFieldProps, DateRangeFieldProps, InlineFieldProps, NumberFieldProps, TextFieldProps, UrlFieldProps } from '../inline-fields'
 import { escapeMarkdown, link } from './markdown'
 import { recordValue } from './record-value'
 import { relativeTimeText } from './relative-time'
@@ -33,7 +35,10 @@ const fieldForm =
     return show(value, context)
   }
 
-const TextField = fieldForm('TextField', (value, { node, options }) => escapeMarkdown(labelled(value, String(node.props.source), options)))
+const TextField = fieldForm('TextField', (value, { node, options }) => {
+  const { format, locales } = node.props as TextFieldProps
+  return escapeMarkdown(format ? codeText(value, format, locales ?? options.locale) : labelled(value, String(node.props.source), options))
+})
 
 const ChipField = fieldForm('ChipField', (value, { node, options }) => escapeMarkdown(labelled(value, String(node.props.source), options)))
 
@@ -42,6 +47,11 @@ const NumberField = fieldForm('NumberField', (value, { node, options }) => escap
 const DateField = fieldForm('DateField', (value, { node, options }) =>
   escapeMarkdown(dateFieldText(value, node.props as DateFieldProps, { locale: options.locale, now: Date.now(), relative: (seconds) => relativeTimeText(seconds, options.locale) })),
 )
+
+const DateRangeField = fieldForm('DateRangeField', (value, { node, options }) => {
+  const props = node.props as DateRangeFieldProps
+  return escapeMarkdown(dateRangeText(value, sourceValue(props.to, options), props, { locale: options.locale, now: Date.now(), relative: (seconds) => relativeTimeText(seconds, options.locale) }))
+})
 
 const BooleanField = fieldForm('BooleanField', (value, { node }) => escapeMarkdown(booleanFieldText(value as boolean, node.props as BooleanFieldProps, { yes: 'Yes', no: 'No' })))
 
@@ -53,4 +63,4 @@ const UrlField = fieldForm('UrlField', (value, { node }) => {
   return safe === undefined ? shown : link(shown, safe)
 })
 
-export const fieldForms: Record<string, TextForm> = { TextField, NumberField, DateField, BooleanField, UrlField, ChipField }
+export const fieldForms: Record<string, TextForm> = { TextField, NumberField, DateField, DateRangeField, BooleanField, UrlField, ChipField }
