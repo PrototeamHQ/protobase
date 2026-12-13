@@ -12,7 +12,11 @@ export const departuresOf = async (db: Db, organizations: readonly string[]): Pr
   const found: OrganizationMembership = new Map()
   if (organizations.length === 0) return found
   const { rows } = await sql<{ organization: string; user: string }>`select organization, "user" from ${departures} where organization = any(${organizations}::text[])`.execute(db)
-  for (const { organization, user } of rows) found.set(organization, [...(found.get(organization) ?? []), user])
+  for (const { organization, user } of rows) {
+    const users = found.get(organization)
+    if (users) users.push(user)
+    else found.set(organization, [user])
+  }
   return found
 }
 
