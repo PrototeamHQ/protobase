@@ -23,8 +23,9 @@ describe('unservedRoutes while the API is off', () => {
     expect(await answer(app, '/auth/v1/token?grant_type=password', { method: 'POST' })).toEqual({ status: 404, body: { code: 404, error_code: 'not_found', msg: offText } })
   })
 
-  it('answers Realtime, functions and any other path with the message', async () => {
-    for (const path of ['/realtime/v1/websocket?apikey=x', '/functions/v1/hello', '/graphql/v1']) expect(await answer(app, path)).toEqual({ status: 404, body: { code: 'NOT_FOUND', message: offText } })
+  it('answers Realtime and functions with the message, and leaves any other path to the routes after it', async () => {
+    for (const path of ['/realtime/v1/websocket?apikey=x', '/functions/v1/hello']) expect(await answer(app, path)).toEqual({ status: 404, body: { code: 'NOT_FOUND', message: offText } })
+    expect(await (await app.request('/meta')).text()).toBe('404 Not Found')
   })
 })
 

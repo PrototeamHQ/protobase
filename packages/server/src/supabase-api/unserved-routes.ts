@@ -24,9 +24,10 @@ export const noApiKey: Unserved = {
 const text = ({ message, hint }: Unserved) => `${message}: ${hint}`
 
 /**
- * Answers every request under the parts of `/api/sb` named by `parts` (`rest`, `realtime`, `storage`, `auth`,
- * `functions`), or under all of it without them, with `unserved` in the shape that part's client reads: PostgREST's
+ * Answers every request under the parts of `/api/sb` named by `parts`, or under all five without them (`rest`,
+ * `realtime`, `storage`, `auth`, `functions`), with `unserved` in the shape that part's client reads: PostgREST's
  * error for `from()` and `rpc()`, Storage's for `storage`, GoTrue's for `auth`, and `{ code, message }` for the others.
+ * Nothing else under `/api/sb`, where a `basePath` may put the app's own API.
  */
 export const unservedRoutes = (unserved: Unserved, parts?: readonly string[]) => {
   const app = new Hono()
@@ -36,6 +37,5 @@ export const unservedRoutes = (unserved: Unserved, parts?: readonly string[]) =>
   if (served('auth')) app.all('/auth/v1/*', (c) => c.json(errorBody(new GoTrueError(404, 'not_found', text(unserved))), 404))
   const others = ['realtime', 'functions'].filter(served)
   for (const part of others) app.all(`/${part}/v1/*`, (c) => c.json({ code: 'NOT_FOUND', message: text(unserved) }, 404))
-  if (!parts) app.all('/*', (c) => c.json({ code: 'NOT_FOUND', message: text(unserved) }, 404))
   return app
 }
