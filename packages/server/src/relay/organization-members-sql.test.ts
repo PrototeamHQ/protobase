@@ -22,7 +22,7 @@ describe('memberTableSql', () => {
   it('records who a delete, or an update, takes out of an organization as a departure still to settle', () => {
     expect(statements).toContain('create table if not exists relay.departures')
     expect(statements).toContain(
-      'insert into relay.departures (organization, "user") select distinct p.organization, p."user" from (select "organization_id"::text as organization, "person_id"::text as "user" from removed except select "organization_id"::text as organization, "person_id"::text as "user" from added) as p on conflict (organization, "user") do update set settled_through = null',
+      'insert into relay.departures (organization, "user") select distinct p.organization, p."user" from (select "organization_id"::text as organization, "person_id"::text as "user" from removed except select "organization_id"::text as organization, "person_id"::text as "user" from added) as p on conflict (organization, "user") do update set settled_through = null, generation = excluded.generation',
     )
   })
 

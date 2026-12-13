@@ -20,15 +20,30 @@ export const departuresOf = async (db: Db, organizations: readonly string[]): Pr
   return found
 }
 
+/** Someone's departure from an organization as the trigger last recorded it: each new one has a later `generation`. */
+export type Departure = { organization: string; user: string; generation: string }
+
 /**
- * Marks these people's departures settled once the relay took their moves: through the last change the outbox holds
- * now, whose dispatch may have read the organization's members without them.
+ * These people's departures as recorded now. A move reads them before it reads who is in each organization, so a
+ * departure recorded after that read, which the move may not have taken out, has a generation it did not read.
  */
-export const settleDepartures = async (db: Db, changes: string, pairs: ReadonlyArray<{ organization: string; user: string }>) => {
-  if (pairs.length === 0) return
+export const departuresAt = async (db: Db, pairs: ReadonlyArray<{ organization: string; user: string }>): Promise<Departure[]> => {
+  if (pairs.length === 0) return []
+  const { rows } = await sql<Departure>`select d.organization, d."user", d.generation::text as generation from ${departures} as d
+    join unnest(${pairs.map((pair) => pair.organization)}::text[], ${pairs.map((pair) => pair.user)}::text[]) as p (organization, "user") on d.organization = p.organization and d."user" = p."user"`.execute(db)
+  return rows
+}
+
+/**
+ * Marks these departures settled once the relay took the commands of the move that read them: through the last change
+ * the outbox holds now, whose dispatch may have read the organization's members without them. A departure recorded
+ * since, with a later generation, stays for its own move.
+ */
+export const settleDepartures = async (db: Db, changes: string, read: readonly Departure[]) => {
+  if (read.length === 0) return
   await sql`update ${departures} as d set settled_through = (select coalesce(max(o."id"), 0) from ${outbox(changes)} as o)
-    from unnest(${pairs.map((pair) => pair.organization)}::text[], ${pairs.map((pair) => pair.user)}::text[]) as p (organization, "user")
-    where d.organization = p.organization and d."user" = p."user" and d.settled_through is null`.execute(db)
+    from unnest(${read.map((departure) => departure.organization)}::text[], ${read.map((departure) => departure.user)}::text[], ${read.map((departure) => departure.generation)}::bigint[]) as p (organization, "user", generation)
+    where d.organization = p.organization and d."user" = p."user" and d.generation = p.generation and d.settled_through is null`.execute(db)
 }
 
 /** Drops the settled departures whose changes up to `settled_through` were all dispatched: no later dispatch needs them. */

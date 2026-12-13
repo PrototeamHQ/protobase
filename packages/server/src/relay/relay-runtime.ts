@@ -11,7 +11,7 @@ import { runningJobs } from '../jobs/current'
 import { channelAccess } from '../realtime/channel-access'
 import { callsCommands } from './calls-commands'
 import { changeCommands, openChannels, organizationsNoticed } from './change-commands'
-import { departuresOf, pruneDepartures, settleDepartures } from './departures-sql'
+import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
 import { coMembers } from './members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
 import { organizationMembersOf } from './organization-members'
@@ -44,8 +44,9 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const ends = sessionEnd(auth)
   const moves = async (db: Db, pairs: readonly MemberPair[], id: string) => (organizations ? organizationMoves(db, models, organizations, pairs, id) : [])
   const commands = relayClient(options)
-  const settle = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? settleDepartures(db, changes, pairs) : undefined)
-  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, settle })
+  const departures = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? departuresAt(db, pairs) : [])
+  const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
+  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle })
 
   // The batch's commands, read once in the dispatch's transaction: the members of the organizations a channel record
   // reaches, which move with it, then those who left them whose departure is still counted, and which open channels'

@@ -54,10 +54,10 @@ export const memberTableSql = (member: MemberTable) => {
   const pairs = (from: string) => `select ${quoteIdent(organization)}::text as organization, ${quoteIdent(user)}::text as "user" from ${from}`
   const aggregate = (from: string) => `select jsonb_agg(distinct jsonb_build_object('organization', p.organization, 'user', p."user")) into moved from (${from}) as p`
   const depart = (from: string) =>
-    `insert into ${departuresTable} (organization, "user") select distinct p.organization, p."user" from (${from}) as p on conflict (organization, "user") do update set settled_through = null`
+    `insert into ${departuresTable} (organization, "user") select distinct p.organization, p."user" from (${from}) as p on conflict (organization, "user") do update set settled_through = null, generation = excluded.generation`
   return [
     `create schema if not exists ${relaySchema}`,
-    `create table if not exists ${departuresTable} (organization text not null, "user" text not null, settled_through bigint, primary key (organization, "user"))`,
+    `create table if not exists ${departuresTable} (organization text not null, "user" text not null, generation bigserial, settled_through bigint, primary key (organization, "user"))`,
     `create or replace function ${functionName} returns trigger
 language plpgsql as $$
 declare

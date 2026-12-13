@@ -4,6 +4,7 @@ import { organizationMembersJob, relaySendGroup, relaySendJob } from './organiza
 import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
 import { closeSessionsJob } from './sessions-sql'
+import type { Departure } from './departures-sql'
 
 type RelayJobsInput = {
   client: Pick<RelayClient, 'send' | 'closeSession'>
@@ -13,8 +14,10 @@ type RelayJobsInput = {
   report: (error: unknown) => void
   /** The commands that move these people in or out of their organizations' organization-wide channels, as they are now. */
   moves: (db: Db, pairs: readonly MemberPair[], id: string) => Promise<RelayCommand[]>
-  /** Marks the departures of these people settled, once the relay took every command of their moves. */
-  settle: (db: Db, pairs: readonly MemberPair[]) => Promise<void>
+  /** These people's departures as recorded now, read before their moves read who is in each organization. */
+  departures: (db: Db, pairs: readonly MemberPair[]) => Promise<Departure[]>
+  /** Marks the departures a move read settled, once the relay took every command of it. */
+  settle: (db: Db, read: readonly Departure[]) => Promise<void>
 }
 
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
@@ -28,7 +31,8 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
  *   time. A relay that is down holds back the later ones, which keep trying, once a minute at most; every command is
  *   idempotent, so a retry sends them all again. A command the relay refuses is reported; a notice or join is then
  *   passed over, but a removal holds back the later ones like a relay that is down, so no one who left hears them.
- *   Once the relay took a move's commands, the departures among its people are settled.
+ *   Once the relay took a move's commands, the departures it read before reading who is in each organization are
+ *   settled; one recorded after that read stays for its own move.
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
@@ -36,7 +40,7 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
  *   table: it queues the commands that move those people in or out of the organization-wide channels, after the sends
  *   queued before it.
  */
-export const relayJobs = ({ client, sessionEnd, report, moves, settle }: RelayJobsInput) => {
+export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle }: RelayJobsInput) => {
   const send = defineJob<SendPayload>({
     name: relaySendJob,
     ordered: true,
@@ -45,6 +49,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, settle }: RelayJo
     maxRetryDelay: '1 minute',
     timeout: '5 minutes',
     run: async (payload, { db, job }) => {
+      const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : await moves(db, payload.members, job.id)
       for (const command of commands) {
         await client.send(command).catch((error: unknown) => {
@@ -53,7 +58,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, settle }: RelayJo
           if (command.kind === 'remove') throw error
         })
       }
-      if ('members' in payload) await settle(db, payload.members)
+      await settle(db, read)
     },
   })
 

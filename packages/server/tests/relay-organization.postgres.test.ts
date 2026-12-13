@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { changeCommands } from '../src/relay/change-commands'
-import { departuresOf, pruneDepartures, settleDepartures } from '../src/relay/departures-sql'
+import { departuresAt, departuresOf, pruneDepartures, settleDepartures } from '../src/relay/departures-sql'
 import { memberships } from '../src/relay/members-sql'
 import { mergedAudience, organizationAudience, organizationCoMembers, organizationMemberships } from '../src/relay/organization-audience'
 import { memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
@@ -143,6 +143,7 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     await queued()
     await sql`delete from auth.member where id = 'm6'`.execute(pg.db)
     const left = await queued()
+    const read = await departuresAt(pg.db, left)
     expect(await departuresOf(pg.db, ['a'])).toEqual(new Map([['a', ['fay']]]))
     // The relay refused her move's removal; before it is tried again, public channel 1 moves to organization b, so her
     // move no longer finds it, and its own change reads a's members without her.
@@ -162,13 +163,36 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     ])
 
     // Her move goes through at last: it settles through the outbox's last change, whose dispatch may not have run yet.
-    await settleDepartures(pg.db, 'changes', left)
+    await settleDepartures(pg.db, 'changes', read)
     await pruneDepartures(pg.db, 'changes')
     expect(await departuresOf(pg.db, ['a'])).toEqual(new Map([['a', ['fay']]]))
     await sql`delete from changes.outbox`.execute(pg.db)
     await pruneDepartures(pg.db, 'changes')
     expect(await departuresOf(pg.db, ['a'])).toEqual(new Map())
     await sql`update channels set organization_id = 'a' where id = 1`.execute(pg.db)
+  })
+
+  it('settle only the departures a move read before it read who is in the organization, never one recorded after', async () => {
+    const settled = async (read: Awaited<ReturnType<typeof departuresAt>>) => {
+      await settleDepartures(pg.db, 'changes', read)
+      await pruneDepartures(pg.db, 'changes')
+      return departuresOf(pg.db, ['a'])
+    }
+    await sql`insert into auth.member values ('m7', 'a', 'gus', 'member')`.execute(pg.db)
+    const joined = await queued()
+    // His join's move reads no departure, then he leaves before it goes through: it settles nothing of his.
+    const readByJoin = await departuresAt(pg.db, joined)
+    await sql`delete from auth.member where id = 'm7'`.execute(pg.db)
+    const left = await queued()
+    expect(await settled(readByJoin)).toEqual(new Map([['a', ['gus']]]))
+    // His leave's move reads that departure; he joins and leaves again before it goes through: the new one stays.
+    const readByLeave = await departuresAt(pg.db, left)
+    await sql`insert into auth.member values ('m7', 'a', 'gus', 'member')`.execute(pg.db)
+    await sql`delete from auth.member where id = 'm7'`.execute(pg.db)
+    await queued()
+    expect(await settled(readByLeave)).toEqual(new Map([['a', ['gus']]]))
+    // The last leave's move settles it, and with no change left to dispatch, it goes.
+    expect(await settled(await departuresAt(pg.db, left))).toEqual(new Map())
   })
 
   it("find the channels someone left on a table whose columns share the names of the people the query reads", async () => {
