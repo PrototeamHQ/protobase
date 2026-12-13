@@ -1,7 +1,8 @@
 import { supabaseApiKey } from '@protobase/server'
 import { exportedConfigObject, withEntries } from './config-object'
 
-const quoted = (name: string) => `'${name.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+// A single-quoted literal of any name, line breaks included: JSON's escapes, of which `\"` means `"` in single quotes too.
+const quoted = (name: string) => `'${JSON.stringify(name).slice(1, -1).replaceAll("'", "\\'")}'`
 
 /** The `supabaseApi` entry that serves the Supabase-compatible API, its `rpc()` calling `functions`. */
 export const supabaseApiEntry = (functions: readonly string[]) => `${supabaseApiKey}: ${functions.length > 0 ? `{ rpc: [${functions.map(quoted).join(', ')}] }` : 'true'}`

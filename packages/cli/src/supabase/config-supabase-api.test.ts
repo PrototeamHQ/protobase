@@ -6,6 +6,7 @@ describe('withSupabaseApi', () => {
     expect(withSupabaseApi("export default { timezone: 'UTC' }\n", 'protobase.config.ts', ['add', 'todo_count'])).toBe("export default { timezone: 'UTC', supabaseApi: { rpc: ['add', 'todo_count'] } }\n")
     expect(withSupabaseApi('export default defineConfig(({ env }) => ({ name: env.NAME }))\n', 'protobase.config.ts', [])).toBe('export default defineConfig(({ env }) => ({ name: env.NAME, supabaseApi: true }))\n')
     expect(withSupabaseApi('export default defineConfig({\n  auth: {},\n})\n', 'protobase.config.ts', ["it's"])).toBe("export default defineConfig({\n  auth: {},\n  supabaseApi: { rpc: ['it\\'s'] },\n})\n")
+    expect(withSupabaseApi('export default {}\n', 'protobase.config.ts', ['two\nlines "quoted" \\'])).toBe("export default { supabaseApi: { rpc: ['two\\nlines \\\"quoted\\\" \\\\'] } }\n")
   })
 
   it('refuses a config it cannot see, or one that sets supabaseApi already', () => {
