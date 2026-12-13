@@ -19,7 +19,7 @@ export const registerRelay = (program: Command) => {
       const exported = configExports(await projectResources(config))
       const views = exported.views.map((view) => view.toModel())
       const channels = appRelayChannels(config.realtime?.relay, { views, models: exported.resources.map((resource) => resource.toModel()), signIn: Boolean(config.auth) })
-      if (!channels) throw new Error('The app cannot use the relay: its config has no realtime.relay, and no live conversation resource whose page has members, with sign-in, to derive its channels from')
+      if (!channels) throw new Error(`The app cannot use the relay: its config has no realtime.relay, and ${config.auth ? 'no live conversation resource whose page has members to derive its channels from' : 'no live resource for the relay to serve its visitors'}`)
       process.stdout.write(`${JSON.stringify(relayAppEntry(relaySettings({ ...config.realtime?.relay, channels }, process.env), { url, apiPath: config.apiPath, views }), null, 2)}\n`)
     })
 }

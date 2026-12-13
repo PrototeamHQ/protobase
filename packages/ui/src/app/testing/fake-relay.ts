@@ -7,9 +7,10 @@ type QueryFollower = Omit<RelayQueryOptions, 'relay'>
  * person made them, and its socket does nothing else. A list that follows its own query joins with the token a live read
  * of the fake API gave (`token`), which names the read's resource; a change to that resource makes it stale, so the
  * list reads its query again, as it does with a change it cannot apply from the rows. `meta` is its part of `/meta`,
- * which turns the relay on for the page.
+ * which turns the relay on for the page, with `noticed`, the resources whose channels' notices tell a member of their
+ * changes.
  */
-export const fakeRelay = () => {
+export const fakeRelay = ({ noticed = [] }: { noticed?: string[] } = {}) => {
   const followers = new Set<RelayLiveHandlers>()
   const queries = new Set<QueryFollower>()
   let reads = 0
@@ -34,7 +35,7 @@ export const fakeRelay = () => {
   } as unknown as Client['relay']
   return {
     relay,
-    meta: { resources: [] as string[] },
+    meta: { resources: noticed },
     /** A new live token of a read of `resource`, as each read of the server gives one. */
     token: (resource: string) => `fake:${resource}:${++reads}`,
     push: (changes: LiveChange[]) => {

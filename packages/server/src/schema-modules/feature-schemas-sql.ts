@@ -41,6 +41,9 @@ export const relaySchemaSql = (auth: StoreNamesSource, channels: RealtimeRelaySe
 /** The `realtime_relay` schema of several processes. */
 export const realtimeRelaySchemaSql = () => modulesSql({ realtime_relay: noInput })
 
+/** The table of the live tokens' access id, which a release's `migrate` writes. */
+export const liveAccessSchemaSql = () => modulesSql({ live_access: noInput })
+
 /** `realtime.send()` and `realtime.broadcast_changes()`, which broadcast to the relay as logical messages. */
 export const realtimeBroadcastsSchemaSql = () => modulesSql({ realtime_broadcasts: noInput })
 

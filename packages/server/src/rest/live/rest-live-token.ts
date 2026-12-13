@@ -38,7 +38,7 @@ export const callerSubject = async (liveTokens: LiveTokens, caller: Caller, tabl
   if (caller.role === 'app') return { unavailable: callerUnavailable(table, 'the secret key is the app’s own, no one’s, and gets no live token', 'Read with the publishable key, and a person’s access token when someone is signed in.') }
   const session = caller.claims.session_id
   const subject = typeof session === 'string' && session !== '' ? await liveTokens.sessionSubject(String(caller.claims.sub), session) : undefined
-  return subject ?? { unavailable: callerUnavailable(table, 'the access token names no sign-in session that is still open', 'Sign in again.') }
+  return subject ?? { unavailable: { ...callerUnavailable(table, 'the access token names no sign-in session that is still open', 'Sign in again.'), ended: true } }
 }
 
 /**
@@ -85,5 +85,5 @@ export const mintLive = async (trx: Db, plan: Exclude<LivePlan, { unavailable: L
   const key = plan.entry.model.fields[plan.entry.model.primaryKey[0]!]!.column
   const token = await liveTokens.sealRows(trx, plan.subject, { resource: plan.entry.model.table.name, ...(where !== true && { where: where === false ? nothing(key) : where }), fields: plan.fields })
   if (token) return { token }
-  return { unavailable: callerUnavailable(table, 'the app gives no live token now: the changes service has not made changes.revocations, or the token would be longer than 3,000 bytes', 'Run the changes service’s --migrate, or follow fewer rows with a narrower filter.') }
+  return { unavailable: callerUnavailable(table, 'the app gives no live token now: the changes service has not made changes.revocations, the app’s migrate had not recorded the live tokens’ access id when the server started, or the token would be longer than 3,000 bytes', 'Run the changes service’s --migrate and the app’s migrate, then start the server again, or follow fewer rows with a narrower filter.') }
 }

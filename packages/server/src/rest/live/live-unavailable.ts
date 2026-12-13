@@ -1,9 +1,10 @@
 /**
  * Why a read gives no live token, sent in `Protobase-Live-Unavailable`: the table, the policy or filter that has no
  * form in the change stream with its class, why, and how to write it so it does. A client follows the table by
- * reading it again instead, and warns with this.
+ * reading it again instead, and warns with this, unless `ended`: the access token's sign-in session ended, so nothing
+ * follows the table for it, and a client stops following it.
  */
-export type LiveUnavailable = { table: string; reason: string; hint: string; policy?: string; class?: 'B' | 'C'; filter?: true }
+export type LiveUnavailable = { table: string; reason: string; hint: string; policy?: string; class?: 'B' | 'C'; filter?: true; ended?: true }
 
 /** The response header that carries it. */
 export const liveUnavailableHeader = 'Protobase-Live-Unavailable'
