@@ -31,7 +31,21 @@ describe('changeCommands of a channel whose record reaches its organization when
     const closed = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: ['ann'] } })
     expect(shape(changeCommands(models, [closed], none, organizations))).toEqual(['change', 'remove bob'])
     const opened = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: ['ann'] }, after: { id: 1, organization_id: 'o1', member_ids: null } })
-    expect(shape(changeCommands(models, [opened], none, organizations))).toEqual(['add bob', 'joined bob', 'add bob', 'joined bob', 'change'])
+    expect(shape(changeCommands(models, [opened], none, organizations))).toEqual(['add ann,bob', 'joined ann,bob', 'add bob', 'joined bob', 'change'])
+  })
+
+  it("adds every member of the organization to its people channel when a listed channel opens to it, those it listed already included", () => {
+    const opened = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: ['ann'] }, after: { id: 1, organization_id: 'o1', member_ids: null } })
+    const adds = changeCommands(models, [opened], none, organizations).filter((command) => command.kind === 'add')
+    expect(adds).toEqual([
+      { kind: 'add', channel: 'people/o1', users: ['ann', 'bob'] },
+      { kind: 'add', channel: 'channels/1', users: ['bob'] },
+    ])
+  })
+
+  it('adds nobody to the people channel again for a change of a record that reached the organization already', () => {
+    const renamed = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null, name: 'a' }, after: { id: 1, organization_id: 'o1', member_ids: null, name: 'b' } })
+    expect(shape(changeCommands(models, [renamed], none, organizations))).toEqual(['change'])
   })
 
   it('takes the organization out of a soft-deleted public channel', () => {
@@ -44,7 +58,7 @@ describe('changeCommands of a channel whose record reaches its organization when
     const moved = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o2', member_ids: null } })
     expect(shape(changeCommands(models, [moved], none, organizations, left))).toEqual(['add carl', 'joined carl', 'add carl', 'joined carl', 'remove dora', 'change', 'remove ann,bob'])
     const reopened = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: ['ann'] }, after: { id: 1, organization_id: 'o1', member_ids: null } })
-    expect(shape(changeCommands(models, [reopened], none, organizations, left))).toEqual(['add bob', 'joined bob', 'add bob', 'joined bob', 'change'])
+    expect(shape(changeCommands(models, [reopened], none, organizations, left))).toEqual(['add ann,bob', 'joined ann,bob', 'add bob', 'joined bob', 'change'])
   })
 
   it('adds someone who left the organization back to a public channel that turns into a list naming them, as their move may have taken them out', () => {

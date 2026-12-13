@@ -89,9 +89,10 @@ const members = (kind: MembersCommand['kind'], channel: string, users: string[])
 // For a channel record that lists its members: the people its change adds and removes, by diffing who it lists before
 // and after. Those who left its organization count as listed before only for removals, as their move may have taken
 // them out already: one the change lists is added again. Those who left (`gone`) go before the change's notice, as
-// they may no longer hear of it; the rest after it. People a record that reaches its whole organization adds join that
-// organization's `people/<organization>` too, first, as its presence goes there once a channel reaches it, such as
-// the organization's first: their open sockets then hear it without a new ticket.
+// they may no longer hear of it; the rest after it. A record that starts reaching its whole organization, such as its
+// organization's first, adds every member of it to that organization's `people/<organization>` too, first, those it
+// listed already included, as its presence goes there once a channel reaches it: their open sockets then hear it
+// without a new ticket.
 const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership) => {
   const listed = models.channels.get(change.resource)?.listed
   if (!listed) return { moved: [], gone: [] }
@@ -103,7 +104,7 @@ const listedCommands = (models: RelayModels, change: ResourceChange, organizatio
   const removed = before ? missing(before.users, moved ? undefined : after?.users) : []
   return {
     moved: [
-      ...(after?.organization === undefined ? [] : members('add', organizationPeopleChannel(after.organization), added)),
+      ...(after?.organization === undefined || after.organization === before?.organization ? [] : members('add', organizationPeopleChannel(after.organization), [...after.users])),
       ...members('add', after?.channel ?? '', added),
       ...members('remove', before?.channel ?? '', removed.filter((user) => !before!.departed.has(user)))],
     gone: members('remove', before?.channel ?? '', removed.filter((user) => before!.departed.has(user))),
