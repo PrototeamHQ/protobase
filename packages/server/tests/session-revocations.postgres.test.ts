@@ -14,7 +14,7 @@ import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { liveTokenSeconds } from '../src/live/token/live-subject'
 import { sessionsSql } from '../src/relay/sessions-sql'
-import { relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
+import { liveAccessSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
 import { databaseUrl } from '../../../scripts/test-db/templates'
 
@@ -43,7 +43,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('session revocations', (
   // The app on a database: the same dialect for its auth store and its Kysely.
   const appOn = (dialect: PostgresDialect, database: Kysely<any>) => {
     const auth = createAuth({ database: { dialect, type: 'postgres' }, baseURL: origin, secret: 'revocations-test-secret-0123456789abcd', mailer: false, signInPerMinute: 100 })
-    return { auth, app: createAdmin({ resources: [rooms], db: database, authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles), auth, realtime: { relay: { url: 'http://127.0.0.1:9', app: 'chat', ...keys, channels } }, options: { roles } }) }
+    return { auth, app: createAdmin({ resources: [rooms], db: database, authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles), auth, realtime: { relay: { url: 'http://127.0.0.1:9', app: 'chat', ...keys, channels } }, options: { roles }, liveAccess: 'a1' }) }
   }
 
   const post = (route: string, cookie?: string, body: unknown = {}, on = app) =>
@@ -82,6 +82,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('session revocations', (
     await db.exec('create table rooms (id integer generated always as identity primary key, name text not null)')
     await db.exec(captureSchemaSql([rooms.toModel()]))
     await db.exec(relaySchemaSql(auth, channels, [rooms.toModel()]))
+    // The access id the live tokens carry, which a release's migrate records.
+    await db.exec(liveAccessSchemaSql())
+    await db.exec("insert into relay.live_access (id, config) values ('a1', '')")
   })
 
   afterAll(async () => {

@@ -28,7 +28,9 @@ describe('the change capture module', () => {
   it('writes on an empty database the statements the change capture wrote before it had steps', () => {
     const before = readFileSync(new URL('./steps/written-before-steps.sql', import.meta.url), 'utf8')
     const all = { ...targets([orders.events((e) => e.crud()).history().live().toModel()]), notices: { names: { schema: 'changes' }, resources: {} } }
-    const now = targetIds(all).filter((id) => id !== 'jobs').map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
+    // The jobs schema, the relay's broadcasts and the live tokens' access id, which a live resource of an app without
+    // sign-in needs, are modules of their own.
+    const now = targetIds(all).filter((id) => !['jobs', 'realtime_broadcasts', 'live_access'].includes(id)).map((id) => moduleDifference(schemaModules[id], all[id]!, undefined).sql!).join('\n\n')
     const upgrade = 'alter table "changes"."outbox" add column if not exists "database_role" text'
     // A live table logs its old rows whole since, which the change capture did not write before.
     const replica = 'alter table "sales"."orders" replica identity full'

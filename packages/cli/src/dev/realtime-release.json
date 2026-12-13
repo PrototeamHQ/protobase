@@ -1,10 +1,10 @@
 {
-  "version": "0.2.3",
+  "version": "0.2.4",
   "sha256": {
-    "protobase-realtime-linux-amd64": "677727601a182eb003162be259f0f0cae5bc8f2b03fec67b12c86eec1f30015d",
-    "protobase-realtime-linux-arm64": "ecfeceed1f7555c466c2c2c3c927fd169d250432d81d40b8c191343cd8140769",
-    "protobase-realtime-darwin-amd64": "aa539ed50d095974c147b68b8837dfacd9613303fabec895be9c9482a360ede2",
-    "protobase-realtime-darwin-arm64": "9718f8f64c8a22a18ccf7eaf66b16f84aa8b5ee0c8bdf1caec0cb6191021d830",
-    "protobase-realtime-windows-amd64.exe": "9e12c58338991760d0eb768893517d76828518c9d247767006a4bbc54e26a03f"
+    "protobase-realtime-linux-amd64": "e8ac20e80e98819e118083d22a9f02ac743ddfd518993dbd3891642f74831e91",
+    "protobase-realtime-linux-arm64": "1b069647e5d8164cd46118113819f6122853e73749e8b5b15628d973216ce3bf",
+    "protobase-realtime-darwin-amd64": "fb488e2cdbbee003d80929a7611fa9507cb66378e9a4b99bf1d37ec36c29c1af",
+    "protobase-realtime-darwin-arm64": "d0f9b13a9f31451c403dd5c224a22f099b83a990ce75e532b524780ba46c1f19",
+    "protobase-realtime-windows-amd64.exe": "bda9334cfa53620b88bdda98cb24db5975412d23de2f36df0434c596771dff54"
   }
 }

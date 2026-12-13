@@ -21,7 +21,7 @@ import { createAdmin } from '../../packages/server/src/create-admin'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
 import { startJobs, type JobsRuntime } from '../../packages/server/src/jobs/runtime'
 import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
-import { relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
+import { liveAccessSchemaSql, relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
 import { changesBinary } from '../../test-support/changes-binary'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
 import { realtimeBinary } from '../../test-support/realtime-binary'
@@ -92,6 +92,9 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
     await pg.exec(jobsSchemaSql())
     await pg.exec(tables)
     await pg.exec(captureSchemaSql(models))
+    // The access id the live tokens carry, which a release's migrate records.
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec("insert into relay.live_access (id, config) values ('a1', '')")
     await pg.exec(relaySchemaSql(auth, channels, models))
     await pg.exec('create publication protobase_changes for all tables')
 
@@ -126,6 +129,7 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
       auth,
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'shop', ...keys, channels } },
       options: { roles, onUnhandledError: (error) => errors.push(error) },
+      liveAccess: 'a1',
     })
     const appPort = await freePort()
     appUrl = `http://127.0.0.1:${appPort}`
@@ -138,14 +142,18 @@ describe.skipIf(!(await logical()))('a personal access token following the chang
   afterAll(async () => {
     await runtime?.stop()
     relay?.kill()
-    if (changes && changes.exitCode === null) {
+    if (changes && changes.exitCode === null && changes.signalCode === null) {
       const exited = new Promise((resolve) => changes.once('exit', resolve))
       changes.kill()
       await exited
     }
     await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)))
-    // A slot holds the WAL and its database: it goes before the clone does.
-    if (pg) await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    // A slot holds the WAL and its database: it goes before the clone does, once Postgres saw the service leave it.
+    if (pg) {
+      const active = async () => (await sql<{ active: boolean }>`select active from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)).rows[0]?.active
+      await vi.waitFor(async () => expect(await active()).not.toBe(true), { timeout: 10_000, interval: 100 })
+      await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    }
     if (dir) await rm(dir, { recursive: true, force: true })
     await pg?.close()
     expect(errors).toEqual([])

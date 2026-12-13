@@ -27,7 +27,7 @@ const answering = (row: Record<string, unknown>, queries: CompiledQuery[]) => {
 
 describe('liveTokens', () => {
   const ticketKey = 'a-ticket-key-of-at-least-32-characters'
-  const tokens = liveTokens({ app: 'chat', ticketKey, sessionEnd: async () => new Date(Date.now() + 60_000), keyTypesOf: () => ['integer'] })
+  const tokens = liveTokens({ app: 'chat', ticketKey, access: 'a1', sessionEnd: async () => new Date(Date.now() + 60_000), keyTypesOf: () => ['integer'] })
 
   it("seals the read's resolved filter, its fields and the snapshot it was read in", async () => {
     const queries: CompiledQuery[] = []
@@ -35,7 +35,7 @@ describe('liveTokens', () => {
     const scope = { parents: [{ field: messages.fields.channel_id!, parent: { model: channels, key: channels.fields.id!, scope: {} } }] }
     const token = await tokens.seal(answering({ s0: ['4', '9'], snapshot: '812:815:813', revocable: true }, queries), subject, { model: messages, scope, fields: ['id', 'body'] })
     const { payload } = await jwtDecrypt(token!, await liveTokenKey(ticketKey))
-    expect(payload).toMatchObject({ subs: [{ resource: 'messages', where: { in: ['channel_id', [4, 9]] } }], fields: ['id', 'body'], snapshot: '812:815:813', sub: 'u1', sid: 's1', iss: 'chat' })
+    expect(payload).toMatchObject({ subs: [{ resource: 'messages', where: { in: ['channel_id', [4, 9]] } }], fields: ['id', 'body'], snapshot: '812:815:813', access: 'a1', sub: 'u1', sid: 's1', iss: 'chat' })
     expect(queries.map((query) => query.sql)).toEqual([expect.stringMatching(/^select array\(/), expect.stringMatching(/^select pg_current_snapshot\(\)::text as snapshot, exists \(select from pg_class/)])
   })
 
@@ -65,6 +65,14 @@ describe('liveTokens', () => {
   it('gives no token while the database has no changes.revocations to end it with its session', async () => {
     const subject = (await tokens.subject({ user: { id: 'u1', roles: [] }, signIn: { session: 's1', staff: false } }))!
     expect(await tokens.seal(answering({ snapshot: '1:1:', revocable: false }, []), subject, { model: channels, scope: {}, fields: ['id'] })).toBeUndefined()
+  })
+
+  it('gives no token without the access id the server read as it started', async () => {
+    const without = liveTokens({ app: 'chat', ticketKey, access: undefined, sessionEnd: async () => new Date(Date.now() + 60_000), keyTypesOf: () => ['integer'] })
+    const queries: CompiledQuery[] = []
+    const subject = (await without.subject({ user: { id: '', roles: [] }, anonymous: true }))!
+    expect(await without.seal(answering({ snapshot: '1:1:', revocable: true }, queries), subject, { model: channels, scope: {}, fields: ['id'] })).toBeUndefined()
+    expect(queries).toEqual([])
   })
 
   it('gives no token for a filter the change stream cannot match as Postgres does', async () => {

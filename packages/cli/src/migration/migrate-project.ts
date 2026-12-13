@@ -14,7 +14,8 @@ export const migrationsDir = 'db/migrations'
  * The CLI's `migrate`: applies the project's db/migrations to the database with the framework's own steps its
  * protobase.snapshot.json records, as the runtime's `migrate` applies a bundle's (see applyMigrations). It loads the
  * project's config, as `protobase migration` does, for the steps' names. The connection is asked for only once the
- * config is loaded; a project with neither migrations nor a snapshot needs none. With `plan`, it prints what it would apply instead (see planMigrations); with `force`, a sign-in
+ * config is loaded; a project with neither migrations nor a snapshot needs none. Its config is no bundled module whose
+ * code it could compare, so each run gives the live tokens a new access id, ending those given before (`rotateLiveAccess`). With `plan`, it prints what it would apply instead (see planMigrations); with `force`, a sign-in
  * module turned on again brings back the rows its tables kept; `extensions` are merged before the project's config, as
  * `protobase migration --extend` merged them.
  */
@@ -30,7 +31,7 @@ export const migrateProject = async (projectDir: string, connectionUrl: () => st
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(url, { max: 1, onnotice: () => {} })
   try {
-    await (plan ? planMigrations(sql, dir, out, framework) : applyMigrations(sql, dir, out, { force, framework }))
+    await (plan ? planMigrations(sql, dir, out, framework) : applyMigrations(sql, dir, out, { force, framework, access: {} }))
   } finally {
     await sql.end()
   }
