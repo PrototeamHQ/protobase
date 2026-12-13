@@ -4,6 +4,7 @@ import type { ResourceModel } from '@protobase/schema'
 import type { Row } from '../types'
 import { quoteIdent } from './capture-sql'
 import type { CapturedRow } from './coalesce'
+import { batchIds, type OutboxSize } from './outbox-batch'
 
 // A number as the database wrote it, so 64-bit integers and decimals keep every digit.
 class ExactNumber {
@@ -59,17 +60,19 @@ export const readOutbox = async (db: Db, schema: string, models: readonly Resour
 
 /**
  * The oldest rows of the outbox that committed, in id order: at most `limit`, and no more once their `old` and `new`
- * take `bytes` as stored, the first always. `more` when rows may be left, as the limit or the bytes cut the batch.
+ * take `bytes` as stored, the first always, but each transaction among them whole within the `limit` rows (`batchIds`).
+ * `more` when rows may be left, as the limit or the bytes cut the batch.
  */
 export const readOutboxBatch = async (db: Db, schema: string, models: readonly ResourceModel[], limit: number, bytes: number) => {
+  const outbox = sql.raw(`${quoteIdent(schema)}."outbox"`)
   // The sizes come from the stored values, so rows past the bound are never read whole.
-  const { rows } = await sql<OutboxRow & { available: number }>`select ${outboxColumns}, "available" from (
-      select o.*, count(*) over ()::int as "available",
-        coalesce(sum(coalesce(pg_column_size(o."old"), 0) + coalesce(pg_column_size(o."new"), 0)) over (order by o."id" rows between unbounded preceding and 1 preceding), 0) as "before"
-      from (select * from ${sql.raw(`${quoteIdent(schema)}."outbox"`)} where "dispatch_after" <= now() order by "id" limit ${limit}) o
-    ) o where "before" < ${bytes} order by "id"`.execute(db)
-  const available = rows[0]?.available ?? 0
-  return { rows: capturedRows(models, rows), more: available === limit || rows.length < available }
+  const { rows: sizes } = await sql<OutboxSize>`select "id"::text as id, "transaction"::text as transaction,
+      coalesce(pg_column_size("old"), 0) + coalesce(pg_column_size("new"), 0) as size
+    from ${outbox} where "dispatch_after" <= now() order by "id" limit ${limit}`.execute(db)
+  const ids = batchIds(sizes, bytes)
+  if (ids.length === 0) return { rows: [], more: false }
+  const { rows } = await sql<OutboxRow>`select ${outboxColumns} from ${outbox} where "id" = any(${ids}::bigint[]) order by "id"`.execute(db)
+  return { rows: capturedRows(models, rows), more: sizes.length === limit || ids.length < sizes.length }
 }
 
 /** Removes dispatched rows from the outbox. */
