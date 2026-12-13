@@ -1,6 +1,6 @@
 import { upgradeWebSocket } from '@hono/node-server'
 import { Hono } from 'hono'
-import { apiKeySettings, authSchemaDrift, authStoreTables, checkAi, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord, configExports, hasUsers } from '@protobase/server'
+import { apiKeySettings, authSchemaDrift, authStoreTables, checkAi, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord, configExports, hasUsers, supabaseApiSettings } from '@protobase/server'
 import { modelHash } from '@protobase/server/internal'
 import { projectIcons } from '../build/app-icons'
 import { projectResources } from '../config/project-parts'
@@ -56,12 +56,14 @@ if (readOnlyQueriesOn(project.options ?? {}, process.env)) await checkQueryRoleS
 checkAi({ models: resources.map((resource) => resource.toModel()), views: views.map((source) => source.toModel()), assistant: project.options?.assistant, env: process.env })
 checkProjectRelay({ ...project, models: resources.map((resource) => resource.toModel()), views: views.map((view) => view.toModel()) }, process.env)
 
-// Functions moved from Supabase read Supabase's variables, of this app, unless .env sets them.
+// Functions moved from Supabase read Supabase's variables, of this app, unless .env sets them: its keys and sign-in
+// only while it serves the Supabase-compatible API.
+const supabaseApi = Boolean(supabaseApiSettings(project.options?.supabaseApi))
 setMissing(process.env, supabaseEnv({
   url: process.env.PROTOBASE_DEV_URL!,
   databaseUrl: process.env.PROTOBASE_DATABASE_URL!,
-  keys: apiKeySettings(project.options?.apiKeys, process.env),
-  withAuth: Boolean(project.auth),
+  keys: supabaseApi ? apiKeySettings(project.options?.apiKeys, process.env) : {},
+  withAuth: supabaseApi && Boolean(project.auth),
 }))
 
 // With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its sockets are

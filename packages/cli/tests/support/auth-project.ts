@@ -33,8 +33,9 @@ export const generateUserId: AuthHooks['generateUserId'] = async ({ db }) =>
   (await sql<{ id: string }>\`select nextval(\${\`\${process.env.TEST_AUTH_SCHEMA}.user_ids\`}::regclass)::text as id\`.execute(db)).rows[0]!.id
 `
 
-const configFile = (url: boolean) => `export default ({ env }: { env: Record<string, string | undefined> }) => ({
+const configFile = (url: boolean, supabaseApi: boolean) => `export default ({ env }: { env: Record<string, string | undefined> }) => ({
   ${url ? "url: 'http://localhost:1'," : ''}
+  ${supabaseApi ? 'supabaseApi: true,' : ''}
   secret: '${secret}',
   auth: { schema: env.TEST_AUTH_SCHEMA },
   authenticate: { tenant: 1 },
@@ -45,7 +46,8 @@ const configFile = (url: boolean) => `export default ({ env }: { env: Record<str
 const resourcesFile = "export * from '../../config'\n"
 const rolesFile = "export { roles } from '../../config/roles'\n"
 
-// The auth store's tables in the project's own schema and the limits schema sign-in counts its tries in, as
+// The auth store's tables in the project's own schema and the limits schema sign-in counts its tries in, with the
+// functions' privileges of the Supabase-compatible API when TEST_SUPABASE_API is true, as
 // `protobase migration` records them in a snapshot of a folder of its own and `protobase migrate` applies them, so the
 // record of migrations has them too.
 const migrateFile = `import { randomUUID } from 'node:crypto'
@@ -66,7 +68,8 @@ const auth = createAuth(appAuthOptions({ baseURL: 'http://localhost:1', secret: 
 const folder = await mkdtemp(path.join(tmpdir(), 'protobase-cli-test-auth-'))
 const dir = path.join(folder, 'db/migrations')
 const target = { names: storeNames(auth), organizationsOn: Boolean(auth.organizations), organizations: organizationsInput(auth.organizations?.options) }
-const { change } = await recordMigration({ projectDir: folder, dir, auth: target, modules: { limits: noInput }, database: undefined, protobaseVersion, newId: randomUUID })
+const modules = { limits: noInput, ...(process.env.TEST_SUPABASE_API === 'true' && { function_privileges: noInput }) }
+const { change } = await recordMigration({ projectDir: folder, dir, auth: target, modules, database: undefined, protobaseVersion, newId: randomUUID })
 const { next } = change!
 const record = { id: next.endsAt.id, number: null, name: \`protobase \${protobaseVersion}\`, protobaseVersion, model: { model: next.model, modelHash: next.modelHash, physical: next.physical }, decisions: next.decisions, additive: true, completed: true }
 await pool.query([...change!.tables, ...change!.objects].map(({ text }) => text).join('\\n') + recordInsert(record, null))
@@ -79,9 +82,10 @@ process.exit(0)
  * A throwaway project inside tests/apps/erp (so it resolves the same packages) with its own Better Auth store, in a
  * schema of the database at `databaseUrl` that `dispose` drops. Its config/ re-exports the ERP's resources and roles,
  * which its bottom bar names, and auth/hooks.ts takes user ids from a sequence of its own. With `url: false` its config
- * sets no `url`, as a project whose `.env` leaves PROTOBASE_URL unset.
+ * sets no `url`, as a project whose `.env` leaves PROTOBASE_URL unset; with `supabaseApi: true` it serves the
+ * Supabase-compatible API, and its record of migrations has the functions' privileges that needs.
  */
-export const createAuthProject = async (databaseUrl: string, { url = true } = {}) => {
+export const createAuthProject = async (databaseUrl: string, { url = true, supabaseApi = false } = {}) => {
   const suffix = randomBytes(4).toString('hex')
   const schema = `protobase_cli_test_${suffix}`
   const projectDir = path.join(root, 'tests/apps/erp', `.cli-test-${suffix}`)
@@ -93,9 +97,9 @@ export const createAuthProject = async (databaseUrl: string, { url = true } = {}
   await writeFile(path.join(projectDir, 'auth/hooks.ts'), hooksFile)
   await writeFile(path.join(projectDir, 'config/index.ts'), resourcesFile)
   await writeFile(path.join(projectDir, 'config/roles.ts'), rolesFile)
-  await writeFile(path.join(projectDir, 'protobase.config.ts'), configFile(url))
+  await writeFile(path.join(projectDir, 'protobase.config.ts'), configFile(url, supabaseApi))
   await writeFile(path.join(projectDir, 'migrate.ts'), migrateFile)
-  const migrated = await run(typescriptArgs(path.join(projectDir, 'migrate.ts')), projectDir, env)
+  const migrated = await run(typescriptArgs(path.join(projectDir, 'migrate.ts')), projectDir, { ...env, TEST_SUPABASE_API: String(supabaseApi) })
   if (migrated.status !== 0) throw new Error(`auth store migration failed:\n${migrated.stderr}`)
 
   const dispose = async () => {

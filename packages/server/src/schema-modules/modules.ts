@@ -27,6 +27,7 @@ import { workflowsSchemaModule } from '../workflows/workflows-schema-module'
 import { userTablesModule } from '../user-tables/user-tables-module'
 import { queryModule } from '../assistant/query-runner/query-module'
 import { assistantModule } from '../assistant/conversation-table/assistant-module'
+import { functionPrivilegesModule } from '../supabase-api/function-privileges-module'
 import type { ModuleInput, ModuleModel, SchemaModule } from './schema-module'
 import { latestModel } from './module-difference'
 
@@ -36,6 +37,7 @@ import { latestModel } from './module-difference'
 // the derived schema after the jobs schema its fill enqueues into, the effects schema after the tables its triggers go
 // on, and the relay after the jobs schema whose enqueue
 // its trigger calls. Every module goes after the auth store's steps, so the relay's trigger finds the sessions table.
+// The functions' privileges go last, after every module's functions.
 export const schemaModules = {
   jobs: jobsModule,
   mail_feedback: mailFeedbackModule,
@@ -66,6 +68,7 @@ export const schemaModules = {
   query: queryModule,
   limits: limitsModule,
   assistant: assistantModule,
+  function_privileges: functionPrivilegesModule,
 } satisfies Record<string, SchemaModule>
 
 export type SchemaModuleId = keyof typeof schemaModules

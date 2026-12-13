@@ -46,7 +46,7 @@ const serve = async (signUp: { role: string; domains?: string[] } = { role: 'mem
     mailer: { send: async (message) => { sent.push(message); return {} } },
   })
   await createUser(auth, { email: 'root@example.com', password })
-  const app = createAdmin({ resources: [], db: new Kysely<any>({ dialect: db.dialect }), authenticate: betterAuthAuthenticator({ auth }), auth })
+  const app = createAdmin({ resources: [], db: new Kysely<any>({ dialect: db.dialect }), authenticate: betterAuthAuthenticator({ auth }), auth, options: { supabaseApi: true } })
   const address = `192.0.2.${++client}`
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => app.request(input instanceof Request ? input : String(input), init)
   const options = { global: { fetch, headers: { 'x-forwarded-for': address } }, auth: { persistSession: false, autoRefreshToken: false } }

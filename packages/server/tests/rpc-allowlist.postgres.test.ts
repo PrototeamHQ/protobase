@@ -1,0 +1,93 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createAdmin } from '@protobase/server'
+import { schemaModules } from '@protobase/server/internal'
+import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
+const publishable = 'sb_publishable_rpc_allowlist_test'
+const anon = { apikey: publishable, authorization: `Bearer ${publishable}`, 'content-type': 'application/json' }
+
+// Supabase's API roles, and two functions the app made before its migrations, each granted to anon by name.
+const before = `
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+grant usage on schema public to anon, authenticated;
+create table public.inventory (id integer primary key, taken boolean not null default false);
+insert into public.inventory values (1, false), (2, false);
+create function public.add(a integer, b integer) returns integer language sql immutable as $f$ select a + b $f$;
+create function public.inventory_count() returns integer language sql security definer set search_path = '' as $f$ select count(*)::int from public.inventory $f$;
+grant execute on function public.add(integer, integer), public.inventory_count() to anon;
+`
+
+// A function the app makes after its migrations, which writes past RLS as its owner, granted to no one.
+const after = `
+create function public.take_inventory_items() returns integer language sql security definer set search_path = '' as $f$
+  with taken as (update public.inventory set taken = true where not taken returning 1) select count(*)::int from taken
+$f$;
+`
+
+describe.skipIf(!(await postgresTemplateReady('empty')))("rpc() of an app's functions on real Postgres", () => {
+  let pg: PostgresDatabase
+  let app: ReturnType<typeof createAdmin>
+
+  beforeAll(async () => {
+    pg = await openPostgresDatabase('empty')
+    await pg.exec(before)
+    // As `protobase migrate` applies the module's one step with the API on, as the role that owns the functions.
+    await pg.exec(schemaModules.function_privileges.steps.map((step) => step.sql({})).join('\n'))
+    await pg.exec(after)
+    app = createAdmin({
+      resources: [],
+      db: pg.db,
+      authenticate: () => ({ user: { id: 'admin', roles: ['admin'] } }),
+      files: { storage: false },
+      options: { supabaseApi: { rpc: ['add', 'take_inventory_items'] }, apiKeys: { publishable_key: publishable } },
+    })
+  })
+
+  afterAll(async () => {
+    await pg?.close()
+  })
+
+  const call = async (name: string, body: object = {}) => {
+    const response = await app.request(`/api/sb/rest/v1/rpc/${name}`, { method: 'POST', headers: anon, body: JSON.stringify(body) })
+    return { status: response.status, body: await response.json() }
+  }
+
+  it('makes the functions made after the migrations executable by no one but their owner', async () => {
+    const [found] = await pg.db.selectNoFrom((eb) => [
+      eb.fn<boolean>('has_function_privilege', [eb.val('anon'), eb.val('public.take_inventory_items()'), eb.val('execute')]).as('anon'),
+      eb.fn<boolean>('has_function_privilege', [eb.val('authenticated'), eb.val('public.take_inventory_items()'), eb.val('execute')]).as('authenticated'),
+    ]).execute()
+    expect(found).toEqual({ anon: false, authenticated: false })
+    const { rows } = await pg.pool().query<{ name: string; public: boolean }>(`
+      select p.proname as name, exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public
+      from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`)
+    expect(rows).toEqual([{ name: 'add', public: false }, { name: 'inventory_count', public: false }, { name: 'take_inventory_items', public: false }])
+  })
+
+  it('calls a function the config lists, under its grant', async () => {
+    expect(await call('add', { a: 1, b: 2 })).toEqual({ status: 200, body: 3 })
+  })
+
+  it('answers a function the config does not list as one that does not exist, though anon may execute it', async () => {
+    expect(await call('inventory_count')).toEqual({
+      status: 404,
+      body: {
+        code: 'PGRST202',
+        details: 'Searched for the function public.inventory_count without parameters or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.',
+        hint: null,
+        message: 'Could not find the function public.inventory_count without parameters in the schema cache',
+      },
+    })
+  })
+
+  it('refuses a listed function made after the migrations until it is granted, and writes nothing', async () => {
+    expect(await call('take_inventory_items')).toMatchObject({ status: 401, body: { code: '42501', message: 'permission denied for function take_inventory_items' } })
+    const { rows } = await pg.pool().query<{ taken: number }>('select count(*)::int as taken from public.inventory where taken')
+    expect(rows).toEqual([{ taken: 0 }])
+    await pg.exec('grant execute on function public.take_inventory_items() to anon')
+    expect(await call('take_inventory_items')).toEqual({ status: 200, body: 2 })
+  })
+})
