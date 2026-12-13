@@ -126,6 +126,8 @@ export const edges = [
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },
   { from: ['tests/release/publish-pack.test.ts'], starts: ['scripts/publish.mjs'] },
   { from: ['tests/release/image-labels.test.ts'], reads: ['docker/protobase/Dockerfile'] },
+  // The deploy guide's template and every docs page's published ports, which the self-hosted template test reads.
+  { from: ['tests/docs/self-hosted-template.test.ts'], reads: ['docs/website/src/content/docs/**'] },
   // The API reference check, TypeDoc on the schema's entry point with the website's options and link plugin.
   { from: ['tests/docs/api-check.test.ts'], loads: ['packages/schema/src/index.ts', 'docs/website/typedoc-doc-pages.mjs'], reads: ['docs/website/typedoc*.json'] },
 ]
