@@ -5,11 +5,13 @@ const kept: ReadonlySet<string> = new Set(styleProperties)
 // Words, numbers, units, #colours, commas and quoted names; a bracket only as a colour function's
 const plainValue = /^[\w\s#.,%'"-]*$/
 const colourFunction = /\b(?:rgba?|hsla?)\(([\d\s.,%/-]*)\)/gi
-const balancedQuotes = (value: string) => (value.match(/'/g)?.length ?? 0) % 2 === 0 && (value.match(/"/g)?.length ?? 0) % 2 === 0
+// A quoted name may hold the other quote, as `"Bob's Font"` does
+const quotedName = /"[^"]*"|'[^']*'/g
+const closedQuotes = (value: string) => !/['"]/.test(value.replace(quotedName, ''))
 
 const safeValue = (value: string) => {
   const withoutColours = value.replace(colourFunction, 'colour')
-  return value.trim() !== '' && plainValue.test(withoutColours) && balancedQuotes(value)
+  return value.trim() !== '' && plainValue.test(withoutColours) && closedQuotes(value)
 }
 
 /**

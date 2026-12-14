@@ -7,6 +7,11 @@ describe('safeStyle', () => {
     expect(safeStyle('background-color: rgb(240, 240, 240); border: 1px solid hsla(0, 0%, 50%, .5)')).toBe('background-color: rgb(240, 240, 240); border: 1px solid hsla(0, 0%, 50%, .5)')
   })
 
+  it('keeps a quoted font name that holds the other quote', () => {
+    expect(safeStyle(`font-family: "Bob's Font"; color: red`)).toBe(`font-family: "Bob's Font"; color: red`)
+    expect(safeStyle(`font-family: "Bob's Font; color: red`)).toBe('color: red')
+  })
+
   it('drops properties that move an element out of its place or load something', () => {
     expect(safeStyle('position: fixed; top: 0; left: 0; z-index: 9999; color: red')).toBe('color: red')
     expect(safeStyle('background: url(https://tracker.example/x.png)')).toBe('')
