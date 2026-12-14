@@ -23,7 +23,7 @@ Library code serves any app. Check every changed file, the last as carefully as 
 
 ### CI: `.github/**`, `**/action.{yml,yaml}`, `scripts/**`, `package.json`, `vitest.config.ts`
 
-`docs/ci.md` says how CI works. In CI and check config, raise a P1 that names the check weakened for:
+[docs/ci.md](docs/ci.md) says how CI works. In CI and check config, raise a P1 that names the check weakened for:
 
 - a check's job or step removed, skipped, commented out, or made never to run or always to pass (`if: false`, `|| true`, `exit 0`);
 - `continue-on-error` or an ignored exit code on a check;
@@ -33,7 +33,7 @@ Library code serves any app. Check every changed file, the last as carefully as 
 
 ### Tests: test files, fixtures, snapshots, `test-support/**`, `scripts/test-db/**` and test config
 
-`docs/snapshot-tests.md` says how the snapshot tests work. Raise a P1 that names the test and what it stops proving for:
+[docs/snapshot-tests.md](docs/snapshot-tests.md) says how the snapshot tests work. Raise a P1 that names the test and what it stops proving for:
 
 - a test deleted, skipped, focused (`.skip`, `.only`, `xit`) or excluded from the run;
 - an assertion removed, loosened (exact to partial match, a wider range, `toBeDefined` for a value) or made a no-op, or an expected value changed to match new output with no reason given;
