@@ -65,6 +65,17 @@ describe('field components and Details', () => {
     expect(pageProblems({ name: 'x', title: 'x', tree: range('issuedOn', { month: 'short', timeZone: 'UTC' }) }, input)).toEqual([])
   })
 
+  it("refuse a DateRangeField's sameYear Intl does not take, which only a period within one year would use", () => {
+    const range = (sameYear: Record<string, string>) => structureProblems(inInvoice(Text({ children: DateRangeField({ source: 'issuedOn', to: 'issuedOn', options: { year: 'numeric' }, sameYear }) })))
+    expect(range({ month: 'bogus' })).toEqual([`${card} › <Text> › <DateRangeField source="issuedOn">: "locales" or "sameYear" holds a locale or an option Intl does not take, or a value it does not take for one`])
+    expect(range({ month: 'long', day: 'numeric' })).toEqual([])
+  })
+
+  it('refuse a path in Intl options no record around them has', () => {
+    const tree = inInvoice(Text({ children: [NumberField({ source: 'total', options: { style: 'currency', currency: '{{curency}}' } }), DateRangeField({ source: 'issuedOn', to: 'issuedOn', sameYear: { timeZone: '{{memoo}}' } })] }))
+    expect(pageProblems({ name: 'x', title: 'x', tree }, input)).toEqual([expect.stringContaining('options: "curency" is no field'), expect.stringContaining('sameYear: "memoo" is no field')])
+  })
+
   it('refuse a UrlField in a Link, which would be a link in a link', () => {
     const tree = inInvoice(Link({ href: 'https://example.com', children: UrlField({ source: 'memo' }) }))
     expect(structureProblems(tree)).toEqual([`${card} › <Link>: holds another link at <UrlField source="memo">; a link cannot contain a link`])

@@ -1,4 +1,4 @@
-import { dateFieldText, type DateTextInput } from './field-format'
+import { dateFieldText, defaultDateOptions, type DateTextInput } from './field-format'
 import type { DateRangeFieldProps, IntlOptions } from './inline-fields'
 
 // A period as a `DateRangeField` writes it: each end as a `DateField` writes it, one day once, and the first end in
@@ -16,8 +16,10 @@ export const dateRangeText = (from: unknown, to: unknown, props: RangeProps, inp
   const last = text(to, props.options)
   if (first === '' || last === '' || first === last) return first || last
   // The year in the time zone the ends are written in, so a period is not split by the reader's own
-  const timeZone = props.options?.timeZone
-  const year = (value: unknown) => text(value, { year: 'numeric', ...(timeZone !== undefined && { timeZone }) })
+  const year = (value: unknown) => {
+    const timeZone = (props.options ?? defaultDateOptions(value))?.timeZone
+    return text(value, { year: 'numeric', ...(timeZone !== undefined && { timeZone }) })
+  }
   const head = props.sameYear && year(from) === year(to) ? text(from, props.sameYear) : first
   return `${head}${props.separator ?? defaultRangeSeparator}${last}`
 }

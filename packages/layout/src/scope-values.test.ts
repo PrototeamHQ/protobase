@@ -42,6 +42,16 @@ describe('fillProps', () => {
     expect(node.props.options).toEqual({ style: 'currency', currency: 'GBP' })
   })
 
+  it('keeps the type of an option that is one whole path, and fills a path inside longer text as text', () => {
+    const node = fillProps(NumberField({ source: 'amount', options: { useGrouping: '{{grouping}}', maximumFractionDigits: '{{digits}}', numberingSystem: '{{system}}n' } }), { stack: [{ record: { grouping: false, digits: 1, system: 'lat' } }] })
+    expect(node.props.options).toEqual({ useGrouping: false, maximumFractionDigits: 1, numberingSystem: 'latn' })
+  })
+
+  it('leaves out options that read an empty value, such as the currency of a record without one', () => {
+    const options = { style: 'currency', currency: '{{currency}}' }
+    expect(fillProps(NumberField({ source: 'amount', options }), { stack: [{ record: { currency: null } }] }).props).toEqual({ source: 'amount' })
+  })
+
   it("fills a thread's tool calls filter, from the record page's own record too", () => {
     const calls = { resource: 'tool_calls', filter: 'task_id = {{@root.id}}', name: 'tool', time: 'at', status: 'state' }
     const node = fillProps(Thread({ resource: 'notes', filter: 'task_id = {{@root.id}}', time: 'at', text: 'body', calls }), { stack: [], root: { id: 7 } })

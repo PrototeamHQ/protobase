@@ -16,6 +16,9 @@ export type InlineFieldProps = Styled & {
 /** Intl options, as `Intl.NumberFormat` or `Intl.DateTimeFormat` take them: names to strings, numbers and booleans. */
 export type IntlOptions = Record<string, string | number | boolean>
 
+/** The props that hold a field component's Intl options, whose `{{path}}`s read the records around it, such as a currency `{{currency}}`. */
+export const intlProps = ['options', 'sameYear'] as const
+
 /**
  * How a `TextField` writes a code it holds: `country` a region code (ISO 3166) as its name, such as `IE` as "Ireland",
  * and `currencySign` a currency code (ISO 4217) as its sign, such as `GBP` as "£", each in `locales`.

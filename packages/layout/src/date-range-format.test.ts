@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dateRangeText } from './date-range-format'
 
 const input = { now: 0, relative: String }
@@ -6,6 +6,8 @@ const short = { locales: 'en-GB', options: { day: 'numeric', month: 'short', yea
 const us = { locales: 'en-US', options: { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }, sameYear: { month: 'long', day: 'numeric', timeZone: 'UTC' }, separator: ' - ' }
 
 describe('dateRangeText', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   it('joins both ends with an en dash between spaces', () => {
     expect(dateRangeText('2026-10-19', '2026-10-23', short, input)).toBe('19 Oct 2026 – 23 Oct 2026')
   })
@@ -18,6 +20,13 @@ describe('dateRangeText', () => {
   it("writes the first end in sameYear's options within one year, and in full across two", () => {
     expect(dateRangeText('2026-10-26', '2026-10-30', us, input)).toBe('October 26 - October 30, 2026')
     expect(dateRangeText('2026-12-28', '2027-01-03', us, input)).toBe('December 28, 2026 - January 3, 2027')
+  })
+
+  it('compares the years of date-only ends in UTC when no options name a time zone, as it writes them', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    const sameYear = { month: 'long', day: 'numeric', timeZone: 'UTC' }
+    expect(dateRangeText('2026-12-31', '2027-01-01', { locales: 'en-US', sameYear }, input)).toBe('12/31/2026 – 1/1/2027')
+    expect(dateRangeText('2026-01-01', '2026-01-02', { locales: 'en-US', sameYear }, input)).toBe('January 1 – 1/2/2026')
   })
 
   it('writes the one end that has a date', () => {

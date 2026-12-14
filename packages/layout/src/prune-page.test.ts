@@ -39,6 +39,16 @@ describe('prunePage', () => {
     expect(reads?.reads.length).toBeGreaterThan(0)
   })
 
+  it("leaves out a field whose Intl options read a field the caller cannot, and plans the option's field for one who can", () => {
+    const page: PageModel = { name: 'x', title: 'X', tree: Page({ title: 'X', children: RecordCard({ resource: 'invoices', children: Text({ children: [TextField({ source: 'number' }), NumberField({ source: 'total', options: { style: 'currency', currency: '{{memo}}' } })] }) }) }) }
+    const all = prunePage(page, [], access())
+    expect(types(all)).toContain('NumberField:total')
+    expect(all!.reads!.reads[0]!.fields).toContain('memo')
+    const narrowed = types(prunePage(page, [], access({ models: restricted({ invoices: ['memo'] }) })))
+    expect(narrowed).toContain('TextField:number')
+    expect(narrowed).not.toContain('NumberField:total')
+  })
+
   it('plans only the reads the caller may make, of the fields they may read', () => {
     const page: PageModel = {
       name: 'subscriptions',

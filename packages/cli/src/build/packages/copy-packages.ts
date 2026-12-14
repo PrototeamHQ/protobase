@@ -1,10 +1,10 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { binaryLibraries, binaryPlatform } from './binary-platform'
-import { hostPackages } from './host-packages'
 import { hasAddonFile, platformPackages } from './native-package'
 import { packageFiles } from './package-dir'
 import { packageTree, type NativeImport, type PlacedPackage } from './package-tree'
+import { suppliedPackages } from './supplied-packages'
 import { bundleTargets, isPlatformPackage, isTarget, runImageLibraries } from './targets'
 
 // A file of a package, with the platform it is built for and the libraries it links when it is a native binary.
@@ -56,7 +56,7 @@ const refusal = (problems: string[]) =>
 // `nodeModulesDir`, without the binaries for other platforms. Refuses, before writing anything, when an add-on has no binary for some target or a
 // binary links a library it would not find.
 export const copyPackages = async (imports: NativeImport[], nodeModulesDir: string) => {
-  const tree = await packageTree(imports, hostPackages)
+  const tree = await packageTree(imports, suppliedPackages)
   const read = new Map<string, Promise<PackageFile[]>>()
   const filesOf = (dir: string) => {
     if (!read.has(dir)) read.set(dir, readFiles(dir))

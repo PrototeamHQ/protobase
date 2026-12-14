@@ -28,6 +28,9 @@ export type DateTextInput = {
   relative: (seconds: number) => string
 }
 
+/** The options a date is written in when none are given: a date-only value's in UTC, so no time zone moves its day. */
+export const defaultDateOptions = (value: unknown) => (typeof value === 'string' && value.length <= 10 ? { timeZone: 'UTC' } : undefined)
+
 /** A date as `DateField` shows it: a date-only value such as `2026-02-15` in UTC, so no time zone moves its day. */
 export const dateFieldText = (value: unknown, props: Pick<DateFieldProps, 'showDate' | 'showTime' | 'locales' | 'options' | 'format'>, input: DateTextInput) => {
   const date = value instanceof Date ? value : typeof value === 'string' || typeof value === 'number' ? new Date(value) : undefined
@@ -38,8 +41,7 @@ export const dateFieldText = (value: unknown, props: Pick<DateFieldProps, 'showD
   const locales = props.locales ?? input.locale
   if (showDate && showTime) return date.toLocaleString(locales, options)
   if (showTime) return date.toLocaleTimeString(locales, options)
-  const dateOptions = options ?? (typeof value === 'string' && value.length <= 10 ? { timeZone: 'UTC' } : undefined)
-  return date.toLocaleDateString(locales, dateOptions)
+  return date.toLocaleDateString(locales, options ?? defaultDateOptions(value))
 }
 
 /** The word for a boolean, as `BooleanField` labels its mark: `valueLabelTrue` or `valueLabelFalse`, else the client's yes or no. */
