@@ -176,13 +176,14 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       // queries the job asked for.
       async ([job]) => {
         const current = definitions.get(definition.name) ?? definition
+        const documents = documenter
         return runInBackground(async () => {
           // A recurring run left from a schedule that no longer holds completes without running. Only its first try is
           // checked: a retry waits for its retry time, which is none of the schedule's, and only makes sure a next run waits.
           if (job!.singletonKey === scheduleKey && job!.retryCount > 0) await schedules.follow(current.name)
           if (job!.singletonKey === scheduleKey && job!.retryCount === 0 && !(await schedules.start(current.name, job!.startAfter))) return [{ id: job!.id, status: 'completed' as const }]
           // A job may send notifications when the app's jobs deliver them.
-          return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(documenter && { documents: documenter }), ...(definitions.has(pushJobName) && { sendNotification }) })]
+          return [await runJob(current, job!, jobDb, { mail, ...(decrypter && { decryptField: decrypter }), ...(documents && { documents }), ...(definitions.has(pushJobName) && { sendNotification }) })]
         }, { longQueries: current.options.longQueries })
       },
     )
@@ -198,7 +199,6 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
 
   const update = async (next: JobDefinition[], nextDecrypter?: FieldDecrypter, nextDocuments?: JobServices['documents']) => {
     if (nextDecrypter) decrypter = nextDecrypter
-    if (nextDocuments) documenter = nextDocuments
     unmade.clear()
     for (const definition of next) await ensureQueue(definition)
     for (const name of definitions.keys()) {
@@ -207,6 +207,8 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       if (workers.delete(name)) await boss.offWork(name)
     }
     for (const definition of next) definitions.set(definition.name, definition)
+    // With the definitions, so no job draws the documents of another version than its own
+    if (nextDocuments) documenter = nextDocuments
     // A process that only enqueues writes no schedules, as it may serve with a role that changes nothing: the processes
     // of its version that run the jobs store them. The writes come before the workers, so a refused one leaves none.
     if (!working) return

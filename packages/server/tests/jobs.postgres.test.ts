@@ -283,6 +283,25 @@ describe.skipIf(!ready)('the runtime', () => {
     await until(() => expect(drawn).toEqual(['new']))
   })
 
+  it('draws the documents of its own version in a job that starts while the app reloads', async () => {
+    const db = await jobsDb()
+    const drawn: string[] = []
+    const documents = (name: string) => () => ({ render: async () => ({ bytes: new Uint8Array(), type: 'application/pdf', filename: name }) })
+    const version = (name: string) => defineJob({ name: 'draws', run: async (_, context) => { drawn.push(`${name} ${(await context.documents.render('invoices', 1, 'pdf')).filename}`) } })
+    const job = version('old')
+    await start(db, [job], { documents: documents('old') })
+    // The reload waits on the queue of an added job while the running version takes one more
+    const createQueue = PgBoss.prototype.createQueue
+    vi.spyOn(PgBoss.prototype, 'createQueue').mockImplementation(async function (this: PgBoss, ...queue) {
+      await job.enqueue(db)
+      await until(() => expect(drawn).toHaveLength(1))
+      return createQueue.apply(this, queue)
+    })
+    await runtime!.update([version('new'), defineJob({ name: 'added', run: () => {} })], undefined, documents('new'))
+    await job.enqueue(db)
+    await until(() => expect(drawn).toEqual(['old old', 'new new']))
+  })
+
   it('refuses a job that changed between ordered and unordered', async () => {
     const db = await jobsDb()
     await start(db, [defineJob({ name: 'switched', run: () => {} })])
