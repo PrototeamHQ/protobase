@@ -417,6 +417,8 @@ export type FieldViewModel = {
   multiline?: boolean
   /** Markdown: forms edit its source with a preview, and it shows rendered, raw HTML as text. */
   markdown?: boolean
+  /** HTML: forms edit its source with a preview, and it shows sanitised; a value without a tag is plain text. */
+  html?: boolean
   /** Text before a number wherever it is shown, such as `€`. */
   prefix?: string
   /** The ISO 4217 code of the currency a decimal is an amount of, such as `EUR`: lists show it as money in that currency. */
@@ -1178,7 +1180,7 @@ export type ToolCallFields = {
 /**
  * The conversation of a record: the latest `limit` records of the message resource `resource` whose relation `field`
  * holds the record's key, oldest first, each `text` under its `sender` and `time`, with earlier ones on request. The text
- * shows as markdown when the message resource's view marks it `.markdown()`. See
+ * shows as markdown when the message resource's view marks it `.markdown()`, and as sanitised HTML when `.html()`. See
  * [Conversations](docs/website/src/content/docs/reference/ui-config.mdx#conversations).
  */
 export type ThreadSectionModel = {

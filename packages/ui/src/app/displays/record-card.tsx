@@ -25,6 +25,8 @@ import { CardImage } from './card-image'
 import { Markdown } from '../../markdown/markdown'
 import { markdownExcerpt } from '../../markdown/markdown-excerpt'
 import { isMarkdown } from '../../markdown/markdown-hint'
+import { htmlExcerpt } from '../../html/html-text'
+import { isHtml } from '../../html/html-hint'
 import { amountParts, cardFields, filledAmount, filledCode, filledMeta, rawCode, type ListDisplayRow } from './list-displays'
 import { text as message } from './messages'
 
@@ -70,6 +72,8 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
     if (target && views[target.name]?.titleFrom && value != null) return <RelationTitleText target={target} id={String(value)} />
     // Markdown reads as its text on a card's one-line parts
     if (row.labels[name] === undefined && isMarkdown(field, view?.fields[name]) && typeof value === 'string' && value !== '') return markdownExcerpt(value)
+    // HTML reads as its text without tags on all of a card's parts, as its links cannot sit inside the card's own
+    if (row.labels[name] === undefined && isHtml(field, view?.fields[name]) && typeof value === 'string' && value !== '') return htmlExcerpt(value)
     // JSON reads as its summary there, as in a table cell
     if (field.type === 'json' && value != null) return jsonSummary(value)
     // A url reads as its link text, when the view gives one, as the address alone says little
@@ -104,11 +108,11 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
       </ValueBadge>
     )
   }
-  // The amount in bold, its suffix such as ` /month` not; a relation's name or a field type's display in bold whole
+  // The amount in bold, its suffix such as ` /month` not; a relation's name, HTML's text or a field type's display in bold whole
   const amountValue = (name: string) => {
     const field = model.fields[name]
     if (!field) return undefined
-    if (row.labels[name] !== undefined || shownWidget(fieldTypes, field, view?.fields[name])) return <strong className="font-semibold text-foreground">{shownValue(name)}</strong>
+    if (row.labels[name] !== undefined || isHtml(field, view?.fields[name]) || shownWidget(fieldTypes, field, view?.fields[name])) return <strong className="font-semibold text-foreground">{shownValue(name)}</strong>
     const parts = amountParts(field, row.record[name], view?.fields[name])
     return (
       <>
@@ -154,8 +158,8 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
         )}
       </span>
       {subtitle !== undefined && (
-        // A text of several lines keeps its first three, line breaks and all, and markdown its first three rendered
-        <span className={view?.fields[subtitle]?.markdown ? 'line-clamp-3 break-words text-muted-foreground' : view?.fields[subtitle]?.multiline ? 'line-clamp-3 whitespace-pre-line break-words text-muted-foreground' : 'truncate text-muted-foreground'}>{subtitleValue(subtitle)}</span>
+        // A text of several lines keeps its first three, line breaks and all, markdown its first three rendered and HTML its text
+        <span className={view?.fields[subtitle]?.markdown || view?.fields[subtitle]?.html ? 'line-clamp-3 break-words text-muted-foreground' : view?.fields[subtitle]?.multiline ? 'line-clamp-3 whitespace-pre-line break-words text-muted-foreground' : 'truncate text-muted-foreground'}>{subtitleValue(subtitle)}</span>
       )}
       {shownAmount !== undefined && <span className="truncate tabular-nums text-muted-foreground">{amountValue(shownAmount)}</span>}
       {shownCode !== undefined && <CodeBlock>{rawCode(model.fields[shownCode], row.record[shownCode]) ?? text(shownCode)}</CodeBlock>}

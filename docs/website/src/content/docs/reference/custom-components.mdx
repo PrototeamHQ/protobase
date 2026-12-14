@@ -42,6 +42,8 @@ A component that asks for a one-time code uses `OtpInput` from `@protobase/ui`, 
 
 A component that shows markdown, such as a chat message, uses `Markdown` from `@protobase/ui`, which markdown fields draw with: `source` is the markdown, in GitHub's flavour with line breaks kept, shown in the theme's styles. Raw HTML in it shows as text, links open in a new tab, and only links and images to web, mail and phone addresses or relative ones stay. `className` adds classes to its outer element, and `inLink` draws it as running text inside a link, such as a card, with its links and images as their text.
 
+A component that shows HTML, such as a mail template, uses `Html` from `@protobase/ui`, which [HTML fields](/reference/ui-config/#html-fields) draw with: `source` is the HTML, sanitised to the same formatting, links, lists, tables and images, links opening in a new tab, and a `source` without a tag shows as plain text with its line breaks. `className` adds classes to its outer element. The sanitiser loads the first time one draws; until then it shows the text without tags.
+
 `protobase build` fails when the config declares a component that `protobase.ui.tsx` does not export, naming it; while you work, `protobase dev` draws a warning in its place. A component a plugin provides is declared with the plugin's name, `component('DraftOrders', { plugin: 'sales-tools' })`, and the build does not look for it in `protobase.ui.tsx`. A component that throws while drawing shows a warning in its own place, not a blank app. The object form, `defineUi({ components: { OrdersPerDay } })`, still works, and a name given both ways must be the same component.
 
 ### Texts

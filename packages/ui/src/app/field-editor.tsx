@@ -18,6 +18,8 @@ import { WidgetPart } from './field-types/widget-part'
 import { humanize } from '../live/naming'
 import { MarkdownEditor } from '../markdown/markdown-editor'
 import { isMarkdown } from '../markdown/markdown-hint'
+import { Html } from '../html/html'
+import { isHtml } from '../html/html-hint'
 import { numeric, numericInputProps } from './numeric-input'
 import { contactFormat, contactInputProps } from '../live/contact-links'
 import { text as appText } from './messages'
@@ -51,6 +53,9 @@ export type FieldEditorProps = {
   onChange: (value: unknown) => void
 }
 
+// An HTML field's preview shows its source sanitised, as its record page does
+const htmlPreview = (source: string) => <Html source={source} />
+
 const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo, relationPicker, invalid, locked, placeholder, reveal, resource, record, linkText, onChange }: FieldEditorProps) => {
   if (field.type === 'file') return <FileField field={field} hints={hints} resource={resource ?? ''} record={record} value={value} locked={locked || !resource} invalid={invalid} onChange={onChange} />
   if (field.sensitive) return <SensitiveField field={field} hints={hints} value={value} reveal={reveal} locked={locked || field.readOnly} invalid={invalid} placeholder={placeholder} onChange={onChange} />
@@ -76,6 +81,7 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
   if (field.type === 'boolean') return <Switch checked={Boolean(value)} onChange={onChange} label={hints?.label ?? humanize(field.name)} />
   const multiline = Boolean(hints?.multiline) && field.type === 'text'
   if (isMarkdown(field, hints)) return <MarkdownEditor label={hints?.label ?? humanize(field.name)} invalid={invalid} placeholder={placeholder} value={String(value)} onChange={onChange} />
+  if (isHtml(field, hints)) return <MarkdownEditor label={hints?.label ?? humanize(field.name)} invalid={invalid} placeholder={placeholder} value={String(value)} onChange={onChange} preview={htmlPreview} />
   if (field.type === 'mail_sender') return <MailSenderSelect field={field} value={value} invalid={invalid} onChange={onChange} />
   if (field.type === 'enum') {
     return (

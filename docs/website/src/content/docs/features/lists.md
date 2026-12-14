@@ -8,6 +8,7 @@ description: The list page of each resource, with its columns, filters, charts, 
 - [Email, phone and web links](/reference/ui-config/#names-and-columns): Fields marked as email, phone or URL show as links and are edited with the matching phone keyboard and browser autofill.
 - [JSON fields and link text](/reference/ui-config/#json-fields-and-link-text): Tables show JSON fields readably, and links can carry their own text.
 - [Markdown and long text](/reference/ui-config/#names-and-columns): Long text is edited in a box that grows with it. Markdown fields have Write and Preview and show rendered on the record page.
+- [HTML fields](/reference/ui-config/#html-fields): HTML fields, such as mail templates, have Write and Preview, show sanitised on the record page and as their text in tables and cards, and plain text in them keeps its line breaks.
 - [Enum labels and colours](/reference/ui-config/#names-and-columns): Enum values get readable labels and badge colours that show everywhere the value appears, and badges can be drawn as arrows, as on a rating scale.
 - [Value tones and currencies](/reference/ui-config/#value-tones-and-currencies): An enum value's badge takes the tone or colour its view gives it, and a money field shows in the ISO 4217 currency its view names.
 - [Pinned title column](/reference/ui-config/#names-and-columns): Columns size to their content, and on desktop the title column stays in place while the table scrolls sideways.

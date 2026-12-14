@@ -82,9 +82,9 @@ const numberHintErrors = (view: ViewModel, model: ResourceModel) =>
     return [...currency, ...signed]
   })
 
-// Only text runs over several lines, holds markdown or is an address to write, call or open, so a box that grows with
-// it or a link to it fits no other field.
-const textHints = ['multiline', 'markdown'] as const
+// Only text runs over several lines, holds markdown or HTML or is an address to write, call or open, so a box that
+// grows with it or a link to it fits no other field.
+const textHints = ['multiline', 'markdown', 'html'] as const
 const textFormats = new Set(['email', 'phone', 'url'])
 const textHintErrors = (view: ViewModel, model: ResourceModel) =>
   Object.entries(view.fields).flatMap(([name, hints]) => {
@@ -93,6 +93,10 @@ const textHintErrors = (view: ViewModel, model: ResourceModel) =>
     const format = hints.format !== undefined && textFormats.has(hints.format) ? [`format('${hints.format}') of "${name}" needs a text field, not ${field.type}`] : []
     return [...textHints.filter((hint) => hints[hint]).map((hint) => `${hint} "${name}" needs a text field, not ${field.type}`), ...format]
   })
+
+// A text shows as markdown or as HTML, not both.
+const markupErrors = (view: ViewModel) =>
+  Object.entries(view.fields).flatMap(([name, hints]) => (hints.markdown && hints.html ? [`"${name}" is markdown or HTML, not both`] : []))
 
 // A link's text shows on a url link, filled from fields the record has.
 const linkTextErrors = (view: ViewModel, model: ResourceModel) =>
@@ -298,7 +302,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {
