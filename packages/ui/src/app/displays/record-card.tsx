@@ -108,11 +108,11 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
       </ValueBadge>
     )
   }
-  // The amount in bold, its suffix such as ` /month` not; a relation's name or a field type's display in bold whole
+  // The amount in bold, its suffix such as ` /month` not; a relation's name, HTML's text or a field type's display in bold whole
   const amountValue = (name: string) => {
     const field = model.fields[name]
     if (!field) return undefined
-    if (row.labels[name] !== undefined || shownWidget(fieldTypes, field, view?.fields[name])) return <strong className="font-semibold text-foreground">{shownValue(name)}</strong>
+    if (row.labels[name] !== undefined || isHtml(field, view?.fields[name]) || shownWidget(fieldTypes, field, view?.fields[name])) return <strong className="font-semibold text-foreground">{shownValue(name)}</strong>
     const parts = amountParts(field, row.record[name], view?.fields[name])
     return (
       <>
