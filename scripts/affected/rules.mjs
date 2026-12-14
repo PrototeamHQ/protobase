@@ -41,6 +41,10 @@ const exampleDatabase = (example) => ({ from: [`tests/examples/${example}/**`], 
 export const edges = [
   // The plugin build's test builds a plugin that extends the file viewer plugins, which it names only in that plugin's code.
   { from: ['packages/cli/tests/build/build-plugin.integration.test.ts'], loads: ['packages/image-viewer/src/index.ts', 'packages/pdf-viewer/src/index.ts'] },
+  // The config bundle's test loads @protobase/documents from disk, which it names only in the project it writes.
+  { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts'] },
+  // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
+  { from: ['packages/documents/src/pdf/pdf-loading.test.ts'], starts: ['packages/documents/src/pdf.ts'] },
   // The CLI's tests start the CLI from source in the ERP, or in a project beside it.
   { from: ['packages/cli/tests/support/auth-project.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
   // The no-resources test builds and serves a copy of the scratch app, with the admin app it bundles.
