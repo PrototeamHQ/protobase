@@ -516,7 +516,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     app.route('/', recordRoutes(deps))
   }, withAnonymous(authenticate, options.roles))
   const system = guarded((app) => {
-    app.route('/', docsRoutes(deps, appName))
+    app.route('/', docsRoutes(deps, appName, apiFunctions))
   })
   // `/meta` tells anonymous visitors what they may read, for the admin app they browse without signing in.
   const metaApp = guarded((app) => {

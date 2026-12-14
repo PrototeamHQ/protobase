@@ -256,6 +256,14 @@ export default defineFunction((_request, { session }) => {
 
 `requireEnv(name)` returns an environment variable, or throws when it is not set. The call then fails as a `500` that the app reports, and the request goes nowhere. `protobase dev` and `protobase serve` read the nearest `.env` file. In production the serve runtime takes the host's environment as it is, so set the secret where the host keeps its settings. Keep secrets in functions, never in `protobase.ui.tsx`, which runs in the browser.
 
+## In the API reference
+
+The [OpenAPI document and `/api/docs`](/reference/api/#meta-and-openapi-per-caller) list each function the caller may call, at `/functions/<name>`: a `query` schema as its query parameters, a `body` schema as its JSON body, and the `400` problems they answer. A public function is listed for everyone who may open the document, as one that needs no token. A function with a `body` schema is listed as a `POST`, any other as a `GET` and a `POST`, though each takes any method.
+
+The details come from the schema library's [Standard JSON Schema](https://standardschema.dev/json-schema) support, which zod has from 4.2. A function without schemas, or with ones the library cannot convert, is listed without them.
+
+<gap>The API reference cannot show a function's answers, its routes below its name or the methods it takes because declaring them is not implemented.</gap>
+
 ## Calling a function
 
 From the admin UI, an [action handler](/reference/custom-components/#action-handlers) gets a `client` that carries the user's token. `client.invoke` calls a function the way `supabase.functions.invoke` does:
@@ -342,5 +350,4 @@ export default defineFunction({ longQueries: true }, async (request, { db }) => 
 ## What functions are not
 
 - **Not under `/api/v1`,** which stays resources only. Functions live beside the system endpoints, like `/api/meta`.
-- **Not in the OpenAPI document** or the `/api/docs` reference.
 - **Not scheduled:** a function runs when it is called. A cron job on the host, or an external scheduler, can call one with a token, or call a public one that checks a signature.

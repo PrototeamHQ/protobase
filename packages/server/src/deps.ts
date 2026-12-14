@@ -49,7 +49,7 @@ export type Deps = {
   /** Run on a create's or update's body before its transaction opens (see `WriteCheck`). */
   writeChecks: readonly WriteCheck[]
   accessOptions: ResolveOptions
-  /** Who may call each API function, which `/meta` keeps a page's `Image` of for; no function without them. */
+  /** Who may call each API function, which `/meta` keeps a page's `Image` of and the OpenAPI document lists it for; no function without them. */
   functionGates?: Record<string, (session: Session) => boolean>
   /** The resources the pages' `Settings` blocks show: every caller, an admin too, reads and writes only their own records. */
   settingsResources: ReadonlySet<string>

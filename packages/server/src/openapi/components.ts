@@ -2,7 +2,7 @@ import { cardPhotoLimit } from '@protobase/schema/internal'
 
 const problemContent = { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } }
 
-const problem = (description: string) => ({ description, content: problemContent })
+export const problem = (description: string) => ({ description, content: problemContent })
 
 export const problemSchema = {
   type: 'object',
