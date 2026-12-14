@@ -19,7 +19,7 @@ const ringToast = (ring: ShownRing, accept: { href: string; onNavigate: (href: s
 })
 
 /**
- * Rings the signed-in user on whatever page of the app they have open, over the live stream the page already holds:
+ * Rings the signed-in user on whatever page of the app they have open, over the relay the page already holds, or its poll without one:
  * each call ringing them is a toast with Decline and Accept, with a ring tone, until they answer, here or on another
  * device, decline, or the call ends or stops ringing. Accept opens the record's page, which joins the call after the
  * click on this device only. Someone on do not disturb is not rung; the call is in their bell.

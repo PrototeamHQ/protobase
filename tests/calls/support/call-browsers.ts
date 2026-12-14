@@ -25,7 +25,7 @@ export const launchCallBrowser = (name: CallBrowser): Promise<Browser> =>
         },
       })
 
-/** A clone of the empty test template with the `calls` schema, the notices table and the limits the lobby counts in; closed by the caller. */
+/** A clone of the empty test template with the `calls` schema and the limits the lobby counts in; closed by the caller. */
 export const callsDatabase = async () => {
   const database = await openPostgresDatabase('empty')
   await database.exec(callsSchemaSql())

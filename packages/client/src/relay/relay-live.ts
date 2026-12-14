@@ -38,12 +38,12 @@ const unreadable = (error: unknown) => {
 }
 
 /**
- * `client.live` over the app's realtime relay: each resource followed is one live query on the relay's one socket,
- * joined with the live token of a read of every record of it the caller may read, and resumed after the cursor of the
- * last change heard of, when the token expires or the socket joins again. A resource the relay cannot keep live, as
- * when the read gives no token, the app's relay has no changes service or lost it, or the socket is down, is read again
- * every `pollMs` until it can; the page's return to the window reads it again too, as every query does. A token read
- * that got no answer is tried again at each poll, until the join succeeds.
+ * `client.relay.live`, over the app's realtime relay: each resource followed is one live query on the relay's one
+ * socket, joined with the live token of a read of every record of it the caller may read, and resumed after the cursor
+ * of the last change heard of, when the token expires or the socket joins again. A resource the relay cannot keep live,
+ * as when the read gives no token, the app's relay has no changes service or lost it, or the socket is down, is read
+ * again every `pollMs` until it can; the page's return to the window reads it again too, as every query does. A token
+ * read that got no answer is tried again at each poll, until the join succeeds.
  *
  * A query the relay revoked, as when a release changed the app's access rules, joins again with the token of a new
  * read, which makes its resource stale; one revoked again and again polls, trying the join at each poll.

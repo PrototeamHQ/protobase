@@ -10,8 +10,6 @@ import type { ApiFunction } from '../functions/define-function'
 import { callerRecords } from '../functions/records'
 import { writeHistory } from '../history/write-history'
 import { defineJob } from '../jobs/define-job'
-import { liveNotices } from '../live/live-notices'
-import { writeNotices } from '../live/notices-sql'
 import { FatalJobError } from '../jobs/run-job'
 import { attemptDelivery, type AttemptResult } from './attempt'
 import { maxTries, nextRetryDelay } from './retry-schedule'
@@ -80,7 +78,7 @@ const deliveryGroup = ({ subscription, change }: Delivery) => `${subscription.na
  *
  * - `changes.dispatch`, which `capture()` enqueues once per writing transaction, in one ordered group so one runs at a
  *   time: it turns the committed outbox rows into events and, in one transaction, queues a job for every delivery,
- *   keeps the changes of resources with history, writes the live notices and deletes the rows. It never waits on a
+ *   keeps the changes of resources with history and deletes the rows. It never waits on a
  *   receiver, so a slow one holds back no notice. A process that dies before that commits leaves the rows and queues
  *   nothing, and the job's retry queues them, under the same `webhook-id`.
  * - `webhooks.dispatch-change`, one change whose app code threw in dispatch: an event's `match` or filter, a
@@ -300,7 +298,6 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       await queueDeliveries(trx, deliveries)
       await dispatchChange.enqueueMany(trx, failures.map(({ change, subscription }) => ({ payload: { change, ...(subscription !== undefined && { subscription }) } })))
       await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
-      await writeNotices(trx, schema, liveNotices(models, changes))
       await onChanges?.(trx, changes)
       await deleteOutbox(trx, schema, rows.map((row) => row.id))
     })
