@@ -2,6 +2,7 @@ import { decodeJwt } from 'jose'
 import { everyOrganization } from '@protobase/query'
 import { afterAll, describe, expect, it } from 'vitest'
 import { addMember, configExports, createAdmin, createOrganization, createUser, listOrganizations } from '@protobase/server'
+import documentRenderer from '@protobase/documents/server'
 import * as config from '../../apps/erp/config'
 import { roles } from '../../apps/erp/config/roles'
 import { databaseUrl } from '../../apps/erp/db/connection'
@@ -20,8 +21,8 @@ afterAll(async () => {
 
 const origin = 'http://localhost:5173'
 const password = 'correct horse battery'
-const { resources, views } = configExports(config)
-const app = createAdmin({ resources, views, db, authenticate, auth, options: { roles } })
+const { resources, views, documents } = configExports(config)
+const app = createAdmin({ resources, views, documents, documentRenderers: [documentRenderer], db, authenticate, auth, options: { roles } })
 
 // Better Auth limits sign-ins per client address; the test is one client.
 const address = '192.0.2.10'

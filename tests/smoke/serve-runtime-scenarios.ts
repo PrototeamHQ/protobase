@@ -139,23 +139,20 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     expect(await sendPastDueInvoice(base, token, erp().env.DATABASE_URL!)).toBe('overdue')
   })
 
-  it("renders the app's PDF documents with the runtime's React PDF: an invoice from its function and as its declared document", async () => {
+  it("draws an invoice's PDF, a document the config declares, with the runtime's React PDF", async () => {
     const sql = postgres(erp().env.DATABASE_URL!, { max: 1, onnotice: () => {} })
     const [company] = await sql`insert into crm.companies (organization_id, name, country_code, city) values (1, 'Paper Mill', 'NL', 'Utrecht') returning id`
     const [invoice] = await sql`
       insert into sales.invoices (organization_id, number, company_id, issued_at, due_at, subtotal, vat, total)
       values (1, 'INV-PDF-1', ${company!.id}, '2026-10-01', '2026-10-31', 100, 21, 121) returning id`
     await sql.end()
-    const response = await fetch(`${base}/api/functions/invoice-pdf/${invoice!.id}`, { headers: { authorization: `Bearer ${token}` } })
+    // The renderer the config names, which the runtime loads from the bundle's node_modules, draws it.
+    const response = await fetch(`${base}/api/v1/invoices/${invoice!.id}/pdf`, { headers: { authorization: `Bearer ${token}` } })
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('application/pdf')
     const pdf = new Uint8Array(await response.arrayBuffer())
     expect(Buffer.from(pdf.subarray(0, 5)).toString('latin1')).toBe('%PDF-')
     expect(pdfText(pdf)).toBe('Invoice INV-PDF-1Paper MillIssued2026-10-01Due2026-10-31Total121.00')
-    // The same invoice as the document the config declares, whose renderer the runtime loads from the bundle's node_modules.
-    const declared = await fetch(`${base}/api/v1/invoices/${invoice!.id}/pdf`, { headers: { authorization: `Bearer ${token}` } })
-    expect(declared.status).toBe(200)
-    expect(pdfText(new Uint8Array(await declared.arrayBuffer()))).toBe('Invoice INV-PDF-1Paper Mill')
   })
 
   it('drains due jobs for the operator, and tells when the next one is due', async () => {
