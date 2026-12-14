@@ -5,17 +5,17 @@ import type { DocumentData } from '@protobase/server'
 import { Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react'
 import type { Style } from '../blocks'
 import { inlineText } from './inline-text'
-import { familyOf, styleOf, type Sheets } from './styles'
+import { styleOf, textStyleOf, transformed, type Sheets, type TextStyle } from './styles'
 
 // A document's tree drawn as React PDF's elements for one record: each drawing block one element and nothing around it,
 // so its flex layout is the one its styles give; the layout blocks that read and show records draw fragments, which
 // React PDF leaves out; and a `Text`'s runs of text joined into one string, as a written text is.
 
-/** A text the document prints, and the font family it is printed in; `undefined` for the standard fonts' default. */
-export type Printed = { text: string; family: string | undefined }
+/** A text the document prints, its `textTransform` done, and the styles that choose its font. */
+export type Printed = { text: string; style: TextStyle }
 
-/** What drawing one element knows: the data, the style sheets around it, the font family it inherits, and the list around it. */
-type Drawing = { data: DocumentData; sheets: Sheets; family: string | undefined; printed: Printed[]; list?: Record<string, unknown>[] }
+/** What drawing one element knows: the data, the style sheets around it, the text styles it inherits, and the list around it. */
+type Drawing = { data: DocumentData; sheets: Sheets; textStyle: TextStyle; printed: Printed[]; list?: Record<string, unknown>[] }
 
 const isObject = (value: LayoutValue | undefined): value is Record<string, LayoutValue> => typeof value === 'object' && value !== null && !Array.isArray(value) && !isLayoutNode(value)
 
@@ -42,6 +42,11 @@ const runsOf = (parts: ReactNode[]): string[] =>
     if (typeof part === 'string') return [part]
     return isValidElement<{ children?: ReactNode }>(part) && part.type === Fragment ? runsOf(Children.toArray(part.props.children)) : []
   })
+
+// Notes what the text parts of an element print in `style`
+const print = (drawing: Drawing, parts: ReactNode[], style: TextStyle) => {
+  for (const text of runsOf(parts)) drawing.printed.push({ text: transformed(text, style), style })
+}
 
 const drawChildren = (children: readonly LayoutChild[], pointer: string, scope: ValueScope, drawing: Drawing, inText: boolean): Promise<ReactNode[]> =>
   Promise.all(
@@ -76,37 +81,37 @@ const draw = async (written: LayoutNode, pointer: string, scope: ValueScope, dra
       const sheets = isObject(node.props.styles) ? [node.props.styles, ...drawing.sheets] : drawing.sheets
       const inner = { ...drawing, sheets }
       const own = styleOf(node.props.style, sheets)
-      const page = { ...inner, family: familyOf(own) ?? drawing.family }
+      const page = { ...inner, textStyle: textStyleOf(own, drawing.textStyle) }
       return createElement(primitives.Page, { ...given(node, ['size', 'orientation', 'wrap']), ...(own && { style: own }) }, ...(await children(page)))
     }
     case 'Box':
     case 'Row':
     case 'Column': {
       const own = style(node.type === 'Row' ? [row] : node.type === 'Column' ? [column] : [])
-      const inner = { ...drawing, family: familyOf(own) ?? drawing.family }
+      const inner = { ...drawing, textStyle: textStyleOf(own, drawing.textStyle) }
       return createElement(primitives.View, { ...given(node, ['wrap', 'fixed']), ...(own && { style: own }) }, ...(await children(inner)))
     }
     case 'Text': {
       const own = style()
-      const inner = { ...drawing, family: familyOf(own) ?? drawing.family }
+      const inner = { ...drawing, textStyle: textStyleOf(own, drawing.textStyle) }
       const parts = joined(await children(inner, true))
       // A line of empty values draws nothing, as an address line the record leaves empty
       if (parts.length === 0) return null
-      for (const text of runsOf(parts)) drawing.printed.push({ text, family: inner.family })
+      print(drawing, parts, inner.textStyle)
       return createElement(primitives.Text, { ...given(node, ['wrap', 'fixed']), ...(own && { style: own }) }, ...parts)
     }
     case 'Watermark': {
       const own = style()
       const textStyle = styleOf(node.props.textStyle, drawing.sheets)
-      const family = familyOf(textStyle) ?? familyOf(own) ?? drawing.family
-      const parts = joined(await children({ ...drawing, family }, true))
-      for (const text of runsOf(parts)) drawing.printed.push({ text, family })
+      const inner = { ...drawing, textStyle: textStyleOf(textStyle, textStyleOf(own, drawing.textStyle)) }
+      const parts = joined(await children(inner, true))
+      print(drawing, parts, inner.textStyle)
       return createElement(primitives.View, { fixed: true, ...(own && { style: own }) }, createElement(primitives.Text, textStyle ? { style: textStyle } : null, ...parts))
     }
     case 'PageNumber': {
       const own = style()
       const format = String(node.props.format)
-      drawing.printed.push({ text: format.replaceAll('{page}', '0123456789').replaceAll('{pages}', ''), family: familyOf(own) ?? drawing.family })
+      print(drawing, [format.replaceAll('{page}', '0123456789').replaceAll('{pages}', '0')], textStyleOf(own, drawing.textStyle))
       const render = ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) => format.replaceAll('{page}', String(pageNumber)).replaceAll('{pages}', String(totalPages))
       return createElement(primitives.Text, { ...given(node, ['fixed']), ...(own && { style: own }), render })
     }
@@ -138,11 +143,11 @@ const draw = async (written: LayoutNode, pointer: string, scope: ValueScope, dra
   }
 }
 
-/** The document drawn: React PDF's `Document` element, and every text it prints with its font family. */
+/** The document drawn: React PDF's `Document` element, and every text it prints with the styles that choose its font. */
 export const drawDocument = async (tree: LayoutNode, data: DocumentData): Promise<{ element: ReactElement; printed: Printed[] }> => {
   const node = fillProps(tree, data.scope)
   const sheets = isObject(node.props.styles) ? [node.props.styles] : []
-  const drawing: Drawing = { data, sheets, family: undefined, printed: [] }
+  const drawing: Drawing = { data, sheets, textStyle: {}, printed: [] }
   const pages = await drawChildren(node.children, '', data.scope, drawing, false)
   // Its title is filled as a text prop is, from the record
   const meta = given(node, ['title', 'author', 'subject', 'language'])

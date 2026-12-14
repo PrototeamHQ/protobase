@@ -40,6 +40,10 @@ describe('checkDocuments', () => {
     expect(checkDocuments([named('{{number}}.pdf')], models, [renderer]).get('invoices')!.has('pdf')).toBe(true)
   })
 
+  it('refuses a resource named as a property every object has, when the app has none', () => {
+    expect(() => checkDocuments([{ ...invoiceDocument('pdf'), resource: 'constructor' }], models, [renderer])).toThrow('names no resource')
+  })
+
   it('takes a document named as a property every object has', () => {
     expect(checkDocuments([invoiceDocument('constructor')], models, [renderer]).get('invoices')!.has('constructor')).toBe(true)
   })

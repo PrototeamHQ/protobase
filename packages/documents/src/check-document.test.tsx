@@ -69,4 +69,10 @@ describe('documentProblems', () => {
     expect(documentProblems(<Document resource="invoices"><Page><Text><Show when="number =">x</Show></Text></Page></Document>)).toEqual([expect.stringMatching(/^<Document> › <Page> › <Text> › <Show>: "when" is not a valid condition/)])
     expect(documentProblems(<Document resource="invoices" fonts={[{ family: 'Noto', src: 'fonts/noto.ttf' }]} />)).toEqual([expect.stringMatching(/^<Document>: "fonts" must be a list of fonts/)])
   })
+
+  it('takes a font of a weight and a style, and refuses a value of them that is none', () => {
+    const problems = (face: object) => documentProblems(<Document resource="invoices" fonts={[{ family: 'Noto', src: '/fonts/noto.ttf', ...face }]} />)
+    for (const face of [{}, { fontWeight: 600 }, { fontWeight: 'bold', fontStyle: 'italic' }]) expect(problems(face)).toEqual([])
+    for (const face of [{ fontWeight: 'heavy' }, { fontStyle: { toString: 'italic' } }]) expect(problems(face)).toEqual([expect.stringMatching(/^<Document>: "fonts" must be a list of fonts/)])
+  })
 })

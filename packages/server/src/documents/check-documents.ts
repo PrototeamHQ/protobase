@@ -12,7 +12,7 @@ export type ServedDocument = { model: DocumentModel; plan: ReadPlan; renderer: D
 export type DocumentRegistry = ReadonlyMap<string, ReadonlyMap<string, ServedDocument>>
 
 const problemsOf = (document: DocumentModel, models: Record<string, ResourceModel>, renderers: ReadonlyMap<string, DocumentRenderer>): string[] => {
-  const model = models[document.resource]
+  const model = Object.hasOwn(models, document.resource) ? models[document.resource] : undefined
   if (!model) return [`its <${document.tree.type} resource="${document.resource}"> names no resource`]
   if (Object.hasOwn(models, document.name)) return [`its name is the name of a resource, whose list ${document.resource}/<key>/${document.name} already is; name it otherwise`]
   if (!renderers.has(document.tree.type)) return [`no renderer draws <${document.tree.type}>; list the package that does in documents.renderers, such as '@protobase/documents/server'`]

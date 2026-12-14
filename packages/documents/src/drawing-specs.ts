@@ -12,8 +12,10 @@ const styleNames: Check = [(value) => typeof value === 'string' && value.trim() 
 const isStyle = (value: LayoutValue) => isObject(value) && Object.values(value).every((item) => typeof item === 'string' || typeof item === 'number')
 const sheet: Check = [(value) => isObject(value) && Object.values(value).every(isStyle), "styles by name, each React PDF's style properties, such as { heading: { fontSize: 14 } }"]
 const isFont = (value: LayoutValue) =>
-  isObject(value) && typeof value.family === 'string' && typeof value.src === 'string' && (value.src.startsWith('/') || value.src.startsWith('https://')) && Object.keys(value).every((key) => ['family', 'src', 'fontWeight', 'fontStyle'].includes(key))
-const fonts: Check = [(value) => Array.isArray(value) && value.every(isFont), "a list of fonts, each { family, src } with src an absolute path on the server or an https: URL, and fontWeight and fontStyle if it likes"]
+  isObject(value) && typeof value.family === 'string' && typeof value.src === 'string' && (value.src.startsWith('/') || value.src.startsWith('https://')) &&
+  (value.fontWeight === undefined || typeof value.fontWeight === 'number' || value.fontWeight === 'normal' || value.fontWeight === 'bold') && (value.fontStyle === undefined || value.fontStyle === 'normal' || value.fontStyle === 'italic') &&
+  Object.keys(value).every((key) => ['family', 'src', 'fontWeight', 'fontStyle'].includes(key))
+const fonts: Check = [(value) => Array.isArray(value) && value.every(isFont), "a list of fonts, each { family, src } with src an absolute path on the server or an https: URL, and, if it likes, fontWeight a number, normal or bold, and fontStyle normal or italic"]
 const orientation: Check = [(value) => value === 'portrait' || value === 'landscape', 'portrait or landscape']
 const pageFormat: Check = [(value) => typeof value === 'string' && value.includes('{page}'), 'text with {page}, and {pages} if it likes, such as "{page} / {pages}"']
 

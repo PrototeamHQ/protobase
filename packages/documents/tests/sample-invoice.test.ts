@@ -22,6 +22,7 @@ const standardFonts = `${path.join(path.dirname(createRequire(import.meta.url).r
 const data: DocumentData = {
   scope: { stack: [], root: sampleRecord },
   rows: (pointer) => (pointer === '/children/0/children/2/children/0' ? sampleLines : []),
+  value: async (at, scope) => scopeValue(scope, at),
   holds: async (when: string, scope: ValueScope) => {
     const parsed = parseCondition(when)
     return parsed.ok && evaluateCondition(parsed, Object.fromEntries(parsed.paths.map((at) => [at, scopeValue(scope, at)])))

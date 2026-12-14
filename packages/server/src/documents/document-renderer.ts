@@ -13,6 +13,8 @@ export type DocumentData = {
    * `RecordsIterator` draws each of.
    */
   rows(pointer: string, scope: ValueScope): Record<string, unknown>[]
+  /** The value of a field's `path` where `scope` is; a path through a relation reads the record it points at. */
+  value(path: string, scope: ValueScope): Promise<unknown>
   /** Whether `when`, an AIP-160 condition with its `{{path}}`s filled, holds where `scope` is; a path through a relation reads the record it points at. */
   holds(when: string, scope: ValueScope): Promise<boolean>
   /** The app's language, which the field components write in where they name no `locales`. */

@@ -16,10 +16,10 @@ export const renderPdf = async (tree: LayoutNode, data: DocumentData): Promise<U
   const fonts = documentFonts(tree)
   const scoped = scopedFamilies(fonts)
   const { element, printed } = await drawDocument(withScopedFamilies(tree, scoped), data)
-  const missing = unprintable(printed, await fontCoverage(fonts, scoped))
-  if (missing) throw new HttpProblem(422, 'unprintable-text', 'Unprocessable Content', `The document cannot print "${missing.character}" in "${missing.text}": none of its fonts has it`, missing)
   const { Font, renderToBuffer } = await loadRenderer()
   registerFonts(Font, fonts, scoped)
+  const missing = unprintable(printed, await fontCoverage(Font, fonts, scoped))
+  if (missing) throw new HttpProblem(422, 'unprintable-text', 'Unprocessable Content', `The document cannot print "${missing.character}" in "${missing.text}": its font does not have it`, missing)
   // A Node `Buffer` may be a view into a shared pool; a copy of its own is a plain `Uint8Array` over an `ArrayBuffer`.
   return new Uint8Array(await renderToBuffer(element as ReactElement<never>))
 }

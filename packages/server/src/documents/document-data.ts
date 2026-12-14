@@ -1,6 +1,6 @@
 import { countedResource, evaluateCondition, parseCondition, planReadId, plannedRows, resolveFieldPath, runReadPlan, scopeValue, type PlanRead, type PlanResult, type ReadPlan, type ValueScope } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
-import { parseTemplatePath } from '@protobase/schema/internal'
+import { parseTemplatePath, withLookups } from '@protobase/schema/internal'
 import type { ToolRecords } from '../assistant/records'
 import { exactCountLimit } from '../list-service'
 import type { Row } from '../types'
@@ -8,8 +8,8 @@ import type { DocumentData } from './document-renderer'
 import { recordLoader } from './record-loader'
 
 // What a renderer draws one record's document from: its read plan run under the caller's access, every page of each
-// list, so a document draws all of its lines, however deep, and its conditions decided, a path through a relation
-// reading the record it points at.
+// list, so a document draws all of its lines, however deep, and its values and conditions read, a path through a
+// relation from the record it points at.
 
 type Records = Pick<ToolRecords, 'list' | 'aggregate'>
 
@@ -30,15 +30,18 @@ const readAll = async (records: Records, read: PlanRead): Promise<PlanResult> =>
   do {
     const page = await records.list(read.resource, { ...params, ...(read.pageSize !== undefined && { page_size: read.pageSize }), ...(token && { page_token: token }) })
     rows.push(...page.items)
-    // A document's reads hold every record they find, a read inside the records of another too
     token = page.next_page_token
-  } while (token !== '')
+    // A document's reads hold every record they find, a read inside the records of another too; only one of a single
+    // record has a page size
+  } while (token !== '' && read.pageSize !== 1)
   return { rows }
 }
 
 /** The data a renderer draws `record` of `resource` with, its plan's reads done before it starts. */
 export const documentData = async (input: { records: Records; models: Record<string, ResourceModel>; plan: ReadPlan; resource: string; record: Row }): Promise<DocumentData> => {
-  const { records, models, plan, resource, record } = input
+  const { records, plan, resource, record } = input
+  // A path may name a lookup field, as the startup check lets it
+  const models = Object.fromEntries(Object.entries(input.models).map(([name, model]) => [name, withLookups(model)]))
   const results = await runReadPlan(plan, (read) => readAll(records, read), { root: record })
   const reads = new Map(plan.reads.map((read) => [planReadId(read), read]))
   // The resource of every record the document draws, so a condition knows which relations its fields are
@@ -77,9 +80,17 @@ export const documentData = async (input: { records: Records; models: Record<str
   }
 
   // Above the limit a list gives only the planner's estimate, which may still be below it
-  const count = async (resource: string) => {
+  const readCount = async (resource: string) => {
     const page = await records.list(resource, { page_size: 1, count: 'exact' })
     return page.total_size ?? Math.max(page.total_size_estimate ?? 0, exactCountLimit + 1)
+  }
+
+  // Read once per drawing, so a condition on every line of a list counts its resource once
+  const counts = new Map<string, Promise<number>>()
+  const count = (resource: string) => {
+    const known = counts.get(resource) ?? readCount(resource)
+    counts.set(resource, known)
+    return known
   }
 
   const holds = async (when: string, scope: ValueScope) => {
@@ -93,5 +104,5 @@ export const documentData = async (input: { records: Records; models: Record<str
     return evaluateCondition(parsed, Object.fromEntries(values))
   }
 
-  return { scope: { stack: [], root: record }, rows, holds }
+  return { scope: { stack: [], root: record }, rows, value: pathValue, holds }
 }

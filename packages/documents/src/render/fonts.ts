@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from '@protobase/layout'
 import type { FontSource } from '../blocks'
-import type { Coverage } from './printable'
+import { standardPrintable, type Coverage } from './printable'
+import type { TextStyle } from './styles'
 
 // A document's own fonts. React PDF registers fonts in one registry for the whole process, so each document's family
 // is registered under a name of its own, its name and a hash of its files: two documents that name the same family
@@ -69,16 +70,27 @@ const openFont = (src: string) => {
   return reading
 }
 
-/** What each of the document's families prints, by its registered name: a character every one of its files has. */
-export const fontCoverage = async (fonts: readonly FontSource[], scoped: ReadonlyMap<string, string>): Promise<Coverage> => {
-  const files = await Promise.all(fonts.map(async (font) => ({ family: scoped.get(font.family)!, font: await openFont(font.src) })))
-  return new Map([...scoped.values()].map((family) => {
-    const own = files.filter((file) => file.family === family).map((file) => file.font)
-    return [family, (code: number) => own.every((font) => font.hasGlyphForCodePoint(code))]
-  }))
+/** React PDF's registry of fonts, which chooses the file of a family that prints a weight and a style. */
+export type FontRegistry = {
+  register(options: { family: string; fonts: Array<{ src: string; fontWeight?: FontSource['fontWeight']; fontStyle?: FontSource['fontStyle'] }> }): void
+  getFont(face: { fontFamily: string; fontWeight?: number; fontStyle?: TextStyle['fontStyle'] }): { src: string }
 }
 
-type FontRegistry = { register(options: { family: string; fonts: Array<{ src: string; fontWeight?: FontSource['fontWeight']; fontStyle?: FontSource['fontStyle'] }> }): void }
+// The weights a style may name, as React PDF reads them before it chooses a font
+const weights: Record<string, number> = { thin: 100, hairline: 100, ultralight: 200, extralight: 200, light: 300, normal: 400, medium: 500, semibold: 600, demibold: 600, bold: 700, ultrabold: 800, extrabold: 800, heavy: 900, black: 900 }
+
+const weightOf = (weight: string | number) => (typeof weight === 'number' ? weight : (weights[weight.toLowerCase()] ?? Number.parseInt(weight, 10)))
+
+/** What a text prints in the document's own fonts, registered with `registry`: the glyphs of the file its family, weight and style choose. */
+export const fontCoverage = async (registry: FontRegistry, fonts: readonly FontSource[], scoped: ReadonlyMap<string, string>): Promise<Coverage> => {
+  const files = new Map(await Promise.all(fonts.map(async ({ src }) => [src, await openFont(src)] as const)))
+  const own = new Set(scoped.values())
+  return ({ fontFamily, fontWeight, fontStyle }) => {
+    if (fontFamily === undefined || !own.has(fontFamily)) return standardPrintable
+    const { src } = registry.getFont({ fontFamily, ...(fontWeight !== undefined && { fontWeight: weightOf(fontWeight) }), ...(fontStyle !== undefined && { fontStyle }) })
+    return (code) => files.get(src)!.hasGlyphForCodePoint(code)
+  }
+}
 
 // The registered names, so each family is registered once per process
 const registered = new Set<string>()

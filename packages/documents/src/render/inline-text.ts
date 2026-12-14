@@ -1,4 +1,4 @@
-import { codeText, dateFieldText, dateRangeText, inlineFieldPaths, isEmptyFieldValue, numberFieldText, scopeValue, textFieldText, type DateFieldProps, type DateRangeFieldProps, type LayoutNode, type NumberFieldProps, type TextFieldProps, type ValueScope } from '@protobase/layout'
+import { codeText, dateFieldText, dateRangeText, inlineFieldPaths, isEmptyFieldValue, numberFieldText, textFieldText, type DateFieldProps, type DateRangeFieldProps, type LayoutNode, type NumberFieldProps, type TextFieldProps, type ValueScope } from '@protobase/layout'
 import type { DocumentData } from '@protobase/server'
 
 // The text of a field component in a document's `Text`, its props already filled where it sits: the value
@@ -9,7 +9,7 @@ const noRelative = () => {
   throw new Error('A document writes no relative time')
 }
 
-const fieldText = (node: LayoutNode, value: unknown, data: DocumentData, scope: ValueScope): string => {
+const fieldText = (node: LayoutNode, [value, to]: unknown[], data: DocumentData): string => {
   const input = { ...(data.locale !== undefined && { locale: data.locale }), now: Date.now(), relative: noRelative }
   switch (node.type) {
     case 'TextField': {
@@ -20,19 +20,17 @@ const fieldText = (node: LayoutNode, value: unknown, data: DocumentData, scope: 
       return numberFieldText(value, node.props as NumberFieldProps, data.locale)
     case 'DateField':
       return dateFieldText(value, node.props as DateFieldProps, input)
-    case 'DateRangeField': {
-      const props = node.props as DateRangeFieldProps
-      return dateRangeText(value, scopeValue(scope, props.to), props, input)
-    }
+    case 'DateRangeField':
+      return dateRangeText(value, to, node.props as DateRangeFieldProps, input)
     default:
       throw new Error(`<${node.type}> is no field component`)
   }
 }
 
-/** What a field component writes where `scope` is. */
-export const inlineText = (node: LayoutNode, scope: ValueScope, data: DocumentData): string => {
+/** What a field component writes where `scope` is, a path through a relation read from the record it points at. */
+export const inlineText = async (node: LayoutNode, scope: ValueScope, data: DocumentData): Promise<string> => {
   // A period is empty only when both its ends are
-  const values = inlineFieldPaths(node).map((path) => scopeValue(scope, path))
+  const values = await Promise.all(inlineFieldPaths(node).map((path) => data.value(path, scope)))
   if (values.every((value) => isEmptyFieldValue(node.type, value))) return typeof node.props.emptyText === 'string' ? node.props.emptyText : ''
-  return fieldText(node, values[0], data, scope)
+  return fieldText(node, values, data)
 }

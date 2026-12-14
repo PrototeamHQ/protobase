@@ -81,4 +81,37 @@ describe('documentData', () => {
     expect(data.rows('/children/0/children/0', scope)).toHaveLength(30)
     expect(asked.every((params) => params.limit_per === undefined)).toBe(true)
   })
+
+  it('reads a value through a relation and through a lookup field, as a condition does, and no other record for a field of its own', async () => {
+    const { asked, records } = fakeRecords()
+    // The clients' rows hold `vip` as a lookup's value
+    const { vip, ...fields } = models.clients!.fields
+    const looked = { ...models, clients: { ...models.clients!, fields, lookups: { vip: vip! } } }
+    const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
+    const data = await documentData({ records, models: looked, plan, resource: 'invoices', record: invoice })
+    expect(await data.value('number', data.scope)).toBe('INV-7')
+    expect(asked).toEqual([])
+    expect(await data.value('clientId.name', data.scope)).toBe('Ada')
+    expect(await data.value('clientId.vip', data.scope)).toBe(true)
+    expect(await data.holds('clientId.vip = true', data.scope)).toBe(true)
+    expect(asked).toHaveLength(1)
+  })
+
+  it('counts a resource once, however often a condition asks', async () => {
+    const { asked, records } = fakeRecords()
+    const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
+    const data = await documentData({ records, models, plan, resource: 'invoices', record: invoice })
+    const answers = await Promise.all(lines.map((line) => data.holds('invoice_lines.count > 4', { ...data.scope, stack: [{ record: line }] })))
+    expect(answers).toEqual(lines.map(() => true))
+    expect(asked).toHaveLength(1)
+  })
+
+  it('reads one page for a block that shows one record', async () => {
+    const { asked, records } = fakeRecords()
+    const last = node('RecordCard', { resource: 'invoice_lines', sort: 'id desc' }, node('TextField', { source: 'description' }))
+    const plan = documentPlan(node('Document', { resource: 'invoices' }, last), models, 'invoices')
+    const data = await documentData({ records, models, plan, resource: 'invoices', record: invoice })
+    expect(asked).toHaveLength(1)
+    expect(data.rows('/children/0', data.scope)).not.toEqual([])
+  })
 })

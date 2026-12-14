@@ -2,7 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import type { ToolRecords } from '../assistant/records'
 import type { Row } from '../types'
 
-// Records a document's conditions reach through relations, read under the caller's access: the keys asked for while
+// Records a document's values and conditions reach through relations, read under the caller's access: the keys asked for while
 // one condition after another is decided go out together, one list per resource, so a condition repeated on every
 // line of a list reads its related records at once, not one by one.
 
@@ -45,7 +45,7 @@ export const recordLoader = (records: Pick<ToolRecords, 'list'>, models: Record<
   return (resource, key) => {
     if (key === undefined || key === null || key === '') return Promise.resolve(undefined)
     const model = models[resource]
-    if (!model || model.primaryKey.length !== 1) throw new Error(`A condition reaches ${resource} through a relation, whose key is not one field: not supported`)
+    if (!model || model.primaryKey.length !== 1) throw new Error(`A path reaches ${resource} through a relation, whose key is not one field: not supported`)
     const id = `${resource}\u0000${JSON.stringify(key)}`
     const known = loaded.get(id)
     if (known) return known

@@ -15,9 +15,29 @@ export const styleOf = (names: LayoutValue | undefined, sheets: Sheets, lead: St
   return styles.length === 1 ? styles[0] : styles
 }
 
-/** The `fontFamily` a style sets, its last one where it is a list; `undefined` where it sets none, and the text inherits its parent's. */
-export const familyOf = (style: Style | Style[] | undefined) => {
-  const list = style === undefined ? [] : Array.isArray(style) ? style : [style]
-  const family = list.findLast((item) => typeof item.fontFamily === 'string')?.fontFamily
-  return typeof family === 'string' ? family : undefined
+/** The styles that decide what a text prints, its face and its letters, each inherited where an element sets none. */
+export type TextStyle = { fontFamily?: string; fontWeight?: string | number; fontStyle?: 'normal' | 'italic' | 'oblique'; textTransform?: string }
+
+const textProperties = ['fontFamily', 'fontWeight', 'fontStyle', 'textTransform']
+
+/** The text styles inside an element of `style`: those it sets, the last one where it is a list, over the `inherited`. */
+export const textStyleOf = (style: Style | Style[] | undefined, inherited: TextStyle): TextStyle => {
+  const own = Object.assign({}, ...(style === undefined ? [] : [style].flat())) as Style
+  return { ...inherited, ...Object.fromEntries(Object.entries(own).filter(([name]) => textProperties.includes(name))) }
+}
+
+/** `text` as React PDF prints it with a style's `textTransform`. */
+export const transformed = (text: string, { textTransform }: TextStyle) => {
+  switch (textTransform) {
+    case 'uppercase':
+      return text.toUpperCase()
+    case 'lowercase':
+      return text.toLowerCase()
+    case 'capitalize':
+      return text.replace(/(^|\s)\S/g, (letter) => letter.toUpperCase())
+    case 'upperfirst':
+      return text.charAt(0).toUpperCase() + text.slice(1)
+    default:
+      return text
+  }
 }

@@ -11,6 +11,7 @@ import { drawDocument } from './draw'
 const dataOf = (record: Record<string, unknown>, rows: Record<string, Record<string, unknown>[]> = {}): DocumentData => ({
   scope: { stack: [], root: record },
   rows: (pointer) => rows[pointer] ?? [],
+  value: async (path, scope) => scopeValue(scope, path),
   holds: async (when: string, scope: ValueScope) => {
     const parsed = parseCondition(when)
     return parsed.ok && evaluateCondition(parsed, Object.fromEntries(parsed.paths.map((path) => [path, scopeValue(scope, path)])))
@@ -146,18 +147,28 @@ describe('drawDocument', () => {
     expect(childrenOf(childrenOf(none)[0] as Element)).toEqual([null])
   })
 
-  it('lists every text it prints with the font family its styles give it', async () => {
-    const styles = { body: { fontFamily: 'Helvetica' }, bold: { fontFamily: 'Helvetica-Bold' } }
+  it('lists every text it prints with the styles that choose its font, inherited, and its textTransform done', async () => {
+    const styles = { body: { fontFamily: 'Helvetica', fontStyle: 'italic' }, bold: { fontWeight: 'bold' }, caps: { textTransform: 'uppercase' }, plain: { textTransform: 'none' } }
     const { printed } = await drawDocument(
       <Document resource="invoices" styles={styles}>
         <Page style="body">
           <Text>Invoice</Text>
-          <Box style="bold"><Text>Total</Text></Box>
+          <Box style="bold caps"><Text>µm</Text><Text style="plain">µg</Text><PageNumber format="p {page}" /></Box>
+          <Watermark style="caps" textStyle="bold">draft</Watermark>
         </Page>
       </Document>,
       dataOf({}),
     )
-    expect(printed).toEqual([{ text: 'Invoice', family: 'Helvetica' }, { text: 'Total', family: 'Helvetica-Bold' }])
+    const body = { fontFamily: 'Helvetica', fontStyle: 'italic' }
+    const caps = { ...body, fontWeight: 'bold', textTransform: 'uppercase' }
+    expect(printed).toHaveLength(5)
+    expect(printed).toEqual(expect.arrayContaining([
+      { text: 'Invoice', style: body },
+      { text: '\u039cM', style: caps },
+      { text: 'µg', style: { ...caps, textTransform: 'none' } },
+      { text: 'P 0123456789', style: caps },
+      { text: 'DRAFT', style: caps },
+    ]))
   })
 
   it("lists the text a layout block draws inside a Text or a Watermark, a nested Text's once and in its own font", async () => {
@@ -171,6 +182,6 @@ describe('drawDocument', () => {
       </Document>,
       dataOf({ status: 'draft' }),
     )
-    expect(printed.map(({ text, family }) => [text, family]).sort()).toEqual([['No. ', undefined], ['字', 'Helvetica-Bold'], ['漢', undefined], ['稿', undefined]])
+    expect(printed.map(({ text, style }) => [text, style.fontFamily]).sort()).toEqual([['No. ', undefined], ['字', 'Helvetica-Bold'], ['漢', undefined], ['稿', undefined]])
   })
 })

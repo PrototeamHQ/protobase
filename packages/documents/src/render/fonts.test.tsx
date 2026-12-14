@@ -4,9 +4,10 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Show } from '@protobase/layout'
+import { Font } from '@react-pdf/renderer'
 import { describe, expect, it } from 'vitest'
 import { Document, Page } from '../blocks'
-import { fontCoverage, scopedFamilies, withScopedFamilies } from './fonts'
+import { fontCoverage, registerFonts, scopedFamilies, withScopedFamilies } from './fonts'
 
 const noto = [
   { family: 'Noto', src: '/fonts/NotoSans-Regular.ttf' },
@@ -48,9 +49,10 @@ describe('fontCoverage', () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'protobase-fonts-'))
     const fonts = [{ family: 'Late', src: path.join(dir, 'late.ttf') }]
     const scoped = scopedFamilies(fonts)
-    await expect(fontCoverage(fonts, scoped)).rejects.toThrow('ENOENT')
+    registerFonts(Font, fonts, scoped)
+    await expect(fontCoverage(Font, fonts, scoped)).rejects.toThrow('ENOENT')
     await copyFile(createRequire(import.meta.url).resolve('pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'), fonts[0]!.src)
-    const prints = (await fontCoverage(fonts, scoped)).get(scoped.get('Late')!)!
+    const prints = (await fontCoverage(Font, fonts, scoped))({ fontFamily: scoped.get('Late')! })
     expect(prints('A'.codePointAt(0)!)).toBe(true)
     await rm(dir, { recursive: true })
   })
