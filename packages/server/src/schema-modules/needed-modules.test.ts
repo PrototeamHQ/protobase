@@ -137,6 +137,11 @@ describe('neededModules', () => {
     expect(ids(app([tickets.toModel()]))).not.toContain('query')
   })
 
+  it("needs the functions' privileges, last, with the Supabase-compatible API, and not without it", () => {
+    expect(ids(app([], { supabaseApi: true, assistant: true }))).toEqual(['assistant', 'function_privileges'])
+    expect(ids(app([], { supabaseApi: false }))).toEqual([])
+  })
+
   it("needs the assistant schema, last, with the built-in assistant, whose conversations it keeps", () => {
     expect(ids(app([], { assistant: true }))).toEqual(['assistant'])
     expect(ids(app([], { readOnlyQueries: true }))).not.toContain('assistant')

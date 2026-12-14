@@ -22,7 +22,7 @@ beforeAll(async () => {
 })
 afterAll(async () => { await fixture.db.destroy() })
 
-const serve = (options: Partial<CreateAuthOptions> = {}, existing?: SnapshotDb) => serveMcp(stores, { auth: options, ...(existing && { existing }) })
+const serve = (options: Partial<CreateAuthOptions> = {}, existing?: SnapshotDb) => serveMcp(stores, { auth: options, admin: { supabaseApi: true }, ...(existing && { existing }) })
 
 const recordingMailer = () => {
   const sent: MailMessage[] = []

@@ -18,23 +18,32 @@ describe('moveGroups', () => {
       { organization: 'acme', user: 'bob' },
       { organization: 'acme', user: 'ann' },
     ]
+    const left = [
+      { organization: 'globex', user: 'ann' },
+      { organization: 'initech', user: 'bob' },
+    ]
     const departed = [
       { resource: 'rooms', channel: '9', user: 'ann' },
       { resource: 'rooms', channel: '8', user: 'ann' },
       { resource: 'rooms', channel: '9', user: 'carl' },
     ]
-    expect(plain(moveGroups(reached, joined, departed))).toEqual({
-      add: { 'channels/1': ['ann', 'bob'], 'channels/2': ['ann', 'bob'] },
-      remove: { 'rooms/9': ['ann', 'carl'], 'rooms/8': ['ann'] },
+    expect(plain(moveGroups(reached, joined, left, departed))).toEqual({
+      add: { 'people/acme': ['ann', 'bob'], 'channels/1': ['ann', 'bob'], 'channels/2': ['ann', 'bob'] },
+      remove: { 'people/globex': ['ann'], 'people/initech': ['bob'], 'rooms/9': ['ann', 'carl'], 'rooms/8': ['ann'] },
     })
   })
 
-  it('groups 10,000 members joining 10 channels at once in linear time', () => {
+  it("takes a person who leaves out of the organization's people channel when it has no channel left that reaches it", () => {
+    expect(plain(moveGroups([], [], [{ organization: 'acme', user: 'ann' }, { organization: 'acme', user: 'bob' }], []))).toEqual({ add: {}, remove: { 'people/acme': ['ann', 'bob'] } })
+    expect(plain(moveGroups([], [{ organization: 'acme', user: 'ann' }], [], []))).toEqual({ add: {}, remove: {} })
+  })
+
+  it('groups 10,000 members joining 10 channels and its people channel at once in linear time', () => {
     const users = Array.from({ length: 10_000 }, (_, index) => `user-${index}`)
     const reached = Array.from({ length: 10 }, (_, index) => ({ resource: 'channels', channel: String(index), organization: 'acme' }))
     const started = performance.now()
-    const groups = moveGroups(reached, users.map((user) => ({ organization: 'acme', user })), [])
+    const groups = moveGroups(reached, users.map((user) => ({ organization: 'acme', user })), [], [])
     expect(performance.now() - started).toBeLessThan(500)
-    expect([...groups.add.values()].map((members) => members.size)).toEqual(Array(10).fill(10_000))
+    expect([...groups.add.values()].map((members) => members.size)).toEqual(Array(11).fill(10_000))
   })
 })

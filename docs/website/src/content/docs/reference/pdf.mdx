@@ -9,14 +9,14 @@ import fn from '../../../../../../docs-examples/pdf/functions/repair-quote.ts?ra
 import job from '../../../../../../docs-examples/pdf/jobs/email-repair-quote.ts?raw'
 import config from '../../../../../../docs-examples/pdf/protobase.config.ts?raw'
 
-An app makes a PDF file, such as an invoice, a quote or a report, from a React component of its data, the way it writes its [emails](/reference/email/#templates). The component is built from the components of [React PDF](https://react-pdf.org) (`@react-pdf/renderer`), and Protobase renders it to the bytes of a PDF file with React PDF's renderer.
+An app makes a PDF file, such as an invoice, a quote or a report, from a React component of its data, the way it writes its [emails](/reference/email/#templates). The component is built from the components of [React PDF](https://react-pdf.org) (`@react-pdf/renderer`), and `@protobase/documents` renders it to the bytes of a PDF file with React PDF's renderer.
 
 ## Documents
 
-A document is `definePdf`: a name and a React component whose props are the document's data, with React PDF's `<Document>` at its root. `@protobase/server` brings React PDF; the project adds React for its JSX, which a project with a UI has already:
+A document is `definePdf` from `@protobase/documents/pdf`: a name and a React component whose props are the document's data, with React PDF's `<Document>` at its root. `@protobase/documents` brings React PDF; the project adds it, and React for its JSX, which a project with a UI has already:
 
 ```sh
-bun add react
+bun add @protobase/documents react
 bun add -d @types/react
 ```
 
@@ -33,7 +33,7 @@ React and React PDF's renderer are loaded on the first document rendered, not wh
 
 ## Components
 
-`@protobase/server/pdf` exports React PDF's components, typed as `@react-pdf/renderer` types them: `Document`, `Page`, `View`, `Text`, `Link`, `Image`, `ImageBackground`, `Note`, `Canvas`, the form fields `FieldSet`, `TextInput`, `Checkbox`, `Select` and `List`, and `Svg` with its shapes (`G`, `Path`, `Rect`, `Line`, `Circle`, `Ellipse`, `Polygon`, `Polyline`, `Tspan`, `Defs`, `Stop`, `ClipPath`, `Marker`, `LinearGradient`, `RadialGradient`). `StyleSheet.create` types a document's styles. React PDF's documentation explains each component and the styles they take: [components](https://react-pdf.org/components), [styling](https://react-pdf.org/styling).
+`@protobase/documents/pdf` exports React PDF's components, typed as `@react-pdf/renderer` types them: `Document`, `Page`, `View`, `Text`, `Link`, `Image`, `ImageBackground`, `Note`, `Canvas`, the form fields `FieldSet`, `TextInput`, `Checkbox`, `Select` and `List`, and `Svg` with its shapes (`G`, `Path`, `Rect`, `Line`, `Circle`, `Ellipse`, `Polygon`, `Polyline`, `Tspan`, `Defs`, `Stop`, `ClipPath`, `Marker`, `LinearGradient`, `RadialGradient`). `StyleSheet.create` types a document's styles. React PDF's documentation explains each component and the styles they take: [components](https://react-pdf.org/components), [styling](https://react-pdf.org/styling).
 
 Importing them loads nothing of React PDF: they are only the names its renderer knows its elements by.
 
@@ -57,4 +57,6 @@ A [template's](/reference/email/#templates) `send` takes the same attachment as 
 
 ## In a bundle
 
-A [bundle](/reference/cli/#the-config-module) gets `@protobase/server/pdf` from the serve runtime, as it gets `@protobase/server`, whose `definePdf` renders with the runtime's own React PDF. A served config imports React PDF's components from `@protobase/server/pdf`: `@react-pdf/renderer` is a dependency of `@protobase/server` that the runtime does not hand to a bundle, so importing it fails the build.
+A [bundle](/reference/cli/#the-config-module) carries `@protobase/documents` and React PDF in its `node_modules/`, loaded from disk rather than inlined, because React PDF reads its fonts and Unicode data from its own files (see [Packages loaded from disk](/reference/cli/#packages-loaded-from-disk)).
+
+An app that imported `definePdf` and React PDF's components from `@protobase/server` or `@protobase/server/pdf` imports them from `@protobase/documents/pdf`, and adds `@protobase/documents` to its dependencies; nothing else changes.

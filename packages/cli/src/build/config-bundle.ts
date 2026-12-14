@@ -11,7 +11,7 @@ import { collectComponents } from './component-names'
 import { bundleEntryCode } from './entry-code'
 import { layoutCheck } from './layout-check'
 import { hostPackages } from './packages/host-packages'
-import { isNativePackage } from './packages/native-package'
+import { loadsFromDisk } from './packages/native-package'
 import { findPackageDir, packageName } from './packages/package-dir'
 import type { NativeImport } from './packages/package-tree'
 import { viteBundle } from './vite-bundle'
@@ -31,12 +31,13 @@ const importerDir = (importer: string) => path.dirname(importer.replace(/^\0/, '
 // Imports that stay imports. The @protobase packages and their dependencies are the serve runtime's to supply: those
 // it supplies stay imports, the rest is not available. Such an import fails the build only when the finished bundle
 // still has it, so an inlined package may re-export a module that imports one, as `react-email` does `tailwindcss`, as
-// long as the project leaves that export unused and it is dropped. A package with a native add-on is loaded from disk,
-// so it stays an import too and is collected in `native` for the bundle to carry. Everything else is inlined.
+// long as the project leaves that export unused and it is dropped. A package with a native add-on, or one that says it
+// is not inlined, is loaded from disk, so it stays an import too and is collected in `native` for the bundle to carry.
+// Everything else is inlined.
 const servedImports = (native: Map<string, NativeImport>): Plugin => {
   const checked = new Map<string, Promise<boolean>>()
   const isNative = (dir: string) => {
-    if (!checked.has(dir)) checked.set(dir, isNativePackage(dir))
+    if (!checked.has(dir)) checked.set(dir, loadsFromDisk(dir))
     return checked.get(dir)!
   }
   const unavailable = new Set<string>()

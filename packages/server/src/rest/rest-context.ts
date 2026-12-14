@@ -16,6 +16,8 @@ export type RestEnv = { Variables: { caller: Caller } }
 export type RestDeps = Pick<Deps, 'db' | 'registry' | 'statementTimeoutMs' | 'guard' | 'actorSetting' | 'liveTokens'> & {
   /** The auth store's tables under the names the app gives them, which no request reaches, whatever resource is over them. */
   storeTables?: AuthStoreTables
+  /** The functions of the `public` schema `rpc()` may call (`supabaseApi.rpc`); any other answers as one that does not exist. */
+  rpc: ReadonlySet<string>
 }
 
 /**

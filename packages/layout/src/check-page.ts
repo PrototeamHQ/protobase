@@ -19,7 +19,7 @@ import { settingsProblems } from './settings'
 import { columnName, type TableColumn } from './table-columns'
 import { treeProblems } from './table-tree'
 import { diffNotesOf, diffNotesProblems } from './diff-notes'
-import { inlineFieldTypes } from './inline-fields'
+import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
 import { treeScope } from './form-inputs'
@@ -113,7 +113,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     problems.push(...(choiceErrors ?? []))
     if (sortError) problems.push(`sort: ${sortError}`)
   }
-  if (inlineFieldTypes.has(node.type)) path(String(node.props.source))
+  if (inlineFieldTypes.has(node.type)) inlineFieldPaths(node).forEach(path)
   switch (node.type) {
     case 'Field':
       path(String(node.props.source))

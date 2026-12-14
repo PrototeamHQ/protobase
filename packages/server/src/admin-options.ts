@@ -1,6 +1,7 @@
 import type { ResolveOptions, RoleLimit } from '@protobase/schema'
 import type { CorsOrigins } from './api-cors'
 import type { ApiKeysOptions } from './api-keys/api-key-settings'
+import type { SupabaseApiOptions } from './supabase-api/supabase-api-settings'
 import type { AssistantOptions } from './assistant/assistant-settings'
 import type { AssistantTool } from './assistant/tools'
 import type { ErrorReportingOptions } from './error-reporting/error-reporting-settings'
@@ -17,10 +18,15 @@ export type AdminOptions = {
   basePath?: string
   /**
    * The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and
-   * the Storage-compatible `/api/sb/storage/v1` (see `ApiKeysOptions`); default `PROTOBASE_PUBLISHABLE_KEY` and
-   * `PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.
+   * the Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves them (see `ApiKeysOptions`); default
+   * `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.
    */
   apiKeys?: ApiKeysOptions | false
+  /**
+   * The Supabase-compatible API at `/api/sb`, off by default (see `SupabaseApiOptions`): `true` serves it, and
+   * `{ rpc: [...] }` also lets `rpc()` call the functions of the `public` schema it names. API keys alone do not turn it on.
+   */
+  supabaseApi?: SupabaseApiOptions
   /**
    * How long a query of an API request may run, set on every request's transaction with SET LOCAL; a query that runs
    * longer is a 504 that names the request. Default 1000: a query that needs longer wants an index or a simpler filter,

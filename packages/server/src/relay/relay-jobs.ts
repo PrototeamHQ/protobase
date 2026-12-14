@@ -1,5 +1,6 @@
 import { defineJob } from '../jobs/define-job'
 import type { Db } from '@protobase/query'
+import { commandBatches, droppedError } from './command-batches'
 import { organizationMembersJob, relaySendGroup, relaySendJob } from './organization-members-sql'
 import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type RelayClient, type RelayCommand } from './relay-commands'
@@ -10,7 +11,7 @@ type RelayJobsInput = {
   client: Pick<RelayClient, 'send' | 'closeSession'>
   /** When a sign-in session ends now, or `undefined` once it is gone. */
   sessionEnd: (session: string) => Promise<Date | undefined>
-  /** Where a command the relay refused goes. */
+  /** Where a command the relay refused goes, and one dropped as over its request limit. */
   report: (error: unknown) => void
   /** The commands that move these people in or out of their organizations' organization-wide channels, as they are now. */
   moves: (db: Db, pairs: readonly MemberPair[], id: string) => Promise<RelayCommand[]>
@@ -18,6 +19,8 @@ type RelayJobsInput = {
   departures: (db: Db, pairs: readonly MemberPair[]) => Promise<Departure[]>
   /** Marks the departures a move read settled, once the relay took every command of it. */
   settle: (db: Db, read: readonly Departure[]) => Promise<void>
+  /** The relay's request limit for the app: a join or leave is split within it, and a command it cannot fit is dropped where it is queued. */
+  requestBytes: number
 }
 
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
@@ -26,13 +29,16 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
 /**
  * The relay's jobs:
  *
- * - `relay.send`, one for each dispatch that has anything for the relay, with its commands, and one for each statement
- *   that changes who is in an organization, whose moves it reads as membership stands when it runs; in order, one at a
- *   time. A relay that is down holds back the later ones, which keep trying, once a minute at most; every command is
- *   idempotent, so a retry sends them all again. A command the relay refuses is reported; a notice or join is then
- *   passed over, but a removal holds back the later ones like a relay that is down, so no one who left hears them.
- *   Once the relay took a move's commands, the departures it read before reading who is in each organization are
- *   settled; one recorded after that read stays for its own move.
+ * - `relay.send`, the commands of each dispatch that has anything for the relay, in as many jobs as keep each one's
+ *   commands within `sendJobBytes`, and one for each statement that changes who is in an organization, whose moves it
+ *   reads as membership stands when it runs; in order, one at a time. A relay that is down holds back the later ones,
+ *   which keep trying, once a minute at most; every command is idempotent, so a retry sends them all again. A command
+ *   the relay refuses is reported; a notice or join is then passed over, but a removal holds back the later ones like a
+ *   relay that is down, so no one who left hears them. A join or leave goes as several, each request within the relay's
+ *   request limit; a notice over it, or a join or leave of someone whose request alone is, is dropped and reported
+ *   where it is queued or read, since the relay would refuse it on every try. Once the relay took a move's commands,
+ *   the departures it read before reading who is in each organization are settled; one recorded after that read stays
+ *   for its own move.
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
@@ -40,7 +46,14 @@ type SendPayload = { commands: RelayCommand[] } | { members: MemberPair[] }
  *   table: it queues the commands that move those people in or out of the organization-wide channels, after the sends
  *   queued before it.
  */
-export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle }: RelayJobsInput) => {
+export const relayJobs = ({ client, sessionEnd, report, moves, departures, settle, requestBytes }: RelayJobsInput) => {
+  // The commands without those over the relay's request limit, which are reported, in jobs of bounded size.
+  const bounded = (commands: readonly RelayCommand[]) => {
+    const { batches, dropped } = commandBatches(commands, requestBytes)
+    if (dropped.length > 0) report(droppedError(dropped, requestBytes))
+    return batches
+  }
+
   const send = defineJob<SendPayload>({
     name: relaySendJob,
     ordered: true,
@@ -50,7 +63,7 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     timeout: '5 minutes',
     run: async (payload, { db, job }) => {
       const read = 'members' in payload ? await departures(db, payload.members) : []
-      const commands = 'commands' in payload ? payload.commands : await moves(db, payload.members, job.id)
+      const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
       for (const command of commands) {
         await client.send(command).catch((error: unknown) => {
           if (!(error instanceof RelayRefusal)) throw error
@@ -83,21 +96,23 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     },
   })
 
+  // A dispatch's commands, in its transaction; nothing when it has none.
+  const queue = async (db: Db, commands: readonly RelayCommand[]) => {
+    await send.enqueueMany(db, bounded(commands).map((batch) => ({ payload: { commands: batch }, options: { group: relaySendGroup } })))
+  }
+
   const organizationMembers = defineJob<{ members: MemberPair[] }>({
     name: organizationMembersJob,
     retryDelay: '5 seconds',
     run: async ({ members }, { db, job }) => {
-      const commands = await moves(db, members, job.id)
-      if (commands.length > 0) await send.enqueue(db, { commands }, { group: relaySendGroup })
+      await queue(db, await moves(db, members, job.id))
     },
   })
 
   return {
     jobs: [send, closeSessions, sessionExpiry, organizationMembers],
     /** Queues a dispatch's commands, in its transaction; nothing when it has none. */
-    queue: async (db: Parameters<typeof send.enqueue>[0], commands: RelayCommand[]) => {
-      if (commands.length > 0) await send.enqueue(db, { commands }, { group: relaySendGroup })
-    },
+    queue,
     /** Queues the close of the session's sockets at its expiry, once for each session. */
     watchSession: (db: Parameters<typeof send.enqueue>[0], session: string, end: Date) => sessionExpiry.enqueue(db, { session }, { key: session, runAt: end }),
   }

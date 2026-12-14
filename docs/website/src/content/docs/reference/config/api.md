@@ -22,12 +22,23 @@ export default defineConfig({ apiPath: '/api/v2' })
 - **Default:** `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`
 - **Environment variables:** `PROTOBASE_PUBLISHABLE_KEY`, `PROTOBASE_SECRET_KEY`
 
-The app's two keys, for clients that call it the way they call Supabase: with one, the app serves the PostgREST-compatible `/api/sb/rest/v1` and the Storage-compatible `/api/sb/storage/v1`. The publishable key is safe in a browser and makes a request anonymous or its signed-in user's; the secret key stays on servers and makes a request the app's own. A publishable key that looks like a secret one, the other way round, or both the same stop the app at start. Without either, or with `false`, the app serves none of them. See [Supabase client API](/reference/supabase-rest/).
+The app's two keys, for clients that call it the way they call Supabase: with one, and [`supabaseApi`](#supabaseapi) on, the app serves the PostgREST-compatible `/api/sb/rest/v1` and the Storage-compatible `/api/sb/storage/v1`. A key alone serves none of them. The publishable key is safe in a browser and makes a request anonymous or its signed-in user's; the secret key stays on servers and makes a request the app's own. A publishable key that looks like a secret one, the other way round, or both the same stop the app at start. Without either, or with `false`, the app serves none of them. See [Supabase client API](/reference/supabase-rest/).
 
 ```ts
 export default defineConfig(({ env }) => ({
   apiKeys: { publishable_key: env.PUBLISHABLE_KEY, secret_key: env.SECRET_KEY },
 }))
+```
+
+## supabaseApi
+
+- **Type:** `boolean | { rpc?: string[] }`
+- **Default:** `false`
+
+The Supabase-compatible API at `/api/sb`, off by default: API keys alone do not turn it on. `true` serves its REST API, Realtime, Storage, Auth and the functions with `supabase: true`, and `rpc()` calls no function; `{ rpc: [...] }` also lets `rpc()` call the functions of the `public` schema it names, under their grants. Any other function answers as one that does not exist. While it is off, every request under `/api/sb` answers `404` naming this setting, and a function with `supabase: true` stops the app at start. With it on, the app needs the `function_privileges` schema module, which takes `EXECUTE` from `PUBLIC`. See [Turning it on](/reference/supabase-rest/#turning-it-on) and [Functions](/reference/supabase-rest/#functions).
+
+```ts
+export default defineConfig({ supabaseApi: { rpc: ['take_inventory_items'] } })
 ```
 
 ## cors

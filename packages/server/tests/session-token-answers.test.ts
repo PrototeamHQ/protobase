@@ -30,7 +30,7 @@ const serve = async () => {
   const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret, roles: ['admin', 'member'] })
   await createUser(auth, { email: admin, password })
   await createUser(auth, { email: member, password, role: 'member' })
-  const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth })
+  const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth, options: { supabaseApi: true } })
   return { auth, app }
 }
 

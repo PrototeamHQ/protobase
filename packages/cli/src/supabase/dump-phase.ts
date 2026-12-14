@@ -8,6 +8,7 @@ import { authTarget } from '../migration/snapshot/auth-target'
 import { readSnapshot } from '../migration/snapshot/snapshot-file'
 import { importedUsersConfig, planAuthConfig } from './auth-config'
 import { checkoutMarkers } from './checkout'
+import { withSupabaseApi } from './config-supabase-api'
 import { cronPlan } from './cron-plan'
 import { planFunctions } from './functions/plan-functions'
 import { writeFunctions } from './functions/write-functions'
@@ -21,7 +22,7 @@ import { replayScript } from './replay'
 import { refuseOrganizationsLoss } from './organizations-history'
 import { schemaMigration } from './schema-migration'
 import { countSsoUsers, refuseSsoUsers } from './sso-users'
-import { appSchemas, cronJobs, cronTimezone, dumpedTables, extensions, httpTriggers, hypertables, pgmqQueues, pgsodiumColumns, platformMigrationTables, realtimeTables, routinesIn, tablesSize, vaultSecretValues, vaultSecrets } from './source-facts'
+import { appSchemas, cronJobs, cronTimezone, dumpedTables, exposedFunctions, extensions, httpTriggers, hypertables, pgmqQueues, pgsodiumColumns, platformMigrationTables, realtimeTables, routinesIn, tablesSize, vaultSecretValues, vaultSecrets } from './source-facts'
 import { refuseStoreRemoval, removeStoreSnapshot } from './store-snapshot'
 import { ensureApiRoles, existingSchemas, existingTables } from './target-checks'
 import { creatableExtensions } from './target-extensions'
@@ -81,7 +82,7 @@ const readSource = async (sql: Sql, targetUrl: string) => {
     hypertables: await hypertables(sql, schemas),
     routinesLeftOut: await routinesIn(sql, schemas, plan.missing.languages),
   } satisfies Partial<ImportManifest>
-  return { manifest, plan, realtimePolicies: await realtimePolicies((text, params) => sql.unsafe(text, params as never[])), replay: replayScript({ secrets: secrets ?? [], queues: replayed, cronJobs: rescheduled }) }
+  return { manifest, plan, exposed: await exposedFunctions(sql, plan.missing.languages), realtimePolicies: await realtimePolicies((text, params) => sql.unsafe(text, params as never[])), replay: replayScript({ secrets: secrets ?? [], queues: replayed, cronJobs: rescheduled }) }
 }
 
 /**
@@ -117,6 +118,9 @@ const pattern = (name: string) => `"${name.replaceAll('"', '""')}"`
  */
 export const runDumpPhase = async (options: DumpOptions, out: (text: string) => void) => {
   const authConfig = await planAuthConfig(options.projectDir, importedUsersConfig)
+  const configFile = path.relative(options.projectDir, authConfig.file)
+  // Before the dump, so a config the import cannot turn the Supabase-compatible API on in stops it before it starts.
+  withSupabaseApi(authConfig.text, configFile, [])
   await refuseStoreRemoval(options.projectDir, options.migrationsDir)
   const recorded = await readSnapshot(options.projectDir)
   if (recorded) refuseOrganizationsLoss(recorded, await authTarget(await loadMigrationConfig(options.projectDir)))
@@ -133,7 +137,7 @@ export const runDumpPhase = async (options: DumpOptions, out: (text: string) => 
     const [exported] = await reserved<{ snapshot: string }[]>`select pg_export_snapshot() as snapshot`
     const snapshot = exported!.snapshot
     refuseSsoUsers(await countSsoUsers((text) => reserved.unsafe(text)))
-    const { manifest: source, plan, realtimePolicies: policies, replay } = await readSource(reserved, options.targetUrl)
+    const { manifest: source, plan, exposed, realtimePolicies: policies, replay } = await readSource(reserved, options.targetUrl)
     // The realtime schema always comes over, for the triggers and SQL that broadcast from the database.
     const created = await checkTarget(options.targetUrl, [...source.schemas, 'realtime'], source.tables)
     if (created.length > 0) out(`created the roles ${created.join(', ')} in the project's database\n`)
@@ -152,13 +156,16 @@ export const runDumpPhase = async (options: DumpOptions, out: (text: string) => 
     const file = await writeMigration(options.migrationsDir, 'supabase_schema', migration.text)
     const usersFile = await writeMigration(options.migrationsDir, 'supabase_users', usersColumnsMigration())
     const realtimeFile = await writeMigration(options.migrationsDir, 'supabase_realtime', realtimeMigration(policies))
-    await authConfig.write()
+    const grantsFile = exposed.grants.length > 0 ? await writeMigration(options.migrationsDir, 'supabase_function_grants', `${exposed.grants.join('\n')}\n`) : undefined
+    await authConfig.write(withSupabaseApi(authConfig.text, configFile, exposed.names))
     await removeStoreSnapshot(options.projectDir, options.migrationsDir)
     const packages = await writeFunctions(options.projectDir, functions)
     await state.writeManifest({ migration: file, leftOut: migration.leftOut, checkout, functions: { converted: functions.functions, packages, left: functions.left }, ...source })
     const relative = (to: string) => path.relative(options.projectDir, to)
     out(`wrote ${relative(path.join(options.migrationsDir, file))}, the schemas ${source.schemas.join(', ')}\n`)
     out(`wrote ${relative(path.join(options.migrationsDir, usersFile))}, the columns Better Auth needs on auth.users, and pointed ${relative(authConfig.file)} at it\n`)
+    out(`turned on the Supabase-compatible API in ${relative(authConfig.file)}, its rpc() calling the ${exposed.names.length} functions of the public schema anon or authenticated may execute\n`)
+    if (grantsFile) out(`wrote ${relative(path.join(options.migrationsDir, grantsFile))}, which grants anon and authenticated by name the ${exposed.grants.length} executions they had only through PUBLIC, which the app takes from the public schema's functions\n`)
     out(`wrote ${relative(path.join(options.migrationsDir, realtimeFile))}, realtime.send() and realtime.broadcast_changes(), which broadcast from the database, and realtime.messages with its ${policies.length} policies, which authorize private Realtime channels\n`)
     if (functions.functions.length > 0) out(`converted ${functions.functions.length} Edge Functions into functions/${packages.length > 0 ? `, adding ${packages.length} packages to package.json: install them` : ''}\n`)
     out(`dumped ${source.tables.length} tables' data into ${path.relative(options.projectDir, state.data)}, which git ignores\n`)

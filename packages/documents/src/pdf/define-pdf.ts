@@ -5,7 +5,7 @@ export type PdfOptions<Data extends object> = {
   /** Names the document, such as `invoice` or `quote`. */
   name: string
   /**
-   * The document as a React component of its data, built from React PDF's components (`@protobase/server/pdf`) with a
+   * The document as a React component of its data, built from React PDF's components (`@protobase/documents/pdf`) with a
    * `<Document>` at its root.
    */
   component: PdfComponent<Data>

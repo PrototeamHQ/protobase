@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { machoBinary } from '../../../tests/support/native-binaries'
 import { prebuildifyFiles, writePackage } from '../../../tests/support/packages'
-import { isNativePackage } from './native-package'
+import { isNativePackage, loadsFromDisk } from './native-package'
 
 describe('isNativePackage', () => {
   let dir = ''
@@ -36,5 +36,19 @@ describe('isNativePackage', () => {
     const outer = await writePackage(dir, { name: 'outer' })
     await writePackage(outer, { name: 'inner' }, { 'inner.node': machoBinary('arm64') })
     expect(await isNativePackage(outer)).toBe(false)
+  })
+})
+
+describe('loadsFromDisk', () => {
+  let dir = ''
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'protobase-disk-'))
+  })
+  afterEach(() => rm(dir, { recursive: true, force: true }))
+
+  it('is true for a native package and one that says it is not inlined, false for plain JavaScript', async () => {
+    expect(await loadsFromDisk(await writePackage(dir, { name: 'prebuilt' }, prebuildifyFiles))).toBe(true)
+    expect(await loadsFromDisk(await writePackage(dir, { name: 'renderer', protobase: { inline: false } }))).toBe(true)
+    expect(await loadsFromDisk(await writePackage(dir, { name: 'plain', protobase: { inline: true } }))).toBe(false)
   })
 })

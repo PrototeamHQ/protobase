@@ -74,6 +74,7 @@ const samples: Record<string, LayoutNode> = {
   TextField: fields.TextField({ source: 'title' }),
   NumberField: fields.NumberField({ source: 'hours' }),
   DateField: fields.DateField({ source: 'due_on' }),
+  DateRangeField: fields.DateRangeField({ source: 'due_on', to: 'due_on' }),
   BooleanField: fields.BooleanField({ source: 'done' }),
   UrlField: fields.UrlField({ source: 'website' }),
   ChipField: fields.ChipField({ source: 'state' }),

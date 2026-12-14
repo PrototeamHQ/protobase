@@ -26,3 +26,8 @@ export const isNativePackage = async (dir: string) => {
   if (hasAddonFile(await packageFiles(dir))) return true
   return (await platformPackages(dir, await readPackageJson(dir))).length > 0
 }
+
+// A package a config bundle loads from disk, as it is installed: one with a native add-on, or one that says it is not
+// inlined (`"protobase": { "inline": false }`) because what it runs reads files beside its code, as
+// @protobase/documents does through React PDF's font data.
+export const loadsFromDisk = async (dir: string) => (await readPackageJson(dir)).protobase?.inline === false || isNativePackage(dir)

@@ -47,8 +47,8 @@ const untilReady = (child: ChildProcess) =>
 
 // A function that answers a PDF document, as `definePdf` renders it with React PDF.
 const receiptFunction = `import { createElement as h } from 'react'
-import { defineFunction, definePdf } from '@protobase/server'
-import { Document, Page, Text } from '@protobase/server/pdf'
+import { defineFunction } from '@protobase/server'
+import { definePdf, Document, Page, Text } from '@protobase/documents/pdf'
 const receipt = definePdf({ name: 'receipt', component: ({ number }: { number: string }) => h(Document, null, h(Page, null, h(Text, null, \`Receipt \${number}\`))) })
 export default defineFunction(async (request) => new Response(await receipt.render({ number: new URL(request.url).pathname.slice(1) }), { headers: { 'content-type': 'application/pdf' } }))
 `
@@ -66,7 +66,8 @@ describe.skipIf(!reachable || !hasApp)('protobase dev in a project with real aut
   beforeAll(async () => {
     port = await freePort()
     cacheDir = await mkdtemp(path.join(tmpdir(), 'protobase-dev-cache-'))
-    project = await createAuthProject(url)
+    // With the Supabase-compatible API on, so the function with supabase: true answers at /api/sb/functions/v1.
+    project = await createAuthProject(url, { supabaseApi: true })
     const { projectDir, env } = project
     await mkdir(path.join(projectDir, 'functions'))
     await writeFile(path.join(projectDir, 'protobase.theme.css'), ':root {\n  --primary: #0d9488;\n}\n')

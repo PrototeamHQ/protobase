@@ -68,6 +68,7 @@
     "@protobase/cli": "workspace:*",
     "@protobase/client": "workspace:*",
     "@protobase/config": "workspace:*",
+    "@protobase/documents": "workspace:*",
     "@protobase/image-viewer": "workspace:*",
     "@protobase/layout": "workspace:*",
     "@protobase/pdf-viewer": "workspace:*",
