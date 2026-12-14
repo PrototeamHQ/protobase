@@ -20,6 +20,7 @@
     "@protobase/config": "workspace:*",
     "@protobase/documents": "workspace:*",
     "@protobase/layout": "workspace:*",
+    "@protobase/pdf-viewer": "workspace:*",
     "@protobase/schema": "workspace:*",
     "@protobase/server": "workspace:*",
     "@protobase/ui": "workspace:*",

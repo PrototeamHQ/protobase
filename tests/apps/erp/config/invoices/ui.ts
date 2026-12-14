@@ -42,6 +42,7 @@ export const invoicesView = view<typeof invoices>('invoices')
   ])
   .saveFeedback('button')
   .actions((a) => [
+    a.open('pdf', { label: 'Open PDF', icon: 'file-text', document: 'pdf' }),
     a.action('send', { label: 'Send to customer', icon: 'send', confirm: 'Email the PDF to the customer and mark the invoice as sent?' }),
     a.update('recordPayment', { label: 'Record payment', icon: 'wallet', set: { status: 'paid' } }),
   ])

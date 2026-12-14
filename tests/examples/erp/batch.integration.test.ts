@@ -2,6 +2,7 @@ import { sql } from 'kysely'
 import { SignJWT } from 'jose'
 import { afterAll, describe, expect, it } from 'vitest'
 import { configExports, createAdmin, jwtAuthenticator } from '@protobase/server'
+import documentRenderer from '@protobase/documents/server'
 import * as config from '../../apps/erp/config'
 import { roles } from '../../apps/erp/config/roles'
 import { createDb } from '../../apps/erp/db/kysely'
@@ -13,8 +14,8 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('batch-test-secret-batch-test-secret-1234')
 const token = await new SignJWT({ roles: ['admin'], tenant: 1 }).setProtectedHeader({ alg: 'HS256' }).setSubject('5').setExpirationTime('15m').sign(secret)
-const { resources, views } = configExports(config)
-const app = createAdmin({ resources, views, db, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
+const { resources, views, documents } = configExports(config)
+const app = createAdmin({ resources, views, documents, documentRenderers: [documentRenderer], db, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 const send = async (path: string, init: { method?: string; body?: unknown } = {}) => {
   const response = await app.request(path, {
