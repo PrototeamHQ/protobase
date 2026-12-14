@@ -42,11 +42,15 @@ const systemSocketUrl = (baseUrl = '/api/v1', path: string, socketOrigin?: strin
   return url.toString()
 }
 
-// encodeKey already percent-encodes the parts of a composite key
-const keyPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => {
+// A key's path segment. A key given as text may be a composite key already encoded (`a%2Fb,2`), as a record's address
+// holds it: one always has a comma, and never a `/`, `?` or `#`, so text with a comma has only those escaped.
+const keySegment = (key: KeyValue | readonly KeyValue[]) => {
+  if (typeof key === 'string' && key.includes(',')) return key.replace(/[/?#]/g, encodeURIComponent)
   const parts = Array.isArray(key) ? (key as readonly KeyValue[]) : [key as KeyValue]
-  return `/${nameOf(resource)}/${parts.length === 1 ? encodeURIComponent(String(parts[0])) : encodeKey(parts)}`
+  return parts.map((part) => encodeURIComponent(String(part))).join(',')
 }
+
+const keyPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `/${nameOf(resource)}/${keySegment(key)}`
 
 /** Where a record's calls are read and followed. */
 export const callsPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `${keyPath(resource, key)}:calls`

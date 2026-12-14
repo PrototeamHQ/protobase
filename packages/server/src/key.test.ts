@@ -18,4 +18,10 @@ describe('keyFromPath', () => {
     await app.request(`${path}:undelete`, { method: 'POST' })
     expect(read).toEqual([key, key, key])
   })
+
+  it('reads a composite key by its parts, each percent-encoded', async () => {
+    const lines = { name: 'lines', keyTypes: ['text', 'integer'] } as unknown as Entry
+    const app = new Hono().get('/:resource/:key', (c) => c.json(keyFromPath(c, lines)))
+    expect(await (await app.request('/lines/a%2Fb%2C%2050%25,2')).json()).toEqual(['a/b, 50%', 2])
+  })
 })
