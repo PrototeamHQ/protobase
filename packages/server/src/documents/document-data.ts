@@ -11,7 +11,7 @@ import { recordLoader } from './record-loader'
 // list, so a document draws all of its lines, however deep, and its values and conditions read, a path through a
 // relation from the record it points at.
 
-type Records = Pick<ToolRecords, 'list' | 'aggregate'>
+type Records = Pick<ToolRecords, 'list' | 'aggregate' | 'get'>
 
 // Every page of a list, or a count, or an aggregate's groups as records `{ value, count }`
 const readAll = async (records: Records, read: PlanRead): Promise<PlanResult> => {

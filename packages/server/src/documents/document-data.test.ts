@@ -18,7 +18,7 @@ const fakeRecords = () => {
     const next = start + 2 < lines.length ? String(start + 2) : ''
     return { items: lines.slice(start, start + 2), next_page_token: next, total_size: lines.length } as never
   }
-  return { asked, records: { list, aggregate: async () => ({ groups: [] }) as never } }
+  return { asked, records: { list, aggregate: async () => ({ groups: [] }) as never, get: async () => Promise.reject(new Error('not read on its own')) } }
 }
 
 const invoice = { id: 7, number: 'INV-7', clientId: 3 }
@@ -58,7 +58,7 @@ describe('documentData', () => {
   it('takes a count above the most a list counts as more than that, whatever the estimate', async () => {
     const list: ToolRecords['list'] = async () => ({ items: [], next_page_token: '', total_size_estimate: 0 }) as never
     const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
-    const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never }, models, plan, resource: 'invoices', record: invoice })
+    const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never, get: async () => Promise.reject(new Error('not read on its own')) }, models, plan, resource: 'invoices', record: invoice })
     expect(await data.holds('invoice_lines.count > 10000', data.scope)).toBe(true)
   })
 
@@ -75,7 +75,7 @@ describe('documentData', () => {
     }
     const others = node('ReferenceField', { source: 'clientId', reference: 'clients' }, node('ReferenceManyField', { reference: 'invoices', target: 'clientId', perPage: 5 }, node('RecordsIterator', {}, node('TextField', { source: 'number' }))))
     const plan = documentPlan(node('Document', { resource: 'invoices' }, others), models, 'invoices')
-    const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never }, models, plan, resource: 'invoices', record: invoice })
+    const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never, get: async () => Promise.reject(new Error('not read on its own')) }, models, plan, resource: 'invoices', record: invoice })
     const client = data.rows('/children/0', data.scope)[0]!
     const scope = { ...data.scope, stack: [{ record: client }] } as never
     expect(data.rows('/children/0/children/0', scope)).toHaveLength(30)
