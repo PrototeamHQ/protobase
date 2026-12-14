@@ -1,23 +1,23 @@
-import type { Client } from '@protobase/client'
+import { scopeValue } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import type { ProjectUi } from '../pages/project-ui'
 import { fileViewerFor } from './built-in-viewers'
-import type { ViewedField } from './file-viewer-page'
+import type { FileViewer } from './file-viewer'
 
 /** A record's document as `/meta` names it. */
 export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
 
+/** A record's document to open: its name, its file's name and media type, and the viewer for that type when there is one. */
+export type ViewedDocument = { name: string; filename: string; type: string; viewer?: FileViewer }
+
 /**
- * The record's document named `name` as a viewed file, with the viewer for its media type when there is one: its
- * address on the API, which draws it, or serves the file stored for it, as the person may read the record; and its file
- * name filled from the record, or `<name>.<extension>` as the server names it. `undefined` for a document the resource does not have.
+ * The record's document named `name`, with the viewer for its media type when there is one, and its file name filled from
+ * the record, or `<name>.<extension>`, as the server names it. `undefined` for a document the resource does not have.
  */
-export const viewedDocument = (ui: ProjectUi, client: Pick<Client, 'documentUrl'>, documents: readonly MetaDocument[], at: { resource: string; key: string; record: Record<string, unknown> }, name: string): ViewedField | undefined => {
+export const viewedDocument = (ui: ProjectUi, documents: readonly MetaDocument[], record: Record<string, unknown>, name: string): ViewedDocument | undefined => {
   const document = documents.find((each) => each.name === name)
   if (!document) return
-  const url = client.documentUrl(at.resource, at.key, name)
-  const filled = document.filename === undefined ? '' : fillText(document.filename, (path) => valueText(at.record[path])).trim()
-  const file = { uri: url, name: filled || `${name}.${document.extension}`, type: document.type, url }
+  const filled = document.filename === undefined ? '' : fillText(document.filename, (path) => valueText(scopeValue({ stack: [], root: record }, path))).trim()
   const viewer = fileViewerFor(ui, document.type)
-  return viewer ? { field: name, file, viewer } : { field: name, file }
+  return { name, filename: filled || `${name}.${document.extension}`, type: document.type, ...(viewer && { viewer }) }
 }

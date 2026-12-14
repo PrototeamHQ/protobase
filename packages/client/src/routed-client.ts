@@ -40,7 +40,7 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     meta: (etag, options) => own.meta(etag, options),
     texts: (namespace) => own.texts(namespace),
     fileReadUrl: (resource, file) => to(resource).fileReadUrl(resource, file),
-    documentUrl: (resource, key, name) => to(resource).documentUrl(resource, key, name),
+    document: (resource, key, name, options) => to(resource).document(resource, key, name, options),
     invoke: (name, options) => own.invoke(name, options),
     functionSocketUrl: (name, query) => own.functionSocketUrl(name, query),
     upload: (resource, field, file, options) => to(resource).upload(resource, field, file, options),

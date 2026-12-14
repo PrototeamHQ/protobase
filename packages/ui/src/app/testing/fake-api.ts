@@ -1,4 +1,4 @@
-import { ApiError, type Client, type HistoryChange, type MentionableUser, type RecordComment, type MapLayerModel, type PluginRef, type PublicForm, type ResourcePermissions, type SourceRef, type StoredFile, type UploadOptions, type UploadResult, type RunnerRegistration, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTypeList } from '@protobase/client'
+import { ApiError, type Client, type Meta as ClientMeta, type HistoryChange, type MentionableUser, type RecordComment, type MapLayerModel, type PluginRef, type PublicForm, type ResourcePermissions, type SourceRef, type StoredFile, type UploadOptions, type UploadResult, type RunnerRegistration, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTypeList } from '@protobase/client'
 import { evaluateCondition, parseCondition, type DialogModel, type PageModel } from '@protobase/layout'
 import { checkFilter, evaluateFilter, parseFilter, printFilter, type BottomBarModel, type CardPhotosModel, type RelatedFilter, type ResourceModel, type SignInViewModel, type ViewModel } from '@protobase/schema'
 import { cardPhotoLimit, encodeKey, matchesSearch, movePlan, splitRelated, workflowTraceRevision } from '@protobase/schema/internal'
@@ -26,6 +26,10 @@ export type FakeApiInput = {
   sources?: SourceRef[]
   /** The map style `/meta` names, and the layers the maps may switch to. */
   maps?: { style: string; layers?: MapLayerModel[] }
+  /** The documents `/meta` names, by resource. */
+  documents?: ClientMeta['documents']
+  /** Answers the file of a record's document, or rejects to refuse it; a resource has none without it. */
+  document?: (resource: string, key: string, name: string) => Promise<Blob>
   /** The trusted image hosts `/meta` names. */
   files?: { trustedHosts: string[] }
   /** The bottom bar `/meta` names. */
@@ -151,7 +155,7 @@ const exampleRegistration = async (runner: string): Promise<RunnerRegistration> 
   return { token, expires_at: new Date(Date.now() + 3600_000).toISOString(), command: `curl -fsSL https://app.example.test/api/runners/install.sh | sh -s -- --token ${token}`, endpoint: 'https://app.example.test/api/runners/v1' }
 }
 
-export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, account, rows: initial, permissions = {}, plugins, sources, maps, files, bottomBar, signIn, relay, beforeWrite, afterWrite, reveal, upload, history: initialHistory = {}, actor = { id: 'story', name: 'Story User' }, comments: initialComments = {}, users = [], forms = [], submitForm, generate, workflowTypes = exampleWorkflowTypes, workflowRunTrace = async () => ({ steps: [] }), runnerRegistration = exampleRegistration }: FakeApiInput) => {
+export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, account, rows: initial, permissions = {}, plugins, sources, maps, files, documents, document, bottomBar, signIn, relay, beforeWrite, afterWrite, reveal, upload, history: initialHistory = {}, actor = { id: 'story', name: 'Story User' }, comments: initialComments = {}, users = [], forms = [], submitForm, generate, workflowTypes = exampleWorkflowTypes, workflowRunTrace = async () => ({ steps: [] }), runnerRegistration = exampleRegistration }: FakeApiInput) => {
   const rows: Record<string, Row[]> = structuredClone(initial)
   const models = Object.fromEntries(resources.map((model) => [model.name, model]))
   let version = 0
@@ -288,7 +292,7 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       const from = kept ? held.after : 0
       return { from, steps: steps.slice(from), revision: await workflowTraceRevision(steps) }
     },
-    meta: async () => ({ status: 'modified' as const, etag: '"fake-meta"', meta: { appName: 'Protobase', resources, views, pages, ...(dialogs && { dialogs }), ...(texts && { texts }), ...(account && { account }), permissions, ...(plugins && { plugins }), ...(sources && { sources }), ...(maps && { maps }), ...(files && { files }), ...(bottomBar && { bottomBar }), ...(signIn && { signIn }), ...(relay && { relay: relay.meta }) } }),
+    meta: async () => ({ status: 'modified' as const, etag: '"fake-meta"', meta: { appName: 'Protobase', resources, views, pages, ...(dialogs && { dialogs }), ...(texts && { texts }), ...(account && { account }), permissions, ...(plugins && { plugins }), ...(sources && { sources }), ...(maps && { maps }), ...(files && { files }), ...(documents && { documents }), ...(bottomBar && { bottomBar }), ...(signIn && { signIn }), ...(relay && { relay: relay.meta }) } }),
     list: async (resource: string, params: ListParams = {}) => pageAt(resource, select(resource, params), Number(params.pageToken || 0), params.pageSize ?? 50, params),
     search: async (resource: string, params: ListParams = {}) => pageAt(resource, select(resource, params), Number(params.pageToken || 0), params.pageSize ?? 50, params),
     seek: async (resource: string, params: ListParams & { position: number }) => pageAt(resource, select(resource, params), params.position, params.pageSize ?? 50, params),
@@ -298,6 +302,11 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       return { items, buckets: [], totalSize, ...(labels && { labels }), ...(photos && { photos }) }
     },
     get: async (resource: string, key: string) => stored(resource, find(resource, key)),
+    document: async (resource: string, key: string, name: string) => {
+      find(resource, key)
+      if (!document) throw notFound()
+      return document(resource, key, name)
+    },
     reveal: async (resource: string, key: string, field: string) => {
       const value = find(resource, key)[field] ?? null
       return reveal ? reveal(resource, key, field, value) : value

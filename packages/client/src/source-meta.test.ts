@@ -44,6 +44,12 @@ const desk = { url: 'https://desk.example.com/api/v1', label: 'Service desk', re
 describe('sourceMeta', () => {
   const drawn = sourceMeta(deskMeta, desk)
 
+  it("keeps the documents of the resources the app draws, and no other's", () => {
+    const pdf = { name: 'pdf', type: 'application/pdf', extension: 'pdf' }
+    expect(drawn.documents).toBeUndefined()
+    expect(sourceMeta({ ...deskMeta, documents: { tickets: [pdf], customers: [pdf] } }, desk).documents).toEqual({ tickets: [pdf] })
+  })
+
   it('keeps the resources the source lists that the user may see there, with their views and permissions', () => {
     expect(drawn.resources.map((model) => model.name)).toEqual(['tickets', 'notes'])
     expect(drawn.views.map((entry) => entry.resource)).toEqual(['tickets'])

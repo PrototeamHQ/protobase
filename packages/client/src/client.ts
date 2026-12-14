@@ -489,10 +489,11 @@ export const createClient = (options: ClientOptions = {}) => {
   /** Where a page reads the bytes of a file of `resource` with `fetch`, from this API's own origin (see `fileReadUrl`). */
   const readUrl = (_resource: ResourceRef, file: { uri: string; url: string }) => fileReadUrl(file, systemUrlOf(options.baseUrl))
 
-  /** The address of a record's document (`document()`), such as an invoice's PDF, which a link or a viewer opens. */
-  const documentUrl = (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string) => `${options.baseUrl ?? '/api/v1'}${keyPath(resource, key)}/${encodeURIComponent(name)}`
+  /** The file of a record's document (`document()`), such as an invoice's PDF, read as the signed-in user; a link to its address sends no token. */
+  const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
+    (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, documentUrl }
+  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>

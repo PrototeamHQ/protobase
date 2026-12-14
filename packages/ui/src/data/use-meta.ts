@@ -61,6 +61,7 @@ export const useMeta = (): UseQueryResult<MetaData> => {
         ...(result.meta.locale && { locale: result.meta.locale }),
         ...(result.meta.texts && { texts: result.meta.texts }),
         ...(result.meta.files && { files: result.meta.files }),
+        ...(result.meta.documents && { documents: result.meta.documents }),
         ...(result.meta.plugins && { plugins: result.meta.plugins }),
         ...(result.meta.replica && { replica: result.meta.replica }),
         // The sources' own `/meta` is read below `MetaGate` (see `withSources`).

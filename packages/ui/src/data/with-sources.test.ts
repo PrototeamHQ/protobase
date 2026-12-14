@@ -44,6 +44,12 @@ describe('withSources', () => {
     expect(sourceStatusOf(merged, 'tickets')).toEqual({ source: desk, state: 'ready', texts })
   })
 
+  it("adds a source's documents to the app's", () => {
+    const pdf = { name: 'pdf', type: 'application/pdf', extension: 'pdf' }
+    const ready = { source: desk, state: 'ready' as const, meta: { resources: [model('tickets')], views: [], permissions: {}, dialogs: [], documents: { tickets: [pdf] } } }
+    expect(withSources({ ...own, documents: { orders: [pdf] } }, [ready]).documents).toEqual({ orders: [pdf], tickets: [pdf] })
+  })
+
   it('adds nothing for a source that is still loading', () => {
     const merged = withSources(own, [{ source: desk, state: 'loading' }, { source: cloud, state: 'loading' }])
     expect(Object.keys(merged.resources)).toEqual(['orders'])
