@@ -1,6 +1,6 @@
 import { capacitorOrigin } from '@protobase/schema/internal'
 
-/** The `mobile` section of `protobase.config.ts`: with it, `protobase mobile` builds the app for iOS and Android. */
+/** The `mobile` section of `protobase.config.ts`: with it, `protobase ios` and `protobase android` build the app. */
 export type MobileConfig = {
   /** The app's id on both iOS and Android, such as `com.example.shop`: two or more dot-separated parts, each a letter then letters and digits. */
   appId: string
@@ -13,7 +13,7 @@ export type MobileConfig = {
   publicKey?: string
   /**
    * The app's own home-screen icon, a path from the project's folder to a square PNG of at least 1024 pixels or a square
-   * SVG, such as `'icon.png'`: `protobase mobile` makes every iOS and Android icon from it. Without it the app shows
+   * SVG, such as `'icon.png'`: `protobase ios` and `protobase android` make every iOS and Android icon from it. Without it the app shows
    * Protobase's icon.
    */
   icon?: string

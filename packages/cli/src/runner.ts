@@ -17,7 +17,7 @@ export type CommandOptions = {
 export type CommandResult = { exitCode: number; stdout: string; stderr: string }
 
 // These run until a signal and end the process themselves, which a host process cannot give them.
-const longRunning = new Set(['dev', 'serve', 'worker', 'mobile'])
+const longRunning = new Set(['dev', 'serve', 'worker', 'mobile', 'ios', 'android'])
 
 type Output = { stdout: string; stderr: string }
 

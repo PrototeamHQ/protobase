@@ -5,9 +5,9 @@ export type CapRunInput = {
   platform: Platform
   /** The device or simulator to run on; Capacitor asks without it. */
   target?: string
-  /** The server the app calls, or with `live` the dev server it opens. */
+  /** The server the app calls, or in a live run the dev server it opens. */
   url: URL
-  /** The port of the running `protobase dev`, to open instead of the app's own files. */
+  /** The port of the `protobase dev` of a live run, to open instead of the app's own files. */
   live?: number
 }
 

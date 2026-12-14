@@ -49,7 +49,7 @@ describe('buildWebPart', () => {
     expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], apiOrigin: 'https://api.example.com', build })).toEqual({ builtInOrder: undefined })
   })
 
-  it('stands in a page for --live', async () => {
+  it('stands in a page for a live run', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
     await placeholderWebPart(ws)
     expect(files(path.join(ws, 'web'))).toEqual(['index.html'])
