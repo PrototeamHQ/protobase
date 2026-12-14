@@ -168,19 +168,20 @@ export const routinesIn = async (sql: Sql, schemas: string[], languages: string[
 
 /**
  * The functions of the `public` schema supabase-js's `rpc()` calls: those `anon` or `authenticated` may execute, by
- * name, but trigger functions and those of extensions. With them, a grant to each role that may execute one only
- * through PUBLIC, which the imported app takes from the functions of `public`, but of the functions in `leftOut`
- * languages, which the schema migration leaves out. Runs in a transaction, as the dump's snapshot does.
+ * name, but trigger functions and those of extensions. With them, a grant to each role that may execute one without a
+ * grant to the role itself: through PUBLIC, which the imported app takes from the functions of `public`, or through a
+ * role it is a member of, which a dump does not carry. None for the functions in `leftOut` languages, which the schema
+ * migration leaves out. Runs in a transaction, as the dump's snapshot does.
  */
 export const exposedFunctions = async (sql: Sql, leftOut: string[]) => {
   // Under pg_catalog alone, an argument type names its schema whatever the session's search_path, then that again.
   const [saved] = await sql<{ path: string }[]>`select current_setting('search_path') as path`
   await sql`select set_config('search_path', 'pg_catalog', true)`
-  // Each function of the app's in `public` that anon or authenticated may execute, and whether only PUBLIC gives it.
+  // Each function of the app's in `public` that anon or authenticated may execute, and the grant a role with none of its own needs.
   const rows = await sql<{ name: string; granted: string | null }[]>`
     select p.proname as name, case when l.lanname <> all(${leftOut}) and not exists (
         select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-        where a.privilege_type = 'EXECUTE' and a.grantee <> 0 and pg_has_role(r.rolname, a.grantee, 'member')
+        where a.privilege_type = 'EXECUTE' and a.grantee = r.oid
       ) then format('grant execute on function public.%I(%s) to %I;', p.proname, pg_get_function_identity_arguments(p.oid), r.rolname) end as granted
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
       join pg_roles r on r.rolname in ('anon', 'authenticated')
