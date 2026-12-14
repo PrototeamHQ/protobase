@@ -33,6 +33,9 @@ const signingKey = new TextEncoder().encode('rest-test-signing-key-rest-test-sig
 
 const signedIn = (sub: string) => new SignJWT({ email: 'alice@example.com' }).setProtectedHeader({ alg: 'HS256' }).setSubject(sub).setExpirationTime('5m').sign(signingKey)
 
+// The functions of rest-ddl.ts, each of which `rpc()` may call.
+const callable = ['add', 'todo_count', 'open_todos', 'usernames', 'first_todo', 'priorities', 'finish_todo', 'whoami']
+
 let app: ReturnType<typeof createAdmin>
 let headersOf: Record<RestCase['as'], Record<string, string>>
 
@@ -45,7 +48,7 @@ beforeAll(async () => {
     verifyToken: jwtVerifier({ keys: async () => signingKey, algorithms: ['HS256'] }),
     // Only /api/sb/rest/v1: with keys the app serves /api/sb/storage/v1 too, which needs a files secret.
     files: { storage: false },
-    options: { apiKeys: { publishable_key: publishable, secret_key: secret } },
+    options: { apiKeys: { publishable_key: publishable, secret_key: secret }, supabaseApi: { rpc: callable } },
   })
   // As supabase-js sends them: the key, and the user's token or else the key again as the bearer.
   headersOf = {

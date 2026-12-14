@@ -14,6 +14,7 @@ export type { AdminOptions } from './admin-options'
 export { consoleAuditQueue } from './audit/console-queue'
 export { jwtAuthenticator, jwtVerifier, type JwtOptions, type JwtVerifyOptions } from './auth/jwt'
 export { apiKeySettings, apiKeyVariables, type ApiKeys, type ApiKeysOptions } from './api-keys/api-key-settings'
+export { supabaseApiKey, supabaseApiSettings, type SupabaseApi, type SupabaseApiOptions } from './supabase-api/supabase-api-settings'
 export { apiKeyCaller, type Caller, type CallerOptions } from './api-keys/resolve-caller'
 export { HttpProblem, MissingCredentials, unauthorized, forbidden, notFound, badRequest } from './problem'
 export type {

@@ -64,7 +64,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Broadcast from the data
       db: pg.db,
       authenticate: () => ({ user: { id: 'admin', roles: ['admin'] } }),
       files: { storage: false },
-      options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
+      options: { supabaseApi: true, apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
       verifyToken: jwtVerifier({ keys, issuer, audience: issuer }),
       upgradeWebSocket,
     })

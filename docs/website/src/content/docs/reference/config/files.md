@@ -91,7 +91,7 @@ export default defineConfig({ files: { types: { 'application/vnd.example.report+
 - **Type:** `{ provider?: string; maxFileSize?: number | string } | false`
 - **Default:** `{ provider: 'private', maxFileSize: '50 MB' }`
 
-Where `supabase.storage` keeps the bytes of its objects, which the app serves at `/api/sb/storage/v1` when it has an [API key](/reference/config/api/#apikeys): `provider` names one of the providers, and `maxFileSize` caps every upload, as text or a number of bytes; a bucket's own limit can only be lower. `false` serves no `/api/sb/storage/v1`. See [Supabase Storage API](/reference/supabase-storage/).
+Where `supabase.storage` keeps the bytes of its objects, which the app serves at `/api/sb/storage/v1` when [`supabaseApi`](/reference/config/api/#supabaseapi) is on and it has an [API key](/reference/config/api/#apikeys): `provider` names one of the providers, and `maxFileSize` caps every upload, as text or a number of bytes; a bucket's own limit can only be lower. `false` serves no `/api/sb/storage/v1`. See [Supabase Storage API](/reference/supabase-storage/).
 
 ```ts
 export default defineConfig({ files: { storage: { provider: 'uploads', maxFileSize: '10 MB' } } })

@@ -67,7 +67,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('Realtime postgres_chang
       db: pg.db,
       authenticate: () => ({ user: { id: 'admin', roles: ['admin'] } }),
       files: { storage: false },
-      options: { apiKeys: { publishable_key: publishable, secret_key: secret }, onUnhandledError: (error) => errors.push(error) },
+      options: { supabaseApi: true, apiKeys: { publishable_key: publishable, secret_key: secret }, onUnhandledError: (error) => errors.push(error) },
       verifyToken: jwtVerifier({ keys, issuer, audience: issuer }),
       upgradeWebSocket,
     })

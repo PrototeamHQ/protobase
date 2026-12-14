@@ -156,6 +156,9 @@ import { functionGate, shownGate } from './functions/function-gate'
 import { functionRoutes, noPersonalMail } from './functions/routes'
 import { functionCalls } from './functions/function-calls'
 import { supabaseFunctionRoutes } from './functions/supabase-routes'
+import { refuseSupabaseFunctions } from './supabase-api/refuse-supabase-functions'
+import { supabaseApiSettings } from './supabase-api/supabase-api-settings'
+import { apiOff, noApiKey, unservedRoutes } from './supabase-api/unserved-routes'
 import { upgradeAuthenticator } from './functions/upgrade-caller'
 import { localeSetting } from './locale/locale-option'
 import { acceptedTags, requestLocale } from './locale/request-locale'
@@ -401,7 +404,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const sources = sourceOptions(options.sources, globalThis.process?.env ?? {})
   checkSourceNames(sources, { resources: registry.entries.map((entry) => entry.name), pages: pageModels.map((entry) => entry.name) })
   const apiKeys = apiKeySettings(options.apiKeys, globalThis.process?.env ?? {})
-  const servesKeys = Boolean(apiKeys.publishable || apiKeys.secret)
+  // `/api/sb` serves only when the config turns it on: the keys alone, which a platform may set for every app, do not.
+  const supabaseApi = supabaseApiSettings(options.supabaseApi)
+  const servesKeys = Boolean(supabaseApi && (apiKeys.publishable || apiKeys.secret))
   const encryption = createEncryptionRuntime({ models: registry.entries.map((entry) => entry.model), env: globalThis.process?.env ?? {} })
   const files = createFilesRuntime({ ...(filesOptions && { options: filesOptions }), ...(secret && { secret }), env: globalThis.process?.env ?? {}, models: registry.entries.map((entry) => entry.model), systemPath, storage: servesKeys })
   const table = webhooksOptions && webhookTable(webhooksOptions, auth)
@@ -529,8 +534,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const skip = (path: string) => answering.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
     const cors = apiCors({ own: ownOrigins, allowed: corsOrigins ?? [], skip })
     app.use(`${systemPath}/*`, cors)
-    // supabase-js on the app's other origins, or another website, calls `/api/sb` too.
-    if ((servesKeys || auth) && !supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
+    // supabase-js on the app's other origins, or another website, calls `/api/sb` too, and reads why it is not served.
+    if (!supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
   }
   if (auth) {
     app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), plugins: pluginsBeforeSignIn(plugins), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote }))
@@ -541,7 +546,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const answer = auth.organizations ? answerInOrganization(handler, sessionActiveOrganization(auth)) : handler
     app.on(['GET', 'POST'], `${authBasePath}/*`, async (c) => withoutSessionTokens(c.req.raw, await answer(c.req.raw)))
     // The same sign-in for supabase-js and @supabase/ssr, at the address and in the shape of Supabase's.
-    app.route(goTruePath, goTrueRoutes(auth))
+    if (supabaseApi) app.route(goTruePath, goTrueRoutes(auth))
     // On several origins, each says which origins may use the app's passkeys: all of them (Related Origin Requests).
     if (auth.origins.length > 1) app.get(webauthnPath, (c) => c.json({ origins: auth.origins }))
   }
@@ -594,7 +599,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   // supabase-js's `functions.invoke`, admitted by the app's keys and the tokens of `/api/sb/auth/v1`.
   const verifyGoTrue = auth ? jwtVerifier(goTrueTokens({ auth })) : () => Promise.reject(unauthorized('This app signs no user tokens'))
-  app.route('/', supabaseFunctionRoutes({ functions: apiFunctions, db, scope, keys: apiKeys, caller: apiKeyCaller({ keys: apiKeys, verify: verifyGoTrue }), live: refresh, onError }))
+  if (supabaseApi) app.route('/', supabaseFunctionRoutes({ functions: apiFunctions, db, scope, keys: apiKeys, caller: apiKeyCaller({ keys: apiKeys, verify: verifyGoTrue }), live: refresh, onError }))
+  else refuseSupabaseFunctions(apiFunctions)
   app.route('/', batchRoute(deps, authenticate, meta))
   app.route('/', fileRoutes(deps, authenticate))
   // Before the system endpoints, which want a token for everything under them
@@ -630,10 +636,10 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The notices are read only while a page or channel listens.
   const feed = tableFeed({ db, schema: changes, report })
   // supabase-js's `from()`, `rpc()`, `channel()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
-  if (supabaseCaller) {
+  if (supabaseApi && supabaseCaller) {
     const caller = supabaseCaller
-    // `from()` and `rpc()` under the tables' RLS.
-    app.route(restPath, restRoutes({ deps: { ...deps, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
+    // `from()` under the tables' RLS, and `rpc()` of the functions the config names, under their grants.
+    app.route(restPath, restRoutes({ deps: { ...deps, rpc: supabaseApi.rpc, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
     // `postgres_changes` of the live resources under the tables' RLS, broadcasts and presence.
     if (upgradeWebSocket) app.route(realtimePath, realtimeApp({ deps, feed, upgradeWebSocket, caller, report, hubs, ...(relay && { relayed: relay.supabaseBroadcasts }) }))
     // `storage` under the storage schema's RLS.
@@ -641,6 +647,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
       const storage = { db, statementTimeoutMs: deps.statementTimeoutMs, ...(deps.actorSetting && { actorSetting: deps.actorSetting }), store: files.providers[files.storage.provider]!.store, signer: files.signer, maxBytes: files.storage.maxBytes, caller }
       app.route(storagePath, storageRoutes({ deps: storage, report }))
     }
+  } else {
+    // Without the API, or without a key to admit its requests by, each of its clients reads why and what to set.
+    app.route(supabasePath, supabaseApi ? unservedRoutes(noApiKey, ['rest', 'realtime', 'storage']) : unservedRoutes(apiOff))
   }
   // Before the live stream's guard, which wants a token for everything under the system path: the webhook address, the
   // waiting Tasks' answers, the runners' calls and their install script take none.

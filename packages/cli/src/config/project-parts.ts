@@ -120,8 +120,8 @@ export const projectMcpTools = async (config: MergedConfig) => (!config.auth || 
  * assistant and MCP tools, the audit queue of audit/queue.ts and the error hook of hooks/error.ts.
  */
 export const projectOptions = async (config: MergedConfig): Promise<AdminOptions> => {
-  const { apiPath, mcpEndpoint, runtimeUpdates, remoteResources, locale, apiKeys, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins } = config
-  const settings = { apiKeys, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins, locale, basePath: apiPath, mcp: mcpEndpoint, runtime: runtimeUpdates, sources: remoteResources }
+  const { apiPath, mcpEndpoint, runtimeUpdates, remoteResources, locale, apiKeys, supabaseApi, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins } = config
+  const settings = { apiKeys, supabaseApi, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins, locale, basePath: apiPath, mcp: mcpEndpoint, runtime: runtimeUpdates, sources: remoteResources }
   const [roles, tools, mcpTools, audit, onUnhandledError] = await Promise.all([
     projectRoles(config),
     projectAssistantTools(config),

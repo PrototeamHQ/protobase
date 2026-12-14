@@ -36,6 +36,7 @@ const names: Record<SchemaModuleId, ModuleNames> = {
   query: {},
   limits: {},
   assistant: {},
+  function_privileges: {},
 }
 
 // The SHA-256 of each step's statements, by module and step. Steps that call builders shared with other code, such as
@@ -72,6 +73,7 @@ const pinned: Record<string, string> = {
   'limits 1': '2f88df5f25e4b757',
   'limits 2': '28a71d69aae67efa',
   'assistant 1': '95540cb264167b3f',
+  'function_privileges 1': '3d6c60211fc22060',
 }
 
 const digests = () =>

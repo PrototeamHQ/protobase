@@ -66,7 +66,8 @@ describe.skipIf(!reachable || !hasApp)('protobase dev in a project with real aut
   beforeAll(async () => {
     port = await freePort()
     cacheDir = await mkdtemp(path.join(tmpdir(), 'protobase-dev-cache-'))
-    project = await createAuthProject(url)
+    // With the Supabase-compatible API on, so the function with supabase: true answers at /api/sb/functions/v1.
+    project = await createAuthProject(url, { supabaseApi: true })
     const { projectDir, env } = project
     await mkdir(path.join(projectDir, 'functions'))
     await writeFile(path.join(projectDir, 'protobase.theme.css'), ':root {\n  --primary: #0d9488;\n}\n')

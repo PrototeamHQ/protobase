@@ -216,7 +216,7 @@ describe.skipIf(!(await logicalReplication()))('realtime channels over the relay
       // No proxy in front of the app here: pages connect to the relay itself.
       realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'chat', ...keys, channels: { rooms: {} } } },
       files: { storage: false },
-      options: { apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
+      options: { supabaseApi: true, apiKeys: { publishable_key: publishable }, onUnhandledError: (error) => errors.push(error) },
       liveAccess: 'a1',
     })
     server = createAdaptorServer({ fetch: admin.fetch }) as Server
