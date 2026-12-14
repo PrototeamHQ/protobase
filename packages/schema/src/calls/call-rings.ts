@@ -14,8 +14,8 @@ export type CallRing = {
 }
 
 /**
- * The resource name of the notices the live stream sends a user when the calls that ring them change, keyed by the
- * user's id: no resource has a `$` in its name.
+ * The resource name of the change a page's live follower hears when the calls that ring its user change, which the
+ * relay's `rings` on `people` tells it: no resource has a `$` in its name.
  */
 export const ringNotice = '$rings'
 

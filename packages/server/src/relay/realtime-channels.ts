@@ -40,15 +40,16 @@ const visitorChannels = (declared: RealtimeRelayOptions | undefined, models: rea
 }
 
 /**
- * The channels of the relay the app uses or can be moved to. With sign-in: `realtime.relay`'s, else the defaults,
- * undefined without a default channel. Without sign-in, for its visitors: `realtime.relay`'s open channels, none when it
- * declares none, and undefined when it has neither `realtime.relay` nor a live resource; a channel with members stops it.
- * It decides whether `protobase migration` writes the relay's part, the build's manifest entry, and what the
- * platform's switch turns on.
+ * The channels of the relay the app uses or can be moved to. With sign-in: `realtime.relay`'s, else the defaults, none
+ * when it has live resources only, and undefined with neither a live resource, whose pages follow it, nor a default
+ * channel. Without sign-in, for its visitors: `realtime.relay`'s open channels, none when it declares none, and
+ * undefined when it has neither `realtime.relay` nor a live resource; a channel with members stops it. It decides
+ * whether `protobase migration` writes the relay's part, the build's manifest entry, and what the platform's switch
+ * turns on.
  */
 export const appRelayChannels = (declared: RealtimeRelayOptions | undefined, app: RelayApp) => {
   if (!app.signIn) return visitorChannels(declared, app.models)
   if (declared) return declared.channels ?? defaultRelayChannels(app)
   const derived = defaultRelayChannels(app)
-  return Object.keys(derived).length > 0 ? derived : undefined
+  return Object.keys(derived).length > 0 || app.models.some((model) => model.live) ? derived : undefined
 }

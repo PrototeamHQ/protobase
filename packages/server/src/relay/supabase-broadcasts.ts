@@ -8,17 +8,20 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /**
  * Sends broadcasts to the relay channels of their supabase-js topics, `sb:<topic>` or `sb-private:<topic>`, each as an
- * event of its own name with its payload, to every socket the app joined to the channel. A binary payload stays off the
- * relay, which carries JSON objects only, and so does one the relay refuses, such as an event of a name it keeps for
- * itself, which goes to `report`.
+ * event of its own name with its payload, to every socket the app joined to the channel, and gives those the relay
+ * refused, such as an event of a name it keeps for itself, after sending the others. A binary payload stays off the
+ * relay, which carries JSON objects only.
  */
-export const relayBroadcasts = (send: RelayClient['send'], report: (error: unknown) => void) => async (publications: readonly Publication[]) => {
-  for (const { topic, event, payload, private: isPrivate } of publications) {
+export const relayBroadcasts = (send: RelayClient['send']) => async (publications: readonly Publication[]) => {
+  const refused: Publication[] = []
+  for (const publication of publications) {
+    const { topic, event, payload, private: isPrivate } = publication
     if (!isRecord(payload)) continue
     const channel = supabaseChannel(topic.replace(/^realtime:/, ''), isPrivate)
     await send({ kind: 'publish', id: randomUUID(), channel, event, payload }).catch((error: unknown) => {
       if (!(error instanceof RelayRefusal)) throw error
-      report(error)
+      refused.push(publication)
     })
   }
+  return refused
 }

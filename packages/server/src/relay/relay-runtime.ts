@@ -25,7 +25,7 @@ import { relayClient } from './relay-commands'
 import { relayBroadcasts } from './supabase-broadcasts'
 import { supabaseJoinRoutes } from './supabase-join-route'
 import { relayJobs } from './relay-jobs'
-import { relayModels } from './relay-models'
+import { hasMembers, relayModels } from './relay-models'
 import { publicChannels } from './public-channels'
 import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { appSessionEnd } from './session-end'
@@ -77,21 +77,25 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   // The resources whose changes the relay notices, which pages then hear of from it.
   const noticed = [...models.placements.keys()].sort()
 
-  // What `/meta` names for pages: the noticed resources, and where presence is read, never the reports' key.
-  const meta = { resources: noticed, ...(models.presence && { presence: { resource: models.presence.model.name, user: models.presence.user, status: models.presence.status, at: models.presence.at } }) }
+  // The resources whose records' calls the relay carries: the channel resources with members, as `callsCommands` publishes on no other.
+  const callResources = [...models.channels].filter(([, channel]) => hasMembers(channel)).map(([name]) => name).sort()
+
+  // What `/meta` names for pages: the noticed resources, those whose calls the relay carries, and where presence is read,
+  // never the reports' key.
+  const meta = { resources: noticed, calls: callResources, ...(models.presence && { presence: { resource: models.presence.model.name, user: models.presence.user, status: models.presence.status, at: models.presence.at } }) }
 
   // Tells these people's pages on `people` that their access or rings changed, through the relay's ordered sends.
   const tellPeople = (db: Db, userIds: readonly string[], event: PeopleEvent) => jobs.queue(db, peopleCommands(crypto.randomUUID(), userIds, event))
 
-  // Tells the pages on a record's channel its calls changed, through the relay's ordered sends.
-  const announceCalls = (db: Db, record: { resource: string; key: string }) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record))
+  // Tells the pages on a record's channel its calls changed, through the relay's ordered sends, for a record of `resources`.
+  const announceCalls = { resources: new Set(callResources), announce: (db: Db, record: { resource: string; key: string }) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record)) }
 
   // The join of a supabase-js topic's channel, for the callers that `caller` resolves from their key and access token.
   const supabaseJoin = (caller: (request: Request) => Promise<Caller>) =>
     supabaseJoinRoutes({ caller, access: channelAccess({ db: deps.db, statementTimeoutMs: deps.statementTimeoutMs }), sessions: commands.sessions, ticketKey: options.ticketKey, report: (error) => deps.report(error) })
 
   // The broadcast API's broadcasts, on to the relay's channels of their supabase-js topics.
-  const supabaseBroadcasts = relayBroadcasts(commands.send, (error) => deps.report(error))
+  const supabaseBroadcasts = relayBroadcasts(commands.send)
 
   return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, supabaseJoin, supabaseBroadcasts, routes: () => ticketRoutes({ deps, options, models, organizations, jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
 }

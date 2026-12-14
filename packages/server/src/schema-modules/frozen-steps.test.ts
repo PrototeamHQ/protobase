@@ -66,6 +66,7 @@ const pinned: Record<string, string> = {
   'live_access 1': '1998d3db601c673d',
   'channel_sends 1': 'a28df48b0ec89ee7',
   'derived 1': 'ce48df951c75a615',
+  'derived 2': 'dc47fa8bd9597e86',
   'effects 1': 'dd51958469eedb45',
   'user_tables 1': '11c037437f43c712',
   'unsubscribes 1': 'e4eaab53ba7582c7',

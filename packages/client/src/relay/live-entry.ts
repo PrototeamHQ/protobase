@@ -14,7 +14,7 @@ export type LiveEntry = { id: string; cursor: string; changes: LiveEntryChange[]
 const operations = { insert: 'create', update: 'update', delete: 'delete' } as const
 
 /**
- * The changes of a live topic's entry as `client.live` tells them, of `resource`, the one the topic's token was read
+ * The changes of a live topic's entry as `client.relay.live` tells them, of `resource`, the one the topic's token was read
  * for: the entry names its table, which may differ. Its key is the record's address key, its values never; empty for a
  * change without its key, as any record of the resource may have changed.
  */

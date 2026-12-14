@@ -17,10 +17,9 @@ export type AdminOptions = {
   /** Default `/api/v1`. */
   basePath?: string
   /**
-   * The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and the
-   * Realtime-compatible `/api/sb/realtime/v1` and the Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves
-   * them (see `ApiKeysOptions`); default `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with
-   * `false`, the app serves none of them.
+   * The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and
+   * the Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves them (see `ApiKeysOptions`); default
+   * `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.
    */
   apiKeys?: ApiKeysOptions | false
   /**
