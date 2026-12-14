@@ -1,5 +1,6 @@
 import { fillFilter, fillText, parseTemplatePath, templatePlaceholders, valueText, wholePlaceholder, type PathLookup } from '@protobase/schema/internal'
 import { intlProps } from './inline-fields'
+import { intlTakes } from './intl-options'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
 import { readList } from './select-blocks'
 
@@ -83,8 +84,8 @@ const lacksValue = (options: Record<string, LayoutValue>, lookup: PathLookup) =>
 /**
  * The element with every `{{path}}` in its text props (`title`, `description`, `empty`, `label`, `recordKey`), its
  * filters and conditions (`filter`, `when`, `working`, a graph's `edgeFilter` and edge conditions, a thread's `calls.filter`), its `values` and a field component's Intl options (`options`, `sameYear`) replaced by the values where `scope` is. A
- * missing value becomes empty, as in Mustache, and leaves out the Intl options it is in, so the field is written
- * without them. Custom components and other props are left as they are.
+ * missing value becomes empty, as in Mustache. One that is missing, or that Intl does not take, leaves out the Intl
+ * options it is in, so the field is written without them. Custom components and other props are left as they are.
  */
 export const fillProps = (node: LayoutNode, scope: ValueScope): LayoutNode => {
   // Unchanged when it has nothing to fill, so a block's props keep their identity from draw to draw
@@ -105,6 +106,8 @@ export const fillProps = (node: LayoutNode, scope: ValueScope): LayoutNode => {
     if (!isObject(options)) continue
     if (lacksValue(options as Record<string, LayoutValue>, lookup)) delete props[name]
     else props[name] = fillObject(options as Record<string, LayoutValue>, lookup)
+    // A value Intl refuses, such as the currency `pounds`, would throw as the field draws
+    if (!intlTakes(node.type, props, name)) delete props[name]
   }
   // A thread's tool calls are read by a filter of their own
   if (isObject(props.calls) && typeof props.calls.filter === 'string') props.calls = { ...props.calls, filter: fillFilter(props.calls.filter, lookup) }

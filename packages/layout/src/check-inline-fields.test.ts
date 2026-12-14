@@ -58,6 +58,13 @@ describe('field components and Details', () => {
     expect(structureProblems(inInvoice(Text({ children: TextField({ source: 'number', format: 'currencySign', locales: 'en-IE' }) })))).toEqual([])
   })
 
+  it('take counts of digits that read the record wherever some count fits the other options', () => {
+    const number = (options: Record<string, string | number>) => structureProblems(inInvoice(Text({ children: NumberField({ source: 'total', options }) })))
+    expect(number({ roundingIncrement: 5, minimumFractionDigits: '{{id}}', maximumFractionDigits: '{{id}}' })).toEqual([])
+    expect(number({ roundingIncrement: 5, minimumFractionDigits: '{{id}}', maximumFractionDigits: 2 })).toEqual([])
+    expect(number({ style: 'bogus', maximumFractionDigits: '{{id}}' })).toEqual([expect.stringContaining('an option Intl does not take')])
+  })
+
   it('read both ends of a DateRangeField, and refuse options Intl does not take', () => {
     const range = (to: string, options?: Record<string, string>) => inInvoice(Text({ children: DateRangeField({ source: 'issuedOn', to, ...(options && { options }) }) }))
     expect(structureProblems(range('issuedOn', { timeStyle: 'short' }))).toEqual([`${card} › <Text> › <DateRangeField source="issuedOn">: "locales" or "options" holds a locale or an option Intl does not take, or a value it does not take for one`])
