@@ -3,12 +3,20 @@ import { zodOptions, type JsonSchema } from './schemas'
 
 const target = 'draft-2020-12'
 
+// Keywords that hold schemas by a name of the app's own, and those that hold plain values, where a `$ref` is data.
+const schemasByName = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'])
+const plainValues = new Set(['const', 'enum', 'default', 'examples', 'example'])
+
 // A converter names its own document's root `#`; inside the OpenAPI document that root is the component.
-const rebase = (value: unknown, root: string): unknown => {
-  if (Array.isArray(value)) return value.map((item) => rebase(item, root))
-  if (typeof value !== 'object' || value === null) return value
-  return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-    [key, key === '$ref' && typeof item === 'string' && item.startsWith('#') ? `${root}${item.slice(1)}` : rebase(item, root)]))
+const rebase = (schema: unknown, root: string): unknown => {
+  if (Array.isArray(schema)) return schema.map((item) => rebase(item, root))
+  if (typeof schema !== 'object' || schema === null) return schema
+  return Object.fromEntries(Object.entries(schema).map(([keyword, value]) => {
+    if (plainValues.has(keyword)) return [keyword, value]
+    if (schemasByName.has(keyword)) return [keyword, Object.fromEntries(Object.entries(value).map(([name, item]) => [name, rebase(item, root)]))]
+    if (keyword === '$ref' && typeof value === 'string' && value.startsWith('#')) return [keyword, `${root}${value.slice(1)}`]
+    return [keyword, rebase(value, root)]
+  }))
 }
 
 /**

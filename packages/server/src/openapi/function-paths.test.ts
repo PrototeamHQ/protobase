@@ -83,6 +83,15 @@ describe('functionPaths', () => {
     expect(nested.$defs[definition!].properties.subtasks.items).toEqual({ $ref: `${root}/$defs/${definition}` })
   })
 
+  it('keeps a $ref that is data, and follows one under a property named like a keyword', () => {
+    const data = { $ref: '#/task' }
+    const Node = z.object({ get default() { return Node.optional() }, link: z.object({ $ref: z.string() }).default(data) })
+    const { properties } = describeOne(defineFunction({ body: Node }, handler)).schemas['functions.find-tasks.body']!
+    expect(properties.link.default).toEqual(data)
+    expect(properties.link.properties.$ref).toEqual({ type: 'string' })
+    expect(properties.default).toEqual({ $ref: '#/components/schemas/functions.find-tasks.body' })
+  })
+
   it('lists a function whose schemas have no JSON Schema without their details', () => {
     const validate = (value: unknown) => ({ value })
     const plain: StandardSchema = { '~standard': { version: 1, vendor: 'other', validate } }
