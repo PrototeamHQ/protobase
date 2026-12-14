@@ -78,7 +78,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     const replica = await watchReplica(db, (error) => console.error(error))
     watching = replica
     const { admin, jobs: definitions } = await servedAdmin(project, db, ui, reporter, upgradeWebSocket, replica)
-    const jobs = definitions.length > 0 ? await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, work: env.runJobs, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) : undefined
+    const jobs = definitions.length > 0 ? await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, work: env.runJobs, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, documents: admin.documents, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) : undefined
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
     // no jobs at all, as it may serve with a role that changes nothing; while an update holds the writes, once they return.
     const retiring = !jobs && env.runJobs ? await writeWhenAllowed(() => retireSchedules(db, builtAt), (error) => console.error(error)) : undefined

@@ -9,7 +9,7 @@ import fn from '../../../../../../docs-examples/pdf/functions/repair-quote.ts?ra
 import job from '../../../../../../docs-examples/pdf/jobs/email-repair-quote.ts?raw'
 import config from '../../../../../../docs-examples/pdf/protobase.config.ts?raw'
 
-An app makes a PDF file, such as an invoice, a quote or a report, from a React component of its data, the way it writes its [emails](/reference/email/#templates). The component is built from the components of [React PDF](https://react-pdf.org) (`@react-pdf/renderer`), and `@protobase/documents` renders it to the bytes of a PDF file with React PDF's renderer.
+An app makes a PDF file, such as a quote or a report, from a React component of its data, the way it writes its [emails](/reference/email/#templates). The component is built from the components of [React PDF](https://react-pdf.org) (`@react-pdf/renderer`), and `@protobase/documents` renders it to the bytes of a PDF file with React PDF's renderer. A PDF of one record, such as an invoice, served at the record's address, is a [document](/reference/documents/) instead: declared in a layout file, with no code.
 
 ## Documents
 
@@ -38,7 +38,7 @@ React and React PDF's renderer are loaded on the first document rendered, not wh
 Importing them loads nothing of React PDF: they are only the names its renderer knows its elements by.
 
 - **Fonts:** text is set in the PDF standard fonts, `Helvetica` (the default), `Times-Roman` and `Courier`, each with its bold and italic faces, such as `Helvetica-Bold`, chosen with the `fontFamily` style. They write the characters of Windows-1252, the Latin script of Western European languages, the euro sign included.
-- <gap>Documents cannot use fonts of their own, nor scripts beyond Windows-1252, because registering a font with React PDF's renderer is not implemented.</gap>
+- **Fonts of your own:** a [declared document](/reference/documents/#fonts) registers TrueType and OpenType fonts and refuses a character its font lacks.
 - **Images:** the renderer fetches an `<Image>` whose `src` is a URL, and reads one whose `src` is a file path, on the server. Give it the image's bytes, as a `Buffer` or a `data:` URI, or an address the app chose, never one a user typed.
 
 ## Rendering

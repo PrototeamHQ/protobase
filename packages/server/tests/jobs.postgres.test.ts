@@ -272,6 +272,17 @@ describe.skipIf(!ready)('the runtime', () => {
     await expect(second.enqueue(db)).rejects.toThrow('is not among the app\'s jobs')
   })
 
+  it("draws a reloaded app's documents", async () => {
+    const db = await jobsDb()
+    const drawn: string[] = []
+    const documents = (name: string) => () => ({ render: async () => ({ bytes: new Uint8Array(), type: 'application/pdf', filename: name }) })
+    const job = defineJob({ name: 'draws', run: async (_, context) => { drawn.push((await context.documents.render('invoices', 1, 'pdf')).filename) } })
+    await start(db, [job], { documents: documents('old') })
+    await runtime!.update([job], undefined, documents('new'))
+    await job.enqueue(db)
+    await until(() => expect(drawn).toEqual(['new']))
+  })
+
   it('refuses a job that changed between ordered and unordered', async () => {
     const db = await jobsDb()
     await start(db, [defineJob({ name: 'switched', run: () => {} })])

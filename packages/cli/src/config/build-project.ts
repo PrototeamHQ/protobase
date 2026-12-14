@@ -3,7 +3,7 @@ import { AppError } from '@protobase/server'
 import type { AdminAuth, AdminOptions, AuthHooks, AppIdentity, Authenticator, CallsOptions, DerivedCompute, Mailer, EventsOptions, FilesOptions, FunctionSource, HistoryOptions, JobDefinition, MobileConfig, NotificationsOptions, RealtimeOptions, StatusOptions, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { buildAppAuth, buildAuthenticator, checkCallsOptions, checkStatusOptions, isOverSignIn, workflowPlugins } from '@protobase/server/internal'
 import type { MergedConfig } from './merge-config'
-import { projectDerived, projectFiles, projectFunctions, projectJobs, projectNotifications, projectOptions, projectResources, projectWebhooks, projectWorkflows } from './project-parts'
+import { projectDerived, projectDocumentRenderers, projectFiles, projectFunctions, projectJobs, projectNotifications, projectOptions, projectResources, projectWebhooks, projectWorkflows } from './project-parts'
 import { mailFeedbackOn } from './mail-feedback-config'
 import { projectUnsubscribe } from './unsubscribe-config'
 import { userTablesOn } from './user-tables-config'
@@ -75,6 +75,8 @@ export type BuiltProject = {
   mailFeedback?: boolean
   calls?: CallsOptions
   jobs: JobDefinition[]
+  /** The renderers of the app's documents (`documents.renderers`), each a package's default export. */
+  documentRenderers?: unknown[]
   /** The derived values' compute functions, by `<resource>.<name>` (`projectDerived`). */
   derived?: Record<string, DerivedCompute>
   /** The app's own mailer (`projectMailer`), which the jobs send with as sign-in does. */
@@ -90,7 +92,7 @@ export type BuiltProject = {
 export const buildProject = async (config: MergedConfig, database: AppDatabase): Promise<BuiltProject> => {
   // The workflows' plugins come first: sign-in connects the accounts their connections declare.
   const workflows = await projectWorkflows(config)
-  const [resources, functions, files, options, auth, webhooks, notifications, mailer] = await Promise.all([
+  const [resources, functions, files, options, auth, webhooks, notifications, mailer, documentRenderers] = await Promise.all([
     projectResources(config),
     projectFunctions(config),
     projectFiles(config),
@@ -99,6 +101,7 @@ export const buildProject = async (config: MergedConfig, database: AppDatabase):
     projectWebhooks(config),
     projectNotifications(config),
     projectMailer(config),
+    projectDocumentRenderers(config),
   ])
   const jobs = projectJobs(config)
   const derived = projectDerived(config)
@@ -109,6 +112,7 @@ export const buildProject = async (config: MergedConfig, database: AppDatabase):
     config: resources,
     authenticate: await projectAuthenticate(config, auth),
     jobs,
+    ...(documentRenderers.length > 0 && { documentRenderers }),
     derived,
     ...(auth && { auth }),
     ...(functions && { functions }),

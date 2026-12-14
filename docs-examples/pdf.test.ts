@@ -28,6 +28,7 @@ const contextWith = (db: Kysely<any>, mail?: JobContext['mail']): JobContext => 
   job: { id: '1', name: 'email-repair-quote', attempt: 1, maxAttempts: 10, startedOn: new Date() },
   signal: new AbortController().signal,
   decryptField: vi.fn(),
+  documents: { render: vi.fn() },
   ...(mail && { mail }),
 })
 

@@ -5,6 +5,7 @@ import { invokeFunction, type ApiFunction } from './define-function'
 import { protectedContext, publicContext, runCall, type FunctionContextInput } from './function-context'
 import { functionGate, requireGate } from './function-gate'
 import type { FunctionRecords } from './records'
+import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
 
 /**
  * Calls one of the app's functions in process as `session`, as its route answers a request with their token: through
@@ -18,6 +19,8 @@ export type FunctionCallsInput = FunctionContextInput & {
   /** The app's roles and default access, which decide who may call a protected function (see `functionGate`). */
   access: ResolveOptions
   records: (session: Session) => FunctionRecords
+  /** The app's documents as a caller; without them, drawing one rejects. */
+  documents?: (session: Session) => FunctionDocuments
   /** After a call ended, its writes through `db` committed: has the change dispatcher deliver them now. */
   wake: () => void
 }
@@ -34,7 +37,7 @@ export const functionCalls = (input: FunctionCallsInput): FunctionCalls => {
     const fn = Object.hasOwn(input.functions, name) ? input.functions[name] : undefined
     if (!fn) return Promise.reject(notFound(`There is no function "${name}"`))
     return runCall(fn, `${request.method} ${name}`, input.wake, async () => {
-      const caller = { session, records: input.records(session) }
+      const caller = { session, records: input.records(session), documents: (input.documents ?? noDocuments)(session) }
       if (fn.options.public) return invokeFunction(name, fn, request, await publicContext(input, name, async () => caller, noSocket))
       requireGate(name, gates[name]!, session)
       return invokeFunction(name, fn, request, await protectedContext(input, name, caller, request.headers, noSocket))
