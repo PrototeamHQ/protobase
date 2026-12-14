@@ -3,9 +3,11 @@
  * for one given more than once.
  */
 export const readQuery = (request: Request): Record<string, string | string[]> => {
-  const params = new URL(request.url).searchParams
-  return Object.fromEntries([...new Set(params.keys())].map((name) => {
-    const values = params.getAll(name)
-    return [name, values.length === 1 ? values[0]! : values]
-  }))
+  const valuesOf = new Map<string, string[]>()
+  for (const [name, value] of new URL(request.url).searchParams) {
+    const values = valuesOf.get(name)
+    if (values) values.push(value)
+    else valuesOf.set(name, [value])
+  }
+  return Object.fromEntries([...valuesOf].map(([name, values]) => [name, values.length === 1 ? values[0]! : values]))
 }
