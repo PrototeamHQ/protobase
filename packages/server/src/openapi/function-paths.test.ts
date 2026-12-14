@@ -41,7 +41,7 @@ describe('functionPaths', () => {
     expect(path.get!.parameters).toEqual([
       { name: 'page', in: 'query', description: 'Which page', schema: expect.objectContaining({ type: 'integer', default: 1, exclusiveMinimum: 0 }) },
       { name: 'status', in: 'query', required: true, schema: { type: 'string', enum: ['open', 'done'] } },
-      { name: 'tag', in: 'query', schema: { type: 'array', items: { type: 'string' } } },
+      { name: 'tag', in: 'query', description: 'Sent once, it reaches the function as a string, not a list of one.', schema: { type: 'array', items: { type: 'string' } } },
       { name: 'due', in: 'query', schema: {} },
     ])
     const refused = path.get!.responses[400]!
@@ -90,6 +90,12 @@ describe('functionPaths', () => {
     expect(properties.link.default).toEqual(data)
     expect(properties.link.properties.$ref).toEqual({ type: 'string' })
     expect(properties.default).toEqual({ $ref: '#/components/schemas/functions.find-tasks.body' })
+  })
+
+  it('keeps a reference to a named anchor', () => {
+    const converted = { $defs: { node: { $anchor: 'node', type: 'string' } }, $ref: '#node' }
+    const body: StandardSchema = { '~standard': { version: 1, vendor: 'other', validate: (value) => ({ value }), jsonSchema: { input: () => converted } } }
+    expect(describeOne(defineFunction({ body }, handler)).schemas['functions.find-tasks.body']).toEqual(converted)
   })
 
   it('lists a function whose schemas have no JSON Schema without their details', () => {

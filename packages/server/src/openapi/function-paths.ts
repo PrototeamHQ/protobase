@@ -11,6 +11,13 @@ export const functionsTag = 'API functions'
 const componentName = (name: string, part: 'query' | 'body') => `functions.${name}.${part}`
 const ref = (component: string) => ({ $ref: `#/components/schemas/${component}` })
 
+// `readQuery` gives a parameter sent once as a string. Whether the schema takes that for a list, as one with a preprocess
+// step does, its JSON Schema does not say, so a `minItems` would be wrong for some.
+const sentOnce = 'Sent once, it reaches the function as a string, not a list of one.'
+
+const parameterDescription = ({ type, description }: JsonSchema) =>
+  [description, ...(type === 'array' ? [sentOnce] : [])].filter(Boolean).join('\n\n')
+
 const queryParameters = (schema: JsonSchema, component: string) => {
   // A schema without properties of its own, such as a union: one parameter that stands for the whole query string.
   if (!schema.properties) return [{ name: 'query', in: 'query', style: 'form', explode: true, schema: ref(component) }]
@@ -18,7 +25,7 @@ const queryParameters = (schema: JsonSchema, component: string) => {
     name,
     in: 'query',
     ...(schema.required?.includes(name) && { required: true }),
-    ...(property.description && { description: property.description }),
+    ...(parameterDescription(property) && { description: parameterDescription(property) }),
     schema: property,
   }))
 }
