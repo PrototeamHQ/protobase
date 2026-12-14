@@ -114,7 +114,7 @@ For each, find what uses it: `grep -n '<extension>\|<schema>\.' db/migrations/*s
 ### To convert
 
 - A hypertable: a plain table, or one partitioned by time with a migration; its rows came over empty, so the user copies them from Supabase with `INSERT … SELECT`. Do not make them up.
-- A function in plv8, plls or plcoffee: rewrite it in plpgsql in a migration, keeping its name, arguments and result; or as a Protobase API function when nothing in SQL calls it. The import granted no role a function it left out, and the rewritten one starts without `PUBLIC`'s `EXECUTE`: before the app serves the database, compare it again as under [API keys](#api-keys), grant it to the roles that could execute it on Supabase, and put its name back in `rpc` once its overloads match. Take the name of one that became an API function out of `rpc`.
+- A function in plv8, plls or plcoffee: rewrite it in plpgsql in a migration, keeping its name, arguments and result; or as a Protobase API function when nothing in SQL calls it. The import granted no role a function it left out, and the rewritten one starts without `PUBLIC`'s `EXECUTE`: before the app serves the database, compare it again as under [API keys](#api-keys), grant it to the roles that could execute it on Supabase, and put its name back in `rpc` once its overloads match. Take the name of one that became an API function out of `rpc`, unless another overload of it stays in SQL.
 
 ### HTTP triggers
 
