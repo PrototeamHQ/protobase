@@ -140,6 +140,13 @@ describe('records and ETags', () => {
     expect(calls[0]!.url).toBe('/api/v1/lines/a%2Fb,2')
   })
 
+  it('encodes a single key, which may hold what ends a path segment', async () => {
+    const { calls, fetch } = fakeFetch(() => json({}))
+    await createClient({ fetch }).get('orders', '2026/001?draft#1')
+    await createClient({ fetch }).undelete('orders', ['a/b'])
+    expect(calls.map((call) => call.url)).toEqual(['/api/v1/orders/2026%2F001%3Fdraft%231', '/api/v1/orders/a%2Fb:undelete'])
+  })
+
   it('returns the Location of a created record', async () => {
     const { fetch } = fakeFetch(() => json({ id: 'n' }, { status: 201, headers: { etag: '"t1"', location: '/api/v1/orders/n' } }))
     const created = await createClient({ fetch }).create('orders', { status: 'draft' })

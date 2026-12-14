@@ -42,7 +42,11 @@ const systemSocketUrl = (baseUrl = '/api/v1', path: string, socketOrigin?: strin
   return url.toString()
 }
 
-const keyPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `/${nameOf(resource)}/${encodeKey(key)}`
+// encodeKey already percent-encodes the parts of a composite key
+const keyPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => {
+  const parts = Array.isArray(key) ? (key as readonly KeyValue[]) : [key as KeyValue]
+  return `/${nameOf(resource)}/${parts.length === 1 ? encodeURIComponent(String(parts[0])) : encodeKey(parts)}`
+}
 
 /** Where a record's calls are read and followed. */
 export const callsPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `${keyPath(resource, key)}:calls`
