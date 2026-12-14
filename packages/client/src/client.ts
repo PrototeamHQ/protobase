@@ -496,10 +496,7 @@ export const createClient = (options: ClientOptions = {}) => {
   /** Where a page reads the bytes of a file of `resource` with `fetch`, from this API's own origin (see `fileReadUrl`). */
   const readUrl = (_resource: ResourceRef, file: { uri: string; url: string }) => fileReadUrl(file, systemUrlOf(options.baseUrl))
 
-  /** The address of a record's document (`document()`), such as an invoice's PDF, which a link or a viewer opens. */
-  const documentUrl = (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string) => `${options.baseUrl ?? '/api/v1'}${keyPath(resource, key)}/${encodeURIComponent(name)}`
-
-  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, live, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, documentUrl }
+  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, live, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl }
 }
 
 export type Client = ReturnType<typeof createClient>

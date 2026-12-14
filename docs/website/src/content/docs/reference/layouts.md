@@ -431,10 +431,6 @@ a.link('open_table', { label: 'Open table', to: { kind: 'list', resource: '{{nam
 
 The button shows only while the app gives the user a resource of that name: on a record whose field is empty, or names a resource the user cannot see or the app does not serve yet, it is left out, and it shows once `/meta` names it. As the resource is known only when the link is followed, such an address takes no filter, order or create values, which the server refuses when it starts; a record's `key` may still be a `{{field}}`.
 
-### Links to a record's document
-
-`a.open('pdf', { label: 'Invoice PDF', document: 'pdf' })` is a link to the record's [document](/reference/documents/#opening-a-document-from-a-view), such as an invoice's PDF, which the app opens in its viewer for the file's type.
-
 ## Tailwind classes
 
 Only the web draws the classes: a client that draws natively draws each element without them. <gap>A page built while the app runs, such as a bot's card or an assistant's page, cannot take classes.</gap>
