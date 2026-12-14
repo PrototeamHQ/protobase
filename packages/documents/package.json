@@ -1,7 +1,7 @@
 {
   "name": "@protobase/documents",
   "version": "0.14.2",
-  "description": "React PDF documents for Protobase apps: definePdf and React PDF's components.",
+  "description": "Documents drawn for one record, such as an invoice's PDF: declared as layouts and drawn with React PDF.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,9 +18,11 @@
     "node": ">=22.12.0"
   },
   "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
     "./pdf": "./src/pdf.ts"
   },
-  "types": "./src/pdf.ts",
+  "types": "./src/index.ts",
   "files": [
     "dist"
   ],
@@ -31,16 +33,27 @@
   "publishConfig": {
     "access": "public",
     "exports": {
+      ".": "./dist/index.js",
+      "./server": "./dist/server.js",
       "./pdf": "./dist/pdf.js"
     },
-    "types": "./dist/pdf.d.ts"
+    "types": "./dist/index.d.ts"
   },
   "dependencies": {
+    "@protobase/layout": "workspace:*",
+    "@protobase/schema": "workspace:*",
     "@react-pdf/primitives": "^4.4.0",
     "@react-pdf/renderer": "^4.9.1",
+    "fontkit": "^3.0.0",
     "react": "^19.3.0"
   },
+  "peerDependencies": {
+    "@protobase/server": "workspace:^"
+  },
   "devDependencies": {
+    "@napi-rs/canvas": "1.1.1",
+    "@types/fontkit": "^2.0.9",
+    "pdfjs-dist": "6.5.438",
     "tsdown": "^0.23.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }

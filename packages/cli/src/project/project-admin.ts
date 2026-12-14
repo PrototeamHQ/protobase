@@ -16,7 +16,7 @@ import type { BundleUi } from '../serve/bundle-ui'
  * `readLiveAccess`). `report` is what the admin does with an unhandled error.
  */
 export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string) => {
-  const { resources, views, pages, dialogs, translations, templates, userMenu, bottomBars, subscriptions } = configExports(project.config)
+  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, subscriptions } = configExports(project.config)
   const unhandled = project.options?.onUnhandledError ?? ((error: unknown) => console.error(error))
   const report = (error: unknown, request?: Request) => {
     reporter?.report(error, request)
@@ -30,6 +30,8 @@ export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, repor
     dialogs,
     ...(translations && { translations }),
     templates,
+    documents,
+    ...(project.documentRenderers && { documentRenderers: project.documentRenderers }),
     ...(userMenu && { userMenu }),
     bottomBars,
     db,

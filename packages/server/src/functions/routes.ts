@@ -16,6 +16,7 @@ import { protectedContext, publicContext, runCall } from './function-context'
 import { functionGate, requireGate, type FunctionGate } from './function-gate'
 import type { AppScope } from '../organization-scope/app-scope'
 import type { FunctionRecords } from './records'
+import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
 import { sameCaller } from './same-caller'
 
 export type FunctionRoutesInput = {
@@ -29,6 +30,8 @@ export type FunctionRoutesInput = {
   /** The app's organization scope (`appScope`): a function's `db` keeps the tables whose rows belong to one organization to its caller's. */
   scope: () => Promise<AppScope>
   records: (session: Session) => FunctionRecords
+  /** The app's documents as a caller; without them, drawing one rejects. */
+  documents?: (session: Session) => FunctionDocuments
   /** The app's read of encrypted fields, which a protected function's context binds to the function and its caller. */
   decryptField: FieldDecrypter
   /** Mail from a user's own mailbox, a protected function's `personalMail` for its caller; without it, sending rejects. */
@@ -73,13 +76,13 @@ const isUpgrade = (request: Request) => request.headers.get('upgrade')?.toLowerC
  * A function may answer an upgrade with a socket, only once it returned. While it is open, its caller is checked again
  * every minute: a protected function's always, a public one's once `caller()` resolved.
  */
-export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, calls, report, scope }: FunctionRoutesInput) => {
+export const functionRoutes = ({ basePath, functions, authenticate, access, db, records, documents = noDocuments, channels, live = liveRefresh(undefined), decryptField, personalMailer = noPersonalMail, onError, wake, upgradeWebSocket, upgradeAuthenticate = authenticate, calls, report, scope }: FunctionRoutesInput) => {
   const app = new Hono().basePath(basePath)
   app.onError(onError)
   const sessionOf = (request: Request) => (isUpgrade(request) ? upgradeAuthenticate(request) : authenticate(request))
   const callerOf = async (request: Request): Promise<FunctionCaller> => {
     const session = await sessionOf(request)
-    return { session, records: records(session) }
+    return { session, records: records(session), documents: documents(session) }
   }
   const call = (fn: ApiFunction, subject: string, work: () => Promise<Response>) => runCall(fn, subject, wake, work)
   const contextInput = { db, scope, channels, live, decryptField, personalMailer, ...(calls && { calls }) }

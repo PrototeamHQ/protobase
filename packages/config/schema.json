@@ -751,6 +751,36 @@
       },
       "additionalProperties": false
     },
+    "documents": {
+      "description": "The renderers of the app's documents (`document()` exported from the config), by package name, each drawing the\ndocuments of one root block, such as `@protobase/documents/server` for `<Document>`.",
+      "type": "object",
+      "properties": {
+        "renderers": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "required": [
+        "renderers"
+      ],
+      "additionalProperties": false
+    },
     "realtime": {
       "description": "How the record channels are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
       "$ref": "#/definitions/RealtimeOptions"
@@ -6268,6 +6298,27 @@
     "JobDeclaration": {
       "type": "object",
       "properties": {
+        "roles": {
+          "description": "The roles it reads records as through `documents`, such as `['accountant']`. Default none.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
         "maxAttempts": {
           "description": "Tries before the job is kept as failed, listed in the admin app. Default 10.",
           "anyOf": [

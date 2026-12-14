@@ -279,6 +279,8 @@ export {
   type TemplateSendOptions,
   type TemplateText,
 } from './mail/template/define-template'
+export type { DocumentData, DocumentRenderer } from './documents/document-renderer'
+export type { FunctionDocuments, RenderedDocument } from './documents/function-documents'
 export { startJobs, type DrainResult, type JobsRuntime, type StartJobsOptions } from './jobs/runtime'
 export { retireSchedules } from './jobs/retire-schedules'
 export { writeWhenAllowed } from './jobs/writes-refused'

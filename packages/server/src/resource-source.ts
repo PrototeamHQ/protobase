@@ -1,6 +1,6 @@
 import { isMailTemplate } from './mail/template/define-template'
 import type { z } from 'zod'
-import { isDialogDefinition, isLocaleFiles, isPageDefinition, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type PageDefinition } from '@protobase/layout'
+import { isDialogDefinition, isDocumentDefinition, isLocaleFiles, isPageDefinition, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type DocumentDefinition, type PageDefinition } from '@protobase/layout'
 import type { AccessSource, BottomBarSource, ComputedReveal, Effect, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'
 import { isSubscription } from './webhooks/subscription'
 
@@ -22,7 +22,7 @@ export type ResourceSource = AccessSource & {
 }
 
 /**
- * Splits a config module (`import * as config from './config'`) into its resources, views, pages, dialogs, subscriptions,
+ * Splits a config module (`import * as config from './config'`) into its resources, views, pages, dialogs, documents, subscriptions,
  * its texts (an exported `translations()` and the convention's `locales/`, as one) and, when it exports one
  * `userMenu(...)`, the user menu, and its `bottomBar(...)` exports in order.
  */
@@ -30,6 +30,7 @@ export const configExports = (module: Record<string, unknown>) => {
   const values = Object.values(module)
   const pages = values.filter(isPageDefinition)
   const dialogs = [...new Set(values.filter(isDialogDefinition))]
+  const documents = [...new Set(values.filter(isDocumentDefinition))]
   const subscriptions = [...new Set(values.filter(isSubscription))]
   const exportedTexts = values.filter(isTranslations)
   if (exportedTexts.length > 1) throw new Error(`The config module exports ${exportedTexts.length} translations; export one translations({ en, ... })`)
@@ -40,7 +41,7 @@ export const configExports = (module: Record<string, unknown>) => {
   for (const template of templates) named.set(template.name, (named.get(template.name) ?? 0) + 1)
   const twice = [...named].filter(([, count]) => count > 1).map(([name]) => name)
   if (twice.length > 0) throw new Error(`The config module exports two email templates named ${twice.map((name) => `"${name}"`).join(', ')}; give each its own name`)
-  const others = values.filter((value) => !isPageDefinition(value) && !isDialogDefinition(value) && !isSubscription(value) && !isTranslations(value) && !isLocaleFiles(value) && !isMailTemplate(value)) as Array<{ toModel?: unknown; recordSchema?: unknown; toUserMenuModel?: unknown; toBottomBarModel?: unknown }>
+  const others = values.filter((value) => !isPageDefinition(value) && !isDialogDefinition(value) && !isDocumentDefinition(value) && !isSubscription(value) && !isTranslations(value) && !isLocaleFiles(value) && !isMailTemplate(value)) as Array<{ toModel?: unknown; recordSchema?: unknown; toUserMenuModel?: unknown; toBottomBarModel?: unknown }>
   const buildable = others.filter((value) => typeof value?.toModel === 'function')
   const menus = others.filter((value) => typeof value?.toUserMenuModel === 'function') as unknown as UserMenuSource[]
   const bottomBars = [...new Set(others.filter((value) => typeof value?.toBottomBarModel === 'function'))] as unknown as BottomBarSource[]
@@ -50,6 +51,7 @@ export const configExports = (module: Record<string, unknown>) => {
     views: buildable.filter((value) => typeof value.recordSchema !== 'function') as unknown as Array<{ toModel(): ViewModel }>,
     pages: pages as PageDefinition[],
     dialogs: dialogs as DialogDefinition[],
+    documents: documents as DocumentDefinition[],
     subscriptions,
     bottomBars,
     ...(menus[0] && { userMenu: menus[0] }),

@@ -53,7 +53,8 @@ The second argument of a handler (`c.env` in a [Hono app](#hono-apps)):
 | `session` | The caller: `{ user: { id, roles }, tenant? }`, from the app's `authenticate`. |
 | `records` | The app's resources, acting as the caller: `list`, `get`, `create`, `update`, `delete`, `softDeleteField`. |
 | `db` | The Kysely instance itself. It skips every access rule, row filter and the tenant scope of `.tenant` resources, but keeps the [organization's tables](#the-organizations-tables) to the caller's organization. |
-| `caller()` | Resolves to `{ session, records }`. Public functions use it to ask for a caller when they need one. |
+| `documents` | `documents.render(resource, key, name)` draws a record's [document](/reference/documents/#drawing-in-functions-and-jobs), such as an invoice's PDF, as the caller reads it. |
+| `caller()` | Resolves to `{ session, records, documents }`. Public functions use it to ask for a caller when they need one. |
 | `decryptField(resource, key, field)` | An [encrypted field](/reference/data-config/#reading-in-jobs-and-functions)'s value, skipping access rules like `db`; each read is audited, naming the function and the caller. |
 | `acceptWebSocket(events)` | Answers a WebSocket upgrade with a socket; return its response. See [WebSockets](#websockets). |
 | `calls.join(member)` | The events of a member's socket in a call, for `acceptWebSocket`. See [Calls](/reference/calls/). |
