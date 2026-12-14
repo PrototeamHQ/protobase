@@ -1,6 +1,8 @@
 import { countedResource, evaluateCondition, parseCondition, planReadId, plannedRows, resolveFieldPath, runReadPlan, scopeValue, type PlanRead, type PlanResult, type ReadPlan, type ValueScope } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
+import { parseTemplatePath } from '@protobase/schema/internal'
 import type { ToolRecords } from '../assistant/records'
+import { exactCountLimit } from '../list-service'
 import type { Row } from '../types'
 import type { DocumentData } from './document-renderer'
 import { recordLoader } from './record-loader'
@@ -55,11 +57,15 @@ export const documentData = async (input: { records: Records; models: Record<str
 
   // The value of `path` where `scope` is, reading through the relations its names go through
   const pathValue = async (path: string, scope: ValueScope): Promise<unknown> => {
-    const [first, ...rest] = path.split('.')
-    const context = [record, ...scope.stack.map((frame) => frame.record)].findLast((each): each is Row => typeof each === 'object' && each !== null && Object.hasOwn(each, first!))
+    const parsed = parseTemplatePath(path)
+    if (parsed?.kind !== 'context' || parsed.names.length < 2) return scopeValue(scope, path)
+    const contexts = [record, ...scope.stack.map((frame) => frame.record)]
+    const has = (each: unknown): each is Row => typeof each === 'object' && each !== null && Object.hasOwn(each, parsed.names[0]!)
+    // `this.` reads the nearest record only, a bare name the nearest that has it
+    const context = parsed.explicit ? [contexts.at(-1 - parsed.up)].find(has) : contexts.findLast(has)
     const from = context && resources.get(context)
-    if (rest.length === 0 || !context || !from) return scopeValue(scope, path)
-    const resolved = resolveFieldPath(models, from, path)
+    if (!context || !from) return scopeValue(scope, path)
+    const resolved = resolveFieldPath(models, from, parsed.names.join('.'))
     // A path into a JSON field's value reads it as it is
     if (!resolved.ok) return scopeValue(scope, path)
     let at: Row | undefined = context
@@ -70,7 +76,11 @@ export const documentData = async (input: { records: Records; models: Record<str
     return at[resolved.steps.at(-1)!.field.name]
   }
 
-  const count = async (resource: string) => (await records.list(resource, { page_size: 1, count: 'exact' })).total_size ?? 0
+  // Above the limit a list gives only the planner's estimate, which may still be below it
+  const count = async (resource: string) => {
+    const page = await records.list(resource, { page_size: 1, count: 'exact' })
+    return page.total_size ?? Math.max(page.total_size_estimate ?? 0, exactCountLimit + 1)
+  }
 
   const holds = async (when: string, scope: ValueScope) => {
     const parsed = parseCondition(when)

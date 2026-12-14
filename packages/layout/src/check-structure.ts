@@ -137,9 +137,10 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
 /**
  * The problems of one built-in block where `scope` is, without the models: its props and children against its spec, a
  * record around the blocks that show a record's fields, and its links, pictures, text, conditions and `{{path}}`s.
- * Wherever it sits in the tree, as another tree that takes built-in blocks, such as a document's, checks them.
+ * Wherever it sits in the tree, as another tree that takes built-in blocks, such as a document's, checks them; with
+ * `links: false` for one that draws a `ReferenceField` as no link, so one may sit in another.
  */
-export const blockProblems = (node: LayoutNode, scope: Scope): string[] => {
+export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: { links?: boolean } = {}): string[] => {
   const spec = blockSpecs[node.type]
   if (node.custom || !spec) return []
   return [
@@ -148,7 +149,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope): string[] => {
     ...(node.type === 'Stat' ? statProblems(node) : []),
     ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
     ...(node.type === 'Link' ? linkProblems(node) : []),
-    ...(node.type === 'ReferenceField' && isLink(node) ? nestedLinkProblems(node) : []),
+    ...(links && node.type === 'ReferenceField' && isLink(node) ? nestedLinkProblems(node) : []),
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
     ...(node.type === 'Text' ? textProblems(node) : []),

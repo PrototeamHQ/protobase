@@ -159,4 +159,18 @@ describe('drawDocument', () => {
     )
     expect(printed).toEqual([{ text: 'Invoice', family: 'Helvetica' }, { text: 'Total', family: 'Helvetica-Bold' }])
   })
+
+  it("lists the text a layout block draws inside a Text or a Watermark, a nested Text's once and in its own font", async () => {
+    const styles = { bold: { fontFamily: 'Helvetica-Bold' } }
+    const { printed } = await drawDocument(
+      <Document resource="invoices" styles={styles}>
+        <Page>
+          <Text>No. <Show when="status = 'draft'">漢<Text style="bold">字</Text></Show></Text>
+          <Watermark><Show when="status = 'draft'">稿</Show></Watermark>
+        </Page>
+      </Document>,
+      dataOf({ status: 'draft' }),
+    )
+    expect(printed.map(({ text, family }) => [text, family]).sort()).toEqual([['No. ', undefined], ['字', 'Helvetica-Bold'], ['漢', undefined], ['稿', undefined]])
+  })
 })

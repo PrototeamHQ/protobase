@@ -73,7 +73,7 @@ A document's name is the last part of its address, so it is never the name of a 
 | `Document` prop | |
 | --- | --- |
 | `resource` | The resource whose records the document draws. |
-| `title`, `author`, `subject`, `language` | The PDF file's own properties; `{{path}}` is filled from the record. |
+| `title`, `author`, `subject`, `language` | The PDF file's own properties; a `{{path}}` in `title` is filled from the record. |
 | `filename` | The file's name, such as `"{{file_name}}"`, a column the database generates from the record's values. Without one, or when it fills to nothing, the file is `<name>.pdf`. |
 | `stored` | A file field of the resource: once it holds a file, the address serves that file and draws nothing (see [Stored copies](#stored-copies)). |
 | `styles` | The style sheet every page reads (see [Styles](#styles)). |
@@ -133,7 +133,7 @@ A document that would print a character its font lacks is not drawn: the address
 
 ### Stored copies
 
-A document with `stored` serves the file its field holds once it holds one, and draws only while it holds none. An app keeps an issued invoice as it was issued by storing its file in that field, for example from a job:
+A document with `stored` serves the file its field holds once it holds one, and draws only while it holds none. A field with [`.externalUrls()`](/reference/files/#external-urls) that holds the URL of a file elsewhere answers with a redirect to it. An app keeps an issued invoice as it was issued by storing its file in that field, for example from a job:
 
 ```ts
 const { bytes, filename, type } = await ctx.documents.render('invoices', invoiceId, 'pdf')
@@ -153,11 +153,11 @@ jobs: { 'email-invoice': { arguments: { invoiceId: 'bigint' }, roles: ['billing'
 export default (async ({ invoiceId }, { documents, mail }) => {
   const pdf = await documents.render('invoices', invoiceId, 'pdf')
   await mail!.send({ to: 'billing@example.com', subject: `Invoice ${pdf.filename}`, text: 'The invoice is attached.', attachments: [{ filename: pdf.filename, content: pdf.bytes, contentType: pdf.type }] })
-}) satisfies JobRun<{ invoiceId: number }>
+}) satisfies JobRun<{ invoiceId: string }>
 ```
 
 ## Limits
 
-- <gap>A document cannot draw an image because the documents package has no `Image` block.</gap>
-- <gap>A document cannot write a translated text (`Trans`) because the documents package does not read the app's texts.</gap>
-- <gap>A document cannot be drawn for a resource whose key is more than one field because its address takes one key.</gap>
+- <gap>A document cannot draw an image because an `Image` block is not implemented.</gap>
+- <gap>A document cannot write a translated text (`Trans`) because reading the app's texts in a document is not implemented.</gap>
+- <gap>A document of a resource whose key is more than one field cannot be read at an address because a document's address with several key parts is not implemented; functions and jobs draw one with the parts in a list, such as `documents.render('invoices', [1, 7], 'pdf')`.</gap>

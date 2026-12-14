@@ -1,4 +1,4 @@
-import { codeText, dateFieldText, dateRangeText, isEmptyFieldValue, numberFieldText, scopeValue, textFieldText, type DateFieldProps, type DateRangeFieldProps, type LayoutNode, type NumberFieldProps, type TextFieldProps, type ValueScope } from '@protobase/layout'
+import { codeText, dateFieldText, dateRangeText, inlineFieldPaths, isEmptyFieldValue, numberFieldText, scopeValue, textFieldText, type DateFieldProps, type DateRangeFieldProps, type LayoutNode, type NumberFieldProps, type TextFieldProps, type ValueScope } from '@protobase/layout'
 import type { DocumentData } from '@protobase/server'
 
 // The text of a field component in a document's `Text`, its props already filled where it sits: the value
@@ -31,7 +31,8 @@ const fieldText = (node: LayoutNode, value: unknown, data: DocumentData, scope: 
 
 /** What a field component writes where `scope` is. */
 export const inlineText = (node: LayoutNode, scope: ValueScope, data: DocumentData): string => {
-  const value = scopeValue(scope, String(node.props.source))
-  if (isEmptyFieldValue(node.type, value)) return typeof node.props.emptyText === 'string' ? node.props.emptyText : ''
-  return fieldText(node, value, data, scope)
+  // A period is empty only when both its ends are
+  const values = inlineFieldPaths(node).map((path) => scopeValue(scope, path))
+  if (values.every((value) => isEmptyFieldValue(node.type, value))) return typeof node.props.emptyText === 'string' ? node.props.emptyText : ''
+  return fieldText(node, values[0], data, scope)
 }

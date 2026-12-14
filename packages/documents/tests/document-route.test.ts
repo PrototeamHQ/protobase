@@ -44,6 +44,17 @@ describe('GET /api/v1/<resource>/<key>/<document>', () => {
     expect(served.headers.get('content-disposition')).toBe(`inline; filename="INV-1.pdf"; filename*=UTF-8''INV-1.pdf`)
   })
 
+  it('redirects to the file elsewhere its stored field holds, and draws nothing in place of one that is gone', async () => {
+    const pdf = 'https://files.example.com/issued.pdf'
+    const saved = await fixture.app.request('/api/v1/invoices/1', { method: 'PATCH', headers: { ...clerk, 'content-type': 'application/json', 'if-match': '*' }, body: JSON.stringify({ pdf }) })
+    expect(saved.status).toBe(200)
+    const served = await fixture.app.request('/api/v1/invoices/1/pdf', { headers: clerk })
+    expect([served.status, served.headers.get('location')]).toEqual([302, pdf])
+
+    await fixture.db.updateTable('invoices').set({ pdf: 'removed:_/issued.pdf' }).execute()
+    expect((await fixture.app.request('/api/v1/invoices/1/pdf', { headers: clerk })).status).toBe(404)
+  })
+
   it('answers 404 to a caller who may not read the record, as for a record or document there is none of', async () => {
     for (const [address, headers] of [['/api/v1/invoices/1/pdf', as(undefined, 'visitor')], ['/api/v1/invoices/2/pdf', clerk], ['/api/v1/invoices/1/quote', clerk]] as const) {
       const response = await fixture.app.request(address, { headers })

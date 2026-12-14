@@ -7,8 +7,8 @@ import type { Printed } from './draw'
 /** The characters Windows-1252 has between 0x80 and 0x9F; around them it is Latin-1's printable range. */
 const windows1252Extras = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ')
 
-/** Whether the standard fonts print the character at `code`; a line break only breaks the line. */
-export const standardPrintable = (code: number) => code === 0x0a || (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || windows1252Extras.has(String.fromCodePoint(code))
+/** Whether the standard fonts print the character at `code`. */
+export const standardPrintable = (code: number) => (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || windows1252Extras.has(String.fromCodePoint(code))
 
 /** Whether a family prints a code point: the document's own fonts by their glyphs; any other family is a standard font. */
 export type Coverage = ReadonlyMap<string, (code: number) => boolean>
@@ -17,7 +17,8 @@ export type Coverage = ReadonlyMap<string, (code: number) => boolean>
 export const unprintable = (printed: readonly Printed[], coverage: Coverage) => {
   for (const { text, family } of printed) {
     const prints = (family !== undefined && coverage.get(family)) || standardPrintable
-    const character = [...text].find((each) => !prints(each.codePointAt(0)!))
+    // A line break only breaks the line, and no font needs a glyph for it
+    const character = [...text].find((each) => each !== '\n' && !prints(each.codePointAt(0)!))
     if (character !== undefined) return { character, text }
   }
 }

@@ -14,7 +14,7 @@ export type DocumentRegistry = ReadonlyMap<string, ReadonlyMap<string, ServedDoc
 const problemsOf = (document: DocumentModel, models: Record<string, ResourceModel>, renderers: ReadonlyMap<string, DocumentRenderer>): string[] => {
   const model = models[document.resource]
   if (!model) return [`its <${document.tree.type} resource="${document.resource}"> names no resource`]
-  if (models[document.name]) return [`its name is the name of a resource, whose list ${document.resource}/<key>/${document.name} already is; name it otherwise`]
+  if (Object.hasOwn(models, document.name)) return [`its name is the name of a resource, whose list ${document.resource}/<key>/${document.name} already is; name it otherwise`]
   if (!renderers.has(document.tree.type)) return [`no renderer draws <${document.tree.type}>; list the package that does in documents.renderers, such as '@protobase/documents/server'`]
   const stored = document.stored === undefined ? [] : model.fields[document.stored]?.type === 'file' ? [] : [`"stored" names ${document.stored}, which is no file field of ${document.resource}`]
   const { problems } = treeFindings(document.tree, { models, actions: () => new Set(), root: document.resource })

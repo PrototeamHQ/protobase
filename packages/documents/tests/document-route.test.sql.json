@@ -58,6 +58,25 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
+  "GET /api/v1/<resource>/<key>/<document> > redirects to the file elsewhere its stored field holds, and draws nothing in place of one that is gone": {
+    "GET /api/v1/<resource>/<key>/<document> > redirects to the file elsewhere its stored field holds, and draws nothing in place of one that is gone#0": [
+      {"sql":"\ncreate table invoices (id integer generated always as identity primary key, number text not null, pdf text);\ncreate table invoice_lines (id integer generated always as identity primary key, invoice_id integer not null references invoices, description text not null);\ncreate index on invoice_lines (invoice_id);\ninsert into invoices (number) values ('INV-1');\ninsert into invoice_lines (invoice_id, description) values (1, 'Bike'), (1, 'Lock');\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]},{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}]},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"tester\",\"roles\":[\"clerk\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
+      {"sql":"select \"id\" as \"id\", \"number\" as \"number\", \"pdf\" as \"pdf\" from \"invoices\" as t where \"id\" = $1 limit 1 for update","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["number",25],["pdf",25]],"rows":[["1","INV-1",null]]}},
+      {"sql":"update \"invoices\" as t set \"pdf\" = $1 where \"id\" = $2 returning \"id\" as \"id\", \"number\" as \"number\", \"pdf\" as \"pdf\"","params":["https://files.example.com/issued.pdf","1"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["number",25],["pdf",25]],"rows":[["1","INV-1","https://files.example.com/issued.pdf"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"number\" as \"number\", \"pdf\" as \"pdf\" from \"invoices\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["number",25],["pdf",25]],"rows":[["1","INV-1","https://files.example.com/issued.pdf"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"update \"invoices\" set \"pdf\" = $1","params":["removed:_/issued.pdf"],"result":{"command":"UPDATE","rowCount":1,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"number\" as \"number\", \"pdf\" as \"pdf\" from \"invoices\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["number",25],["pdf",25]],"rows":[["1","INV-1","removed:_/issued.pdf"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
   "GET /api/v1/<resource>/<key>/<document> > answers 404 to a caller who may not read the record, as for a record or document there is none of": {
     "GET /api/v1/<resource>/<key>/<document> > answers 404 to a caller who may not read the record, as for a record or document there is none of#0": [
       {"sql":"\ncreate table invoices (id integer generated always as identity primary key, number text not null, pdf text);\ncreate table invoice_lines (id integer generated always as identity primary key, invoice_id integer not null references invoices, description text not null);\ncreate index on invoice_lines (invoice_id);\ninsert into invoices (number) values ('INV-1');\ninsert into invoice_lines (invoice_id, description) values (1, 'Bike'), (1, 'Lock');\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]},{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}]},

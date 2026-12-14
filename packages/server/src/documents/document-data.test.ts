@@ -46,6 +46,22 @@ describe('documentData', () => {
     expect(asked.map((each) => each.resource)).toEqual(['clients', 'invoice_lines'])
   })
 
+  it('follows a relation of the nearest record only with `this.`', async () => {
+    const { records } = fakeRecords()
+    const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
+    const data = await documentData({ records, models, plan, resource: 'invoices', record: invoice })
+    expect(await data.holds('this.clientId.vip = true', data.scope)).toBe(true)
+    expect(await data.holds('this.clientId.vip = true', { ...data.scope, stack: [{ record: lines[0]! }] })).toBe(false)
+    expect(await data.holds('clientId.vip = true', { ...data.scope, stack: [{ record: lines[0]! }] })).toBe(true)
+  })
+
+  it('takes a count above the most a list counts as more than that, whatever the estimate', async () => {
+    const list: ToolRecords['list'] = async () => ({ items: [], next_page_token: '', total_size_estimate: 0 }) as never
+    const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
+    const data = await documentData({ records: { list, aggregate: async () => ({ groups: [] }) as never }, models, plan, resource: 'invoices', record: invoice })
+    expect(await data.holds('invoice_lines.count > 10000', data.scope)).toBe(true)
+  })
+
   it('reads every record of a list inside a record the document reads, past one page and past its perPage', async () => {
     const asked: Record<string, unknown>[] = []
     // The client's 30 invoices, ten to a page

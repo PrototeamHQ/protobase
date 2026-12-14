@@ -34,6 +34,16 @@ describe('checkDocuments', () => {
     )
   })
 
+  it('refuses a filename that reads a field the resource does not have', () => {
+    const named = (filename: string) => ({ ...invoiceDocument('pdf', [], { filename }), tree: node('Document', { resource: 'invoices', filename }) })
+    expect(() => checkDocuments([named('{{typo}}.pdf')], models, [renderer])).toThrow('filename: "typo" is no field of invoices (@root)')
+    expect(checkDocuments([named('{{number}}.pdf')], models, [renderer]).get('invoices')!.has('pdf')).toBe(true)
+  })
+
+  it('takes a document named as a property every object has', () => {
+    expect(checkDocuments([invoiceDocument('constructor')], models, [renderer]).get('invoices')!.has('constructor')).toBe(true)
+  })
+
   it('refuses a document no renderer draws, and a renderer that is none', () => {
     expect(() => checkDocuments([invoiceDocument('pdf')], models, [])).toThrow(`no renderer draws <Document>; list the package that does in documents.renderers, such as '@protobase/documents/server'`)
     expect(() => checkDocuments([], models, [{ root: 'Document' }])).toThrow('its default export must be { root, type, extension, render }')

@@ -1,4 +1,4 @@
-import { blockProblems, walkTree, type LayoutChild, type LayoutNode, type LayoutValue } from '@protobase/layout'
+import { blockProblems, isLayoutNode, walkTree, type LayoutChild, type LayoutNode, type LayoutValue } from '@protobase/layout'
 import { drawingProblems, drawingTypes, sheetOf } from './drawing-specs'
 
 // A document's tree, checked as the config loads: a `Document` root holding its pages, each drawing block where React
@@ -11,10 +11,14 @@ export const layoutBlocks: ReadonlySet<string> = new Set(['Show', 'Switch', 'Mat
 /** The blocks that run inline in a `Text`: the field components. */
 const inlineBlocks: ReadonlySet<string> = new Set(['TextField', 'NumberField', 'DateField', 'DateRangeField'])
 
-/** Where an element sits: inside a page, inside a text, and the style sheets it may name, nearest first. */
-type Place = { path: string; page: boolean; text: boolean; sheets: Record<string, LayoutValue>[] }
+/** Where an element sits: inside a page, inside a text, where a `Match` may not stand, and the style sheets it may name, nearest first. */
+type Place = { path: string; page: boolean; text: boolean; noMatch: boolean; sheets: Record<string, LayoutValue>[] }
 
 const childPath = (path: string, child: LayoutNode) => `${path} › <${child.type}>`
+
+// What a `Show` or `Switch` draws in its place when no condition holds: a text, an element or a list of them
+const fallbackOf = ({ props: { fallback } }: LayoutNode): LayoutChild[] =>
+  (Array.isArray(fallback) ? fallback : [fallback]).filter((child) => typeof child === 'string' || isLayoutNode(child))
 
 const styleProblems = (node: LayoutNode, sheets: Place['sheets']): string[] =>
   ['style', 'textStyle'].flatMap((prop) => {
@@ -29,6 +33,7 @@ const styleProblems = (node: LayoutNode, sheets: Place['sheets']): string[] =>
 // Where a block of the document may sit, by what it draws
 const placeProblems = (node: LayoutNode, place: Place): string[] => {
   if (node.type === 'Document') return ['<Document> is only allowed as the root']
+  if (node.type === 'Match' && place.noMatch) return ['<Match> sits only in a <Switch>']
   if (node.type === 'Page') return place.page ? ['<Page> holds no page; put each page directly in the <Document>'] : []
   if (!place.page && (drawingTypes.has(node.type) || inlineBlocks.has(node.type))) return [`<${node.type}> draws only on a page: put it in a <Page>`]
   if (place.text && drawingTypes.has(node.type) && node.type !== 'Text') return [`<${node.type}> cannot sit in a <Text>, which holds text, field components and <Text>s`]
@@ -52,17 +57,21 @@ export const documentProblems = (tree: LayoutNode): string[] => {
     if (!own && !layoutBlocks.has(node.type)) return report(`<${node.type}> does not draw in a document, which takes ${[...drawingTypes, ...layoutBlocks].join(', ')}`)
     if (node !== tree) placeProblems(node, place).forEach(report)
     if (own) drawingProblems(node).forEach(report)
-    else blockProblems(node, scopes.get(node)!).forEach(report)
+    // A document draws no links, so a reference may sit in another
+    else blockProblems(node, scopes.get(node)!, { links: false }).forEach(report)
     const sheet = node.type === 'Page' || node === tree ? sheetOf(node) : undefined
     const sheets = sheet ? [sheet, ...place.sheets] : place.sheets
     styleProblems(node, sheets).forEach(report)
     const inner: Place = { ...place, sheets, page: place.page || node.type === 'Page', text: place.text || node.type === 'Text' || node.type === 'Watermark' }
-    node.children.forEach((child: LayoutChild) => {
-      if (typeof child !== 'string') return visit(child, { ...inner, path: childPath(place.path, child) })
+    const visitInner = (child: LayoutChild, path: (child: LayoutNode) => string, noMatch: boolean) => {
+      if (typeof child !== 'string') return visit(child, { ...inner, noMatch, path: path(child) })
       if (!inner.text && child.trim() !== '') report(`holds the text "${child.trim()}", which sits in a <Text>`)
-    })
+    }
+    // The layout blocks' own check refuses a `Match` among their children
+    node.children.forEach((child) => visitInner(child, (element) => childPath(place.path, element), own))
+    fallbackOf(node).forEach((child) => visitInner(child, (element) => `${place.path} fallback={<${element.type}>}`, true))
   }
 
-  visit(tree, { path: '<Document>', page: false, text: false, sheets: [] })
+  visit(tree, { path: '<Document>', page: false, text: false, noMatch: false, sheets: [] })
   return problems
 }

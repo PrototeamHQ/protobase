@@ -1,4 +1,5 @@
 import type { Deps } from '../deps'
+import { parseExternalUrl } from '../files/external-url'
 import { contentDisposition } from '../files/media-types'
 import { parseUri } from '../files/uri'
 import { notFound } from '../problem'
@@ -17,24 +18,26 @@ const headers = (type: string, filename: string) => ({
   'cache-control': 'private, no-cache',
 })
 
-// The file the record's stored field holds, as the caller reads it, when it holds one in a store the app has
-const storedFile = async (deps: Deps, served: ServedDocument, record: Row) => {
+// The file the record's stored field holds, as the caller reads it, when it holds one: its bytes, or a redirect to the
+// URL of a field with `.externalUrls()`. One that cannot be served is a 404, never a drawing in its place.
+const storedResponse = async (deps: Deps, entry: Entry, served: ServedDocument, record: Row, filename: string) => {
   const field = served.model.stored
   const value = field === undefined ? undefined : (record[field] as { uri?: unknown } | null | undefined)
-  const ref = typeof value?.uri === 'string' ? parseUri(value.uri) : undefined
-  const store = ref && deps.files?.providers[ref.provider]?.store
-  if (!ref || !store) return
-  const body = await store.read(ref.path)
+  if (field === undefined || typeof value?.uri !== 'string') return
+  const external = entry.model.fields[field]?.file?.external ? parseExternalUrl(value.uri) : undefined
+  if (external) return new Response(null, { status: 302, headers: { location: external.href, 'cache-control': 'private, no-cache' } })
+  const ref = parseUri(value.uri)
+  const body = ref && (await deps.files?.providers[ref.provider]?.store.read(ref.path))
   if (!body) throw notFound('The stored file of this document is gone')
-  return body
+  return new Response(body, { status: 200, headers: headers(served.renderer.type, filename) })
 }
 
 export const documentResponse = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], name: string) => {
   const served = servedDocument(deps, entry.name, name)
   const record = await documentRecord(deps, entry, session, key)
   const filename = documentFilename(served, record)
-  const stored = await storedFile(deps, served, record)
-  if (stored) return new Response(stored, { status: 200, headers: headers(served.renderer.type, filename) })
+  const stored = await storedResponse(deps, entry, served, record, filename)
+  if (stored) return stored
   const drawn = await drawDocument(deps, session, served, record)
   return new Response(drawn.bytes, { status: 200, headers: { ...headers(drawn.type, filename), 'content-length': String(drawn.bytes.length) } })
 }

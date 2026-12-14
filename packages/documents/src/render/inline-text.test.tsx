@@ -29,6 +29,12 @@ describe('inlineText', () => {
     expect(text(<DateRangeField source="starts" to="ends" options={range} sameYear={{ day: 'numeric', month: 'short', timeZone: 'UTC' }} />)).toBe('1 Oct – 31 Oct 2026')
   })
 
+  it('writes the one end a range has, and its emptyText only when it has neither', () => {
+    const options = { dateStyle: 'long', timeZone: 'UTC' }
+    expect(text(<DateRangeField source="missing" to="ends" options={options} emptyText="No dates" />)).toBe('31 October 2026')
+    expect(text(<DateRangeField source="missing" to="notes" options={options} emptyText="No dates" />)).toBe('No dates')
+  })
+
   it('writes the emptyText of a field with no value', () => {
     expect(text(<TextField source="notes" emptyText="No notes" />)).toBe('No notes')
     expect(text(<NumberField source="discount" />)).toBe('')

@@ -1,5 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { Action, NumberField, ReferenceManyField, RecordsIterator, Show, TextField } from '@protobase/layout'
+import { Action, Match, NumberField, RecordsIterator, ReferenceField, ReferenceManyField, Show, Switch, TextField, type LayoutNode } from '@protobase/layout'
 import { describe, expect, it } from 'vitest'
 import { Box, Document, Page, PageNumber, Row, Text, Watermark } from './blocks'
 import { documentProblems } from './check-document'
@@ -40,6 +40,25 @@ describe('documentProblems', () => {
     expect(documentProblems(<Document resource="invoices"><Page><Box>Total</Box></Page></Document>)).toEqual(['<Document> › <Page> › <Box>: holds the text "Total", which sits in a <Text>'])
     expect(documentProblems(<Document resource="invoices"><Page><TextField source="number" /></Page></Document>)).toEqual(['<Document> › <Page> › <TextField>: <TextField> writes text, so it sits in a <Text>'])
     expect(documentProblems(<Document resource="invoices"><Page><Text><Box /></Text></Page></Document>)).toEqual(['<Document> › <Page> › <Text> › <Box>: <Box> cannot sit in a <Text>, which holds text, field components and <Text>s'])
+  })
+
+  it('takes a Match only in a Switch, under a drawing block and in a fallback too', () => {
+    const match = <Match when="number = 1"><Text>yes</Text></Match>
+    expect(documentProblems(<Document resource="invoices"><Page><Switch>{match}</Switch></Page></Document>)).toEqual([])
+    expect(documentProblems(<Document resource="invoices"><Page>{match}</Page></Document>)).toEqual(['<Document> › <Page> › <Match>: <Match> sits only in a <Switch>'])
+    expect(documentProblems(<Document resource="invoices"><Page><Show when="number = 1" fallback={match}><Box /></Show></Page></Document>)).toEqual(['<Document> › <Page> › <Show> fallback={<Match>}: <Match> sits only in a <Switch>'])
+  })
+
+  it('takes a reference in a reference, as a document draws neither as a link', () => {
+    const country = <ReferenceField source="country_id" reference="countries"><Text><TextField source="name" /></Text></ReferenceField>
+    expect(documentProblems(<Document resource="invoices"><Page><ReferenceField source="client_id" reference="clients">{country}</ReferenceField></Page></Document>)).toEqual([])
+  })
+
+  it("checks a fallback's elements and text where they draw", () => {
+    const page = (fallback: LayoutNode | string) => <Document resource="invoices" styles={styles}><Page><Show when="number = 1" fallback={fallback}><Box /></Show></Page></Document>
+    expect(documentProblems(page(<Text style="heading">none</Text>))).toEqual([])
+    expect(documentProblems(page(<Text style="missing">none</Text>))).toEqual(['<Document> › <Page> › <Show> fallback={<Text>}: "style" names "missing", which no style sheet of its page or document has'])
+    expect(documentProblems(page('none'))).toEqual(['<Document> › <Page> › <Show>: holds the text "none", which sits in a <Text>'])
   })
 
   it("refuses a style no sheet has, a prop a block does not take, and a layout block's own problems", () => {

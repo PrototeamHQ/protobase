@@ -2,7 +2,7 @@ import * as primitives from '@react-pdf/primitives'
 import { fillProps, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ValueScope } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import type { DocumentData } from '@protobase/server'
-import { createElement, Fragment, type ReactElement, type ReactNode } from 'react'
+import { Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react'
 import type { Style } from '../blocks'
 import { inlineText } from './inline-text'
 import { familyOf, styleOf, type Sheets } from './styles'
@@ -35,6 +35,13 @@ const joined = (parts: ReactNode[]) =>
     else if (part !== null && part !== '') all.push(part)
     return all
   }, [])
+
+// The runs of text among `parts`, those in the fragments of layout blocks too; a `Text` among them lists its own
+const runsOf = (parts: ReactNode[]): string[] =>
+  parts.flatMap((part) => {
+    if (typeof part === 'string') return [part]
+    return isValidElement<{ children?: ReactNode }>(part) && part.type === Fragment ? runsOf(Children.toArray(part.props.children)) : []
+  })
 
 const drawChildren = (children: readonly LayoutChild[], pointer: string, scope: ValueScope, drawing: Drawing, inText: boolean): Promise<ReactNode[]> =>
   Promise.all(
@@ -85,7 +92,7 @@ const draw = async (written: LayoutNode, pointer: string, scope: ValueScope, dra
       const parts = joined(await children(inner, true))
       // A line of empty values draws nothing, as an address line the record leaves empty
       if (parts.length === 0) return null
-      for (const part of parts) if (typeof part === 'string') drawing.printed.push({ text: part, family: inner.family })
+      for (const text of runsOf(parts)) drawing.printed.push({ text, family: inner.family })
       return createElement(primitives.Text, { ...given(node, ['wrap', 'fixed']), ...(own && { style: own }) }, ...parts)
     }
     case 'Watermark': {
@@ -93,7 +100,7 @@ const draw = async (written: LayoutNode, pointer: string, scope: ValueScope, dra
       const textStyle = styleOf(node.props.textStyle, drawing.sheets)
       const family = familyOf(textStyle) ?? familyOf(own) ?? drawing.family
       const parts = joined(await children({ ...drawing, family }, true))
-      for (const part of parts) if (typeof part === 'string') drawing.printed.push({ text: part, family })
+      for (const text of runsOf(parts)) drawing.printed.push({ text, family })
       return createElement(primitives.View, { fixed: true, ...(own && { style: own }) }, createElement(primitives.Text, textStyle ? { style: textStyle } : null, ...parts))
     }
     case 'PageNumber': {

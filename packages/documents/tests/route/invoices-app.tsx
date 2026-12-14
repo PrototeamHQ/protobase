@@ -19,7 +19,7 @@ const clerk = ({ user }: AccessContext) => Boolean(user?.roles?.includes('clerk'
 
 const invoices = resource('invoices')
   .table('invoices')
-  .fields({ id: f.integer().readOnly().dbDefault(), number: f.text(), pdf: f.file().accept(['application/pdf']).optional() })
+  .fields({ id: f.integer().readOnly().dbDefault(), number: f.text(), pdf: f.file().accept(['application/pdf']).externalUrls().optional() })
   .primaryKey((r) => r.id)
   .access({ read: clerk, list: clerk, update: clerk })
 
@@ -59,5 +59,5 @@ export const createInvoicesApp = async (documents = [invoicePdf], renderers: Doc
   const db = new Kysely<any>({ dialect: pg.dialect })
   const files = { providers: { private: localFiles({ dir }) }, secret: 'documents-test-secret' }
   const app = createAdmin({ resources: [invoices, invoiceLines], db, authenticate: testAuthenticator, files, documents, documentRenderers: renderers })
-  return { app, close: async () => { await db.destroy(); await rm(dir, { recursive: true, force: true }) } }
+  return { app, db, close: async () => { await db.destroy(); await rm(dir, { recursive: true, force: true }) } }
 }

@@ -36,27 +36,36 @@ const scopedSheet = (sheet: Record<string, LayoutValue>, scoped: ReadonlyMap<str
 /** The tree with the families its style sheets name, the document's and each page's, named as registered. */
 export const withScopedFamilies = (node: LayoutNode, scoped: ReadonlyMap<string, string>): LayoutNode => {
   if (scoped.size === 0) return node
-  const styles = node.props.styles
+  // An element in a prop, such as a `Show`'s fallback, has sheets of its own
+  const inProp = (value: LayoutValue): LayoutValue => {
+    if (Array.isArray(value)) return value.map(inProp)
+    return isLayoutNode(value) && !value.custom ? withScopedFamilies(value, scoped) : value
+  }
+  const { styles } = node.props
   return {
     ...node,
-    props: isObject(styles) ? { ...node.props, styles: scopedSheet(styles, scoped) } : node.props,
+    props: { ...Object.fromEntries(Object.entries(node.props).map(([name, value]) => [name, inProp(value)])), ...(isObject(styles) && { styles: scopedSheet(styles, scoped) }) },
     children: node.children.map((child) => (typeof child === 'string' || child.custom ? child : withScopedFamilies(child, scoped))),
   }
 }
 
 type Font = { hasGlyphForCodePoint(code: number): boolean }
 
-// Each file read once per process, from its path or its https: address, with fontkit loaded on the first
+// Each file read once per process, from its path or its https: address, with fontkit loaded on the first; one that could
+// not be read is read again by the next drawing
 const opened = new Map<string, Promise<Font>>()
 
 const openFont = (src: string) => {
-  const reading = opened.get(src) ?? (async () => {
+  const known = opened.get(src)
+  if (known) return known
+  const reading = (async () => {
     const bytes = src.startsWith('https://') ? new Uint8Array(await (await fetch(src)).arrayBuffer()) : await readFile(src)
     const { create } = await import('fontkit')
     const font = create(Buffer.from(bytes))
     return ('fonts' in font ? font.fonts[0]! : font) as Font
   })()
   opened.set(src, reading)
+  reading.catch(() => opened.delete(src))
   return reading
 }
 

@@ -147,12 +147,14 @@ const listed = ({ parent, column }: SplitFilter, context: PlanContext) => contex
 
 type Shape = Pick<Draft, 'kind' | 'pageSize' | 'limitPer' | 'groupBy'>
 
-// A complete read holds all it finds: one record for a block that shows one on its own, every record otherwise, and a
-// count grouped per record around it once there are several, with no page anywhere for a read inside it to carry
-const completeShape = (node: LayoutNode, n: number | undefined, { parent, field }: SplitFilter): Shape => {
+// A complete read holds all it finds: one record for a block that shows one on its own, every record for a list, also
+// one of a single record per page, and a count grouped per record around it once there are several, with no page
+// anywhere for a read inside it to carry
+const completeShape = (node: LayoutNode, { parent, field }: SplitFilter): Shape => {
   const many = parent !== undefined && parent.pageSize !== 1
   if (node.type === 'Stat') return many ? { kind: 'aggregate', groupBy: [field!] } : { kind: 'count' }
-  return n === 1 && !many ? { kind: 'list', pageSize: 1 } : { kind: 'list' }
+  const single = node.type === 'RecordCard' || node.type === 'ReferenceField'
+  return single && !many ? { kind: 'list', pageSize: 1 } : { kind: 'list' }
 }
 
 // Inside a read of several records, a list reads `n` per record, a reference one per record, and a count is grouped
@@ -160,7 +162,7 @@ const shapeOf = (node: LayoutNode, n: number | undefined, split: SplitFilter, co
   const { parent, field } = split
   const counts = node.type === 'Stat'
   const many = parent !== undefined && rowsOf(parent) > 1
-  if (context.complete && node.type !== 'Chart') return completeShape(node, n, split)
+  if (context.complete && node.type !== 'Chart') return completeShape(node, split)
   if (node.type === 'Chart') {
     if (many) context.problems.push(`${label(node)}: a Chart inside a repeated record cannot be planned, because grouping a chart per record is not implemented`)
     return { kind: 'aggregate', groupBy: [String(node.props.groupBy), ...(text(node.props.splitBy) ? [String(node.props.splitBy)] : [])] }
