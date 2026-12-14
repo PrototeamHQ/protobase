@@ -26,5 +26,6 @@
       "schedule": "0 2 * * *"
     }
   },
-  "writeHooks": ["schedule-overdue-check"]
+  "writeHooks": ["schedule-overdue-check"],
+  "documents": { "renderers": ["@protobase/documents/server"] }
 }

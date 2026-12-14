@@ -172,7 +172,7 @@ export const thingsView = view('things').names({ singular: 'Thing 😀', plural:
       ...probe(`import { DataGrid } from '@protobase/ui'\nexport { DataGrid }\n`),
     })
     await expect(buildConfigBundle({ projectDir, outFile: path.join(projectDir, 'dist/out.js') })).rejects.toThrow(
-      '@protobase/ui is not available to a served config; of the @protobase packages and their dependencies it may import @protobase/config, @protobase/schema, @protobase/layout, @protobase/layout/jsx-runtime, @protobase/query, @protobase/server, @protobase/workflows/plugin, @protobase/server/email, kysely,',
+      '@protobase/ui is not available to a served config; of the @protobase packages and their dependencies it may import @protobase/config, @protobase/schema, @protobase/schema/internal, @protobase/layout, @protobase/layout/jsx-runtime, @protobase/query, @protobase/server, @protobase/workflows/plugin, @protobase/server/email, kysely,',
     )
   })
 

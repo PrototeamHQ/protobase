@@ -19,6 +19,7 @@ import * as protobaseConfig from '@protobase/config'
 import * as layout from '@protobase/layout'
 import * as query from '@protobase/query'
 import * as schema from '@protobase/schema'
+import * as schemaInternal from '@protobase/schema/internal'
 import * as server from '@protobase/server'
 import * as workflowPlugin from '@protobase/workflows/plugin'
 import type { HostModuleId, LazyHostModuleId } from './host-module-ids'
@@ -26,6 +27,7 @@ import type { HostModuleId, LazyHostModuleId } from './host-module-ids'
 const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId>, Record<string, unknown>> = {
   '@protobase/config': protobaseConfig,
   '@protobase/schema': schema,
+  '@protobase/schema/internal': schemaInternal,
   '@protobase/layout': layout,
   '@protobase/layout/jsx-runtime': layout.jsxRuntime,
   '@protobase/query': query,

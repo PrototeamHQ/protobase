@@ -35,4 +35,6 @@ export default defineConfig({
   },
   // A sent invoice gets the check of its payment, in the write's own transaction.
   writeHooks: ['schedule-overdue-check'],
+  // Draws the documents config/ declares, such as an invoice's PDF (config/invoices/pdf.tsx).
+  documents: { renderers: ['@protobase/documents/server'] },
 })
