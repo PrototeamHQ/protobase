@@ -255,16 +255,28 @@ The field components show one value of the record around them inside a line of t
 
 | Component | Shows | Props besides `source` and `emptyText` |
 | --- | --- | --- |
-| [`TextField`](https://marmelab.com/react-admin/TextField.html) | The value as text; an enum value as its label. | |
+| [`TextField`](https://marmelab.com/react-admin/TextField.html) | The value as text; an enum value as its label; with `format`, the name or sign its code stands for. | `format`, `locales` |
 | [`NumberField`](https://marmelab.com/react-admin/NumberField.html) | A number, a numeric string read as one, formatted by `Intl.NumberFormat`. | `locales`, `options` |
 | [`DateField`](https://marmelab.com/react-admin/DateField.html) | A date, by default without its time; a date-only value such as `2026-02-15` on its own day in every time zone. | `showDate` (default `true`), `showTime` (default `false`), `locales`, `options`, `format` |
+| `DateRangeField` | A period, from the date of `source` to the date of `to`, each written as a `DateField` writes it. | `to`, `locales`, `options`, `sameYear`, `separator` (default ` – `) |
 | [`BooleanField`](https://marmelab.com/react-admin/BooleanField.html) | A check mark for true and the word for false. | `valueLabelTrue`, `valueLabelFalse` |
 | [`UrlField`](https://marmelab.com/react-admin/UrlField.html) | A link to the address the value holds. | `content`, the link's text instead of the address |
 | [`ChipField`](https://marmelab.com/react-admin/ChipField.html) | The value as a badge, in the view's value colours. | |
 
-`emptyText` is shown when the value is empty, and nothing is shown without it. `locales` is a locale or a list of them, such as `nl-NL`, and is the reader's language when omitted; `options` are the `Intl` options, such as `{ style: 'currency', currency: 'EUR' }` or `{ dateStyle: 'long' }`, and locales or options `Intl` does not take fail the build. Where Protobase differs from react-admin:
+`emptyText` is shown when the value is empty, and nothing is shown without it. `locales` is a locale or a list of them, such as `nl-NL`, and is the reader's language when omitted; `options` are the `Intl` options, such as `{ style: 'currency', currency: 'EUR' }` or `{ dateStyle: 'long' }`, and locales or options `Intl` does not take fail the build.
+
+An `Intl` option may read the records around the field by a [path](#paths-and-scopes), such as the currency each record is in. When that value is empty, or one `Intl` does not take, the field is written without its `options`:
+
+```tsx
+<Text>Total <NumberField source="total" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
+<Text><DateRangeField source="starts_on" to="ends_on" locales="en-US" options={{ dateStyle: 'long' }} sameYear={{ month: 'long', day: 'numeric' }} /></Text>
+```
+
+Where Protobase differs from react-admin:
 
 - `DateField format="relative"`, which react-admin does not have, shows how long ago or ahead the moment is, such as "3 hours ago", as the lists show relative times. It takes no `showDate`, `showTime`, `locales` or `options`.
+- `DateRangeField`, which react-admin does not have, shows a period of one day as that day, and one with a single date as that date. With `sameYear`, the first date of a period within one year is written in those options instead of `options`, in the time zone and calendar of `options` unless it names its own, as in "October 26 – October 30, 2026".
+- `TextField format="country"` writes a country code (ISO 3166) as its name, such as `IE` as "Ireland", and `format="currencySign"` a currency code (ISO 4217) as its sign, such as `GBP` as "£". A code that stands for none is written as it is.
 - A `DateField` with `showDate` and `showTime` both false, which react-admin refuses as it draws, fails the build.
 - `UrlField` links only to an `http:`, `https:`, `mailto:` or `tel:` address or a path on the app's own origin; any other address, such as a `javascript:` one, shows as text. It cannot sit in a `Link`, as a link cannot hold a link.
 - `TextField` and `ChipField` show an enum value by its label from the view, where react-admin shows the stored value.

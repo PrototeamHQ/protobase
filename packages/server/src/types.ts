@@ -1,3 +1,4 @@
+import type { FunctionDocuments } from './documents/function-documents'
 import type { UnsubscribeLinks } from './mail/unsubscribe/unsubscribe-links'
 import type { FieldDecrypter } from './encryption/decrypt-field-types'
 import type { JobDefinition } from './jobs/job-types'
@@ -149,6 +150,8 @@ export type Admin = Hono<AdminEnv> & {
   startRealtimePrune: (options?: { waitFirst?: boolean }) => RealtimePrune
   stopHolding: () => Promise<void>
   decryptField: FieldDecrypter
+  /** The app's documents as a caller, which `startJobs` gives each job's context as the job's roles. */
+  documents: (session: Session) => FunctionDocuments
   metaPath: string
   unsubscribe?: UnsubscribeLinks
   /**

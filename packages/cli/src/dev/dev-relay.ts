@@ -40,6 +40,9 @@ const inTurn = <T>(step: (state: DevRelay) => Promise<T>) => {
 // ticket route caps it, and a command of the app may hold a large batch of changes, such as an import's.
 const devLimits = { connections: 1000, channels_per_ticket: 200, request_bytes: 1024 * 1024 }
 
+// The app's id on the relay protobase dev runs for an app without `realtime.relay`.
+const devApp = 'app'
+
 // The id the relay's apps file gives protobase dev's changes service.
 const devChangesId = 'dev'
 
@@ -194,21 +197,23 @@ const lastRelease = async (ended: DevChanges) => {
 }
 
 /**
- * The config with a relay of its own when `realtime.relay` names none: without a `url`, protobase dev runs the relay
- * from the pinned Protobase Realtime release (`realtimeBinary`) for the app at `devUrl`, with keys it makes unless the
- * config sets them, the presence key too, and gives the app its address and keys; its apps file declares the events of
- * `app`'s typing conversation pages too, and its channels default to those of the conversation pages with members
- * (`appRelayChannels`). Beside it, it runs protobase-changes from its pinned release (`changesBinary`) on the database
- * at `databaseUrl`, when that database can be followed, and names it as the app's changes service, which live queries
- * register with. Both start on the first load whose config has `realtime.relay` and again when an edit changes what
- * they serve; a config without `realtime.relay`, or one with a `url`, stops them.
+ * The config with a relay of its own for an app the relay serves (`appRelayChannels`) whose `realtime.relay` names no
+ * relay `url`, such as with `RELAY_URL` unset or without `realtime.relay` at all: protobase dev runs the relay from the
+ * pinned Protobase Realtime release (`realtimeBinary`) for the app at `devUrl`, with keys it makes unless the config
+ * sets them, the presence key too, and gives the app its address and keys; its apps file declares the events of `app`'s
+ * typing conversation pages too. Beside it, it runs protobase-changes from its pinned release (`changesBinary`) on the
+ * database at `databaseUrl`, when that database can be followed, and names it as the app's changes service, which live
+ * queries register with. Both start on the first load that needs them and again when an edit changes what they
+ * serve; a config whose relay has a `url`, or an app the relay cannot serve, stops them.
  */
 export const withDevRelay = async <Config extends Pick<ProtobaseConfig, 'realtime'>>(config: Config, devUrl: string, app: RelayApp, databaseUrl: string): Promise<Config> => {
-  const relay = config.realtime?.relay
-  if (!relay || relay.url) {
+  const declared = config.realtime?.relay
+  const channels = appRelayChannels(declared, app)
+  if (declared?.url || !channels) {
     await stopDevRelay()
     return config
   }
+  const relay = declared ?? {}
   // The dev server passes only the default path to its relay (relay-forward.ts); a URL is the developer's to serve.
   if (relay.socketUrl?.startsWith('/') && relay.socketUrl !== defaultRelaySocketUrl) throw new Error(`realtime.relay.socketUrl must be ${defaultRelaySocketUrl} or a URL with the relay protobase dev runs, which its dev server serves at ${defaultRelaySocketUrl} only, not ${JSON.stringify(relay.socketUrl)}`)
   const keys = devKeys()
@@ -216,7 +221,8 @@ export const withDevRelay = async <Config extends Pick<ProtobaseConfig, 'realtim
   // checked is the dev server's, which the relay's own replaces once it runs.
   const options = checkRelayOptions({
     ...relay,
-    channels: appRelayChannels(relay, app),
+    app: relay.app || devApp,
+    channels,
     url: devUrl,
     apiKey: relay.apiKey || keys.apiKey,
     ticketKey: relay.ticketKey || keys.ticketKey,

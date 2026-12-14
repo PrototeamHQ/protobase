@@ -22,12 +22,23 @@ export default defineConfig({ apiPath: '/api/v2' })
 - **Default:** `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`
 - **Environment variables:** `PROTOBASE_PUBLISHABLE_KEY`, `PROTOBASE_SECRET_KEY`
 
-The app's two keys, for clients that call it the way they call Supabase: with one, the app serves the PostgREST-compatible `/api/sb/rest/v1`, the Realtime-compatible `/api/sb/realtime/v1` and the Storage-compatible `/api/sb/storage/v1`. The publishable key is safe in a browser and makes a request anonymous or its signed-in user's; the secret key stays on servers and makes a request the app's own. A publishable key that looks like a secret one, the other way round, or both the same stop the app at start. Without either, or with `false`, the app serves none of them. See [Supabase client API](/reference/supabase-rest/).
+The app's two keys, for clients that call it the way they call Supabase: with one, and [`supabaseApi`](#supabaseapi) on, the app serves the PostgREST-compatible `/api/sb/rest/v1` and the Storage-compatible `/api/sb/storage/v1`. A key alone serves none of them. The publishable key is safe in a browser and makes a request anonymous or its signed-in user's; the secret key stays on servers and makes a request the app's own. A publishable key that looks like a secret one, the other way round, or both the same stop the app at start. Without either, or with `false`, the app serves none of them. See [Supabase client API](/reference/supabase-rest/).
 
 ```ts
 export default defineConfig(({ env }) => ({
   apiKeys: { publishable_key: env.PUBLISHABLE_KEY, secret_key: env.SECRET_KEY },
 }))
+```
+
+## supabaseApi
+
+- **Type:** `boolean | { rpc?: string[] }`
+- **Default:** `false`
+
+The Supabase-compatible API at `/api/sb`, off by default: API keys alone do not turn it on. `true` serves its REST API, Realtime, Storage, Auth and the functions with `supabase: true`, and `rpc()` calls no function; `{ rpc: [...] }` also lets `rpc()` call the functions of the `public` schema it names, under their grants. Any other function answers as one that does not exist. While it is off, every request under `/api/sb` answers `404` naming this setting, and a function with `supabase: true` stops the app at start. With it on, the app needs the `function_privileges` schema module, which takes `EXECUTE` from `PUBLIC`. See [Turning it on](/reference/supabase-rest/#turning-it-on) and [Functions](/reference/supabase-rest/#functions).
+
+```ts
+export default defineConfig({ supabaseApi: { rpc: ['take_inventory_items'] } })
 ```
 
 ## cors
@@ -161,7 +172,7 @@ export default defineConfig({ runtimeUpdates: false })
 - **Type:** `{ processes?: 'one' | 'many', sqlSends?: boolean, relay?: { url, app, apiKey, ticketKey, channels, presence? } }`
 - **Default:** `{ processes: 'one', sqlSends: false }`
 
-How [channels](/reference/channels/) and [Supabase Realtime](/reference/supabase-realtime/) are served. With `'one'`, one process serves the app, and broadcasts and presence go between its channels in memory. Set `'many'` when several processes serve the app behind one address: broadcasts and presence then go between the processes through the `realtime_relay` schema of the app's database, which [`protobase migration`](/reference/cli/#migration) writes and the server finds in the [record of migrations](/guides/deploy/#the-record-of-migrations) at start. See [Several processes](/reference/channels/#several-processes). Set `sqlSends: true` to let SQL in the app's database broadcast to channels with `channels.send()`, from the `channels` schema that `protobase migration` writes and the server finds in the record of migrations at start. See [From SQL](/reference/channels/#from-sql). With `relay`, the app also hands its realtime connections to a relay, so it can sleep while people stay connected; see [Realtime relay](/reference/realtime-relay/).
+How [channels](/reference/channels/) are served. With `'one'`, one process serves the app, and broadcasts and presence go between its channels in memory. Set `'many'` when several processes serve the app behind one address: broadcasts and presence then go between the processes through the `realtime_relay` schema of the app's database, which [`protobase migration`](/reference/cli/#migration) writes and the server finds in the [record of migrations](/guides/deploy/#the-record-of-migrations) at start. See [Several processes](/reference/channels/#several-processes). Set `sqlSends: true` to let SQL in the app's database broadcast to channels with `channels.send()`, from the `channels` schema that `protobase migration` writes and the server finds in the record of migrations at start. See [From SQL](/reference/channels/#from-sql). With `relay`, the app also hands its realtime connections to a relay, so it can sleep while people stay connected, and its pages take [live updates](/reference/live/) over it; see [Realtime relay](/reference/realtime-relay/).
 
 ```ts
 export default defineConfig({ realtime: { processes: 'many', sqlSends: true } })

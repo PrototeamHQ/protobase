@@ -14,6 +14,7 @@ export type { AdminOptions } from './admin-options'
 export { consoleAuditQueue } from './audit/console-queue'
 export { jwtAuthenticator, jwtVerifier, type JwtOptions, type JwtVerifyOptions } from './auth/jwt'
 export { apiKeySettings, apiKeyVariables, type ApiKeys, type ApiKeysOptions } from './api-keys/api-key-settings'
+export { supabaseApiKey, supabaseApiSettings, type SupabaseApi, type SupabaseApiOptions } from './supabase-api/supabase-api-settings'
 export { apiKeyCaller, type Caller, type CallerOptions } from './api-keys/resolve-caller'
 export { HttpProblem, MissingCredentials, unauthorized, forbidden, notFound, badRequest } from './problem'
 export type {
@@ -278,7 +279,8 @@ export {
   type TemplateSendOptions,
   type TemplateText,
 } from './mail/template/define-template'
-export { definePdf, type PdfComponent, type PdfOptions, type PdfTemplate } from './pdf/define-pdf'
+export type { DocumentData, DocumentRenderer } from './documents/document-renderer'
+export type { FunctionDocuments, RenderedDocument } from './documents/function-documents'
 export { startJobs, type DrainResult, type JobsRuntime, type StartJobsOptions } from './jobs/runtime'
 export { retireSchedules } from './jobs/retire-schedules'
 export { writeWhenAllowed } from './jobs/writes-refused'

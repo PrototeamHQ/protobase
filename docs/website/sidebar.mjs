@@ -87,7 +87,7 @@ export const referenceGroups = [
   { label: 'Access and sign-in', items: ['reference/access', 'reference/auth', 'reference/personal-access-tokens'] },
   { label: 'API', items: ['reference/api', 'reference/client', 'reference/mcp', 'reference/calls', 'reference/tcp-bridges'] },
   { label: 'Events and jobs', items: ['reference/events', 'reference/webhooks', 'reference/jobs', 'reference/derived', 'reference/effects', 'reference/workflows', 'reference/workflow-plugins'] },
-  { label: 'Email, PDFs, notifications and forms', items: ['reference/email', 'reference/pdf', 'reference/notifications', 'reference/status', 'reference/forms'] },
+  { label: 'Email, documents, notifications and forms', items: ['reference/email', 'reference/documents', 'reference/pdf', 'reference/notifications', 'reference/status', 'reference/forms'] },
   {
     label: 'Admin UI',
     items: [
@@ -103,7 +103,7 @@ export const referenceGroups = [
   },
   { label: 'Navigation', items: ['reference/sidebar', 'reference/user-menu', 'reference/bottom-bar'] },
   { label: 'Look and language', items: ['reference/theme', 'reference/app-identity', 'reference/languages', 'reference/installable-app'] },
-  { label: 'Migrating to Protobase', items: ['reference/supabase-rest', 'reference/supabase-storage', 'reference/supabase-realtime', 'reference/supabase-realtime-client'] },
+  { label: 'Migrating to Protobase', items: ['reference/supabase-rest', 'reference/supabase-storage', 'reference/supabase-realtime'] },
   { label: 'Command line', items: ['reference/cli'] },
 ]
 

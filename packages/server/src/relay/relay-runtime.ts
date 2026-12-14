@@ -13,7 +13,7 @@ import { callsCommands } from './calls-commands'
 import { changeCommands, openChannels, organizationsNoticed } from './change-commands'
 import { departuresAt, departuresOf, pruneDepartures, settleDepartures, type Departure } from './departures-sql'
 import { coMembers } from './members-sql'
-import { mergedAudience, organizationAudience, organizationCoMembers } from './organization-audience'
+import { organizationAudience, presenceOrganizations } from './organization-audience'
 import { organizationMembersOf } from './organization-members'
 import { organizationMoves, type MemberPair } from './organization-moves'
 import { peopleCommands } from './people-commands'
@@ -25,9 +25,9 @@ import { relayClient } from './relay-commands'
 import { relayBroadcasts } from './supabase-broadcasts'
 import { supabaseJoinRoutes } from './supabase-join-route'
 import { relayJobs } from './relay-jobs'
-import { relayModels } from './relay-models'
+import { hasMembers, relayModels } from './relay-models'
 import { publicChannels } from './public-channels'
-import type { RealtimeRelaySettings } from './relay-options'
+import { defaultRequestBytes, type RealtimeRelaySettings } from './relay-options'
 import { appSessionEnd } from './session-end'
 import { ticketRoutes } from './ticket-route'
 
@@ -46,18 +46,18 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   const commands = relayClient(options)
   const departures = async (db: Db, pairs: readonly MemberPair[]) => (organizations ? departuresAt(db, pairs) : [])
   const settle = (db: Db, read: readonly Departure[]) => settleDepartures(db, changes, read)
-  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle })
+  const jobs = relayJobs({ client: commands, sessionEnd: ends, report: (error) => deps.report(error), moves, departures, settle, requestBytes: options.requestBytes ?? defaultRequestBytes })
 
   // The batch's commands, read once in the dispatch's transaction: the members of the organizations a channel record
   // reaches, which move with it, then those who left them whose departure is still counted, and which open channels'
-  // records the anonymous role reads as they stand now, after every change of the batch. The departures no later
-  // dispatch needs go.
+  // records the anonymous role reads as they stand now, after every change of the batch. Presence reads only which
+  // organizations hear of it, never their members. The departures no later dispatch needs go.
   const onChanges = async (trx: Db, batch: readonly ResourceChange[]) => {
     const reached = await organizationAudience(trx, models, organizations, batch)
     const left = organizations ? await departuresOf(trx, organizationsNoticed(models, batch)) : new Map<string, string[]>()
     const open = await publicChannels(deps.registry, (entry, keys) => readableKeys(deps, trx, anonymousSession(), entry, keys), openChannels(models, batch))
     const people = presencePeople(models, batch)
-    const present = mergedAudience(await coMembers(trx, models, people), await organizationCoMembers(trx, models, organizations, people))
+    const present = { coMembers: await coMembers(trx, models, people), organizations: await presenceOrganizations(trx, models, organizations, people) }
     await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left), ...presenceCommands(models, batch, present)])
     if (organizations) await pruneDepartures(trx, changes)
   }
@@ -77,21 +77,25 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
   // The resources whose changes the relay notices, which pages then hear of from it.
   const noticed = [...models.placements.keys()].sort()
 
-  // What `/meta` names for pages: the noticed resources, and where presence is read, never the reports' key.
-  const meta = { resources: noticed, ...(models.presence && { presence: { resource: models.presence.model.name, user: models.presence.user, status: models.presence.status, at: models.presence.at } }) }
+  // The resources whose records' calls the relay carries: the channel resources with members, as `callsCommands` publishes on no other.
+  const callResources = [...models.channels].filter(([, channel]) => hasMembers(channel)).map(([name]) => name).sort()
+
+  // What `/meta` names for pages: the noticed resources, those whose calls the relay carries, and where presence is read,
+  // never the reports' key.
+  const meta = { resources: noticed, calls: callResources, ...(models.presence && { presence: { resource: models.presence.model.name, user: models.presence.user, status: models.presence.status, at: models.presence.at } }) }
 
   // Tells these people's pages on `people` that their access or rings changed, through the relay's ordered sends.
   const tellPeople = (db: Db, userIds: readonly string[], event: PeopleEvent) => jobs.queue(db, peopleCommands(crypto.randomUUID(), userIds, event))
 
-  // Tells the pages on a record's channel its calls changed, through the relay's ordered sends.
-  const announceCalls = (db: Db, record: { resource: string; key: string }) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record))
+  // Tells the pages on a record's channel its calls changed, through the relay's ordered sends, for a record of `resources`.
+  const announceCalls = { resources: new Set(callResources), announce: (db: Db, record: { resource: string; key: string }) => jobs.queue(db, callsCommands(models, crypto.randomUUID(), record)) }
 
   // The join of a supabase-js topic's channel, for the callers that `caller` resolves from their key and access token.
   const supabaseJoin = (caller: (request: Request) => Promise<Caller>) =>
     supabaseJoinRoutes({ caller, access: channelAccess({ db: deps.db, statementTimeoutMs: deps.statementTimeoutMs }), sessions: commands.sessions, ticketKey: options.ticketKey, report: (error) => deps.report(error) })
 
   // The broadcast API's broadcasts, on to the relay's channels of their supabase-js topics.
-  const supabaseBroadcasts = relayBroadcasts(commands.send, (error) => deps.report(error))
+  const supabaseBroadcasts = relayBroadcasts(commands.send)
 
   return { jobs: jobs.jobs, onChanges, meta, tellPeople, announceCalls, supabaseJoin, supabaseBroadcasts, routes: () => ticketRoutes({ deps, options, models, organizations, jobs, sessionEnd: ends }), ...(options.presence && models.presence && { presenceRoutes: presenceApp(options.presence.key, models.presence) }) }
 }

@@ -132,13 +132,47 @@
       ]
     },
     "apiKeys": {
-      "description": "The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and the\nRealtime-compatible `/api/sb/realtime/v1` and the Storage-compatible `/api/sb/storage/v1` (see `ApiKeysOptions`); default `PROTOBASE_PUBLISHABLE_KEY` and\n`PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.",
+      "description": "The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and\nthe Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves them (see `ApiKeysOptions`); default\n`PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.",
       "anyOf": [
         {
           "const": false
         },
         {
           "$ref": "#/definitions/ApiKeysOptions"
+        }
+      ]
+    },
+    "supabaseApi": {
+      "description": "The Supabase-compatible API at `/api/sb`, off by default (see `SupabaseApiOptions`): `true` serves it, and\n`{ rpc: [...] }` also lets `rpc()` call the functions of the `public` schema it names. API keys alone do not turn it on.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rpc": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/definitions/EnvValue"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -717,8 +751,38 @@
       },
       "additionalProperties": false
     },
+    "documents": {
+      "description": "The renderers of the app's documents (`document()` exported from the config), by package name, each drawing the\ndocuments of one root block, such as `@protobase/documents/server` for `<Document>`.",
+      "type": "object",
+      "properties": {
+        "renderers": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "required": [
+        "renderers"
+      ],
+      "additionalProperties": false
+    },
     "realtime": {
-      "description": "How the record channels and supabase-js's Realtime are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
+      "description": "How the record channels are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
       "$ref": "#/definitions/RealtimeOptions"
     },
     "notifications": {
@@ -6234,6 +6298,27 @@
     "JobDeclaration": {
       "type": "object",
       "properties": {
+        "roles": {
+          "description": "The roles it reads records as through `documents`, such as `['accountant']`. Default none.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
         "maxAttempts": {
           "description": "Tries before the job is kept as failed, listed in the admin app. Default 10.",
           "anyOf": [
@@ -6979,6 +7064,17 @@
         "presence": {
           "description": "Turns on presence: the relay reports who is online, away or offline, and the app keeps it in this resource.",
           "$ref": "#/definitions/RelayPresence"
+        },
+        "requestBytes": {
+          "description": "The relay's request limit for the app, its `limits.request_bytes`: a join or leave goes in requests within it, and\na notice over it, or a join or leave of someone whose request alone is, which the relay would refuse, is dropped and\nreported where it is queued. 65536 by default, at most 524288.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
         },
         "notices": {
           "description": "`false`: no change of a record is noticed on the channels, which then carry their members' events and who is in\nthem alone, and pages follow the records over live queries, as they do the resources of no channel. On by default.",

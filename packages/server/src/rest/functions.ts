@@ -55,14 +55,22 @@ export const chooseFunction = (name: string, candidates: readonly FunctionInfo[]
   })
   const matches: Call[] = byName.length > 0 ? byName.map((info) => ({ info, by: 'name', args: info.inputs.map((input) => input.name).filter((arg) => given.includes(arg)) })) : candidates.filter(takesBody).map((info) => ({ info, by: 'body' }))
   if (matches.length === 1) return matches[0]!
-  const signature = given.length === 0 ? `public.${name} without parameters` : `public.${name}(${listed(given)})`
   if (matches.length > 1) {
     const overloads = matches.map((match) => `public.${name}(${match.info.inputs.map((input) => `${input.name} => ${input.type}`.trim()).join(', ')})`)
     throw restError(300, 'PGRST203', `Could not choose the best candidate function between: ${overloads.join(', ')}`, null, 'Try renaming the parameters or the function itself in the database so function overloading can be resolved')
   }
+  throw functionNotFound(name, given, candidates)
+}
+
+/**
+ * PostgREST's 404 (PGRST202) for a call with these argument names that none of `candidates` takes: with none, the
+ * answer for a function that does not exist, which names nothing of any.
+ */
+export const functionNotFound = (name: string, given: readonly string[], candidates: readonly FunctionInfo[]) => {
+  const signature = given.length === 0 ? `public.${name} without parameters` : `public.${name}(${listed(given)})`
   const searched = given.length === 0 ? `public.${name} without parameters` : `public.${name} with parameters ${listed(given)}`
   const hint = candidates[0] ? `Perhaps you meant to call the function public.${name}(${candidates[0].inputs.map((input) => input.name).join(', ')})` : null
-  throw restError(404, 'PGRST202', `Could not find the function ${signature} in the schema cache`, `Searched for the function ${searched} or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.`, hint)
+  return restError(404, 'PGRST202', `Could not find the function ${signature} in the schema cache`, `Searched for the function ${searched} or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.`, hint)
 }
 
 /**

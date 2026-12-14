@@ -1,9 +1,9 @@
 ---
 title: Supabase client API
-description: The PostgREST-compatible /api/sb/rest/v1 that supabase-js's from() and rpc() call, under the tables' RLS policies.
+description: The PostgREST-compatible /api/sb/rest/v1 that supabase-js's from() and rpc() call, once supabaseApi turns it on, under the tables' RLS policies and the functions it lists.
 ---
 
-An app with API keys also serves `/api/sb/rest/v1`, the API that supabase-js's `from()` and `rpc()` call. An app moved from Supabase keeps its data calls: point the client at the app's `/api/sb` and give it the publishable key.
+An app that turns on its Supabase-compatible API serves `/api/sb/rest/v1`, the API that supabase-js's `from()` and `rpc()` call. An app moved from Supabase keeps its data calls: point the client at the app's `/api/sb` and give it the publishable key.
 
 ```ts
 import { createClient } from '@supabase/supabase-js'
@@ -12,9 +12,24 @@ const supabase = createClient('https://my-app.example.com/api/sb', 'sb_publishab
 const { data, error } = await supabase.from('todos').select('id, title').eq('done', false).order('id')
 ```
 
+## Turning it on
+
+The API is off until `supabaseApi` in `protobase.config.ts` turns it on. API keys alone, in the config or the environment, do not.
+
+```ts
+export default defineConfig({
+  supabaseApi: { rpc: ['take_inventory_items'] },
+})
+```
+
+- `supabaseApi: true` serves everything under `/api/sb`: this API, [Realtime](/reference/supabase-realtime/), [Storage](/reference/supabase-storage/), [Auth](/reference/auth/#supabase-js-and-supabasessr) and the [functions](/guides/api-functions/#functions-moved-from-supabase) with `supabase: true`. Its `rpc()` calls no function.
+- `supabaseApi: { rpc: [...] }` serves the same, and `rpc()` may call the functions of the `public` schema named there. See [Functions](#functions).
+
+While it is off, every request under `/api/sb` answers `404` and names the setting, in the shape its client reads: here PostgREST's `{ code: 'PGRST125', message, hint }`, with the setting in `hint`. A function with `supabase: true` stops the app at start, since nothing would answer for it. [`protobase import supabase`](/reference/cli/#import-supabase) turns the API on, and lists in `rpc` the functions the Supabase project let `anon` or `authenticated` execute.
+
 ## Keys and roles
 
-The keys are `apiKeys` in `protobase.config.ts`, `{ publishable_key, secret_key }`, or else `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `apiKeys: false`, the app serves no `/api/sb/rest/v1`. Each request sends a key in the `apikey` header, and runs in one transaction as:
+The keys are [`apiKeys`](/reference/config/api/#apikeys) in `protobase.config.ts`, `{ publishable_key, secret_key }`, or else `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `apiKeys: false`, `/api/sb/rest/v1`, `/api/sb/realtime/v1` and `/api/sb/storage/v1` answer `404` and name the keys. Each request sends a key in the `apikey` header, and runs in one transaction as:
 
 | The request sends | It runs as |
 | --- | --- |
@@ -22,9 +37,35 @@ The keys are `apiKeys` in `protobase.config.ts`, `{ publishable_key, secret_key 
 | either key and a user's access token from [`/api/sb/auth/v1`](/reference/auth/#supabase-js-and-supabasessr) | `authenticated` |
 | the secret key | the app's own role, which owns the tables |
 
-The transaction sets the role with `SET LOCAL ROLE` and the token's claims in `request.jwt.claims` and `request.jwt.claim.sub`, so Supabase's `auth.uid()`, `auth.role()` and `auth.jwt()` work, and the tables' RLS policies decide what the request may read and write. The resources' access rules (`.access(...)`) do not apply here: a table needs its own grants and policies, and one without a grant to `anon` or `authenticated` refuses them. The `role` claim is the database role, as on Supabase. The database needs the `anon` and `authenticated` roles, and the app's role must be allowed to `SET ROLE` to them.
+The transaction sets the role with `SET LOCAL ROLE` and the token's claims in `request.jwt.claims` and `request.jwt.claim.sub`, so Supabase's `auth.uid()`, `auth.role()` and `auth.jwt()` work, and the tables' RLS policies decide what the request may read and write. The `role` claim is the database role, as on Supabase, never the user's roles in the app. The database needs the `anon` and `authenticated` roles, and the app's role must be allowed to `SET ROLE` to them.
 
 `/api/sb/rest/v1` serves the tables the app declares as resources, in the `public` schema, under their table names. Any other table is `404`, and so is a table of the auth store, such as its sessions, memberships, invitations and personal access tokens, under the names the app gives them, even when a resource is over it.
+
+## Security model
+
+Only the database guards this API: the grants of `anon` and `authenticated` and the tables' RLS policies. A request with the secret key runs as the app's own role, which owns the tables, so neither limits it: an owner passes RLS unless a table sets `force row level security`, and a superuser or a role with `bypassrls` passes it even then. Keep the secret key on servers. The resources' access rules (`.access(...)`) and the app's roles do not apply here, and Protobase grants `anon` and `authenticated` nothing and turns on no RLS of its own. A table needs its own grants and policies: one `anon` and `authenticated` hold no privilege on refuses them, and one they hold a privilege on without RLS lets them read and write every row. What they hold counts their grants by name, those to `PUBLIC`, which every role has, and those to roles they are members of: check a table with `has_table_privilege('anon', 'public.<table>', 'select, insert, update, delete')`, true when they hold any of them, not only its grants to them by name, and its columns with `has_any_column_privilege('anon', 'public.<table>', 'select, insert, update')`, since a grant on a column, such as `grant select (email) on public.accounts to anon`, lets them read or write that column while `has_table_privilege` says no. Turn on RLS on every table they hold a privilege on, on the table or on any of its columns.
+
+A view runs as its owner, so the RLS of the tables it reads limits it only by what its owner may read: a view of tables its owner owns shows `anon` and `authenticated` every row, unless a table sets `force row level security`, and a view whose owner is a superuser or has `bypassrls` shows them every row even then. On Postgres 15 and later, create a view they may read `with (security_invoker = true)`: it then reads as the caller, who needs the grants on its tables, and their policies apply. That holds for each view on its own: an invoker view over an ordinary one still shows what the inner view's owner may read, so check every view in the chain and make the inner ones `security_invoker` too. Otherwise grant them only a view they may read in full.
+
+## Functions
+
+`rpc()` calls only the functions of the `public` schema that `supabaseApi.rpc` names, by name, every overload of each. Any other name answers `404` `PGRST202`, as a function that does not exist, without asking the database whether one does.
+
+A named function still runs as the caller's role, so that role needs `EXECUTE` on it, by a grant to it or to a role it is a member of:
+
+```sql
+grant execute on function public.take_inventory_items(integer) to authenticated;
+```
+
+Postgres gives `PUBLIC`, and so `anon` and `authenticated`, `EXECUTE` on every new function. With the API on, the `function_privileges` [schema module](/reference/cli/#migration), which `protobase migration` records and `protobase migrate` applies, takes it away: it revokes `EXECUTE` from `PUBLIC` on the functions and procedures of the `public` schema the app's role owns, and from the app's role's default privileges, so no function it makes later is executable by `PUBLIC` through them. A default the app's role added for the `public` schema alone, which Postgres adds to the global one, goes too; one it added for another schema stays, so a function it makes there later is executable by `PUBLIC`: list them with `select defaclnamespace::regnamespace, defaclacl from pg_default_acl where defaclrole = current_user::regrole and defaclobjtype = 'f'`, and revoke one with `alter default privileges in schema <name> revoke execute on functions from public;`. A function the app's role owns keeps it for that role; another role calls one only when it holds `EXECUTE`, by a grant to it or to a role it is a member of, and so do the functions an RLS policy, a view, a column default or another function calls as `anon` or `authenticated`, which `rpc` need not list. The module is never undone: turning the API off keeps the grants as they are.
+
+The module changes only the role `protobase migrate` connects as, which must be the role that owns the app's functions: run as a superuser or another role, it takes `EXECUTE` from `PUBLIC` on none of the app's functions, so a listed one answers `anon` as well as `authenticated`; check them then with the query below and revoke it yourself. Unlisted names stay unreachable either way. A function another role owns, or makes later, such as one a superuser creates in a migration run as itself, keeps that role's privileges and default privileges, which give `PUBLIC` `EXECUTE` unless that role revoked them. Listed in `rpc`, such a function answers `anon` as well as `authenticated`. Make the app's functions as the app's role, or check one with `has_function_privilege('anon', 'public.<name>(<argument types>)', 'execute')`.
+
+A `security definer` function runs as its owner, past the tables' RLS: name one in `rpc` only for what anyone it is granted to may do, and give it its own `search_path`.
+
+The functions of extensions the framework installs into `public`, such as pg_trgm's, lose `PUBLIC`'s `EXECUTE` only when the app's role owns them, and `rpc()` reaches none of them unless `supabaseApi.rpc` names it.
+
+<gap>Extensions the framework installs, such as pg_trgm, cannot live outside the `public` schema because installing them into a schema of their own is not implemented.</gap>
 
 ## What it understands
 
@@ -35,7 +76,7 @@ The transaction sets the role with `SET LOCAL ROLE` and the token's claims in `r
 - `Prefer: count=exact|planned|estimated`, with the count in `Content-Range` and `206` for part of the rows.
 - `Prefer: return=minimal|representation`, `resolution=merge-duplicates|ignore-duplicates`, `missing=default`, and `on_conflict` and `columns`.
 - `.single()` and `.maybeSingle()`, through `Accept: application/vnd.pgrst.object+json`.
-- `rpc/<function>` by POST and by GET, which runs read-only. A function returning rows takes `select`, filters, `order`, a range and a count.
+- `rpc/<function>` by POST and by GET, which runs read-only, for the [functions](#functions) `supabaseApi.rpc` names. A function returning rows takes `select`, filters, `order`, a range and a count.
 
 Not yet:
 
@@ -77,4 +118,4 @@ The column of an [encrypted field](/reference/data-config/#encrypted-fields) hol
 
 ## Errors
 
-Errors come back as PostgREST sends them, `{ code, details, hint, message }`. A database error keeps its Postgres code, message, detail and hint, with PostgREST's status: an RLS refusal (`42501`) is `401` for `anon` and `403` for others, a duplicate (`23505`) `409`, a function that writes called by GET (`25006`) `405`. `.single()` on no or several rows is `406` `PGRST116`, an unknown table `404` `PGRST205`, an unknown function `404` `PGRST202`, an embed without a relationship `400` `PGRST200` and one with several `300` `PGRST201`, and a missing or wrong key or token `401` `PGRST301`.
+Errors come back as PostgREST sends them, `{ code, details, hint, message }`. A database error keeps its Postgres code, message, detail and hint, with PostgREST's status: an RLS refusal (`42501`) is `401` for `anon` and `403` for others, a duplicate (`23505`) `409`, a function that writes called by GET (`25006`) `405`. `.single()` on no or several rows is `406` `PGRST116`, an unknown table `404` `PGRST205`, an unknown function or one `supabaseApi.rpc` does not name `404` `PGRST202`, an embed without a relationship `400` `PGRST200` and one with several `300` `PGRST201`, and a missing or wrong key or token `401` `PGRST301`.

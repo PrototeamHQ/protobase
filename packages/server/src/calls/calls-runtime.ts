@@ -32,8 +32,8 @@ export type CallsRuntimeInput = {
   organizationOf?: OrganizationOf
   /** The rings of calls, which joins with a `ring` start. */
   rings?: Ringer
-  /** Tells the record's readers its calls changed, such as on the record's channel. */
-  announce?: (record: CallRecord, items: CallItem[]) => Promise<void>
+  /** Tells the record's readers its calls changed, such as on the record's channel, without them: they read them again. */
+  announce?: (record: CallRecord) => Promise<void>
 }
 
 /** How often the calls this process serves, and the records its pages follow, are read. */
@@ -63,15 +63,10 @@ export const callsRuntime = ({ db, timeoutMs, options, report, store: given, gue
   let timer: ReturnType<typeof setTimeout> | undefined
   let reads = 0
 
-  // The record's calls, as they are now, to its readers; a failure is reported and the next change tells them again.
+  // Tells the record's readers its calls changed; a failure is reported and the next change tells them again.
   const changed = (records: readonly CallRecord[]) => {
     if (!announce) return
-    for (const record of records) {
-      void store
-        .recordCalls([record])
-        .then((found) => announce(record, found.get(recordId(record)) ?? []))
-        .catch(report)
-    }
+    for (const record of records) void announce(record).catch(report)
   }
   const sweep = async () => {
     changed(await store.sweep())

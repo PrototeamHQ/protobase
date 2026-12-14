@@ -9,15 +9,15 @@ const ids = (app: ModuleApp) => Object.keys(neededModules(app))
 const app = (models: ModuleApp['models'], rest: Partial<ModuleApp> = {}): ModuleApp => ({ models, views: [], jobs: [], signIn: false, ...rest })
 
 describe('neededModules', () => {
-  it('needs the jobs schema for jobs of the app, comments, AI fields, live reads and time rollups, which jobs serve', () => {
+  it('needs the jobs schema for jobs of the app, comments, AI fields and time rollups, which jobs serve', () => {
     expect(ids(app([tickets.toModel()]))).toEqual([])
     expect(ids(app([tickets.toModel()], { jobs: [{}] }))).toEqual(['jobs'])
     expect(ids(app([tickets.comments().toModel()]))).toEqual(['jobs', 'comments'])
     const summarised = resource('tickets').table('tickets').fields({ id: f.integer(), title: f.text(), summary: f.text().optional().ai({ prompt: 'Sum up {{title}}' }) }).primaryKey((r) => r.id)
     expect(ids(app([summarised.toModel()]))).toEqual(['jobs'])
     const thread = resource('thread').table('thread').fields({ id: f.text() }).primaryKey((r) => r.id).live({ reads: ['tickets'] })
-    // A live resource of an app without sign-in can move its visitors to the relay, which broadcasts reach.
-    expect(ids(app([tickets.toModel(), thread.toModel()]))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts', 'live_access'])
+    // A resource live from others captures nothing; without sign-in, the relay can still serve its visitors.
+    expect(ids(app([tickets.toModel(), thread.toModel()]))).toEqual(['jobs', 'realtime_broadcasts', 'live_access'])
     const readings = resource('readings').table('readings').fields({ id: f.bigint().readOnly(), taken_at: f.timestamp() }).primaryKey((r) => r.id)
     const hourly = resource('readings_hourly').table('readings_hourly').bucketsOf(readings, { time: (r) => r.taken_at, every: 'hour', by: () => [], late: '2 hours' })
     expect(ids(app([readings.toModel(), hourly.toModel()]))).toEqual(['jobs', 'computed'])
@@ -83,12 +83,18 @@ describe('neededModules', () => {
     const live = tickets.fields({ id: f.integer(), title: f.text(), members: f.json() }).live().toModel()
     const store = settingsStoreNames({})
     const relay = neededModules(app([live], { views: [view], signIn: true, authStore: store }))
-    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'notices', 'relay', 'realtime_broadcasts', 'live_access', 'limits'])
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'realtime_broadcasts', 'live_access', 'limits'])
     expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"', session_expires_at: '"expires_at"' })
     expect(relay.relay!.resources.members!.tickets).toMatchObject({ table: { name: 'tickets' }, input: { resource: 'tickets', table: '"tickets"', key: 'id', members: 'members', deleted: '' } })
     // Without sign-in the relay serves the live resource's visitors, and needs nothing of the database.
-    expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts', 'live_access'])
+    expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'realtime_broadcasts', 'live_access'])
     expect(ids(app([tickets.fields({ id: f.integer(), members: f.json() }).toModel()], { views: [view], signIn: true, authStore: store }))).toEqual(['limits'])
+  })
+
+  it('needs the relay without channels for an app with sign-in and a live resource, whose sign-outs end its live tokens', () => {
+    const relay = neededModules(app([tickets.live().toModel()], { signIn: true, authStore: settingsStoreNames({}) }))
+    expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'realtime_broadcasts', 'live_access', 'limits'])
+    expect(relay.relay!.resources).toEqual({ members: {} })
   })
 
   it("needs the relay for the channels the config declares, with no listed members, and nothing of it without the app's own sign-in", () => {
@@ -131,18 +137,21 @@ describe('neededModules', () => {
     expect(ids(app([tickets.toModel()]))).not.toContain('query')
   })
 
+  it("needs the functions' privileges, last, with the Supabase-compatible API, and not without it", () => {
+    expect(ids(app([], { supabaseApi: true, assistant: true }))).toEqual(['assistant', 'function_privileges'])
+    expect(ids(app([], { supabaseApi: false }))).toEqual([])
+  })
+
   it("needs the assistant schema, last, with the built-in assistant, whose conversations it keeps", () => {
     expect(ids(app([], { assistant: true }))).toEqual(['assistant'])
     expect(ids(app([], { readOnlyQueries: true }))).not.toContain('assistant')
   })
 
-  it('needs the calls schema and the notices table rings reach open pages through, in the schema events names', () => {
-    const calls = neededModules(app([], { calls: {}, events: { schema: 'events' } }))
-    expect(Object.keys(calls)).toEqual(['notices', 'calls', 'limits'])
-    expect(calls.notices).toEqual({ names: { schema: 'events' }, resources: {} })
+  it('needs the calls schema with calls', () => {
+    expect(ids(app([], { calls: {}, events: { schema: 'events' } }))).toEqual(['calls', 'limits'])
   })
 
-  it('needs the change capture for captured resources, with their triggers by resource, and the history and notices tables for history and live updates, in the schema events names', () => {
+  it('needs the change capture for captured resources, with their triggers by resource, and the history table for history, in the schema events names', () => {
     expect(neededModules(app([tickets.toModel()]))).toEqual({})
     const withEvents = tickets.events((e) => e.crud())
     const targets = neededModules(app([withEvents.toModel()], { events: { schema: 'events' } }))
@@ -151,8 +160,7 @@ describe('neededModules', () => {
     expect(targets.changes!.names).toEqual({ schema: 'events' })
     expect(targets.changes!.resources.triggers!.tickets).toMatchObject({ table: { name: 'tickets' } })
     expect(Object.keys(neededModules(app([withEvents.history().toModel()])))).toEqual(['jobs', 'changes', 'history'])
-    expect(Object.keys(neededModules(app([tickets.live().toModel()])))).toEqual(['jobs', 'changes', 'notices', 'realtime_broadcasts', 'live_access'])
-    expect(neededModules(app([tickets.live().toModel()])).notices).toEqual({ names: { schema: 'changes' }, resources: {} })
+    expect(Object.keys(neededModules(app([tickets.live().toModel()])))).toEqual(['jobs', 'changes', 'realtime_broadcasts', 'live_access'])
   })
 
   it("keeps the triggers of a resource no longer captured only to follow it, and gives a captured resource's table to it alone", () => {

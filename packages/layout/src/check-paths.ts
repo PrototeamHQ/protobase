@@ -1,6 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { embeddedFilterFields, templatePlaceholders, wholePlaceholder } from '@protobase/schema/internal'
 import { equalitySlots } from './filter-slots'
+import { intlProps } from './inline-fields'
 import { defaultSource } from './list-blocks'
 import type { LayoutChild, LayoutNode, LayoutValue } from './node'
 import { resolveScopePath, type ScopeResolution } from './scope-lookup'
@@ -25,7 +26,7 @@ export type PathFindings = { problems: string[]; warnings: string[] }
 const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order', 'columns', 'perPage', 'limit', 'pagination', 'fields']
 
 /** Props drawn as text, which read any path. */
-const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse']
+const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename']
 
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
 const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
@@ -75,6 +76,9 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   for (const prop of displayProps) {
     const value = node.props[prop]
     if (typeof value === 'string') for (const path of templatePlaceholders(value)) resolve(prop, path)
+  }
+  for (const prop of intlProps) {
+    for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
   }
   // A dialog's function read and inputs are filled where they draw, from any path, `@form` and `@data` included
   for (const prop of formProps) {

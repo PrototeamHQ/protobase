@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
-import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type Translations } from '@protobase/layout'
+import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
 import { guestCallsPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
@@ -22,7 +22,8 @@ import { apiKeyCaller } from './api-keys/resolve-caller'
 import { withSupabaseCallers } from './api-keys/caller-session'
 import { jwtVerifier } from './auth/jwt'
 import { unauthorized } from './problem'
-import { realtimeApp } from './realtime/realtime-app'
+import { broadcastApi } from './realtime/broadcast-api'
+import { channelAccess } from './realtime/channel-access'
 import { realtimeHubs } from './realtime/realtime-hubs'
 import { channelRoutes } from './channels/channel-routes'
 import { channelSender } from './channels/channel-sender'
@@ -130,9 +131,6 @@ import { checkRecordBlocks } from './view-blocks'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
-import { liveRoutes } from './live/live-route'
-import { tableFeed } from './live/notice-feed'
-import { visibleNotices } from './live/visible-notices'
 import { createErrorHandler } from './error-handler'
 import { checkLabelProblems } from './check-labels'
 import { defaultStatementTimeoutMs } from './statement-timeout'
@@ -151,10 +149,14 @@ import { fieldDecrypter } from './encryption/decrypt-field'
 import { createEncryptionRuntime } from './encryption/runtime'
 import { toApiFunction, type FunctionSource } from './functions/define-function'
 import { callerRecords } from './functions/records'
+import { callerDocuments } from './documents/render-document'
 import { functionGate, shownGate } from './functions/function-gate'
 import { functionRoutes, noPersonalMail } from './functions/routes'
 import { functionCalls } from './functions/function-calls'
 import { supabaseFunctionRoutes } from './functions/supabase-routes'
+import { refuseSupabaseFunctions } from './supabase-api/refuse-supabase-functions'
+import { supabaseApiSettings } from './supabase-api/supabase-api-settings'
+import { apiOff, noApiKey, unservedRoutes } from './supabase-api/unserved-routes'
 import { upgradeAuthenticator } from './functions/upgrade-caller'
 import { localeSetting } from './locale/locale-option'
 import { acceptedTags, requestLocale } from './locale/request-locale'
@@ -180,6 +182,7 @@ import type { AdminOptions } from './admin-options'
 import type { Deps } from './deps'
 import type { ReplicaWatch } from './replica/watch-replica'
 import type { Admin, AdminEnv, Authenticator, DialogSource, PageSource, Session, ViewSource } from './types'
+import { checkDocuments } from './documents/check-documents'
 import { builtInResources } from './built-in-resources'
 import { unsubscribeLinks, unsubscribePath, unsubscribeSecret } from './mail/unsubscribe/unsubscribe-links'
 import { unsubscribeRoutes } from './mail/unsubscribe/unsubscribe-routes'
@@ -210,6 +213,10 @@ export type CreateAdminInput = {
   translations?: Translations
   /** The app's email templates (`defineTemplate(...)` exported from the config), which the workflow step `Send email` sends. */
   templates?: MailTemplate<object>[]
+  /** The app's documents (`document()` exported from the config), served at `<api>/<resource>/<key>/<name>` and checked here. */
+  documents?: Array<{ toModel(): DocumentModel }>
+  /** The renderers of the documents, each the default export of a package of `documents.renderers` (`DocumentRenderer`). */
+  documentRenderers?: unknown[]
   db: Db
   authenticate: Authenticator
   /** A Better Auth instance (see `createAuth`): its handler is mounted at `/api/auth`. */
@@ -234,7 +241,7 @@ export type CreateAdminInput = {
   webhooks?: WebhooksOptions
   /** Workflows made in the admin app and run on the app's jobs, from `workflows: {}` (see `WorkflowsOptions`). */
   workflows?: WorkflowsOptions
-  /** How `/api/sb/realtime/v1` and `/api/channels` are served: by one process or several, and whether SQL sends to channels (see `RealtimeOptions`). */
+  /** How `/api/channels` is served: by one process or several, and whether SQL sends to channels (see `RealtimeOptions`). */
   realtime?: RealtimeOptions
   /** Each user's devices and the endpoints that register them, from `notifications: {}` (see `NotificationsOptions`). */
   notifications?: NotificationsOptions
@@ -282,12 +289,12 @@ export type CreateAdminInput = {
   formsDifficulty?: Difficulty
   /** @internal The users comments name, mention and mail, which tests fake; from `auth` otherwise. */
   commentUsers?: CommentUsers
-  /** @internal Verifies a user's token on `/api/sb/rest/v1`, `/api/sb/realtime/v1` and `/api/sb/storage/v1` and gives its claims, which tests fake; those `/api/sb/auth/v1` signs otherwise. */
+  /** @internal Verifies a user's token on `/api/sb/rest/v1` and `/api/sb/storage/v1` and gives its claims, which tests fake; those `/api/sb/auth/v1` signs otherwise. */
   verifyToken?: (token: string) => Promise<JWTPayload>
   /**
    * The host's WebSocket upgrade, `@hono/node-server`'s `upgradeWebSocket`, the only one supported: function sockets use
-   * its `ws` socket's send callback and `bufferedAmount`. With it, functions accept sockets, and an app with keys and
-   * live resources serves supabase-js's Realtime at `/api/sb/realtime/v1/websocket`; without it, the app serves none.
+   * its `ws` socket's send callback and `bufferedAmount`. With it, functions accept sockets and record channels are
+   * served; without it, neither is.
    */
   upgradeWebSocket?: UpgradeWebSocket
   /**
@@ -309,7 +316,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -328,6 +335,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const mentions = withComments ? mentionJob(commentUsers, shownAppName(auth, globalThis.process?.env ?? {})) : undefined
   const registry = buildRegistry(resources)
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
+  const documentModels = documents.map((entry) => entry.toModel())
   const viewModels = views.map((view) => view.toModel())
   const userMenuModel = userMenu?.toUserMenuModel()
   // The page named `account` is the signed-in person's own, at `/-/account` rather than beside the others; the standard
@@ -361,6 +369,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
+  const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
     [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
     translations,
@@ -393,7 +402,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const sources = sourceOptions(options.sources, globalThis.process?.env ?? {})
   checkSourceNames(sources, { resources: registry.entries.map((entry) => entry.name), pages: pageModels.map((entry) => entry.name) })
   const apiKeys = apiKeySettings(options.apiKeys, globalThis.process?.env ?? {})
-  const servesKeys = Boolean(apiKeys.publishable || apiKeys.secret)
+  // `/api/sb` serves only when the config turns it on: the keys alone, which a platform may set for every app, do not.
+  const supabaseApi = supabaseApiSettings(options.supabaseApi)
+  const servesKeys = Boolean(supabaseApi && (apiKeys.publishable || apiKeys.secret))
   const encryption = createEncryptionRuntime({ models: registry.entries.map((entry) => entry.model), env: globalThis.process?.env ?? {} })
   const files = createFilesRuntime({ ...(filesOptions && { options: filesOptions }), ...(secret && { secret }), env: globalThis.process?.env ?? {}, models: registry.entries.map((entry) => entry.model), systemPath, storage: servesKeys })
   const table = webhooksOptions && webhookTable(webhooksOptions, auth)
@@ -404,7 +415,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const fill = withAiFields ? fillJob(() => deps) : undefined
   const accessOptions = { ...(options.roles && { roles: options.roles }), ...(options.defaultAccess && { defaultAccess: options.defaultAccess }) }
   const relayApp = { views: viewModels, models: appModels, signIn: Boolean(auth) }
-  const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp)
+  const relaySettings = appRelaySettings(realtime?.relay, globalThis.process?.env ?? {}, relayApp, (line) => console.log(line))
   // A list or record read of a live resource gives a live token on `Prefer: live` once the relay is set, which holds its
   // key, and the database holds an access id, which ends the token once a release changes the config code.
   const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, access: liveAccess, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
@@ -453,7 +464,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(calls && {
       calls: callsService(() => deps, calls, {
         tellRings: (ringDb: Db, userIds: readonly string[]) => personPages.rings(ringDb, userIds),
-        announce: (callsDb, record, items) => recordCalls(callsDb, record, items),
+        announce: (callsDb, record) => recordCalls(callsDb, record),
         notifications: Boolean(notifications),
         organizations: Boolean(auth?.organizations),
         ...(auth?.origins[0] && { origin: auth.origins[0] }),
@@ -461,11 +472,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
       }),
     }),
     ...(tokens && { liveTokens: tokens }),
+    ...(documentRegistry && { documents: documentRegistry }),
   }
 
   const relay = relaySettings && relayRuntime(relaySettings, auth, deps, changes)
-  // A person's pages hear that their access or rings changed on the relay's `people` channel, or from the live stream without the relay.
-  const personPages = pageNotices(changes, relay ? relay.tellPeople : undefined)
+  // A person's pages hear that their access or rings changed on the relay's `people` channel; without the relay, on their poll.
+  const personPages = pageNotices(relay ? relay.tellPeople : undefined)
   // A record's readers hear its calls changed on its relay channel, or on its own channel without the relay.
   const recordCalls = announceCalls(relay?.announceCalls, () => channels)
   // Sign-outs queue the close of their sockets once the app's database has the relay's trigger, the relay on or not.
@@ -520,8 +532,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const skip = (path: string) => answering.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
     const cors = apiCors({ own: ownOrigins, allowed: corsOrigins ?? [], skip })
     app.use(`${systemPath}/*`, cors)
-    // supabase-js on the app's other origins, or another website, calls `/api/sb` too.
-    if ((servesKeys || auth) && !supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
+    // supabase-js on the app's other origins, or another website, calls `/api/sb` too, and reads why it is not served.
+    if (!supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
   }
   if (auth) {
     app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), plugins: pluginsBeforeSignIn(plugins), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote }))
@@ -532,7 +544,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const answer = auth.organizations ? answerInOrganization(handler, sessionActiveOrganization(auth)) : handler
     app.on(['GET', 'POST'], `${authBasePath}/*`, async (c) => withoutSessionTokens(c.req.raw, await answer(c.req.raw)))
     // The same sign-in for supabase-js and @supabase/ssr, at the address and in the shape of Supabase's.
-    app.route(goTruePath, goTrueRoutes(auth))
+    if (supabaseApi) app.route(goTruePath, goTrueRoutes(auth))
     // On several origins, each says which origins may use the app's passkeys: all of them (Related Origin Requests).
     if (auth.origins.length > 1) app.get(webauthnPath, (c) => c.json({ origins: auth.origins }))
   }
@@ -561,14 +573,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   const upgradeAuthenticate = upgradeAuthenticator({ authenticate, ...(auth && { origins: auth.origins, sessionToken: betterAuthSessionToken(auth) }) })
   const decryptField = fieldDecrypter(deps)
-  // The broadcasts and presences of both realtime APIs, apart, through one relay with several processes.
+  // The broadcasts and presences of the record channels, through the database's relay with several processes.
   const hubs = realtimeHubs(deps, realtime, report)
   const channels = channelSender(registry, hubs.records.broadcasts)
-  // The notices table is there with a live resource or calls: the live stream reads it, and functions refresh pages through it.
-  // With the relay, pages take live updates over it and follow no live stream.
-  const noticed = appModels.some((model) => model.live) || deps.calls !== undefined
-  const refresh = liveRefresh(noticed ? (userIds) => personPages.refresh(db, userIds) : undefined)
-  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
+  // Functions refresh a person's pages on the relay, whose live queries their tokens are for.
+  const refresh = liveRefresh(relay ? (userIds) => personPages.refresh(db, userIds) : undefined)
+  const functionInput = { functions: apiFunctions, access: deps.accessOptions, db, scope, records: (session: Session) => callerRecords(deps, session), documents: (session: Session) => callerDocuments(deps, session), channels, live: refresh, decryptField, personalMailer: (auth && auth.personalMailOn && auth.personalMailer) || noPersonalMail, wake: () => wakeDispatch(deps), ...(deps.calls && { calls: deps.calls }) }
   const ownCalls = functionCalls(functionInput)
   app.route('/', functionRoutes({ ...functionInput, basePath: `${systemPath}/functions`, authenticate, onError, upgradeWebSocket, upgradeAuthenticate, report }))
   // Channels named by records, with presence and broadcasts, for whoever may read the record, a visitor too.
@@ -585,7 +595,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   // supabase-js's `functions.invoke`, admitted by the app's keys and the tokens of `/api/sb/auth/v1`.
   const verifyGoTrue = auth ? jwtVerifier(goTrueTokens({ auth })) : () => Promise.reject(unauthorized('This app signs no user tokens'))
-  app.route('/', supabaseFunctionRoutes({ functions: apiFunctions, db, scope, keys: apiKeys, caller: apiKeyCaller({ keys: apiKeys, verify: verifyGoTrue }), live: refresh, onError }))
+  if (supabaseApi) app.route('/', supabaseFunctionRoutes({ functions: apiFunctions, db, scope, keys: apiKeys, caller: apiKeyCaller({ keys: apiKeys, verify: verifyGoTrue }), live: refresh, onError }))
+  else refuseSupabaseFunctions(apiFunctions)
   app.route('/', batchRoute(deps, authenticate, meta))
   app.route('/', fileRoutes(deps, authenticate))
   // Before the system endpoints, which want a token for everything under them
@@ -618,33 +629,28 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const links = unsubscribe && unsubscribeLinks({ appUrl: unsubscribe.appUrl, path: unsubscribePath(systemPath), secret: unsubscribeSecret(secret) })
   if (links) app.route(unsubscribePath(systemPath), unsubscribeRoutes(links, (target) => recordUnsubscribe(db, target), locale))
   if (mailFeedback) app.route(mailFeedbackPath(systemPath), mailFeedbackApp(db, globalThis.process?.env ?? {}))
-  // The notices are read only while a page or channel listens.
-  const feed = tableFeed({ db, schema: changes, report })
   // supabase-js's `from()`, `rpc()`, `channel()` and `storage`, admitted by the app's keys and the tokens `/api/sb/auth/v1` signs.
-  if (supabaseCaller) {
+  if (supabaseApi && supabaseCaller) {
     const caller = supabaseCaller
-    // `from()` and `rpc()` under the tables' RLS.
-    app.route(restPath, restRoutes({ deps: { ...deps, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
-    // `postgres_changes` of the live resources under the tables' RLS, broadcasts and presence.
-    if (upgradeWebSocket) app.route(realtimePath, realtimeApp({ deps, feed, upgradeWebSocket, caller, report, hubs, ...(relay && { relayed: relay.supabaseBroadcasts }) }))
+    // `from()` under the tables' RLS, and `rpc()` of the functions the config names, under their grants.
+    app.route(restPath, restRoutes({ deps: { ...deps, rpc: supabaseApi.rpc, ...(auth && { storeTables: authStoreTables(auth) }) }, caller, report }))
+    // `channel()`'s broadcasts sent without joining, on to the relay's channels of their topics.
+    if (relay) app.route(`${realtimePath}/api/broadcast`, broadcastApi({ caller, access: channelAccess({ db, statementTimeoutMs: deps.statementTimeoutMs }), report, relayed: relay.supabaseBroadcasts }))
     // `storage` under the storage schema's RLS.
     if (files?.storage) {
       const storage = { db, statementTimeoutMs: deps.statementTimeoutMs, ...(deps.actorSetting && { actorSetting: deps.actorSetting }), store: files.providers[files.storage.provider]!.store, signer: files.signer, maxBytes: files.storage.maxBytes, caller }
       app.route(storagePath, storageRoutes({ deps: storage, report }))
     }
+  } else {
+    // Without the API, or without a key to admit its requests by, each of its clients reads why and what to set.
+    app.route(supabasePath, supabaseApi ? unservedRoutes(noApiKey, ['rest', 'realtime', 'storage']) : unservedRoutes(apiOff))
   }
-  // Before the live stream's guard, which wants a token for everything under the system path: the webhook address, the
-  // waiting Tasks' answers, the runners' calls and their install script take none.
+  // Before the workflows' guard, which wants a token for everything under it: the webhook address, the waiting Tasks'
+  // answers, the runners' calls and their install script take none.
   if (engine) app.route(hooksBase(systemPath), engine.routes.hooks())
   if (engine) app.route(`${systemPath}/workflows/tasks`, engine.routes.tasks())
   if (engine?.routes.runners) app.route(`${systemPath}/runners/v1`, engine.routes.runners())
   if (engine?.routes.runnerInstall) app.route(`${systemPath}/runners/install.sh`, engine.routes.runnerInstall())
-  // After `/api/sb`, which the guard's token check under the system path would otherwise stand before.
-  // Anyone who may read a live resource hears of its changes, a visitor of what the anonymous role reads too.
-  // With calls, the stream also tells each user's pages of the calls that ring them. An app with the relay serves no stream: its pages hear all of it over the relay.
-  if (noticed && !relay) {
-    app.route(systemPath || '/', guarded((live) => void live.route('/', liveRoutes(feed, (session) => visibleNotices(deps, session))), withAnonymous(authenticate, options.roles)))
-  }
   if (engine) app.route(`${systemPath}/workflows`, guarded((routes) => void routes.route('/', engine.routes.issue())))
   app.route(basePath, api)
   app.route(`${deps.systemPath}/meta`, metaApp)
@@ -660,5 +666,5 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { startRealtimePrune: prune, stopHolding, decryptField, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined)] : [])] })
+  return Object.assign(app, { startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), statusTables ? (jobDb, userIds) => onDoNotDisturb(jobDb, statusTables.statuses, userIds) : undefined)] : [])] })
 }

@@ -42,7 +42,14 @@ First record as applied, with the statements it gives for the import's, every ot
 
 ### API keys
 
-Unless `protobase.config.ts` sets `apiKeys`, add `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY` to `.env.example` with empty values: the user enters the keys, never you. Then point every `createClient` at the app's `/api/sb` with the publishable key, in place of the Supabase project's URL and anon key, reading both from the app's own settings, not the Supabase ones. See [Supabase client API](../protobase/references/reference/supabase-rest.md#keys-and-roles).
+The import turned on the Supabase-compatible API with `supabaseApi` in `protobase.config.ts`, its `rpc` listing the functions the Supabase project let `anon` or `authenticated` execute, and granted those roles by name what they could execute only through `PUBLIC` or a role they are members of, but no extension's functions: keep it on, and add a function to the list only when the app's own code calls it with `rpc()`. The app's role takes `PUBLIC`'s `EXECUTE` from the functions of `public` it owns, those of extensions installed there included, so compare what roles may execute on the Supabase database and on the migrated one with `has_function_privilege('<role>', '<function>(<argument types>)', 'execute')`, which takes procedures and aggregates too, for every overload of each name:
+
+- for `anon` and `authenticated`, each function, procedure and aggregate of `public` they can execute on either database, but of an extension's only those an RLS policy, a view, a column default or a function of the migrations calls, or the app's code calls with `rpc()`, such as `uuid_generate_v4()`;
+- for each other role both databases have, but Supabase's own, such as a reporting role, each function, procedure and aggregate of `public` it can execute on either database.
+
+Where a role could execute a function on Supabase and cannot on the migrated database, add a migration that grants it to that role by name, never to a role Supabase did not let execute it. Where a role can execute it on the migrated database and could not on Supabase, as when its owner is another role that left `PUBLIC` its `EXECUTE`, or a grant to the role or to a role it is a member of gives it, revoke `EXECUTE` on it from what gives it, `PUBLIC`, the role or that other role, and grant it by name to each role that could execute it on Supabase. A revoke takes back only the grants of the role it runs as, and a superuser's runs as the function's owner. So run it as the role that made the grant, which `aclexplode(proacl)` on `pg_proc` names as `grantor`; where that is not the owner, the owner or a superuser can instead take its grant option with `revoke grant option for execute on routine <function>(<argument types>) from <grantor> cascade`, which takes back every grant it made of that function. Write it in a migration when `protobase migrate` connects as that role, or else give the user the statements to run. Then check the same roles and functions again. The names the import listed in `rpc` are provisional: before the app serves the migrated database, take out each one whose overloads do not all match. List a name in `rpc` only once `anon` and `authenticated` can execute each of its overloads on the migrated database exactly where they could on Supabase, add a function the app's code calls with `rpc()` to `rpc`, and tell the user each function you granted or listed.
+
+When `protobase.config.ts` sets `apiKeys: false`, the app serves no key: ask the user to remove it before you change any client. For each of `publishable_key` and `secret_key` that `apiKeys` does not set, add its variable, `PROTOBASE_PUBLISHABLE_KEY` or `PROTOBASE_SECRET_KEY`, to `.env.example` with an empty value: the user enters the keys, never you. Then point every `createClient` at the app's `/api/sb` with the publishable key, in place of the Supabase project's URL and anon key, reading both from the app's own settings, not the Supabase ones. See [Supabase client API](../protobase/references/reference/supabase-rest.md#keys-and-roles).
 
 ### Sign-in
 
@@ -73,11 +80,16 @@ Each line is a pg_cron job, its schedule, its command and why it did not come ov
 
 ### Live tables
 
-Nothing to do but step 2 of the loop, which writes their capture triggers.
+Step 2 of the loop writes their capture triggers. The app serves no Realtime socket of its own, so its `supabase.channel(...).on('postgres_changes', ...)` listeners hear nothing as they are: move each to `realtime.channel(...)` of `createRealtimeClient` from `@protobase/client/realtime`, loaded with a dynamic import, with the same callbacks, and run the app with its realtime relay and the relay's changes service. A listener there follows one table of the `public` schema:
+
+- one of a whole schema, such as `{ event: '*', schema: 'public' }`, becomes one listener per table it needs, with `table`, such as `{ event: '*', schema: 'public', table: 'todos' }`;
+- one of another schema, such as `auth.users` or a storage table, has no replacement there: leave it, stop on it and ask the user what the page should do instead.
+
+See [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
 
 ### Realtime tables
 
-Give each table a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code). A table without a primary key needs one first, as a migration, only when the user agrees. See [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
+Give each table of the `public` schema a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code), then move those listeners to `@protobase/client/realtime` as for the live tables; a table of another schema, such as one in auth or storage, gets no resource, and its listeners stop you as for the live tables. A table without a primary key needs one first, as a migration, only when the user agrees. See [Live updates](../protobase/references/reference/live.md) and [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
 
 ### Vault secrets
 
@@ -107,7 +119,7 @@ For each, find what uses it: `grep -n '<extension>\|<schema>\.' db/migrations/*s
 ### To convert
 
 - A hypertable: a plain table, or one partitioned by time with a migration; its rows came over empty, so the user copies them from Supabase with `INSERT … SELECT`. Do not make them up.
-- A function in plv8, plls or plcoffee: rewrite it in plpgsql in a migration, keeping its name, arguments and result; or as a Protobase API function when nothing in SQL calls it.
+- A function in plv8, plls or plcoffee: rewrite it in plpgsql in a migration, keeping its name, arguments and result; or as a Protobase API function when nothing in SQL calls it. The import granted no role a function it left out, and the rewritten one starts without `PUBLIC`'s `EXECUTE`: before the app serves the database, compare it again as under [API keys](#api-keys), grant it to the roles that could execute it on Supabase, and put its name back in `rpc` once its overloads match. Take the name of one of `public` that became an API function out of `rpc`, unless another overload of it stays in SQL.
 
 ### HTTP triggers
 

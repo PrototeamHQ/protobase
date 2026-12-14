@@ -1,7 +1,7 @@
 import { templatePlaceholders } from '@protobase/schema/internal'
 import { isScopeField } from './check-condition'
 import { countedResource, parseCondition } from './condition'
-import { inlineFieldTypes } from './inline-fields'
+import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode, type LayoutValue } from './node'
 import { reads, type PlanContext, type Rows } from './plan-draft'
 import { sampleSlots } from './filter-slots'
@@ -53,7 +53,8 @@ export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, cont
     for (const path of paths) add(path, 'relations')
     for (const path of stored) add(path, 'stored')
   }
-  if (inlineFieldTypes.has(node.type) || node.type === 'Field' || node.type === 'Diff' || node.type === 'ArrayField') add(String(node.props.source), 'relations')
+  if (inlineFieldTypes.has(node.type)) for (const path of inlineFieldPaths(node)) add(path, 'relations')
+  if (node.type === 'Field' || node.type === 'Diff' || node.type === 'ArrayField') add(String(node.props.source), 'relations')
   if (node.type === 'Stat' && node.props.resource === undefined && typeof node.props.field === 'string') add(node.props.field, 'relations')
   if (node.type === 'Progress') for (const value of [node.props.value, node.props.max]) if (typeof value === 'string') add(value, 'relations')
 }

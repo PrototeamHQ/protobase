@@ -1,7 +1,10 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { writeTransaction } from '../transactions'
-import { messagesTableExists } from './database-broadcasts'
+
+// Whether the database has Supabase's `realtime.messages`, such as one moved from Supabase, read from the catalog alone.
+const messagesTableExists = async (db: Db) =>
+  (await sql<{ found: boolean }>`select to_regclass('realtime.messages') is not null as found`.execute(db)).rows[0]!.found
 
 /** Broadcast rows deleted in one statement at most. */
 export const pruneBatchSize = 1000
@@ -25,8 +28,8 @@ const deleteOldBroadcasts = (db: Db, statementTimeoutMs: number, limit: number) 
   })
 
 /**
- * Deletes the broadcast rows of `realtime.messages` more than 48 hours old, which no reader took because no socket was
- * open, in batches of `batchSize`; a database without `realtime.messages` has none.
+ * Deletes the broadcast rows of `realtime.messages` more than 48 hours old, which `realtime.send()` and
+ * `realtime.broadcast_changes()` write and nothing in the app takes, in batches of `batchSize`; a database without `realtime.messages` has none.
  */
 export const pruneBroadcasts = async (db: Db, statementTimeoutMs: number, batchSize = pruneBatchSize) => {
   if (!(await messagesTableExists(db))) return

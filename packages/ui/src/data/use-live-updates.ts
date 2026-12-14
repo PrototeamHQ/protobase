@@ -35,10 +35,10 @@ const readElsewhere = (cache: QueryCache, own: ReadonlySet<string>) =>
  * lists, records and counts of their resources. With the app's realtime relay, the resources it notices are heard of
  * from it by a signed-in person, only those of the channel an open conversation shows while one is open, and all of them read again once
  * after it reconnects or joins a channel the person was added to, such as a new direct message; the others over live
- * queries on the relay, or from `client.live` without it (`useFollowLive`); with the relay, those a conversation page
- * shows only over the live topics of its own queries (`ownQueryResources`), but while a query of another kind open on
- * the page reads one, which is then followed as a whole too. One live from others (`.live({ reads })`)
- * is read again on a poll with the relay, whose live queries follow tables only.
+ * queries on the relay, or on a poll without it (`useFollowLive`); with the relay, those a conversation page shows only
+ * over the live topics of its own queries (`ownQueryResources`), but while a query of another kind open on the page
+ * reads one, which is then followed as a whole too. One live from others (`.live({ reads })`) is read again on a poll
+ * with the relay too, whose live queries follow tables only.
  */
 export const useLiveUpdates = (meta: MetaData) => {
   const followLive = useFollowLive()

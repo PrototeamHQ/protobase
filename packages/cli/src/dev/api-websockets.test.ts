@@ -4,9 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { apiUpgrades, isApiWebSocket } from './api-websockets'
 
 describe('isApiWebSocket', () => {
-  it('takes realtime sockets and leaves the rest to Vite', () => {
-    expect(isApiWebSocket('/api/sb/realtime/v1/websocket?apikey=sb_publishable_x&vsn=1.0.0')).toBe(true)
-    expect(isApiWebSocket('/api/sb/realtime/v1/websocket')).toBe(true)
+  it('leaves the rest to Vite, the Realtime socket an earlier version served included', () => {
+    expect(isApiWebSocket('/api/sb/realtime/v1/websocket?apikey=sb_publishable_x&vsn=1.0.0')).toBe(false)
     expect(isApiWebSocket('/')).toBe(false)
     expect(isApiWebSocket('/?token=abc')).toBe(false)
     expect(isApiWebSocket('/api/sb/realtime/v1/websockets')).toBe(false)
@@ -41,7 +40,7 @@ describe('apiUpgrades', () => {
     const forward = vi.fn()
     let hosts: true | string[] = ['dev.example.com']
     const listen = apiUpgrades(() => hosts, forward)
-    for (const url of ['/api/functions/chat', '/api/sb/realtime/v1/websocket']) {
+    for (const url of ['/api/functions/chat', '/api/channels']) {
       const refused = upgrade(url, 'evil.example')
       listen(refused.request, refused.socket, Buffer.alloc(0))
       expect(refused.socket.end).toHaveBeenCalledWith('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')

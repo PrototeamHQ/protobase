@@ -38,6 +38,11 @@ describe('field components on the web', () => {
     expect(html(node('Text', {}, ['Bike: ', node('TextField', { source: 'bike' })]))).toBe('<p>Bike: <span>Gazelle Tour</span></p>')
   })
 
+  it('put their classes on their own span, a DateRangeField too, so a Text stays one line', () => {
+    const range = node('DateRangeField', { source: 'due_on', to: 'due_on', className: 'font-bold' })
+    expect(html(node('Text', {}, ['Due ', range]))).toBe('<p>Due <span class="font-bold">15/02/2026</span></p>')
+  })
+
   it('format a number and a date as react-admin does, in the reader’s locale', () => {
     expect(html(node('NumberField', { source: 'quote', options: { style: 'currency', currency: 'EUR' } }))).toBe('<span><span class="tabular-nums">€1,200.50</span></span>')
     expect(html(node('DateField', { source: 'due_on' }))).toBe('<span><time dateTime="2026-02-15">15/02/2026</time></span>')
@@ -46,6 +51,11 @@ describe('field components on the web', () => {
   it('show emptyText for an empty value, and nothing without it', () => {
     expect(html(node('TextField', { source: 'note', emptyText: 'none' }))).toBe('<span>none</span>')
     expect(html(node('TextField', { source: 'note' }))).toBe('')
+  })
+
+  it('show the one end a period has, and emptyText only when it has neither', () => {
+    expect(html(node('DateRangeField', { source: 'note', to: 'due_on', emptyText: 'none' }))).toBe('<span>15/02/2026</span>')
+    expect(html(node('DateRangeField', { source: 'note', to: 'note', emptyText: 'none' }))).toBe('<span>none</span>')
   })
 
   it('draw a true boolean as the check mark tables show', () => {

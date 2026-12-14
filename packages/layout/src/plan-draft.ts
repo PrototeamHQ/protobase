@@ -13,6 +13,8 @@ export type PlanContext = {
   slots: Slots
   problems: string[]
   warnings: string[]
+  /** Each read holds every record it finds, not a page of them, as a document draws them all. */
+  complete?: boolean
 }
 
 /** The read of each record of the stack, by its place in it; `undefined` for an `ArrayField` item, which no read holds. */

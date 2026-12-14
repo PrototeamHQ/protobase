@@ -44,7 +44,7 @@ beforeAll(async () => {
     authenticate: testAuthenticator,
     verifyToken: jwtVerifier({ keys: async () => signingKey, algorithms: ['HS256'] }),
     files: { providers: { private: localFiles({ dir: files.dir }) }, secret: 'storage-test-files-secret' },
-    options: { apiKeys: { publishable_key: publishable, secret_key: secret } },
+    options: { supabaseApi: true, apiKeys: { publishable_key: publishable, secret_key: secret } },
   })
 })
 afterAll(() => files.remove())

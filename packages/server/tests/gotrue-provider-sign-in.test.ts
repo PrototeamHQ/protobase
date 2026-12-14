@@ -63,7 +63,7 @@ const serve = async ({ baseURL = origin } = {}) => {
   })
   await createUser(auth, { email, password })
   const { adapter } = await auth.$context
-  const served = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth })
+  const served = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth, options: { supabaseApi: true } })
   // Mail goes out after the answer: wait for the code mailed to `to`.
   const codeFor = async (to: string) => {
     await expect.poll(() => sent.some((mail) => mail.to === to), { timeout: 10_000 }).toBe(true)
