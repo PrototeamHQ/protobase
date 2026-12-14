@@ -11,6 +11,8 @@ import { WidgetPart } from '../field-types/widget-part'
 import { ValueBadge } from '../value-badge'
 import { Markdown } from '../../markdown/markdown'
 import { isMarkdown } from '../../markdown/markdown-hint'
+import { Html } from '../../html/html'
+import { isHtml } from '../../html/html-hint'
 import { ContactLink } from '../../live/contact-link'
 import { contactFormat } from '../../live/contact-links'
 import { linkTextOf, type RelationLabels } from '../../live/link-text'
@@ -70,7 +72,7 @@ type ShownValueProps = {
 /**
  * A stored value as the view's `hints` show it, with no field type's display: a dash when empty, names for relations,
  * badges in the view's `valueColors` for enums and the `badge` format, a mail sender as `Name <address>` when it is the reader's, timestamps as the `relative` format says, JSON
- * written out whole, an address as a link showing `linkText` when given and a file as a link to its download, or to its
+ * written out whole, markdown rendered, HTML sanitised, an address as a link showing `linkText` when given and a file as a link to its download, or to its
  * viewer (`fileViewers`) when given its `model` and `record`.
  */
 export const ShownValue = ({ field, value, hints, relationLabel, linkText, model, record }: ShownValueProps) => {
@@ -87,6 +89,7 @@ export const ShownValue = ({ field, value, hints, relationLabel, linkText, model
     )
   }
   if (isMarkdown(field, hints)) return <Markdown source={String(value)} />
+  if (isHtml(field, hints)) return <Html source={String(value)} />
   if (field.type === 'json') return <JsonBlock value={value} />
   if (field.type === 'mail_sender') return <MailSenderValue value={String(value)} />
   const text = displayValue(field, value, hints)

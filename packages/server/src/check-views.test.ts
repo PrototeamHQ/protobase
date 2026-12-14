@@ -105,6 +105,16 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [written])).toThrow('View "payments": markdown "method" needs a text field, not enum')
   })
 
+  it('takes HTML on a text field only, and not with markdown', () => {
+    const html = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.html() }))
+    expect(() => checkViews(registry, [html.toModel()])).not.toThrow()
+    const written = view<typeof payments>('payments').toModel()
+    written.fields = { method: { html: true } }
+    expect(() => checkViews(registry, [written])).toThrow('View "payments": html "method" needs a text field, not enum')
+    written.fields = { reference: { markdown: true, html: true } }
+    expect(() => checkViews(registry, [written])).toThrow('View "payments": "reference" is markdown or HTML, not both')
+  })
+
   it("refuses a field type of the app's plugins on a field of a storage type it does not show, and trusts unknown ones", () => {
     const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }), method: r.method.widget('chips') })).toModel()
     expect(() => checkViews(registry, [shown], [], { iban: ['text'] })).not.toThrow()

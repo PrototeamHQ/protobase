@@ -502,6 +502,11 @@ describe('view builder', () => {
     expect(hinted.fields).toEqual({ title: { markdown: true } })
   })
 
+  it('carries HTML as a field hint', () => {
+    const hinted = view<typeof article>('article').fields((r) => ({ title: r.title.html() })).toModel()
+    expect(hinted.fields).toEqual({ title: { html: true } })
+  })
+
   it('takes a tone or a hex colour per value, and refuses anything else', () => {
     const toned = view<typeof article>('article').fields((r) => ({ status: r.status.valueColors({ draft: 'neutral', live: 'green' }).valueColors({ live: '#00a651' }) })).toModel()
     expect(toned.fields).toEqual({ status: { valueColors: { draft: 'neutral', live: '#00a651' } } })

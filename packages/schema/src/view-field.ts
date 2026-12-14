@@ -90,6 +90,17 @@ export class FieldView<N extends string = string, V = unknown> {
     return this.with({ markdown: true })
   }
 
+  /**
+   * HTML, such as a mail template or text pasted from a mail program: forms edit its source with a Write and Preview
+   * switch, and the record page, a page's field blocks and a conversation's messages show it sanitised, keeping only
+   * formatting, links, lists, tables and images; tables, the sidebar and cards show its text without tags. A value
+   * without a tag is plain text and shows with its line breaks. Only a text field takes it. See
+   * [HTML fields](docs/website/src/content/docs/reference/ui-config.mdx#html-fields).
+   */
+  html() {
+    return this.with({ html: true })
+  }
+
   /** Text before a number wherever it is shown, such as a currency sign: `.prefix('€')`. */
   prefix(prefix: string) {
     return this.with({ prefix })

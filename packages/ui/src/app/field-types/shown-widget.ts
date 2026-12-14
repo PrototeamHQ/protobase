@@ -29,10 +29,10 @@ export const shownWidget = (fields: Readonly<Record<string, FieldWidget>> | unde
 export const useShownWidget = (field: FieldModel, hints: FieldViewModel | undefined) => shownWidget(useProjectUi().fields, field, hints)
 
 /**
- * Whether a field takes the whole row of a form: a text of several lines, markdown, a field type that says so, or JSON
+ * Whether a field takes the whole row of a form: a text of several lines, markdown, HTML, a field type that says so, or JSON
  * without one, which shows written out on several lines.
  */
 export const isWideField = (fields: Readonly<Record<string, FieldWidget>> | undefined, field: FieldModel, hints: FieldViewModel | undefined) => {
   const shown = shownWidget(fields, field, hints)
-  return Boolean(hints?.multiline || hints?.markdown || (shown ? shown.widget.wide : field.type === 'json'))
+  return Boolean(hints?.multiline || hints?.markdown || hints?.html || (shown ? shown.widget.wide : field.type === 'json'))
 }

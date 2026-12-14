@@ -6,6 +6,8 @@ import { recordKey } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
 import { Markdown } from '../../markdown/markdown'
 import { isMarkdown } from '../../markdown/markdown-hint'
+import { Html } from '../../html/html'
+import { isHtml } from '../../html/html-hint'
 import { Quiet } from '../pages/blocks/card-frame'
 import { ErrorBanner } from '../error-banner'
 import { useAdminMeta } from '../meta-gate'
@@ -42,7 +44,7 @@ export type MessageThreadProps = MessageFields & {
  * The latest `limit` messages of `model` matching `filter`, oldest first, each under its sender's name and time, or its
  * time alone without `sender`, with
  * earlier ones on request, and its `status` under it in the view's enum labels; a text the message resource's view marks
- * `.markdown()` shows rendered. The latest `limit` of its `calls` show between them in time order. Planned, it reads
+ * `.markdown()` shows rendered, and one it marks `.html()` sanitised. The latest `limit` of its `calls` show between them in time order. Planned, it reads
  * only its earlier ones itself.
  */
 export const MessageThread = ({ model, filter, sender, time, text: body, status, limit = 50, empty, working, calls, planned }: MessageThreadProps) => {
@@ -63,6 +65,7 @@ export const MessageThread = ({ model, filter, sender, time, text: body, status,
   const items = threadItems(newestFirst, { key: (row) => String(recordKey(model, row)), sender, time, text: body, status })
   const statusHints = status === undefined ? undefined : views[model.name]?.fields[status]
   const markdown = model.fields[body] !== undefined && isMarkdown(model.fields[body], views[model.name]?.fields[body])
+  const html = model.fields[body] !== undefined && isHtml(model.fields[body], views[model.name]?.fields[body])
   // The reader's own newest message: when one arrives, the thread goes to the end wherever they were
   const own = items.findLast((item) => item.kind === 'message' && item.author !== undefined && item.author.id === reader)
   return (
@@ -85,8 +88,8 @@ export const MessageThread = ({ model, filter, sender, time, text: body, status,
             <ToolCallItem key={item.key} call={item} statusHints={callList.statusHints} />
           ) : (
             <ChatMessage key={item.key} {...(item.author ? { author: item.author } : { alone: true as const })} time={item.time} continued={item.continued} footer={item.status !== undefined && <MessageStatus value={item.status} hints={statusHints} />}>
-              {/* A message keeps its line breaks; rendered markdown makes its own */}
-              {markdown && item.text !== '' ? <Markdown source={item.text} className="whitespace-normal" /> : item.text}
+              {/* A message keeps its line breaks; rendered markdown and HTML make their own */}
+              {markdown && item.text !== '' ? <Markdown source={item.text} className="whitespace-normal" /> : html && item.text !== '' ? <Html source={item.text} /> : item.text}
             </ChatMessage>
           ),
         )}
