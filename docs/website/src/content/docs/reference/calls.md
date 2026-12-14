@@ -28,7 +28,7 @@ Or, with no media server, `backend: { kind: 'peer' }`: see [Peer to peer](#peer-
 - `maxMinutes`: how long a call lasts at most, 240 by default. Then it ends, whoever is still in it.
 - `processes`: `'many'` when several processes serve the app behind one address, so members that different processes serve meet in one call; `'one'`, the default, otherwise.
 
-Without `calls`, an app has none of it: the server loads no calls code, and only a page that imports `@protobase/client/calls` bundles the browser side. With `calls`, [`protobase migration`](/reference/cli/#migration) records in the project's snapshot the `calls` schema, where calls and their members are kept, and the notices table rings reach open pages through; `protobase migrate` applies it with the project's migrations. `protobase dev` and `protobase serve` do not start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks them.
+Without `calls`, an app has none of it: the server loads no calls code, and only a page that imports `@protobase/client/calls` bundles the browser side. With `calls`, [`protobase migration`](/reference/cli/#migration) records in the project's snapshot the `calls` schema, where calls and their members are kept; `protobase migrate` applies it with the project's migrations. `protobase dev` and `protobase serve` do not start while the [record of migrations](/guides/deploy/#the-record-of-migrations) lacks it.
 
 Running LiveKit on your own machine: `bun run calls:up` in the Protobase repository starts one from `docker-compose.yml`, at `ws://127.0.0.1:7880` with the key `devkey` and the secret `secretsecretsecretsecretsecretsecret`.
 
@@ -170,7 +170,7 @@ A [conversation page](/reference/ui-config/#calls) with `call` places the call v
 <CallMark resource="conversations" recordKey={id} />
 ```
 
-The mark follows the record's calls over its [record channel](/reference/channels/), on the one socket a page shares for all its channels, so a page that holds a channel already, such as for typing, opens no other connection for it. In an app with the [realtime relay](/reference/realtime-relay/#pages), it reads them again as the record's relay channel says they changed, and joins no record channel, so the app's server holds no socket for it: the record's resource then needs to be a channel resource with members, as the app says nothing of calls on an open channel, which visitors join. `useRecordCalls(resource, key)` gives you the same calls, live, for a mark of your own.
+The mark reads the record's calls again as the server says on its [record channel](/reference/channels/) that they changed, and each time it joins it, on the one socket a page shares for all its channels, so a page that holds a channel already, such as for typing, opens no other connection for it. The message carries no calls: a visitor joins the channel of a record that is public, yet reads no calls, which the calls endpoint checks. In an app with the [realtime relay](/reference/realtime-relay/#pages), the mark of a record of a channel resource with members does the same on the record's relay channel, and joins no record channel, so the app's server holds no socket for it; the mark of any other record, such as one on an open channel, which visitors join, follows its record channel as without the relay. `useRecordCalls(resource, key)` gives you the same calls, live, for a mark of your own.
 
 ### Ringing
 
@@ -193,7 +193,7 @@ return acceptWebSocket(
 | `title`, `body` | What the ring and the bell say. |
 | `url` | Where the bell's entry leads, an absolute URL; the record's page by default. |
 
-A ring lasts 30 seconds. Accept opens the record's page joining the call, on that device only, after the click; joining the call from any device stops the ring on every page of that person, and so do Decline and the end of the call. The ring reaches open pages over the app's [live stream](/reference/live/), which every page of an app with a live resource already holds, so it opens no connection of its own; in an app without one, each page opens that one stream for its rings.
+A ring lasts 30 seconds. Accept opens the record's page joining the call, on that device only, after the click; joining the call from any device stops the ring on every page of that person, and so do Decline and the end of the call. The ring reaches open pages over the app's [relay](/reference/realtime-relay/), on the `people` channel the page's socket already joins, so it opens no connection of its own; in an app without the relay, each page reads its rings again every 5 seconds, so each ring shows within its 30 seconds, and whenever the window gets the focus again.
 
 With [notifications](/reference/notifications/), each person rung also gets the call in their bell, where a missed call stays, and as a push on their devices, which reaches a closed app. With [status](/reference/status/), someone on do not disturb is not rung on any page or device; the call waits in their bell. Busy rings as usual.
 

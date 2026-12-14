@@ -322,15 +322,7 @@ The feed takes the app with the relay, and a changes service beside the relay th
 
 ### Locally
 
-[`protobase dev`](/reference/cli/#dev) runs the relay and its changes service for an app with `realtime.relay` and no `url`, on a database with `wal_level = logical`, as the PostgreSQL it runs without a `DATABASE_URL` has, and creates the publication when it is missing (see [Local development](/reference/realtime-relay/#local-development)). A database it cannot follow gets no changes service, and its pages poll instead.
-
-To run the three yourself, each as a plain process:
-
-1. A Postgres of the app's with `wal_level = logical`, the publication and a replication role.
-2. [protobase-changes](https://github.com/PrototeamHQ/protobase-changes#self-hosting) from its release binary, after `--migrate`.
-3. [protobase-realtime](https://github.com/PrototeamHQ/protobase-realtime) from its release binary, with an apps file holding the entry above and `http://localhost:<port>` among its origins.
-
-Then set `RELAY_URL` and the keys in `.env`, and `socketUrl`, or `PROTOBASE_REALTIME_RELAY_SOCKET_URL`, to that relay's socket, such as `ws://127.0.0.1:4000/socket`: with a `url`, `protobase dev` uses that relay and passes no socket to it (see [Local development](/reference/realtime-relay/#local-development)).
+[`protobase dev`](/reference/cli/#dev) runs the relay and its changes service for the app, on a database with `wal_level = logical`, which a project `create protobase` made has in its `docker-compose.yml`, and creates the publication when it is missing (see [Local development](/reference/realtime-relay/#local-development)). A database it cannot follow gets no changes service, and its pages poll instead.
 
 ### Self-hosted
 

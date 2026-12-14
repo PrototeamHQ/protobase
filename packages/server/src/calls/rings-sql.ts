@@ -1,7 +1,6 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
-import { ringNotice, type CallRing } from '@protobase/schema/internal'
-import { quoteIdent } from '../changes/capture-sql'
+import type { CallRing } from '@protobase/schema/internal'
 
 /** What a ring says, as the app gives it: the bell and the ringing page show it. */
 export type RingText = { title: string; body: string | null }
@@ -42,17 +41,4 @@ export const ringsOf = async (db: Db, userId: string): Promise<CallRing[]> => {
     where r."user_id" = ${userId} and r."stopped_at" is null and r."until" > now() and c."ended_at" is null
     order by r."rung_at" desc limit ${shownRings}`.execute(db)
   return rows
-}
-
-/**
- * Tells these users' open pages, through the live stream's notices, that the calls ringing them changed. The table is
- * locked against other writers first, so the notice commits in the order of its id and no reader skips it.
- */
-export const writeRingNotices = async (db: Db, schema: string, userIds: readonly string[]) => {
-  if (userIds.length === 0) return
-  const table = sql.raw(`${quoteIdent(schema)}."notices"`)
-  await db.transaction().execute(async (trx) => {
-    await sql`lock table ${table} in share row exclusive mode`.execute(trx)
-    await sql`insert into ${table} ("resource", "record_key", "operation") select ${ringNotice}, u, 'update' from unnest(${users([...new Set(userIds)])}::text[]) as u`.execute(trx)
-  })
 }

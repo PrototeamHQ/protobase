@@ -105,13 +105,12 @@ describe.skipIf(!(await postgresTemplateReady('auth')))("a guest's token, on rea
     expect(tried).toEqual(expect.arrayContaining(['get /api/meta', 'get /api/v1/meetings', 'get /api/v1/meetings/1', 'post /api/v1/meetings:search', 'post /api/v1:batchWrite']))
   })
 
-  it("is refused by the system routes, the live stream, channels, functions, rings, a record's calls, the members' call socket and the organization's switch", async () => {
+  it("is refused by the system routes, channels, functions, rings, a record's calls, the members' call socket and the organization's switch", async () => {
     const upgrade = { upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' }
     const refused: [string, { method?: string; headers?: Record<string, string>; body?: unknown }][] = [
       ['/api/meta', { headers: asGuest() }],
       ['/api/openapi.json', { headers: asGuest() }],
       ['/api/docs', { headers: asGuest() }],
-      ['/api/live', { headers: { ...asGuest(), accept: 'text/event-stream' } }],
       ['/api/channels', { headers: { ...asGuest(), ...upgrade } }],
       ['/api/channels', { headers: { ...upgrade, 'sec-websocket-protocol': `protobase-channels, bearer.${guestToken}` } }],
       ['/api/functions/ping', { headers: asGuest() }],
@@ -126,7 +125,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))("a guest's token, on rea
     ]
     for (const [path, init] of refused) expect([401, 403, 404], path).toContain((await request(path, init)).status)
     // Never a 404 that could hide a route the token got past: these are refused by who the caller is.
-    for (const path of ['/api/meta', '/api/live', '/api/functions/ping', '/api/calls/rings', '/api/v1/meetings/1:calls']) expect((await request(path, { headers: asGuest() })).status, path).toBe(401)
+    for (const path of ['/api/meta', '/api/functions/ping', '/api/calls/rings', '/api/v1/meetings/1:calls']) expect((await request(path, { headers: asGuest() })).status, path).toBe(401)
     // The guests' switch still answers its organization, unchanged.
     expect((await sqlGuestStore(pg.db, 10_000, async () => organization).organizationAllowed(organization))).toBe(true)
   })

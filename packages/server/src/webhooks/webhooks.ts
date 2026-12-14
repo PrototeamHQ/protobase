@@ -10,8 +10,6 @@ import type { ApiFunction } from '../functions/define-function'
 import { callerRecords } from '../functions/records'
 import { writeHistory } from '../history/write-history'
 import { defineJob } from '../jobs/define-job'
-import { liveNotices } from '../live/live-notices'
-import { writeNotices } from '../live/notices-sql'
 import { FatalJobError } from '../jobs/run-job'
 import { PayloadTooLarge } from '../jobs/payload-size'
 import { unfinishedGroups } from '../jobs/unfinished-groups'
@@ -89,7 +87,7 @@ const deliveryGroup = ({ subscription, change }: Delivery) => `${subscription.na
  *
  * - `changes.dispatch`, which `capture()` enqueues once per writing transaction, in one ordered group so one runs at a
  *   time: it turns the committed outbox rows into events and, in one transaction, queues a job for every delivery,
- *   keeps the changes of resources with history, writes the live notices and deletes the rows. It never waits on a
+ *   keeps the changes of resources with history and deletes the rows. It never waits on a
  *   receiver, so a slow one holds back no notice. A process that dies before that commits leaves the rows and queues
  *   nothing, and the job's retry queues them, under the same `webhook-id`. A batch is bounded by rows and bytes, and one
  *   that fails with an error that would recur is dispatched a row at a time, a row that still fails set aside, so one
@@ -306,8 +304,8 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
       return entry ? [resourceChange(entry.model, change)] : []
     })
 
-  // What a dispatch writes: everything (`whole`); all but the changes' history and live notices, which nothing after
-  // them waits on (`unrecorded`); or only their deliveries, with the change hooks queued to run apart (`deliveries`).
+  // What a dispatch writes: everything (`whole`); all but the changes' history, which nothing after it waits
+  // on (`unrecorded`); or only their deliveries, with the change hooks queued to run apart (`deliveries`).
   type Parts = 'whole' | 'unrecorded' | 'deliveries'
 
   const dispatchRows = async (db: Db, rows: readonly CapturedRow[], parts: Parts = 'whole') => {
@@ -328,10 +326,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     await db.transaction().execute(async (trx) => {
       await queueDeliveries(trx, deliveries)
       await dispatchChange.enqueueMany(trx, failures.map(({ change, subscription }) => ({ payload: { change, ...(subscription !== undefined && { subscription }) } })))
-      if (parts === 'whole') {
-        await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
-        await writeNotices(trx, schema, liveNotices(models, changes))
-      }
+      if (parts === 'whole') await writeHistory(trx, schema, changes.filter((change) => deps.registry.find(change.resource)?.model.history))
       await runHooks(trx, changes, parts === 'deliveries')
       await deleteOutbox(trx, schema, rows.map((row) => row.id))
     })
@@ -363,7 +358,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
   }
 
   // A row that fails alone as well, taken out of the outbox so later changes flow, its deliveries queued in their place
-  // in their order where they can be. First it is dispatched without its history and live notice. When that fails too,
+  // in their order where they can be. First it is dispatched without its history. When that fails too,
   // its deliveries are queued with its change hooks as a `webhooks.change-hooks` job, retried on its own. When even
   // that fails, its change is queued on its own, which queues its deliveries and is kept as failed when that fails, with
   // its change hooks as their own job, or reported and dropped when it is too large to keep as a job.
@@ -371,7 +366,7 @@ export const createWebhooks = ({ deps, subscriptions, functions, channels, live 
     const [change] = changesOf([row])
     const what = change ? `The change of ${change.resource} ${change.key}` : `The ${row.resource} change`
     if (change && !(await recurringError(db, [row], attempt, 'unrecorded'))) {
-      log(`change dispatched without its history and live notice: ${what} could not be written whole: ${error.message}`)
+      log(`change dispatched without its history: ${what} could not be written whole: ${error.message}`)
       return
     }
     if (change && onChanges && !(await recurringError(db, [row], attempt, 'deliveries'))) {

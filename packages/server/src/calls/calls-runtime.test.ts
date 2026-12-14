@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Db } from '@protobase/query'
 import type { FunctionSocket } from '../functions/function-socket'
-import type { CallItem } from './call-reads'
 import type { CallRecord } from './call-store'
 import { callsRuntime } from './calls-runtime'
 import { ringer } from './ringer'
@@ -15,7 +14,7 @@ const ring = { users: ['ann', 'bob', 'cat'], title: 'Ann is calling' }
 const runtimeWithRings = () => {
   const store = memoryCallStore()
   const ringStore = memoryRingStore((call) => store.calls.get(call)?.ended_at !== undefined)
-  const announced: [CallRecord, CallItem[]][] = []
+  const announced: CallRecord[] = []
   const reported: unknown[] = []
   const runtime = callsRuntime({
     db: {} as Db,
@@ -24,7 +23,7 @@ const runtimeWithRings = () => {
     report: (error) => void reported.push(error),
     store,
     rings: ringer({ store: ringStore, recordUrl: () => '/conversations/7' }),
-    announce: async (to, items) => void announced.push([to, items]),
+    announce: async (to) => void announced.push(to),
   })
   const join = async (user: string, withRing = true) => {
     const events = await runtime.relay(record, user, { publish: true }, { user, ...(withRing && { ring }) })
@@ -66,12 +65,11 @@ describe('calls runtime', () => {
     expect(ringStore.notices.at(-1)).toEqual(['bob', 'cat'])
   })
 
-  it("tells the record's readers its calls whenever a member joins or leaves", async () => {
+  it("tells the record's readers its calls changed whenever a member joins or leaves", async () => {
     const { announced, join } = runtimeWithRings()
     const ann = await join('ann', false)
-    expect(announced.at(-1)?.[0]).toEqual(record)
-    expect(announced.at(-1)?.[1][0]?.members.map((member) => member.member)).toEqual(['ann'])
+    expect(announced).toEqual([record])
     await ann.leave()
-    expect(announced.at(-1)?.[1][0]?.ended_at).not.toBeNull()
+    expect(announced).toEqual([record, record])
   })
 })

@@ -31,16 +31,22 @@ const ports = (service: string) => {
 }
 
 describe('the deploy guide\'s self-hosted template', () => {
-  const { postgres, migrate, app } = services()
+  const { postgres, migrate, app, relay, changes } = services()
 
-  it('has the postgres, migrate and app services', () => {
-    expect(Object.keys(services()).sort()).toEqual(['app', 'migrate', 'postgres'])
+  it('has the postgres, migrate and app services, and the relay with protobase-changes and its migration', () => {
+    expect(Object.keys(services()).sort()).toEqual(['app', 'changes', 'changes-migrate', 'migrate', 'postgres', 'relay'])
   })
 
-  it('publishes the app on the loopback interface only, and nothing else', () => {
+  it('publishes the app and the relay on the loopback interface only, and nothing else', () => {
     expect(ports(app!)).toEqual(['127.0.0.1:8787:8787'])
-    expect(postgres).not.toContain('ports:')
-    expect(migrate).not.toContain('ports:')
+    expect(ports(relay!)).toEqual(['127.0.0.1:4000:4000'])
+    for (const service of [postgres, migrate, changes, services()['changes-migrate']]) expect(service).not.toContain('ports:')
+  })
+
+  it('runs Postgres with logical replication, and protobase-changes only once its migration succeeded', () => {
+    expect(postgres).toContain('command: postgres -c wal_level=logical')
+    expect(changes).toMatch(/changes-migrate:\n {8}condition: service_completed_successfully/)
+    expect(compose).toContain('create publication protobase_changes for all tables with (publish_generated_columns = stored);')
   })
 
   it('keeps the superuser password to postgres, and has the app and migrate log in as app', () => {
@@ -95,13 +101,30 @@ describe('the deploy guide\'s self-hosted template', () => {
     expect(caddyfile[1]).toContain('reverse_proxy 127.0.0.1:8787')
     expect(caddyfile.index).toBeLessThan(firstAdmin)
     const after = section.slice(caddyfile.index, firstAdmin)
-    expect(after).toMatch(/PROTOBASE_URL=https:\/\/[^`]*` in `app\.env` and run `docker compose up -d`/)
+    // The relay allows pages only from the origin its entry holds, so the new address needs a new entry and relay.
+    expect(after).toMatch(/PROTOBASE_URL=https:\/\/[^`]*` in `app\.env`[^\n]*write `relay-apps\.json` again[^\n]*run `docker compose up -d` and `docker compose up -d --force-recreate --no-deps relay`/)
     expect(after).toMatch(/append the client's address to `X-Forwarded-For` \(see \[Client addresses\]\(\/reference\/auth\/#client-addresses\)\)/)
   })
 
   it('has the first admin sign in at the https address once the proxy is in front', () => {
     const firstAdmin = section.slice(section.indexOf('### First admin'), section.indexOf('### Upgrade'))
     expect(firstAdmin).toMatch(/open the address in `PROTOBASE_URL`[^\n]*`https:\/\/app\.example\.com` once the proxy is in front/)
+  })
+
+  it('upgrades pulling only the images compose cannot build, as no registry has protobase-changes\' own', () => {
+    const upgrade = section.slice(section.indexOf('### Upgrade'))
+    expect(upgrade).toContain('docker compose pull --ignore-buildable\n')
+    expect(upgrade).toContain('docker compose run --rm changes-migrate\n')
+  })
+
+  it('gives an install from before the relay, once, what the init file gives only an empty volume', () => {
+    const upgrade = section.slice(section.indexOf('### Upgrade'))
+    expect(upgrade).toContain('docker compose up -d postgres')
+    expect(upgrade).toContain("psql -U postgres -d app -c 'alter role app replication' -c 'create publication protobase_changes for all tables with (publish_generated_columns = stored)'")
+  })
+
+  it('tunnels the relay\'s port with the app\'s, where the template points pages at it', () => {
+    expect(section).toContain('ssh -L 8787:localhost:8787 -L 4000:localhost:4000 <server>')
   })
 })
 

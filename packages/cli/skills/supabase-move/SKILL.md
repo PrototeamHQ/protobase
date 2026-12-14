@@ -80,11 +80,16 @@ Each line is a pg_cron job, its schedule, its command and why it did not come ov
 
 ### Live tables
 
-Nothing to do but step 2 of the loop, which writes their capture triggers.
+Step 2 of the loop writes their capture triggers. The app serves no Realtime socket of its own, so its `supabase.channel(...).on('postgres_changes', ...)` listeners hear nothing as they are: move each to `realtime.channel(...)` of `createRealtimeClient` from `@protobase/client/realtime`, loaded with a dynamic import, with the same callbacks, and run the app with its realtime relay and the relay's changes service. A listener there follows one table of the `public` schema:
+
+- one of a whole schema, such as `{ event: '*', schema: 'public' }`, becomes one listener per table it needs, with `table`, such as `{ event: '*', schema: 'public', table: 'todos' }`;
+- one of another schema, such as `auth.users` or a storage table, has no replacement there: leave it, stop on it and ask the user what the page should do instead.
+
+See [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
 
 ### Realtime tables
 
-Give each table a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code). A table without a primary key needs one first, as a migration, only when the user agrees. See [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
+Give each table of the `public` schema a resource with `.live()` in `config/` where the app listens to its changes (look for `postgres_changes` with this table in the app's client code), then move those listeners to `@protobase/client/realtime` as for the live tables; a table of another schema, such as one in auth or storage, gets no resource, and its listeners stop you as for the live tables. A table without a primary key needs one first, as a migration, only when the user agrees. See [Live updates](../protobase/references/reference/live.md) and [Supabase Realtime](../protobase/references/reference/supabase-realtime.md).
 
 ### Vault secrets
 

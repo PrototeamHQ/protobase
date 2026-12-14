@@ -132,7 +132,7 @@
       ]
     },
     "apiKeys": {
-      "description": "The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and the\nRealtime-compatible `/api/sb/realtime/v1` and the Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves\nthem (see `ApiKeysOptions`); default `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with\n`false`, the app serves none of them.",
+      "description": "The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and\nthe Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves them (see `ApiKeysOptions`); default\n`PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.",
       "anyOf": [
         {
           "const": false
@@ -752,7 +752,7 @@
       "additionalProperties": false
     },
     "realtime": {
-      "description": "How the record channels and supabase-js's Realtime are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
+      "description": "How the record channels are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
       "$ref": "#/definitions/RealtimeOptions"
     },
     "notifications": {
