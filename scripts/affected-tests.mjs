@@ -2,11 +2,14 @@
 // affects. With CHECK_BASE set to a commit, a test runs when it, or a module it imports, changed since then, as
 // `vitest related` selects them, or when a rule in scripts/affected/rules.mjs ties it to a change the module graph does
 // not show; a change to what every test depends on runs them all, and so does an unset CHECK_BASE. It prints the
-// changes, why each test runs and which tests it skips. With --shard <index>/<count>, as `vitest run --shard` takes it,
+// changes, why each test runs and which tests it skips. On main, where every test runs, PULL_REQUEST_BASE names the
+// commit before the merge: a test file that fails and that a pull request of that change would have skipped is reported
+// as a disagreement (scripts/affected/disagreement.mjs). With --shard <index>/<count>, as `vitest run --shard` takes it,
 // it runs only that part of the selected tests, for one of several CI legs.
 import { parseArgs } from 'node:util'
 import { createVitest } from 'vitest/node'
-import { absolute, changedSince, checkBase, everythingReason, printGroup, trackedFiles } from './affected/changes.mjs'
+import { absolute, changedSince, checkBase, everythingReason, printGroup, pullRequestBase, trackedFiles } from './affected/changes.mjs'
+import { missedFailures, reportDisagreement } from './affected/disagreement.mjs'
 import { findWay } from './affected/graph.mjs'
 import { openGraph, relative, showWay } from './affected/related.mjs'
 import { alwaysRun } from './affected/rules.mjs'
@@ -16,17 +19,15 @@ const { values } = parseArgs({ options: { project: { type: 'string', multiple: t
 const project = values.project ?? []
 const projects = project.join(', ') || 'every project'
 
-// The files whose importers run, each with why it is one, or why everything runs.
-const selection = async () => {
-  const base = checkBase()
-  if (!base) return { everything: 'CHECK_BASE is not set' }
+// The files whose importers the changes since `base` run, each with why it is one, or why everything runs.
+const selectionSince = async (base) => {
   const changed = changedSince(base)
   printGroup(`${changed.length} files changed since ${base}`, changed)
   const reason = everythingReason(changed)
-  if (reason) return { everything: reason }
+  if (reason) return { changed, everything: reason }
 
   const related = new Map(changed.map((file) => [absolute(file), 'changed']))
-  for (const file of trackedFiles(alwaysRun)) related.set(absolute(file), 'runs on every push')
+  for (const file of trackedFiles(alwaysRun)) related.set(absolute(file), 'always runs')
   const graph = await openGraph(changed)
   for (const edge of graph.edges) {
     const way = await graph.wayOf(edge)
@@ -34,10 +35,14 @@ const selection = async () => {
     for (const file of edge.from) if (!related.has(file)) related.set(file, `by scripts/affected/rules.mjs: ${showWay([file, ...way])}`)
   }
   await graph.close()
-  return { related }
+  return { changed, related }
 }
 
-const { everything, related } = await selection()
+const base = checkBase()
+const mergeBase = base ? undefined : pullRequestBase()
+const { everything, related } = base ? await selectionSince(base) : { everything: 'CHECK_BASE is not set' }
+// What a pull request of the merged change would run, on main.
+const pullRequest = mergeBase && (await selectionSince(mergeBase))
 
 // As `vitest run` sets them before it starts.
 process.env.TEST = 'true'
@@ -62,11 +67,25 @@ if (everything) {
   printGroup(`Skipping ${all.length - selected.length} test files, which import none of the changes`, all.map(name).filter((spec) => !chosen.has(spec)))
 }
 
+// The test files a pull request of the merged change would skip.
+const skippedByPullRequest = async () => {
+  if (!pullRequest?.related) return []
+  vitest.config.related = [...pullRequest.related.keys()]
+  const run = new Set((await vitest.getRelevantTestSpecifications()).map(name))
+  vitest.config.related = undefined
+  return all.filter((spec) => !run.has(name(spec)))
+}
+const pullRequestSkips = await skippedByPullRequest()
+if (pullRequest) printGroup(`A pull request of this change would skip ${pullRequestSkips.length} of them`, pullRequestSkips.map(name))
+
 if (vitest.config.shard) {
   const { index, count } = vitest.config.shard
   const leg = await legFiles(new vitest.config.sequence.sequencer(vitest), selected)
   printGroup(`Shard ${index}/${count} runs ${leg.length} of the ${selected.length} selected test files`, leg.map(name))
 }
 
-if (selected.length > 0) await vitest.start()
+if (selected.length > 0) {
+  const missed = missedFailures(pullRequestSkips, await vitest.start())
+  if (missed.length > 0) reportDisagreement(`${process.env.GITHUB_JOB ?? projects}: ${missed.map(name).join(', ')}`, pullRequest.changed)
+}
 await vitest.exit()

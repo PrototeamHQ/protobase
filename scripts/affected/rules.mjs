@@ -24,7 +24,7 @@ export const runEverything = [
 // tests/supabase-auth/'s scripts record its recording by hand.
 export const readByNoTest = ['**/*.md', '**/*.mdx', '**/LICENSE', '**/.gitignore', '**/.env.example', '.githooks/**', 'docker/**', 'docs/website/**', 'scripts/dom-snapshots/layouts/**', 'scripts/release-speed/config.json', '.coderabbit.yaml', 'tests/upgrade/**', 'tests/supabase-auth/*.sh']
 
-// Tests that run on every push, whatever it changed: the ERP built and served by the CLI, as on Node after the tests.
+// Tests that always run, whatever changed: the ERP built and served by the CLI, as on Node after the tests.
 export const alwaysRun = ['tests/smoke/**']
 
 // What a module uses without importing it, which the module graph cannot see. Each file `from` matches counts as changed

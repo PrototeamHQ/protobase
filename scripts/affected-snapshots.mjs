@@ -3,4 +3,4 @@
 import { gateSuite } from './affected/suite-gate.mjs'
 import { snapshotRecording } from './affected/rules.mjs'
 
-gateSuite('the snapshot recording', snapshotRecording)
+await gateSuite('the snapshot recording', snapshotRecording)

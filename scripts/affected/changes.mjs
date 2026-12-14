@@ -22,6 +22,9 @@ export const changedSince = (base) => {
   return [...new Set([...git('diff', '--name-only', '--no-renames', mergeBase), ...git('ls-files', '--others', '--exclude-standard')])].sort()
 }
 
+/** The files the commits since `base` changed, without what a job has written since. */
+export const changedInCommits = (base) => git('diff', '--name-only', '--no-renames', base, 'HEAD')
+
 /**
  * The globs a rule names, as the tracked files they match. A glob that matches none fails, so a rule cannot go quiet
  * when the files it names move.
@@ -56,13 +59,22 @@ export const everythingReason = (changed) => {
   return undefined
 }
 
-/** The base CHECK_BASE names, or undefined to run everything; it fails on a base git does not know. */
-export const checkBase = () => {
-  const base = process.env.CHECK_BASE
-  if (!base) return undefined
+// The commit an environment variable names, or undefined when it is unset; it fails on one git does not know.
+const commitIn = (variable) => {
+  const base = process.env[variable]
+  if (!base) return
   git('rev-parse', '--verify', `${base}^{commit}`)
   return base
 }
+
+/** The commit the changes count from, or undefined to run everything. */
+export const checkBase = () => commitIn('CHECK_BASE')
+
+/**
+ * The commit before the merge that a run of everything on main checks, or undefined in any other run: what a pull
+ * request of that change counts its changes from.
+ */
+export const pullRequestBase = () => commitIn('PULL_REQUEST_BASE')
 
 /** Prints `lines` as a group the GitHub Actions log folds, or plainly elsewhere. */
 export const printGroup = (title, lines) => {
