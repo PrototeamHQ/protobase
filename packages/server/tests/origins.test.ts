@@ -32,7 +32,7 @@ const serve = async (options: Partial<CreateAuthOptions> = {}, mobile?: MobileCo
   const mailer = { send: async (message: MailMessage) => { sent.push(message); return {} } }
   const auth = createAuth({ database: { dialect: (await shared.clone()).dialect, type: 'postgres' }, baseURL: label, secret, mailer, ...options })
   await createUser(auth, { email: 'root@example.com', password })
-  const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth, ...(mobile && { mobile }) })
+  const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth, options: { supabaseApi: true }, ...(mobile && { mobile }) })
   const address = `203.0.113.${++client}`
   const post = (origin: string, path: string, body: object, headers: Record<string, string> = {}) =>
     app.request(`${origin}/api/auth${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin, 'x-forwarded-for': address, ...headers }, body: JSON.stringify(body) })

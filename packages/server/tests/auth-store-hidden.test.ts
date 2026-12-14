@@ -29,7 +29,7 @@ it("answers no route over the auth store's tables, in the app's own database and
     authenticate: betterAuthAuthenticator({ auth }),
     auth,
     files: { storage: false },
-    options: { apiKeys: { publishable_key: publishable, secret_key: secretKey } },
+    options: { supabaseApi: true, apiKeys: { publishable_key: publishable, secret_key: secretKey } },
   })
   const admin = { authorization: `Bearer ${(await issueToken(auth, { email: 'root@example.com' })).token}` }
   const service = { apikey: secretKey, authorization: `Bearer ${secretKey}` }

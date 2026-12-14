@@ -8,6 +8,8 @@ description: Apps written for other systems that keep working on Protobase, and 
 - [Supabase import](/reference/cli/#import-supabase): Moves a Supabase project into Protobase, with schema, data, users, functions, storage and scheduled jobs, and a coding agent's skill finishes what its report leaves.
 - [Create a project on a Supabase database](/getting-started/#on-a-supabase-database): your Supabase users sign in to the new project with their own passwords, and Supabase's own auth schema stays as Supabase set it up.
 - [Supabase client API](/reference/supabase-rest/): supabase-js `from()` and `rpc()` calls keep working, under the tables' RLS policies.
+- [Turning on the Supabase-compatible API](/reference/supabase-rest/#turning-it-on): Everything under `/api/sb` stays off until the config turns it on, and answers each client with what to set; API keys alone do not turn it on.
+- [Functions rpc() may call](/reference/supabase-rest/#functions): `rpc()` reaches only the functions the config lists, and the functions the app's role makes are executable only by roles that hold `EXECUTE` on them, by a grant to them or to a role they are members of.
 - [Live tokens of supabase-js reads](/reference/supabase-rest/#live-tokens): A read with `Prefer: live` gives a token of its rows for the relay's live queries, built from the table's RLS policies for the caller, or says which policy keeps it from one and how to rewrite it.
 - [Supabase Auth](/reference/auth/#supabase-js-and-supabasessr): `supabase.auth` and `@supabase/ssr` calls keep working.
 - [Supabase Storage](/reference/supabase-storage/): supabase-js storage calls keep working, over the app's file storage.

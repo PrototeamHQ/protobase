@@ -35,7 +35,7 @@ const serve = async () => {
     sso: { saml: [{ id: 'acme', name: 'Acme', domains: ['acme.test'], idp: { metadata: idp.metadata } }] },
     trustedOrigins: ['authexp://'],
   })
-  const served = createAdmin({ resources: [], db: store.db, authenticate: betterAuthAuthenticator({ auth }), auth })
+  const served = createAdmin({ resources: [], db: store.db, authenticate: betterAuthAuthenticator({ auth }), auth, options: { supabaseApi: true } })
 
   // A browser: its own cookies and client address.
   const browser = () => {

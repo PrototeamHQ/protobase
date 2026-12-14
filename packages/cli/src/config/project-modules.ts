@@ -38,6 +38,7 @@ export const builtModules = (project: BuiltProject) =>
     readOnlyQueries: readOnlyQueriesOn(project.options ?? {}, process.env),
     assistant: builtInAssistantOn(project.options?.assistant, process.env),
     functions: Object.keys(project.functions ?? {}).length > 0,
+    supabaseApi: Boolean(project.options?.supabaseApi),
   })
 
 /** The model the app `project` reads of its database's record of migrations (`runtimeModel`). */
@@ -64,5 +65,6 @@ export const configModules = async (config: MergedConfig) => {
     readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, process.env),
     assistant: builtInAssistantOn(config.assistant, process.env),
     functions: hasFunctions(config),
+    supabaseApi: Boolean(config.supabaseApi),
   })
 }

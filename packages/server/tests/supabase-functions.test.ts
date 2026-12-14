@@ -14,7 +14,7 @@ afterAll(async () => {
 const publishable = 'sb_publishable_1'
 const roles = defineRoles({ admin: ['*'], viewer: ['*.read'] })
 const serve = (functions: Record<string, FunctionSource>) =>
-  createAdmin({ resources: allResources, db: fixture.db, authenticate: testAuthenticator, functions, files: { storage: false }, options: { roles, apiKeys: { publishable_key: publishable, secret_key: 'sb_secret_1' } } })
+  createAdmin({ resources: allResources, db: fixture.db, authenticate: testAuthenticator, functions, files: { storage: false }, options: { roles, supabaseApi: true, apiKeys: { publishable_key: publishable, secret_key: 'sb_secret_1' } } })
 
 // The brief's `purge`, written for Protobase: it would delete through the raw database.
 const purgeOf = () => vi.fn(async (_request: Request, { db }: { db: typeof fixture.db }) => {

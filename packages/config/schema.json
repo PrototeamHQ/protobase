@@ -132,13 +132,47 @@
       ]
     },
     "apiKeys": {
-      "description": "The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and the\nRealtime-compatible `/api/sb/realtime/v1` and the Storage-compatible `/api/sb/storage/v1` (see `ApiKeysOptions`); default `PROTOBASE_PUBLISHABLE_KEY` and\n`PROTOBASE_SECRET_KEY`. Without either, or with `false`, the app serves neither.",
+      "description": "The app's publishable and secret keys, with which supabase-js calls the PostgREST-compatible `/api/sb/rest/v1` and the\nRealtime-compatible `/api/sb/realtime/v1` and the Storage-compatible `/api/sb/storage/v1` once `supabaseApi` serves\nthem (see `ApiKeysOptions`); default `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with\n`false`, the app serves none of them.",
       "anyOf": [
         {
           "const": false
         },
         {
           "$ref": "#/definitions/ApiKeysOptions"
+        }
+      ]
+    },
+    "supabaseApi": {
+      "description": "The Supabase-compatible API at `/api/sb`, off by default (see `SupabaseApiOptions`): `true` serves it, and\n`{ rpc: [...] }` also lets `rpc()` call the functions of the `public` schema it names. API keys alone do not turn it on.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rpc": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/definitions/EnvValue"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
