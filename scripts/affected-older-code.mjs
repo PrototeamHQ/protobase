@@ -3,4 +3,4 @@
 import { gateSuite } from './affected/suite-gate.mjs'
 import { olderCode } from './affected/rules.mjs'
 
-gateSuite('the older-code job', olderCode)
+await gateSuite('the older-code job', olderCode)

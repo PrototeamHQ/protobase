@@ -6,8 +6,9 @@ name: upgrade
 # change (serve-executable.yml), does not find the database current or start on it (tests/upgrade/upgrade.sh). A pull
 # request upgrades from its base and runs it again when the title or description is edited, which can mark the change
 # breaking or take the mark away. The ci workflow calls it for a push to main, the nightly run and a run by hand: main
-# upgrades from the last release, a branch from where it left main, and a push runs it only when its changes reach it
-# (scripts/affected-upgrade.mjs).
+# upgrades from the last release, a branch from where it left main. A pull request runs it only when its changes reach
+# it (scripts/affected-upgrade.mjs); on main it always runs, and a failure a pull request of the merged change would
+# have skipped is reported (scripts/affected-disagreement.mjs, docs/ci.md).
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -60,9 +61,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # A pull request checks out its merge into the base branch, whose first parent is the base it upgrades from; the
-      # event's base sha stays where the branch left main, so main's later commits would count as the change's. A push's
-      # changes count from that commit too, so it sets CHECK_BASE for the gate below. The release workflow's run counts
-      # as main's push: an auto-merge starts it with a dispatch, as its push starts no workflow.
+      # event's base sha stays where the branch left main, so main's later commits would count as the change's. Its
+      # changes count from that commit too, so it sets CHECK_BASE for the gate below. A push sets PULL_REQUEST_BASE, the
+      # merged change's first parent, instead, for the gate to say what a pull request of it would have skipped. The
+      # release workflow's run counts as main's push: an auto-merge starts it with a dispatch, as its push starts no
+      # workflow.
       - name: Find the commit to upgrade from
         env:
           EVENT: ${{ inputs.release && 'push' || github.event_name }}
@@ -75,7 +78,9 @@ jobs:
             base=$(git merge-base origin/main HEAD)
           fi
           echo "UPGRADE_FROM=$base" >> "$GITHUB_ENV"
-          if [ "$EVENT" = push ]; then echo "CHECK_BASE=$base" >> "$GITHUB_ENV"; fi
+          parent=$(git rev-parse HEAD^1)
+          if [ "$EVENT" = pull_request ]; then echo "CHECK_BASE=$parent" >> "$GITHUB_ENV"; fi
+          if [ "$EVENT" = push ]; then echo "PULL_REQUEST_BASE=$parent" >> "$GITHUB_ENV"; fi
       # Before 1.0 a breaking pull request may ask apps to change, as its changelog note says, so one marked breaking in
       # the title, the description or one of its commits skips the upgrade. A push to main skips only as it carries a
       # breaking pull request's commits: main holds the pull requests merged since the last release, which the release
@@ -126,3 +131,6 @@ jobs:
         run: |
           chmod +x "$RUNNER_TEMP/serve/protobase-serve"
           tests/upgrade/upgrade.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/serve/protobase-serve"
+      - if: failure() && steps.gate.outputs.pull_request_skips == 'true'
+        name: Report that a pull request would have skipped this failure
+        run: bun scripts/affected-disagreement.mjs upgrade
