@@ -39,10 +39,11 @@ const configFile = (url: boolean, supabaseApi: boolean) => `export default ({ en
   secret: '${secret}',
   auth: { schema: env.TEST_AUTH_SCHEMA },
   authenticate: { tenant: 1 },
+  documents: { renderers: ['@protobase/documents/server'] },
 })
 `
 
-// The ERP's resources and roles, which the project's config/ re-exports for the convention to find.
+// The ERP's resources, documents and roles, which the project's config/ re-exports for the convention to find.
 const resourcesFile = "export * from '../../config'\n"
 const rolesFile = "export { roles } from '../../config/roles'\n"
 

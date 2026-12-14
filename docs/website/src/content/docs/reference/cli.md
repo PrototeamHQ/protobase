@@ -348,6 +348,7 @@ The modules the app shares with plugins, `react`, `react/jsx-runtime`, `react-do
   | Modules | |
   | --- | --- |
   | `@protobase/config`, `@protobase/schema`, `@protobase/layout`, `@protobase/layout/jsx-runtime`, `@protobase/query`, `@protobase/server` | the server entry points of the `@protobase` packages, and what [layout files](/reference/layouts/) compile to |
+  | `@protobase/schema/internal` | helpers the `@protobase` packages share, for one [loaded from disk](#packages-loaded-from-disk) such as `@protobase/documents`; not a documented API |
   | `kysely`, `kysely/helpers/postgres`, `pg`, `postgres` | the database |
   | `better-auth`, `hono`, `jose`, `zod`, `aip-parsers`, `@hono/node-server`, `@scalar/hono-api-reference` | the main entry of each other dependency the `@protobase` packages run on the server |
   | `hono/cors`, `hono/http-exception`, `hono/validator` | Hono middleware for [API functions](/guides/api-functions/) |

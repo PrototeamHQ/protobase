@@ -27,6 +27,7 @@ const configFile = `export default ({ env }: { env: Record<string, string | unde
   auth: { schema: env.TEST_AUTH_SCHEMA },
   authenticate: { tenant: 1 },
   jobs: { note: {}, tick: { schedule: '* * * * *' } },
+  documents: { renderers: ['@protobase/documents/server'] },
 })
 `
 const jobFile = 'export default async () => {}\n'

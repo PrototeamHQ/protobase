@@ -3,11 +3,14 @@
 // entry points of the @protobase packages, among them the workflow plugin interface, the main entry of every dependency they run on the server, kysely's
 // Postgres helpers, the Hono middleware an API function is likeliest to use, and React with React Email's
 // renderer, which `defineEmail` renders an email's component with: one copy for the component and the renderer. Of them, the lazy ones load when a bundle first imports them, not when the runtime starts.
+// `@protobase/schema/internal` is for a @protobase package loaded from disk, such as @protobase/documents: the bundle
+// carries no copy of a package the runtime supplies, so each entry point such a package imports has to be here.
 export const lazyHostModuleIds = ['@protobase/server/email'] as const
 
 export const hostModuleIds = [
   '@protobase/config',
   '@protobase/schema',
+  '@protobase/schema/internal',
   '@protobase/layout',
   '@protobase/layout/jsx-runtime',
   '@protobase/query',
