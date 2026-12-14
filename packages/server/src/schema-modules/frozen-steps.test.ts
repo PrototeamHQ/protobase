@@ -73,7 +73,7 @@ const pinned: Record<string, string> = {
   'limits 1': '2f88df5f25e4b757',
   'limits 2': '28a71d69aae67efa',
   'assistant 1': '95540cb264167b3f',
-  'function_privileges 1': '27b381720ac3b683',
+  'function_privileges 1': '3d6c60211fc22060',
 }
 
 const digests = () =>

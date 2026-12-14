@@ -11,11 +11,14 @@ import type { ModuleModel, SchemaModule } from '../schema-modules/schema-module'
  * A default the role's earlier SQL added for the `public` schema alone, which Postgres adds to the global one, goes
  * too; one it added for another schema stays. Routines another role owns keep their privileges, even when a superuser
  * migrates, and so do that role's defaults.
+ *
+ * The argument types are marked `in`: without it, `on routine f(integer)` also matches an `f()` that returns
+ * `table (x integer)`, and Postgres refuses the two as ambiguous.
  */
 export const functionPrivilegesSql = `do $$
-declare routine regprocedure;
+declare routine text;
 begin
-  for routine in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proowner = (select oid from pg_roles where rolname = current_user) loop
+  for routine in select format('public.%I(%s)', p.proname, (select string_agg('in ' || format_type(t.type, null), ', ' order by t.at) from unnest(p.proargtypes) with ordinality t(type, at))) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proowner = (select oid from pg_roles where rolname = current_user) loop
     execute format('revoke execute on routine %s from public', routine);
   end loop;
 end $$;

@@ -7,7 +7,7 @@ const publishable = 'sb_publishable_rpc_allowlist_test'
 const anon = { apikey: publishable, authorization: `Bearer ${publishable}`, 'content-type': 'application/json' }
 
 // Supabase's API roles, two functions the app made before its migrations, each granted to anon by name, a procedure of
-// the app's, a function another role owns, and the app's role's defaults: none for PUBLIC in every schema, which it
+// the app's, a function beside an overload that returns a table of its argument type, a function another role owns, and the app's role's defaults: none for PUBLIC in every schema, which it
 // took itself, but EXECUTE in the public schema.
 const before = `
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
@@ -19,6 +19,8 @@ create function public.add(a integer, b integer) returns integer language sql im
 create function public.inventory_count() returns integer language sql security definer set search_path = '' as $f$ select count(*)::int from public.inventory $f$;
 grant execute on function public.add(integer, integer), public.inventory_count() to anon;
 create procedure public.restock() language sql as $f$ update public.inventory set taken = false $f$;
+create function public.overloaded() returns table (x integer) language sql as $f$ select 1 $f$;
+create function public.overloaded(a integer) returns integer language sql as $f$ select 1 $f$;
 do $$ begin create role rpc_other_owner nologin; exception when duplicate_object then null; end $$;
 create function public.owned_elsewhere() returns integer language sql as $f$ select 1 $f$;
 alter function public.owned_elsewhere() owner to rpc_other_owner;
@@ -78,7 +80,7 @@ describe("rpc() of an app's functions", () => {
     const { rows } = await pg.query<{ name: string; public: boolean }>(`
       select p.proname as name, exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public
       from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`)
-    expect(rows).toEqual([{ name: 'add', public: false }, { name: 'inventory_count', public: false }, { name: 'owned_elsewhere', public: true }, { name: 'restock', public: false }, { name: 'take_inventory_items', public: false }])
+    expect(rows).toEqual([{ name: 'add', public: false }, { name: 'inventory_count', public: false }, { name: 'overloaded', public: false }, { name: 'overloaded', public: false }, { name: 'owned_elsewhere', public: true }, { name: 'restock', public: false }, { name: 'take_inventory_items', public: false }])
   })
 
   it('calls a function the config lists, under its grant', async () => {

@@ -179,11 +179,12 @@ export const exposedFunctions = async (sql: Sql, leftOut: string[]) => {
   const [saved] = await sql<{ path: string }[]>`select current_setting('search_path') as path`
   await sql`select set_config('search_path', 'pg_catalog', true)`
   // Each routine of the app's in `public` that anon or authenticated may execute, and the grant a role with none of its own needs.
+  // Its argument types are marked `in`, without which an overload returning a table of those types is as good a match.
   const rows = await sql<{ name: string; callable: boolean; granted: string | null }[]>`
     select p.proname as name, p.prokind = 'f' as callable, case when l.lanname <> all(${leftOut}) and not exists (
         select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
         where a.privilege_type = 'EXECUTE' and a.grantee = r.oid
-      ) then format('grant execute on routine %s to %I;', p.oid::regprocedure, r.rolname) end as granted
+      ) then format('grant execute on routine public.%I(%s) to %I;', p.proname, (select string_agg('in ' || format_type(t.type, null), ', ' order by t.at) from unnest(p.proargtypes) with ordinality t(type, at)), r.rolname) end as granted
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
       join pg_roles r on r.rolname in ('anon', 'authenticated')
     where n.nspname = 'public' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)

@@ -5,7 +5,8 @@ import { exposedFunctions } from '../../src/supabase/source-facts'
 
 // One function anon may execute through PUBLIC alone, one through a role whose privileges it inherits, one through PUBLIC
 // beside a role whose privileges it does not inherit, one by its own grant, and one it may not execute; and a
-// procedure and an aggregate it may execute through PUBLIC, with a type of the app's and a name that needs quotes.
+// procedure and an aggregate it may execute through PUBLIC, with a type of the app's and a name that needs quotes,
+// and an overload that returns a table of the other's argument type.
 const source = `
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 create role exposed_inherited nologin;
@@ -24,6 +25,8 @@ grant execute on function public.by_name() to anon;
 create type public.level as enum ('low', 'high');
 create procedure public.restock(wanted public.level, out done integer) language sql as 'select 1';
 create aggregate public."Total"(integer) (sfunc = int4pl, stype = integer);
+create function public.by_table() returns table (x integer) language sql as 'select 1';
+create function public.by_table(a integer) returns integer language sql as 'select 1';
 `
 
 it("lists rpc()'s functions, and grants a role by name each routine it may execute without a grant of its own", async () => {
@@ -38,12 +41,14 @@ it("lists rpc()'s functions, and grants a role by name each routine it may execu
   for (const grant of grants) await pg.exec(grant)
   await pg.exec('rollback')
 
-  expect(names).toEqual(['by_membership', 'by_name', 'by_public', 'by_public_beside_membership'])
+  expect(names).toEqual(['by_membership', 'by_name', 'by_public', 'by_public_beside_membership', 'by_table'])
   expect(grants.filter((grant) => grant.endsWith(' to anon;'))).toEqual([
-    'grant execute on routine public."Total"(integer) to anon;',
-    'grant execute on routine public.by_membership(integer) to anon;',
+    'grant execute on routine public."Total"(in integer) to anon;',
+    'grant execute on routine public.by_membership(in integer) to anon;',
     'grant execute on routine public.by_public() to anon;',
     'grant execute on routine public.by_public_beside_membership() to anon;',
-    'grant execute on routine public.restock(public.level) to anon;',
+    'grant execute on routine public.by_table() to anon;',
+    'grant execute on routine public.by_table(in integer) to anon;',
+    'grant execute on routine public.restock(in public.level) to anon;',
   ])
 })
