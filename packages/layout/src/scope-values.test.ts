@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Table, Thread } from './blocks'
 import { component } from './component'
-import { NumberField } from './inline-fields'
+import { DateRangeField, NumberField } from './inline-fields'
 import { fillComponentReads, fillProps, scopeValue, type ValueScope } from './scope-values'
 
 const task = { id: 7, title: 'Ship it', status: 'open', a: { b: 'outer' } }
@@ -50,6 +50,13 @@ describe('fillProps', () => {
   it('leaves out options that read an empty value, such as the currency of a record without one', () => {
     const options = { style: 'currency', currency: '{{currency}}' }
     expect(fillProps(NumberField({ source: 'amount', options }), { stack: [{ record: { currency: null } }] }).props).toEqual({ source: 'amount' })
+  })
+
+  it('leaves out options that read a value Intl does not take, and keeps the others', () => {
+    const options = { style: 'currency', currency: '{{currency}}' }
+    expect(fillProps(NumberField({ source: 'amount', options }), { stack: [{ record: { currency: 'pounds' } }] }).props).toEqual({ source: 'amount' })
+    const range = DateRangeField({ source: 'from', to: 'to', options: { timeZone: '{{zone}}' }, sameYear: { month: 'long' } })
+    expect(fillProps(range, { stack: [{ record: { zone: 'Mars/Base' } }] }).props).toEqual({ source: 'from', to: 'to', sameYear: { month: 'long' } })
   })
 
   it("fills a thread's tool calls filter, from the record page's own record too", () => {

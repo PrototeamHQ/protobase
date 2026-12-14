@@ -39,6 +39,19 @@ describe('field components as text', () => {
     expect(renderText(period, options)).toBe('26 Oct 2026 – 30 Oct 2026')
   })
 
+  it('writes a period with one end as that date, and emptyText only when it has neither', () => {
+    const period = DateRangeField({ source: 'starts_on', to: 'ends_on', locales: 'en-GB', emptyText: 'No dates' })
+    expect(renderText(period, { ...options, record: { starts_on: null, ends_on: '2026-10-23' } })).toBe('23/10/2026')
+    expect(renderText(period, { ...options, record: { starts_on: '2026-10-19', ends_on: null } })).toBe('19/10/2026')
+    expect(renderText(period, { ...options, record: { starts_on: null, ends_on: null } })).toBe('No dates')
+  })
+
+  it('writes a number without options that read a currency Intl does not take', () => {
+    const total = NumberField({ source: 'hours', options: { style: 'currency', currency: '{{currency}}' } })
+    expect(renderText(total, options)).toBe('£1,200.50')
+    expect(renderText(total, { ...options, record: { ...record, currency: 'pounds' } })).toBe('1,200.5')
+  })
+
   it('reads nothing where the text has no record', () => {
     expect(renderText(TextField({ source: 'title', emptyText: 'None' }))).toBe('')
   })

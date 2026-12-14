@@ -53,6 +53,11 @@ describe('field components on the web', () => {
     expect(html(node('TextField', { source: 'note' }))).toBe('')
   })
 
+  it('show the one end a period has, and emptyText only when it has neither', () => {
+    expect(html(node('DateRangeField', { source: 'note', to: 'due_on', emptyText: 'none' }))).toBe('<span>15/02/2026</span>')
+    expect(html(node('DateRangeField', { source: 'note', to: 'note', emptyText: 'none' }))).toBe('<span>none</span>')
+  })
+
   it('draw a true boolean as the check mark tables show', () => {
     expect(html(node('BooleanField', { source: 'paid' }))).toContain('role="img" aria-label="Yes" title="Yes"')
   })

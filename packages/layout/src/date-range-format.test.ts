@@ -29,6 +29,20 @@ describe('dateRangeText', () => {
     expect(dateRangeText('2026-01-01', '2026-01-02', { locales: 'en-US', sameYear }, input)).toBe('January 1 – 1/2/2026')
   })
 
+  it("writes the first end in the ends' time zone when sameYear names none", () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    const sameYear = { month: 'long', day: 'numeric' }
+    expect(dateRangeText('2026-10-26', '2026-10-30', { locales: 'en-US', sameYear }, input)).toBe('October 26 – 10/30/2026')
+    expect(dateRangeText('2026-10-26', '2026-10-30', { ...us, sameYear }, input)).toBe('October 26 - October 30, 2026')
+    expect(dateRangeText('2026-10-26', '2026-10-30', { ...us, sameYear: { ...sameYear, timeZone: 'America/Los_Angeles' } }, input)).toBe('October 25 - October 30, 2026')
+  })
+
+  it("compares years, and writes the first end, in the options' calendar", () => {
+    const hebrew = { locales: 'en-US', options: { dateStyle: 'long', calendar: 'hebrew', timeZone: 'UTC' }, sameYear: { month: 'long', day: 'numeric' } }
+    expect(dateRangeText('2026-09-10', '2026-09-15', hebrew, input)).toBe('28 Elul 5786 – 4 Tishri 5787')
+    expect(dateRangeText('2026-09-15', '2026-09-16', hebrew, input)).toBe('4 Tishri – 5 Tishri 5787')
+  })
+
   it('writes the one end that has a date', () => {
     expect(dateRangeText('2026-10-19', null, short, input)).toBe('19 Oct 2026')
     expect(dateRangeText(undefined, '2026-10-23', short, input)).toBe('23 Oct 2026')
