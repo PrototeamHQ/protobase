@@ -43,6 +43,16 @@ describe('runJob', () => {
     expect(run.mock.calls[1]![1]).not.toHaveProperty('mail')
   })
 
+  it("draws documents as the job's roles in the organization it was enqueued in, and in none without one", async () => {
+    const documents = vi.fn(() => ({ render: vi.fn() }))
+    const job = { ...defineJob({ name: 'send-invoice', run: vi.fn() }) }
+    const billing = { ...job, options: { ...job.options, roles: ['billing'] } } as typeof job
+    await runJob(billing, fetched(jobData(null, 'org_1')), dbFor, { documents })
+    await runJob(billing, fetched(null), dbFor, { documents })
+    const user = { id: 'job:send-invoice', roles: ['billing'] }
+    expect(documents.mock.calls).toEqual([[{ user, tenant: 'org_1', organization: { id: 'org_1' } }], [{ user }]])
+  })
+
   it('gives the job the notification send only when the app has one', async () => {
     const run = vi.fn()
     const sendNotification = vi.fn()

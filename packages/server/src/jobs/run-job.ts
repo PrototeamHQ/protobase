@@ -82,13 +82,14 @@ const noDecrypter = (name: string) => async (): Promise<never> => {
 export const runJob = async (definition: JobDefinition, job: JobWithMetadata<unknown>, dbFor: (organization: Organization) => ScopedDb, { mail, sendNotification, decryptField, documents = noDocuments }: JobServices = {}): Promise<JobResult> => {
   try {
     const stored = readJobData(job.data)
+    const { organization } = stored
     const payload = await checkPayload(definition, stored.payload ?? undefined)
     const context = {
-      db: dbFor(stored.organization),
+      db: dbFor(organization),
       job: { id: job.id, name: job.name, attempt: job.retryCount + 1, maxAttempts: job.retryLimit + 1, startedOn: job.startedOn },
       signal: job.signal,
       decryptField: decryptField ? decryptField({ job: definition.name }) : noDecrypter(definition.name),
-      documents: documents({ user: { id: `job:${definition.name}`, roles: definition.options.roles ?? [] } }),
+      documents: documents({ user: { id: `job:${definition.name}`, roles: definition.options.roles ?? [] }, ...(organization !== undefined && { tenant: organization, organization: { id: organization } }) }),
       ...(mail && { mail }),
       ...(sendNotification && { sendNotification }),
     }

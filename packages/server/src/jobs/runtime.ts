@@ -387,9 +387,9 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
     enqueueMany,
     definition: (name) => definitions.get(name),
     wake,
-    update: async (next, nextDecrypter) => {
+    update: async (next, nextDecrypter, nextDocuments) => {
       wanted = next
-      await update(next, nextDecrypter)
+      await update(next, nextDecrypter, nextDocuments)
     },
     drain,
     nextDue,
