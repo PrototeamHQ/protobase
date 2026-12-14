@@ -64,6 +64,66 @@ describe('defineFunction with a body schema', () => {
 
   it('takes no app with a body schema', () => {
     // @ts-expect-error a body schema needs a (request, context) handler
-    expect(() => defineFunction({ body: Input }, new Hono())).toThrow('A function with a body schema takes a (request, context) handler')
+    expect(() => defineFunction({ body: Input }, new Hono())).toThrow('A function with a query or body schema takes a (request, context) handler')
+  })
+})
+
+describe('defineFunction with a query schema', () => {
+  const Query = z.object({ page: z.coerce.number().int().positive(), tag: z.array(z.string()).optional() })
+  const Input = z.object({ note: z.string() })
+  const context = { name: 'list-tasks' } as FunctionContext
+  const handlerOf = (fn: ReturnType<typeof defineFunction>) => fn.handler as FunctionHandler
+  const problemOf = (answer: unknown) => Promise.resolve(answer).then(() => undefined, (error: unknown) => (error instanceof HttpProblem ? { status: error.status, slug: error.slug, ...error.extras } : error))
+
+  it('hands the handler the parsed query, typed by the schema, and no body', async () => {
+    const seen = vi.fn()
+    const fn = defineFunction({ query: Query }, (_request, context) => {
+      expectTypeOf(context.query).toEqualTypeOf<{ page: number; tag?: string[] | undefined }>()
+      expectTypeOf(context).not.toHaveProperty('body')
+      seen(context)
+      return new Response()
+    })
+    expect(fn.options).toEqual({})
+    await handlerOf(fn)(new Request('http://localhost/?page=2&tag=a&tag=b&extra=1'), context)
+    expect(seen).toHaveBeenCalledWith({ name: 'list-tasks', query: { page: 2, tag: ['a', 'b'] } })
+  })
+
+  it('types the query of a public function too, beside its body', async () => {
+    const seen = vi.fn()
+    const fn = defineFunction({ public: true, query: Query, body: Input }, (_request, { query, body }) => {
+      expectTypeOf(query.page).toEqualTypeOf<number>()
+      expectTypeOf(body).toEqualTypeOf<{ note: string }>()
+      seen(query, body)
+      return new Response()
+    })
+    expect(fn.options).toEqual({ public: true })
+    await handlerOf(fn)(new Request('http://localhost/?page=2', { method: 'POST', body: '{"note":"hi"}' }), context)
+    expect(seen).toHaveBeenCalledWith({ page: 2 }, { note: 'hi' })
+  })
+
+  it('answers a query the schema refuses as invalid-query, without running the handler', async () => {
+    const seen = vi.fn(() => new Response())
+    const fn = defineFunction({ roles: ['admin'], query: Query }, seen)
+    expect(await problemOf(handlerOf(fn)(new Request('http://localhost/?page=0'), context))).toEqual({
+      status: 400,
+      slug: 'invalid-query',
+      errors: [{ field: 'page', message: expect.any(String) }],
+    })
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  it('takes no app with a query schema', () => {
+    // @ts-expect-error a query schema needs a (request, context) handler
+    expect(() => defineFunction({ query: Query }, new Hono())).toThrow('A function with a query or body schema takes a (request, context) handler')
+  })
+
+  it('gives a handler without schemas neither, and refuses an unknown option', () => {
+    defineFunction({ roles: ['admin'] }, (_request, context) => {
+      expectTypeOf(context).not.toHaveProperty('query')
+      expectTypeOf(context).not.toHaveProperty('body')
+      return new Response()
+    })
+    // @ts-expect-error there is no such option
+    defineFunction({ rolls: ['admin'], query: Query }, () => new Response())
   })
 })

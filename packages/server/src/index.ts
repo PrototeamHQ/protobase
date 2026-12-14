@@ -202,7 +202,6 @@ export { checkSourceNames, sourceOptions, sourcesFor, sourcesVariable, type Sour
 export {
   defineFunction,
   type ApiFunction,
-  type BodyOption,
   type CorsOptions,
   type FunctionApp,
   type FunctionCaller,
@@ -210,12 +209,13 @@ export {
   type FunctionHandler,
   type FunctionOptions,
   type FunctionSource,
+  type InputSchemas,
   type KeyFunctionContext,
   type ProtectedFunctionOptions,
   type PublicFunctionContext,
   type PublicFunctionHandler,
   type PublicFunctionOptions,
-  type WithBody,
+  type WithInput,
 } from './functions/define-function'
 export type { FunctionSocket, SocketEvents } from './functions/function-socket'
 export type { CallBackend, CallsOptions, LiveKitBackend } from './calls/calls-options'
