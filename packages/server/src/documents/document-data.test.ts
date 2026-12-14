@@ -55,6 +55,17 @@ describe('documentData', () => {
     expect(await data.holds('clientId.vip = true', { ...data.scope, stack: [{ record: lines[0]! }] })).toBe(true)
   })
 
+  it("follows a relation of the document's own record with `@root.`, from inside another record too", async () => {
+    const { records } = fakeRecords()
+    const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })
+    const data = await documentData({ records, models, plan, resource: 'invoices', record: invoice })
+    for (const scope of [data.scope, { ...data.scope, stack: [{ record: { id: 9, clientId: 8 } }] }]) {
+      expect(await data.value('@root.clientId.name', scope)).toBe('Ada')
+      expect(await data.holds('@root.clientId.vip = true', scope)).toBe(true)
+    }
+    expect(await data.value('@root.number', data.scope)).toBe('INV-7')
+  })
+
   it('takes a count above the most a list counts as more than that, whatever the estimate', async () => {
     const list: ToolRecords['list'] = async () => ({ items: [], next_page_token: '', total_size_estimate: 0 }) as never
     const { plan } = compileReadPlan(node('Document', { resource: 'invoices' }), { models, root: 'invoices' })

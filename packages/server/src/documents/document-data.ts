@@ -61,11 +61,12 @@ export const documentData = async (input: { records: Records; models: Record<str
   // The value of `path` where `scope` is, reading through the relations its names go through
   const pathValue = async (path: string, scope: ValueScope): Promise<unknown> => {
     const parsed = parseTemplatePath(path)
-    if (parsed?.kind !== 'context' || parsed.names.length < 2) return scopeValue(scope, path)
+    if (!parsed || (parsed.kind === 'data' && parsed.variable !== 'root') || parsed.names.length < 2) return scopeValue(scope, path)
     const contexts = [record, ...scope.stack.map((frame) => frame.record)]
     const has = (each: unknown): each is Row => typeof each === 'object' && each !== null && Object.hasOwn(each, parsed.names[0]!)
-    // `this.` reads the nearest record only, a bare name the nearest that has it
-    const context = parsed.explicit ? [contexts.at(-1 - parsed.up)].find(has) : contexts.findLast(has)
+    // `@root.` reads the document's own record and `this.` the nearest only, a bare name the nearest that has it
+    const searched = parsed.kind === 'data' ? [record] : parsed.explicit ? [contexts.at(-1 - parsed.up)] : contexts
+    const context = searched.findLast(has)
     const from = context && resources.get(context)
     if (!context || !from) return scopeValue(scope, path)
     const resolved = resolveFieldPath(models, from, parsed.names.join('.'))
