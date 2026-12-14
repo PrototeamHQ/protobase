@@ -80,6 +80,8 @@ import { text } from './record-messages'
 import { RecordSkeleton } from './record-skeleton'
 import { ComposerSection, RecordLines } from './record-sections'
 import { FileViewerPage, viewedField } from './file-viewers/file-viewer-page'
+import { DocumentPage } from './file-viewers/document-page'
+import { viewedDocument } from './file-viewers/viewed-document'
 
 const hidden = (model: ResourceModel, name: string) => name === model.tenant || model.primaryKey.includes(name)
 
@@ -98,7 +100,7 @@ const layoutFor = (model: ResourceModel, view: ViewModel | undefined, read: bool
 }
 
 export const RecordPage = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
-  const { resources, views } = useAdminMeta()
+  const { resources, views, documents } = useAdminMeta()
   const { address } = useAppAddress()
   const ui = useProjectUi()
   const model = resources[resource]
@@ -110,11 +112,14 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   // its form starts from the whole record
   const standard = <LoadedRecord key={record.isPlaceholderData ? 'preview' : 'loaded'} model={model} recordKey={recordKey} stored={record.data} preview={record.isPlaceholderData} />
   // A file the address opens shows in the viewer for its type, once the whole record has its link
-  const opened = address?.kind === 'record' && address.file !== undefined && !record.isPlaceholderData ? viewedField(ui, model, record.data.record, address.file) : undefined
+  const loaded = address?.kind === 'record' && !record.isPlaceholderData ? address : undefined
+  const opened = loaded?.file === undefined ? undefined : viewedField(ui, model, record.data.record, loaded.file)
+  const document = loaded?.document === undefined ? undefined : viewedDocument(ui, documents?.[resource] ?? [], record.data.record, loaded.document)
   // Back leads to the page whose file links open viewers: the standard page, also on a view whose record page is another
   const ownPage = views[resource]?.recordOpens !== undefined || views[resource]?.record !== undefined
   const back = { kind: 'record' as const, resource, key: recordKey, ...(ownPage && { standard: true as const }) }
   if (opened) return <FileViewerPage key={opened.file.uri} model={model} record={record.data.record} viewed={opened} back={back} />
+  if (document) return <DocumentPage key={document.name} model={model} recordKey={recordKey} record={record.data.record} document={document} back={back} />
   const standardAsked = address?.kind === 'record' && address.standard === true
   const opens = views[resource]?.recordOpens
   if (opens && !standardAsked) {

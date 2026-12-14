@@ -56,6 +56,8 @@ export type MetaData = {
   texts?: { locale: string; messages: Record<string, string> }
   /** The hosts besides the app's own whose images are drawn with the page's referrer (see `FileImage`). */
   files?: { trustedHosts: string[] }
+  /** The documents of the resources the user may read, by resource, which a record's `?document=` opens (see `viewedDocument`). */
+  documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>
   /** The plugins the app loads for the user (see `PluginGate`). */
   plugins?: PluginRef[]
   /** On a read replica, how its replication stands, which `/meta` is read again for (see `ReplicaNotice`). */

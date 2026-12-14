@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { f, resource, where } from '@protobase/schema'
+import { encodeKey } from '@protobase/schema/internal'
 import { createClient, type InvokeOptions } from './client'
 import { fileUrl } from './file-urls'
 import { ApiError, PreconditionFailedError } from './problem'
@@ -138,6 +139,31 @@ describe('records and ETags', () => {
     const { calls, fetch } = fakeFetch(() => json({}))
     await createClient({ fetch }).get(lines, ['a/b', 2])
     expect(calls[0]!.url).toBe('/api/v1/lines/a%2Fb,2')
+  })
+
+  it("keeps a composite key given as a record's address holds it", async () => {
+    const { calls, fetch } = fakeFetch(() => json({}))
+    const client = createClient({ fetch })
+    await client.get(lines, encodeKey(['a/b, 50%', 2]))
+    await client.remove(lines, '7,2')
+    await client.get('orders', 'x,y/z')
+    expect(calls.map((call) => call.url)).toEqual(['/api/v1/lines/a%2Fb%2C%2050%25,2', '/api/v1/lines/7,2', '/api/v1/orders/x,y%2Fz'])
+  })
+
+  it('encodes a single key, which may hold what ends a path segment', async () => {
+    const { calls, fetch } = fakeFetch(() => json({}))
+    await createClient({ fetch }).get('orders', '2026/001?draft#1')
+    await createClient({ fetch }).undelete('orders', ['a/b'])
+    await createClient({ fetch }).get('orders', '50%')
+    expect(calls.map((call) => call.url)).toEqual(['/api/v1/orders/2026%2F001%3Fdraft%231', '/api/v1/orders/a%2Fb:undelete', '/api/v1/orders/50%25'])
+  })
+
+  it("reads a record's document with the token, as a file of its media type", async () => {
+    const { calls, fetch } = fakeFetch(() => new Response('%PDF', { headers: { 'content-type': 'application/pdf' } }))
+    const file = await createClient({ fetch, token: async () => 'person-token' }).document('orders', 7, 'pdf')
+    expect(calls[0]!.url).toBe('/api/v1/orders/7/pdf')
+    expect(calls[0]!.init.headers).toMatchObject({ authorization: 'Bearer person-token' })
+    expect([file.type, await file.text()]).toEqual(['application/pdf', '%PDF'])
   })
 
   it('returns the Location of a created record', async () => {

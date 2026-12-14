@@ -5,9 +5,9 @@ import type { AppTexts, Meta, ResourcePermissions, SourceRef } from './types'
 
 /**
  * What the app draws of a source: the resources it lists that the user may see there, their views and what the user may
- * do, the dialogs their flows open, and the source's texts, which those dialogs read.
+ * do, the dialogs their flows open, their records' documents, and the source's texts, which those dialogs read.
  */
-export type SourceMeta = { resources: ResourceModel[]; views: ViewModel[]; permissions: Record<string, ResourcePermissions>; dialogs: DialogModel[]; texts?: AppTexts }
+export type SourceMeta = { resources: ResourceModel[]; views: ViewModel[]; permissions: Record<string, ResourcePermissions>; dialogs: DialogModel[]; documents?: Meta['documents']; texts?: AppTexts }
 
 // A relation to a resource the app does not draw from the source shows its key: the app has no such resource, or one of
 // its own by that name, which is another resource.
@@ -89,7 +89,8 @@ export const sourceMeta = (meta: Meta, source: SourceRef): SourceMeta => {
   const scoped = Object.fromEntries(resources.map((model) => [model.name, model]))
   const drawnViews = meta.views.filter((view) => Object.hasOwn(scoped, view.resource)).map((view) => withinSourceView(view, scoped))
   const permissions = Object.fromEntries(listed.flatMap((model) => (meta.permissions?.[model.name] ? [[model.name, meta.permissions[model.name]!]] : [])))
+  const documents = meta.documents && Object.fromEntries(Object.entries(meta.documents).filter(([resource]) => Object.hasOwn(models, resource)))
   const dialogs = withinSourceDialogs(meta.dialogs ?? [], drawnViews, scoped, permissions)
   const views = drawnViews.map((view) => withinSourceFlows(view, scoped[view.resource]!, dialogs))
-  return { resources, views, permissions, dialogs: openedDialogs(dialogs, views), ...(meta.texts && { texts: meta.texts }) }
+  return { resources, views, permissions, dialogs: openedDialogs(dialogs, views), ...(documents && { documents }), ...(meta.texts && { texts: meta.texts }) }
 }

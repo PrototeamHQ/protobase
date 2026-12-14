@@ -273,6 +273,8 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
         link: linkShape(model, models, createPages),
         ai: aiShape(model),
         flow: flowShape(model),
+        // The server makes every open action a link as it starts (`withOpenLinks`), so a served view has none
+        open: s.data,
       }),
       inputs: inputsShape(model, models),
       mailbox: s.data,

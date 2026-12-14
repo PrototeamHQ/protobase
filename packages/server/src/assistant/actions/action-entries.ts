@@ -9,7 +9,8 @@ import type { ActionCatalog, ActionPermissions } from './tool-actions'
  */
 export type ActionKind = 'update' | 'delete' | 'link' | 'ai' | 'flow' | 'browser'
 
-export const actionKind = (action: ActionModel): ActionKind => action.run?.kind ?? 'browser'
+// An open action is a link once the server starts (`withOpenLinks`)
+export const actionKind = (action: ActionModel): ActionKind => (action.run?.kind === 'open' ? 'link' : (action.run?.kind ?? 'browser'))
 
 /**
  * Whether the caller may run `action` on the resource at all, as its button is enabled: an update or an AI action needs

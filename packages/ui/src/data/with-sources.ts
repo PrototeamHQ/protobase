@@ -3,7 +3,7 @@ import type { SourceResult } from './use-source-metas'
 
 /**
  * The app's `/meta` with the resources it draws from its sources: those of every source that is ready, with their views
- * and permissions, as if they were the app's own, and their flows' dialogs; and how far each source has loaded in
+ * and permissions, as if they were the app's own, their flows' dialogs and their documents; and how far each source has loaded in
  * `sources`. A ready source keeps its texts there, apart from the app's: its resources read only its texts, and the
  * app's own only the app's (see `textsRouting`). A source that is loading or cannot be read adds no resources; the app
  * shows its resources as unavailable (see `sourceStatusOf`).
@@ -12,6 +12,7 @@ export const withSources = (meta: MetaData, results: readonly SourceResult[]): M
   if (results.length === 0) return meta
   const ready = results.flatMap((result) => (result.state === 'ready' ? [result.meta] : []))
   const dialogs = [...(meta.dialogs ?? []), ...ready.flatMap((part) => part.dialogs)]
+  const documents = Object.assign({}, meta.documents, ...ready.map((part) => part.documents)) as NonNullable<MetaData['documents']>
   const sources = results.map((result): SourceStatus => {
     if (result.state === 'error') return { source: result.source, state: 'error', error: result.error }
     if (result.state === 'ready') return { source: result.source, state: 'ready', ...(result.meta.texts && { texts: result.meta.texts }) }
@@ -23,6 +24,7 @@ export const withSources = (meta: MetaData, results: readonly SourceResult[]): M
     views: { ...meta.views, ...Object.fromEntries(ready.flatMap((part) => part.views.map((view) => [view.resource, view]))) },
     permissions: { ...meta.permissions, ...Object.assign({}, ...ready.map((part) => part.permissions)) },
     ...(dialogs.length > 0 && { dialogs }),
+    ...(Object.keys(documents).length > 0 && { documents }),
     sources,
   }
 }

@@ -42,7 +42,15 @@ const systemSocketUrl = (baseUrl = '/api/v1', path: string, socketOrigin?: strin
   return url.toString()
 }
 
-const keyPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `/${nameOf(resource)}/${encodeKey(key)}`
+// A key's path segment. A key given as text may be a composite key already encoded (`a%2Fb,2`), as a record's address
+// holds it: one always has a comma, and never a `/`, `?` or `#`, so text with a comma has only those escaped.
+const keySegment = (key: KeyValue | readonly KeyValue[]) => {
+  if (typeof key === 'string' && key.includes(',')) return key.replace(/[/?#]/g, encodeURIComponent)
+  const parts = Array.isArray(key) ? (key as readonly KeyValue[]) : [key as KeyValue]
+  return parts.map((part) => encodeURIComponent(String(part))).join(',')
+}
+
+const keyPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `/${nameOf(resource)}/${keySegment(key)}`
 
 /** Where a record's calls are read and followed. */
 export const callsPath = (resource: ResourceRef, key: KeyValue | readonly KeyValue[]) => `${keyPath(resource, key)}:calls`
@@ -485,7 +493,11 @@ export const createClient = (options: ClientOptions = {}) => {
   /** Where a page reads the bytes of a file of `resource` with `fetch`, from this API's own origin (see `fileReadUrl`). */
   const readUrl = (_resource: ResourceRef, file: { uri: string; url: string }) => fileReadUrl(file, systemUrlOf(options.baseUrl))
 
-  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl }
+  /** The file of a record's document (`document()`), such as an invoice's PDF, read as the signed-in user; a link to its address sends no token. */
+  const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
+    (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
+
+  return { list, search, get, create, update, remove, undelete, generate, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>
