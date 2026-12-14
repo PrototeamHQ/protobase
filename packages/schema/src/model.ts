@@ -364,6 +364,11 @@ export type AppAddress =
        * in place of the record page; the plain record page without a viewer for it.
        */
       file?: string
+      /**
+       * A document of the record, by name (`document()`), opened in the viewer the admin app has for its media type
+       * (`?document=`), in place of the record page.
+       */
+      document?: string
     }
   | {
       /** The form for a new record. */
@@ -1465,6 +1470,15 @@ export type ActionRun =
        * the `https:` or `http:` URL the record holds, without which the action does not show.
        */
       href: string
+    }
+  | {
+      /**
+       * Opens a document of the record (`document()`), by name, in the viewer for its media type: the config writes it,
+       * the server makes it a `link` to the record's address with `document`, so the app draws it as any link.
+       */
+      kind: 'open'
+      /** The name of the record's document, as `document(name, ...)` in the config gives it. */
+      document: string
     }
   | {
       /** Has the model write one field of the record from `prompt`, `{{field}}` replaced by the record's values, as the user. */

@@ -137,6 +137,8 @@ A document that would print a character its font lacks is not drawn: the address
 
 `GET <api>/<resource>/<key>/<name>` serves the record's document, `inline` with its `filename`, as `private, no-cache`. Everything it draws is read as the caller reads it: the record, its related records and each condition's records under the caller's [access](/reference/access/). A caller who may not read the record gets `404`, as for a record or a document there is none of, so the address says nothing about records the caller cannot see.
 
+`client.documentUrl(resource, key, name)` gives the address, and `/meta` lists each resource's documents the caller may read.
+
 ### Stored copies
 
 A document with `stored` serves the file its field holds once it holds one, and draws only while it holds none. A field with [`.externalUrls()`](/reference/files/#external-urls) that holds the URL of a file elsewhere answers with a redirect to it. An app keeps an issued invoice as it was issued by storing its file in that field, for example from a job:
@@ -146,6 +148,16 @@ const { bytes, filename, type } = await ctx.documents.render('invoices', invoice
 ```
 
 and writing the file to the field as any [upload](/reference/files/) is written. From then on, a change to the record, a related record or the document's layout changes nothing in the file the address serves.
+
+## Opening a document from a view
+
+`a.open` opens the record's document in the app's [viewer](/reference/files/#viewers) for its file type:
+
+```ts
+view<typeof invoices>('invoices').actions((a) => [a.open('pdf', { label: 'Invoice PDF', icon: 'file-text', document: 'pdf' })])
+```
+
+The action is a real link to the record's address with `?document=pdf`, so it can be opened in a new tab or copied, and is drawn as a link wherever the view's actions are. The server refuses, when it starts, an `a.open` whose resource has no such document.
 
 ## Drawing in functions and jobs
 
@@ -166,4 +178,5 @@ export default (async ({ invoiceId }, { documents, mail }) => {
 
 - <gap>A document cannot draw an image because an `Image` block is not implemented.</gap>
 - <gap>A document cannot write a translated text (`Trans`) because reading the app's texts in a document is not implemented.</gap>
-- <gap>A document of a resource whose key is more than one field cannot be read at an address because a document's address with several key parts is not implemented; functions and jobs draw one with the parts in a list, such as `documents.render('invoices', [1, 7], 'pdf')`.</gap>
+- <gap>A document of a resource whose key is more than one field cannot be read at an address, nor opened by `a.open`, because a document's address with several key parts is not implemented; functions and jobs draw one with the parts in a list, such as `documents.render('invoices', [1, 7], 'pdf')`.</gap>
+- <gap>`a.open` cannot open a document an API function makes because opening a function's file in the viewer is not implemented.</gap>

@@ -183,6 +183,7 @@ import type { Deps } from './deps'
 import type { ReplicaWatch } from './replica/watch-replica'
 import type { Admin, AdminEnv, Authenticator, DialogSource, PageSource, Session, ViewSource } from './types'
 import { checkDocuments } from './documents/check-documents'
+import { withOpenLinks } from './documents/open-actions'
 import { builtInResources } from './built-in-resources'
 import { unsubscribeLinks, unsubscribePath, unsubscribeSecret } from './mail/unsubscribe/unsubscribe-links'
 import { unsubscribeRoutes } from './mail/unsubscribe/unsubscribe-routes'
@@ -336,7 +337,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const registry = buildRegistry(resources)
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
   const documentModels = documents.map((entry) => entry.toModel())
-  const viewModels = views.map((view) => view.toModel())
+  const viewModels = withOpenLinks(views.map((view) => view.toModel()), Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), documentModels)
   const userMenuModel = userMenu?.toUserMenuModel()
   // The page named `account` is the signed-in person's own, at `/-/account` rather than beside the others; the standard
   // one when the app has none.
