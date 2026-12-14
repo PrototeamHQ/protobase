@@ -117,6 +117,31 @@ describe('defineFunction with a query schema', () => {
     expect(() => defineFunction({ query: Query }, new Hono())).toThrow('A function with a query or body schema takes a (request, context) handler')
   })
 
+  it('takes schemas with asynchronous checks, refusing as for any other', async () => {
+    const seen = vi.fn()
+    const Later = z.object({ note: z.string().refine(async (note) => note !== 'taken') })
+    const fn = defineFunction({ query: Later, body: Later }, (_request, { query, body }) => {
+      seen(query, body)
+      return new Response()
+    })
+    const call = (query: string, body: string) => handlerOf(fn)(new Request(`http://localhost/?note=${query}`, { method: 'POST', body: JSON.stringify({ note: body }) }), context)
+    await call('a', 'b')
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ note: 'a' }, { note: 'b' })
+    expect(await problemOf(call('taken', 'b'))).toMatchObject({ slug: 'invalid-query' })
+    expect(await problemOf(call('a', 'taken'))).toMatchObject({ slug: 'invalid-body' })
+    expect(seen).toHaveBeenCalledOnce()
+  })
+
+  it('types a value only when its schema is sure to be there', () => {
+    const maybe = undefined as typeof Input | undefined
+    // @ts-expect-error the schema may be missing, and the body with it
+    defineFunction({ body: maybe }, (_request, { body }) => Response.json(body.note))
+    // @ts-expect-error the schema may be missing, and the query with it
+    defineFunction({ public: true, query: maybe }, (_request, { query }) => Response.json(query.note))
+    // @ts-expect-error no schema gives this handler its body
+    defineFunction({}, (_request, context: FunctionContext & { body: { note: string } }) => Response.json(context.body.note))
+  })
+
   it('gives a handler without schemas neither, and refuses an unknown option', () => {
     defineFunction({ roles: ['admin'] }, (_request, context) => {
       expectTypeOf(context).not.toHaveProperty('query')

@@ -1,5 +1,5 @@
 import { badRequest } from '../problem'
-import { invalid, type StandardSchema } from './validate'
+import { validateAsync, type StandardSchema } from './validate'
 
 /**
  * The request's JSON body, checked against `schema` when one is given. A body that is no JSON is a 400 `malformed-json`
@@ -16,8 +16,5 @@ export async function readJson(request: Request, schema?: StandardSchema) {
     if (error instanceof SyntaxError) throw badRequest('malformed-json', 'The request body is not valid JSON')
     throw error
   }
-  if (!schema) return body
-  const result = await schema['~standard'].validate(body)
-  if (result.issues) throw invalid(result.issues, 'invalid-body')
-  return result.value
+  return schema ? validateAsync(schema, body) : body
 }

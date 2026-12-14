@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { z } from 'zod'
 import { HttpProblem } from '../problem'
 import { validate, type StandardSchema } from './validate'
@@ -34,5 +34,15 @@ describe('validate', () => {
   it('refuses a schema that checks asynchronously', () => {
     const later: StandardSchema<number> = { '~standard': { version: 1, validate: async () => ({ value: 1 }) } }
     expect(() => validate(later, 1)).toThrow('takes a schema that checks synchronously')
+  })
+
+  it('leaves no unhandled rejection when the asynchronous check it refuses fails later', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const failing: StandardSchema<number> = { '~standard': { version: 1, validate: () => Promise.reject(new Error('late')) } }
+    expect(() => validate(failing, 1)).toThrow('takes a schema that checks synchronously')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
   })
 })

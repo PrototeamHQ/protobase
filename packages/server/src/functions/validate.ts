@@ -15,21 +15,29 @@ export type StandardSchema<Output = unknown> = {
 
 const fieldOf = (issue: Issue) => (issue.path ?? []).map((part) => String(typeof part === 'object' ? part.key : part)).join('.')
 
-/** A 400 problem with `code` as its slug, listing each issue by field and describing the first. */
-export const invalid = (issues: ReadonlyArray<Issue>, code: string) => {
-  const errors = issues.map((issue) => ({ field: fieldOf(issue), message: issue.message }))
+/** The value a schema parsed, or a 400 problem with `code` as its slug, listing each issue by field and describing the first. */
+const parsed = <Output>(result: Result<Output>, code: string): Output => {
+  if (!result.issues) return result.value
+  const errors = result.issues.map((issue) => ({ field: fieldOf(issue), message: issue.message }))
   const first = errors[0]!
-  return badRequest(code, `The request is invalid: ${first.field ? `${first.field}: ` : ''}${first.message}`, { errors })
+  throw badRequest(code, `The request is invalid: ${first.field ? `${first.field}: ` : ''}${first.message}`, { errors })
 }
 
 /**
- * `value` checked against `schema` and typed by it, such as a query parameter or a parsed body; a value it refuses
+ * `value` checked against `schema` and typed by it, such as a header or a parsed body; a value it refuses
  * throws a 400 problem with `code` as its slug, `invalid-body` unless given, and an `errors` list of `{ field, message }`.
  * The schema must check synchronously: one with asynchronous checks throws an error, as its answer is only known later.
  */
 export const validate = <Output>(schema: StandardSchema<Output>, value: unknown, code = 'invalid-body'): Output => {
   const result = schema['~standard'].validate(value)
-  if (result instanceof Promise) throw new Error('validate() takes a schema that checks synchronously; use readJson(request, schema) for one with asynchronous checks')
-  if (result.issues) throw invalid(result.issues, code)
-  return result.value
+  if (result instanceof Promise) {
+    // Nobody waits for the answer, so a check that fails later must not count as an unhandled rejection.
+    result.catch(() => {})
+    throw new Error('validate() takes a schema that checks synchronously; use the query or body option of defineFunction, or readJson(request, schema), for one with asynchronous checks')
+  }
+  return parsed(result, code)
 }
+
+/** `validate` for a schema that may check asynchronously. */
+export const validateAsync = async <Output>(schema: StandardSchema<Output>, value: unknown, code = 'invalid-body'): Promise<Output> =>
+  parsed(await schema['~standard'].validate(value), code)
