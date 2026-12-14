@@ -45,15 +45,15 @@ export const DateFieldBlock = inlineField(({ value, props }) => {
   return <time dateTime={String(value)}>{shown}</time>
 })
 
-// The period's end is read where its start is; a period without an end shows its start
+// The period's end is read where its start is; a period with one end shows that one, and is empty without either
 export const DateRangeFieldBlock = ({ node, className }: BlockProps) => {
   const props = propsOf<DateRangeFieldProps>(node)
   const from = useScopedPathValue(props.source)
   const to = useScopedPathValue(props.to)
   if (from.state === 'missing') return null
   if (from.state === 'loading' || to.state === 'loading') return <Skeleton className="inline-block h-3 w-16 align-middle" />
-  if (isEmptyFieldValue(node.type, from.value)) return props.emptyText ? <span className={className}>{props.emptyText}</span> : null
   const end = to.state === 'missing' ? undefined : to.value
+  if (isEmptyFieldValue(node.type, from.value) && isEmptyFieldValue(node.type, end)) return props.emptyText ? <span className={className}>{props.emptyText}</span> : null
   return <span className={className}>{dateRangeText(from.value, end, props, { locale: formatTag(), now: Date.now(), relative: formatRelativeTime })}</span>
 }
 

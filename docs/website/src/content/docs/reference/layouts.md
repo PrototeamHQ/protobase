@@ -265,7 +265,7 @@ The field components show one value of the record around them inside a line of t
 
 `emptyText` is shown when the value is empty, and nothing is shown without it. `locales` is a locale or a list of them, such as `nl-NL`, and is the reader's language when omitted; `options` are the `Intl` options, such as `{ style: 'currency', currency: 'EUR' }` or `{ dateStyle: 'long' }`, and locales or options `Intl` does not take fail the build.
 
-An `Intl` option may read the records around the field by a [path](#paths-and-scopes), such as the currency each record is in. When that value is empty, the field is written without its `options`:
+An `Intl` option may read the records around the field by a [path](#paths-and-scopes), such as the currency each record is in. When that value is empty, or one `Intl` does not take, the field is written without its `options`:
 
 ```tsx
 <Text>Total <NumberField source="total" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
@@ -275,7 +275,7 @@ An `Intl` option may read the records around the field by a [path](#paths-and-sc
 Where Protobase differs from react-admin:
 
 - `DateField format="relative"`, which react-admin does not have, shows how long ago or ahead the moment is, such as "3 hours ago", as the lists show relative times. It takes no `showDate`, `showTime`, `locales` or `options`.
-- `DateRangeField`, which react-admin does not have, shows a period of one day as that day, and one with a single date as that date. With `sameYear`, the first date of a period within one year is written in those options instead of `options`, as in "October 26 – October 30, 2026".
+- `DateRangeField`, which react-admin does not have, shows a period of one day as that day, and one with a single date as that date. With `sameYear`, the first date of a period within one year is written in those options instead of `options`, in the time zone and calendar of `options` unless it names its own, as in "October 26 – October 30, 2026".
 - `TextField format="country"` writes a country code (ISO 3166) as its name, such as `IE` as "Ireland", and `format="currencySign"` a currency code (ISO 4217) as its sign, such as `GBP` as "£". A code that stands for none is written as it is.
 - A `DateField` with `showDate` and `showTime` both false, which react-admin refuses as it draws, fails the build.
 - `UrlField` links only to an `http:`, `https:`, `mailto:` or `tel:` address or a path on the app's own origin; any other address, such as a `javascript:` one, shows as text. It cannot sit in a `Link`, as a link cannot hold a link.

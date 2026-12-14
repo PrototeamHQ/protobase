@@ -3,7 +3,7 @@ import { parseTemplatePath } from '@protobase/schema/internal'
 import { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText } from '../field-format'
 import { codeText } from '../code-format'
 import { dateRangeText } from '../date-range-format'
-import type { BooleanFieldProps, DateFieldProps, DateRangeFieldProps, InlineFieldProps, NumberFieldProps, TextFieldProps, UrlFieldProps } from '../inline-fields'
+import { inlineFieldPaths, type BooleanFieldProps, type DateFieldProps, type DateRangeFieldProps, type InlineFieldProps, type NumberFieldProps, type TextFieldProps, type UrlFieldProps } from '../inline-fields'
 import { escapeMarkdown, link } from './markdown'
 import { recordValue } from './record-value'
 import { relativeTimeText } from './relative-time'
@@ -28,11 +28,12 @@ const labelled = (value: unknown, source: string, options: TextOptions) => {
 const fieldForm =
   (type: string, show: (value: unknown, context: TextContext) => string): TextForm =>
   (context) => {
-    const { source, emptyText } = context.node.props as InlineFieldProps
+    const { emptyText } = context.node.props as InlineFieldProps
     if (!context.options.record) return ''
-    const value = sourceValue(source, context.options)
-    if (isEmptyFieldValue(type, value)) return escapeMarkdown(emptyText ?? '')
-    return show(value, context)
+    // A period is empty only when both its ends are
+    const values = inlineFieldPaths(context.node).map((path) => sourceValue(path, context.options))
+    if (values.every((value) => isEmptyFieldValue(type, value))) return escapeMarkdown(emptyText ?? '')
+    return show(values[0], context)
   }
 
 const TextField = fieldForm('TextField', (value, { node, options }) => {

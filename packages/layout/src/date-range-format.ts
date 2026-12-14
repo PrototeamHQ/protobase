@@ -15,11 +15,12 @@ export const dateRangeText = (from: unknown, to: unknown, props: RangeProps, inp
   const first = text(from, props.options)
   const last = text(to, props.options)
   if (first === '' || last === '' || first === last) return first || last
-  // The year in the time zone the ends are written in, so a period is not split by the reader's own
-  const year = (value: unknown) => {
-    const timeZone = (props.options ?? defaultDateOptions(value))?.timeZone
-    return text(value, { year: 'numeric', ...(timeZone !== undefined && { timeZone }) })
+  // The time zone and calendar the ends are written in, so neither the year compared nor `sameYear` moves to others
+  const placed = (value: unknown, options: IntlOptions): IntlOptions => {
+    const { timeZone, calendar }: IntlOptions = props.options ?? defaultDateOptions(value) ?? {}
+    return { ...(timeZone !== undefined && { timeZone }), ...(calendar !== undefined && { calendar }), ...options }
   }
-  const head = props.sameYear && year(from) === year(to) ? text(from, props.sameYear) : first
+  const year = (value: unknown) => text(value, placed(value, { year: 'numeric' }))
+  const head = props.sameYear && year(from) === year(to) ? text(from, placed(from, props.sameYear)) : first
   return `${head}${props.separator ?? defaultRangeSeparator}${last}`
 }
