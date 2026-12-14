@@ -1,17 +1,5 @@
 import { badRequest } from '../problem'
-
-type Issue = { message: string; path?: ReadonlyArray<PropertyKey | { key: PropertyKey }> }
-
-/** A Standard Schema (https://standardschema.dev), such as a zod 4, Valibot or ArkType schema. */
-export type StandardSchema<Output = unknown> = {
-  readonly '~standard': {
-    readonly version: 1
-    readonly validate: (value: unknown) => { value: Output; issues?: undefined } | { issues: ReadonlyArray<Issue> } | Promise<{ value: Output; issues?: undefined } | { issues: ReadonlyArray<Issue> }>
-    readonly types?: { readonly input: unknown; readonly output: Output }
-  }
-}
-
-const fieldOf = (issue: Issue) => (issue.path ?? []).map((part) => String(typeof part === 'object' ? part.key : part)).join('.')
+import { validateAsync, type StandardSchema } from './validate'
 
 /**
  * The request's JSON body, checked against `schema` when one is given. A body that is no JSON is a 400 `malformed-json`
@@ -28,10 +16,5 @@ export async function readJson(request: Request, schema?: StandardSchema) {
     if (error instanceof SyntaxError) throw badRequest('malformed-json', 'The request body is not valid JSON')
     throw error
   }
-  if (!schema) return body
-  const result = await schema['~standard'].validate(body)
-  if (!result.issues) return result.value
-  const errors = result.issues.map((issue) => ({ field: fieldOf(issue), message: issue.message }))
-  const first = errors[0]!
-  throw badRequest('invalid-body', `The request body is invalid: ${first.field ? `${first.field}: ` : ''}${first.message}`, { errors })
+  return schema ? validateAsync(schema, body) : body
 }

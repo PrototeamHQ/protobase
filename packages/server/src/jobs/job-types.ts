@@ -1,7 +1,7 @@
 import type { Db, ScopedDb } from '@protobase/query'
 import type { FunctionDocuments } from '../documents/function-documents'
 import type { DecryptField } from '../encryption/decrypt-field-types'
-import type { StandardSchema } from '../functions/read-json'
+import type { StandardSchema } from '../functions/validate'
 import type { Mailer } from '../mail/smtp-mailer'
 import type { SendNotification } from '../notifications/send-input'
 

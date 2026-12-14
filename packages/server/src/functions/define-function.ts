@@ -9,7 +9,10 @@ import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { PersonalMail } from '../personal-mail/personal-mailer'
 import type { Session } from '../types'
 import type { SocketEvents } from './function-socket'
+import { readJson } from './read-json'
+import { readQuery } from './read-query'
 import type { FunctionRecords } from './records'
+import { validateAsync, type StandardSchema } from './validate'
 
 /** What every function gets: its name and the raw database. */
 export type PublicFunctionContext = {
@@ -135,6 +138,32 @@ export type ProtectedFunctionOptions = SharedOptions & {
 
 export type FunctionOptions = PublicFunctionOptions | ProtectedFunctionOptions
 
+/**
+ * Schemas the request must match, such as zod objects: the handler gets what they parsed as `context.query` and
+ * `context.body`, typed by them. A request one refuses is a 400 problem, and the handler does not run.
+ */
+export type InputSchemas<Query, Body> = QueryOption<Query> & BodyOption<Body>
+
+/** `never` stands for no schema, so a handler is typed with a value only when its schema is there. */
+type QueryOption<Query> = [Query] extends [never] ? { query?: undefined } : {
+  /**
+   * The URL's query parameters: each a string, or a list of strings when it is given more than once. Parameters the
+   * schema refuses are an `invalid-query` problem.
+   */
+  query: StandardSchema<Query>
+}
+
+type BodyOption<Body> = [Body] extends [never] ? { body?: undefined } : {
+  /**
+   * The JSON body. One that is no JSON is a `malformed-json` problem, one the schema refuses `invalid-body`. The request
+   * still holds the raw body, as for checking a signature.
+   */
+  body: StandardSchema<Body>
+}
+
+/** What a function with `InputSchemas` gets: its context and what each given schema parsed; `never` stands for no schema. */
+export type WithInput<Context, Query, Body> = Context & ([Query] extends [never] ? unknown : { query: Query }) & ([Body] extends [never] ? unknown : { body: Body })
+
 /** A function as `createAdmin` serves it: its options and what answers its requests. */
 export type ApiFunction =
   | { kind: 'function'; options: PublicFunctionOptions; handler: PublicFunctionHandler | FunctionApp<PublicFunctionContext> }
@@ -149,12 +178,35 @@ export type FunctionSource = ApiFunction | FunctionHandler | FunctionApp
  * to more, `{ public: true }` to anyone, as for a webhook. `{ supabase: true }` serves it at `/api/sb/functions/v1/<name>` too.
  */
 export function defineFunction(handler: FunctionHandler | FunctionApp): ApiFunction
+export function defineFunction<Query = never, Body = never>(
+  options: PublicFunctionOptions & InputSchemas<Query, Body>,
+  handler: (request: Request, context: WithInput<PublicFunctionContext, NoInfer<Query>, NoInfer<Body>>) => Response | Promise<Response>,
+): ApiFunction
 export function defineFunction(options: PublicFunctionOptions, handler: PublicFunctionHandler | FunctionApp<PublicFunctionContext>): ApiFunction
+export function defineFunction<Query = never, Body = never>(
+  options: ProtectedFunctionOptions & InputSchemas<Query, Body>,
+  handler: (request: Request, context: WithInput<FunctionContext, NoInfer<Query>, NoInfer<Body>>) => Response | Promise<Response>,
+): ApiFunction
 export function defineFunction(options: ProtectedFunctionOptions, handler: FunctionHandler | FunctionApp): ApiFunction
 export function defineFunction(first: FunctionOptions | FunctionHandler | FunctionApp, handler?: unknown): ApiFunction {
   if (handler === undefined) return { kind: 'function', options: {}, handler: first as FunctionHandler | FunctionApp }
-  return { kind: 'function', options: first, handler } as ApiFunction
+  const { query, body, ...options } = first as FunctionOptions & GivenSchemas
+  if (!query && !body) return { kind: 'function', options, handler } as ApiFunction
+  if (typeof handler !== 'function') throw new Error('A function with a query or body schema takes a (request, context) handler, not an app')
+  return { kind: 'function', options, handler: withInput({ query, body }, handler as FunctionHandler) } as ApiFunction
 }
+
+type GivenSchemas = { query?: StandardSchema; body?: StandardSchema }
+
+/** The handler that parses the query, then the body, before `handler` runs, leaving the request's own body unread. */
+const withInput = ({ query, body }: GivenSchemas, handler: FunctionHandler): FunctionHandler =>
+  async (request, context) => {
+    const input = {
+      ...(query && { query: await validateAsync(query, readQuery(request), 'invalid-query') }),
+      ...(body && { body: await readJson(request.clone(), body) }),
+    }
+    return handler(request, { ...context, ...input })
+  }
 
 const isApp = (value: unknown): value is FunctionApp => typeof value === 'object' && value !== null && typeof (value as FunctionApp).fetch === 'function'
 

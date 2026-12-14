@@ -127,7 +127,27 @@ A refusal or a missing record rejects with the problem the REST API would answer
 
 ### Checking input
 
-`readJson(request, schema)` reads the body and checks it against a schema. It takes any [Standard Schema](https://standardschema.dev), such as zod 4, Valibot or ArkType. The result is typed. A body that is not JSON is a `400 malformed-json` problem. A body the schema refuses is a `400 invalid-body` problem with an `errors` list of `{ field, message }`. Without a schema, `readJson(request)` only parses the JSON.
+`defineFunction({ body: schema }, handler)` checks the JSON body against a schema before the handler runs, as `ready-for-pickup` above does, and hands it to the handler as `context.body`, typed by the schema with no annotation or cast. The schema can be any [Standard Schema](https://standardschema.dev), such as zod 4, Valibot or ArkType. A body that is not JSON is a `400 malformed-json` problem. A body the schema refuses is a `400 invalid-body` problem with an `errors` list of `{ field, message }`, and the handler does not run. The request keeps its raw body, for a [signature check](#public-functions-and-webhooks).
+
+`defineFunction({ query: schema }, handler)` does the same for the URL's query parameters, as `context.query`. Parameters the schema refuses are a `400 invalid-query` problem with the same `errors` list. A function can take both schemas; the query is checked first:
+
+```ts
+const Query = z.object({ page: z.coerce.number().int().positive().default(1), status: z.enum(['open', 'done']).optional() })
+
+export default defineFunction({ query: Query }, (_request, { query }) => Response.json({ page: query.page, status: query.status }))
+```
+
+Query parameters are text, so a number needs `z.coerce.number()`. A parameter given once is a string, and one given more than once, such as `?tag=a&tag=b`, is a list of strings in the order given. A parameter that may be given once or more often takes both: `z.union([z.string(), z.array(z.string())])`.
+
+A `query` or `body` schema takes a handler, not a Hono app.
+
+`validate(schema, value, code?)` checks any other value the same way, such as a header, and answers it typed. A value the schema refuses is a `400` problem with `code` as its type, `invalid-body` unless given:
+
+```ts
+const version = validate(z.coerce.number().int().positive(), request.headers.get('x-version'), 'invalid-header')
+```
+
+`validate` takes a schema that checks synchronously; the `query` and `body` options also take one with asynchronous checks. `readJson(request, schema)` reads and checks the body inside the handler, and takes both too. Without a schema, `readJson(request)` only parses the JSON.
 
 ### Roles
 
