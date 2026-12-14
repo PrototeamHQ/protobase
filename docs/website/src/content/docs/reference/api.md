@@ -54,7 +54,6 @@ Under `/api/v1`:
 | `GET /{resource}:map?latitude=&longitude=&zoom=&filter=&order_by=&fields=&labels=&photos=&photos_order_by=` | the records in a map's view, the bounding box being in `filter` (`lat >= 51.9 AND lat <= 52.1 AND lng >= 4.2 AND lng <= 4.5`), as `{ items, buckets, total_size }`; see [Maps](#maps) |
 | `GET /{resource}:seek?position=&order_by=&filter=&page_size=&fields=&labels=&photos=&photos_order_by=` | the page at a row position (scrollbar jumps), with `next_page_token` and `prev_page_token`; same items as a list |
 | `GET /api/meta` | resource, view and page models (fields carry `default`: `{ value }` or `{ db: true }`) and the caller's `permissions`; the `ETag` hashes both, so it differs per user; `If-None-Match` gives `304` |
-| `GET /api/live?after=` | a `text/event-stream` of which records of the [live](/reference/live/) resources the caller may read change, keys only; see [The stream](/reference/live/#the-stream) |
 | `POST /api/files:cleanup` | runs the [scheduled file deletes](/reference/files/#deleting-files) that are due, for an admin; `{ deleted, kept }` |
 | `GET /api/openapi.json`, `GET /api/docs` | OpenAPI 3.1 for the caller (only the resources, fields and operations their roles allow), and the Scalar reference |
 
@@ -66,9 +65,7 @@ A list returns `{ items, next_page_token, total_size_estimate }`, the estimate b
 
 ### First rows per value
 
-:::caution[Beta]
 <gap>A list with `limit_per` cannot continue on a next page because paging per value is not implemented.</gap> It takes no `page_token`.
-:::
 
 `limit_per=<field>:<n>` keeps, for each value of `field` among the records the filter finds, the first `n` records in the list's `order_by`, such as the latest three comments of each task on a page in one read:
 
@@ -292,9 +289,7 @@ Every error is `application/problem+json` (RFC 9457) with `type` (`urn:protobase
 
 ### Error reporting
 
-:::caution[Beta]
 <gap>An error raised only inside a plugin built by an earlier `build-plugin` cannot be reported because marking a plugin's scripts when the app loads them is not implemented; build the plugin again.</gap>
-:::
 
 An app can send its errors to an error tracker of its own: [Sentry](https://sentry.io) or one that speaks its protocol, such as [Bugsink](https://www.bugsink.com) or [GlitchTip](https://glitchtip.com). It is off until a DSN, the address the tracker gives a project, is set in `errorReporting` or `PROTOBASE_SENTRY_DSN`; without one nothing is loaded or sent.
 

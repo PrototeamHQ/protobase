@@ -1,15 +1,11 @@
 ---
 title: A mobile app
 description: Run a Protobase app on iOS and Android and build signed store releases from a mobile section in its config, without setting up Capacitor yourself.
-sidebar:
-  badge: Beta
 ---
 
 A Protobase app runs as an iOS or Android app with nothing more than a `mobile` section in its `protobase.config.ts`. `protobase mobile` wraps the app in [Capacitor](https://capacitorjs.com): the app's shell, its UI plugins, theme and favicon open from files on the device, and the app calls your server's API.
 
-:::caution[Beta]
 <gap>In the app, passkeys do not work yet.</gap> <gap>In the app, sign-in with another provider does not work yet.</gap> <gap>"Forgot password?" is not offered in the app, as the emailed link cannot lead back into it.</gap>
-:::
 
 ## 1. Install the tools
 
@@ -110,9 +106,7 @@ Every run signs the app for development with that team, letting Xcode create the
 
 ### Files from the phone
 
-:::caution[Beta]
 <gap>In the iOS app, Import cannot read a workbook of 150,000 rows or more because reading one without crashing the app's page is not implemented.</gap>
-:::
 
 In the iOS and Android app, [Import](/guides/import-records/) and file fields open the phone's file picker, offering Excel, CSV and JSON files from the device and its cloud drives, with nothing to set up. On Android, a CSV that a drive labels as another type, or as a file of no known type, can be picked too; Import reads a file by its name. On the iOS Simulator a workbook of 100,000 rows reads in about 8 seconds.
 

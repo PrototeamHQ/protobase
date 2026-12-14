@@ -1,0 +1,244 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { sql } from 'kysely'
+import postgres from 'postgres'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { defineRoles, f, resource } from '@protobase/schema'
+import { rotateLiveAccess } from '../../packages/cli/src/migration/rotate-live-access'
+import { withAnonymous } from '../../packages/server/src/anonymous'
+import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/authenticator'
+import { createAuth } from '../../packages/server/src/better-auth/create-auth'
+import { createOrganization } from '../../packages/server/src/better-auth/organizations/host'
+import { createUser } from '../../packages/server/src/better-auth/users'
+import { captureSchemaSql } from '../../packages/server/src/changes/capture-schema-sql'
+import { createAdmin } from '../../packages/server/src/create-admin'
+import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
+import { readLiveAccess } from '../../packages/server/src/live/access/read-live-access'
+import { liveTokenKey } from '../../packages/server/src/live/token/live-key'
+import { liveAccessSchemaSql, relaySchemaSql } from '../../packages/server/src/schema-modules/feature-schemas-sql'
+import { npmWs } from '../../packages/server/tests/support/npm-ws'
+import { changesBinary } from '../../test-support/changes-binary'
+import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../test-support/postgres-database'
+import { realtimeBinary } from '../../test-support/realtime-binary'
+
+// A release that changes the app's access rules ends the live lists read under the rules before, on the whole stack:
+// real Postgres with logical replication, protobase-changes reading its WAL, and the relay. `migrate` records a new
+// access id for the new config and revokes the old one, so a visitor's and a signed-in person's topics end, their
+// tokens join no more, nor do those of the server still running the old config, and the new one's tokens follow the
+// list under the new rules.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 })
+
+const origin = 'http://localhost:5173'
+const password = 'correct horse battery'
+const keys = { apiKey: 'access-test-api-key-0123456789abcdef0', ticketKey: 'access-test-ticket-key-0123456789abcd' }
+const resources = [resource('posts').table('posts').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id).live()]
+const tables = 'create table posts (id integer generated always as identity primary key, title text not null);'
+// The rules before: everyone reads each post's title. After: only its id.
+const before = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id', 'title'] }], admin: ['posts.read'] })
+const after = defineRoles<'posts'>({ anonymous: [{ 'posts.read': ['id'] }], admin: [{ 'posts.read': ['id'] }] })
+// The SHA-256 of each one's config module, as a bundle's manifest names it.
+const configBefore = 'a'.repeat(64)
+const configAfter = 'b'.repeat(64)
+
+type Frame = [string | null, string | null, string, string, Record<string, unknown>]
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const server = createServer()
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+
+const logical = async () => {
+  if (!(await postgresTemplateReady('auth'))) return false
+  const probe = await openPostgresDatabase('auth')
+  const { rows } = await sql<{ wal_level: string }>`show wal_level`.execute(probe.db)
+  await probe.close()
+  if (rows[0]!.wal_level === 'logical') return true
+  if (process.env.CI) throw new Error('The test Postgres runs at wal_level replica: CI must restart it with wal_level = logical')
+  return false
+}
+
+describe.skipIf(!(await logical()))("a release that changes the app's access rules", () => {
+  let pg: PostgresDatabase
+  let migrations: postgres.Sql
+  let dir: string
+  let changes: ChildProcess
+  let relay: ChildProcess
+  let relayUrl: string
+  let auth: ReturnType<typeof createAuth>
+  const slot = `access_${randomBytes(4).toString('hex')}`
+  const sockets: InstanceType<typeof npmWs.WebSocket>[] = []
+  const errors: unknown[] = []
+
+  // The app's server as it starts with `roles` from a bundle whose config module has the SHA-256 `config`, reading the
+  // access id `migrate` recorded for it.
+  const startApp = async (roles: typeof before, config: string) => {
+    const liveAccess = await readLiveAccess(pg.db, config)
+    return createAdmin({
+      resources,
+      db: pg.db,
+      authenticate: withAnonymous(betterAuthAuthenticator({ auth }), roles),
+      auth,
+      realtime: { relay: { url: relayUrl, socketUrl: `${relayUrl.replace(/^http/, 'ws')}/socket`, app: 'blog', ...keys, channels: {} } },
+      options: { roles, onUnhandledError: (error) => errors.push(error) },
+      ...(liveAccess !== undefined && { liveAccess }),
+    })
+  }
+  type App = Awaited<ReturnType<typeof startApp>>
+
+  // A release's `migrate` of the config whose code has the SHA-256 `config`, and what it printed.
+  const migrate = async (config: string) => {
+    const printed: string[] = []
+    await migrations.begin((tx) => rotateLiveAccess(tx, config, (text) => printed.push(text)))
+    return printed.join('')
+  }
+
+  // A socket on the relay with `ticket`, and every frame it got.
+  const connect = async (ticket: string) => {
+    const socket = new npmWs.WebSocket(`${relayUrl.replace(/^http/, 'ws')}/socket/websocket?vsn=2.0.0&ticket=${encodeURIComponent(ticket)}`, { headers: { origin } })
+    sockets.push(socket)
+    const frames: Frame[] = []
+    socket.on('message', (data) => frames.push(JSON.parse(String(data)) as Frame))
+    await new Promise((resolve, reject) => (socket.once('open', resolve), socket.once('error', reject)))
+    let ref = 0
+    // Joins `topic` with `token`, answering the reply's status.
+    const join = async (topic: string, token: string) => {
+      const id = String(++ref)
+      socket.send(JSON.stringify([id, id, topic, 'phx_join', { live: token }]))
+      await vi.waitFor(() => expect(frames.some((frame) => frame[1] === id && frame[3] === 'phx_reply')).toBe(true), { timeout: 10_000, interval: 50 })
+      return (frames.find((frame) => frame[1] === id && frame[3] === 'phx_reply')![4] as { status: string }).status
+    }
+    // The rows each change frame of `topic` brought, and the reasons it was closed.
+    const rows = (topic: string) => frames.filter((frame) => frame[2] === topic && frame[3] === 'change').flatMap((frame) => (frame[4].changes as { new?: unknown }[]).map((change) => change.new))
+    const closed = (topic: string) => frames.filter((frame) => frame[2] === topic && frame[3] === 'phx_close').map((frame) => frame[4].reason)
+    return { join, rows, closed }
+  }
+
+  // The app's answers for a visitor, or for the signed-in person with `cookie`.
+  const caller = (cookie?: string) => {
+    const headers = { origin, ...(cookie && { cookie }) }
+    return {
+      ticket: async (app: App) => {
+        const answer = await app.request(`${origin}/api/relay/ticket`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' })
+        expect(answer.status).toBe(200)
+        return ((await answer.json()) as { ticket: string }).ticket
+      },
+      // The live token a read of the list gives, or null.
+      read: async (app: App) => {
+        const answer = await app.request(`${origin}/api/v1/posts`, { headers: { ...headers, prefer: 'live' } })
+        expect(answer.status).toBe(200)
+        return answer.headers.get('protobase-live')
+      },
+    }
+  }
+
+  beforeAll(async () => {
+    pg = await openPostgresDatabase('auth')
+    auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret: 'access-test-secret-0123456789abcdefghij', mailer: false, organizations: { default: { id: 'default', name: 'Default', slug: 'default' } } })
+    await auth.$context
+    await createUser(auth, { email: 'ana@example.com', name: 'ana', password })
+    await createOrganization(auth, { name: 'Blog', slug: 'blog', owner: 'ana@example.com' })
+    const models = resources.map((entry) => entry.toModel())
+    await pg.exec(jobsSchemaSql())
+    await pg.exec(tables)
+    await pg.exec(captureSchemaSql(models))
+    await pg.exec(relaySchemaSql(auth, {}, models))
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec('create publication protobase_changes for all tables')
+    migrations = postgres(pg.url, { max: 1, onnotice: () => {} })
+
+    dir = await mkdtemp(path.join(tmpdir(), 'live-access-change-'))
+    await writeFile(path.join(dir, 'live.key'), Buffer.from(await liveTokenKey(keys.ticketKey)).toString('base64url'))
+    await writeFile(path.join(dir, 'relay.key'), randomBytes(32).toString('base64url'))
+    const changesPort = await freePort()
+    const config = { listen: `127.0.0.1:${changesPort}`, apps: [{ name: 'blog', database_url: pg.url, slot, publication: 'protobase_changes', tail_transactions: 1000, issuer: 'blog', key_files: [path.join(dir, 'live.key')], relay_key_files: [path.join(dir, 'relay.key')] }] }
+    await writeFile(path.join(dir, 'changes.json'), JSON.stringify(config))
+    const binary = await changesBinary()
+    await promisify(execFile)(binary, ['--config', path.join(dir, 'changes.json'), '--migrate'])
+    changes = spawn(binary, ['--config', path.join(dir, 'changes.json')], { stdio: 'ignore' })
+    const made = async () => (await sql<{ made: boolean }>`select confirmed_flush_lsn is not null as made from pg_replication_slots where slot_name = ${slot} and database = current_database()`.execute(pg.db)).rows[0]?.made
+    await vi.waitFor(async () => expect(await made()).toBe(true), { timeout: 90_000, interval: 200 })
+
+    const relayPort = await freePort()
+    relayUrl = `http://127.0.0.1:${relayPort}`
+    const services = [{ id: 'changes', url: `ws://127.0.0.1:${changesPort}/relay`, key_file: path.join(dir, 'relay.key') }]
+    await writeFile(path.join(dir, 'apps.json'), JSON.stringify({ changes: services, apps: [{ id: 'blog', api_keys: [keys.apiKey], ticket_keys: [keys.ticketKey], origins: [origin], changes: 'changes', limits: { connections: 100, channels_per_ticket: 200, request_bytes: 65536 } }] }))
+    relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: 'ignore' })
+    await vi.waitFor(async () => expect((await fetch(`${relayUrl}/apps/blog/sessions/close`, { method: 'POST' }).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
+  })
+
+  afterAll(async () => {
+    for (const socket of sockets) socket.close()
+    relay?.kill()
+    if (changes && changes.exitCode === null && changes.signalCode === null) {
+      const exited = new Promise((resolve) => changes.once('exit', resolve))
+      changes.kill()
+      await exited
+    }
+    await migrations?.end()
+    // A slot holds the WAL and its database: it goes before the clone does, once Postgres saw the service leave it.
+    if (pg) {
+      const active = async () => (await sql<{ active: boolean }>`select active from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)).rows[0]?.active
+      await vi.waitFor(async () => expect(await active()).not.toBe(true), { timeout: 10_000, interval: 100 })
+      await sql`select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = ${slot}`.execute(pg.db)
+    }
+    if (dir) await rm(dir, { recursive: true, force: true })
+    await pg?.close()
+    expect(errors).toEqual([])
+  })
+
+  it("ends a visitor's and a person's live list read under the rules before, which the new rules then follow", async () => {
+    // The first migrate records the first id, and one of the same config changes nothing.
+    expect(await migrate(configBefore)).toBe('')
+    const first = await readLiveAccess(pg.db)
+    expect(first).toBeDefined()
+    expect(await migrate(configBefore)).toBe('')
+    expect(await readLiveAccess(pg.db)).toBe(first)
+
+    const old = await startApp(before, configBefore)
+    const signedIn = await old.request(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ email: 'ana@example.com', password }) })
+    expect(signedIn.status).toBe(200)
+    const visitor = caller()
+    const person = caller(signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; '))
+    const visitorSocket = await connect(await visitor.ticket(old))
+    const personSocket = await connect(await person.ticket(old))
+    const visitorToken = (await visitor.read(old))!
+    const personToken = (await person.read(old))!
+    expect(await visitorSocket.join('live:posts', visitorToken)).toBe('ok')
+    expect(await personSocket.join('live:posts', personToken)).toBe('ok')
+    await sql`insert into posts (title) values ('Hello')`.execute(pg.db)
+    await vi.waitFor(() => expect([visitorSocket.rows('live:posts'), personSocket.rows('live:posts')]).toEqual([[{ id: '1', title: 'Hello' }], [{ id: '1', title: 'Hello' }]]), { timeout: 20_000, interval: 100 })
+
+    // A release with another config: its migrate revokes the id the tokens carry, and records a new one.
+    expect(await migrate(configAfter)).toBe('ended the live tokens given under the config before\n')
+    expect(await readLiveAccess(pg.db)).not.toBe(first)
+    await vi.waitFor(() => expect([visitorSocket.closed('live:posts'), personSocket.closed('live:posts')]).toEqual([['revoked'], ['revoked']]), { timeout: 20_000, interval: 100 })
+
+    // Their tokens join no more, nor do those the server still on the old config gives.
+    expect(await visitorSocket.join('live:again', visitorToken)).toBe('ok')
+    expect(await personSocket.join('live:again', personToken)).toBe('ok')
+    expect(await visitorSocket.join('live:old', (await visitor.read(old))!)).toBe('ok')
+    expect(await personSocket.join('live:old', (await person.read(old))!)).toBe('ok')
+    const ended = (socket: Awaited<ReturnType<typeof connect>>) => [socket.closed('live:again'), socket.closed('live:old')]
+    await vi.waitFor(() => expect([ended(visitorSocket), ended(personSocket)]).toEqual([[['revoked'], ['revoked']], [['revoked'], ['revoked']]]), { timeout: 20_000, interval: 100 })
+
+    // A server of the old config that starts again reads no id, as the one there is the new config's, and gives no token.
+    const restarted = await startApp(before, configBefore)
+    expect([await visitor.read(restarted), await person.read(restarted)]).toEqual([null, null])
+
+    // The new config's server gives tokens of the new rules, which follow the list.
+    const current = await startApp(after, configAfter)
+    expect(await visitorSocket.join('live:new', (await visitor.read(current))!)).toBe('ok')
+    expect(await personSocket.join('live:new', (await person.read(current))!)).toBe('ok')
+    await sql`insert into posts (title) values ('World')`.execute(pg.db)
+    await vi.waitFor(() => expect([visitorSocket.rows('live:new'), personSocket.rows('live:new')]).toEqual([[{ id: '2' }], [{ id: '2' }]]), { timeout: 20_000, interval: 100 })
+  })
+})

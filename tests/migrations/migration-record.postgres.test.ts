@@ -14,7 +14,7 @@ import { stepsText } from '../../packages/cli/src/migration/snapshot/project-fix
 import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import postgres from 'postgres'
 import { f, resource, type ResourceModel } from '@protobase/schema'
-import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
+import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackResource, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeBroadcastsSchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql, type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
 import { functionsVersion } from '../../packages/server/src/jobs/functions-sql'
 import { rollupFunctionSql } from '../../packages/server/src/computed/rollup-sql'
@@ -282,14 +282,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await rm(project, { recursive: true, force: true })
   })
 
-  it('describes with a baseline the statuses table, the calls schema, the relay, and the schemas of several processes and SQL sends earlier migrations made, after which the next migration writes nothing', async () => {
+  it('describes with a baseline the statuses table, the calls schema, the relay, its broadcasts, and the schemas of several processes and SQL sends earlier migrations made, after which the next migration writes nothing', async () => {
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
     const rooms = resource('rooms').table('rooms').fields({ id: f.integer(), members: f.json() }).primaryKey((r) => r.id).live().toModel()
     const channels = { rooms: { members: { field: 'members' } } }
     const app: Partial<ModuleApp> = { models: [rooms], status: {}, calls: {}, realtime: { relay: { channels }, processes: 'many', sqlSends: true } }
     // What the migrations of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`), and the limits schema of sign-in.
-    await database.exec(`create table rooms (id integer primary key, members jsonb);\n${jobsSchemaSql()}\n${captureSchemaSql([rooms])}\n${statusSchemaSql({}, auth)}\n${callsSchemaSql()}\n${relaySchemaSql(auth, channels, [rooms])}\n${realtimeRelaySchemaSql()}\n${channelSendsSchemaSql()}\n${limitsSchemaSql()}`)
+    await database.exec(`create table rooms (id integer primary key, members jsonb);\n${jobsSchemaSql()}\n${captureSchemaSql([rooms])}\n${statusSchemaSql({}, auth)}\n${callsSchemaSql()}\n${relaySchemaSql(auth, channels, [rooms])}\n${realtimeRelaySchemaSql()}\n${realtimeBroadcastsSchemaSql()}\n${channelSendsSchemaSql()}\n${limitsSchemaSql()}`)
     const modules = featureModules(auth, app)
     const file = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(file, 'utf8')
@@ -298,6 +298,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     expect(text).toContain('realtime.members with the triggers that keep it from the channel records that list their members: at step 1 (members)')
     expect(text).toContain('-- The relay of Realtime broadcasts and presence between the processes serving the app: at step 1 (relay).')
     expect(text).toContain("-- SQL's broadcasts to the record channels, channels.send(): at step 1 (sends)")
+    expect(text).toContain("-- The database's broadcasts to supabase-js topics on the relay: at step 1 (schema)")
     await database.exec(text)
     expect((await migrateApp(project, auth, app, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
@@ -395,7 +396,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await database.exec('create table notes (id integer primary key, body text not null, summary text)')
     const summarised = [notes.fields({ id: f.integer(), body: f.text(), summary: f.text().optional().readOnly() }).derived('summary', { into: (r) => r.summary, reads: [] }).toModel()]
     const modules = (userTables: boolean) => neededModules({ models: summarised, views: [], jobs: [], signIn: true, userTables })
-    await expect(check(auth, modules(true))).rejects.toThrow('the database lacks the derived schema, which this version needs at step 1 (derived)')
+    await expect(check(auth, modules(true))).rejects.toThrow('the database lacks the derived schema, which this version needs at step 2 (derived_replica_identity)')
 
     const migrate = async (dir: string, owner: AdminAuth, id: string, live?: PostgresDatabase) =>
       recorded(dir, owner, modules(true), await recordMigration({ projectDir: dir, dir: path.join(dir, 'db/migrations'), auth: targetOf(owner), modules: modules(true), database: live && { url: live.url, parts: [], contractions: async () => [], readModule: (module, input) => schemaModules[module].read(live.db, input) }, protobaseVersion: '1.0.0', newId: () => id }))
@@ -409,7 +410,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     await earlier.exec(`create table notes (id integer primary key, body text not null, summary text);\n${jobsSchemaSql()}\n${captureSchemaSql(summarised)}\n${derivedSchemaSql(summarised)}\n${userTablesSchemaSql()}\n${limitsSchemaSql()}`)
     const baseline = await writeBaseline({ projectDir: second.project, dir: path.join(second.project, 'db/migrations'), auth: { names: storeNames(second.auth), organizationsOn: false, organizations: undefined }, modules: modules(true), url: earlier.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(baseline, 'utf8')
-    expect(text).toContain("-- The state of the resources' derived values and what they read: at step 1 (derived), its values of notes.summary.")
+    expect(text).toContain("-- The state of the resources' derived values and what they read: at step 2 (derived_replica_identity), its values of notes.summary.")
     expect(text).toContain('-- The schemas of the tables users add and of their definitions, and pg_trgm: at step 1 (user_tables).')
     await earlier.exec(text)
     expect((await migrate(second.project, second.auth, 'nothing', earlier)).snapshot).toBeUndefined()

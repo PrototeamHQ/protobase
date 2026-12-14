@@ -39,7 +39,7 @@ const serve = async (withMobile?: MobileConfig) => {
   // Better Auth skips its origin check under a test runner, so it is turned back on here.
   ;(await auth.$context).skipOriginCheck = false
   await createUser(auth, { email: 'root@example.com', password })
-  const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth, ...(withMobile && { mobile: withMobile }) })
+  const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth, options: { supabaseApi: true }, ...(withMobile && { mobile: withMobile }) })
   const address = `203.0.113.${++client}`
   const headersFrom = (origin: string | undefined, cookie: string) => ({ 'content-type': 'application/json', 'x-forwarded-for': address, ...(origin && { origin }), ...(cookie && { cookie }) })
   const post = (origin: string | undefined, path: string, body: object, cookie = '') =>

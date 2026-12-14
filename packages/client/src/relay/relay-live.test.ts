@@ -33,7 +33,7 @@ const setup = (tokens: (resource: string, read: number) => string | undefined = 
     await answer(refused)
   }
   const send = (topic: string, event: string, payload: Record<string, unknown>) => relay.latest().frame({ joinRef: null, ref: null, topic, event, payload })
-  return { relay, token, follow, heard, joins, answer, open, send }
+  return { relay, token, live, follow, heard, joins, answer, open, send }
 }
 
 const stale = (resource: string) => [{ resource, key: '', operation: 'update' }]
@@ -78,6 +78,45 @@ describe('relayLive', () => {
     await answer()
     expect(joins('live:messages').at(-1)!.payload).toEqual({ live: 'messages-token-2' })
     expect(heard.changes).toEqual([stale('messages'), stale('messages')])
+  })
+
+  it('starts from a new read once revoked, as when the access rules changed, and polls once revoked again and again', async () => {
+    const { follow, open, send, joins, answer, heard } = setup()
+    follow(['messages'])
+    await open()
+    send('live:messages', 'change', { id: 'r1', cursor: 'c1', changes: [] })
+    for (const read of [2, 3, 4]) {
+      send('live:messages', 'phx_close', { reason: 'revoked' })
+      await answer()
+      expect(joins('live:messages').at(-1)!.payload).toEqual({ live: `messages-token-${read}` })
+    }
+    expect(heard.changes).toEqual([stale('messages'), stale('messages'), stale('messages'), stale('messages')])
+    // A fourth in a row waits for the poll, which reads the resource again and tries the join.
+    send('live:messages', 'phx_close', { reason: 'revoked' })
+    await answer()
+    expect(joins('live:messages')).toHaveLength(4)
+    await vi.advanceTimersByTimeAsync(pollMs)
+    await answer()
+    expect(joins('live:messages').at(-1)!.payload).toEqual({ live: 'messages-token-5' })
+  })
+
+  it('keeps polling when a join under way is answered after the close that made it poll', async () => {
+    const { follow, open, send, joins, answer, heard } = setup()
+    follow(['messages'])
+    await open()
+    for (let read = 0; read < 3; read += 1) {
+      send('live:messages', 'phx_close', { reason: 'revoked' })
+      if (read < 2) await answer()
+    }
+    // The third rejoin's join is sent, not answered; the fourth revocation comes before its reply.
+    await vi.advanceTimersByTimeAsync(0)
+    send('live:messages', 'phx_close', { reason: 'revoked' })
+    await answer()
+    const before = heard.changes.length
+    await vi.advanceTimersByTimeAsync(pollMs)
+    expect(heard.changes.length).toBeGreaterThan(before)
+    await answer()
+    expect(joins('live:messages').at(-1)!.payload).toEqual({ live: 'messages-token-5' })
   })
 
   it('reads the resource again every poll when the relay has no changes service', async () => {
@@ -154,6 +193,17 @@ describe('relayLive', () => {
     await answer()
     expect(heard.resyncs).toBe(1)
     expect(joins('live:messages').at(-1)!.payload).toEqual({ live: 'messages-token-2', cursor: 'c1' })
+  })
+
+  it('takes a follower without onResync, such as a backend that only logs what changed', async () => {
+    const { live, open, send, answer } = setup()
+    const logged: LiveChange[] = []
+    live({ resources: ['messages'], onChanges: (changes) => logged.push(...changes) })
+    await open()
+    send('live:messages', 'change', { id: 'r1', cursor: 'c1', changes: [{ resource: 'messages', operation: 'insert', key: { id: 2 } }] })
+    send('people', 'refresh', {})
+    await answer()
+    expect(logged).toEqual([...stale('messages'), { resource: 'messages', key: '2', operation: 'create' }])
   })
 
   it('tells the rings the app says changed as a change of the rings notice', async () => {

@@ -93,7 +93,7 @@ const adminWith = (env: Record<string, string>, list: Parameters<typeof createAd
       authenticate: testAuthenticator,
       // With API keys, only /api/sb/rest/v1: /api/sb/storage/v1 needs a files secret.
       ...(apiKeys && { files: { storage: false } }),
-      options: { audit: queue, onUnhandledError: (error) => void unhandled.push(error), writeHooks: [async (event) => void hookEvents.push(event)], ...(apiKeys && { apiKeys }) },
+      options: { audit: queue, onUnhandledError: (error) => void unhandled.push(error), writeHooks: [async (event) => void hookEvents.push(event)], ...(apiKeys && { apiKeys, supabaseApi: true }) },
     })
   } finally {
     vi.unstubAllEnvs()

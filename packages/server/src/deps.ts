@@ -1,3 +1,4 @@
+import type { DocumentRegistry } from './documents/check-documents'
 import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
 import type { DialogModel, PageModel } from '@protobase/layout'
@@ -108,4 +109,6 @@ export type Deps = {
   calls?: CallsService
   /** With the relay: the live tokens a list or record read of a live resource gives on `Prefer: live`. */
   liveTokens?: LiveTokens
+  /** The app's documents by resource and name, which `<api>/<resource>/<key>/<name>` serves and functions draw. */
+  documents?: DocumentRegistry
 }

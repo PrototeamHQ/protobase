@@ -14,6 +14,7 @@
         "@protobase/cli": "workspace:*",
         "@protobase/client": "workspace:*",
         "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
         "@protobase/image-viewer": "workspace:*",
         "@protobase/layout": "workspace:*",
         "@protobase/pdf-viewer": "workspace:*",
@@ -173,6 +174,28 @@
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
     },
+    "packages/documents": {
+      "name": "@protobase/documents",
+      "version": "0.14.2",
+      "dependencies": {
+        "@protobase/layout": "workspace:*",
+        "@protobase/schema": "workspace:*",
+        "@react-pdf/primitives": "^4.4.0",
+        "@react-pdf/renderer": "^4.9.1",
+        "fontkit": "^3.0.0",
+        "react": "^19.3.0",
+      },
+      "devDependencies": {
+        "@napi-rs/canvas": "1.1.1",
+        "@types/fontkit": "^2.0.9",
+        "pdfjs-dist": "6.5.438",
+        "tsdown": "^0.23.0",
+        "typescript": "npm:@typescript/typescript6@^6.0.2",
+      },
+      "peerDependencies": {
+        "@protobase/server": "workspace:^",
+      },
+    },
     "packages/image-viewer": {
       "name": "@protobase/image-viewer",
       "version": "0.14.2",
@@ -293,8 +316,6 @@
         "@protobase/workflow-plugins": "workspace:*",
         "@protobase/workflows": "workspace:*",
         "@react-email/render": "^2.1.0",
-        "@react-pdf/primitives": "^4.4.0",
-        "@react-pdf/renderer": "^4.9.1",
         "@scalar/hono-api-reference": "^0.12.10",
         "@sentry/core": "^11.7.0",
         "@simplewebauthn/server": "^13.3.1",
@@ -340,6 +361,9 @@
     },
     "packages/try": {
       "name": "@protobase/try",
+      "dependencies": {
+        "@protobase/cli": "workspace:*",
+      },
     },
     "packages/ui": {
       "name": "@protobase/ui",
@@ -416,6 +440,7 @@
       "dependencies": {
         "@protobase/cli": "workspace:*",
         "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
         "@protobase/layout": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
@@ -444,6 +469,7 @@
       "dependencies": {
         "@protobase/cli": "workspace:*",
         "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
         "@protobase/layout": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
@@ -472,6 +498,7 @@
       "dependencies": {
         "@protobase/cli": "workspace:*",
         "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
         "@protobase/layout": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
@@ -500,6 +527,7 @@
       "dependencies": {
         "@protobase/cli": "workspace:*",
         "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
         "@protobase/layout": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
@@ -528,6 +556,7 @@
       "dependencies": {
         "@protobase/cli": "workspace:*",
         "@protobase/config": "workspace:*",
+        "@protobase/documents": "workspace:*",
         "@protobase/layout": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
@@ -1136,6 +1165,8 @@
     "@protobase/client": ["@protobase/client@workspace:packages/client"],
 
     "@protobase/config": ["@protobase/config@workspace:packages/config"],
+
+    "@protobase/documents": ["@protobase/documents@workspace:packages/documents"],
 
     "@protobase/image-viewer": ["@protobase/image-viewer@workspace:packages/image-viewer"],
 
@@ -3076,6 +3107,8 @@
     "@protobase/client/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 
     "@protobase/config/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
+
+    "@protobase/documents/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 
     "@protobase/image-viewer/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 

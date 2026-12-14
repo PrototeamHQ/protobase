@@ -120,8 +120,8 @@ export const projectMcpTools = async (config: MergedConfig) => (!config.auth || 
  * assistant and MCP tools, the audit queue of audit/queue.ts and the error hook of hooks/error.ts.
  */
 export const projectOptions = async (config: MergedConfig): Promise<AdminOptions> => {
-  const { apiPath, mcpEndpoint, runtimeUpdates, remoteResources, locale, apiKeys, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins } = config
-  const settings = { apiKeys, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins, locale, basePath: apiPath, mcp: mcpEndpoint, runtime: runtimeUpdates, sources: remoteResources }
+  const { apiPath, mcpEndpoint, runtimeUpdates, remoteResources, locale, apiKeys, supabaseApi, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins } = config
+  const settings = { apiKeys, supabaseApi, statementTimeoutMs, scanGuard, defaultAccess, rowPermissions, errorReporting, assistant, cors, maps, plugins, locale, basePath: apiPath, mcp: mcpEndpoint, runtime: runtimeUpdates, sources: remoteResources }
   const [roles, tools, mcpTools, audit, onUnhandledError] = await Promise.all([
     projectRoles(config),
     projectAssistantTools(config),
@@ -175,6 +175,12 @@ const workflowPlugins = async (config: MergedConfig, packages: readonly string[]
     config.sources.flatMap(({ files, label }) => files.folder('workflows/plugins').map(async (file) => ({ plugin: (await files.module(file)!()).default as Plugin, source: `${file} of ${label}` }))),
   )
   return [...fromPackages, ...fromFolders]
+}
+
+/** The renderers of the app's documents: the default export of each package of `documents.renderers`, by package name. */
+export const projectDocumentRenderers = async (config: MergedConfig): Promise<unknown[]> => {
+  const project = config.sources.at(-1)!.files
+  return Promise.all((config.documents?.renderers ?? []).map(async (name) => (await project.package(name)).default))
 }
 
 /** The workflows options, with the roles of workflows/saved-by-roles.ts when a config's folder has it, and the app's plugins. */

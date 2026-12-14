@@ -26,18 +26,18 @@ The `commit-msg` hook from `bun install` and CI check branch commits with `commi
 `docs/website/src/content/docs/features.md` links one page per area. Each area page under `docs/website/src/content/docs/features/` lists its features, one line each, with `## Subarea` headings where it has them:
 
 ```
-- [Name](/page/#anchor) (stability): what someone gets, in one or two plain sentences.
+- [Name](/page/#anchor): what someone gets, in one or two plain sentences.
 ```
 
-The link goes to the heading that explains the feature; a feature no page explains yet has no link. A stable feature has no stability; the others say `(experimental)`, `(beta)`, `(in development)` or `(coming soon)`. A new area page goes into `features` in `docs/website/sidebar.mjs` and gets a line in `features.md`.
+The link goes to the heading that explains the feature; a feature no page explains yet has no link. A new area page goes into `features` in `docs/website/sidebar.mjs` and gets a line in `features.md`.
 
 - A feature ships with its docs: the change that adds or changes it updates its page and, for a new feature, adds its entry.
-- Nothing is documented that is not built, unless marked coming soon, and only while a task builds it.
-- Stable: built, released and complete as documented. Experimental: released to try out, with the limits its page lists, and may change in any release. Beta: released, with the limits its page lists, and may still change. In development: partly released, not usable on its own. Coming soon: documented, not built. The section a non-stable entry links starts with an aside, such as `:::caution[Beta]`, naming what is missing. Stability changes only in a change whose plan says so.
+- Nothing is documented that is not built.
+- No page or entry carries a status mark, such as beta, experimental, in development or coming soon, nor a caution aside or sidebar badge for one. What a built feature cannot do yet is a `<gap>` where its page explains it.
 - Public text names no other company or product unless compatibility with it or its own API is the subject: compatibility goes in the compatibility area, a plugin on a service's API in its feature's area.
 - `<gap>…</gap>` marks a known limitation, one sentence: "X cannot do Y because Z is not implemented".
 
-`bun run features:check` (in CI) checks this grammar, the headings, that area pages are in the sidebar and features page, and that every reference page has an entry. With `--release-rule`, in CI and the release workflow, it fails a release with a `feat` commit when no docs page changed since the last release.
+`bun run features:check` (in CI) checks this grammar, that no page carries a status aside or badge, the headings, that area pages are in the sidebar and features page, and that every reference page has an entry. With `--release-rule`, in CI and the release workflow, it fails a release with a `feat` commit when no docs page changed since the last release.
 
 ## Doc comments and the API reference
 

@@ -1,6 +1,6 @@
 import { f, resource } from '@protobase/schema'
 
-// A chat thread over a view merging messages and replies: an open thread shows a new message or reply within a second or two.
+// A chat thread over a view merging messages and replies: an open thread shows a new message or reply on its next poll.
 
 /** thread */
 export const thread = resource('thread')

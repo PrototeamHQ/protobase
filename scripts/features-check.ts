@@ -1,14 +1,14 @@
 // Holds the features pages to their rules (CONTRIBUTING.md, "Features and docs"): docs/website/src/content/docs/features.md
 // links one page per area, and each area page under features/ lists that area's features, one entry per line:
 //
-//   - [Name](/page/#anchor) (stability): one or two plain sentences.
-//   - Name (stability): one or two plain sentences.
+//   - [Name](/page/#anchor): one or two plain sentences.
+//   - Name: one or two plain sentences.
 //
-// with `## Subarea` headings between them where an area has them. The stability is left out for a stable feature, and is
-// otherwise experimental, beta, in development or coming soon. It checks that every entry keeps that grammar and links a heading of a
-// docs page that exists, that every area page is in the sidebar's `features` list and linked from features.md, and that
-// every reference page is linked by an entry, so a new one cannot ship without its feature. The guides page,
-// guides/index.mdx, must link every guide under guides/.
+// with `## Subarea` headings between them where an area has them. It checks that every entry keeps that grammar, with no
+// status mark such as (beta), and links a heading of a docs page that exists, that every area page is in the sidebar's
+// `features` list and linked from features.md, and that every reference page is linked by an entry, so a new one cannot
+// ship without its feature. The guides page, guides/index.mdx, must link every guide under guides/. No docs page carries a
+// status aside such as :::caution[Beta] or a sidebar badge: what a feature cannot do is a <gap> on its page.
 //
 // With --release-rule it also refuses a release with a `feat` commit that changes no docs page: from the last vx.y.z tag
 // reachable from HEAD, any `feat` commit but those of the example apps needs a change under docs/website/src/content/docs/
@@ -22,8 +22,9 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { releaseVersion } from './release-tag'
 
-const stabilities = ['experimental', 'beta', 'in development', 'coming soon']
-const entryPattern = /^- (?:\[(?<linked>[^\]]+)\]\((?<link>[^)\s]*)\)|(?<plain>[^\s[(:][^(:]*?))(?: \((?<stability>[^)]+)\))?: (?<text>\S.*)$/
+const entryPattern = /^- (?:\[(?<linked>[^\]]+)\]\((?<link>[^)\s]*)\)|(?<plain>[^\s[(:][^(:]*?))(?: \((?<mark>[^)]+)\))?: (?<text>\S.*)$/
+const statusAside = /^:::\w+\[(?:experimental|beta|in development|coming soon)\]/i
+const sidebarBadge = /^\s+badge:/
 const linkPattern = /^\/(?<page>(?:[a-z0-9-]+\/)*[a-z0-9-]+)\/(?:#(?<anchor>[a-z0-9_-]+))?$/
 // Pages that explain no feature of their own: how the packages fit together, for contributors.
 const notFeatures = ['reference/architecture']
@@ -65,8 +66,8 @@ export async function pageProblems(root: string) {
         problems.push(`${at}: not an entry: ${line.slice(0, 80)}`)
         continue
       }
-      const { link, stability } = entry.groups ?? {}
-      if (stability !== undefined && !stabilities.includes(stability)) problems.push(`${at}: unknown stability "${stability}", use ${stabilities.join(', ')} or none for stable`)
+      const { link, mark } = entry.groups ?? {}
+      if (mark !== undefined) problems.push(`${at}: drop "(${mark})": entries carry no status mark; a <gap> on the linked page says what does not work`)
       if (link === undefined) continue
       const target = linkPattern.exec(link)
       if (!target) {
@@ -81,7 +82,6 @@ export async function pageProblems(root: string) {
       }
       linkedPages.add(linked)
       if (anchor !== undefined && !headings.has(anchor)) problems.push(`${at}: links ${link}, but ${linked} has no heading #${anchor}`)
-      if (stability === 'coming soon' && anchor === undefined) problems.push(`${at}: a coming soon entry links a whole page; link the section that describes it, or nothing`)
     }
   }
 
@@ -92,6 +92,8 @@ export async function pageProblems(root: string) {
   for (const page of guides) {
     if (!pageFile(docs, page)) problems.push(`docs/website/sidebar.mjs: ${page} has no page`)
   }
+
+  problems.push(...statusMarkProblems(root, docs))
 
   const guidesIndex = path.join(docs, 'guides/index.mdx')
   if (!existsSync(guidesIndex)) return [...problems, 'docs/website/src/content/docs/guides/index.mdx: no guides page']
@@ -126,6 +128,22 @@ export function releaseProblems(cwd: string) {
   const docs = changed.split('\n').filter((file) => file !== '' && !file.startsWith('docs/website/src/content/docs/api/'))
   if (docs.length > 0) return []
   return [`features with no docs change since ${lastTag ?? 'the first commit'}: ${features.join('; ')}. Document them in docs/website/src/content/docs (CONTRIBUTING.md, Features and docs)`]
+}
+
+// A status aside or a sidebar badge on any docs page but the API reference, which TypeDoc writes.
+function statusMarkProblems(root: string, docs: string) {
+  const files = readdirSync(docs, { recursive: true, encoding: 'utf8' }).filter((file) => /\.mdx?$/.test(file) && !file.startsWith('api/'))
+  const problems: string[] = []
+  for (const file of files.sort()) {
+    const relative = path.relative(root, path.join(docs, file))
+    const lines = readFileSync(path.join(docs, file), 'utf8').split('\n')
+    const frontmatterEnd = lines[0] === '---' ? lines.indexOf('---', 1) : 0
+    lines.forEach((line, i) => {
+      if (i < frontmatterEnd && sidebarBadge.test(line)) problems.push(`${relative}:${i + 1}: drop the sidebar badge; pages carry no status mark`)
+      if (statusAside.test(line)) problems.push(`${relative}:${i + 1}: drop the status aside; write what does not work as a <gap>`)
+    })
+  }
+  return problems
 }
 
 const pageFile = (docs: string, page: string) =>

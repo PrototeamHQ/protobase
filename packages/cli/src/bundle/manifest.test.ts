@@ -41,11 +41,12 @@ describe('parseManifest', () => {
 
   it("keeps the app's part of its Realtime entry", () => {
     const typing = { schema: { type: 'object' }, max_bytes: 256, per_second: 2, burst: 4 }
-    const realtime = { client_events: { channels: { conversations: { events: { typing } } } }, presence: { path: '/api/relay/presence', grace_seconds: 30 } }
+    const realtime = { client_events: { channels: { conversations: { events: { typing } } } }, open_channels: { prefixes: ['sb:'], bytes_per_second: 1024 }, presence: { path: '/api/relay/presence', grace_seconds: 30 } }
     expect(parseManifest({ ...manifest, realtime }, 'm.json')).toEqual({ ...manifest, realtime })
     expect(parseManifest({ ...manifest, realtime: {} }, 'm.json')).toEqual({ ...manifest, realtime: {} })
-    expect(() => parseManifest({ ...manifest, realtime: { presence: { path: '/api/relay/presence' } } }, 'm.json')).toThrow('m.json has a realtime that is not { client_events, presence }')
-    expect(() => parseManifest({ ...manifest, realtime: { client_events: [] } }, 'm.json')).toThrow('m.json has a realtime that is not { client_events, presence }')
+    expect(() => parseManifest({ ...manifest, realtime: { presence: { path: '/api/relay/presence' } } }, 'm.json')).toThrow('m.json has a realtime that is not { client_events, open_channels, presence }')
+    expect(() => parseManifest({ ...manifest, realtime: { client_events: [] } }, 'm.json')).toThrow('m.json has a realtime that is not { client_events, open_channels, presence }')
+    expect(() => parseManifest({ ...manifest, realtime: { open_channels: { prefixes: 'sb:' } } }, 'm.json')).toThrow('m.json has a realtime that is not { client_events, open_channels, presence }')
   })
 
   it('keeps the change model, and refuses one whose resource lacks its columns', () => {
@@ -54,6 +55,13 @@ describe('parseManifest', () => {
     expect(parseManifest({ ...manifest, changes }, 'm.json')).toEqual({ ...manifest, changes })
     expect(() => parseManifest({ ...manifest, changes: { resources: { orders: { ...orders, tenant: undefined } } } }, 'm.json')).toThrow("m.json has a changes that is not { resources } with each resource's table, key, tenant and personal columns")
     expect(() => parseManifest({ ...manifest, changes: { resources: { orders: { ...orders, table: 'orders' } } } }, 'm.json')).toThrow('m.json has a changes that is not { resources }')
+  })
+
+  it("keeps the config module's SHA-256, and refuses anything else as it", () => {
+    const access = 'ab'.repeat(32)
+    expect(parseManifest({ ...manifest, access }, 'm.json')).toEqual({ ...manifest, access })
+    expect(() => parseManifest({ ...manifest, access: 'AB'.repeat(32) }, 'm.json')).toThrow('m.json has an access that is no SHA-256 in hex')
+    expect(() => parseManifest({ ...manifest, access: 1 }, 'm.json')).toThrow('m.json has an access that is no SHA-256 in hex')
   })
 
   it('keeps when the bundle and its shell were built', () => {

@@ -70,8 +70,13 @@ describe('importReport', () => {
     const realtime = { ...manifest, realtimeTables: [{ schema: 'public', table: 'logs' }, { schema: 'public', table: 'todos' }] }
     const report = importReport(realtime, undefined, true, ['public.todos'], [])
     expect(report).toContain("## Live tables\n\nThe `supabase_realtime` publication sent these tables' changes")
+    const move = "move to `createRealtimeClient(...).channel(...)` of `@protobase/client/realtime` and the app runs with its realtime relay and the relay's changes service, protobase-changes. A listener there follows one table of the `public` schema: one of a whole schema becomes one listener per table, with its `table`, and one of another schema, such as `auth.users`, has none. See Supabase Realtime in the docs."
+    expect(report).toContain(`${move}\n\n- public.todos\n`)
+    // The tables the scaffold left say so too, also when it made none live.
+    expect(report).toContain(`with \`.live()\` where the app listens to its changes. The app serves no Realtime socket of its own, so the app's \`supabase.channel(...)\` listeners hear nothing until they ${move}\n\n- public.logs\n`)
+    expect(importReport(realtime, undefined, true, [], [])).toContain(`${move}\n\n- public.logs\n- public.todos\n`)
     expect(report).toContain(
-      "if a runner other than `protobase migrate` applied `004_supabase_schema.sql`, record it as applied, so it is not applied again, with what an earlier Protobase recorded in `public.schema_migrations`, which `protobase migrate` copies only into a `migrations.applied` it makes itself: `create schema if not exists migrations; do $$ begin if to_regclass('migrations.applied') is null then create table migrations.applied (name text primary key, applied_at timestamptz not null default now()); if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations; end if; end if; end $$; insert into migrations.applied (name) values ('004_supabase_schema.sql') on conflict do nothing;`; then run `protobase migration`, then `protobase migrate`.\n\n- public.todos\n",
+      "if a runner other than `protobase migrate` applied `004_supabase_schema.sql`, record it as applied, so it is not applied again, with what an earlier Protobase recorded in `public.schema_migrations`, which `protobase migrate` copies only into a `migrations.applied` it makes itself: `create schema if not exists migrations; do $$ begin if to_regclass('migrations.applied') is null then create table migrations.applied (name text primary key, applied_at timestamptz not null default now()); if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations; end if; end if; end $$; insert into migrations.applied (name) values ('004_supabase_schema.sql') on conflict do nothing;`; then run `protobase migration`, then `protobase migrate`.\n",
     )
     // Another database variable is named, and another folder than the one `migrate` applies has its files moved there first.
     expect(importReport(realtime, undefined, true, ['public.todos'], [], { dir: 'sql', env: 'TARGET_DATABASE_URL' })).toContain(
@@ -90,6 +95,7 @@ describe('importReport', () => {
     expect(report).toContain('## API keys\n\n')
     expect(report).toContain(`\`apiKeys\` in \`protobase.config.ts\`, \`{ publishable_key, secret_key }\`, or else \`${apiKeyVariables.publishable_key}\` and \`${apiKeyVariables.secret_key}\` in the app's environment`)
     expect(report).toContain('Without either, or with `apiKeys: false`, the app serves none of them.')
+    expect(report).toContain('The import turned on the Supabase-compatible API with `supabaseApi` in `protobase.config.ts`')
     expect(report).toContain("anon or publishable key and is safe in a browser; the secret key takes the place of its service_role or secret key")
     expect(report).toContain("createClient('https://<the app's origin>/api/sb', '<the publishable key>')")
   })

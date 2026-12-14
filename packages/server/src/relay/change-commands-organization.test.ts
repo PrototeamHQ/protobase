@@ -8,29 +8,63 @@ import { change, workspaceChannelsModel } from './testing/chat-models'
 const models = relayModels({ channels: { channels: { members: { field: 'member_ids', organization: 'when-null' } } } }, [workspaceChannelsModel()])
 const none = new Set<string>()
 const organizations = new Map([['o1', ['ann', 'bob']], ['o2', ['carl']]])
-const shape = (commands: RelayCommand[]) => commands.map((command) => (command.kind === 'publish' ? `${command.event} ${command.users?.join(',')}` : `${command.kind} ${command.users.join(',')}`))
+const shape = (commands: RelayCommand[]) => commands.map((command) => (command.kind === 'publish' ? (command.users ? `${command.event} ${command.users.join(',')}` : command.event) : `${command.kind} ${command.users.join(',')}`))
 
 describe('changeCommands of a channel whose record reaches its organization when its members field is null', () => {
   it("adds every member of a new public channel's organization, and nobody of another", () => {
     const created = change('channels', 'create', { after: { id: 1, organization_id: 'o1', member_ids: null } })
-    expect(shape(changeCommands(models, [created], new Map([['channels/1', ['ann', 'bob']]]), none, organizations))).toEqual(['add ann,bob', 'joined ann,bob', 'change ann,bob'])
+    expect(shape(changeCommands(models, [created], none, organizations))).toEqual(['add ann,bob', 'joined ann,bob', 'add ann,bob', 'joined ann,bob', 'change'])
   })
 
-  it('reaches nobody through an empty list, which is no null', () => {
+  it("adds those it adds to their organization's people channel first, so the presence it now hears of reaches their open sockets", () => {
+    const created = change('channels', 'create', { after: { id: 1, organization_id: 'o1', member_ids: null } })
+    const adds = changeCommands(models, [created], none, organizations).filter((command) => command.kind !== 'publish' || command.event === 'joined')
+    expect(adds.map((command) => (command.kind === 'publish' ? `joined ${String(command.payload.channel)}` : `${command.kind} ${command.channel}`))).toEqual(['add people/o1', 'joined people/o1', 'add channels/1', 'joined channels/1'])
+  })
+
+  it('adds nobody through an empty list, which is no null, and still notices the channel', () => {
     const created = change('channels', 'create', { after: { id: 2, organization_id: 'o1', member_ids: [] } })
-    expect(changeCommands(models, [created], new Map(), none, organizations)).toEqual([])
+    expect(shape(changeCommands(models, [created], none, organizations))).toEqual(['change'])
   })
 
   it('moves the organization out and the listed people in when a public channel turns private, and back', () => {
     const closed = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: ['ann'] } })
-    expect(shape(changeCommands(models, [closed], new Map([['channels/1', ['ann']]]), none, organizations))).toEqual(['change ann,bob', 'remove bob'])
+    expect(shape(changeCommands(models, [closed], none, organizations))).toEqual(['change', 'remove bob'])
     const opened = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: ['ann'] }, after: { id: 1, organization_id: 'o1', member_ids: null } })
-    expect(shape(changeCommands(models, [opened], new Map([['channels/1', ['ann', 'bob']]]), none, organizations))).toEqual(['add bob', 'joined bob', 'change ann,bob'])
+    expect(shape(changeCommands(models, [opened], none, organizations))).toEqual(['add ann,bob', 'joined ann,bob', 'add bob', 'joined bob', 'change'])
+  })
+
+  it("adds every member of the organization to its people channel when a listed channel opens to it, those it listed already included", () => {
+    const opened = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: ['ann'] }, after: { id: 1, organization_id: 'o1', member_ids: null } })
+    const adds = changeCommands(models, [opened], none, organizations).filter((command) => command.kind === 'add')
+    expect(adds).toEqual([
+      { kind: 'add', channel: 'people/o1', users: ['ann', 'bob'] },
+      { kind: 'add', channel: 'channels/1', users: ['bob'] },
+    ])
+  })
+
+  it('adds nobody to the people channel again for a change of a record that reached the organization already', () => {
+    const renamed = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null, name: 'a' }, after: { id: 1, organization_id: 'o1', member_ids: null, name: 'b' } })
+    expect(shape(changeCommands(models, [renamed], none, organizations))).toEqual(['change'])
   })
 
   it('takes the organization out of a soft-deleted public channel', () => {
     const deleted = change('channels', 'delete', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: null, deleted_at: '2026-11-26' } })
-    expect(shape(changeCommands(models, [deleted], new Map(), none, organizations))).toEqual(['change ann,bob', 'remove ann,bob'])
+    expect(shape(changeCommands(models, [deleted], none, organizations))).toEqual(['change', 'remove ann,bob'])
+  })
+
+  it('takes someone who left the organization, and whose move may have missed it, out of a public channel moved to another organization before its notice, but never adds them', () => {
+    const left = new Map([['o1', ['dora']]])
+    const moved = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o2', member_ids: null } })
+    expect(shape(changeCommands(models, [moved], none, organizations, left))).toEqual(['add carl', 'joined carl', 'add carl', 'joined carl', 'remove dora', 'change', 'remove ann,bob'])
+    const reopened = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: ['ann'] }, after: { id: 1, organization_id: 'o1', member_ids: null } })
+    expect(shape(changeCommands(models, [reopened], none, organizations, left))).toEqual(['add ann,bob', 'joined ann,bob', 'add bob', 'joined bob', 'change'])
+  })
+
+  it('adds someone who left the organization back to a public channel that turns into a list naming them, as their move may have taken them out', () => {
+    const left = new Map([['o1', ['dora']]])
+    const named = change('channels', 'update', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: ['ann', 'dora'] } })
+    expect(shape(changeCommands(models, [named], none, organizations, left))).toEqual(['add dora', 'joined dora', 'change', 'remove bob'])
   })
 
   it('names the organizations a batch reaches before or after its changes, never through a list or a soft-deleted record', () => {
@@ -46,6 +80,6 @@ describe('changeCommands of a channel whose record reaches its organization when
     const plain = relayModels({ channels: { channels: { members: { field: 'member_ids' } } } }, [workspaceChannelsModel()])
     const created = change('channels', 'create', { after: { id: 1, organization_id: 'o1', member_ids: null } })
     expect(organizationsNoticed(plain, [created])).toEqual([])
-    expect(changeCommands(plain, [created], new Map(), none, organizations)).toEqual([])
+    expect(shape(changeCommands(plain, [created], none, organizations))).toEqual(['change'])
   })
 })

@@ -23,6 +23,14 @@ describe('packageTree', () => {
     ])
   })
 
+  it('leaves out the dependencies the serve runtime supplies', async () => {
+    await writePackage(dir, { name: 'renderer', dependencies: { '@protobase/layout': '*', fontkit: '^3' } })
+    await writePackage(dir, { name: '@protobase/layout', version: '0.14.2' })
+    await writePackage(dir, { name: 'fontkit', version: '3.0.0' })
+    const tree = await packageTree([{ name: 'renderer', dir: path.join(dir, 'node_modules', 'renderer') }], new Set(['@protobase/layout']))
+    expect(tree.map((pkg) => pkg.dest)).toEqual(['renderer', 'fontkit'])
+  })
+
   it('nests a second version under the package that needs it', async () => {
     const a = await writePackage(dir, { name: 'a', dependencies: { shared: '^1' } })
     const b = await writePackage(dir, { name: 'b', dependencies: { shared: '^2' } })

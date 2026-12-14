@@ -131,9 +131,7 @@ A `RecordCard` (its first match), a `ReferenceField`, each card of a `CardRow` a
 
 ## Related records
 
-:::caution[Beta]
 A list's next pages, with `pagination="more"`, are a read of the list's own.
-:::
 
 A record's related records repeat under it as a list: a `ReferenceManyField` holds the records of another resource that point at it, a `ReferenceArrayField` the records whose keys a JSON field of it lists, and an `ArrayField` the items of a JSON list it holds. A `RecordsIterator` inside one draws its children once for each entry, with nothing around them, and a `Table` without `resource` draws the list as a table. A `ReferenceField` draws the one record a field points at. They take the names, props and defaults of the [react-admin](/features/compatibility/#react-admin) components of the same names.
 
@@ -222,10 +220,6 @@ A key of a namespace is `invoices:send.title`, or `send.title` with `ns="invoice
 
 ## How a page reads its data
 
-:::caution[Beta]
-On the web, a `RecordRow` of a view with `listOf` or `searchesOf`, or one inside the records of another block, still reads once it draws, as the marked limits below say.
-:::
-
 The build compiles each page into a read plan: one ordinary API read per data block, each known before any record is read, so all of them start together when the page opens and none waits for another's rows. There is no combined page query: each read is a request of its own. `/api/meta` sends each user the plan of the page as they see it, so it holds no read of a resource they cannot read and no field they cannot read.
 
 - **One read per block.** `Stat`, `RecordCard`, `Table`, `CardRow`, `RecordRow`, `RecordCards`, `Thread`, `Chart`, `Timeline`, `ReferenceManyField`, `ReferenceArrayField` and `ReferenceField` each make one list, count or `:aggregate` read. A `Thread`'s tool calls, the row a `Table`'s or the bar a `Timeline`'s `select` chose, each `<resource>.count` a condition names and the total per record of a `Table` or `RecordCards` inside the records of another (`#total`) are reads of their own. A block under `Show` or `Match` is read anyway: the condition decides only what is drawn.
@@ -245,9 +239,7 @@ A [custom component](/reference/custom-components/#reads) is planned when it dec
 
 ## Field values
 
-:::caution[Beta]
-A [`ReferenceField`](#related-records), a related record, cannot sit in a line of text yet, and these components may still change.
-:::
+<gap>A [`ReferenceField`](#related-records), a related record, cannot sit in a line of text.</gap>
 
 The field components show one value of the record around them inside a line of text: in a `Text`, a `Link` or a `Summary`, beside words and links. They are [react-admin's field components](https://marmelab.com/react-admin/Fields.html), with the same names, props and defaults, so a layout reads as a react-admin page does. `source` is a [path](#paths-and-scopes), and a `source` no record around it has fails the build with the closest field, as any path does.
 
@@ -263,16 +255,28 @@ The field components show one value of the record around them inside a line of t
 
 | Component | Shows | Props besides `source` and `emptyText` |
 | --- | --- | --- |
-| [`TextField`](https://marmelab.com/react-admin/TextField.html) | The value as text; an enum value as its label. | |
+| [`TextField`](https://marmelab.com/react-admin/TextField.html) | The value as text; an enum value as its label; with `format`, the name or sign its code stands for. | `format`, `locales` |
 | [`NumberField`](https://marmelab.com/react-admin/NumberField.html) | A number, a numeric string read as one, formatted by `Intl.NumberFormat`. | `locales`, `options` |
 | [`DateField`](https://marmelab.com/react-admin/DateField.html) | A date, by default without its time; a date-only value such as `2026-02-15` on its own day in every time zone. | `showDate` (default `true`), `showTime` (default `false`), `locales`, `options`, `format` |
+| `DateRangeField` | A period, from the date of `source` to the date of `to`, each written as a `DateField` writes it. | `to`, `locales`, `options`, `sameYear`, `separator` (default ` – `) |
 | [`BooleanField`](https://marmelab.com/react-admin/BooleanField.html) | A check mark for true and the word for false. | `valueLabelTrue`, `valueLabelFalse` |
 | [`UrlField`](https://marmelab.com/react-admin/UrlField.html) | A link to the address the value holds. | `content`, the link's text instead of the address |
 | [`ChipField`](https://marmelab.com/react-admin/ChipField.html) | The value as a badge, in the view's value colours. | |
 
-`emptyText` is shown when the value is empty, and nothing is shown without it. `locales` is a locale or a list of them, such as `nl-NL`, and is the reader's language when omitted; `options` are the `Intl` options, such as `{ style: 'currency', currency: 'EUR' }` or `{ dateStyle: 'long' }`, and locales or options `Intl` does not take fail the build. Where Protobase differs from react-admin:
+`emptyText` is shown when the value is empty, and nothing is shown without it. `locales` is a locale or a list of them, such as `nl-NL`, and is the reader's language when omitted; `options` are the `Intl` options, such as `{ style: 'currency', currency: 'EUR' }` or `{ dateStyle: 'long' }`, and locales or options `Intl` does not take fail the build.
+
+An `Intl` option may read the records around the field by a [path](#paths-and-scopes), such as the currency each record is in. When that value is empty, or one `Intl` does not take, the field is written without its `options`:
+
+```tsx
+<Text>Total <NumberField source="total" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
+<Text><DateRangeField source="starts_on" to="ends_on" locales="en-US" options={{ dateStyle: 'long' }} sameYear={{ month: 'long', day: 'numeric' }} /></Text>
+```
+
+Where Protobase differs from react-admin:
 
 - `DateField format="relative"`, which react-admin does not have, shows how long ago or ahead the moment is, such as "3 hours ago", as the lists show relative times. It takes no `showDate`, `showTime`, `locales` or `options`.
+- `DateRangeField`, which react-admin does not have, shows a period of one day as that day, and one with a single date as that date. With `sameYear`, the first date of a period within one year is written in those options instead of `options`, in the time zone and calendar of `options` unless it names its own, as in "October 26 – October 30, 2026".
+- `TextField format="country"` writes a country code (ISO 3166) as its name, such as `IE` as "Ireland", and `format="currencySign"` a currency code (ISO 4217) as its sign, such as `GBP` as "£". A code that stands for none is written as it is.
 - A `DateField` with `showDate` and `showTime` both false, which react-admin refuses as it draws, fails the build.
 - `UrlField` links only to an `http:`, `https:`, `mailto:` or `tel:` address or a path on the app's own origin; any other address, such as a `javascript:` one, shows as text. It cannot sit in a `Link`, as a link cannot hold a link.
 - `TextField` and `ChipField` show an enum value by its label from the view, where react-admin shows the stored value.
@@ -317,9 +321,7 @@ The build checks every path where it sits:
 
 ## Record pages
 
-:::caution[Beta]
-A block tree on a record page sets no page parameters, chosen rows or tabs of its own, and may still change.
-:::
+A block tree on a record page sets no page parameters, chosen rows or tabs of its own.
 
 A record page holds a tree of blocks among its items with `l.blocks(tree)`, in a [tab](/reference/ui-config/#tabs) or in the main column, beside its sections and related tables. The tree is written in JSX like a composed page's, and checked and read like one, inside the page's own record: `@root` is the record, and it is the last record a bare name reaches, so `{{title}}` and `{{@root.title}}` both read the record's title where no record nearer has one. The page keeps its address, `/<resource>/<key>`, its breadcrumbs, its place among the recent records and its actions.
 
@@ -347,9 +349,7 @@ The server checks each tree against the resources when it starts, as it checks p
 
 ## Page parameters
 
-:::caution[Beta]
 A page parameter holds one value, from a fixed list of choices.
-:::
 
 A page holds a choice in its own address: `SelectInput` draws a select whose choices each link to the page with that choice in the query, `/claims?window=30d`, and the layout reads the choice as `@params.window`. Reloading or sharing the address keeps it, and the browser's Back goes to the choice before. It takes the props of [react-admin's `SelectInput`](https://marmelab.com/react-admin/SelectInput.html): `source` names the parameter, `choices` lists `{ id, name }` objects, `label` is shown beside it, and `defaultValue` holds while the address names none of the choices. It writes into the page's address, not into a form.
 
@@ -406,9 +406,7 @@ Record pages take the same conditions in the `when` of `l.section`, `l.related` 
 
 ### Actions in a list
 
-:::caution[Beta]
 It runs only on the records the list has loaded, up to its `perPage` and any pages read with `pagination="more"`, and its dialog shows no progress, as for [signing several records off](/reference/blocks/#signing-several-records-off).
-:::
 
 Where an `Action` sits decides what it runs on. Directly in a `ReferenceManyField` or `ReferenceArrayField`, outside its `RecordsIterator`, it runs on every loaded record of that list; inside the `RecordsIterator`, it runs on the one record of its entry:
 
@@ -447,9 +445,7 @@ The button shows only while the app gives the user a resource of that name: on a
 
 ## Tailwind classes
 
-:::caution[Experimental]
-Only the web draws the classes: a client that draws natively draws each element without them. A page built while the app runs, such as a bot's card or an assistant's page, takes no classes yet. This may change in any release.
-:::
+Only the web draws the classes: a client that draws natively draws each element without them. <gap>A page built while the app runs, such as a bot's card or an assistant's page, cannot take classes.</gap>
 
 Some pages are too custom for the blocks, such as a welcome page in the app's own style. For those, every built-in element takes `className`, Tailwind classes as in your components, and the plain elements [`Box`, `Row`, `Column` and `Text`](/reference/blocks/#box-row-column-and-text) build the page from the ground up, with [`Link`](/reference/blocks/#link) and a fixed [`Image`](/reference/blocks/#image) for links and pictures. Blocks stay the better choice where one fits: they bring data, access and every client along.
 

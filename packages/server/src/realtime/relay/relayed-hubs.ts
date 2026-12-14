@@ -57,11 +57,12 @@ export const relayedHubs = ({ db, statementTimeoutMs, report }: RelayedHubsOptio
     }
     return { local, replica, presences, broadcasts }
   }
-  for (const name of ['topics', 'records'] as const) spaces.set(name, spaceOf(name))
+  // The record channels' space alone: frames of another, which an earlier version wrote for its topic channels, are passed over.
+  spaces.set('records', spaceOf('records'))
 
   const hubsOf = (name: RelaySpace) => {
     const { broadcasts, presences } = spaces.get(name)!
     return { broadcasts, presences }
   }
-  return { topics: hubsOf('topics'), records: hubsOf('records'), follow: relay.follow }
+  return { records: hubsOf('records'), follow: relay.follow }
 }

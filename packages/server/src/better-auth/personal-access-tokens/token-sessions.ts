@@ -38,9 +38,9 @@ const refused = () => unauthorized('The personal access token is invalid, expire
  * refused before any lookup, then one that is unknown (never made, or revoked) or expired. Its user must still stand
  * as a token's does (`checkUserStanding`): exist, not be banned, and still hold the token's role where it works, in its
  * organization with organizations on. The session has that one role and organization, as a token of the session that
- * made it would, and no `signIn`, so what only the person's own sign-in may do is refused. Use is noted at most once a
- * minute (`noteUse`). While organizations are off after being on, a token works only when made in the pinned
- * organization, and its user is still a member there; any other is refused as an unknown one is.
+ * made it would, the token as `accessToken`, and no `signIn`, so what only the person's own sign-in may do is refused.
+ * Use is noted at most once a minute (`noteUse`). While organizations are off after being on, a token works only when
+ * made in the pinned organization, and its user is still a member there; any other is refused as an unknown one is.
  */
 export const personalAccessTokenSessions = ({ prefix, context, organizations, pinned, tenant }: PersonalAccessTokenSessionsInput) => async (token: string, now = new Date()): Promise<PersonalAccessTokenSession> => {
   if (!isWellFormed(token, prefix)) throw refused()
@@ -54,10 +54,12 @@ export const personalAccessTokenSessions = ({ prefix, context, organizations, pi
   await noteUse(store.adapter, row, now)
   const roles = [row.role].filter((role) => role !== noGlobalRole)
   const tenantValue = tenant === undefined ? organizationId : typeof tenant === 'function' ? await tenant() : tenant
+  const expiresAt = row.expiresAt ? Math.floor(new Date(row.expiresAt).getTime() / 1000) : Number.POSITIVE_INFINITY
   const session: Session = {
     user: { id: row.userId, roles },
+    accessToken: { id: row.id, expiresAt },
     ...(tenantValue !== undefined && { tenant: tenantValue }),
     ...(organizationId !== undefined && { organization: { id: organizationId, ...(organizationRole && { role: organizationRole }) } }),
   }
-  return { session, id: row.id, expiresAt: row.expiresAt ? Math.floor(new Date(row.expiresAt).getTime() / 1000) : Number.POSITIVE_INFINITY }
+  return { session, id: row.id, expiresAt }
 }

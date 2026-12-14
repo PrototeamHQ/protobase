@@ -3,10 +3,6 @@ title: Workflows
 description: Workflows written as state machines in the States Language with JSONata, checked on every save, run step by step on the app's jobs, with every step kept in a trace.
 ---
 
-:::caution[Beta]
-Workflows run when they are started through the API, over MCP, from the app's code or by a test run in the admin app, and from record triggers. They also run from webhook and polling triggers, within the limits named at the start of their sections.
-:::
-
 A **workflow** is a graph of steps that the server runs one after another along its edges: fetch something, decide, run a step per item, merge the results, write records, send mail. It is written in the **States Language**, the JSON language of state machines, with **JSONata** as its expression language, in a profile of it that reads every value by name. A language model writes and changes it as easily as a person, and the same document is what the server checks and runs. Each run keeps a trace of every step it takes, with what the step read, gave and logged, outside the database, which holds only what a run needs to go on.
 
 ## Turning them on
@@ -122,9 +118,7 @@ No run reads it, so a save that changes only the layout makes no new version and
 
 ### Execution order from the data
 
-:::caution[Beta]
-A step skipped in a run is not in its trace yet.
-:::
+<gap>A step skipped in a run does not show in its trace.</gap>
 
 With `execution_order` `data`, the state machine has no `StartAt` and its states no `Next` or `End`: a state runs once every state it reads from has ended, and states that read nothing of each other run at once, at most 20 of a run at a time.
 
@@ -151,12 +145,10 @@ A workflow switches order in the editor (see [The editor](#the-editor)), or by s
 
 ### Importing from Step Functions
 
-:::caution[Beta]
 - <gap>A JSONPath state machine cannot import because converting JSONPath to JSONata is not implemented.</gap>
 - <gap>A state machine with a service task other than the HTTP task, a `Parallel` or a distributed Map cannot import because running them is not implemented: write such a task with one of this app's step types.</gap>
 - <gap>An HTTP task's connection cannot send more than one header, or a token it fetches itself, because importing a connection's other parameters and OAuth sign-in is not implemented: its other headers, query and body parameters go in the task's own `Headers`, `QueryParameters` and `RequestBody`.</gap>
 - <gap>An HTTP task that waits for a task token (`http:invoke.waitForTaskToken`) cannot import because turning it into an `app:http.waitForTaskToken` step is not implemented: write it as one.</gap>
-:::
 
 A JSONata state machine exported from AWS Step Functions saves and runs as a workflow, in sequence order: `create_workflow` over MCP takes it as `state_machine`, with a manual trigger unless one is given, and `update_workflow` and `validate_workflow` import a state machine, or an edit of a saved one, the same way. Refused, each by name: a JSONPath state machine (`QueryLanguage` missing or `JSONPath`, or a state with `InputPath`, `Parameters`, `ResultSelector`, `ResultPath`, `OutputPath` or `ItemsPath`), every service task but the HTTP task (`arn:aws:...`, `.sync` and `.waitForTaskToken` included), Parallel, a distributed Map, `Credentials` and a whole-run `TimeoutSeconds`.
 
@@ -206,9 +198,7 @@ Starts one run for each record of `resource` that becomes ready, with `{ resourc
 
 ### app:webhook
 
-:::caution[Beta]
 `hmac` and `bearer` calls carry no signed time, so a captured call can be sent again while its secret holds.
-:::
 
 ```json
 { "app:webhook": { "auth": { "mode": "standard_webhooks" }, "body_limit": 1048576, "per_minute": 60 } }
@@ -251,9 +241,7 @@ Starts one run at each time of a five-field cron, in an IANA time zone (default 
 
 ### Reading values by name
 
-:::caution[Beta]
 `$now()` and `$millis()` give the time of the scope's last checkpoint, not the clock, and `$random()` and `$shuffle()` draw new numbers on each retry of a step.
-:::
 
 Every value a state reads has a name, so a step can be moved or added without the data around it shifting:
 
@@ -340,10 +328,8 @@ A Task whose `Resource` is a step type followed by `.waitForTaskToken`, the Stat
 
 ### Blocks
 
-:::caution[Beta]
 - <gap>A run that reaches a block in the moment between its run ending and the result being kept cannot take that result, and runs the block again, because a block's run keeping its own result is not implemented.</gap>
 - <gap>A block whose steps, or those of a block inside it, read a secret cannot share its run with runs that reach it at the same moment, and runs for each of them, because telling whether the secret changed while its run was under way is not implemented.</gap>
-:::
 
 A block wraps steps into one step that runs once while what it reads stays the same. Its steps run as a run of their own, and its result is kept for a time you set, so a workflow that reaches it again, in this run or another, gets that result without running them. Use it for work that must not be repeated, such as fetching a file from a link that expires and storing it: once stored, the stored file is what counts.
 
@@ -376,9 +362,7 @@ A workflow's record page in the admin app, `/workflows/<id>`, is a [focus page](
 
 ### The workflow's page
 
-:::caution[Beta]
-A version can be published or looked at, not compared with another beyond a count of its changes, the version selector lists only the latest 100, the Runs panel the latest 20, and the graph has no undo.
-:::
+<gap>A version cannot be compared with another beyond a count of its changes, and the graph has no undo.</gap> The version selector lists only the latest 100 versions, and the Runs panel the latest 20 runs.
 
 The bar under the breadcrumb holds what is live, the version shown, *Add step*, *Runs*, how the work stands, *Test run*, *Save* and *Publish*, with the rest behind "...": *Discard changes*, *Workflow details*, *Turn off* and *Delete*. The graph takes the rest of the page; the wheel and a pinch zoom it towards the pointer, and dragging its empty space with any mouse button pans it, with Shift-drag selecting a box; a trackpad's two-finger scroll zooms too. Choosing a step opens its form in the panel beside the graph, and the graph makes room. *Workflow details* leads to the workflow's standard form at `?standard=true`, with its name, description and published version and the Trigger, Runs and Versions tables.
 
@@ -413,9 +397,7 @@ A Task's form has a *Cache results* switch, unless its step type hides it. For a
 
 ## Connecting an account
 
-:::caution[Beta]
 Each connected account belongs to the person who connected it, and only that person can turn on a workflow that uses it.
-:::
 
 A trigger or step type that signs in to another service, such as a mailbox, uses an account that someone connected. Each person connects their own accounts on the **Connections** section of the account page's Profile tab. Connecting takes them to the provider and back. Under each account, the section links each workflow that uses it: those the person turned on, whose enabled version binds the account, while they may still change them. The app keeps the account's tokens on the server, encrypted, and refreshes them when they expire. **Disconnect** first makes the triggers on the account wait for a new sign-in, then asks the provider to revoke the token when the connection has a revocation endpoint, and then deletes the account, so no step or trigger can use the token again, even one that was fetching it at that moment. The answer's `revocation` says what became of the token: `revoked` when the provider took it, `queued` when it did not answer or refused, and `not_revoked` when the connection has no revocation endpoint or the token could not be revoked or queued, as when it no longer decrypts with the app's secret; the section shows it. A queued token is tried again later, waiting from a minute up to an hour between tries, ten tries in all. Until then it keeps the token encrypted with the app's secret, in the workflows schema's `connection_revocations`, and drops it once the provider takes it, after the last try, or once the app's secret no longer decrypts it. A provider that never takes it keeps the token valid on its side. When stopping the triggers or deleting the account fails, disconnecting answers that error and keeps the account, and disconnecting again finishes the job. It answers `503` (`CONNECTIONS_STARTING`) and keeps the account while the workflows have not started. Deleting a user, by an admin, by themselves or with `protobase users delete`, does the same for each of their connected accounts before the user goes; when it cannot, as while the workflows have not started, the user and their accounts stay, and deleting them again finishes the job. <gap>A user deletion refused while the workflows start cannot answer in the language the request asks for because passing the request to the user-deletion listeners is not implemented.</gap> Its refusals come in the language the request asks for. <gap>Connection refusals from the auth endpoints cannot follow the app's `locale` setting because passing it to the auth instance, which is made before the app's options, is not implemented.</gap> The auth endpoint `/unlink-account` refuses an account that Connections lists (`403`, `CONNECTION_UNLINK_REFUSED`): disconnect it there. Connecting again makes a new account with a new id: bind it in the workflow's `connections` and turn the workflow on again. Revoking at Google ends everything the account allowed the app, the sign-in and a linked mailbox included, and the dialog says so.
 
@@ -511,9 +493,7 @@ The mail goes from the app's own sender, as `app:mail.send`'s does. The result i
 
 ### Email series
 
-:::caution[Beta]
-A run goes on to its end after an unsubscribe, sending nothing more in the series: a series has no step that ends the run by itself.
-:::
+A run goes on to its end after an unsubscribe, sending nothing more in the series. <gap>A series has no step that ends the run by itself.</gap>
 
 An email series is mail a workflow sends over time, such as a welcome mail on sign-up, tips three days later and a check-in after two weeks. Give each mail step of the series the same `series`, a name such as `welcome`: a lowercase letter, then lowercase letters, digits, `_` and `-`, at most 63 characters. The `Wait` states between them set the timing. A trigger such as [`app:record`](#apprecord) starts one run per person, so each person has a series of their own.
 
@@ -584,9 +564,7 @@ A file value is `{ uri, name, type, size }`, the handle to bytes in the app's st
 
 ### Storing files
 
-:::caution[Beta]
-Changing a configuration does not move the files already in it, a run is not kept on the server that holds its local files, and an S3 configuration's keys are set through the API or MCP, not yet in the admin app's form.
-:::
+Changing a configuration does not move the files already in it, and a run is not kept on the server that holds its local files. <gap>An S3 configuration's keys cannot be set in the admin app's form, only through the API or MCP.</gap>
 
 A value a run keeps is at most 256 KiB, so larger files, such as a 150 MB download, go to storage. A workflow names a **storage configuration**, such as `archive`, rather than where the file lives: a folder on the server, a file share mounted on it, or an S3-compatible bucket. Changing where a configuration points, from a bucket to a local folder say, changes the configuration alone; the workflows that name it stay as they are.
 
@@ -648,9 +626,7 @@ A stored file is read from where its configuration points now. <gap>Changing a c
 
 ## Custom workflow steps
 
-:::caution[In development]
-A custom step is saved, built, tested, listed and checked, and a run hands it to a registered [runner](#runners), which builds its image and runs its container. Each runner builds its own images, as there is no image registry; a job's container has no network; a step cannot yet be tested on its own in the admin app; and it cannot be given limits on its resources in its manifest.
-:::
+<gap>A custom step cannot be tested on its own in the admin app, or given limits on its resources in its manifest.</gap> Each runner builds its own images, as there is no image registry, and a job's container has no network.
 
 A **custom step** is a step type the app's authors keep as a record: a container built from a Dockerfile, with the input it takes and the output it gives as JSON Schema. Each save that changes its manifest is a new version, and every version is a step type of its own, `custom:<name>:<version>`, such as `custom:invoice_pdf:2`, so changing a custom step never changes a workflow that names an earlier version.
 
@@ -732,9 +708,7 @@ A **custom step test** runs one job of a custom step version on an input, withou
 
 ### Runners
 
-:::caution[In development]
 A runner builds every image it runs itself, from the version's Dockerfile, as there is no image registry to pull one from. A job's container has no network, and a claim is answered with a job or an order to prepare an image, never one to keep instances warm, drain or stop.
-:::
 
 A **runner** is a machine that runs custom steps' jobs: a record of `workflow_runners`, linked from each workflow's page, of one tenant, whose jobs it alone takes. It connects out to the app and claims work; the app never connects to it. Protobase's runner program, `protobase-runner`, is one executable for Linux on x86_64 or arm64 that runs each job in a container under Docker or Podman, and builds the images.
 
@@ -902,9 +876,7 @@ A run's status is `queued`, `running`, `waiting` (with the time it goes on), `su
 
 ### Traces
 
-:::caution[Beta]
 A trace that cannot be written is not kept, and a step a crash made run again is in the trace once for each time it ran.
-:::
 
 A run's **trace** keeps every step it took, one JSON object a line (JSONL): the state, its type, the scope it ran in (empty for the run itself, `Each.3[0]` for item 0 of the Map `Each` that was step 3), its number, its try, its status (`succeeded`, `retrying`, `caught` or `failed`), its input, output and assigned variables, its logs, when it started and ended, its error and cause, where it goes on to, and whether it was `recorded`. It is kept in the private file provider, not the database: a segment writes the steps it ran as a part under `workflows/<run>/trace/`, numbered in the order the run wrote them by a count kept at `workflows/<run>/trace-next`, before each checkpoint after them is saved, so a crash once it is saved loses none of them, and its last steps before the run goes on, so the next segment's part comes after them; the segment that ends the run joins the parts into `workflows/<run>/trace.jsonl` before the run is marked ended, so a run seen ended has its whole trace, which the run's **Trace** field (`trace_file`) then offers to download, and the run's page lists step by step. A step a crash made run again is in the trace once for each time a part kept it. A trace that cannot be written goes to the app's error report (`onUnhandledError`), and the run goes on.
 
@@ -930,9 +902,7 @@ The page reads the steps from the run's [trace](#traces), at `/api/workflows/run
 
 ### Run status
 
-:::caution[Beta]
 Who marked a workflow resolved shows by name only in an app with organizations.
-:::
 
 Each workflow has a status from its last 10 ended runs, so you see which ones need attention without opening them. Runs that are queued, running or waiting do not count. A failed run counts until someone marks the workflow as resolved after it ended, until a new version is saved, as a failure on an older version than the workflow's latest no longer counts, or until it is no longer among the last 10 ended runs, such as after ten later successful runs.
 
@@ -950,11 +920,9 @@ Each workflow has a status from its last 10 ended runs, so you see which ones ne
 
 ### Re-running a failed run
 
-:::caution[Beta]
 A re-run from a step needs the earlier run's trace, and a re-run from the failed step keeps in its trace only the steps it ran, so it cannot itself be re-run from a state before them.
 
 <gap>A re-run from the failed step cannot apply an `Assign` of a step's whole result added since to a state that already ran because keeping each step's result in the checkpoints is not implemented: it goes on with the variables as they ran, and a re-run from that state applies it.</gap>
-:::
 
 A failed run keeps its [checkpoints](#how-a-run-is-run). `POST /api/v1/workflow_runs` with `{ "workflow_id": "...", "rerun_of": "..." }` starts a run that:
 
@@ -970,9 +938,7 @@ A re-run from the failed step's trace holds only the steps it ran itself; the ea
 
 ### Replaying a run
 
-:::caution[Beta]
 A replay holds back only the steps whose type declares that it writes, and a held-back step whose state shaped its result with `Output` in the replayed run gets no result.
-:::
 
 A run that ended, succeeded or failed, offers *Replay without writing* where it is shown. That, or `POST /api/v1/workflow_runs` with `{ "workflow_id": "...", "rerun_of": "...", "replay": true }`, starts a run from the start on the workflow as it is now and on the replayed run's input, acting as the same people as any run started now. A developer whose workflow sent a mail with the wrong contents fixes the steps that formed it, saves, and replays the run, again until the mail is right, without sending it:
 
@@ -1018,9 +984,7 @@ All of them are scoped to the tenant like any resource with `.tenant()`. A run t
 
 ## How a run is run
 
-:::caution[Beta]
 A write cut off by a crash before its checkpoint is saved happens again, unless its receiver dedupes by the step's idempotency key, and a value a run keeps is at most 256 KiB.
-:::
 
 The runner is `@protobase/workflows`, a package with no other Protobase dependency, over a narrow port: where runs and their checkpoints are kept (here the `workflows` schema), the queue that runs them (here the app's [jobs](/reference/jobs/)), the step types, and where traces go (here the private file provider).
 

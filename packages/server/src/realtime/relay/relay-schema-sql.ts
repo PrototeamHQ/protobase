@@ -5,8 +5,8 @@ export const relaySchema = 'realtime_relay'
 export const relayTables = ['frames', 'presences', 'processes', 'rates'] as const
 
 /**
- * Which channels a frame or presence is of: `topics`, those of `/api/sb/realtime/v1`, named by any topic, or `records`,
- * those of `/api/channels`, named by a record. The two never hear each other, whatever their topics.
+ * Which channels a frame or presence is of: `records`, those of `/api/channels`, named by a record, or `topics`, those
+ * an earlier version's `/api/sb/realtime/v1` wrote, which no process reads any more.
  */
 export type RelaySpace = 'topics' | 'records'
 

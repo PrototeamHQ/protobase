@@ -1,4 +1,4 @@
-import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { moveApp } from './moved-app'
 import { createSourceDatabase } from './source-database'
@@ -51,9 +51,6 @@ const client = (key = app.publishableKey) => {
 }
 
 const signedIn = (user: typeof alice) => sessions.get(user.id)!.supabase
-
-/** Resolves with the first status the channel's join reports, such as `SUBSCRIBED` or `CHANNEL_ERROR`. */
-const subscribed = (channel: RealtimeChannel) => new Promise<string>((resolve) => channel.subscribe((status) => resolve(status)))
 
 describe('a Supabase project moved with protobase import supabase', () => {
   it('starts with the steps the docs and the import report name, and nothing else', () => {
@@ -125,35 +122,5 @@ describe('a Supabase project moved with protobase import supabase', () => {
     expect(asAlice.data).toEqual([{ body: 'Alice buys milk' }, { body: 'Alice ships the release' }])
     const asBob = await signedIn(bob).functions.invoke('own-notes')
     expect(asBob.data).toEqual([{ body: 'Bob fixes the bike' }])
-  })
-
-  it("sends a user the postgres_changes of the table the import made live: their own insert, not another user's", async () => {
-    const supabase = signedIn(alice)
-    const inserted: string[] = []
-    let heard: (body: string) => void = () => {}
-    const aliceHeard = new Promise<string>((resolve) => (heard = resolve))
-    const channel = supabase.channel('notes').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notes' }, (change) => {
-      inserted.push(change.new.body)
-      if (change.new.owner === alice.id) heard(change.new.body)
-    })
-    expect(await subscribed(channel)).toBe('SUBSCRIBED')
-    // Bob's insert commits first, so it would reach her before her own.
-    expect((await signedIn(bob).from('notes').insert({ owner: bob.id, list_id: 2, body: 'Bob plans the trip' })).error).toBeNull()
-    expect((await supabase.from('notes').insert({ owner: alice.id, list_id: 2, body: 'Alice books the hotel' })).error).toBeNull()
-    expect(await aliceHeard).toBe('Alice books the hotel')
-    expect(inserted).toEqual(['Alice books the hotel'])
-  })
-
-  it('lets only the user the restored realtime.messages policy allows join the private topic, and sends her its broadcasts', async () => {
-    const aliceChannel = signedIn(alice).channel('room:alice', { config: { private: true } })
-    let heard: (payload: unknown) => void = () => {}
-    const broadcast = new Promise((resolve) => (heard = resolve))
-    aliceChannel.on('broadcast', { event: 'hello' }, ({ payload }) => heard(payload))
-    expect(await subscribed(aliceChannel)).toBe('SUBSCRIBED')
-    expect(await subscribed(signedIn(bob).channel('room:alice', { config: { private: true } }))).toBe('CHANNEL_ERROR')
-    // The app's server, with the secret key, broadcasting without joining.
-    const sent = await client(app.secretKey).channel('room:alice', { config: { private: true } }).httpSend('hello', { from: 'the server' })
-    expect(sent).toEqual({ success: true })
-    expect(await broadcast).toEqual({ from: 'the server' })
   })
 })

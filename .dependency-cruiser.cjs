@@ -118,6 +118,13 @@ module.exports = {
       to: { path: '^packages/', dependencyTypes: ['local'], dependencyTypesNot: ['aliased-workspace'] },
     },
     {
+      name: 'client-realtime-on-demand',
+      comment: "The supabase-js compatible channels of @protobase/client/realtime stay out of the default client's bundle and the admin app's, its lazy chunks included: neither entry reaches them by any import, static or dynamic, so an app loads them only when its own code imports them.",
+      severity: 'error',
+      from: { path: ['^packages/client/src/index\\.ts$', '^packages/ui/src/app/main\\.tsx$'] },
+      to: { path: '^packages/client/src/realtime/', reachable: true },
+    },
+    {
       name: 'decrypt-in-reveal-only',
       comment: 'Encrypted fields are decrypted only by their reveal, the audited decryptField of jobs and functions, and the encryption status and apply commands.',
       severity: 'error',

@@ -12,7 +12,7 @@ import { pruneToolCalls, type ToolCallSource } from './check-tool-calls'
 import { elementResource, linkPlaceholderError, pageParams } from './check-page'
 import { chosenParams } from './page-params'
 import { resolveFieldPath } from './field-path'
-import { inlineFieldTypes } from './inline-fields'
+import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { sampledFilterErrors } from './sampled-filter'
 import { resolveScopePath } from './scope-lookup'
 import { dataProps, type LayoutNode, type LayoutValue } from './node'
@@ -95,7 +95,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   const readable = (name: string) => (innermost(scope) !== undefined || scope.root !== undefined) && resolveScopePath(name, { models, scope, params, mode: 'relations' }).ok
   const conditionFits = (when: unknown) => typeof when === 'string' && scopedConditionReadable(when, { models, scope, params })
 
-  if (inlineFieldTypes.has(node.type)) return readable(String(node.props.source)) ? node : null
+  if (inlineFieldTypes.has(node.type)) return inlineFieldPaths(node).every(readable) ? node : null
   switch (node.type) {
     // A list or record the caller cannot read by its target, source, filter or sort is left out, with what it holds
     case 'ReferenceManyField':

@@ -22,7 +22,7 @@ import { jobsSchemaSql } from '../src/jobs/jobs-module'
 import { liveTokenKey } from '../src/live/token/live-key'
 import { startJobs, type JobsRuntime } from '../src/jobs/runtime'
 import { relayClientEvents } from '../src/relay/client-events'
-import { callsSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
+import { callsSchemaSql, liveAccessSchemaSql, relaySchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { subscription, type SubscriptionEvent } from '../src/webhooks/subscription'
 import { npmWs } from './support/npm-ws'
 import { openPostgresDatabase, postgresTemplateReady, type PostgresDatabase } from '../../../test-support/postgres-database'
@@ -182,6 +182,9 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await pg.exec(callsSchemaSql())
     // The changes service's table of ended sessions, without which reads give no live token.
     await pg.exec('create table changes.revocations (sid text not null, exp bigint not null)')
+    // The access id the live tokens carry, which a release's migrate records.
+    await pg.exec(liveAccessSchemaSql())
+    await pg.exec("insert into relay.live_access (id, config) values ('a1', '')")
 
     const port = await freePort()
     const appPort = await freePort()
@@ -220,6 +223,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
       upgradeWebSocket,
       subscriptions: [subscription('went_offline', { events: ['presences.wentOffline'], run: (event) => void wentOffline.push(event) })],
       options: { roles, onUnhandledError: (error) => errors.push(error) },
+      liveAccess: 'a1',
     })
     // The sockets of the app's functions, such as a call's members, capped as protobase serve caps them.
     const functionSockets = new npmWs.WebSocketServer({ noServer: true })
@@ -448,6 +452,17 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     expect(await bob.joinWith('live:expired', { live: await seal(keys.ticketKey, Math.floor(Date.now() / 1000) - 60) })).toBe('invalid_live_token')
     // Sealed again as it was, it is taken: the refusals came of the key and the expiry alone.
     expect(await bob.joinWith('live:resealed', { live: await seal(keys.ticketKey, ahead) })).toBe('ok')
+  })
+
+  it('seals the interval a list or record read asks for, with the key it keeps the latest change of each row by', async () => {
+    const { token } = await signIn('bob@example.com')
+    const headers = { authorization: `Bearer ${token}`, prefer: 'live; every=1000', origin }
+    for (const path of ['rooms?limit=1', 'rooms/1']) {
+      const read = await app.request(`${origin}/api/v1/${path}`, { headers })
+      expect(read.status).toBe(200)
+      const { payload } = await jwtDecrypt(read.headers.get('protobase-live')!, await liveTokenKey(keys.ticketKey))
+      expect(payload.subs).toEqual([expect.objectContaining({ resource: 'rooms', every: 1000, key: ['id'] })])
+    }
   })
 
   it("tells a conversation's members on its channel that its calls changed, without the calls, which only its readers read", async () => {

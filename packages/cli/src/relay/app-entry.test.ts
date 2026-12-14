@@ -6,7 +6,7 @@ const relay = { url: 'https://relay.example.com', socketUrl: '/api/realtime/sock
 const typingPage = { resource: 'conversations', record: { conversation: { resource: 'messages', field: 'conversation_id', sender: 'author_id', time: 'created_at', text: 'body', typing: true } } } as unknown as ViewModel
 
 test("the entry names the app, its keys and the origin of the app's URL", () => {
-  expect(relayAppEntry(relay, { url: 'https://chat.example.com/some/path', views: [] })).toEqual({ id: 'chat', api_keys: ['a'.repeat(32)], ticket_keys: ['t'.repeat(32)], origins: ['https://chat.example.com'] })
+  expect(relayAppEntry(relay, { url: 'https://chat.example.com/some/path', views: [] })).toEqual({ id: 'chat', api_keys: ['a'.repeat(32)], ticket_keys: ['t'.repeat(32)], origins: ['https://chat.example.com'], open_channels: { prefixes: ['sb:', 'sb-private:', 'sb-presence:'], bytes_per_second: 10485760 } })
 })
 
 test('without a URL the entry allows no browser origin', () => {
@@ -33,15 +33,16 @@ test("a typing conversation page declares typing on its resource's channels, and
   expect(relayAppEntry({ ...relay, channels: { conversations: { events: { typing: own } } } }, { url: undefined, views: [typingPage] }).client_events?.channels.conversations?.events.typing?.max_bytes).toBe(64)
 })
 
-test("the build's part holds the client events and presence's path and grace, never an address or key", () => {
+test("the build's part holds the client events, the open channels of supabase-js topics and presence's path and grace, never an address or key", () => {
   const presence = { resource: 'presences', user: 'user_id', status: 'status', at: 'since' }
   const ring = { schema: { type: 'object' }, maxBytes: 512, perSecond: 0.5, burst: 1 }
   const part = relayAppPart({ channels: { conversations: { events: { ring } }, rooms: {} }, presence }, { views: [typingPage] })
   expect(part).toEqual({
     client_events: { channels: { conversations: { events: { typing: expect.objectContaining({ max_bytes: 256 }), ring: { schema: { type: 'object' }, max_bytes: 512, per_second: 0.5, burst: 1 } } } } },
+    open_channels: { prefixes: ['sb:', 'sb-private:', 'sb-presence:'], bytes_per_second: 10485760 },
     presence: { path: '/api/relay/presence', grace_seconds: 30 },
   })
-  expect(relayAppPart({ channels: { rooms: {} } }, { apiPath: '/v2/rest', views: [] })).toEqual({})
+  expect(relayAppPart({ channels: { rooms: {} } }, { apiPath: '/v2/rest', views: [] })).toEqual({ open_channels: part.open_channels })
 })
 
 test("the entry's events and presence are the build's part", () => {
@@ -49,5 +50,6 @@ test("the entry's events and presence are the build's part", () => {
   const entry = relayAppEntry({ ...relay, presence }, { url: 'https://chat.example.com', views: [typingPage] })
   const part = relayAppPart({ ...relay, presence }, { views: [typingPage] })
   expect(entry.client_events).toEqual(part.client_events)
+  expect(entry.open_channels).toEqual(part.open_channels)
   expect(entry.presence).toEqual({ url: `https://chat.example.com${part.presence?.path}`, key: 'p'.repeat(32), grace_seconds: part.presence?.grace_seconds })
 })

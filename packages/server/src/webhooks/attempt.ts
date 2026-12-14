@@ -1,3 +1,4 @@
+import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
 import type { ChannelSender } from '../channels/channel-sender'
 import type { LiveRefresh } from '../live/refresh/live-refresh'
 import type { ScopedDb } from '@protobase/query'
@@ -20,6 +21,8 @@ export type AttemptContext = {
   db: ScopedDb
   functions: Record<string, ApiFunction>
   records: (session: Session) => FunctionRecords
+  /** The app's documents as a caller; without them, drawing one rejects. */
+  documents?: (session: Session) => FunctionDocuments
   channels: ChannelSender
   live: LiveRefresh
   /** 1 for the first try. */
@@ -67,7 +70,7 @@ const callFunction = async (name: string, subscription: SubscriptionDefinition, 
   const fn = context.functions[name]
   if (!fn) throw new Error(`The app has no function "${name}"`)
   const session = subscriberSession(subscription) ?? { user: { id: `subscription:${subscription.name}`, roles: [] } }
-  const caller: FunctionCaller = { session, records: context.records(session) }
+  const caller: FunctionCaller = { session, records: context.records(session), documents: (context.documents ?? noDocuments)(session) }
   const noCalls = () => Promise.reject(new Error(`The function "${name}" reached calls, which a webhook delivery has none of`))
   const acceptWebSocket = () => {
     throw new Error(`The function "${name}" accepted a WebSocket, but a webhook delivery is no upgrade`)

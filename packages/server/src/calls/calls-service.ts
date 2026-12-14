@@ -4,7 +4,6 @@ import { decodeKey, encodeKey } from '@protobase/schema/internal'
 import { toolKey } from '../assistant/records'
 import type { Deps } from '../deps'
 import { sendNotification } from '../notifications/send-notification'
-import type { CallItem } from './call-reads'
 import type { CallRecord } from './call-store'
 import type { CallsService } from './calls-service-type'
 import type { CallsOptions } from './calls-options'
@@ -15,7 +14,7 @@ export type CallsWiring = {
   /** Tells these users' open pages that the calls ringing them changed. */
   tellRings: (db: Db, userIds: readonly string[]) => Promise<void>
   /** Tells a record's readers its calls changed (see `announceCalls`). */
-  announce: (db: Db, record: CallRecord, items: CallItem[]) => Promise<void>
+  announce: (db: Db, record: CallRecord) => Promise<void>
   /** With `status`: who of these users is on do not disturb. */
   doNotDisturb?: (db: Db, userIds: readonly string[]) => Promise<Set<string>>
   /** With notifications: a ring is kept in the bell, and pushed to devices. */
@@ -49,7 +48,7 @@ export const callsService = (deps: () => Deps, options: CallsOptions, wiring: Ca
       report,
       rings,
       ...(wiring.organizations && { organizationOf: recordOrganization(registry) }),
-      announce: (record, items) => wiring.announce(db, record, items),
+      announce: (record) => wiring.announce(db, record),
     })
   }
   return {

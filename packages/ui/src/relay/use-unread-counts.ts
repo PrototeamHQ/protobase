@@ -9,7 +9,8 @@ import { conversationKey, countNotice, opened, type UnreadCounts } from './unrea
 /**
  * The unread messages of the conversations `keys` of `resource`, by key: counted as they first show and after the relay
  * reconnects, then one more for each new message its notices tell of without reading anything, and none for the one
- * the reader opens. Undefined while it counts first, without the relay, and after a count failed, which it reports.
+ * the reader opens. Undefined while it counts first, without the relay, for a visitor, and after a count failed, which
+ * it reports.
  */
 export const useUnreadCounts = (resource: string, page: ConversationPageModel | undefined, keys: readonly string[]) => {
   const context = useRelay()
@@ -19,7 +20,8 @@ export const useUnreadCounts = (resource: string, page: ConversationPageModel | 
   const listed = keys.join('\n')
 
   useEffect(() => {
-    if (!context || !page) return
+    // A visitor has nothing unread: what someone read is a signed-in person's.
+    if (!context || !page || context.me === undefined) return
     const { store, me } = context
     const source = { conversations: resource, messages: page.resource }
     let current = true
@@ -52,5 +54,5 @@ export const useUnreadCounts = (resource: string, page: ConversationPageModel | 
     }
   }, [context, client, resources, resource, page, listed])
 
-  return context && page ? counts : undefined
+  return context && context.me !== undefined && page ? counts : undefined
 }

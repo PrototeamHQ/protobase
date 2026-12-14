@@ -49,7 +49,7 @@ export const launch = async (bundle: AppBundle) => {
     }))
 
   const serve = async () => {
-    await installPostgres(home, pg)
+    await installPostgres(pg)
     startPostgres(pg)
     const app = unpackApp(home, bundle)
     const appPort = await freePort(settings.appPort)

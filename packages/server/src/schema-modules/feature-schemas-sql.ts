@@ -1,7 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { queryInput } from '../assistant/query-runner/query-input'
 import { storeNames, type StoreNamesSource } from '../better-auth/store/store-names'
-import { changesSchema, type EventsOptions } from '../changes/events-options'
+import type { EventsOptions } from '../changes/events-options'
 import { computedInput } from '../computed/computed-input'
 import { derivedInput } from '../derived/derived-module'
 import { notificationsTargets } from '../notifications/notifications-targets'
@@ -32,14 +32,20 @@ export const notificationsSchemaSql = (options: NotificationsOptions = {}, auth?
 /** The statuses table, pointing at the users of `auth`. */
 export const statusSchemaSql = (options: StatusOptions, auth: StoreNamesSource) => modulesSql(statusTargets(options, storeNames(auth)))
 
-/** The calls schema, and the notices table rings reach open pages through. */
-export const callsSchemaSql = (events?: EventsOptions) => modulesSql({ notices: { names: { schema: changesSchema(events) }, resources: {} }, calls: noInput })
+/** The calls schema. */
+export const callsSchemaSql = () => modulesSql({ calls: noInput })
 
 /** The relay's trigger on the sessions table of `auth`, and `realtime.members` with the triggers of `channels`. */
 export const relaySchemaSql = (auth: StoreNamesSource, channels: RealtimeRelaySettings['channels'], models: readonly ResourceModel[]) => modulesSql({ relay: relayInput(channels, models, storeNames(auth)) })
 
 /** The `realtime_relay` schema of several processes. */
 export const realtimeRelaySchemaSql = () => modulesSql({ realtime_relay: noInput })
+
+/** The table of the live tokens' access id, which a release's `migrate` writes. */
+export const liveAccessSchemaSql = () => modulesSql({ live_access: noInput })
+
+/** `realtime.send()` and `realtime.broadcast_changes()`, which broadcast to the relay as logical messages. */
+export const realtimeBroadcastsSchemaSql = () => modulesSql({ realtime_broadcasts: noInput })
 
 /** The `channels` schema of SQL's broadcasts to the record channels. */
 export const channelSendsSchemaSql = () => modulesSql({ channel_sends: noInput })

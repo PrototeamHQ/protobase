@@ -399,6 +399,20 @@ jobs:
           -c "alter system set fsync = off" -c "alter system set synchronous_commit = off"
           -c "alter system set full_page_writes = off" -c "alter system set log_lock_waits = on"
           -c "alter system set deadlock_timeout = '100ms'" -c "select pg_reload_conf()"
+      # Logical replication, whose messages tests/postgres/realtime-broadcasts.test.ts reads and which
+      # wal_level turns on only when Postgres starts, so before PgBouncer looks up its address. Docker publishes the
+      # restarted container on a new host port, so the tests are pointed at it again.
+      - &postgres-logical
+        if: steps.postgres.outputs.run == 'true'
+        name: Restart the service Postgres with logical replication
+        env:
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_ID" psql -U protobase -d protobase -v ON_ERROR_STOP=1 -c "alter system set wal_level = logical"
+          docker restart "$POSTGRES_ID"
+          until docker exec "$POSTGRES_ID" pg_isready -U protobase -d protobase; do sleep 1; done
+          port=$(docker port "$POSTGRES_ID" 5432/tcp | head -n1 | sed 's/.*://')
+          echo "TEST_POSTGRES_URL=postgres://protobase:protobase@localhost:$port/postgres" >> "$GITHUB_ENV"
       # The cloud's pooler in front of the same server, as docker-compose.yml runs it, tracking statement_timeout as the
       # cloud's does, which the image has no variable for, with protobase as its admin, so the tests can pause a database
       # on it as the cloud scales one to zero. It is started here rather than as a service so it reaches
@@ -458,6 +472,7 @@ jobs:
       - *postgres-install
       - *postgres-url
       - *postgres-durability
+      - *postgres-logical
       - *pgbouncer
       - *postgres-templates
       - *postgres-suite
@@ -716,6 +731,26 @@ jobs:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: echo "TEST_POSTGRES_URL=postgres://protobase:protobase@localhost:$POSTGRES_PORT/postgres" >> "$GITHUB_ENV"
       - run: bun scripts/affected-tests.mjs --project supabase-auth
+
+  # `protobase dev` on the project's own PostgreSQL, downloaded from npm as a new project's would be. PostgreSQL refuses
+  # to run as root, so this runs on the runner's own user rather than in the integration image. A push runs it when its
+  # changes reach the test (scripts/affected-tests.mjs).
+  portable-postgres:
+    if: github.event_name != 'schedule'
+    concurrency:
+      group: portable-postgres-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - *check-base
+      - run: bun scripts/affected-tests.mjs --project portable-postgres
 
   # The upgrade check (upgrade.yml) for a push to main, when its changes reach it, the nightly run and a run by hand. A
   # pull request runs it as a workflow of its own, which an edit of its title or description runs again.

@@ -11,7 +11,7 @@ import { collectComponents } from './component-names'
 import { bundleEntryCode } from './entry-code'
 import { layoutCheck } from './layout-check'
 import { hostPackages } from './packages/host-packages'
-import { isNativePackage } from './packages/native-package'
+import { loadsFromDisk } from './packages/native-package'
 import { findPackageDir, packageName } from './packages/package-dir'
 import type { NativeImport } from './packages/package-tree'
 import { viteBundle } from './vite-bundle'
@@ -31,12 +31,13 @@ const importerDir = (importer: string) => path.dirname(importer.replace(/^\0/, '
 // Imports that stay imports. The @protobase packages and their dependencies are the serve runtime's to supply: those
 // it supplies stay imports, the rest is not available. Such an import fails the build only when the finished bundle
 // still has it, so an inlined package may re-export a module that imports one, as `react-email` does `tailwindcss`, as
-// long as the project leaves that export unused and it is dropped. A package with a native add-on is loaded from disk,
-// so it stays an import too and is collected in `native` for the bundle to carry. Everything else is inlined.
+// long as the project leaves that export unused and it is dropped. A package with a native add-on, or one that says it
+// is not inlined, is loaded from disk, so it stays an import too and is collected in `native` for the bundle to carry.
+// Everything else is inlined.
 const servedImports = (native: Map<string, NativeImport>): Plugin => {
   const checked = new Map<string, Promise<boolean>>()
   const isNative = (dir: string) => {
-    if (!checked.has(dir)) checked.set(dir, isNativePackage(dir))
+    if (!checked.has(dir)) checked.set(dir, loadsFromDisk(dir))
     return checked.get(dir)!
   }
   const unavailable = new Set<string>()
@@ -94,7 +95,7 @@ export const buildConfigBundle = async ({ projectDir, outFile, bun, extensions =
   const config = await loadSourceConfig(projectDir, { command: 'build', extensions, importModules: (files) => importProjectFiles(files, projectDir, packages) })
   const file = path.join(projectDir, 'protobase-bundle-entry.js')
   const native = new Map<string, NativeImport>()
-  const plugins = [layoutCheck(), collectComponents(components), extensionImports(projectDir, extensions), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? [])]))]
+  const plugins = [layoutCheck(), collectComponents(components), extensionImports(projectDir, extensions), servedImports(native), entry(file, bundleEntryCode(projectDir, extensions, [...(config.files?.images ? [config.files.images] : []), ...(config.workflows?.plugins ?? []), ...(config.documents?.renderers ?? [])]))]
   await viteBundle({ root: projectDir, entry: file, outFile, bun, plugins })
   return { native: [...native.values()], mobile: config.mobile as unknown, notifications: Boolean(config.notifications), realtime: (folder: ConfigFolder) => bundleRealtime(config, folder) }
 }

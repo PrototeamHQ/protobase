@@ -7,10 +7,6 @@ import StoryFrame from '../../../components/StoryFrame.astro'
 
 ## Turning them on
 
-:::caution[Beta]
-Push reaches browsers and the iOS and Android app; push in the app is new.
-:::
-
 Notifications tell a user about something in the app, in a bell in the top bar and as push on their devices. [Send notifications](/guides/push-notifications/) walks through turning them on and sending the first one. You turn them on in `protobase.config.ts`:
 
 ```ts
@@ -26,10 +22,6 @@ Then run `protobase migration`, which records the [devices and history tables](#
 Every signed-in user gets [the bell](#the-bell), browsers receive push through [Web Push](#web-push), the Android app through [FCM](#android) and iOS devices through [APNs](#ios). `notifications: { ui: false }` keeps only the backend, [without the bell](#without-the-bell).
 
 ## Devices
-
-:::caution[Beta]
-The iOS and Android app register their push token as a device, which is new.
-:::
 
 A device is where a user receives push: a browser's push subscription, or an Android or iOS app's push token. Each signed-in user registers and removes only their own, through the API:
 
@@ -69,9 +61,7 @@ The path comes from `devicesPath('/api', id)`, and the name of its id parameter 
 
 ## Sending
 
-:::caution[Beta]
 <gap>A send can reach a device twice, or keep an entry twice in a history store of your own, when a worker stops mid-send because saving the send's progress in the same step as the push is not implemented.</gap>
-:::
 
 [Send notifications](/guides/push-notifications/) sends one from a record change, step by step. You send a notification from your server code, such as a job, a hook, an event subscription or an API function, with `sendNotification(db, to, message)` from `@protobase/server`. It is queued as a background job in `db`'s transaction when `db` is one, so it goes out only once your write commits, and nothing goes out when the transaction rolls back. A running job also has it as `sendNotification` in its context, beside `mail`, when the app has `notifications`.
 
@@ -119,9 +109,7 @@ In an app with [status](/reference/status/#do-not-disturb), a user on do not dis
 
 ## History
 
-:::caution[Beta]
-The [bell](#the-bell) lists the history only in its panel; there is no page of all notifications.
-:::
+<gap>There is no page of all notifications: the [bell](#the-bell) lists the history only in its panel.</gap>
 
 The history is each user's inbox: every notification [sent](#sending) to a user with the inbox flag on is kept for them, and one sent without it is only pushed. Each signed-in user reaches only their own, through the API:
 
@@ -143,10 +131,6 @@ The same people may call them as may [register devices](#devices): only someone 
 The paths come from `historyPath('/api')`, `historyPath('/api', 'unread')`, `historyPath('/api', 'read')` and `historyPath('/api', { read: id })`, and the name of the id parameter from `historyIdParam`, all exported by `@protobase/server`.
 
 ## The bell
-
-:::caution[Beta]
-The bell lists notifications only in its panel; there is no page of all notifications.
-:::
 
 With notifications on, every signed-in user sees a bell in the top bar with how many of their notifications are unread. Its panel is their inbox: the newest notifications [sent](#sending) with the inbox flag on, never those sent without it, the unread ones in bold, each with how long ago it came. Opening one marks it read and goes to its page in the app, in the same tab: inbox links stay within the app, since the [history](#history) never answers a `url` on another site. A notification without a `url` is not a link. "Mark all as read" marks those the panel shows read, and "Show more" brings older ones.
 
@@ -170,9 +154,7 @@ Your own UI then reads the [history endpoints](#history), through `client.notifi
 
 ## Web Push
 
-:::caution[Beta]
 On iPhone and iPad, a browser tab gets no push; the app added to the Home Screen does.
-:::
 
 Browsers receive push through the Web Push protocol: desktop and Android browsers, and web apps added to the home screen on iPhone. You generate a key pair with the CLI and set it, with a contact address, in three environment variables:
 
@@ -226,10 +208,6 @@ export const PushButton = () => {
 
 ## iOS
 
-:::caution[Beta]
-Push on iOS is new.
-:::
-
 The server delivers push to iOS devices through the Apple Push Notification service (APNs), with token authentication. You create an APNs key in your Apple developer account, under Certificates, Identifiers & Profiles, Keys, and set it in three environment variables:
 
 | Variable | |
@@ -247,10 +225,6 @@ When iOS refuses to register the app for push, such as for a build without the p
 The notification's title and body are its alert, with its `badge` and `sound`; the JSON also holds `url`, `data` and `user`, the id of the user the device is registered for. `urgency` sets the priority (`very-low` and `low` wait until the device saves power less), `ttl` how long APNs keeps it for a device that is offline, 28 days without one, and `tag` the collapse id. A message's `platform.apns` is merged into the JSON, such as `{ aps: { 'thread-id': 'chat' } }`, never into the request's headers; a `url` in it is checked as the message's is, and the JSON holds at most 4096 bytes. APNs answering that the device is unregistered, or that its token is bad, removes the device; any other refusal, such as a wrong topic or key, is retried and then fails the send, so a mistake in the configuration removes no device.
 
 ## Android
-
-:::caution[Beta]
-Push on Android is new, and a message over FCM's size limit is not refused before it is sent (see below).
-:::
 
 Android devices receive push through Firebase Cloud Messaging's HTTP v1 API. You create a service account key in your Firebase project (Project settings, Service accounts, Generate new private key) and set its JSON as `PROTOBASE_FCM_SERVICE_ACCOUNT`. Without it, Android devices are skipped. `protobase mobile` sets the app up from your `google-services.json`: see [Push notifications in the mobile app guide](/guides/mobile-app/#9-push-notifications).
 
@@ -273,9 +247,7 @@ Any other field is refused, such as `token`, `topic`, `webpush` or `click_action
 
 ## Push providers
 
-:::caution[Beta]
-Push providers are new, and the page checks only that a host app's provider has each method, not what its methods answer.
-:::
+<gap>The page cannot check what a host app's provider's methods answer, only that it has each method.</gap>
 
 A page's push comes from a push provider. In a browser it is Web Push. A host app, a native app that opens your app's pages, supplies its own: Protobase's [iOS](#ios) and [Android](#android) app supplies one for APNs and FCM, and an app that opens many apps' pages may supply one that registers [relay devices](#push-relay). The bell and `usePushNotifications()` go through it, and the server stores whatever device it registers.
 
@@ -295,10 +267,6 @@ A `register()` the push service refused rejects with an error named `PushRegistr
 The page decides who push is on for. It calls `register()` only for a user who turned push on on this device, after `requestPermission()` on their click, or by itself when they turned it on before. Signing out, someone else signing in and turning push off call `unregister()`.
 
 ## Push relay
-
-:::caution[Beta]
-Protobase Cloud provides the relay for the official Protobase app, which registers relay handles and is coming soon.
-:::
 
 An app can deliver mobile push through a relay instead of holding APNs or FCM keys itself. The relay holds the mobile app's push keys, and your app sends to it with a relay credential of its own. You set the relay's URL and your app's credential in two environment variables:
 
@@ -322,10 +290,6 @@ The relay answers a `2xx` with a result for each handle, `ok`, `gone`, `retry` o
 `relaySender(readRelaySettings(process.env)!)` from `@protobase/server` is the built-in sender, to list beside [your own senders](#senders). `relaySendRequest` and `relaySendAnswer` check the request and answer shapes.
 
 ## Your own parts
-
-:::caution[Beta]
-The stores, the senders and the bell's slot may still change.
-:::
 
 The device store is an interface with a Postgres default, the [devices table](#table-names). Your own store, such as one from a package that keeps devices elsewhere, is the default export of `notifications/store.ts`, and then no table is needed and `protobase migration` writes none:
 
@@ -447,10 +411,6 @@ export default defineUi({ shell: { bell: Bell } })
 ```
 
 ## Table names
-
-:::caution[Beta]
-The names and the checks at startup may still change.
-:::
 
 The default store keeps devices in the table `devices` of the schema `notifications`:
 

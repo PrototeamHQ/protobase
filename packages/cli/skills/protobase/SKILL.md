@@ -42,6 +42,7 @@ Guides:
 
 - When setting up or running a project for the first time → read [Getting started](references/getting-started.md)
 - When you need to know whether Protobase has a feature, what it is called or how stable it is → read [Features](references/features.md), which links a page per area
+- When something outside the app, such as a backend, another app or a script, should use it → read [Integrate](references/integrate.md), which links a page per way in
 - When shipping a project as a bundle and running it with the serve runtime → read [Deploy](references/guides/deploy.md)
 - When putting an admin on a Postgres database that already exists, from install to the first sign-in → read [Admin over an existing database](references/guides/existing-database.md)
 - When turning a table into an admin with fields, views and filters → read [From a table to an admin](references/guides/table-to-admin.md)
@@ -86,7 +87,8 @@ Reference:
 - When open pages should refresh as records change → read [Live updates](references/reference/live.md)
 - When pages on a record should see who else is there or send each other short-lived events (presence, broadcast) → read [Channels](references/reference/channels.md)
 - When the app should hand its realtime connections to a relay, so it can sleep while people stay connected (tickets, channel members, change notices) → read [Realtime relay](references/reference/realtime-relay.md)
-- When an app uses supabase-js Realtime (`postgres_changes` under RLS, broadcast, presence) → read [Supabase Realtime](references/reference/supabase-realtime.md)
+- When a backend should follow a resource's changes by cursor, such as to keep a copy in another database, or to learn what serves the relay's live queries → read [Change feed](references/integrate/change-feed.md)
+- When an app uses supabase-js Realtime (`postgres_changes` under RLS, broadcast, presence), which pages follow over the relay with `@protobase/client/realtime` → read [Supabase Realtime](references/reference/supabase-realtime.md)
 - When filling fields with a model → read [AI fields and actions](references/reference/ai.md)
 - When letting people without an account create records → read [Public forms](references/reference/forms.md)
 - When running background jobs → read [Jobs](references/reference/jobs.md)
@@ -96,7 +98,8 @@ Reference:
 - When writing or running workflows, their steps and their runs → read [Workflows](references/reference/workflows.md)
 - When adding trigger or step types to workflows → read [Workflow plugins](references/reference/workflow-plugins.md)
 - When sending email → read [Email](references/reference/email.md)
-- When making a PDF file, such as an invoice, a quote or a report → read [PDF documents](references/reference/pdf.md)
+- When a record needs a file of its own, such as an invoice's PDF served at its address → read [Documents](references/reference/documents.md)
+- When making a PDF file in code, such as a quote or a report → read [PDF documents](references/reference/pdf.md)
 - When registering users' devices for push notifications → read [Notifications](references/reference/notifications.md)
 - When people should set themselves busy, do not disturb or a status text, or see others' beside their names → read [Status](references/reference/status.md)
 - When adding audio and video calls, through LiveKit or peer to peer → read [Calls](references/reference/calls.md)

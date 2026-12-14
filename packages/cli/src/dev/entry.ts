@@ -1,6 +1,6 @@
 import { upgradeWebSocket } from '@hono/node-server'
 import { Hono } from 'hono'
-import { apiKeySettings, authSchemaDrift, authStoreTables, checkAi, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord, configExports, hasUsers } from '@protobase/server'
+import { apiKeySettings, authSchemaDrift, authStoreTables, checkAi, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord, configExports, hasUsers, supabaseApiSettings } from '@protobase/server'
 import { modelHash } from '@protobase/server/internal'
 import { projectIcons } from '../build/app-icons'
 import { projectResources } from '../config/project-parts'
@@ -22,12 +22,12 @@ import { setMissing, supabaseEnv } from './supabase-env'
 // Loaded by Vite's SSR module graph (see run.ts). Editing any file it imports re-evaluates this module
 // on the next request, which rebuilds the API; `/meta` then reports a new X-Meta-Version.
 const projectDir = process.env.PROTOBASE_PROJECT!
-// A `realtime.relay` without a url gets the relay protobase dev runs (see dev-relay.ts), whose apps file declares the
-// typing of the views' conversation pages.
+// An app the relay serves, whose `realtime.relay` names no url, gets the relay and changes service protobase dev runs
+// (see dev-relay.ts), whose apps file declares the typing of the views' conversation pages.
 const loaded = await loadDevConfig(projectDir, JSON.parse(process.env.PROTOBASE_EXTENSIONS ?? '[]'))
-const relayExports = loaded.realtime?.relay ? configExports(await projectResources(loaded)) : undefined
-const relayApp = { views: relayExports?.views.map((view) => view.toModel()) ?? [], models: relayExports?.resources.map((resource) => resource.toModel()) ?? [] }
-const config = await withDevRelay(loaded, process.env.PROTOBASE_DEV_URL!, relayApp)
+const relayExports = configExports(await projectResources(loaded))
+const relayApp = { views: relayExports.views.map((view) => view.toModel()), models: relayExports.resources.map((resource) => resource.toModel()), signIn: Boolean(loaded.auth) }
+const config = await withDevRelay(loaded, process.env.PROTOBASE_DEV_URL!, relayApp, process.env.PROTOBASE_DATABASE_URL!)
 const database = devDatabase(projectDir)
 const { db } = database
 // The app as it serves, built from the config: its references loaded, auth and the authenticator made.
@@ -56,16 +56,18 @@ if (readOnlyQueriesOn(project.options ?? {}, process.env)) await checkQueryRoleS
 checkAi({ models: resources.map((resource) => resource.toModel()), views: views.map((source) => source.toModel()), assistant: project.options?.assistant, env: process.env })
 checkProjectRelay({ ...project, models: resources.map((resource) => resource.toModel()), views: views.map((view) => view.toModel()) }, process.env)
 
-// Functions moved from Supabase read Supabase's variables, of this app, unless .env sets them.
+// Functions moved from Supabase read Supabase's variables, of this app, unless .env sets them: its keys and sign-in
+// only while it serves the Supabase-compatible API.
+const supabaseApi = Boolean(supabaseApiSettings(project.options?.supabaseApi))
 setMissing(process.env, supabaseEnv({
   url: process.env.PROTOBASE_DEV_URL!,
   databaseUrl: process.env.PROTOBASE_DATABASE_URL!,
-  keys: apiKeySettings(project.options?.apiKeys, process.env),
-  withAuth: Boolean(project.auth),
+  keys: supabaseApi ? apiKeySettings(project.options?.apiKeys, process.env) : {},
+  withAuth: supabaseApi && Boolean(project.auth),
 }))
 
-// With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its `/api/sb/realtime/v1`
-// sockets are upgraded by run.ts's `apiWebSockets`.
+// With a DSN set, the API's 500s go to the error tracker too; a crash is the terminal's to show. Its sockets are
+// upgraded by run.ts's `apiWebSockets`.
 const reporter = await projectErrorReporter(config, process.env, appFilesIn(projectDir))
 // The plugins come from Vite here, not a bundle; the icons are the project's files, which the dev server answers.
 const ui = { plugins: [], fieldTypes: {}, icons: projectIcons(projectDir) }
@@ -73,7 +75,7 @@ const { admin, jobs } = await servedAdmin(project, db, ui, reporter, upgradeWebS
 
 // The project's jobs and the delivery of its events, run in this server unless `--no-jobs` turned them off, on the jobs
 // schema the record of migrations checked.
-if (process.env.PROTOBASE_DEV_JOBS !== 'false') await devJobs(db, await admin.organizationScope(), jobs, admin.decryptField, project.mailer, admin.unsubscribe)
+if (process.env.PROTOBASE_DEV_JOBS !== 'false') await devJobs(db, await admin.organizationScope(), jobs, admin, project.mailer, admin.unsubscribe)
 // The old rows of the realtime tables, pruned while the dev server runs, whether or not a socket is open.
 devRealtimePrune(admin)
 

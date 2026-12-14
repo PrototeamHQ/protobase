@@ -23,6 +23,13 @@ describe('signTicket', () => {
     expect(payload.sub).toBeUndefined()
   })
 
+  it('marks a socket that only follows live queries', async () => {
+    const { ticket } = await signTicket(options, { user: 'u1', session: 'personal-access-token:t1', liveOnly: true }, [])
+    const { payload } = await verify(ticket)
+    expect(payload).toMatchObject({ sub: 'u1', sid: 'personal-access-token:t1', channels: [], live_only: true })
+    expect((await verify((await signTicket(options, { user: 'u1', session: 's1' }, [])).ticket)).payload.live_only).toBeUndefined()
+  })
+
   it('gives each ticket an id of its own, so each connects once', async () => {
     const [a, b] = await Promise.all([signTicket(options, { user: 'u1', session: 's1' }, []), signTicket(options, { user: 'u1', session: 's1' }, [])])
     expect((await verify(a.ticket)).payload.jti).not.toBe((await verify(b.ticket)).payload.jti)

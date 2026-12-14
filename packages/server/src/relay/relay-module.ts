@@ -1,5 +1,6 @@
 import { qualified } from '../notifications/schema-sql'
 import type { ResourceReplaceable, SchemaModule } from '../schema-modules/schema-module'
+import { accessTokensSql, accessTokensVersion, dropAccessTokensSql, type AccessTokenTables } from './access-tokens-sql'
 import { dropMemberTableSql, memberTableSql, organizationMembersVersion, type MemberTable } from './organization-members-sql'
 import { readRelay } from './read-relay'
 import { dropListedSql, listedTableSql, membersFunctionsSql, membersTableSql, membersVersion, type ListedTable } from './realtime-members-sql'
@@ -33,12 +34,26 @@ const organization: ResourceReplaceable = {
 }
 
 /**
+ * The triggers that end a personal access token's sockets and live tokens when it is deleted or its user banned,
+ * written while personal access tokens are on, under the key `token`, on the token table.
+ */
+const accessTokens: ResourceReplaceable = {
+  name: 'access_tokens',
+  title: "The triggers that end a deleted or banned personal access token's sockets and live tokens",
+  version: accessTokensVersion,
+  compatibleFrom: accessTokensVersion,
+  sql: (_names, input) => statements(accessTokensSql(input as AccessTokenTables)),
+  drop: () => statements(dropAccessTokensSql()),
+  keptWhileOthers: false,
+}
+
+/**
  * What the realtime relay needs of the app's database: the trigger that ends a deleted sign-in session's sockets and
  * live tokens, on the sessions table the auth store names (`names.sessions`, as SQL names it, with its end column
  * `names.session_expires_at`), which queues a job, so it is written
  * after the auth store's steps and the jobs schema; and `realtime.members` with the triggers that keep it from the
  * channel records that list their members, and with organization-wide channels the trigger that follows the auth
- * store's member table. Its table is never dropped.
+ * store's member table, and with personal access tokens the triggers that end theirs. Its table is never dropped.
  */
 export const relayModule: SchemaModule = {
   label: 'the realtime relay',
@@ -49,6 +64,6 @@ export const relayModule: SchemaModule = {
     { name: 'sessions', title: "The trigger that ends a deleted session's sockets and live tokens", version: sessionsVersion, compatibleFrom: 1, sql: (names) => statements(sessionsSql(names.sessions!, names.session_expires_at!)) },
     { name: 'members', title: 'The functions that keep realtime.members', version: membersVersion, compatibleFrom: membersVersion, sql: () => statements(membersFunctionsSql) },
   ],
-  resourceReplaceables: [members, organization],
-  read: readRelay(members, organization),
+  resourceReplaceables: [members, organization, accessTokens],
+  read: readRelay(members, organization, accessTokens),
 }

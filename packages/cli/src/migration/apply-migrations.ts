@@ -8,6 +8,7 @@ import { fillRow } from './record/fill-row'
 import { readMigrationDir, type DirMigration } from './record/migration-dir'
 import { pendingIn, unfinishedIds } from './record/pending'
 import { runAfter } from './record/run-after'
+import { rotateLiveAccess } from './rotate-live-access'
 
 // The key the presets' db/migrate.ts scripts took too, which older apps may still run, so this runner and theirs refuse
 // to run while the other does.
@@ -93,10 +94,14 @@ const applyAll = async (session: ReservedSql, migrations: DirMigration[], out: (
 /** The framework's schema `migrate` brings the database to, with the version of Protobase that runs it. */
 export type FrameworkRun = { target: FrameworkTarget; protobaseVersion: string }
 
+/** The config whose live tokens `migrate` gives an access id (`rotateLiveAccess`): `config`, its code's SHA-256, unknown when undefined. */
+export type AccessRun = { config?: string }
+
 // Under the lock: the record made and read in a transaction, the unfinished migrations finished, then the pending ones
 // with the framework's steps (`frameworkSteps`) after the last that states the framework's model (`frameworkSplit`):
-// those steps and the files after that one in one transaction, each `.after.sql` among them once it commits.
-const apply = async (session: ReservedSql, migrations: DirMigration[], out: (text: string) => void, force: boolean, framework: FrameworkRun | undefined) => {
+// those steps and the files after that one in one transaction, each `.after.sql` among them once it commits; last,
+// with `access`, the live tokens' access id in a transaction of its own.
+const apply = async (session: ReservedSql, migrations: DirMigration[], out: (text: string) => void, force: boolean, framework: FrameworkRun | undefined, access: AccessRun | undefined) => {
   // From the snapshot alone, before what a stopped run left unfinished is finished.
   if (framework) refuseSnapshotBehind(framework.target, framework.protobaseVersion)
   const { pending, unfinished } = await transaction(session, async () => {
@@ -121,6 +126,7 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
   out(pending.length > 0 || steps ? `${pending.length > 0 ? `applied ${pending.length} migrations` : ''}${framed}\n` : 'the database is up to date\n')
   // Without a snapshot the files apply alone, and whether the config needs the framework's steps is found once they are.
   if (framework && !framework.target.snapshot && (await frameworkSteps(session, framework.target, framework.protobaseVersion)) === 'unrecorded') out(`${noSnapshot}\n`)
+  if (access) await transaction(session, () => rotateLiveAccess(session, access.config, out))
   return pending.map(({ file }) => file)
 }
 
@@ -135,17 +141,17 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
  * lost. Run it before a new version serves, while nothing else writes. With `force`, each transaction sets
  * `protobase.force`, which lets a sign-in module turned on again bring back the rows its kept tables hold. With
  * `framework`, the framework's own steps the project's snapshot records go with them (see frameworkSteps and
- * frameworkEntries). Returns the names of the
- * files it applied.
+ * frameworkEntries); with `access`, the live tokens get a new access id when the config code changed
+ * (`rotateLiveAccess`). Returns the names of the files it applied.
  */
-export const applyMigrations = async (sql: Sql, dir: string, out: (text: string) => void, { force = false, framework }: { force?: boolean; framework?: FrameworkRun } = {}) => {
+export const applyMigrations = async (sql: Sql, dir: string, out: (text: string) => void, { force = false, framework, access }: { force?: boolean; framework?: FrameworkRun; access?: AccessRun } = {}) => {
   const migrations = await readMigrationDir(dir)
   const session = await sql.reserve()
   try {
     const [lock] = await session<{ locked: boolean }[]>`select pg_try_advisory_lock(${lockKey}) as locked`
     if (!lock!.locked) throw new Error(lockTaken)
     const unlock = () => session`select pg_advisory_unlock(${lockKey})`
-    const applied = await apply(session, migrations, out, force, framework).catch(async (error: unknown) => {
+    const applied = await apply(session, migrations, out, force, framework, access).catch(async (error: unknown) => {
       if (!connectionLost(error)) await unlock()
       throw error
     })

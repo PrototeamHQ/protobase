@@ -18,6 +18,8 @@ export type ReadPlanInput = {
   models: Record<string, ResourceModel>
   /** The resource of the page's own record, on a page that has one (`@root`). */
   root?: string
+  /** Each read holds every record it finds, its block's `perPage` or `limit` aside, as a document draws them all. */
+  complete?: boolean
 }
 
 const elementsOf = (value: LayoutValue): LayoutNode[] => {
@@ -59,8 +61,8 @@ const functionRead = (node: LayoutNode, block: string): FunctionRead => ({
  * problems that keep a block from being planned and the warnings of reads that may hold fewer records than drawn. A `{{path}}` of a record around a block becomes a `related()` term
  * carrying the read of that record; the fields each read asks for are those drawn in its scope.
  */
-export const compileReadPlan = (tree: LayoutNode, { models, root }: ReadPlanInput): { plan: ReadPlan; problems: string[]; warnings: string[] } => {
-  const context: PlanContext = { models, params: new Set(pageInputs(tree).keys()), slots: newSlots(), problems: [], warnings: [] }
+export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: ReadPlanInput): { plan: ReadPlan; problems: string[]; warnings: string[] } => {
+  const context: PlanContext = { models, params: new Set(pageInputs(tree).keys()), slots: newSlots(), problems: [], warnings: [], ...(complete && { complete }) }
   const drafts: Array<{ draft: Draft; at: string }> = []
   const counts = new Map<string, Draft>()
   const outside: UnplannedBlock[] = []

@@ -18,6 +18,7 @@
   "dependencies": {
     "@protobase/cli": "workspace:*",
     "@protobase/config": "workspace:*",
+    "@protobase/documents": "workspace:*",
     "@protobase/layout": "workspace:*",
     "@protobase/schema": "workspace:*",
     "@protobase/server": "workspace:*",

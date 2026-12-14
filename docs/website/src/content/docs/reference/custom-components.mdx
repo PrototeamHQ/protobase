@@ -46,9 +46,7 @@ A component that shows markdown, such as a chat message, uses `Markdown` from `@
 
 ### Texts
 
-:::caution[Beta]
 `t` gives plain text: a message's tags show only their text. While the namespace loads, `t` gives each key as it is.
-:::
 
 `useTranslation(ns)` from `@protobase/ui` gives a component the app's own texts of one [namespace](/reference/languages/#namespaces), `locales/<lng>/<ns>.json`, in the user's language. `t(key, values)` formats one of its messages by its key, written without the namespace, filling the message's `{name}` parts from `values`; `translation` is the default namespace. `ready` says whether the texts have loaded.
 
@@ -80,9 +78,7 @@ The admin app draws the fallback too when the component is missing or throws whi
 
 ### Reads
 
-:::caution[Beta]
-Several reads and `select` may still change. On a record page, which has no read plan, a component's reads are made where it draws instead of as the page opens.
-:::
+On a record page, which has no read plan, a component's reads are made where it draws instead of as the page opens.
 
 A component that reads records says which of its props name what it reads, so its read is in the page's [read plan](/reference/layouts/#how-a-page-reads-its-data) with the other blocks', starts with them as the page opens, and `protobase doctor` checks its indexes. The component then only draws: `useComponentReads()` from `@protobase/ui` gives it what each read holds, and it fetches nothing itself.
 
@@ -189,9 +185,7 @@ A list that should stay live polls: `useList('repairs', { refetchInterval: 5000 
 
 ### Record section fallbacks
 
-:::caution[Experimental]
-A sidebar section falls back only to sidebar maps and other sidebar custom components. This may change in any release.
-:::
+A sidebar section falls back only to sidebar maps and other sidebar custom components.
 
 `fallback` gives what shows in the section's place, its title included, where the component cannot be drawn, such as on a watch: any item of the main column, conversations and other custom components included, sidebar maps and sidebar custom components in the sidebar, or `[]` for nothing. Each item shows by its `when` and is checked and left out per user as it is elsewhere on the page, so `/api/meta` sends the fallback without a thread the user cannot read or a composer that cannot create their messages, as [fallbacks](#fallbacks) of composed pages. <gap>A sidebar section cannot fall back to sections or related tables because drawing those in the sidebar is not implemented.</gap> <gap>A sidebar section cannot fall back to an `l.sidebar` summary card because merging a fallback's fields into the page's one summary is not implemented.</gap>
 
@@ -230,9 +224,7 @@ export const ChannelChat = () => {
 
 ## Focus pages
 
-:::caution[Beta]
 These parts serve a record's focus page, or a page of your own that draws `FocusPage`; the page never scrolls, each side holds one panel at a time, and the bar's widths for moving actions into "..." are estimates.
-:::
 
 A [focus page](/reference/ui-config/#focus-pages) knows nothing of what it shows: whatever draws the surface fills the page's parts from anywhere inside it, and the framework adds the record's Save and actions. All of it comes from `@protobase/ui`, for a field type's `editor`, a `.record({ component, focus: true })` component, or a page of your own that draws `FocusPage` itself:
 
@@ -447,9 +439,7 @@ export const Channel = ({ messages, sent, members, onSend, onLoadEarlier }: Chan
 
 ### Members' names
 
-:::caution[Beta]
-The whole member list loads in the browser, with no paging or search on the server, and former members' names do not show.
-:::
+<gap>The member list cannot page or search on the server, or show former members' names, because neither is implemented: the whole list loads in the browser.</gap>
 
 The author is a user id, and `useMembers()` from `@protobase/ui` turns it into a name: the members of the organization the signed-in person works in, `{ id, name, image? }` by name, with `id` the user id that `.author()` stores and that `onSend`'s mentions hold. Every member reads it, owners, admins and members alike; it holds no email addresses. It is a TanStack Query result (`data`, `isLoading`, `error`) with `member(id)`, which finds one and, for an id it does not know, such as a newcomer's first message, reads the list again once it is 10 seconds old; it is also read again when the window regains focus and the list is 30 seconds old. It needs [organizations](/reference/auth/#organizations): without them, `error` says so. In an app with [status](/reference/status/#in-the-app), each member carries their `status` too, read again every 15 seconds.
 

@@ -1027,14 +1027,6 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
-  "/api/sb/rest/v1 answers as PostgREST does > an unknown function": {
-    "(hooks)#0": [
-      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"select set_config($1, $2, true), set_config($3, $4, true), set_config($5, $6, true), set_config($7, $8, true), pg_logical_emit_message(true, $9, $10::text) is not null","params":["statement_timeout","1000","role","authenticated","request.jwt.claims","{\"email\":\"alice@example.com\",\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"exp\":1785542700,\"role\":\"authenticated\"}","request.jwt.claim.sub","1a1a1a1a-0000-0000-0000-000000000001","protobase_actor","{\"id\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"roles\":[]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["set_config",25],["set_config",25],["set_config",25],["?column?",16]],"rows":[["1s","authenticated","{\"email\":\"alice@example.com\",\"sub\":\"1a1a1a1a-0000-0000-0000-000000000001\",\"exp\":1785542700,\"role\":\"authenticated\"}","1a1a1a1a-0000-0000-0000-000000000001","t"]]}},
-      {"sql":"\n    select p.proname as name, p.proargnames as arg_names, p.proargmodes::text[] as arg_modes, p.pronargdefaults::int as defaults,\n      array(select format_type(t.oid, null) from unnest(p.proargtypes::oid[]) with ordinality as t(oid, i) order by t.i) as input_types,\n      format_type(p.prorettype, null) as returns, r.typtype as return_kind, p.proretset as set\n    from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_type r on r.oid = p.prorettype\n    where n.nspname = 'public' and p.proname = $1 and p.prokind = 'f'\n    order by p.oid\n  ","params":["nothing_here"],"result":{"command":"SELECT","rowCount":0,"columns":[["name",19],["arg_names",1009],["arg_modes",1009],["defaults",23],["input_types",1009],["returns",25],["return_kind",18],["set",16]],"rows":[]}},
-      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}}
-    ]
-  },
   "/api/sb/rest/v1 answers as PostgREST does > a function called with other arguments": {
     "(hooks)#0": [
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},

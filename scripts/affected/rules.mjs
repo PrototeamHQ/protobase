@@ -41,10 +41,16 @@ const exampleDatabase = (example) => ({ from: [`tests/examples/${example}/**`], 
 export const edges = [
   // The plugin build's test builds a plugin that extends the file viewer plugins, which it names only in that plugin's code.
   { from: ['packages/cli/tests/build/build-plugin.integration.test.ts'], loads: ['packages/image-viewer/src/index.ts', 'packages/pdf-viewer/src/index.ts'] },
+  // The config bundle's test loads @protobase/documents from disk, which it names only in the project it writes.
+  { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts'] },
+  // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
+  { from: ['packages/documents/src/pdf/pdf-loading.test.ts'], starts: ['packages/documents/src/index.ts', 'packages/documents/src/server.ts', 'packages/documents/src/pdf.ts'] },
   // The CLI's tests start the CLI from source in the ERP, or in a project beside it.
   { from: ['packages/cli/tests/support/auth-project.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
   // The no-resources test builds and serves a copy of the scratch app, with the admin app it bundles.
   { from: ['packages/cli/tests/doctor/no-resources.integration.test.ts'], loads: cliModuleFiles, reads: ['tests/apps/scratch/**'] },
+  // The test of protobase dev on the project's own PostgreSQL serves a copy of the scratch app.
+  { from: ['packages/cli/tests/dev/dev-own-postgres.portable.test.ts'], loads: cliModuleFiles, reads: ['tests/apps/scratch/**'] },
   // The doctor's database-free test loads the real-estate app's config and reads its migrations by path.
   { from: ['packages/cli/src/doctor/run-without-database.test.ts'], reads: ['tests/apps/real-estate/**'] },
   // The Supabase move's test imports into a new scratch app and serves it with `protobase dev`, with pg_dump and psql
@@ -118,11 +124,16 @@ export const edges = [
   exampleDatabase('property-portal'),
   // The snapshot tests replay the recording next to them.
   { from: ['packages/*/tests/**/*.test.ts', 'tests/**/*.test.ts'], reads: ['**/*.sql.json'] },
+  // The sample invoice's pixels are compared with the recorded pages.
+  { from: ['packages/documents/tests/sample-invoice.test.ts'], reads: ['packages/documents/tests/sample-invoice/*.png'] },
   // The browser clients the e2e tests bundle.
   { from: ['tests/e2e/support/bundle-client.ts'], loads: ['tests/e2e/support/browser-client.ts', 'tests/e2e/support/sources-client.ts'] },
-  // The release scripts the release tests run.
+  // The release scripts the release tests run, and the serve runtime's Dockerfile whose labels one reads.
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },
   { from: ['tests/release/publish-pack.test.ts'], starts: ['scripts/publish.mjs'] },
+  { from: ['tests/release/image-labels.test.ts'], reads: ['docker/protobase/Dockerfile'] },
+  // The deploy guide's template and every docs page's published ports, which the self-hosted template test reads.
+  { from: ['tests/docs/self-hosted-template.test.ts'], reads: ['docs/website/src/content/docs/**'] },
   // The API reference check, TypeDoc on the schema's entry point with the website's options and link plugin.
   { from: ['tests/docs/api-check.test.ts'], loads: ['packages/schema/src/index.ts', 'docs/website/typedoc-doc-pages.mjs'], reads: ['docs/website/typedoc*.json'] },
 ]
@@ -169,6 +180,23 @@ export const postgresSuite = [
   'packages/server/src/storage/{list-sql,storage-db}.ts',
   'packages/server/src/batch/reorder.ts',
   'tests/postgres/**',
+  // The database's broadcasts as logical messages, which the suite reads from a slot, beside an import's realtime schema.
+  'packages/server/src/realtime/broadcasts-*.ts',
+  'packages/cli/src/supabase/realtime-schema.ts',
+  // The realtime channels against a real relay and changes service, and the releases of those the suite runs.
+  'packages/client/src/{realtime,relay}/**',
+  'packages/server/src/live/token/**',
+  'packages/server/src/relay/{supabase-*,join-key,relay-commands,ticket,ticket-route}.ts',
+  // An app without sign-in, whose visitors follow their live lists over the relay.
+  'packages/server/src/relay/{realtime-channels,relay-runtime,session-end}.ts',
+  // A release that changes the config, whose migrate ends the live tokens given under the config before.
+  'packages/server/src/live/access/**',
+  'packages/cli/src/migration/rotate-live-access.ts',
+  // A personal access token's change feed, ended by the triggers its revoke or ban fires.
+  'packages/server/src/relay/{access-tokens-sql,session-revocations-sql}.ts',
+  'packages/server/src/rest/live/**',
+  'packages/cli/src/dev/realtime-release.json',
+  'test-support/changes-binary.ts',
   'tests/jobs/**',
   'tests/changes/{delivery-*,capture-scenarios}.ts',
   'tests/changes/receiver.ts',

@@ -77,7 +77,7 @@ it.each(cases)("refuses every read, filter, embed and write of the organization'
     authenticate: betterAuthAuthenticator({ auth }),
     auth,
     files: { storage: false },
-    options: { apiKeys: { publishable_key: publishable, secret_key: secretKey } },
+    options: { supabaseApi: true, apiKeys: { publishable_key: publishable, secret_key: secretKey } },
   })
   // A signed-in user's access token, as supabase-js gets it.
   const signIn = await app.request('/api/sb/auth/v1/token?grant_type=password', {

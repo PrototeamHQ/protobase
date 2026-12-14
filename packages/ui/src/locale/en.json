@@ -397,7 +397,8 @@
     "viewAll": "View all",
     "couldNotSearch": "Could not search <lower>{label}</lower>",
     "typing": "typing…",
-    "unread": "{count, plural, one {# unread message} other {# unread messages}}"
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "mentions": "{count, plural, one {# mention} other {# mentions}}"
   },
   "app/built-in-views": {
     "table_definitions.tables.names.singular": "Table",

@@ -2,8 +2,11 @@ import type { SocketLike } from '../channel-connection'
 import { decodeFrame, encodeFrame, replyOf, type Frame } from './phoenix-frame'
 import { RelayRefusal } from './relay-types'
 
-/** What `POST /api/relay/ticket` answers: a ticket that connects once, the relay's socket address and the channels it lists. */
-export type RelayTicket = { ticket: string; url: string; channels: string[] }
+/**
+ * What `POST /api/relay/ticket` answers: a ticket that connects once, the relay's socket address and the channels it
+ * lists, and for a visitor the `joinKey` that proves their socket.
+ */
+export type RelayTicket = { ticket: string; url: string; channels: string[]; joinKey?: string }
 
 /** The part of a WebSocket the relay's connection uses. */
 export type RelaySocketLike = Pick<SocketLike, 'readyState' | 'send' | 'close' | 'onopen' | 'onmessage' | 'onclose'>
@@ -63,6 +66,10 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
   let socket: RelaySocketLike | undefined
   let wanted = false
   let connecting = false
+  // Each ticket asked for; `stop` makes the one being asked for stale, so a new `start` asks for a fresh one.
+  let tickets = 0
+  // The ticket the socket connected with, not one that went stale meanwhile.
+  let accepted: RelayTicket | undefined
   let wasOpen = false
   let failures = 0
   let overEvents = false
@@ -95,7 +102,9 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
   const connect = async () => {
     if (!wanted || socket || connecting) return
     connecting = true
+    const asked = ++tickets
     const got = await ticket().then((answer) => ({ answer }), (error: unknown) => ({ error }))
+    if (asked !== tickets) return
     connecting = false
     if (!wanted || socket) return
     if ('error' in got) {
@@ -103,6 +112,7 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
       wanted = false
       return onEnded(got.error)
     }
+    accepted = got.answer
     const websocket = !overEvents
     const current = websocket ? open(socketAddress(got.answer.url, got.answer.ticket)) : events(eventsAddress(got.answer.url, got.answer.ticket))
     socket = current
@@ -166,6 +176,9 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
     stop: () => {
       wanted = false
       wasOpen = false
+      tickets++
+      connecting = false
+      accepted = undefined
       clearTimeout(retry)
       retry = undefined
       clearInterval(beat)
@@ -186,6 +199,8 @@ export const relaySocket = ({ ticket, socket: open, events, fallbackMs = 2_500, 
       failures = 0
       void connect()
     },
+    /** The ticket of the socket's connection, open or opening; undefined while it has none. */
+    ticket: () => accepted,
     /** Sends an event on a topic and resolves once the relay answered `ok`, or rejects with its `RelayRefusal`. */
     request: (topic: string, event: string, payload: Record<string, unknown>, joinRef: string | null = null) =>
       new Promise<void>((resolve, reject) => {

@@ -5,6 +5,7 @@ import { adminAppDir } from '../project/admin-app'
 import { requireAppFiles } from './app-files'
 import type { Extension } from '../project/extensions'
 import { checkDatabase } from './check-database'
+import { devDatabase } from './dev-database'
 import { devAddress } from './dev-port'
 import { alsoOnIpv6, checkPortFree } from './loopback'
 import { authDriftLines } from './auth-drift-lines'
@@ -32,17 +33,25 @@ export type DevOptions = {
 
 export const runDev = async (options: DevOptions, out: (text: string) => void) => {
   loadNearestEnvFile(options.projectDir)
-  const url = process.env[options.envVar]
-  if (!url) throw new Error(`${options.envVar} is not set; add it to .env or pass --env <VARIABLE>`)
   const appDir = options.appDir ?? adminAppDir
   requireAppFiles(appDir)
-  await checkDatabase(url, options.projectDir)
-  if (options.port !== 0) await checkPortFree(options.port)
+  const database = await devDatabase(options.envVar, options.projectDir, out)
+  const { url } = database
+  // Dev stops the server as it closes, after the API; this also stops it when dev ends otherwise, such as on a crash.
+  process.once('exit', database.stop)
+  const stopDatabaseAndThrow = (error: Error): never => {
+    database.stop()
+    throw error
+  }
+  await checkDatabase(url, options.projectDir).catch(stopDatabaseAndThrow)
+  if (options.port !== 0) await checkPortFree(options.port).catch(stopDatabaseAndThrow)
 
   const extensions = options.extensions ?? []
   process.env.PROTOBASE_PROJECT = options.projectDir
   process.env.PROTOBASE_EXTENSIONS = JSON.stringify(extensions)
   process.env.PROTOBASE_DATABASE_URL = url
+  // The app's own code, such as its functions, reads the project's own PostgreSQL as DATABASE_URL too.
+  if (database.line) process.env.DATABASE_URL = url
   process.env.PROTOBASE_DEV_JOBS = String(options.jobs ?? true)
   // The relay protobase dev runs for an app with realtime.relay listens here (dev-relay.ts), whatever reload started it.
   const relayPort = await freePort()
@@ -59,10 +68,14 @@ export const runDev = async (options: DevOptions, out: (text: string) => void) =
   const api = new Promise<ApiChild>((resolve) => {
     apiReady = resolve
   })
-  // The API's running jobs finish when the server closes.
-  const stopApiOnClose: Plugin = { name: 'protobase-api-process', closeBundle: () => apiChild.stop() }
-  const stopApiAndThrow = async (error: Error): Promise<never> => {
+  // The API's running jobs finish when the server closes, and then the project's own PostgreSQL stops.
+  const stopApi = async () => {
     await apiChild.stop()
+    database.stop()
+  }
+  const stopApiOnClose: Plugin = { name: 'protobase-api-process', closeBundle: stopApi }
+  const stopApiAndThrow = async (error: Error): Promise<never> => {
+    await stopApi()
     throw error
   }
   const { createAppServer } = await import('./app-server')
@@ -82,6 +95,7 @@ export const runDev = async (options: DevOptions, out: (text: string) => void) =
   out(
     `protobase dev ready at http://localhost:${port}\n` +
       `  project  ${options.projectDir}\n  api      http://localhost:${port}/api/v1 (docs at /api/docs)\n` +
+      database.line +
       (options.jobs === false ? '  jobs     off: no jobs run and no events are delivered (--no-jobs)\n' : '') +
       loginLine(anyUsers, process.env.npm_config_user_agent) +
       authDriftLines(authDrift),

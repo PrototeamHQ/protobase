@@ -2,6 +2,7 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { resourceEntry } from '../schema-modules/resource-difference'
 import type { ModuleInput, ModuleModel, ResourceEntry, ResourceReplaceable } from '../schema-modules/schema-module'
+import { accessTokenFunctionComment, accessTokenTriggersFound, type AccessTokenTables } from './access-tokens-sql'
 import { memberFunctionComment, memberTriggersFound, type MemberTable } from './organization-members-sql'
 import { argsOf, membersVersion, realtimeMembersTable, realtimeSchema, rowTrigger, truncateTrigger, type ListedTable } from './realtime-members-sql'
 import { sessionsCurrent, sessionsVersion } from './sessions-sql'
@@ -71,14 +72,37 @@ const readOrganization = async (db: Db, organization: ResourceReplaceable, input
 }
 
 /**
+ * The access token triggers as the database has them for `input`: at the entry they write when the ended trigger stands
+ * on the token table `input` names and the ban trigger stands too, both calling functions this version writes for the
+ * columns `input` names, at no digest when they are older or read other columns, so they are written again, and at no
+ * digest under the table it is on when that is another table, or personal access tokens are off, so they are dropped.
+ */
+const readAccessTokens = async (db: Db, accessTokens: ResourceReplaceable, input: ModuleInput) => {
+  const found = await accessTokenTriggersFound(db)
+  const given = input.resources[accessTokens.name]?.token
+  const [rel] = given ? await regclassText(db, [(given.input as AccessTokenTables).tokens]) : []
+  const entries: Record<string, ResourceEntry> = {}
+  for (const trigger of found) {
+    if (given && trigger.table === rel) {
+      const entry = resourceEntry(accessTokens, input.names, given)
+      const current = trigger.complete && trigger.comment === accessTokenFunctionComment(given.input as AccessTokenTables)
+      entries.token = current ? entry : { ...entry, digest: '' }
+      continue
+    }
+    entries[given ? `token on ${trigger.table}` : 'token'] = { version: accessTokens.version, digest: '', table: { schema: trigger.schema, name: trigger.name } }
+  }
+  return entries
+}
+
+/**
  * The relay's objects as the database has them for `input`: step 1 once `realtime.members` is there, the sessions
  * trigger at its version when it stands on the sessions table with this version's function, the members functions at
  * the version their comment names, and each listed resource whose table has the triggers this version writes, else at
  * no digest, so they are written again; and the row triggers on tables no listed resource has, by the resource their
- * first argument names, so they are dropped; and the organization trigger (`readOrganization`). Refuses members
+ * first argument names, so they are dropped; the organization trigger (`readOrganization`) and the access token triggers (`readAccessTokens`). Refuses members
  * functions of a version no step records.
  */
-export const readRelay = (members: ResourceReplaceable, organization: ResourceReplaceable) => async (db: Db, input: ModuleInput): Promise<ModuleModel | undefined> => {
+export const readRelay = (members: ResourceReplaceable, organization: ResourceReplaceable, accessTokens: ResourceReplaceable) => async (db: Db, input: ModuleInput): Promise<ModuleModel | undefined> => {
   const [state] = (
     await sql<{ table: boolean; comment: string | null }>`select to_regclass(${realtimeMembersTable}) is not null as table,
       (select obj_description(p.oid, 'pg_proc') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = ${realtimeSchema} and p.proname = 'members_kept' and p.pronargs = 0) as comment`.execute(db)
@@ -108,9 +132,11 @@ export const readRelay = (members: ResourceReplaceable, organization: ResourceRe
     entries[key] = { version: members.version, digest: '', table: { schema: trigger.schema, name: trigger.relname } }
   }
   const organizationEntries = await readOrganization(db, organization, input)
+  const tokenEntries = await readAccessTokens(db, accessTokens, input)
   const resources = {
     ...(Object.keys(entries).length > 0 && { [members.name]: entries }),
     ...(Object.keys(organizationEntries).length > 0 && { [organization.name]: organizationEntries }),
+    ...(Object.keys(tokenEntries).length > 0 && { [accessTokens.name]: tokenEntries }),
   }
   return {
     lastStep: state!.table ? 1 : 0,

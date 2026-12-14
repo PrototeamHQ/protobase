@@ -1,3 +1,4 @@
+import type { FunctionDocuments } from './documents/function-documents'
 import type { UnsubscribeLinks } from './mail/unsubscribe/unsubscribe-links'
 import type { FieldDecrypter } from './encryption/decrypt-field-types'
 import type { JobDefinition } from './jobs/job-types'
@@ -45,6 +46,11 @@ export type Session = {
    * step, `undefined` when it never did; without it, a reveal that needs a recent strong sign-in is refused.
    */
   signIn?: { session?: string; staff: boolean; strongAt?: () => Promise<Date | undefined> }
+  /**
+   * The personal access token this request comes with: its id, and when it expires, in seconds since the epoch
+   * (`Infinity` for never). Relay tickets and live tokens of the request are bound to it, so its revocation ends them.
+   */
+  accessToken?: { id: string; expiresAt: number }
 }
 
 /**
@@ -144,6 +150,8 @@ export type Admin = Hono<AdminEnv> & {
   startRealtimePrune: (options?: { waitFirst?: boolean }) => RealtimePrune
   stopHolding: () => Promise<void>
   decryptField: FieldDecrypter
+  /** The app's documents as a caller, which `startJobs` gives each job's context as the job's roles. */
+  documents: (session: Session) => FunctionDocuments
   metaPath: string
   unsubscribe?: UnsubscribeLinks
   /**

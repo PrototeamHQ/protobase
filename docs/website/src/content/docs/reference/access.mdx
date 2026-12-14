@@ -146,9 +146,7 @@ Only a read of the API resolves `related()`: access rules, role filters and the 
 
 ## Lists across organizations
 
-:::caution[Beta]
 <gap>A list across organizations hears live changes of the session's organization only; changes in the others show once it is read again.</gap>
-:::
 
 With [organizations](/reference/auth/#organizations), a session works in one organization and a `.tenant` resource shows only its rows. A resource whose tenant is declared with `across: 'memberships'` lists the rows of every organization the person is a member of instead, so one list shows, say, their apps in each:
 

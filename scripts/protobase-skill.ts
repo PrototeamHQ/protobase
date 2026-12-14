@@ -11,7 +11,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pageMarkdown } from '../docs/website/src/markdown/page-markdown'
-import { architecture, features, featuresPage, gettingStarted, guides, reference } from '../docs/website/sidebar.mjs'
+import { architecture, features, featuresPage, gettingStarted, guides, integrate, integratePage, reference } from '../docs/website/sidebar.mjs'
 import { linked } from './skill-links'
 
 const root = join(import.meta.dir, '..')
@@ -41,7 +41,7 @@ const existing = async (...paths: string[]) => {
   throw new Error(`no page at ${paths.join(' or ')}`)
 }
 
-const pages = await Promise.all([gettingStarted, featuresPage, ...features, ...guides, ...reference, ...architecture].map(readPage))
+const pages = await Promise.all([gettingStarted, featuresPage, ...features, ...guides, integratePage, ...integrate, ...reference, ...architecture].map(readPage))
 const paths = new Set(pages.map((page) => page.path))
 const expected = new Map(
   pages.map((page) => [

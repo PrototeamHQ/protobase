@@ -6,6 +6,8 @@ import type { SendNotification } from '../notifications/send-input'
 import { isStatementTimeout, statementTimeoutDetail } from '../statement-timeout'
 import { readJobData } from './job-data'
 import type { JobDefinition } from './job-types'
+import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
+import type { Session } from '../types'
 import { refusesWrites } from './writes-refused'
 
 /** Thrown from a job's `run`, it fails the job now: the attempts it has left are not used. */
@@ -66,7 +68,7 @@ const namedTimeout = (definition: JobDefinition, error: unknown) => {
 }
 
 /** What a job's context offers beside the database, when the app has it. */
-export type JobServices = { mail?: Mailer; sendNotification?: SendNotification; decryptField?: FieldDecrypter }
+export type JobServices = { mail?: Mailer; sendNotification?: SendNotification; decryptField?: FieldDecrypter; documents?: (session: Session) => FunctionDocuments }
 
 // Started without the app's read, as by a test's own `startJobs`, the context still has one: it says what is missing.
 const noDecrypter = (name: string) => async (): Promise<never> => {
@@ -77,15 +79,17 @@ const noDecrypter = (name: string) => async (): Promise<never> => {
  * One try of one job, its `db` from `dbFor` in the organization it was enqueued in: completed when `run` returns, failed
  * (to be retried while attempts are left) when it throws, and failed for good on a `FatalJobError` or an invalid payload.
  */
-export const runJob = async (definition: JobDefinition, job: JobWithMetadata<unknown>, dbFor: (organization: Organization) => ScopedDb, { mail, sendNotification, decryptField }: JobServices = {}): Promise<JobResult> => {
+export const runJob = async (definition: JobDefinition, job: JobWithMetadata<unknown>, dbFor: (organization: Organization) => ScopedDb, { mail, sendNotification, decryptField, documents = noDocuments }: JobServices = {}): Promise<JobResult> => {
   try {
     const stored = readJobData(job.data)
+    const { organization } = stored
     const payload = await checkPayload(definition, stored.payload ?? undefined)
     const context = {
-      db: dbFor(stored.organization),
+      db: dbFor(organization),
       job: { id: job.id, name: job.name, attempt: job.retryCount + 1, maxAttempts: job.retryLimit + 1, startedOn: job.startedOn },
       signal: job.signal,
       decryptField: decryptField ? decryptField({ job: definition.name }) : noDecrypter(definition.name),
+      documents: documents({ user: { id: `job:${definition.name}`, roles: definition.options.roles ?? [] }, ...(organization !== undefined && { tenant: organization, organization: { id: organization } }) }),
       ...(mail && { mail }),
       ...(sendNotification && { sendNotification }),
     }

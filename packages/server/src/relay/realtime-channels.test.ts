@@ -29,14 +29,30 @@ describe('defaultRelayChannels', () => {
 })
 
 describe('appRelayChannels', () => {
-  it("takes the config's channels, else the derived ones", () => {
+  it("takes the config's channels, else the derived ones, with sign-in", () => {
     expect(appRelayChannels(chatRelay, { views, models, signIn: true })).toBe(chatRelay.channels)
-    expect(appRelayChannels({}, { views, models, signIn: false })).toEqual({ directs: { members: { field: 'members' } } })
+    expect(appRelayChannels({}, { views, models, signIn: true })).toEqual({ directs: { members: { field: 'members' } } })
   })
 
-  it('leaves an app without realtime.relay unable to move without sign-in or a derived channel', () => {
+  it('leaves an app with sign-in, without realtime.relay, unable to move without a live resource or derived channel', () => {
     expect(appRelayChannels(undefined, { views, models, signIn: true })).toEqual({ directs: { members: { field: 'members' } } })
-    expect(appRelayChannels(undefined, { views, models, signIn: false })).toBeUndefined()
-    expect(appRelayChannels(undefined, { views: [conversationView('directs')], models, signIn: true })).toBeUndefined()
+    const notes = resource('notes').table('notes').fields({ id: f.integer(), body: f.text() }).primaryKey((r) => r.id)
+    expect(appRelayChannels(undefined, { views: [], models: [notes.toModel()], signIn: true })).toBeUndefined()
+  })
+
+  it('moves an app with sign-in and a live resource without channels, for its live queries', () => {
+    expect(appRelayChannels(undefined, { views: [conversationView('directs')], models, signIn: true })).toEqual({})
+  })
+
+  it('serves the visitors of an app without sign-in: its open channels, and live queries only with a live resource', () => {
+    expect(appRelayChannels({ channels: { rooms: {} } }, { views, models, signIn: false })).toEqual({ rooms: {} })
+    expect(appRelayChannels({}, { views, models, signIn: false })).toEqual({})
+    expect(appRelayChannels(undefined, { views, models, signIn: false })).toEqual({})
+    const quiet = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id).toModel()
+    expect(appRelayChannels(undefined, { views: [], models: [quiet], signIn: false })).toBeUndefined()
+  })
+
+  it('refuses a channel with members without sign-in, as no one can be one', () => {
+    expect(() => appRelayChannels(chatRelay, { views, models, signIn: false })).toThrow('realtime.relay.channels.conversations has members, but the app has no sign-in of its own')
   })
 })

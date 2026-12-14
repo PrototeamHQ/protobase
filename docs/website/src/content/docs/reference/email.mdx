@@ -199,9 +199,7 @@ Protobase gives every message through `PROTOBASE_SMTP_URL` a new id on the sende
 
 ## Unsubscribe
 
-:::caution[Beta]
-There is no preferences page yet, and no way to subscribe again once unsubscribed.
-:::
+<gap>An app has no preferences page, and an unsubscribed address cannot subscribe again, because neither is implemented.</gap>
 
 Mail you mark as bulk carries a one-click unsubscribe, as large mailbox providers expect of bulk senders ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)): the mail client shows an unsubscribe button, and one click stops that kind of mail to that recipient. Protobase records who unsubscribed from which topic, and does not send that topic to them from the next send on.
 
@@ -237,9 +235,7 @@ await mail.send({ to: member.email, subject: 'News', text: '...', bulk: true, to
 
 ## Bounces and complaints
 
-:::caution[Beta]
-Amazon SES (through SNS) and Resend report to their own endpoints so far, beside the `protobase` one a platform reports to.
-:::
+Amazon SES (through SNS) and Resend report to their own endpoints, beside the `protobase` one a platform reports to.
 
 A mail provider tells the app when a message bounced or its recipient marked it as spam. With `mailFeedback` on, each report becomes a `mail_feedback` record, one per recipient, or one for a complaint that hides who complained, with the events `mail_feedback.bounced` and `mail_feedback.complained`, which [workflows](/reference/workflows/), [subscriptions](/reference/webhooks/) and your own code act on, such as marking a contact's address undeliverable. Protobase records and notifies only: it keeps sending to the address, and the app decides what a bounce means.
 
@@ -280,9 +276,7 @@ An attachment is only the bytes given: a file path or URL is never read in its p
 
 ## From someone's own mailbox
 
-:::caution[Beta]
-Gmail is the only mail provider so far. API functions, and workflow steps that the person turned on themselves, send from a mailbox. A job's own code cannot yet.
-:::
+Gmail is the only mail provider. API functions, and workflow steps that the person turned on themselves, send from a mailbox. <gap>A job's own code cannot send from a mailbox.</gap>
 
 An app can send mail from the signed-in person's own mailbox instead of the app's address, such as an invoice from the account holder's Gmail, so replies reach them. They link the mailbox once on the [account page](/reference/auth/#account-page) ("Connect Gmail" under **Mailbox**), which asks the provider for leave to send mail and nothing else; the app's functions then send through it. `auth.personalMail` names the providers people may link, each through the app's sign-in provider of the same company; Gmail links through Google sign-in (see [Send mail from Gmail](/guides/send-from-gmail/) for the Google setup):
 
@@ -388,9 +382,7 @@ export default defineFunction(async (request, { personalMail }) => {
 
 ### Verifying a From address
 
-:::caution[Beta]
 Protobase ships no verifier: an app, or the platform it runs on, plugs in its own.
-:::
 
 Gmail sends from the account's own address, without an error, when a From address is not one of its verified send-as addresses, and a mailbox that cannot list its send-as addresses leaves an address `unverified`. A verifier proves such an address another way, such as by sending one test message from it and reading how it arrives. The app's trusted code adds verifiers with `add_verifier`, from the project's `auth/hooks.ts`:
 
@@ -439,9 +431,7 @@ const testMailVerifier: SenderAddressVerifier = {
 
 ### Sharing a From address
 
-:::caution[Beta]
 <gap>The owner cannot be told when someone sends from an address they shared because notifying the owner is not implemented.</gap>
-:::
 
 An address can be shared with the app's other senders, such as a team's billing address: they pick it like one of their own and send from it, through its owner's mailbox. Only the owner shares or unshares it, on the account page, under **Edit**, with **Share with the app's other senders**.
 
@@ -456,9 +446,7 @@ An address can be shared with the app's other senders, such as a team's billing 
 
 ### A From address on a record
 
-:::caution[Beta]
-A removal refused over records does not say which records hold the address, and everyone an address is not [shared](#sharing-a-from-address) with sees it on a shared record as not available.
-:::
+<gap>A removal refused over records cannot say which records hold the address.</gap> Everyone an address is not [shared](#sharing-a-from-address) with sees it on a shared record as not available.
 
 A record can hold the address its mail goes out from, such as a client's or the seller's "Send from": declare the field with `f.mailSender()`, on a `text` column, and send from it with `send({ sender_address_id: (await personalMail.sender(value)).id })`.
 

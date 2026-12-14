@@ -71,9 +71,7 @@ export default defineConfig({ events: { schema: 'row_changes' } })
 
 ## What the write-ahead log carries
 
-:::caution[In development]
-The messages are written, but Protobase itself does not read them yet: live updates and events still go through [the outbox](#the-outbox).
-:::
+<gap>Protobase does not read these messages itself: live updates and events go through [the outbox](#the-outbox).</gap>
 
 A reader of the database's write-ahead log (WAL), such as a logical replication client, can name each changed row's resource and who changed it without any table of Protobase's: Protobase writes it there as logical decoding messages, transactional ones, so each arrives with its transaction's rows, in their order, and only once it commits.
 

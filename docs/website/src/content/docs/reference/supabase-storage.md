@@ -3,11 +3,7 @@ title: Supabase Storage API
 description: The Storage-compatible /api/sb/storage/v1 that supabase-js's storage calls, over the app's file provider, under the restored storage policies.
 ---
 
-:::caution[Beta]
-Image transforms, resumable uploads, the S3 protocol and object versioning are not supported yet: see [What it serves](#what-it-serves).
-:::
-
-An app with API keys also serves `/api/sb/storage/v1`, the API that supabase-js's `storage` calls. An app moved from Supabase keeps its uploads, downloads, public URLs and signed URLs: point the client at the app's `/api/sb` and give it the publishable key.
+An app that turns on its [Supabase-compatible API](/reference/supabase-rest/#turning-it-on) with `supabaseApi`, and has API keys, also serves `/api/sb/storage/v1`, the API that supabase-js's `storage` calls. An app moved from Supabase keeps its uploads, downloads, public URLs and signed URLs: point the client at the app's `/api/sb` and give it the publishable key.
 
 ```ts
 import { createClient } from '@supabase/supabase-js'
@@ -22,7 +18,7 @@ The buckets and objects are the rows of `storage.buckets` and `storage.objects`,
 
 ## Keys and roles
 
-The keys are `apiKeys` in `protobase.config.ts`, `{ publishable_key, secret_key }`, or else `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `apiKeys: false`, the app serves no `/api/sb/storage/v1`. A request sends a key in the `apikey` header and runs as:
+The keys are `apiKeys` in `protobase.config.ts`, `{ publishable_key, secret_key }`, or else `PROTOBASE_PUBLISHABLE_KEY` and `PROTOBASE_SECRET_KEY`. Without either, or with `apiKeys: false`, and while `supabaseApi` is off, `/api/sb/storage/v1` answers Storage's error with `statusCode` `404`, naming the setting. A request sends a key in the `apikey` header and runs as:
 
 | The request sends | It runs as |
 | --- | --- |

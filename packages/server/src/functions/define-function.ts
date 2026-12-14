@@ -1,3 +1,4 @@
+import type { FunctionDocuments } from '../documents/function-documents'
 import type { ScopedDb } from '@protobase/query'
 import type { Capability } from '@protobase/schema'
 import type { Caller } from '../api-keys/resolve-caller'
@@ -46,6 +47,8 @@ export type FunctionCaller = {
   session: Session
   /** The app's resources as this caller, under the same access rules, row filters and tenant scope as the REST API. */
   records: FunctionRecords
+  /** The app's documents drawn as this caller reads their records (`document()`), such as an invoice's PDF to attach. */
+  documents: FunctionDocuments
 }
 
 /** What a function that needs a signed-in caller gets: the caller resolved before it runs. */

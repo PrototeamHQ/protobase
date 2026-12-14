@@ -1,7 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { queryInput } from '../assistant/query-runner/query-input'
 import type { StoreNames } from '../better-auth/store/store-names'
-import { capturedBy } from '../changes/capture-sql'
+import { capturedBy, streamOnly } from '../changes/capture-sql'
 import { changesInput } from '../changes/changes-input'
 import { changesSchema, type EventsOptions } from '../changes/events-options'
 import { hasBuckets } from '../computed/buckets-targets'
@@ -51,6 +51,8 @@ export type ModuleApp = {
   assistant?: boolean
   /** Whether the app has API functions, any of which may be a TCP bridge whose tokens are kept in the limits schema. */
   functions?: boolean
+  /** Whether the app serves the Supabase-compatible API (`supabaseApi`), whose roles may call only the functions granted to them by name. */
+  supabaseApi?: boolean
 }
 
 /**
@@ -67,9 +69,10 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // Events and history are captured with a dispatch job, events delivered, mentions mailed, AI fields filled and
   // notifications sent by jobs, whose waiting and failed ones webhooks lists, workflows run by them, and time rollups
   // refreshed by one.
-  const changes = captured.some(capturedBy(captured))
+  // A live table only the change stream serves takes no trigger, but the change capture's step logs its old rows whole.
+  const changes = captured.some(capturedBy(captured)) || captured.some(streamOnly)
   const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.webhooks || app.workflows || app.notifications || relayChannels)
-  // The history and notices tables live in the changes schema too; rings reach open pages through the notices.
+  // The history table lives in the changes schema too.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
   // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use
   // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
@@ -83,20 +86,24 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
     ...(app.models.some((model) => model.history) && { history: events }),
     ...(derivedNames(app.models).length > 0 && { derived: derivedInput(app.models) }),
     ...(app.models.some(hasEffects) && { effects: effectsInput(app.models, app.events) }),
-    ...((app.models.some((model) => model.live) || Boolean(app.calls)) && { notices: events }),
     ...(comments && { comments: noInput }),
     ...(app.webhooks && webhooksTargets(app.webhooks, app.events)),
     ...(app.workflows && workflowsTargets(app.workflows)),
     ...(app.notifications && notificationsTargets(app.notifications, app.authStore)),
     ...(app.status && statusTargets(app.status, app.authStore)),
     ...(app.calls && { calls: noInput }),
-    ...(relayChannels && { relay: relayInput(relayChannels, app.models, app.authStore) }),
+    // Without sign-in there are no sessions to end and no members to keep, only visitors: the relay needs nothing of the database.
+    ...(relayChannels && app.signIn && { relay: relayInput(relayChannels, app.models, app.authStore, app.realtime?.relay?.notices) }),
     ...(relayed(app.realtime) && { realtime_relay: noInput }),
+    ...(relayChannels && { realtime_broadcasts: noInput }),
+    // The id the relay's live tokens carry, which a release's migrate changes and revokes when the config code changed.
+    ...(relayChannels && { live_access: noInput }),
     ...(sqlSends(app.realtime) && { channel_sends: noInput }),
     ...(app.userTables && { user_tables: noInput }),
     ...(app.unsubscribe && { unsubscribes: noInput }),
     ...(app.readOnlyQueries && { query: queryInput(app.models, app.authStore) }),
     ...(limits && { limits: noInput }),
     ...(app.assistant && { assistant: noInput }),
+    ...(app.supabaseApi && { function_privileges: noInput }),
   }
 }

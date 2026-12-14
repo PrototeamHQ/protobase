@@ -1,9 +1,9 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
-import { channelName, type ChannelMembers } from './change-commands'
+import { channelName } from './change-commands'
 import type { CoMembers } from './presence-commands'
-import { listedAudience, listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
+import { listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
 import type { MembersModel, RelayModels } from './relay-models'
 
 const column = (members: MembersModel, field: string) => sql.raw(quoteIdent(members.model.fields[field]!.column))
@@ -12,40 +12,6 @@ const column = (members: MembersModel, field: string) => sql.raw(quoteIdent(memb
 const live = (members: MembersModel) => {
   const field = members.model.softDelete
   return field === undefined ? sql`true` : sql`${column(members, field)} is null`
-}
-
-/**
- * The members of the named channels as the members tables and `realtime.members` hold them now, one query for each
- * channel resource with a members resource and one for those whose records list their members, in the caller's
- * transaction: what the dispatch's notices go to. A members resource's relation column needs an index.
- */
-export const channelMembers = async (db: Db, models: RelayModels, channels: readonly string[]): Promise<ChannelMembers> => {
-  const found: ChannelMembers = new Map()
-  const byResource = new Map<string, string[]>()
-  for (const channel of channels) {
-    const resource = channel.slice(0, channel.indexOf('/'))
-    byResource.set(resource, [...(byResource.get(resource) ?? []), channel])
-  }
-  const listed = [...byResource].filter(([resource]) => models.channels.get(resource)?.listed)
-  if (listed.length > 0) {
-    const { rows } = await listedAudience(listed.map(([resource, named]) => ({ resource, keys: named.map((channel) => channel.slice(resource.length + 1)) }))).execute(db)
-    for (const row of rows) {
-      const channel = channelName(row.resource, row.channel)
-      found.set(channel, [...(found.get(channel) ?? []), row.user])
-    }
-  }
-  for (const [resource, named] of byResource) {
-    const members = models.channels.get(resource)?.members
-    if (!members) continue
-    const keys = named.map((channel) => channel.slice(resource.length + 1))
-    const { rows } = await sql<{ channel: unknown; user: unknown }>`select ${column(members, members.field)} as channel, ${column(members, members.user)} as "user"
-      from ${sql.raw(tableSql(members.model))} where ${column(members, members.field)} = any(${keys}) and ${live(members)}`.execute(db)
-    for (const row of rows) {
-      const channel = channelName(resource, row.channel)
-      found.set(channel, [...(found.get(channel) ?? []), String(row.user)])
-    }
-  }
-  return found
 }
 
 /**

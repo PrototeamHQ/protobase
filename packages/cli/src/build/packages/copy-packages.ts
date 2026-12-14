@@ -4,6 +4,7 @@ import { binaryLibraries, binaryPlatform } from './binary-platform'
 import { hasAddonFile, platformPackages } from './native-package'
 import { packageFiles } from './package-dir'
 import { packageTree, type NativeImport, type PlacedPackage } from './package-tree'
+import { suppliedPackages } from './supplied-packages'
 import { bundleTargets, isPlatformPackage, isTarget, runImageLibraries } from './targets'
 
 // A file of a package, with the platform it is built for and the libraries it links when it is a native binary.
@@ -51,11 +52,11 @@ const refusal = (problems: string[]) =>
     'one with per-platform packages needs the linux ones installed (pnpm: supportedArchitectures). See https://docs.protobase.net/reference/cli/#native-packages.',
   ].join('\n')
 
-// Copies the packages the config module loads from disk, and all they need, into `nodeModulesDir`, without the
-// binaries for other platforms. Refuses, before writing anything, when an add-on has no binary for some target or a
+// Copies the packages the config module loads from disk, and all they need but what the serve runtime supplies, into
+// `nodeModulesDir`, without the binaries for other platforms. Refuses, before writing anything, when an add-on has no binary for some target or a
 // binary links a library it would not find.
 export const copyPackages = async (imports: NativeImport[], nodeModulesDir: string) => {
-  const tree = await packageTree(imports)
+  const tree = await packageTree(imports, suppliedPackages)
   const read = new Map<string, Promise<PackageFile[]>>()
   const filesOf = (dir: string) => {
     if (!read.has(dir)) read.set(dir, readFiles(dir))
