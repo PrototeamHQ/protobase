@@ -1,9 +1,17 @@
-// A start or end tag (`<b>`, `<br/>`, `<a href="…">`, `</b>`), a comment or a doctype; an address in angle brackets,
-// such as `<ann@example.com>`, is none
-const tag = /<(?:\/?[a-z][a-z0-9-]*(?:\s[^>]*)?\/?|!--[\s\S]*?--|!doctype[^>]*)>/i
+// A start or end tag (`<b>`, `<br/>`, `<a href="…">`, `</b>`) or a doctype, up to its attributes; an address in angle
+// brackets, such as `<ann@example.com>`, is none
+const opening = /<(?:\/?[a-z][a-z0-9-]*(?:\/?>|\s)|!doctype)/i
 
-/** Whether a value is HTML: it has a tag in it. A value without one is plain text, shown with its line breaks. */
-export const hasTag = (value: string) => tag.test(value)
+const hasComment = (value: string) => {
+  const start = value.indexOf('<!--')
+  return start !== -1 && value.includes('-->', start + 4)
+}
+
+/**
+ * Whether a value is HTML: it has a tag in it. A value without one is plain text, shown with its line breaks. It only
+ * looks for an opening before the last `>`, which closes it, so its time grows with the value's length alone.
+ */
+export const hasTag = (value: string) => opening.test(value.slice(0, value.lastIndexOf('>') + 1)) || hasComment(value)
 
 // What holds no text a reader sees
 const hidden = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'TITLE', 'NOSCRIPT', 'HEAD'])

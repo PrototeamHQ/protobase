@@ -18,6 +18,20 @@ describe('hasTag', () => {
     expect(hasTag('Ann <ann@example.com>')).toBe(false)
     expect(hasTag('See <https://example.com>')).toBe(false)
   })
+
+  it('takes a tag, a comment or a doctype that never closes as plain text', () => {
+    expect(hasTag('Ann <b')).toBe(false)
+    expect(hasTag('1 > 0 <a href="x"')).toBe(false)
+    expect(hasTag('<!-- note')).toBe(false)
+    expect(hasTag('<!-->')).toBe(false)
+    expect(hasTag('<!doctype html')).toBe(false)
+  })
+
+  it('reads a long value of unclosed openings in time that grows with its length alone', () => {
+    const started = performance.now()
+    for (const opening of ['<a ', '<!--', '<!doctype ', '<a']) expect(hasTag(opening.repeat(200_000))).toBe(false)
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
 })
 
 describe('htmlExcerpt', () => {
