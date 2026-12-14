@@ -1,5 +1,4 @@
 import { defineUi, type ActionContext } from '@protobase/ui'
-import pdfViewer from '@protobase/pdf-viewer'
 
 // The custom components, each in a file of its own, exported by the name their layouts declare.
 export { OrdersPerDay } from './components/orders-per-day'
@@ -12,4 +11,4 @@ const send = async ({ record, recordKey, etag, client }: ActionContext) => {
   if (record!.status === 'draft') await client.update('invoices', recordKey!, { status: 'sent' }, etag ?? '*')
 }
 
-export default defineUi({ extends: [pdfViewer], actions: { send } })
+export default defineUi({ actions: { send } })
