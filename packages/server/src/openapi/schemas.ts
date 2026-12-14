@@ -3,17 +3,19 @@ import type { Entry } from '../registry'
 import { writableFields, type RequestAccess } from '../request-access'
 import { pascal } from './naming'
 
-type JsonSchema = Record<string, any>
+export type JsonSchema = Record<string, any>
+
+/** How zod writes a schema in the document: what JSON Schema cannot say is left open. */
+export const zodOptions = {
+  unrepresentable: 'any' as const,
+  // Zod's format patterns are huge and the format says the same
+  override: ({ jsonSchema }: { jsonSchema: JsonSchema }) => {
+    if (jsonSchema.format) delete jsonSchema.pattern
+  },
+}
 
 const convert = (entry: Entry, io: 'input' | 'output'): JsonSchema => {
-  const schema = z.toJSONSchema(entry.source.recordSchema(), {
-    io,
-    unrepresentable: 'any',
-    // Zod's format patterns are huge and the format says the same
-    override: ({ jsonSchema }) => {
-      if (jsonSchema.format) delete jsonSchema.pattern
-    },
-  })
+  const schema: JsonSchema = z.toJSONSchema(entry.source.recordSchema(), { io, ...zodOptions })
   delete schema.$schema
   return schema
 }

@@ -1,5 +1,6 @@
 import type { RequestAccess } from '../request-access'
 import { batchSchemas, errorResponses, parameters, problemSchema, searchBody } from './components'
+import { functionPaths, functionsTag } from './function-paths'
 import { resourcePaths } from './resource-paths'
 import { resourceSchemas } from './schemas'
 
@@ -12,8 +13,11 @@ const systemServer = '.'
 /** The title of the app's API reference and OpenAPI document, such as "Shop & Co API". */
 export const apiTitle = (appName: string) => `${appName} API`
 
-/** The OpenAPI 3.1 document for one caller, generated from the resource models they may see and their zod record schemas. */
-export const openApiDocument = (accesses: RequestAccess[], basePath: string, appName: string, nested: object = {}) => ({
+/**
+ * The OpenAPI 3.1 document for one caller, generated from the resource models they may see and their zod record schemas.
+ * `functions` describes the functions they may call.
+ */
+export const openApiDocument = (accesses: RequestAccess[], basePath: string, appName: string, nested: object = {}, functions = functionPaths({})) => ({
   openapi: '3.1.0',
   info: {
     title: apiTitle(appName),
@@ -22,7 +26,7 @@ export const openApiDocument = (accesses: RequestAccess[], basePath: string, app
   },
   servers: [{ url: resourcesServer(basePath) }],
   security: [{ bearer: [] }],
-  tags: accesses.map(({ entry }) => ({ name: entry.name })),
+  tags: [...accesses.map(({ entry }) => ({ name: entry.name })), ...(Object.keys(functions.paths).length > 0 ? [{ name: functionsTag }] : [])],
   paths: {
     '/meta': {
       servers: [{ url: systemServer }],
@@ -59,11 +63,12 @@ export const openApiDocument = (accesses: RequestAccess[], basePath: string, app
     },
     ...Object.assign({}, ...accesses.map(resourcePaths)),
     ...nested,
+    ...functions.paths,
   },
   components: {
     securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     parameters,
     responses: errorResponses,
-    schemas: { Problem: problemSchema, SearchBody: searchBody, ...batchSchemas, ...Object.assign({}, ...accesses.map(resourceSchemas)) },
+    schemas: { Problem: problemSchema, SearchBody: searchBody, ...batchSchemas, ...Object.assign({}, ...accesses.map(resourceSchemas)), ...functions.schemas },
   },
 })

@@ -10,6 +10,7 @@ description: Endpoints of your own beside the REST API.
 - [Public functions and webhooks](/guides/api-functions/#public-functions-and-webhooks): A function can be open to anyone, with helpers that check webhook signatures.
 - [WebSockets](/guides/api-functions/#websockets): A function can accept a WebSocket, and the caller is checked again every minute.
 - [TCP bridges](/reference/tcp-bridges/): A signed-in user's page reaches a TCP service on the app's private network, such as a server's console or a database, over a WebSocket, as an access rule the app writes allows, without a VPN client; a bridge token opens once, on any instance serving the app.
+- [Functions in the API reference](/guides/api-functions/#in-the-api-reference): The OpenAPI document and `/api/docs` list the functions the caller may call, with the query parameters and body their schemas take.
 - [Calling a function](/guides/api-functions/#calling-a-function): The typed client's `invoke` calls a function with the signed-in user's token, from an action or any page.
 - [Work after the response](/guides/api-functions/#work-after-the-response): A function can answer at once and finish its work afterwards, which a graceful stop waits for.
 - [Hono apps](/guides/api-functions/#hono-apps): A function with several routes can be a Hono app.

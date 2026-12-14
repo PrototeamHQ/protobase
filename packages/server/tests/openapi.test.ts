@@ -1,6 +1,8 @@
 import { Validator } from '@seriousme/openapi-schema-validator'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createFixtureDb, createTestApp, as, type TestApp } from '../../../test-support/server'
+import { z } from 'zod'
+import { createAdmin, defineFunction } from '@protobase/server'
+import { allResources, createFixtureDb, createTestApp, as, testAuthenticator, type TestApp } from '../../../test-support/server'
 
 let fixture: Awaited<ReturnType<typeof createFixtureDb>>
 let app: TestApp
@@ -49,6 +51,33 @@ describe('GET /openapi.json', () => {
     expect(resolved(document.paths['/v1:batchWrite'].servers[0], '/v1:batchWrite')).toBe('/api/v1:batchWrite')
     // On a domain that serves `/api/*` at its root.
     expect(new URL(`${document.servers[0].url}/companies`, 'https://api.example.com/openapi.json').pathname).toBe('/v1/companies')
+  })
+
+  it('lists the functions the caller may call, with their input', async () => {
+    const answer = () => new Response('done')
+    const withFunctions = createAdmin({
+      resources: allResources,
+      db: fixture.db,
+      authenticate: testAuthenticator,
+      functions: {
+        'find-tasks': defineFunction({ public: true, query: z.object({ page: z.coerce.number().int().optional() }) }, answer),
+        'close-task': defineFunction({ roles: ['editor'], body: z.object({ id: z.int() }) }, answer),
+      },
+    })
+    const documentFor = async (role: string) => (await withFunctions.request('/api/openapi.json', { headers: as(1, role) })).json()
+    const functionsOf = (document: { paths: object }) => Object.keys(document.paths).filter((path) => path.startsWith('/functions/'))
+
+    const editor = await documentFor('editor')
+    const result = await new Validator().validate(structuredClone(editor))
+    expect(result.valid, JSON.stringify((result as { errors?: unknown }).errors)).toBe(true)
+    expect(functionsOf(editor)).toEqual(['/functions/find-tasks', '/functions/close-task'])
+    expect(editor.paths['/functions/find-tasks'].get.parameters).toMatchObject([{ name: 'page', in: 'query', schema: { type: 'integer' } }])
+    const { $ref } = editor.paths['/functions/close-task'].post.requestBody.content['application/json'].schema
+    expect(editor.components.schemas[$ref.split('/').at(-1)]).toMatchObject({ required: ['id'], properties: { id: { type: 'integer' } } })
+
+    const viewer = await documentFor('viewer')
+    expect(functionsOf(viewer)).toEqual(['/functions/find-tasks'])
+    expect(JSON.stringify(viewer)).not.toContain('close-task')
   })
 
   it('serves the Scalar reference, which loads the document beside it', async () => {

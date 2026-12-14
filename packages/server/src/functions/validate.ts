@@ -8,7 +8,10 @@ type Result<Output> = { value: Output; issues?: undefined } | { issues: Readonly
 export type StandardSchema<Output = unknown> = {
   readonly '~standard': {
     readonly version: 1
+    readonly vendor?: string
     readonly validate: (value: unknown) => Result<Output> | Promise<Result<Output>>
+    /** Its JSON Schema (https://standardschema.dev/json-schema), which documents a function's input; zod has it from 4.2. */
+    readonly jsonSchema?: { readonly input: (options: { target: 'draft-2020-12'; libraryOptions?: Record<string, unknown> }) => Record<string, unknown> }
     readonly types?: { readonly input: unknown; readonly output: Output }
   }
 }

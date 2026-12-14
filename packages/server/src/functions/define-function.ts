@@ -164,10 +164,13 @@ type BodyOption<Body> = [Body] extends [never] ? { body?: undefined } : {
 /** What a function with `InputSchemas` gets: its context and what each given schema parsed; `never` stands for no schema. */
 export type WithInput<Context, Query, Body> = Context & ([Query] extends [never] ? unknown : { query: Query }) & ([Body] extends [never] ? unknown : { body: Body })
 
-/** A function as `createAdmin` serves it: its options and what answers its requests. */
-export type ApiFunction =
+type GivenSchemas = { query?: StandardSchema; body?: StandardSchema }
+
+/** A function as `createAdmin` serves it: its options, what answers its requests, and the schemas its input is documented by. */
+export type ApiFunction = { schemas?: GivenSchemas } & (
   | { kind: 'function'; options: PublicFunctionOptions; handler: PublicFunctionHandler | FunctionApp<PublicFunctionContext> }
   | { kind: 'function'; options: ProtectedFunctionOptions; handler: FunctionHandler | FunctionApp }
+)
 
 /** What a function file may default-export: `defineFunction(...)`, a bare handler or a Hono app (both protected). */
 export type FunctionSource = ApiFunction | FunctionHandler | FunctionApp
@@ -193,10 +196,9 @@ export function defineFunction(first: FunctionOptions | FunctionHandler | Functi
   const { query, body, ...options } = first as FunctionOptions & GivenSchemas
   if (!query && !body) return { kind: 'function', options, handler } as ApiFunction
   if (typeof handler !== 'function') throw new Error('A function with a query or body schema takes a (request, context) handler, not an app')
-  return { kind: 'function', options, handler: withInput({ query, body }, handler as FunctionHandler) } as ApiFunction
+  const schemas = { ...(query && { query }), ...(body && { body }) }
+  return { kind: 'function', options, handler: withInput(schemas, handler as FunctionHandler), schemas } as ApiFunction
 }
-
-type GivenSchemas = { query?: StandardSchema; body?: StandardSchema }
 
 /** The handler that parses the query, then the body, before `handler` runs, leaving the request's own body unread. */
 const withInput = ({ query, body }: GivenSchemas, handler: FunctionHandler): FunctionHandler =>
