@@ -6,7 +6,7 @@ import { isDiffNotes } from './diff-notes'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -181,9 +181,10 @@ const specs: Record<string, BlockSpec> = {
   Trans: { children: false, props: { i18nKey: required('text'), values: optional('transValues'), components: optional('transComponents') } },
   Details: { children: true, props: { open: optional('boolean') } },
   Summary: { children: true, props: {} },
-  TextField: { children: false, props: inlineField },
+  TextField: { children: false, props: { ...inlineField, format: optional('textFormat'), locales: optional('locales') } },
   NumberField: { children: false, props: { ...inlineField, ...intl } },
   DateField: { children: false, props: { ...inlineField, ...intl, showDate: optional('boolean'), showTime: optional('boolean'), format: optional('dateFormat') } },
+  DateRangeField: { children: false, props: { ...inlineField, ...intl, to: required('text'), sameYear: optional('intlOptions'), separator: optional('text') } },
   BooleanField: { children: false, props: { ...inlineField, valueLabelTrue: optional('text'), valueLabelFalse: optional('text') } },
   UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
   ChipField: { children: false, props: inlineField },
@@ -283,6 +284,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     "Intl options, such as { style: 'currency', currency: 'EUR' }",
   ],
   dateFormat: oneOf(['relative']),
+  textFormat: oneOf(['country', 'currencySign']),
   graphLayout: oneOf(['layered', 'force']),
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],

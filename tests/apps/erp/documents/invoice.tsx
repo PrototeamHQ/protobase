@@ -1,5 +1,4 @@
-import { definePdf } from '@protobase/server'
-import { Document, Page, StyleSheet, Text, View } from '@protobase/server/pdf'
+import { definePdf, Document, Page, StyleSheet, Text, View } from '@protobase/documents/pdf'
 
 export type InvoiceDocumentData = { number: string; company: string; issuedAt: string; dueAt: string; total: string }
 

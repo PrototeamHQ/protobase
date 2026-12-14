@@ -1,4 +1,6 @@
-import { fillFilter, fillText, parseTemplatePath, valueText, wholePlaceholder, type PathLookup } from '@protobase/schema/internal'
+import { fillFilter, fillText, parseTemplatePath, templatePlaceholders, valueText, wholePlaceholder, type PathLookup } from '@protobase/schema/internal'
+import { intlProps } from './inline-fields'
+import { intlTakes } from './intl-options'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
 import { readList } from './select-blocks'
 
@@ -54,9 +56,10 @@ export const scopeLookup = (scope: ValueScope): PathLookup => (path) => scopeVal
 
 const scalar = (value: unknown): LayoutValue => (value === undefined ? null : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || value === null ? value : valueText(value))
 
-// A filter object's value that is one whole `{{path}}` takes the value itself, so a number stays a number for the read
-const fillFilterObject = (filter: Record<string, LayoutValue>, lookup: PathLookup) =>
-  Object.fromEntries(Object.entries(filter).map(([name, value]) => {
+// A filter object's or Intl options' value that is one whole `{{path}}` takes the value itself, so a number stays a
+// number for the read and a boolean a boolean for Intl
+const fillObject = (object: Record<string, LayoutValue>, lookup: PathLookup) =>
+  Object.fromEntries(Object.entries(object).map(([name, value]) => {
     const whole = typeof value === 'string' ? wholePlaceholder(value) : undefined
     return [name, whole === undefined ? fillValues(value, lookup) : scalar(lookup(whole))]
   }))
@@ -74,10 +77,15 @@ const fillValues = (value: LayoutValue, lookup: PathLookup): LayoutValue => {
   return value
 }
 
+// Whether a `{{path}}` in the options has no value, such as the currency of a record without one, which Intl would refuse
+const lacksValue = (options: Record<string, LayoutValue>, lookup: PathLookup) =>
+  Object.values(options).some((value) => typeof value === 'string' && templatePlaceholders(value).some((path) => valueText(lookup(path)) === ''))
+
 /**
  * The element with every `{{path}}` in its text props (`title`, `description`, `empty`, `label`, `recordKey`), its
- * filters and conditions (`filter`, `when`, `working`, a graph's `edgeFilter` and edge conditions, a thread's `calls.filter`) and its `values` replaced by the values where `scope` is. A
- * missing value becomes empty, as in Mustache. Custom components and other props are left as they are.
+ * filters and conditions (`filter`, `when`, `working`, a graph's `edgeFilter` and edge conditions, a thread's `calls.filter`), its `values` and a field component's Intl options (`options`, `sameYear`) replaced by the values where `scope` is. A
+ * missing value becomes empty, as in Mustache. One that is missing, or that Intl does not take, leaves out the Intl
+ * options it is in, so the field is written without them. Custom components and other props are left as they are.
  */
 export const fillProps = (node: LayoutNode, scope: ValueScope): LayoutNode => {
   // Unchanged when it has nothing to fill, so a block's props keep their identity from draw to draw
@@ -91,8 +99,16 @@ export const fillProps = (node: LayoutNode, scope: ValueScope): LayoutNode => {
     if (isLayoutNode(value) && value.type === 'Trans') props[name] = fillProps(value, scope)
   }
   for (const name of filterProps) if (typeof props[name] === 'string') props[name] = fillFilter(props[name], lookup)
-  if (isObject(props.filter)) props.filter = fillFilterObject(props.filter as Record<string, LayoutValue>, lookup)
+  if (isObject(props.filter)) props.filter = fillObject(props.filter as Record<string, LayoutValue>, lookup)
   if (props.values !== undefined) props.values = fillValues(props.values, lookup)
+  for (const name of intlProps) {
+    const options = props[name]
+    if (!isObject(options)) continue
+    if (lacksValue(options as Record<string, LayoutValue>, lookup)) delete props[name]
+    else props[name] = fillObject(options as Record<string, LayoutValue>, lookup)
+    // A value Intl refuses, such as the currency `pounds`, would throw as the field draws
+    if (!intlTakes(node.type, props, name)) delete props[name]
+  }
   // A thread's tool calls are read by a filter of their own
   if (isObject(props.calls) && typeof props.calls.filter === 'string') props.calls = { ...props.calls, filter: fillFilter(props.calls.filter, lookup) }
   return { ...node, props }
@@ -111,7 +127,7 @@ export const fillComponentReads = (node: LayoutNode, scope: ValueScope): LayoutN
   for (const filter of filters) {
     const value = node.props[filter]
     if (typeof value === 'string') props[filter] = fillFilter(value, lookup)
-    else if (isObject(value)) props[filter] = fillFilterObject(value as Record<string, LayoutValue>, lookup)
+    else if (isObject(value)) props[filter] = fillObject(value as Record<string, LayoutValue>, lookup)
   }
   return { ...node, props }
 }

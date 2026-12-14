@@ -11,6 +11,8 @@ export type PackageJson = {
   os?: string[]
   cpu?: string[]
   libc?: string[]
+  /** What the package tells Protobase: `inline: false` when a config bundle loads it from disk rather than inlining it. */
+  protobase?: { inline?: boolean }
 }
 
 // The package an import names: `pg` for `pg/lib/client`, `@scope/name` for `@scope/name/sub`. Undefined for a
