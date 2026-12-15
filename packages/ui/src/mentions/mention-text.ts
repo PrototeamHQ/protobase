@@ -19,8 +19,8 @@ export const insertMention = (text: string, active: ActiveMention, name: string)
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// `@{name}` as a word of its own, the longest names first so "@Ann de Vries" is not read as "@Ann".
-const mentionPattern = (names: readonly string[]) => {
+/** `@{name}` as a word of its own, the longest names first so "@Ann de Vries" is not read as "@Ann". */
+export const mentionPattern = (names: readonly string[]) => {
   const unique = [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length)
   return unique.length === 0 ? undefined : new RegExp(`(?<![\\p{L}\\p{N}_@])@(${unique.map(escaped).join('|')})(?![\\p{L}\\p{N}_])`, 'gu')
 }

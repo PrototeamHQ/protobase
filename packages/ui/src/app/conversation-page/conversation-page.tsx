@@ -55,7 +55,7 @@ export const ConversationPage = ({ page, scope }: Props) => {
     <FullArea>
       <div className="flex min-h-0 min-w-0">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <ConversationHeader page={page} scope={scope} title={title} />
+          <ConversationHeader page={page} scope={scope} title={title} me={me} />
           <div className="flex min-h-0 min-w-0 flex-1 max-md:flex-col">
             <ConversationCall page={page} scope={scope} />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -70,6 +70,7 @@ export const ConversationPage = ({ page, scope }: Props) => {
                   placeholder={filled(page.placeholder)}
                   searchPeople={searchPeople}
                   mentions={page.mentions}
+                  mentionGroups={page.mentionGroups}
                   attachments={page.attachments}
                   onDraft={typed.onText}
                   onSent={(key) => {

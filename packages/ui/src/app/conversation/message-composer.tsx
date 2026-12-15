@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AttachmentsModel } from '@protobase/schema'
+import type { AttachmentsModel, MentionGroupsModel } from '@protobase/schema'
 import { Composer } from '../../chat'
 import type { PeopleSearch } from '../../mentions'
 import { useClient } from '../../data/api-provider'
@@ -26,6 +26,8 @@ export type MessageComposerProps = {
   searchPeople?: PeopleSearch
   /** The JSON field the ids of the people a message mentions go in. */
   mentions?: string
+  /** Named groups `@` lists above the people, and the JSON field the keys of those a message mentions go in. */
+  mentionGroups?: MentionGroupsModel
   /** The files a message carries, picked, pasted or dropped in the box and uploaded at once. */
   attachments?: AttachmentsModel
   /** Gets the box's text each time the person changes it, such as to tell others they type. */
@@ -36,11 +38,11 @@ export type MessageComposerProps = {
 
 /**
  * A box that sends a message: each send creates a record of `resource` with the text in `field`, the ids of the people
- * it mentions in `mentions` and the `values`, for a user who may create one. With `attachments`, a button left of the box
- * picks files, and pasted and dropped ones join them: each uploads at once and shows above the box, the message waits
+ * it mentions in `mentions`, the keys of the groups it mentions in `mentionGroups.field` and the `values`, for a user
+ * who may create one. With `attachments`, a button left of the box picks files, and pasted and dropped ones join them: each uploads at once and shows above the box, the message waits
  * for their uploads and is written with them in one batch, and once one is uploaded it may go without text.
  */
-export const MessageComposer = ({ resource, field, values, placeholder, searchPeople, mentions, attachments, onDraft, onSent }: MessageComposerProps) => {
+export const MessageComposer = ({ resource, field, values, placeholder, searchPeople, mentions, mentionGroups, attachments, onDraft, onSent }: MessageComposerProps) => {
   const { resources } = useAdminMeta()
   const client = useClient()
   const refresh = useRefreshResource()
@@ -54,12 +56,12 @@ export const MessageComposer = ({ resource, field, values, placeholder, searchPe
   const fileAccept = fileField && acceptOf(fileField)
 
   // The text stays in the box until the server took it, so a refused message can be sent again
-  const send = async (message: string, mentioned: string[]) => {
+  const send = async (message: string, mentioned: string[], groups: string[]) => {
     setSending(true)
     setFailure(undefined)
     const tickets = files.tickets
     // A message of files alone has no text
-    const data = { ...values, ...(message !== '' && { [field]: message }), ...(mentions !== undefined && { [mentions]: mentioned }) }
+    const data = { ...values, ...(message !== '' && { [field]: message }), ...(mentions !== undefined && { [mentions]: mentioned }), ...(mentionGroups && { [mentionGroups.field]: groups }) }
     const write = attachments && tickets.length > 0 ? client.batchWrite(sendOps(resource, data, attachments, tickets)).then(sentMessage) : client.create(resource, data).then((created) => created.record)
     const model = resources[resource]!
     const sent = await write.then(
@@ -88,6 +90,7 @@ export const MessageComposer = ({ resource, field, values, placeholder, searchPe
         busy={sending || files.uploading}
         placeholder={placeholder}
         searchPeople={searchPeople}
+        groups={mentionGroups?.groups}
         onDraft={onDraft}
         {...(attachments && {
           actions: <AttachmentPicker onPick={files.pick} accept={fileAccept} />,

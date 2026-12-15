@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { menuKeyTarget } from '../primitives/menu-keys'
 import { Textarea, type TextareaProps } from '../primitives/textarea'
+import { mentionOptions, type MentionGroup, type MentionOption } from './mention-groups'
 import { activeMention, insertMention, type PickedUser } from './mention-text'
 import { PeopleList } from './people-list'
 import { usePeopleSearch, type PeopleSearch } from './use-people-search'
@@ -15,6 +16,8 @@ export type MentionBoxProps = Omit<TextareaProps, 'value' | 'onChange' | 'onKeyD
   onChange: (draft: MentionDraft) => void
   /** Finds the people `@` lists by the name typed after it; without it, `@` is plain text. */
   searchPeople?: PeopleSearch
+  /** Named groups `@` lists above the people, such as `@here`; a picked one is written out as `@{key} `. */
+  groups?: readonly MentionGroup[]
   /** Where the list opens: under the box, or above it for a box at the bottom of a chat. */
   listAt?: 'below' | 'above'
   /** The keys the open list does not take, such as Enter to send. */
@@ -25,10 +28,11 @@ export type MentionBoxProps = Omit<TextareaProps, 'value' | 'onChange' | 'onKeyD
 const shownPeople = 8
 
 /**
- * A text box of several lines in which typing `@` lists the people `searchPeople` finds by the name typed after it:
- * the arrows move, Enter or Tab picks, Escape closes. A picked name is written out as `@{name} `.
+ * A text box of several lines in which typing `@` lists the `groups` whose key starts with what is typed after it, then
+ * the people `searchPeople` finds by that name: the arrows move, Enter or Tab picks, Escape closes. A picked name is
+ * written out as `@{name} `, a group as `@{key} `.
  */
-export const MentionBox = ({ value, onChange, searchPeople, listAt = 'below', onKeyDown, onFocus, onBlur, ref: given, ...rest }: MentionBoxProps) => {
+export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt = 'below', onKeyDown, onFocus, onBlur, ref: given, ...rest }: MentionBoxProps) => {
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
   const [active, setActive] = useState(0)
@@ -46,11 +50,13 @@ export const MentionBox = ({ value, onChange, searchPeople, listAt = 'below', on
   const nextCaret = useRef<number>(undefined)
   const listId = useId()
 
-  const mention = searchPeople ? activeMention(value.text, caret) : undefined
+  const mention = searchPeople || groups.length > 0 ? activeMention(value.text, caret) : undefined
   const open = focused && mention !== undefined && mention.start !== closed
   const found = usePeopleSearch(searchPeople, open ? mention.query : undefined)
-  const options = open && found && 'people' in found ? found.people.slice(0, shownPeople) : []
-  const listed = open && found !== undefined
+  const people = found && 'people' in found ? found.people.slice(0, shownPeople) : []
+  const options = open ? mentionOptions(groups, mention.query, people) : []
+  // Without a search, the groups list at once; with one, once it answered, so the list does not jump as people arrive
+  const listed = open && (found !== undefined || !searchPeople)
   const optionId = (index: number) => `${listId}-${index}`
 
   useEffect(() => setActive(0), [mention?.query])
@@ -67,11 +73,12 @@ export const MentionBox = ({ value, onChange, searchPeople, listAt = 'below', on
     nextCaret.current = undefined
   }, [value.text])
 
-  const pick = (user: PickedUser) => {
+  const pick = (option: MentionOption) => {
     if (!mention) return
-    const next = insertMention(value.text, mention, user.name)
+    const next = insertMention(value.text, mention, option.kind === 'group' ? option.group.key : option.user.name)
     nextCaret.current = next.caret
-    onChange({ text: next.text, picked: [...value.picked, user] })
+    const picked: readonly PickedUser[] = option.kind === 'group' ? value.picked : [...value.picked, option.user]
+    onChange({ text: next.text, picked })
   }
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -98,14 +105,14 @@ export const MentionBox = ({ value, onChange, searchPeople, listAt = 'below', on
     onKeyDown?.(event)
   }
 
-  const combobox = searchPeople && {
+  const combobox = searchPeople || groups.length > 0 ? {
     role: 'combobox',
     'aria-multiline': true,
     'aria-autocomplete': 'list',
     'aria-expanded': listed,
     'aria-controls': listId,
     'aria-activedescendant': listed && options[active] ? optionId(active) : undefined,
-  } as const
+  } as const : undefined
 
   return (
     <div className="relative">
@@ -130,7 +137,7 @@ export const MentionBox = ({ value, onChange, searchPeople, listAt = 'below', on
         onKeyDown={keyDown}
       />
       {listed && (
-        <PeopleList id={listId} optionId={optionId} people={options} active={active} onActive={setActive} onPick={pick} failed={'failed' in found} at={listAt} />
+        <PeopleList id={listId} optionId={optionId} options={options} active={active} onActive={setActive} onPick={pick} failed={found !== undefined && 'failed' in found} at={listAt} />
       )}
     </div>
   )

@@ -12,7 +12,7 @@ export type NavRecord = { id: string; label: string; href: string; status?: { la
  * the other person in a direct message: the row shows their presence and status beside its title. `typing` says
  * "typing…" beside it, while someone else types in it.
  */
-export type RecordMark = { strong?: boolean; count?: number; label?: string; person?: string; typing?: boolean }
+export type RecordMark = { strong?: boolean; count?: number; label?: string; person?: string; typing?: boolean; muted?: boolean }
 
 /** A record's mark as the sidebar draws it: its person, when it names one, as their presence and status. */
 export type ShownMark = Omit<RecordMark, 'person'> & { person?: Pick<StatusMarkProps, 'status' | 'presence'> }

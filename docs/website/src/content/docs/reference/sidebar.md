@@ -157,6 +157,8 @@ view<typeof conversations>('conversations')
 
 - With the conversation page's [`unreads`](/reference/ui-config/#conversation-pages), `unread` counts no messages. It follows two live queries on the relay instead, which every group of the sidebar shares: the reader's own marks, one record per conversation with the last message they read (`lastRead`) and how many since mention them (`mentions`), and, with `latest`, the newest message of each conversation they read, which hears at most once a second and stops while the tab has been hidden for a minute. A conversation is bold while its newest message is past the reader's last read one, or, without `latest`, while it has mentions, and shows the count of its mentions. Both queries are read to their last page, however many conversations the reader is in. A new message then writes one row, its conversation's newest message, however many people read it; only the marks of the people it mentions are written. The app keeps both resources itself, such as with database triggers as messages come and read positions move.
 
+- With the conversation page's [`notifications`](/reference/ui-config/#notification-settings) and its `muted` field, `unread` draws a conversation the reader muted dimmed and never bold, and leaves out its count of unread messages; with `unreads` it keeps the count of its mentions. The group reads the reader's own settings of the conversations it lists in one request, and again after the conversation's bell changes one.
+
 Both mark the group's own records over a `marks` hook's, so a direct message's row can still name its person.
 
 ### Marks per reader

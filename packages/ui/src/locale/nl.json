@@ -398,7 +398,8 @@
     "couldNotSearch": "Kon niet zoeken in <lower>{label}</lower>",
     "typing": "typt…",
     "unread": "{count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
-    "mentions": "{count, plural, one {# vermelding} other {# vermeldingen}}"
+    "mentions": "{count, plural, one {# vermelding} other {# vermeldingen}}",
+    "muted": "gedempt"
   },
   "app/built-in-views": {
     "table_definitions.tables.names.singular": "Tabel",
@@ -788,7 +789,12 @@
     "couldNotLoadFiles": "Kon de bestanden niet laden",
     "typingOne": "{name} typt…",
     "typingTwo": "{first} en {second} typen…",
-    "typingMany": "Meerdere mensen typen…"
+    "typingMany": "Meerdere mensen typen…",
+    "notifications": "Meldingen",
+    "notificationsMuted": "Meldingen, gedempt",
+    "notifyMe": "Meld me",
+    "mute": "Dempen",
+    "notificationsNotSaved": "Meldingsinstelling niet opgeslagen"
   },
   "app/create": {
     "title": "{noun} toevoegen",

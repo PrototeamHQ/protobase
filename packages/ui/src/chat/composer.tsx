@@ -1,6 +1,6 @@
 import { SendHorizontal } from 'lucide-react'
 import { useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
-import { emptyDraft, MentionBox, mentionedIds, type MentionDraft, type PeopleSearch } from '../mentions'
+import { emptyDraft, MentionBox, mentionedGroups, mentionedIds, type MentionDraft, type MentionGroup, type PeopleSearch } from '../mentions'
 import { Button } from '../primitives/button'
 import { carriesFiles, pastedFiles } from './composer-files'
 import { canSend } from './composer-send'
@@ -8,21 +8,24 @@ import { text } from './messages'
 
 export type ComposerProps = {
   /**
-   * Gets the trimmed text and the ids of the people it mentions, each once. A send that may fail returns a promise: the
-   * text stays in the box until it resolves `true`, so a refused message is still there to send again.
+   * Gets the trimmed text, the ids of the people it mentions and the keys of the `groups` it mentions, each once. A send
+   * that may fail returns a promise: the text stays in the box until it resolves `true`, so a refused message is still
+   * there to send again.
    */
-  onSend?: (text: string, mentions: string[]) => void | Promise<boolean>
+  onSend?: (text: string, mentions: string[], groups: string[]) => void | Promise<boolean>
   /** The other side is still answering: the text can be written but not sent. */
   busy?: boolean
   placeholder?: string
   inputRef?: Ref<HTMLTextAreaElement>
   /** Finds the people `@` lists by the name typed after it, such as a channel's members; without it, `@` is plain text. */
   searchPeople?: PeopleSearch
+  /** Named groups `@` lists above the people, such as `@here`, whose keys a message mentions as `@key`. */
+  groups?: readonly MentionGroup[]
   /** Drawn inside the composer above the box, such as a tray of the files picked for the message. */
   attachments?: ReactNode
   /** Drawn left of the box, such as a button that picks files. */
   actions?: ReactNode
-  /** Enter and the button send even with no text, `onSend('', [])`, such as when files are picked. */
+  /** Enter and the button send even with no text, `onSend('', [], [])`, such as when files are picked. */
   canSendEmpty?: boolean
   /** Gets the files pasted into the box or dropped on the composer; the composer itself uploads and sends nothing. A paste that holds text stays text. */
   onFiles?: (files: File[]) => void
@@ -35,7 +38,7 @@ export type ComposerProps = {
  * Shift+Enter starts a new line; while the list of people to mention is open, Enter picks from it instead. With `canSendEmpty`,
  * such as while files are picked, it sends with no text too.
  */
-export const Composer = ({ onSend, busy, placeholder, inputRef, searchPeople, attachments, actions, canSendEmpty, onFiles, onDraft }: ComposerProps) => {
+export const Composer = ({ onSend, busy, placeholder, inputRef, searchPeople, groups = [], attachments, actions, canSendEmpty, onFiles, onDraft }: ComposerProps) => {
   const [draft, setDraft] = useState<MentionDraft>(emptyDraft)
   const edit = (next: MentionDraft) => {
     setDraft(next)
@@ -45,7 +48,7 @@ export const Composer = ({ onSend, busy, placeholder, inputRef, searchPeople, at
   const sendable = canSend(message, { busy, canSendEmpty })
   const send = () => {
     if (!sendable) return
-    const sent = onSend?.(message, mentionedIds(message, draft.picked))
+    const sent = onSend?.(message, mentionedIds(message, draft.picked), mentionedGroups(message, groups))
     if (!(sent instanceof Promise)) {
       setDraft(emptyDraft)
       return
@@ -91,7 +94,7 @@ export const Composer = ({ onSend, busy, placeholder, inputRef, searchPeople, at
       {attachments && <div className="basis-full">{attachments}</div>}
       {actions}
       <div className="min-w-0 flex-1">
-        <MentionBox ref={inputRef} rows={1} aria-label={text('message')} placeholder={placeholder} value={draft} onChange={edit} searchPeople={searchPeople} listAt="above" onKeyDown={onKeyDown} onPaste={onPaste} />
+        <MentionBox ref={inputRef} rows={1} aria-label={text('message')} placeholder={placeholder} value={draft} onChange={edit} searchPeople={searchPeople} groups={groups} listAt="above" onKeyDown={onKeyDown} onPaste={onPaste} />
       </div>
       <Button type="submit" variant="primary" className="w-8 px-0" aria-label={text('send')} disabled={!sendable}>
         <SendHorizontal className="size-4" />

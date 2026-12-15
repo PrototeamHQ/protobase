@@ -30,11 +30,11 @@ const deleteFields = (option: ConversationPageModel['delete']) => {
 
 /**
  * The fields a conversation shows of each message, which its reads ask for alone, so a live read's rows carry what the
- * page draws: the key, the conversation and thread relations, the sender, time, text, edit time and mentions, the
- * thread's count and last reply, and those the condition of `delete.unless` reads.
+ * page draws: the key, the conversation and thread relations, the sender, time, text, edit time, mentions and mentioned
+ * groups, the thread's count and last reply, and those the condition of `delete.unless` reads.
  */
-export const messageFields = (page: Pick<ConversationPageModel, 'field' | 'sender' | 'time' | 'text' | 'edited' | 'mentions' | 'thread' | 'delete'>, primaryKey: readonly string[]) => [
-  ...new Set([...primaryKey, page.field, page.sender, page.time, page.text, page.edited, page.mentions, page.thread?.field, page.thread?.count, page.thread?.last, ...deleteFields(page.delete)].filter((name) => name !== undefined)),
+export const messageFields = (page: Pick<ConversationPageModel, 'field' | 'sender' | 'time' | 'text' | 'edited' | 'mentions' | 'mentionGroups' | 'thread' | 'delete'>, primaryKey: readonly string[]) => [
+  ...new Set([...primaryKey, page.field, page.sender, page.time, page.text, page.edited, page.mentions, page.mentionGroups?.field, page.thread?.field, page.thread?.count, page.thread?.last, ...deleteFields(page.delete)].filter((name) => name !== undefined)),
 ]
 
 /** The read of the replies in the thread of the message keyed `first`, newest first, a page at a time. */
@@ -64,8 +64,9 @@ export const readOfMessages = async (client: Pick<Client, 'list'>, of: OfMessage
 }
 
 /**
- * The read of the reader's own read position in a record, through the list API: the one whose relation holds the
- * record's key and whose author, `author`, is `me`, even where the resource lets them read other people's.
+ * The read of the reader's own record of a record, such as their read position or notification setting, through the
+ * list API: the one whose relation holds the record's key and whose author, `author`, is `me`, even where the resource
+ * lets them read other people's.
  */
 export const ownPositionFilter = (position: Pick<ReadPositionModel, 'field'>, recordKey: string, author: string, me: string) =>
   printFilter(where.and(where.eq(position.field, recordKey), where.eq(author, me)))

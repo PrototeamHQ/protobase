@@ -12,8 +12,8 @@ type Mode = 'text-large' | 'text-small'
 
 type RowsProps = { records: MarkedRecord[]; mode: Mode; onNavigate?: (href: string) => void }
 
-// The row of each record: its status dot, its title, bold and in the foreground colour when marked strong, its person's
-// presence and status, "typing…" while someone types in it, and its count.
+// The row of each record: its status dot, its title, bold and in the foreground colour when marked strong, dimmed when
+// muted, its person's presence and status, "typing…" while someone types in it, and its count.
 const RecordRows = ({ records, mode, onNavigate }: RowsProps) =>
   records.map((record) => {
     const { ariaLabel, title } = recordNames(record)
@@ -33,6 +33,7 @@ const RecordRows = ({ records, mode, onNavigate }: RowsProps) =>
             strong ? 'font-bold' : 'font-medium',
             record.active || strong ? 'text-foreground' : 'text-muted-foreground',
             record.active ? 'bg-muted' : 'hover:bg-muted hover:text-foreground',
+            record.mark?.muted && !record.active && 'opacity-60',
           )}
         >
           {record.status && <StatusDot tone={record.status.tone} pulse={record.status.pulse} />}

@@ -28,9 +28,15 @@ type Props = {
 
 const idsOf = (value: unknown) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
 
+// The groups a message mentions, by the keys it holds that the page names, each picked out in its text as `@key`
+const groupsOf = (option: MessageSetup['page']['mentionGroups'], value: unknown) => {
+  const held = new Set(idsOf(value))
+  return option ? option.groups.filter((group) => held.has(group.key)).map((group) => ({ name: group.key })) : []
+}
+
 /**
  * One message under its author, named after the organization's member with their id when there is one: its text with
- * the people it mentions picked out as `MentionedText` does, or a box to change it while its author edits it; its files;
+ * the people and groups it mentions picked out as `MentionedText` does, or a box to change it while its author edits it; its files;
  * in the conversation itself its thread's replies; and a footer of "(edited)" once changed and its reactions. What the reader
  * can do to it shows in a bar while they point at it, or, by touch, in a sheet a tap or long-press opens, which also
  * copies its text; a button only a keyboard or screen reader reaches opens that sheet on a touch screen too.
@@ -46,6 +52,7 @@ export const ConversationMessage = ({ setup, row, messageKey, author, time, cont
   const name = member(author.id)?.name ?? author.name
   const files = setup.attachmentsOf(messageKey)
   const mentionIds = page.mentions === undefined ? [] : idsOf(row[page.mentions])
+  const groups = groupsOf(page.mentionGroups, page.mentionGroups && row[page.mentionGroups.field])
   const controls = useMessageControls(setup, { row, key: messageKey, mine, body, onEdit: () => setEditing(true), onDelete: () => setDeleting(true) })
   const edited = page.edited === undefined ? undefined : row[page.edited]
   const replies = page.thread && setup.threadTo ? Number(row[page.thread.count] ?? 0) : 0
@@ -83,11 +90,12 @@ export const ConversationMessage = ({ setup, row, messageKey, author, time, cont
               body={body}
               picked={mentionIds.flatMap((id) => (member(id) ? [{ id, name: member(id)!.name }] : []))}
               searchPeople={setup.searchPeople}
-              onSave={(changed, mentions) => setup.writes.edit(messageKey, changed, mentions)}
+              groups={page.mentionGroups?.groups}
+              onSave={(changed, mentions, mentioned) => setup.writes.edit(messageKey, changed, mentions, mentioned)}
               onCancel={() => setEditing(false)}
             />
           ) : (
-            body !== '' && <MentionedText text={body} mentions={mentionIds.map((id) => ({ name: member(id)?.name }))} />
+            body !== '' && <MentionedText text={body} mentions={[...groups, ...mentionIds.map((id) => ({ name: member(id)?.name }))]} />
           )}
           {files.length > 0 && <MessageAttachments attachments={files} />}
           {replies > 0 && controls.thread && <ThreadSummary count={replies} last={last} to={controls.thread} />}

@@ -22,10 +22,10 @@ const personWords = (person: ShownMark['person']) => {
 
 /**
  * What a sidebar record is called for screen readers and in its tooltip: its title, with its status, its person's
- * presence and status, whether someone types in it, and its mark's label.
+ * presence and status, whether someone types in it, whether it is muted, and its mark's label.
  */
 export const recordNames = (record: MarkedRecord) => {
-  const extra = [record.status?.label, ...personWords(record.mark?.person), record.mark?.typing ? shellText('typing') : undefined, record.mark?.label].filter((part) => part !== undefined && part !== '')
+  const extra = [record.status?.label, ...personWords(record.mark?.person), record.mark?.typing ? shellText('typing') : undefined, record.mark?.muted ? shellText('muted') : undefined, record.mark?.label].filter((part) => part !== undefined && part !== '')
   return {
     ariaLabel: [record.label, ...extra].join(', '),
     title: extra.length === 0 ? record.label : `${record.label} (${extra.join(', ')})`,

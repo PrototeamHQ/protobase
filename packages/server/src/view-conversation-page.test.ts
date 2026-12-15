@@ -101,6 +101,17 @@ describe('pruneConversationPage', () => {
     expect(pruned).toEqual({ resource: 'messages', field: 'channel_id', sender: 'author_id', time: 'sent_at', text: 'body', members: 'member_ids' })
   })
 
+  it('leaves out mention groups and the notification setting for a caller who cannot read their fields', () => {
+    const settings = { ...positions, name: 'notification_settings', fields: { ...positions.fields, muted: { ...positions.fields.note!, type: 'boolean' as const } } }
+    const withGroups = { ...messages, fields: { ...messages.fields, groups: messages.fields.mentions! } }
+    const options = { ...page, mentionGroups: { field: 'groups', groups: [{ key: 'here', label: 'Notify everyone online' }] }, notifications: { resource: 'notification_settings', field: 'channel_id', muted: 'muted' } }
+    const all = { ...models, messages: withGroups, notification_settings: settings }
+    expect(pruneConversationPage(options, 'channels', all)).toEqual(options)
+    const pruned = pruneConversationPage(options, 'channels', { ...all, messages: without(withGroups, 'groups'), notification_settings: without(settings, 'muted') })
+    expect(pruned).not.toHaveProperty('mentionGroups')
+    expect(pruned).not.toHaveProperty('notifications')
+  })
+
   it('keeps the call for every reader: its function decides who joins', () => {
     const pruned = pruneConversationPage({ ...page, call: 'call' }, 'channels', { ...models, messages: without(messages, 'edited_at') })
     expect(pruned).toMatchObject({ call: 'call' })
