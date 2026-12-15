@@ -38,6 +38,9 @@ export const organizationRoleLabel = (role: OrganizationRole) => text(role)
 /** The label of an app role, as the server names it. */
 export const roleLabel = (roles: readonly RoleLabel[], name: string) => roles.find((role) => role.name === name)?.label ?? name
 
+/** The organization roles the person may set: owners every one, admins those below owner. */
+export const assignableOrganizationRoles = (current?: CurrentOrganization): OrganizationRole[] => (current?.role === 'owner' ? ['owner', 'admin', 'member'] : ['admin', 'member'])
+
 /** Whether the person manages the current organization: its owners and admins. */
 export const managesOrganization = (current?: CurrentOrganization) => current?.role === 'owner' || current?.role === 'admin'
 
