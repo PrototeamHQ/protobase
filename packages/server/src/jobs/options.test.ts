@@ -46,8 +46,8 @@ describe('queueSettingsDiffer', () => {
 })
 
 describe('workOptions', () => {
-  it('takes one job per fetch, and fetches again at once while more are ready than the workers take in one poll', () => {
-    expect(workOptions(5, 2)).toMatchObject({ batchSize: 1, localConcurrency: 5, pollingIntervalSeconds: 2, burstWhenReadyExceeds: 5 })
+  it('takes one job per fetch, concurrency at once, and polls at the given seconds', () => {
+    expect(workOptions(5, 2)).toEqual({ batchSize: 1, localConcurrency: 5, pollingIntervalSeconds: 2, includeMetadata: true, perJobResults: true })
   })
 })
 

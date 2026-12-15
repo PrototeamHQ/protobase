@@ -77,14 +77,41 @@ describe.skipIf(!ready)('waking', () => {
     const job = defineJob({ name: 'woken', concurrency: 4, run: () => {} })
     await start(db, [job])
     const notified = vi.spyOn(PgBoss.prototype, 'notifyWorker')
-    await job.enqueue(db)
-    await job.enqueue(db)
+    // Due later, so no lane runs one and wakes itself for its next fetch, which the counts below would take in.
+    const later = { delay: '1 hour' }
+    await job.enqueue(db, undefined, later)
+    await job.enqueue(db, undefined, later)
     expect(notified).toHaveBeenCalledTimes(2)
     expect(new Set(notified.mock.calls.flat()).size).toBe(2)
     notified.mockClear()
     // A key listed twice is one job.
-    await job.enqueueMany(db, [{ options: { key: 'k' } }, { options: { key: 'k' } }, {}])
+    await job.enqueueMany(db, [{ options: { key: 'k', ...later } }, { options: { key: 'k', ...later } }, { options: later }])
     expect(notified.mock.calls).toHaveLength(2)
+  })
+
+  it("drains an ordered group's backlog as fast as its jobs run, not one job per poll, in order", async () => {
+    const db = await jobsDb()
+    const jobs = 6
+    const runMs = 50
+    const pollSeconds = 2
+    const done: number[] = []
+    const job = defineJob({
+      name: 'ordered-backlog',
+      ordered: true,
+      payload: z.object({ index: z.number() }),
+      run: async ({ index }) => {
+        await new Promise((resolve) => setTimeout(resolve, runMs))
+        done.push(index)
+      },
+    })
+    await start(db, [job], { pollSeconds })
+    const started = Date.now()
+    // One call wakes the one lane once: each job after the first is found only by the lane fetching again.
+    await job.enqueueMany(db, Array.from({ length: jobs }, (_, index) => ({ payload: { index }, options: { group: 'g' } })))
+    await until(() => expect(done).toHaveLength(jobs))
+    expect(done).toEqual([0, 1, 2, 3, 4, 5])
+    // One job per poll would take (jobs - 1) polls, 10 s.
+    expect(Date.now() - started).toBeLessThan(jobs * runMs + pollSeconds * 1000)
   })
 })
 
