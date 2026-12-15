@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import DOMPurify from 'dompurify'
 import { messageClass } from './message-class'
 import { messageHtml } from './message-html'
+import type { Mention } from './mention-text'
 
-export type MessageContentProps = { text: string; mentions: readonly { name?: string }[] }
+export type MessageContentProps = { text: string; mentions: readonly Mention[] }
 
 /** A message's text with its markdown and mentions rendered, sanitised before it reaches the page. */
 export const MessageContent = ({ text, mentions }: MessageContentProps) => {

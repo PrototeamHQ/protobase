@@ -28,10 +28,10 @@ type Props = {
 
 const idsOf = (value: unknown) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
 
-// The groups a message mentions, by the keys it holds that the page names, each picked out in its text as `@key`
+// The groups a message mentions, by the keys it holds that the page names, each picked out in its text as `@key` whole
 const groupsOf = (option: MessageSetup['page']['mentionGroups'], value: unknown) => {
   const held = new Set(idsOf(value))
-  return option ? option.groups.filter((group) => held.has(group.key)).map((group) => ({ name: group.key })) : []
+  return option ? option.groups.filter((group) => held.has(group.key)).map((group) => ({ name: group.key, group: true })) : []
 }
 
 /**

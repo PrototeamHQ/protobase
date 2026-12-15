@@ -1,7 +1,7 @@
 import { Marked, type Token, type Tokens } from 'marked'
 import { escapeHtml, linkSchemes, newTabLink, safeAddress } from '../markdown/safe-html'
 import { misleadingLinkText } from './link-text'
-import { bodyParts, mentionClass } from './mention-text'
+import { bodyParts, mentionClass, type Mention } from './mention-text'
 import { chatLines } from './message-lines'
 
 // What a chat message leaves as typed: headings, rules, tables, link definitions and indented code, which a message
@@ -36,7 +36,7 @@ const marked = new Marked({
   },
 })
 
-const withMentions = (text: string, mentions: readonly { name?: string }[]) =>
+const withMentions = (text: string, mentions: readonly Mention[]) =>
   bodyParts(text, mentions)
     .map((part) => ('mention' in part ? `<span class="${escapeHtml(mentionClass)}">@${escapeHtml(part.mention)}</span>` : escapeHtml(part.text)))
     .join('')
@@ -47,7 +47,7 @@ const withMentions = (text: string, mentions: readonly { name?: string }[]) =>
  * outside code. Raw HTML shows as text and
  * links go only to http(s), mailto and tel addresses or relative ones; the page sanitises the result again.
  */
-export const messageHtml = (text: string, mentions: readonly { name?: string }[]) => {
+export const messageHtml = (text: string, mentions: readonly Mention[]) => {
   const tokens = marked.lexer(chatLines(text))
   marked.walkTokens(tokens, (token) => {
     // A link is reached before the text inside it

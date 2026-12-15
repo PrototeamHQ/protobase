@@ -23,7 +23,7 @@ export const mentionOptions = (groups: readonly MentionGroup[], query: string, p
  * key may hold `-`, so `@here-team` is not `@here`.
  */
 export const mentionedGroups = (text: string, groups: readonly MentionGroup[]) => {
-  const pattern = mentionPattern(groups.map((group) => group.key), '\\-')
+  const pattern = mentionPattern([], groups.map((group) => group.key))
   const written = new Set(pattern ? [...text.matchAll(pattern)].map((match) => match[1]!) : [])
   return groups.filter((group) => written.has(group.key)).map((group) => group.key)
 }
