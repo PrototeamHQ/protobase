@@ -50,8 +50,10 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   const nextCaret = useRef<number>(undefined)
   const listId = useId()
 
+  // A box that takes no typing, as while an edit saves, lists nothing and takes no pick
+  const editable = !rest.readOnly && !rest.disabled
   const mention = searchPeople || groups.length > 0 ? activeMention(value.text, caret) : undefined
-  const open = focused && mention !== undefined && mention.start !== closed
+  const open = editable && focused && mention !== undefined && mention.start !== closed
   const found = usePeopleSearch(searchPeople, open ? mention.query : undefined)
   const people = found && 'people' in found ? found.people.slice(0, shownPeople) : []
   const options = open ? mentionOptions(groups, mention.query, people) : []
@@ -74,7 +76,7 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   }, [value.text])
 
   const pick = (option: MentionOption) => {
-    if (!mention) return
+    if (!mention || !editable) return
     const next = insertMention(value.text, mention, option.kind === 'group' ? option.group.key : option.user.name)
     nextCaret.current = next.caret
     const picked: readonly PickedUser[] = option.kind === 'group' ? value.picked : [...value.picked, option.user]
@@ -82,7 +84,8 @@ export const MentionBox = ({ value, onChange, searchPeople, groups = [], listAt 
   }
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (open) {
+    // Only the list shown takes keys, so Enter still sends while the first search for people runs
+    if (listed && mention) {
       const target = menuKeyTarget(event.key, active, options.length)
       if (target !== undefined && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()

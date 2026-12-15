@@ -69,7 +69,7 @@ export const conversationPageErrors = (page: ConversationPageModel, resource: st
     ...typedErrors(record, 'members', page.members, ['json'], 'members are a JSON field of user ids'),
     ...recordTextErrors('placeholder', page.placeholder, record),
     ...recordTextErrors('empty', page.empty, record),
-    ...(page.mentionGroups ? mentionGroupsErrors(page.mentionGroups, target).map((error) => `mentionGroups: ${error}`) : []),
+    ...(page.mentionGroups ? mentionGroupsErrors(page.mentionGroups, target, page.mentions).map((error) => `mentionGroups: ${error}`) : []),
     ...(page.readPosition ? readPositionErrors(page.readPosition, resource, target, models).map((error) => `readPosition: ${error}`) : []),
     ...(page.notifications ? notificationsErrors(page.notifications, resource, models).map((error) => `notifications: ${error}`) : []),
     ...(page.reactions ? reactionsErrors(page.reactions, page.resource, models).map((error) => `reactions: ${error}`) : []),

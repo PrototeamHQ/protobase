@@ -17,10 +17,14 @@ describe('mutedKeys', () => {
       { channel_id: 3, muted: null },
       { channel_id: null, muted: true },
     ]
-    expect(mutedKeys(setting, rows)).toEqual(new Set(['1']))
+    expect(mutedKeys(setting, rows, ['1', '2', '3'])).toEqual(new Set(['1']))
+  })
+
+  it("mutes a record without a setting when a create mutes it, and keeps a reader's unmuted one", () => {
+    expect(mutedKeys(setting, [{ channel_id: 2, muted: false }], ['1', '2'], true)).toEqual(new Set(['1']))
   })
 
   it('is empty without a muted field', () => {
-    expect(mutedKeys({ field: 'channel_id' }, [{ channel_id: 1, muted: true }])).toEqual(new Set())
+    expect(mutedKeys({ field: 'channel_id' }, [{ channel_id: 1, muted: true }], ['1'], true)).toEqual(new Set())
   })
 })

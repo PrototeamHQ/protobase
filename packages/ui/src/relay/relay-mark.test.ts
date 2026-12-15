@@ -16,13 +16,13 @@ describe('relayMark', () => {
   })
 
   it('draws a muted record dimmed and never bold, keeping only its count of mentions', () => {
-    expect(relayMark({ ...none, counted: 3, muted: true })).toEqual({ muted: true })
-    expect(relayMark({ ...none, kept: { unread: true, mentions: 2 }, muted: true })).toEqual({ muted: true, count: 2, label: '2 mentions' })
-    expect(relayMark({ ...none, muted: true, active: true })).toEqual({ muted: true })
+    expect(relayMark({ ...none, counted: 3, muted: true })).toEqual({ strong: false, muted: true })
+    expect(relayMark({ ...none, kept: { unread: true, mentions: 2 }, muted: true })).toEqual({ strong: false, muted: true, count: 2, label: '2 mentions' })
+    expect(relayMark({ ...none, muted: true, active: true })).toEqual({ strong: false, muted: true })
   })
 
   it('says someone types', () => {
     expect(relayMark({ ...none, typed: true })).toEqual({ typing: true })
-    expect(relayMark({ ...none, typed: true, muted: true })).toEqual({ muted: true, typing: true })
+    expect(relayMark({ ...none, typed: true, muted: true })).toEqual({ strong: false, muted: true, typing: true })
   })
 })

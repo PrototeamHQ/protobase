@@ -19,10 +19,17 @@ export const insertMention = (text: string, active: ActiveMention, name: string)
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** `@{name}` as a word of its own, the longest names first so "@Ann de Vries" is not read as "@Ann". */
-export const mentionPattern = (names: readonly string[]) => {
+/** The characters of a word, as a regular expression's class holds them. */
+const wordCharacters = '\\p{L}\\p{N}_'
+
+/**
+ * `@{name}` as a word of its own, the longest names first so "@Ann de Vries" is not read as "@Ann". `word` is what a
+ * word holds besides, as a class holds it, so a name is not read out of a longer word, such as `\\-` for group keys.
+ */
+export const mentionPattern = (names: readonly string[], word = '') => {
   const unique = [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length)
-  return unique.length === 0 ? undefined : new RegExp(`(?<![\\p{L}\\p{N}_@])@(${unique.map(escaped).join('|')})(?![\\p{L}\\p{N}_])`, 'gu')
+  const inWord = `${wordCharacters}${word}`
+  return unique.length === 0 ? undefined : new RegExp(`(?<![${inWord}@])@(${unique.map(escaped).join('|')})(?![${inWord}])`, 'gu')
 }
 
 /** The ids of the picked users whose `@{name}` is still in the text, each once. */

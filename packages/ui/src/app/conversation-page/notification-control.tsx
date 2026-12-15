@@ -1,4 +1,5 @@
 import { Bell, BellOff, Check } from 'lucide-react'
+import { useEffect } from 'react'
 import type { NotificationSettingModel, ResourceModel } from '@protobase/schema'
 import { cn } from '../../lib/cn'
 import { Button } from '../../primitives/button'
@@ -14,11 +15,27 @@ type Props = { setting: NotificationSettingModel; owner: ResourceModel; recordKe
 /**
  * The conversation header's bell: the reader's own notification setting for the record, in a popover beside it, or a
  * sheet at mobile width. It lists the levels, the chosen one checked, and picking one saves it and closes; under them
- * Mute switches the record muted or not, which the bell shows crossed out. Nothing for a reader who cannot keep one.
+ * Mute switches the record muted or not, which the bell shows crossed out. Opening it moves the focus to the chosen
+ * level, or the first control, and closing it, by a pick or Escape, back to the bell. Nothing for a reader who cannot
+ * keep one.
  */
 export const NotificationControl = ({ setting, owner, recordKey, me }: Props) => {
   const state = useNotificationSetting({ setting, owner, recordKey, me })
   const { open, setOpen, place, button, menu } = usePopoverMenu<HTMLDivElement>()
+  // The popover is hidden until it is placed, and a hidden control takes no focus
+  const placed = open && place !== undefined
+  useEffect(() => {
+    if (!placed) return
+    const into = menu.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.current?.querySelector<HTMLElement>('button')
+    into?.focus()
+  }, [placed])
+  useEffect(() => {
+    if (!open) return
+    // The focused control goes with the popover, which leaves the focus on the page's body unless it moved elsewhere
+    return () => {
+      if (document.activeElement === document.body || document.activeElement === null) button.current?.focus()
+    }
+  }, [open])
   if (!state) return null
   const label = state.muted ? text('notificationsMuted') : text('notifications')
   const Icon = state.muted ? BellOff : Bell

@@ -10,8 +10,8 @@ const settings = resource('notification_settings')
     id: f.integer().readOnly(),
     user_id: f.text().readOnly().filterable(),
     channel_id: f.relation('channels').filterable(),
-    level: f.enum(['all', 'mentions', 'nothing']),
-    muted: f.boolean(),
+    level: f.enum(['all', 'mentions', 'nothing']).default('all'),
+    muted: f.boolean().optional(),
     note: f.text(),
   })
   .primaryKey((r) => r.id)
@@ -42,6 +42,16 @@ describe('notificationsErrors', () => {
       'muted: "note" is text; it mutes the record, so it is a boolean field',
     ])
     expect(notificationsErrors({ ...setting, resource: 'nope' }, 'channels', models)).toEqual(['unknown resource "nope"'])
+  })
+
+  it('needs a default or null for the value a first change of the other leaves out', () => {
+    expect(notificationsErrors(setting, 'channels', { ...models, notification_settings: withField('muted', { nullable: false }) })).toEqual([
+      'muted: "muted" has no default and is not nullable, so a first change of the other cannot create the setting',
+    ])
+    expect(notificationsErrors(setting, 'channels', { ...models, notification_settings: withField('level', { default: undefined }) })).toEqual([
+      'level: "level" has no default and is not nullable, so a first change of the other cannot create the setting',
+    ])
+    expect(notificationsErrors({ ...setting, muted: undefined }, 'channels', { ...models, notification_settings: withField('level', { default: undefined }) })).toEqual([])
   })
 
   it('finds the reader by a filterable author and sends the fields it sets', () => {

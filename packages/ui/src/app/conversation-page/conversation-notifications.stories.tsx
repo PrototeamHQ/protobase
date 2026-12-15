@@ -169,10 +169,14 @@ export const NotificationSettingChecks: StoryObj = {
     await waitFor(() => expect(bell).toBeEnabled())
     await userEvent.click(bell)
     const popover = within(await within(document.body).findByRole('dialog', { name: 'Notifications' }))
-    // Before Maya chose, the level a create gives shows
-    expect(popover.getByRole('menuitemradio', { name: 'All messages' })).toHaveAttribute('aria-checked', 'true')
+    // Before Maya chose, the level a create gives shows, and it takes the focus
+    const chosen = popover.getByRole('menuitemradio', { name: 'All messages' })
+    expect(chosen).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(chosen).toHaveFocus())
     await userEvent.click(popover.getByRole('menuitemradio', { name: 'Mentions only' }))
     await waitFor(() => expect(mayaGeneral()).toEqual([expect.objectContaining({ level: 'mentions' })]))
+    // A pick closes the popover and gives the focus back to the bell
+    expect(bell).toHaveFocus()
     await userEvent.click(bell)
     const reopened = within(await within(document.body).findByRole('dialog', { name: 'Notifications' }))
     await waitFor(() => expect(reopened.getByRole('menuitemradio', { name: 'Mentions only' })).toHaveAttribute('aria-checked', 'true'))

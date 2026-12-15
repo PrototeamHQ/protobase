@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { enumLabel, type NotificationSettingModel, type ResourceModel } from '@protobase/schema'
+import { encodeKey } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useList } from '../../data/use-list'
 import { recordKey as keyOf } from '../../live/model-helpers'
@@ -41,11 +42,11 @@ export const useNotificationSetting = ({ setting, owner, recordKey, me }: Props)
   if (!kept) return
 
   const row = list.items[0]
-  const found = row && String(keyOf(model, row))
+  const found = row && encodeKey(keyOf(model, row))
   const store: SettingStore = {
     find: async () => {
       const { items } = await client.list(setting.resource, { filter: ownPositionFilter(setting, recordKey, author, me), pageSize: 1 })
-      return items[0] && String(keyOf(model, items[0]))
+      return items[0] && encodeKey(keyOf(model, items[0]))
     },
     create: (values) => client.create(setting.resource, { [setting.field]: keyValue(owner, recordKey), ...values }),
     update: (key, values) => client.update(setting.resource, key, values, '*'),
@@ -65,7 +66,8 @@ export const useNotificationSetting = ({ setting, owner, recordKey, me }: Props)
   const labels = level === undefined ? undefined : views[setting.resource]?.fields[level]?.valueLabels
   const levels = level === undefined ? [] : (model.fields[level]?.enumValues ?? []).map((value) => ({ value, label: enumLabel(value, labels) }))
   return {
-    ready: !list.isPending,
+    // A failed read would show the create's values for what the reader chose, so the bell waits for a read that worked
+    ready: list.data !== undefined,
     levels,
     level: level === undefined ? undefined : valueOf(level),
     muted: setting.muted === undefined ? undefined : valueOf(setting.muted) === true,

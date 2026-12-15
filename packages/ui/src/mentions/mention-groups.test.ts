@@ -29,4 +29,9 @@ describe('mentionedGroups', () => {
     expect(mentionedGroups('mail me@here.example or @heretic', groups)).toEqual([])
     expect(mentionedGroups('nothing', [])).toEqual([])
   })
+
+  it('reads a key with a hyphen whole, not as a shorter key', () => {
+    const teams = [...groups, { key: 'here-team', label: 'Notify the team online' }]
+    expect(mentionedGroups('@here-other and @here-team', teams)).toEqual(['here-team'])
+  })
 })

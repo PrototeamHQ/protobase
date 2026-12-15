@@ -2062,9 +2062,10 @@ export type ReadPositionModel = {
 }
 
 /**
- * The resource that keeps each reader's own notification setting for a record: one record per reader and record, its
- * `.author()` the reader and `field` a relation to the record, holding a `level`, a `muted` flag, or both. The app reads
- * these records to decide whom it tells of a message.
+ * The resource that keeps each reader's own notification setting for a record: one record per reader and record, which
+ * its table keeps unique, its `.author()` the reader and `field` a relation to the record, holding a `level`, a `muted`
+ * flag, or both, each with a default or nullable when both are named. The app reads these records to decide whom it
+ * tells of a message.
  */
 export type NotificationSettingModel = {
   /** The setting resource, which has an `.author()` field. */
