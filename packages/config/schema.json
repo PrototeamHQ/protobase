@@ -1663,6 +1663,31 @@
                 }
               ]
             },
+            "invitationAppRoles": {
+              "description": "The app roles an invitation gives when its call names none, such as `['participant']`: the invite form starts with\nthem ticked. Each must be one a member can hold. Default none.",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/definitions/EnvValue"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            },
+            "sidebarInvite": {
+              "description": "An \"Invite people\" entry in the sidebar for the organization's owners and admins, which opens the invite form.",
+              "type": "boolean"
+            },
             "invitationDays": {
               "description": "How long an invitation works, in days. Default 7.",
               "anyOf": [

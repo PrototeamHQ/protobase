@@ -4,11 +4,13 @@ import { useState, type ReactNode } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession, type CurrentOrganization, type OrganizationMember, type RoleLabel } from '@protobase/client'
 import { ProfileMenu } from '../app-shell/profile-menu'
-import { AuthProvider } from '../auth/auth-provider'
+import { Sidebar } from '../app-shell/sidebar'
+import { AuthProvider, useAuth } from '../auth/auth-provider'
 import { InvitationPage } from './invitation-page'
 import { InvitationsPage } from './invitations-page'
 import { MembersPage } from './members-page'
 import { OrganizationsPage } from './organizations-page'
+import { useSidebarInvite } from './sidebar-invite'
 
 const meta = { title: 'Organizations', decorators: [(Story) => <div className="bg-surface"><Story /></div>] } satisfies Meta
 export default meta
@@ -115,30 +117,124 @@ export const MembersWithoutPresence: StoryObj = {
   },
 }
 
-type InviteArgs = { invite: Organizations['invite'] }
+type InviteArgs = { inviteMany: Organizations['inviteMany'] }
 
-/** Inviting someone as a manager's grant allows: Accountant, which she does not hold herself. Without mail the link shows. */
+const pendingTo = (email: string, appRoles: string[]) => ({ id: `i-${email}`, email, role: 'member' as const, appRoles, status: 'pending', expiresAt: '2026-10-17T09:00:00.000Z' })
+
+/**
+ * Inviting several people at once as a manager's grant allows: Accountant, which she does not hold herself. Without
+ * mail each link shows; a refused address stays in the box with why.
+ */
 export const InviteWithGrantedRole: StoryObj<InviteArgs> = {
   tags: ['play'],
   args: {
-    invite: fn(async (_organizationId: string, input: { email: string }) => ({
-      invitation: { id: 'i1', email: input.email, role: 'member' as const, appRoles: ['accountant'], status: 'pending', expiresAt: '2026-10-17T09:00:00.000Z' },
-      link: 'https://erp.example.com/-/invitation?token=i1.signature',
+    inviteMany: fn(async (_organizationId: string, input: { emails: string[]; appRoles?: string[] }) => ({
+      invited: input.emails.filter((email) => email !== 'sanne@acme.example').map((email) => ({ invitation: pendingTo(email, input.appRoles ?? []), link: `https://erp.example.com/-/invitation?token=${email}.signature` })),
+      failed: [{ email: 'sanne@acme.example', code: 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION', message: 'User is already a member of this organization' }],
     })),
   },
   render: (args) => (
-    <WithSession session={sessionWith({ invitations: async () => [], invite: args.invite })}>
+    <WithSession session={sessionWith({ invitations: async () => [], inviteMany: args.inviteMany })}>
       <InvitationsPage current={{ ...sanneAsAdmin, appRoles: ['manager'] }} />
     </WithSession>
   ),
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await userEvent.type(await canvas.findByLabelText('Email'), 'jan@ledger.example')
+    await userEvent.type(await canvas.findByLabelText('Email addresses'), 'jan@ledger.example, sanne@acme.example{enter}kim@ledger.example')
     expect(canvas.getByRole('checkbox', { name: 'Sales' })).toHaveClass('opacity-60')
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Accountant' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Invite 3' }))
+    expect(args.inviteMany).toHaveBeenCalledWith('org-acme', { emails: ['jan@ledger.example', 'sanne@acme.example', 'kim@ledger.example'], role: 'member', appRoles: ['accountant'] })
+    await canvas.findByText('https://erp.example.com/-/invitation?token=jan@ledger.example.signature')
+    expect(canvas.getByText('https://erp.example.com/-/invitation?token=kim@ledger.example.signature')).toBeVisible()
+    expect(canvas.getByText(/already a member/)).toBeVisible()
+    expect(canvas.getByLabelText('Email addresses')).toHaveValue('sanne@acme.example')
+  },
+}
+
+/** The app names the app roles an invitation starts with: the form starts with them ticked, and goes back to them after a send. */
+export const InviteWithStartingRoles: StoryObj<InviteArgs> = {
+  tags: ['play'],
+  args: { inviteMany: fn(async (_organizationId: string, input: { emails: string[] }) => ({ invited: input.emails.map((email) => ({ invitation: pendingTo(email, ['sales']) })), failed: [] })) },
+  render: (args) => {
+    const session = sessionWith({ invitations: async () => [], inviteMany: args.inviteMany })
+    const withStartingRoles: AuthSession = { ...session, status: async () => ({ ...(await session.status()), organizations: { create: 'everyone', roles, invitationAppRoles: ['sales'] } }) }
+    return (
+      <WithSession session={withStartingRoles}>
+        <InvitationsPage current={sanneAsAdmin} />
+      </WithSession>
+    )
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Sales' })).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Sales' }))
+    await userEvent.type(canvas.getByLabelText('Email addresses'), 'jan@ledger.example')
     await userEvent.click(canvas.getByRole('button', { name: 'Invite' }))
-    expect(args.invite).toHaveBeenCalledWith('org-acme', { email: 'jan@ledger.example', role: 'member', appRoles: ['accountant'] })
-    await canvas.findByText('https://erp.example.com/-/invitation?token=i1.signature')
+    expect(args.inviteMany).toHaveBeenCalledWith('org-acme', { emails: ['jan@ledger.example'], role: 'member', appRoles: [] })
+    await canvas.findByText(/jan@ledger.example/)
+    expect(canvas.getByRole('checkbox', { name: 'Sales' })).toHaveAttribute('aria-checked', 'true')
+  },
+}
+
+// The sidebar with the app's "Invite people" entry, as the app draws it, and the dialog it opens.
+const SidebarWithInvite = ({ current }: { current: CurrentOrganization }) => {
+  const invite = useSidebarInvite('', current)
+  // Says when the app's settings have loaded, which the entry follows
+  const loaded = Boolean(useAuth().organizations)
+  return (
+    <div className="flex h-screen">
+      <Sidebar mode="text-small" activeItem="" groups={invite.groups} />
+      {invite.dialog}
+      {loaded && <p className="p-4">Settings loaded</p>}
+    </div>
+  )
+}
+
+/** A session of an app that turns on the sidebar's "Invite people". */
+const withSidebarInvite = (organizations: Partial<Organizations>): AuthSession => {
+  const session = sessionWith(organizations)
+  return { ...session, status: async () => ({ ...(await session.status()), organizations: { create: 'everyone', roles, sidebarInvite: true } }) }
+}
+
+/**
+ * "Invite people" in the sidebar for an admin: a link to the invitations page, for a new tab, which a plain click opens
+ * as a dialog over the page instead; a member gets no entry.
+ */
+export const SidebarInvite: StoryObj<InviteArgs> = {
+  tags: ['play'],
+  args: { inviteMany: fn(async (_organizationId: string, input: { emails: string[] }) => ({ invited: input.emails.map((email) => ({ invitation: pendingTo(email, []) })), failed: [] })) },
+  render: (args) => (
+    <WithSession session={withSidebarInvite({ inviteMany: args.inviteMany })}>
+      <SidebarWithInvite current={sanneAsAdmin} />
+    </WithSession>
+  ),
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const entry = await canvas.findByRole('link', { name: 'Invite people' })
+    expect(entry).toHaveAttribute('href', '/-/organization/invitations')
+    await userEvent.click(entry)
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Invite people' }))
+    await userEvent.type(dialog.getByLabelText('Email addresses'), 'jan@ledger.example kim@ledger.example')
+    await userEvent.click(dialog.getByRole('button', { name: 'Invite 2' }))
+    expect(args.inviteMany).toHaveBeenCalledWith('org-acme', { emails: ['jan@ledger.example', 'kim@ledger.example'], role: 'member', appRoles: [] })
+    await userEvent.click(dialog.getByRole('button', { name: 'Close' }))
+    expect(within(document.body).queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** A member of the organization, who cannot invite, gets no "Invite people". */
+export const SidebarInviteForAMember: StoryObj = {
+  tags: ['play'],
+  render: () => (
+    <WithSession session={withSidebarInvite({})}>
+      <SidebarWithInvite current={{ ...sanneAsAdmin, role: 'member' }} />
+    </WithSession>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText('Settings loaded')
+    expect(canvas.queryByRole('link', { name: 'Invite people' })).toBeNull()
   },
 }
 

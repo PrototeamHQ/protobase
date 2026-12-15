@@ -71,9 +71,10 @@ export type SetupStatus = {
   /**
    * With organizations: who may create them, and every role with its label, `membership` for those a member can hold;
    * what the app calls an organization, and the line under the title of the screen where someone names their first one,
-   * when it sets them.
+   * when it sets them; the app roles an invitation starts with, and whether the sidebar has "Invite people", when it
+   * sets them.
    */
-  organizations?: { create: 'admins' | 'everyone'; roles: RoleLabel[]; names?: { singular: string; plural: string }; createDescription?: string }
+  organizations?: { create: 'admins' | 'everyone'; roles: RoleLabel[]; names?: { singular: string; plural: string }; createDescription?: string; invitationAppRoles?: string[]; sidebarInvite?: true }
   anonymous?: boolean
   mcp?: { url: string }
   /** People may make personal access tokens for their scripts, on the account page. */

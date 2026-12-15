@@ -49,6 +49,12 @@ export type InvitationPreview = {
 /** What inviting gives back: the invitation, and its link when the server cannot email it. */
 export type InvitationSent = { invitation: OrganizationInvitation; link?: string }
 
+/** An address inviting could not reach, with the server's reason, such as that it is a member already. */
+export type InvitationRefused = { email: string; code: string; message: string }
+
+/** What inviting several addresses gives back: each invitation made, and each address refused. */
+export type InvitationsSent = { invited: InvitationSent[]; failed: InvitationRefused[] }
+
 type RawMember = { id: string; userId: string; role: string; appRoles?: unknown; createdAt: string; user: { name?: string; email: string } }
 type RawInvitation = { id: string; email: string; role: string; appRoles?: unknown; status: string; expiresAt: string; link?: string; organizationName?: string }
 
@@ -151,6 +157,15 @@ export const organizationsClient = (client: BetterAuthClient, refreshToken: () =
     invite: async (organizationId: string, input: { email: string; role: OrganizationRole; appRoles: string[] }): Promise<InvitationSent> => {
       const raw = await call<RawInvitation>('/organization/invite-member', 'Could not send the invitation', { body: { organizationId, ...input } })
       return { invitation: invitation(raw), ...(raw.link && { link: raw.link }) }
+    },
+
+    /**
+     * Invites several addresses with the same roles in one call, up to 100; `appRoles` left out gives the app's
+     * `invitationAppRoles`. An address refused, such as one that is a member already, leaves the others invited.
+     */
+    inviteMany: async (organizationId: string, input: { emails: string[]; role: OrganizationRole; appRoles?: string[] }): Promise<InvitationsSent> => {
+      const raw = await call<{ invited: RawInvitation[]; failed: InvitationRefused[] }>('/organization/invite-members', 'Could not send the invitations', { body: { organizationId, ...input } })
+      return { invited: raw.invited.map((sent) => ({ invitation: invitation(sent), ...(sent.link && { link: sent.link }) })), failed: raw.failed }
     },
 
     /** Sends an invitation again with a new link, which voids the earlier one. */

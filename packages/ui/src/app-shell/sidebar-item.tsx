@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { Tooltip } from '../primitives/tooltip'
+import { inApp } from './breadcrumb'
 import type { NavItem } from './nav'
 import { isTextMode, showsLabelInline, type SidebarMode } from './sidebar-mode'
 
@@ -19,7 +20,17 @@ export const SidebarItem = ({ item, mode, active, onNavigate, className }: Sideb
   const Icon = item.icon
   const button = (
     <a
-      onClick={onNavigate && ((event) => { event.preventDefault(); onNavigate(item.href ?? `#${item.id}`) })}
+      onClick={(event) => {
+        if (item.onOpen) {
+          if (!inApp(event)) return
+          event.preventDefault()
+          item.onOpen()
+          return
+        }
+        if (!onNavigate) return
+        event.preventDefault()
+        onNavigate(item.href ?? `#${item.id}`)
+      }}
       href={item.href ?? `#${item.id}`}
       aria-label={item.problem ? `${item.label}: ${item.problem}` : item.label}
       aria-current={active ? 'page' : undefined}

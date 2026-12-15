@@ -28,6 +28,13 @@ export type OrganizationsOptions = {
   names?: OrganizationNames
   /** A line under the title of the screen where someone names their first organization, such as what one is for. */
   createDescription?: string
+  /**
+   * The app roles an invitation gives when its call names none, such as `['participant']`: the invite form starts with
+   * them ticked. Each must be one a member can hold. Default none.
+   */
+  invitationAppRoles?: string[]
+  /** An "Invite people" entry in the sidebar for the organization's owners and admins, which opens the invite form. */
+  sidebarInvite?: boolean
   /** How long an invitation works, in days. Default 7. */
   invitationDays?: number
   /** The most members an organization can have. Default 1000. */
@@ -55,6 +62,7 @@ export type OrganizationsOptions = {
 export type ResolvedOrganizations = {
   definitions: RoleDefinitions
   creatorAppRoles: string[]
+  invitationAppRoles: string[]
   create: 'admins' | 'everyone'
   invitationExpiresIn: number
   membershipLimit: number
@@ -83,6 +91,9 @@ export const resolveOrganizations = (options: OrganizationsOptions, definitions:
   const creatorAppRoles = options.creatorAppRoles === undefined || options.creatorAppRoles === 'all' ? holdable : options.creatorAppRoles
   const unknown = creatorAppRoles.find((name) => !holdable.includes(name))
   if (unknown !== undefined) throw new AppError(`creatorAppRoles names "${unknown}", which a member cannot hold: ${holdable.join(', ')}`)
+  const invitationAppRoles = [...new Set(options.invitationAppRoles ?? [])]
+  const notHoldable = invitationAppRoles.find((name) => !holdable.includes(name))
+  if (notHoldable !== undefined) throw new AppError(`organizations.invitationAppRoles names "${notHoldable}", which a member cannot hold: ${holdable.join(', ')}`)
   const names = options.names
   if (names !== undefined && (typeof names.singular !== 'string' || names.singular.trim() === '' || typeof names.plural !== 'string' || names.plural.trim() === '')) {
     throw new AppError('organizations.names needs a singular and a plural, such as { singular: "Workspace", plural: "Workspaces" }')
@@ -97,6 +108,7 @@ export const resolveOrganizations = (options: OrganizationsOptions, definitions:
   return {
     definitions,
     creatorAppRoles,
+    invitationAppRoles,
     create: options.create ?? 'admins',
     invitationExpiresIn: Math.round(days * 24 * 60 * 60),
     membershipLimit: options.membershipLimit ?? 1000,

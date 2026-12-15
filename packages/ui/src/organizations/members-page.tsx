@@ -12,13 +12,10 @@ import { StatusMark } from '../status/status-mark'
 import { Button } from '../primitives/button'
 import { Spinner } from '../primitives/spinner'
 import { AppRolesPicker } from './app-roles-picker'
-import { grantableRoles, organizationRoleLabel } from './organization-paths'
+import { assignableOrganizationRoles, grantableRoles, organizationRoleLabel } from './organization-paths'
 import { useAction } from './use-action'
 import { text } from './messages'
 import { useOrganizationText } from './organization-word'
-
-/** The organization roles the person may set: owners every one, admins those below owner. */
-export const assignableOrganizationRoles = (current?: CurrentOrganization): OrganizationRole[] => (current?.role === 'owner' ? ['owner', 'admin', 'member'] : ['admin', 'member'])
 
 const MemberRow = ({ member, current, status, presence, onChanged }: { member: OrganizationMember; current: CurrentOrganization; status?: PersonStatus | undefined; presence?: Presence | undefined; onChanged: () => void }) => {
   const { session, organizations } = useAuth()

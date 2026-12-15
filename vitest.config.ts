@@ -139,6 +139,7 @@ const snapshotIsolated = [
   'packages/server/tests/notifications-session-revoke-others.test.ts',
   'packages/server/tests/notifications-session-shared-token.test.ts',
   'packages/server/tests/organization-invitations.test.ts',
+  'packages/server/tests/organization-invite-many.test.ts',
   'packages/server/tests/organization-members-leaving.test.ts',
   'packages/server/tests/organization-members.test.ts',
   'packages/server/tests/organization-own-invitations.test.ts',
