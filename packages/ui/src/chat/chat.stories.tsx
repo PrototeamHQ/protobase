@@ -67,7 +67,7 @@ export const ComposerSends: StoryObj = {
     const box = canvas.getByRole('textbox', { name: 'Message' })
     expect(canvas.getByRole('button', { name: 'Send' })).toBeDisabled()
     await userEvent.type(box, '  How many orders?  {Enter}')
-    expect(send).toHaveBeenCalledWith('How many orders?', [])
+    expect(send).toHaveBeenCalledWith('How many orders?', [], [])
     expect(box).toHaveValue('')
   },
 }
