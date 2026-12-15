@@ -1631,6 +1631,14 @@ export type NavRecentModel = {
    * counted once as the app opens and after the relay reconnects, then kept by the relay's notices without reading.
    */
   unread?: true
+  /**
+   * What each record's row shows after its title: a tree of layout blocks, written in JSX, drawn once per row with that
+   * row's record as `@root`, such as `<Field source="status" label={false} />`. It holds only `Field`, `Show`, `Text`
+   * and `Row`, and reads only the record's own fields, which the sidebar's list read selects. The server checks it
+   * against the resource when it starts and prunes it for each caller. See
+   * [Sidebar](docs/website/src/content/docs/reference/sidebar.md#row-content).
+   */
+  row?: BlockElementModel
 }
 
 /**

@@ -22,6 +22,11 @@ describe('recentRequest', () => {
     expect(recentRequest(model, derived, { limit: 5 }).fields).toEqual(['id', 'name', 'state'])
   })
 
+  it("asks for the fields the group's row tree reads, so its rows need no read of their own", () => {
+    const row = { type: 'Row', props: {}, children: [{ type: 'Field', props: { source: 'state', label: false }, children: [] }, { type: 'Text', props: {}, children: ['{{@root.name}}'] }] }
+    expect(recentRequest(model, view, { limit: 5, row }).fields).toEqual(['id', 'name', 'state'])
+  })
+
   it('uses the configured filter, order and limit', () => {
     expect(recentRequest(model, view, { ...recent, filter: 'state != "stopped"', orderBy: 'name desc', limit: 5 })).toMatchObject({ filter: 'state != "stopped"', orderBy: 'name desc', pageSize: 5 })
   })
@@ -40,6 +45,11 @@ describe('recentRecords', () => {
       { id: 's2', label: 'worker', href: '/admin/services/s2', status: { label: 'deploying', tone: 'warning', pulse: true }, active: true },
       { id: 's/3', label: 's/3', href: '/admin/services/s%2F3', status: { label: 'paused', tone: 'neutral', pulse: false }, active: false },
     ])
+  })
+
+  it("gives each record what the group's row shows for it, by its row and key", () => {
+    const records = recentRecords(model, view, { limit: 3 }, rows, '/admin', undefined, stored, (row, key) => `${key}: ${String(row.state)}`)
+    expect(records.map((record) => record.content)).toEqual(['s1: running', 's2: deploying', 's/3: paused'])
   })
 
   it("titles each record for the reader by the view's derived title", () => {

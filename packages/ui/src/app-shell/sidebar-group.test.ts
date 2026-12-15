@@ -21,6 +21,15 @@ describe('SidebarGroup', () => {
     expect(html).not.toContain('data-tone')
   })
 
+  it('draws what a record shows after its title inside its link, describing the link for screen readers', () => {
+    const html = render([{ id: 'dm1', label: 'Ann', href: '/channels/dm1', content: createElement('span', null, 'Online, Busy'), active: false }])
+    const row = rowOf(html, 'dm1')
+    const described = row.match(/aria-describedby="([^"]+)"/)![1]
+    expect(row).toContain(`id="${described}"`)
+    expect(row).toMatch(/<span class="truncate">Ann<\/span><span id="[^"]+"[^>]*><span>Online, Busy<\/span><\/span>/)
+    expect(rowOf(render([{ id: 'general', label: 'general', href: '/channels/general', active: false }]), 'general')).not.toContain('aria-describedby')
+  })
+
   it('draws a record with a status with its dot, named in its label', () => {
     const html = render([{ id: 'o1', label: 'SO-1042', href: '/orders/o1', status: { label: 'picking', tone: 'warning', pulse: true }, active: false }])
     expect(html).toContain('aria-label="SO-1042, picking"')

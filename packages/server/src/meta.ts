@@ -20,6 +20,7 @@ import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
+import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
@@ -155,7 +156,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       functions,
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
-    const withBlocks = views.map((view) => withRecordBlocks(view, callerAccess))
+    const withBlocks = views.map((view) => withNavRow(withRecordBlocks(view, callerAccess), callerAccess))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined

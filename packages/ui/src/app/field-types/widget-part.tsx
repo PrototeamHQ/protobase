@@ -6,7 +6,7 @@ import { text } from './messages'
 
 type WidgetPartProps = {
   shown: ShownWidget
-  part: 'display' | 'cell' | 'editor'
+  part: 'display' | 'cell' | 'row' | 'editor'
   field: FieldModel
   value: unknown
   /** The built-in rendering: drawn when the field type has no such part, and when it throws. */
@@ -19,6 +19,7 @@ type WidgetPartProps = {
 const partOf = ({ shown, part, field, value, onChange, invalid = false }: Omit<WidgetPartProps, 'fallback'>) => {
   const { widget, props } = shown
   const shared = { field, value: value ?? null, props }
+  if (part === 'row') return widget.row && <widget.row {...shared} />
   if (part !== 'editor') {
     const Show = part === 'cell' ? (widget.cell ?? widget.display) : widget.display
     return <Show {...shared} />

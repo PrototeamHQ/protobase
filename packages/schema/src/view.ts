@@ -135,10 +135,14 @@ export class ViewBuilder<R extends {
    * [Sidebar](docs/website/src/content/docs/reference/sidebar.md#recent-records)), and `tenant: 'current'` opens it on the
    * caller's own tenant (see [The current organization](docs/website/src/content/docs/reference/sidebar.md#the-current-organization)),
    * `create` links to the create form under it (see [Create link](docs/website/src/content/docs/reference/sidebar.md#create-link)),
-   * and `start` names the record the app opens at `/` (see [Start record](docs/website/src/content/docs/reference/sidebar.md#start-record)).
+   * `start` names the record the app opens at `/` (see [Start record](docs/website/src/content/docs/reference/sidebar.md#start-record)),
+   * and `recent.row` what each record's row shows after its title (see [Row content](docs/website/src/content/docs/reference/sidebar.md#row-content)).
    */
   nav(nav: NavInput<R>) {
-    return this.next({ nav })
+    const row = nav.recent?.row
+    if (row === undefined) return this.next({ nav })
+    if (typeof row !== 'object' || row === null || typeof row.type !== 'string' || !Array.isArray(row.children)) throw new Error('nav.recent.row takes one layout element, such as <Field source="status" label={false} />')
+    return this.next({ nav: { ...nav, recent: { ...nav.recent!, row: structuredClone(row) } } })
   }
 
   /** A line under the list's title. */

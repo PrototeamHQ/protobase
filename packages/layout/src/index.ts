@@ -139,6 +139,7 @@ export { fillComponentReads, fillProps, scopeLookup, scopeValue, type ValueFrame
 export { conditionProblems, conditionReadable } from './check-condition'
 export { prunePage, type CallerAccess } from './prune-page'
 export { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
+export { navRowBlocks, navRowFields, navRowFindings, pruneNavRow } from './nav-row'
 export { compileReadPlan, type ReadPlanInput } from './compile-read-plan'
 export { elementAt, pointerOf } from './element-at'
 export { planReadId, type PlanRead, type PlanReadKind, type PlanReadPart, type PlanSplit, type ReadPlan, type FunctionRead, type UnplannedBlock } from './read-plan'

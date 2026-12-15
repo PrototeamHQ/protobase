@@ -13,8 +13,8 @@ export const markRecords = (records: NavRecord[], marks: Record<string, ShownMar
     return mark ? { ...record, mark } : record
   })
 
-// The words of a mark's person: online or away, then busy or do not disturb and their text, of a status that holds now.
-const personWords = (person: ShownMark['person']) => {
+/** The words of a mark's person: online or away, then busy or do not disturb and their text, of a status that holds now. */
+export const personWords = (person: ShownMark['person']) => {
   if (!person) return []
   const held = heldStatus(person.status)
   return [person.presence && text(person.presence), held && held.availability !== 'automatic' ? availabilityLabel(held.availability) : undefined, held?.text ?? undefined]

@@ -18,14 +18,19 @@ export type FieldWidgetEditorProps<V = unknown, P = Record<string, JsonValue>> =
 /**
  * A field type a plugin registers in `definePlugin({ fields: { rating: ... } })`, which a view chooses for a field with
  * `r.score.widget('rating', props)`: the storage types it shows (`of`), how it shows a value on record pages, cards and
- * page blocks (`display`), how it edits one on forms (`editor`; else the built-in input) and in a table (`cell`; else
- * `display`). On a field of another storage type, and when it throws, the field shows as it would without it.
+ * page blocks (`display`), how it edits one on forms (`editor`; else the built-in input), in a table (`cell`; else
+ * `display`) and in a sidebar row (`row`; else as plain text). On a field of another storage type, and when it throws, the field shows as it would without it.
  */
 export type FieldWidget = {
   of: FieldType[]
   display: ComponentType<FieldWidgetProps<any, any>>
   editor?: ComponentType<FieldWidgetEditorProps<any, any>>
   cell?: ComponentType<FieldWidgetProps<any, any>>
+  /**
+   * How it shows in a sidebar row (`nav.recent.row`): inside the row's link, on one line, with no link of its own;
+   * else the value as plain text.
+   */
+  row?: ComponentType<FieldWidgetProps<any, any>>
   /** Takes the whole row of a form and a record's fields, as a text of several lines does. */
   wide?: boolean
 }
