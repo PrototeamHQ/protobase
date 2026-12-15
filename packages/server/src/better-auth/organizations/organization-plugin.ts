@@ -51,8 +51,8 @@ export type OrganizationPluginInput = {
 /**
  * Better Auth's organization plugin as Protobase uses it: organization roles `owner`, `admin` and `member` with Better
  * Auth's own access control, app roles on members and invitations, ids from `generateId`, creators holding
- * `creatorAppRoles`, invitations checked against what the inviter may give and mailed with a signed link, and the
- * project's hooks after Protobase's.
+ * `creatorAppRoles`, invitations giving `invitationAppRoles` when the call names none, checked against what the
+ * inviter may give and mailed with a signed link, and the project's hooks after Protobase's.
  */
 export const organizationPlugin = ({ resolved, secret, mail, context, names }: OrganizationPluginInput) => {
   const { definitions } = resolved
@@ -63,11 +63,15 @@ export const organizationPlugin = ({ resolved, secret, mail, context, names }: O
     afterCreateOrganization: async ({ organization, member }) => {
       await resolved.options.onCreated?.({ organization: organization as StoredOrganization, member: { ...(member as StoredMember), appRoles: parseAppRoles((member as { appRoles?: unknown }).appRoles) } })
     },
+    // A call that names no app roles gives `invitationAppRoles`, checked as any it names would be.
     beforeCreateInvitation: async ({ invitation, inviter }) => {
+      const named = invitation.appRoles !== undefined && invitation.appRoles !== null
+      const appRoles = named ? parseAppRoles(invitation.appRoles) : resolved.invitationAppRoles
       const membership = await findMember((await context()).adapter, { organizationId: invitation.organizationId, userId: inviter.id })
       const held = effectiveRoles(globalRoles(inviter.role as string | null | undefined), membership?.appRoles)
-      const refusal = checkAppRoleChange({ held, before: [], after: parseAppRoles(invitation.appRoles), definitions })
+      const refusal = checkAppRoleChange({ held, before: [], after: appRoles, definitions })
       if (refusal) throw new APIError(refusal.status, { code: refusal.code, message: refusal.message })
+      return named ? undefined : { data: { appRoles } }
     },
     afterRemoveMember: async ({ member, user }) => {
       // Better Auth leaves the organization active on the removed person's other sessions; their next token would

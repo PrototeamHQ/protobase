@@ -70,6 +70,8 @@ export const statusRoute = (auth: AdminAuth, { anonymous = false, plugins = [], 
           roles: roleLabels(auth.roleDefinitions),
           ...(auth.organizations.options.names && { names: auth.organizations.options.names }),
           ...(auth.organizations.options.createDescription && { createDescription: auth.organizations.options.createDescription }),
+          ...(auth.organizations.invitationAppRoles.length > 0 && { invitationAppRoles: auth.organizations.invitationAppRoles }),
+          ...(auth.organizations.options.sidebarInvite && { sidebarInvite: true }),
         },
       }),
     })

@@ -34,6 +34,7 @@ import { PresenceProvider } from '../presence/presence-provider'
 import { RelayProvider } from '../relay/relay-provider'
 import { firstOrganizationPath, invitationsPath, isFirstOrganizationPath, managesOrganization, membersPath, organizationMenuItems, organizationPageTitle, organizationPath, organizationsPath } from '../organizations/organization-paths'
 import { useOrganizationText } from '../organizations/organization-word'
+import { useSidebarInvite } from '../organizations/sidebar-invite'
 import { reopenIn, useOrganizations } from '../organizations/use-organizations'
 import { actingUser } from '../roles/acting-user'
 import { useActiveRole } from '../roles/use-active-role'
@@ -166,7 +167,9 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // Data from the start cache shows muted, with a spinner by the title, until it is fetched again
   const restored = useRestoredState()
   useLiveUpdates(meta)
-  const groups = inOrganization ? navFromMeta(meta, basePath, recent) : []
+  // With `sidebarInvite`, the organization's owners and admins get "Invite people" after the app's entries
+  const sidebarInvite = useSidebarInvite(basePath, current)
+  const groups = inOrganization ? [...navFromMeta(meta, basePath, recent), ...sidebarInvite.groups] : []
   // The start record is the organization's own: only this page load's answer names it, as the start cache's may be from
   // before a switch; when that answer cannot be read, `/` opens the first sidebar entry.
   const startOrganization = !organizationSettings || !user ? '' : organizations.fresh ? (current?.organization?.id ?? '') : organizations.failed ? null : undefined
@@ -382,6 +385,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
           {status.dialog}
           {meta.calls && user && !staff && <CallRings />}
           {signOutDialog}
+          {sidebarInvite.dialog}
         </>
       }
       rightPanel={(RightPanel || assistantPanel) && <>{RightPanel && <CustomBoundary name="shell.rightPanel" fallback={null}><RightPanel /></CustomBoundary>}{assistantPanel}</>}

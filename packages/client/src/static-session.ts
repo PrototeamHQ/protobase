@@ -113,6 +113,7 @@ export const createStaticSession = (token: string, user: AuthUser = { id: 'token
     transferOwnership: unsupported('hand an organization over'),
     invitations: async () => [],
     invite: unsupported('invite people'),
+    inviteMany: unsupported('invite people'),
     resend: unsupported('invite people'),
     revoke: unsupported('revoke an invitation'),
     myInvitations: async () => [],

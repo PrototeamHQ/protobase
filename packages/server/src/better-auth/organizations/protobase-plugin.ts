@@ -1,18 +1,20 @@
 import type { BetterAuthPlugin } from 'better-auth'
 import { invitationLinkHook } from '../invitations/invitation-link-hook'
 import { invitationEndpoints } from './invitation-endpoints'
+import { inviteManyEndpoint } from './invite-many-endpoint'
 import { memberEndpoints } from './member-endpoints'
 import type { ResolvedOrganizations } from './options'
 import { peopleEndpoint } from './people-endpoint'
 
 /**
- * Protobase's endpoints beside Better Auth's organization plugin: accepting invitations signed in, app roles, handing
- * ownership over, the people of the organization one works in for its members, and finding organizations for people
- * with a global role. Without a mailer, whoever invites gets the link in the answer.
+ * Protobase's endpoints beside Better Auth's organization plugin: inviting several addresses at once, accepting
+ * invitations signed in, app roles, handing ownership over, the people of the organization one works in for its
+ * members, and finding organizations for people with a global role. Without a mailer, whoever invites gets the link
+ * in the answer.
  */
 export const protobaseOrganizationPlugin = ({ resolved, mail }: { resolved: ResolvedOrganizations; mail: boolean }) =>
   ({
     id: 'protobase-organizations',
-    endpoints: { ...invitationEndpoints({ resolved }), ...memberEndpoints({ resolved }), peopleEndpoint },
+    endpoints: { ...invitationEndpoints({ resolved }), ...inviteManyEndpoint({ resolved, mail }), ...memberEndpoints({ resolved }), peopleEndpoint },
     hooks: { after: mail ? [] : [invitationLinkHook(['/organization/invite-member'], resolved.invitationUrl)] },
   }) satisfies BetterAuthPlugin

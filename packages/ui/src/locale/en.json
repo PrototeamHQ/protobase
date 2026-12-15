@@ -2204,7 +2204,16 @@
     "until": "Until {date}",
     "sendAgain": "Send again",
     "revoke": "Revoke",
-    "passLinkOn": "This app cannot send email, so pass this link on yourself. It works once, until the invitation expires: {link}"
+    "passLinkOn": "This app cannot send email, so pass this link on yourself. It works once, until the invitation expires: {link}",
+    "emails": "Email addresses",
+    "emailsPlaceholder": "name@example.com, another@example.com",
+    "inviteCount": "Invite {count}",
+    "results": "Invitations sent",
+    "invited": "{email} invited",
+    "refused": "{email} not invited: {reason}",
+    "notAnAddress": "not an email address",
+    "alreadyMember": "already a member",
+    "alreadyInvited": "already invited"
   },
   "lists": {
     "showMore": "Show more"
@@ -2318,7 +2327,7 @@
     "signInAsToJoin": "Sign in as {email} to join",
     "otherAddress": "This invitation is for {invited}, and you are signed in as {signedIn}.",
     "signOutToAccept": "Sign out to accept it",
-    "inviteSomeone": "Invite someone",
+    "invitePeople": "Invite people",
     "inviteDescription": "They get an email with a link to join, or to make an account first. You can give the app roles you hold, and those your roles grant.",
     "organizationRole": "{word} role",
     "peopleInvited": "People invited to {organization}.",
@@ -2381,7 +2390,8 @@
     "expires": "Expires {date}",
     "invitationsNotLoaded": "Your invitations did not load",
     "invitationsNotLoadedHelp": "Check your connection, then try again.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "close": "Close"
   },
   "plugins": {
     "loading": "Loading",

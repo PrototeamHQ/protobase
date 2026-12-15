@@ -36,6 +36,11 @@ export type NavItem = {
   create?: { label: string; href: string }
   /** Why the entry cannot open what it names right now, such as another API that does not answer; marked beside it. */
   problem?: string
+  /**
+   * Opens what the entry names over the page on a plain click, such as a form in a dialog, in place of following
+   * `href`; a middle click or one with a modifier key still opens `href` in a new tab or window.
+   */
+  onOpen?: () => void
 }
 /** A group of sidebar entries; an empty `label` shows them without a heading. */
 export type NavGroup = { label: string; items: NavItem[] }
