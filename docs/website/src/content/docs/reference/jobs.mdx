@@ -58,7 +58,7 @@ await enqueueJob(db, 'send-invoice', { invoiceId: 7 }, { delay: '5 minutes', key
 
 A job this process enqueues starts at once when this process runs its jobs, and one enqueued in a transaction starts once that transaction commits, never when it rolls back. It wakes one of the job's `concurrency` workers for each job it enqueued, so `enqueueMany` starts up to `concurrency` of them at once, and the other workers keep to their poll. A job enqueued by another process, or from SQL, is picked up within the poll interval, 2 seconds, and so is one enqueued in a transaction of a Kysely instance the app built itself rather than its `db`.
 
-Each worker takes one job per poll, so a queue that fills faster drains one job per worker every 2 seconds at first. Once the queue maintenance, about every minute, counts more jobs ready than the job's `concurrency`, a worker that found a job fetches the next one at once, until a fetch finds none: a backlog then drains as fast as its jobs run.
+Each worker takes one job per fetch. A worker that found a job fetches the next one as soon as that job ends, until a fetch finds none, and then keeps to its poll: a backlog drains as fast as its jobs run, an ordered group's one after another in order.
 
 ### From SQL
 
