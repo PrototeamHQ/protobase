@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Field, Row, Text } from '@protobase/layout'
 import type { NavRecentModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { recentMarks, recentRecords, recentRequest, recentRowDiffers } from './nav-recent'
 import { recordTitleOf } from './titles/record-title-of'
@@ -23,7 +24,7 @@ describe('recentRequest', () => {
   })
 
   it("asks for the fields the group's row tree reads, so its rows need no read of their own", () => {
-    const row = { type: 'Row', props: {}, children: [{ type: 'Field', props: { source: 'state', label: false }, children: [] }, { type: 'Text', props: {}, children: ['{{@root.name}}'] }] }
+    const row = Row({ children: [Field({ source: 'state', label: false }), Text({ children: '{{@root.name}}' })] })
     expect(recentRequest(model, view, { limit: 5, row }).fields).toEqual(['id', 'name', 'state'])
   })
 
