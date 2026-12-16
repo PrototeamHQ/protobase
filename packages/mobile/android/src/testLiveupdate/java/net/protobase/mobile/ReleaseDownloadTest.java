@@ -170,6 +170,25 @@ public class ReleaseDownloadTest {
     }
 
     @Test
+    public void downloadsAShellReleaseFromASiteFollowingItsRedirectsWithinTheSiteAlone() throws Exception {
+        ReleaseBinary host = new ReleaseBinary(TestRelease.APP_ID, null, null);
+        TestRelease release = TestRelease.shell(KEY, new long[] { 6, 0 }, NEW, TestRelease.APP_ID);
+        server.serveSite(release, TestRelease.APP_ID);
+        String page = "releases/" + release.bundleId + "/index.html";
+        server.site.put("releases/" + release.bundleId + "/", server.site.remove(page));
+        server.siteRedirects.put(page, server.siteUrl() + "/releases/" + release.bundleId + "/");
+        ReleaseDownload download = new ReleaseDownload(ReleaseLocation.site(server.siteUrl()), KEY.getPublic(), host);
+        assertArrayEquals(new long[] { 6, 0 }, download.download(release.bundleId, dir, OwnFiles.NONE, BUILT_IN, ReleaseOrder.NONE).order);
+        assertTrue(server.asked.contains("site:assets/a.js"));
+        BundleCheck.check(dir, release.bundleId, KEY.getPublic(), host);
+        for (String target : new String[] { "http://localhost:1/site/x", server.siteUrl() + "/../releases/x", server.url() + "/x" }) {
+            File other = temp.newFolder();
+            server.siteRedirects.put(page, target);
+            refused("the server answered 308 for index.html", () -> download.download(release.bundleId, other, OwnFiles.NONE, BUILT_IN, ReleaseOrder.NONE));
+        }
+    }
+
+    @Test
     public void followsNoRedirect() throws Exception {
         TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
         server.serve(release);

@@ -2,10 +2,12 @@ import Foundation
 
 /**
  * The live updater for a host's own native views, which serve the shell's files themselves rather than through
- * Capacitor's web view (GuardedLiveUpdatePlugin's target). The same guard takes every release (LiveUpdateGuard): the
- * statement, key, binary and order checks, and the download. What differs is the swap: the host reads `currentFiles`,
- * the folder it serves, starts a `check`, which sets a new release next and says so, and calls `swap` when it is ready
- * to serve that release, such as before it opens a view. Nothing else changes which files it serves.
+ * Capacitor's web view (GuardedLiveUpdatePlugin's target). They take Protobase's shell release from the static site
+ * that serves it (ReleasePointer, ReleaseLocation.site), signed for the host's app id alone and for every binary of it,
+ * through the same guard as every release (LiveUpdateGuard): the statement, key, app and order checks, and the
+ * download. What differs is the swap: the host reads `currentFiles`, the folder it serves, starts a `check`, which sets
+ * a new release next and says so, and calls `swap` when it is ready to serve that release, such as before it opens a
+ * view. Nothing else changes which files it serves.
  *
  * Its releases, their downloads and its marks are its own, under `name`, apart from the Capacitor target's, so a host
  * may keep several, one per set of files it serves.
@@ -36,15 +38,16 @@ public final class HostedReleases {
     private let builtInFiles: URL
 
     /**
-     * The updater of the files in `builtInFiles`, the binary's own with the manifest beside them, taking releases by
-     * `settings`, or why it cannot. `name` is one path component naming this set of files.
+     * The updater of the shell in `builtInFiles`, the binary's own with its `protobase.shell.json`, taking releases from
+     * the site `settings` names, or why it cannot. `name` is one path component naming this set of files.
      */
     public static func make(_ settings: HostedReleaseSettings, builtInFiles: URL, name: String = "shell", appId: String? = Bundle.main.bundleIdentifier) -> Result<HostedReleases, LoadRefusal> {
         guard BundlesFolder.isBundleIdShape(name) else { return .failure(LoadRefusal("HostedReleases needs a name of letters, digits, - and _")) }
-        let pins = LiveUpdatePins.make(releasesUrl: settings.releasesUrl, publicKey: settings.publicKey, fingerprint: settings.fingerprint, shellVersion: settings.shellVersion, builtInOrder: settings.builtInOrder, appId: appId)
+        guard let builtInOrder = ShellManifest.builtInOrder(builtInFiles) else { return .failure(LoadRefusal("HostedReleases needs a built shell, whose protobase.shell.json names its build time")) }
+        let pins = LiveUpdatePins.make(releasesUrl: settings.site, publicKey: settings.publicKey, builtInOrder: builtInOrder, appId: appId, bound: nil)
         return pins.flatMap { pins in
-            guard let query = ReleaseQuery(apiOrigin: settings.apiOrigin, binary: pins.binary) else { return .failure(LoadRefusal("HostedReleases' apiOrigin makes no address")) }
-            return .success(HostedReleases(pins: pins, asking: query, source: ReleaseFetch(releasesUrl: pins.releasesUrl), builtInFiles: builtInFiles, storage: .app(name)))
+            guard let pointer = ReleasePointer(site: pins.releasesUrl, appId: pins.binary.appId) else { return .failure(LoadRefusal("HostedReleases' site and app id make no address")) }
+            return .success(HostedReleases(pins: pins, asking: pointer, source: ReleaseFetch(location: .site(pins.releasesUrl)), builtInFiles: builtInFiles, storage: .app(name)))
         }
     }
 

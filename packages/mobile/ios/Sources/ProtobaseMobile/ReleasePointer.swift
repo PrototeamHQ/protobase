@@ -1,28 +1,28 @@
 import Foundation
 
-/** Where a check asks which release the binary should run, as `ReleaseQuery` does. */
+/** Where a check asks which release the binary should run, as `ReleasePointer` does. */
 protocol ReleaseAsking {
-    /** The server's answer, or nil when it gave none. Blocks its caller, which must not be the main thread. */
+    /** The answer, or nil when there was none. Blocks its caller, which must not be the main thread. */
     func answer() -> ReleaseAnswer?
 }
 
 /**
- * Asks the app's server which release this binary should run, as the shell's release-check.ts does: `GET
- * <api origin>/api/mobile/release?fingerprint=&shell_version=`, public, so with no cookies or cache. Anything but a 200
- * holding the answer, no network or the timeout is no answer.
+ * Asks a static site that serves the shell release which release app `appId` should run: `GET
+ * <site>/apps/<appId>/release.json`, its pointer (`shellReleasePointer` in @protobase/schema), with no cookies or cache.
+ * Anything but a 200 holding the answer, no network or the timeout is no answer. The answer is not signed: it only
+ * names a release, whose statement the guard checks.
  */
-struct ReleaseQuery: ReleaseAsking {
-    static let path = "/api/mobile/release"
+struct ReleasePointer: ReleaseAsking {
     static let timeout: TimeInterval = 15
     private static let maxBytes = 64 * 1024
+    // RFC 3986's unreserved characters, which an app id is made of.
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
     let url: URL
 
-    /** The query of the binary `binary` at `apiOrigin`, or nil when they make no address. */
-    init?(apiOrigin: String, binary: ReleaseBinary) {
-        guard var parts = URLComponents(string: apiOrigin + Self.path) else { return nil }
-        parts.queryItems = [URLQueryItem(name: "fingerprint", value: binary.fingerprint), URLQueryItem(name: "shell_version", value: binary.shellVersion)]
-        guard let url = parts.url else { return nil }
+    /** The pointer of app `appId` on the site at `site`, or nil when they make no address. */
+    init?(site: String, appId: String) {
+        guard !appId.isEmpty, appId.unicodeScalars.allSatisfy(Self.unreserved.contains), !appId.hasPrefix("."), let url = URL(string: site + "/apps/" + appId + "/release.json") else { return nil }
         self.url = url
     }
 

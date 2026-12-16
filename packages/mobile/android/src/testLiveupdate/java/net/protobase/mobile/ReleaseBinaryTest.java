@@ -22,6 +22,16 @@ public class ReleaseBinaryTest {
     }
 
     @Test
+    public void aHostBinaryTakesItsAppsShellReleaseAndAnAppsOwnBinaryNever() throws Exception {
+        ReleaseBinary host = new ReleaseBinary(TestRelease.APP_ID, null, null);
+        host.accept(statement(TestRelease.APP_ID, null, null));
+        host.accept(statement(TestRelease.APP_ID, TestRelease.FINGERPRINT, TestRelease.SHELL));
+        refused("another app", () -> host.accept(statement("com.example.other", null, null)));
+        refused("another binary", () -> TestRelease.BINARY.accept(statement(TestRelease.APP_ID, null, null)));
+        refused("another shell version", () -> new ReleaseBinary(TestRelease.APP_ID, null, TestRelease.SHELL).accept(statement(TestRelease.APP_ID, null, null)));
+    }
+
+    @Test
     public void refusesAReleaseForAnotherAppBinaryOrShell() throws Exception {
         refused("another app", () -> TestRelease.BINARY.accept(statement("com.example.other", TestRelease.FINGERPRINT, TestRelease.SHELL)));
         refused("another binary", () -> TestRelease.BINARY.accept(statement(TestRelease.APP_ID, "fedcba9876543210", TestRelease.SHELL)));

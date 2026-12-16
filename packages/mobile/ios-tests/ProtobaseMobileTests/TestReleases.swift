@@ -63,14 +63,17 @@ struct TestRelease {
 
     /**
      * The release of `files` signed with `key`; `manifest` and `payload` stand in for what the server would write,
-     * and `signer` signs in place of `key`, whose SPKI still goes into the id.
+     * and `signer` signs in place of `key`, whose SPKI still goes into the id. Without a fingerprint and shell version
+     * it is a shell release, bound to the app alone.
      */
     static func make(
-        _ files: [String: Data], order: [Int64], key: TestKey, appId: String = appId, fingerprint: String = fingerprint, shellVersion: String = shellVersion,
+        _ files: [String: Data], order: [Int64], key: TestKey, appId: String = appId, fingerprint: String? = fingerprint, shellVersion: String? = shellVersion,
         manifest: Data? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
     ) -> TestRelease {
         let manifest = manifest ?? manifestOf(files)
-        let fields: [String: Any] = ["manifest": Sha256.of(manifest), "order": order, "appId": appId, "fingerprint": fingerprint, "shellVersion": shellVersion]
+        var fields: [String: Any] = ["manifest": Sha256.of(manifest), "order": order, "appId": appId]
+        if let fingerprint { fields["fingerprint"] = fingerprint }
+        if let shellVersion { fields["shellVersion"] = shellVersion }
         let signedPayload = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
         // `payload` changes what the statement carries, not what was signed.
         let statement = statementOf(payload?(signedPayload) ?? signedPayload, key: signer ?? key, signed: signedPayload)
@@ -164,6 +167,11 @@ final class TestApp {
         try! LiveUpdatePins.make(settings, appId: TestRelease.appId).get()
     }
 
+    /** The pins of a host app's binary, which takes its app's shell release whatever binary it is. */
+    var hostPins: LiveUpdatePins {
+        try! LiveUpdatePins.make(releasesUrl: "https://shell.example.com", publicKey: key.pem, builtInOrder: builtInOrder, appId: TestRelease.appId, bound: nil).get()
+    }
+
     func environment(_ pins: LiveUpdatePins) -> LiveUpdateGuard.Environment {
         LiveUpdateGuard.Environment(
             bundles: bundles, downloads: downloads, builtInFiles: builtInFiles, defaults: defaults,
@@ -182,8 +190,9 @@ final class TestApp {
         write(builtInFiles + "/" + ReleaseManifest.file, TestRelease.manifestOf(files))
     }
 
-    func release(_ files: [String: Data], order: [Int64]) -> TestRelease {
-        let release = TestRelease.make(files, order: order, key: key)
+    /** A release of `files`, served by the app's source; `bound` false makes it a shell release, for the app alone. */
+    func release(_ files: [String: Data], order: [Int64], bound: Bool = true) -> TestRelease {
+        let release = bound ? TestRelease.make(files, order: order, key: key) : TestRelease.make(files, order: order, key: key, fingerprint: nil, shellVersion: nil)
         source.serve(release)
         return release
     }

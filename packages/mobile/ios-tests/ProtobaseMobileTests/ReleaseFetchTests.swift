@@ -56,10 +56,12 @@ final class StubProtocol: URLProtocol {
 final class ReleaseFetchTests: XCTestCase {
     private let releases = "https://api.example.com/api/mobile/releases"
 
-    private func fetch(_ href: String, limit: Int64 = 1024) -> (data: Data, refusal: String?) {
+    private let site = "https://shell.example.com"
+
+    private func fetch(_ href: String, limit: Int64 = 1024, from location: ReleaseLocation? = nil) -> (data: Data, refusal: String?) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
-        let fetch = ReleaseFetch(releasesUrl: releases, configuration: configuration)
+        let fetch = ReleaseFetch(location: location ?? .server(releasesUrl: releases), configuration: configuration)
         var data = Data()
         var reason: String?
         let done = expectation(description: "fetched")
@@ -92,6 +94,31 @@ final class ReleaseFetchTests: XCTestCase {
             let result = fetch(href)
             XCTAssertEqual(result.refusal, "the server answered 302 for \(href)")
             XCTAssertTrue(result.data.isEmpty)
+            XCTAssertFalse(StubProtocol.requested.contains(target))
+        }
+    }
+
+    func testFetchesASitesHashedAssetAtItsPathAndEveryOtherFileUnderItsRelease() {
+        StubProtocol.answers[site + "/assets/a%20b.js"] = .ok(bytes("asset"))
+        StubProtocol.answers[site + "/releases/b1/" + ReleaseStatement.file] = .ok(bytes("statement"))
+        StubProtocol.answers[site + "/releases/b1/sub/index.html"] = .ok(bytes("page"))
+        XCTAssertEqual(fetch("assets/a b.js", from: .site(site)).data, bytes("asset"))
+        XCTAssertEqual(fetch(ReleaseStatement.file, from: .site(site)).data, bytes("statement"))
+        XCTAssertEqual(fetch("sub/index.html", from: .site(site)).data, bytes("page"))
+    }
+
+    // A static host sends `index.html` on to its folder: followed on the site, never off it.
+    func testFollowsASitesRedirectOnlyWithinTheSite() {
+        StubProtocol.answers[site + "/releases/b1/index.html"] = .redirect(site + "/releases/b1/")
+        StubProtocol.answers[site + "/releases/b1/"] = .ok(bytes("page"))
+        let within = fetch("index.html", from: .site(site))
+        XCTAssertNil(within.refusal)
+        XCTAssertEqual(within.data, bytes("page"))
+        for target in ["https://attacker.example/releases/b1/", "https://shell.example.com.attacker.example/x", "http://shell.example.com/releases/b1/"] {
+            StubProtocol.answers[site + "/releases/b1/protobase.sw.js"] = .redirect(target)
+            StubProtocol.answers[target] = .ok(bytes("evil"))
+            let result = fetch("protobase.sw.js", from: .site(site))
+            XCTAssertEqual(result.refusal, "the server answered 302 for protobase.sw.js", target)
             XCTAssertFalse(StubProtocol.requested.contains(target))
         }
     }

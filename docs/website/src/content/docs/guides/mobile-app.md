@@ -183,12 +183,16 @@ Build the binary again. Each deploy of the app then reaches it: it downloads the
 
 ### In a host app's own views
 
-A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes the same releases through the same checks with `HostedReleases` from `@protobase/mobile`'s iOS package. The host decides when a new release takes over:
+A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes Protobase's own shell release with `HostedReleases` from `@protobase/mobile`, on iOS and Android (8 and up). Each Protobase release publishes it, signed with Protobase's shell release key, for the host apps it is signed for, on a static site: a pointer per app, `apps/<app id>/release.json`, naming the current release; the shell's hashed files under `assets/`, which every release shares; and each release's other files, its statement and manifest among them, under `releases/<id>/`. Only the pointers change in place, so the rest is cached for good.
+
+A shell release is bound to the host app's id and to its order, never to a binary: every binary of the app takes the newest one. The shell does without what a binary does not offer, such as a native plugin an older binary lacks. The download takes the same checks as an app's own release: the statement, signed with the key the binary pins, the app id, the manifest and every file's checksum, and an order above the binary's own shell and every release it took before. A release that fails any of them changes nothing.
+
+The host decides when a new release takes over:
 
 ```swift
 let releases = try HostedReleases.make(
-  HostedReleaseSettings(apiOrigin: "https://shop.example.com", publicKey: publicKey, fingerprint: fingerprint, shellVersion: shellVersion, builtInOrder: builtInOrder),
-  builtInFiles: Bundle.main.url(forResource: "shell", withExtension: nil)!
+  HostedReleaseSettings(site: "https://protobase-shell.pages.dev", publicKey: publicKey),
+  builtInFiles: Bundle.main.url(forResource: "shell", withExtension: nil)!   // the binary's own shell, with its protobase.shell.json
 ).get()
 
 serve(releases.currentFiles)          // the release swapped in earlier, or the binary's own files
@@ -198,7 +202,9 @@ releases.check { outcome in           // downloads and checks a new release in t
 if releases.swap() { serve(releases.currentFiles) }
 ```
 
-Each set of files a host serves takes its own `name`, so their releases stay apart. A swapped-in release that no longer passes its checks, or that an update of the app made older than the files it carries, gives way to the binary's own files at the next start.
+On Android, `HostedReleases.make(settings, shellManifest, storage, appId, debuggable)` takes the bytes of the binary's own `protobase.shell.json` and a folder of its own, and `currentFiles()` is `null` while the binary's own shell is served.
+
+Each set of files a host serves takes its own `name` (on Android, its own folder), so their releases stay apart. A swapped-in release that no longer passes its checks, or that an update of the app made older than the files it carries, gives way to the binary's own files at the next start.
 
 ## 8. What the stores accept
 

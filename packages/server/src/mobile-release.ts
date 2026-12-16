@@ -7,3 +7,4 @@ export { mobileSigningKeyVariable, readSigningKey } from './mobile-release/signi
 export { nativeFingerprint } from './mobile-release/fingerprint'
 export { formatReleaseOrder, releaseOrder, type ReleaseOrderInput } from './mobile-release/release-order'
 export { withApiOrigin } from './mobile-release/api-origin-page'
+export { shellReleaseSite, type ShellSiteInput } from './mobile-release/shell-site'

@@ -65,8 +65,14 @@ final class TestRelease {
         return items.append(']').toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    /** A shell release, as the shell's site serves it: bound to the app alone. */
+    static TestRelease shell(KeyPair key, long[] order, Map<String, byte[]> files, String appId) {
+        return of(key, order, files, manifestOf(files), appId, null, null);
+    }
+
     static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, byte[] manifest, String appId, String fingerprint, String shell) {
-        String payload = "{\"manifest\":\"" + Sha256.of(manifest) + "\",\"order\":[" + ReleaseOrder.format(order) + "],\"appId\":" + quote(appId) + ",\"fingerprint\":" + quote(fingerprint) + ",\"shellVersion\":" + quote(shell) + "}";
+        String binding = fingerprint == null ? "" : ",\"fingerprint\":" + quote(fingerprint) + ",\"shellVersion\":" + quote(shell);
+        String payload = "{\"manifest\":\"" + Sha256.of(manifest) + "\",\"order\":[" + ReleaseOrder.format(order) + "],\"appId\":" + quote(appId) + binding + "}";
         return signed(key, payload.getBytes(StandardCharsets.UTF_8), manifest, files);
     }
 

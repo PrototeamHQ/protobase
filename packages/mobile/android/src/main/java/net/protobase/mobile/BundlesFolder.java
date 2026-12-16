@@ -33,9 +33,14 @@ final class BundlesFolder {
         return canonical.equals(rootPath) || canonical.startsWith(rootPath + File.separator);
     }
 
+    // Whether `id` has a bundle id's shape: one path component of letters, digits, - and _.
+    static boolean isBundleIdShape(String id) {
+        return id != null && BUNDLE_ID.matcher(id).matches();
+    }
+
     // An id that names a direct child of the folder once symlinks are resolved, so an entry linked elsewhere is refused.
     static boolean isBundleId(File root, String id) {
-        if (id == null || !BUNDLE_ID.matcher(id).matches()) return false;
+        if (!isBundleIdShape(id)) return false;
         try {
             File parent = new File(root, id).getCanonicalFile().getParentFile();
             return parent != null && parent.getPath().equals(root.getCanonicalPath());

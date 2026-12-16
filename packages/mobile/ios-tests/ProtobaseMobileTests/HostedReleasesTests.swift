@@ -18,11 +18,11 @@ final class HostedReleasesTests: XCTestCase {
     }
 
     private func hosted() -> HostedReleases {
-        HostedReleases(pins: app.pins, asking: asking, source: app.source, builtInFiles: URL(fileURLWithPath: app.builtInFiles), storage: .init(root: root, defaults: app.defaults))
+        HostedReleases(pins: app.hostPins, asking: asking, source: app.source, builtInFiles: URL(fileURLWithPath: app.builtInFiles), storage: .init(root: root, defaults: app.defaults))
     }
 
     private func offer(_ order: Int64, required: Bool = false) -> TestRelease {
-        let release = app.release(["index.html": bytes("<p>\(order)</p>")], order: [order])
+        let release = app.release(["index.html": bytes("<p>\(order)</p>")], order: [order], bound: false)
         asking.answer_ = ReleaseAnswer(bundleId: release.bundleId, required: required)
         return release
     }
@@ -90,6 +90,17 @@ final class HostedReleasesTests: XCTestCase {
         XCTAssertEqual(index(releases.currentFiles), "<p>3000</p>")
     }
 
+    func testTakesTheShellReleaseWhateverBinaryOrShellVersionItsStatementNames() {
+        let releases = hosted()
+        let bound = app.release(["index.html": bytes("<p>bound</p>")], order: [2000])
+        asking.answer_ = ReleaseAnswer(bundleId: bound.bundleId, required: false)
+        guard case .ready = check(releases) else { return XCTFail("an app's own release was refused") }
+        let other = TestRelease.make(["index.html": bytes("<p>x</p>")], order: [3000], key: app.key, appId: "net.protobase.other", fingerprint: nil, shellVersion: nil)
+        app.source.serve(other)
+        asking.answer_ = ReleaseAnswer(bundleId: other.bundleId, required: false)
+        XCTAssertEqual(check(releases), .refused("it is a release of another app"))
+    }
+
     func testRefusesAReleaseOfAnotherKey() {
         let releases = hosted()
         let other = TestRelease.make(["index.html": bytes("<p>x</p>")], order: [2000], key: TestKey.rsa())
@@ -150,14 +161,20 @@ final class HostedReleasesTests: XCTestCase {
         XCTAssertEqual(index(releases.currentFiles), "<p>3000</p>")
     }
 
-    func testMakeRefusesAName() {
-        let settings = HostedReleaseSettings(apiOrigin: "https://api.example.com", publicKey: app.key.pem, fingerprint: TestRelease.fingerprint, shellVersion: TestRelease.shellVersion, builtInOrder: "1000")
-        guard case .failure = HostedReleases.make(settings, builtInFiles: URL(fileURLWithPath: app.builtInFiles), name: "../x", appId: TestRelease.appId) else { return XCTFail("a name with a separator was taken") }
-        guard case .success = HostedReleases.make(settings, builtInFiles: URL(fileURLWithPath: app.builtInFiles), name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("the settings were refused") }
+    func testMakeRefusesANameOrAShellThatNamesNoBuildTime() {
+        let settings = HostedReleaseSettings(site: "https://shell.example.com/", publicKey: app.key.pem)
+        XCTAssertEqual(settings.site, "https://shell.example.com")
+        let builtIn = URL(fileURLWithPath: app.builtInFiles)
+        guard case let .failure(refusal) = HostedReleases.make(settings, builtInFiles: builtIn, name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("a shell without its manifest was taken") }
+        XCTAssertEqual(refusal.reason, "HostedReleases needs a built shell, whose protobase.shell.json names its build time")
+        app.write(app.builtInFiles + "/protobase.shell.json", bytes(#"{"protobase":"0.153.7","builtAt":1797381746589}"#))
+        XCTAssertEqual(ShellManifest.builtInOrder(builtIn), "1797381746589,0")
+        guard case .failure = HostedReleases.make(settings, builtInFiles: builtIn, name: "../x", appId: TestRelease.appId) else { return XCTFail("a name with a separator was taken") }
+        guard case .success = HostedReleases.make(settings, builtInFiles: builtIn, name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("the settings were refused") }
     }
 
-    func testTheQueryNamesTheBinary() {
-        let query = ReleaseQuery(apiOrigin: "https://api.example.com", binary: app.pins.binary)
-        XCTAssertEqual(query?.url.absoluteString, "https://api.example.com/api/mobile/release?fingerprint=\(TestRelease.fingerprint)&shell_version=\(TestRelease.shellVersion)")
+    func testThePointerNamesTheApp() {
+        XCTAssertEqual(ReleasePointer(site: "https://shell.example.com", appId: "net.protobase.app")?.url.absoluteString, "https://shell.example.com/apps/net.protobase.app/release.json")
+        for appId in ["", "../x", "a/b", ".hidden", "a?b"] { XCTAssertNil(ReleasePointer(site: "https://shell.example.com", appId: appId), appId) }
     }
 }

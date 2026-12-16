@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, sign, type KeyObject } from 'node:crypto'
-import { releaseManifestFile, releaseStatementContext, releaseStatementFile, type ReleaseBinding } from '@protobase/schema/internal'
+import { releaseManifestFile, releaseStatementContext, releaseStatementFile, type ReleaseTarget } from '@protobase/schema/internal'
 import { releaseStatement } from './release-statement'
 
 /** A file of a release: its path inside the app's files, such as `assets/index-abc123.js`, and its bytes. */
@@ -15,7 +15,7 @@ export type ServedReleaseFile = { content: Uint8Array; checksum: string; signatu
 export type MobileRelease = { bundleId: string; files: Map<string, ServedReleaseFile> }
 
 /** How a release is signed: the key, and what its statement binds it to beside the manifest. */
-export type ReleaseSigning = { key: KeyObject; binding: Omit<ReleaseBinding, 'manifest'> }
+export type ReleaseSigning = { key: KeyObject; binding: ReleaseTarget }
 
 const sha256 = (content: Uint8Array) => createHash('sha256').update(content).digest('hex')
 

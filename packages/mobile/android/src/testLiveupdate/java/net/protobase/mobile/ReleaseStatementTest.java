@@ -3,6 +3,7 @@ package net.protobase.mobile;
 import static net.protobase.mobile.Refusals.refused;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -74,6 +75,16 @@ public class ReleaseStatementTest {
             String id = Sha256.of(statement, KEY.getPublic().getEncoded()).substring(0, 16);
             refused("its statement", () -> ReleaseStatement.verify(statement, id, KEY.getPublic()));
         }
+    }
+
+    @Test
+    public void readsAShellReleaseThatBindsTheAppAlone() throws Exception {
+        String text = valid().replace(",\"fingerprint\":\"0123456789abcdef\",\"shellVersion\":\"0.14.2\"", "");
+        TestRelease release = TestRelease.signed(KEY, payload(text), MANIFEST, TestRelease.files());
+        ReleaseStatement statement = ReleaseStatement.verify(release.statement, release.bundleId, KEY.getPublic());
+        assertEquals("com.example.shop", statement.appId);
+        assertNull(statement.fingerprint);
+        assertNull(statement.shellVersion);
     }
 
     @Test

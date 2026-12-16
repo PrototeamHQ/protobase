@@ -100,6 +100,34 @@ final class ReleaseStatementTests: XCTestCase {
         }
     }
 
+    func testAShellReleaseBindsTheAppAloneAndOnlyAHostBinaryTakesIt() {
+        let shell = TestRelease.make(["index.html": bytes("a")], order: [2000], key: key, fingerprint: nil, shellVersion: nil)
+        let statement = try! ReleaseStatement.verify(shell.statement, bundleId: shell.bundleId, key: pinned)
+        XCTAssertNil(statement.fingerprint)
+        XCTAssertNil(statement.shellVersion)
+        let host = ReleaseBinary(appId: TestRelease.appId, fingerprint: nil, shellVersion: nil)
+        XCTAssertNil(refusal { try host.accept(statement) })
+        XCTAssertNil(refusal { try host.accept(ReleaseStatement.verify(release().statement, bundleId: release().bundleId, key: pinned)) })
+        XCTAssertEqual(refusal { try ReleaseBinary(appId: "net.protobase.other", fingerprint: nil, shellVersion: nil).accept(statement) }, "it is a release of another app")
+        // An app's own binary never takes a release that names no binary.
+        XCTAssertEqual(verify(shell), "it is a release for another binary")
+        let unpinned = ReleaseBinary(appId: TestRelease.appId, fingerprint: TestRelease.fingerprint, shellVersion: nil)
+        XCTAssertEqual(refusal { try unpinned.accept(statement) }, "it is a release for another binary")
+        let versionOnly = ReleaseBinary(appId: TestRelease.appId, fingerprint: nil, shellVersion: TestRelease.shellVersion)
+        XCTAssertEqual(refusal { try versionOnly.accept(statement) }, "it is a release for another shell version")
+    }
+
+    func testRefusesAStatementThatNamesTheBinaryWithoutTheShellVersion() {
+        let manifest = Sha256.of(bytes("[]"))
+        let extras: [[String: Any]] = [["fingerprint": TestRelease.fingerprint], ["shellVersion": TestRelease.shellVersion]]
+        for extra in extras {
+            let base: [String: Any] = ["manifest": manifest, "order": [2000], "appId": TestRelease.appId]
+            let fields = base.merging(extra) { a, _ in a }
+            let statement = TestRelease.statementOf(try! JSONSerialization.data(withJSONObject: fields), key: key)
+            XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, bundleId: TestRelease.idOf(statement, key), key: pinned) }, "its statement does not say exactly what binds it")
+        }
+    }
+
     func testRefusesAStatementThatIsTooLarge() {
         let statement = Data(count: ReleaseStatement.maxBytes + 1)
         XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, bundleId: "x", key: pinned) }, "its statement is too large")

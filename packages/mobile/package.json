@@ -20,11 +20,12 @@
     "page-scripts/",
     "android/src/main/",
     "android/src/liveupdate/",
+    "android/src/releases/",
     "android/build.gradle",
     "icon",
     "splash"
   ],
-  "nativeContract": 18,
+  "nativeContract": 19,
   "capacitor": {
     "ios": {
       "src": "ios"

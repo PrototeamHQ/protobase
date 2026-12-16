@@ -15,11 +15,11 @@ fetch org/json/json/20250517 json-20250517.jar
 classpath="$jars/junit-4.13.2.jar:$jars/hamcrest-core-1.3.jar:$jars/json-20250517.jar"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-guard="$here/src/liveupdate/java/net/protobase/mobile"
+guard="$here/src/releases/java/net/protobase/mobile"
 javac -d "$out" -cp "$classpath" \
   "$here/src/main/java/net/protobase/mobile/BundlesFolder.java" \
   "$here/src/testLiveupdate/jvm/android/content/Context.java" \
-  $(ls "$guard"/*.java | grep -v GuardedLiveUpdate.java) \
+  "$guard"/*.java \
   "$here"/src/testLiveupdate/java/net/protobase/mobile/*.java
 tests=$(cd "$here/src/testLiveupdate/java" && ls net/protobase/mobile/*Test.java | sed 's/\.java$//; s#/#.#g')
 java -cp "$out:$classpath" org.junit.runner.JUnitCore $tests

@@ -20,12 +20,15 @@ import java.util.Map;
 /**
  * The releases URL on loopback, on a plain socket so it runs on the JVM and on a device alike: answers
  * `GET /releases/<id>?href=` from what a test puts in `answers`, one request per connection, and records each asked.
+ * Below `/site/` it is a static site instead (`siteUrl`): each path from `site`, or a redirect from `siteRedirects`.
  */
 final class ReleaseServer implements AutoCloseable {
 
     final Map<String, byte[]> answers = Collections.synchronizedMap(new HashMap<>());
     final List<String> asked = Collections.synchronizedList(new ArrayList<>());
     volatile String redirect;
+    final Map<String, byte[]> site = Collections.synchronizedMap(new HashMap<>());
+    final Map<String, String> siteRedirects = Collections.synchronizedMap(new HashMap<>());
     private final ServerSocket socket;
 
     ReleaseServer(int port) throws IOException {
@@ -56,6 +59,16 @@ final class ReleaseServer implements AutoCloseable {
         for (String header = in.readLine(); header != null && !header.isEmpty(); header = in.readLine()) {}
         OutputStream out = client.getOutputStream();
         String target = line == null ? "" : line.split(" ")[1];
+        if (target.startsWith("/site/")) {
+            String path = decode(target.substring("/site/".length()));
+            asked.add("site:" + path);
+            String location = siteRedirects.get(path);
+            byte[] body = site.get(path);
+            if (location != null) respond(out, "308 Permanent Redirect", "Location: " + location + "\r\n", null);
+            else if (body == null) respond(out, "404 Not Found", "", null);
+            else respond(out, "200 OK", "", body);
+            return;
+        }
         int query = target.indexOf("?href=");
         if (!target.startsWith("/releases/") || query < 0) {
             respond(out, "404 Not Found", "", null);
@@ -85,6 +98,21 @@ final class ReleaseServer implements AutoCloseable {
 
     String url() {
         return "http://127.0.0.1:" + socket.getLocalPort() + "/releases";
+    }
+
+    String siteUrl() {
+        return "http://127.0.0.1:" + socket.getLocalPort() + "/site";
+    }
+
+    /** Serves `release` as a shell release's site lays it out (shellReleaseFile), with app `appId`'s pointer to it. */
+    void serveSite(TestRelease release, String appId) {
+        String folder = "releases/" + release.bundleId + "/";
+        site.put(folder + ReleaseStatement.FILE, release.statement);
+        site.put(folder + ReleaseManifest.FILE, release.manifest);
+        for (Map.Entry<String, byte[]> file : release.files.entrySet()) {
+            site.put(file.getKey().startsWith("assets/") ? file.getKey() : folder + file.getKey(), file.getValue());
+        }
+        site.put("apps/" + appId + "/release.json", ("{\"bundleId\":\"" + release.bundleId + "\",\"required\":false}").getBytes(StandardCharsets.UTF_8));
     }
 
     /** Serves `release` under `id`, as the server serves it under its own. */

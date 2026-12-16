@@ -1,23 +1,17 @@
 /**
- * What a host's binary takes releases by, as a Protobase app's carries them in `plugins.LiveUpdate`: the origin of the
- * API that serves its releases, the release signing key's public key (`mobile.publicKey`), its native fingerprint, the
- * Protobase version of the shell it ships and the order of those files.
+ * What a host app's binary takes Protobase's shell release by: the site that serves it, such as
+ * `https://protobase-shell.pages.dev`, https or http to the device itself, and the public key of the key that signs
+ * it. The order of the binary's own shell comes from its `protobase.shell.json`.
  */
 public struct HostedReleaseSettings {
-    public var apiOrigin: String
+    public var site: String
     public var publicKey: String
-    public var fingerprint: String
-    public var shellVersion: String
-    public var builtInOrder: String
 
-    public init(apiOrigin: String, publicKey: String, fingerprint: String, shellVersion: String, builtInOrder: String) {
-        self.apiOrigin = apiOrigin
+    /** The settings of the site at `site`, a bare origin and path, without a trailing slash. */
+    public init(site: String, publicKey: String) {
+        var site = site
+        while site.hasSuffix("/") { site.removeLast() }
+        self.site = site
         self.publicKey = publicKey
-        self.fingerprint = fingerprint
-        self.shellVersion = shellVersion
-        self.builtInOrder = builtInOrder
     }
-
-    /** Where the API serves its releases' files. */
-    var releasesUrl: String { apiOrigin + "/api/mobile/releases" }
 }

@@ -30,10 +30,28 @@ export const releaseStatementContext = 'protobase-mobile-release\n'
 
 /**
  * What a statement binds a release to: its manifest's sha256 in hex, its `order` (compared element by element, a
- * device takes only a release above its own), the app id and native fingerprint of the binaries it runs on, and the
- * Protobase version of the server, whose shells it works with.
+ * device takes only a release above its own) and the app id of the binaries it runs on. An app's own release also
+ * binds the native fingerprint of those binaries and the Protobase version of the server, whose shells it works with.
+ * A shell release for host apps (`shellReleasePointer`) binds neither: one release runs on every binary of the app,
+ * and the shell does without what a binary does not offer.
  */
-export type ReleaseBinding = { manifest: string; order: number[]; appId: string; fingerprint: string; shellVersion: string }
+export type ReleaseBinding = { manifest: string } & ReleaseTarget
+
+/** What a statement binds a release to beside its manifest (see `ReleaseBinding`). */
+export type ReleaseTarget = { order: number[]; appId: string } & ({ fingerprint: string; shellVersion: string } | { fingerprint?: never; shellVersion?: never })
+
+/**
+ * Where a static site serving Protobase's shell release to host apps holds the release's pointer for the app
+ * `appId`: a `MobileReleaseAnswer` naming the current release, the one file of the site that changes in place.
+ */
+export const shellReleasePointer = (appId: string) => `apps/${appId}/release.json`
+
+/**
+ * Where such a site holds a file of release `bundleId`: a file under `assets/`, whose name carries its content's hash,
+ * at its own path, which every release shares; any other, the statement and manifest included, under the release's
+ * own folder, `releases/<bundleId>/`.
+ */
+export const shellReleaseFile = (bundleId: string, href: string) => (href.startsWith('assets/') ? href : `releases/${bundleId}/${href}`)
 
 /**
  * The base URL path of the release `bundleId`: the updater fetches `<base>?href=<file>` for its manifest and each file.

@@ -5,14 +5,12 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.security.PublicKey;
 
 /**
- * Downloads release `bundleId` from `releasesUrl/<id>?href=<file>` into a folder, in place of the stock downloader,
+ * Downloads release `bundleId` from where its location puts its files (ReleaseLocation) into a folder, in place of the stock downloader,
  * which joins a manifest's hrefs to its path unchecked and checks each file only against its own signature
  * (LiveUpdate.java:817-872 of @capawesome/capacitor-live-update 8.7.1). First the statement, checked against the id,
  * the key, this binary and the highest order the app downloaded; then the manifest, checked against the statement and
@@ -23,13 +21,19 @@ import java.security.PublicKey;
 final class ReleaseDownload {
 
     private static final int TIMEOUT_MS = 30_000;
+    // A static host sends a page on to its folder once; more is no answer.
+    private static final int MAX_REDIRECTS = 3;
 
-    private final String releasesUrl;
+    private final ReleaseLocation location;
     private final PublicKey key;
     private final ReleaseBinary binary;
 
     ReleaseDownload(String releasesUrl, PublicKey key, ReleaseBinary binary) {
-        this.releasesUrl = releasesUrl;
+        this(ReleaseLocation.server(releasesUrl), key, binary);
+    }
+
+    ReleaseDownload(ReleaseLocation location, PublicKey key, ReleaseBinary binary) {
+        this.location = location;
         this.key = key;
         this.binary = binary;
     }
@@ -81,28 +85,23 @@ final class ReleaseDownload {
         }
     }
 
-    // The file `href` of the release, answered 200 by the releases URL itself: a redirect is no answer.
+    // The file `href` of the release, answered 200 where its location puts it. A releases URL's redirect is no answer; a
+    // site's is followed within the site alone (ReleaseLocation.follows), as each byte is the manifest's to vouch for.
     private InputStream open(String bundleId, String href) throws BundleRefused, IOException {
-        HttpURLConnection connection = (HttpURLConnection) URI.create(releasesUrl + "/" + bundleId + "?href=" + query(href)).toURL().openConnection();
-        connection.setInstanceFollowRedirects(false);
-        connection.setUseCaches(false);
-        connection.setConnectTimeout(TIMEOUT_MS);
-        connection.setReadTimeout(TIMEOUT_MS);
-        int status = connection.getResponseCode();
-        if (status != HttpURLConnection.HTTP_OK) {
+        URI target = URI.create(location.url(bundleId, href));
+        for (int redirects = 0; ; redirects++) {
+            HttpURLConnection connection = (HttpURLConnection) target.toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setConnectTimeout(TIMEOUT_MS);
+            connection.setReadTimeout(TIMEOUT_MS);
+            int status = connection.getResponseCode();
+            if (status == HttpURLConnection.HTTP_OK) return connection.getInputStream();
+            String next = status / 100 == 3 && redirects < MAX_REDIRECTS ? connection.getHeaderField("Location") : null;
             connection.disconnect();
-            throw new BundleRefused("the server answered " + status + " for " + href);
-        }
-        return connection.getInputStream();
-    }
-
-    // The href as a form value: a space as %20, which every server decodes alike, rather than `+`.
-    private static String query(String href) {
-        try {
-            return URLEncoder.encode(href, "UTF-8").replace("+", "%20");
-        } catch (UnsupportedEncodingException e) {
-            // Every runtime has UTF-8.
-            throw new IllegalStateException(e);
+            URI resolved = next == null ? null : location.follows(target, next);
+            if (resolved == null) throw new BundleRefused("the server answered " + status + " for " + href);
+            target = resolved;
         }
     }
 }
