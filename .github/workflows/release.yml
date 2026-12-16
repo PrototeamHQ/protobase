@@ -338,7 +338,7 @@ jobs:
   # The shell host apps take as a live update (docs/website/src/content/docs/guides/mobile-app.md#in-a-host-apps-own-views):
   # the shell of the @protobase/ui tarball publish uploaded, signed with PROTOBASE_SHELL_SIGNING_KEY for each app id in
   # the PROTOBASE_SHELL_APP_IDS variable (scripts/shell-release), deployed as the whole site of the protobase-shell Pages
-  # project, so the site holds the latest release alone. It waits for publish, so no phone takes a shell npm does not
+  # project, made on the first deploy, so the site holds the latest release alone. It waits for publish, so no phone takes a shell npm does not
   # have, and a run by hand with a tag deploys that tag's shell, which a phone that took a newer one refuses as older.
   shell-release:
     needs: [release, publish]
@@ -371,12 +371,22 @@ jobs:
           mkdir "$RUNNER_TEMP/ui"
           tar -xzf "$RUNNER_TEMP/packages/protobase-ui-${TAG#v}.tgz" -C "$RUNNER_TEMP/ui"
           bun scripts/shell-release/main.ts "$RUNNER_TEMP/ui/package/dist/shell" "$RUNNER_TEMP/shell-release"
+      # The project is made on the first deploy, with main as its production branch; a token that may not list or make
+      # projects fails here, before anything is deployed.
+      - name: Create the Pages project when it is missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if ! bun x wrangler@4 pages project list | grep -qw protobase-shell; then
+            bun x wrangler@4 pages project create protobase-shell --production-branch main
+          fi
       - uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           packageManager: bun
-          command: pages deploy ${{ runner.temp }}/shell-release --project-name=protobase-shell --branch=production
+          command: pages deploy ${{ runner.temp }}/shell-release --project-name=protobase-shell --branch=main
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
   # The images, on GitHub's registry at the release's version (see image.yml), built from the release's @protobase
