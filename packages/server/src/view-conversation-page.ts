@@ -4,6 +4,8 @@ import { textPlaceholders } from '@protobase/schema/internal'
 import { attachmentsErrors, pruneAttachments } from './view-conversation-attachments'
 import { keyFieldErrors, ownerErrors, sensitiveErrors, typeErrors } from './view-conversation'
 import { deleteErrors, readsDeleteCondition } from './view-conversation-delete'
+import { mentionGroupsErrors } from './view-conversation-mention-groups'
+import { notificationsErrors, readsNotifications } from './view-conversation-notifications'
 import { reactionsErrors, readsReactions } from './view-conversation-reactions'
 import { readsThreads, threadErrors } from './view-conversation-thread'
 import { matchErrors } from './view-related'
@@ -67,7 +69,9 @@ export const conversationPageErrors = (page: ConversationPageModel, resource: st
     ...typedErrors(record, 'members', page.members, ['json'], 'members are a JSON field of user ids'),
     ...recordTextErrors('placeholder', page.placeholder, record),
     ...recordTextErrors('empty', page.empty, record),
+    ...(page.mentionGroups ? mentionGroupsErrors(page.mentionGroups, target, page.mentions).map((error) => `mentionGroups: ${error}`) : []),
     ...(page.readPosition ? readPositionErrors(page.readPosition, resource, target, models).map((error) => `readPosition: ${error}`) : []),
+    ...(page.notifications ? notificationsErrors(page.notifications, resource, models).map((error) => `notifications: ${error}`) : []),
     ...(page.reactions ? reactionsErrors(page.reactions, page.resource, models).map((error) => `reactions: ${error}`) : []),
     ...(page.attachments ? attachmentsErrors(page.attachments, page.resource, models).map((error) => `attachments: ${error}`) : []),
     ...(page.thread ? threadErrors(page.thread, target).map((error) => `thread: ${error}`) : []),
@@ -77,14 +81,15 @@ export const conversationPageErrors = (page: ConversationPageModel, resource: st
 
 /**
  * The conversation page as a caller may see it: gone, so the standard page shows, when they cannot read the messages
- * or a field each one needs; without its edited mark, mentions, subtitle or members when they cannot read those
- * fields, without its read position when they cannot read that resource, its fields or its author, and without its
+ * or a field each one needs; without its edited mark, mentions, mention groups, subtitle or members when they cannot
+ * read those fields, without its read position or notification setting when they cannot read that resource, the fields
+ * it names or its author, and without its
  * reactions or attachments when they cannot read those fields. With threads, it is gone too when they cannot read the
  * threads' fields, as the conversation would then show the replies in threads among its own messages. Delete is left
  * out for one who cannot read the fields its condition reads, so they never get a Delete the condition would forbid.
  */
 export const pruneConversationPage = (page: ConversationPageModel, resource: string, models: Record<string, ResourceModel>): ConversationPageModel | undefined => {
-  const { edited, mentions, subtitle, members, readPosition, reactions, attachments, thread, delete: deletes, ...core } = page
+  const { edited, mentions, mentionGroups, subtitle, members, readPosition, notifications, reactions, attachments, thread, delete: deletes, ...core } = page
   if (coreErrors(page, resource, models).length > 0) return
   const target = models[page.resource]
   if (thread && !readsThreads(thread, target)) return
@@ -96,9 +101,11 @@ export const pruneConversationPage = (page: ConversationPageModel, resource: str
     ...core,
     ...(readable(target, edited) && { edited }),
     ...(readable(target, mentions) && { mentions }),
+    ...(mentionGroups && readable(target, mentionGroups.field) && { mentionGroups }),
     ...(readable(record, subtitle) && { subtitle }),
     ...(readable(record, members) && { members }),
     ...(keepsPosition && { readPosition }),
+    ...(notifications && readsNotifications(notifications, models) && { notifications }),
     ...(reactions && readsReactions(reactions, models) && { reactions }),
     ...(thread && { thread }),
     ...(attachmentsShown && { attachments: attachmentsShown }),

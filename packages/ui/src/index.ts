@@ -63,7 +63,7 @@ export { ResponsiveDialog, type ResponsiveDialogProps } from './primitives/respo
 export { OtpInput, type OtpInputProps } from './primitives/otp-input'
 export { AssistantDock, PartView, useAssistant, useAssistantClient, useBackendData, type AssistantDockProps, type BackendData, type BackendRefresh } from './assistant-dock'
 export { ChatDivider, ChatMessage, ChatThread, Composer, chatDayLabel, sameChatDay, type ChatAuthor, type ChatDividerProps, type ChatMessageProps, type ChatThreadProps, type ComposerProps } from './chat'
-export { emptyDraft, MentionBox, MentionedText, mentionedIds, type MentionBoxProps, type MentionDraft, type PeopleSearch, type PickedUser } from './mentions'
+export { emptyDraft, MentionBox, MentionedText, mentionedGroups, mentionedIds, type MentionBoxProps, type MentionDraft, type MentionGroup, type PeopleSearch, type PickedUser } from './mentions'
 export { SidePanel, type SidePanelProps } from './side-panel'
 export { FocusActions, FocusNotice, FocusPage, FocusPanel, FocusSlot, useFocusPage, useFocusZoneFilled, type FocusAction, type FocusNoticeProps, type FocusPageProps, type FocusPanelProps, type FocusSize, type FocusSlotProps, type FocusZone, type NoticeLevel } from './focus-page'
 export { useFocusRecord, type FocusRecord } from './app/focus/focus-record'

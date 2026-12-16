@@ -10,6 +10,11 @@ describe('mergeMarks', () => {
     expect(merged(records)).toEqual({ 7: { person: 'u2', strong: true, count: 2, typing: true, label: 'Away, 2 unread messages' } })
   })
 
+  it("keeps a muted record from the app's bold mark", () => {
+    const merged = mergeMarks(() => ({ 7: { strong: true } }), () => ({ 7: { strong: false, muted: true } }))!
+    expect(merged(records)).toEqual({ 7: { strong: false, muted: true } })
+  })
+
   it('is either hook alone when the other is missing or answers nothing', () => {
     const one = () => ({ 7: { strong: true } })
     expect(mergeMarks(one, undefined)).toBe(one)

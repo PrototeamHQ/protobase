@@ -683,8 +683,16 @@ view<typeof channels>('channels').record({
     text: 'body',
     edited: 'edited_at',
     mentions: 'mentions',
+    mentionGroups: {
+      field: 'mentioned_groups',
+      groups: [
+        { key: 'channel', label: 'Notify everyone in the conversation' },
+        { key: 'here', label: 'Notify everyone online' },
+      ],
+    },
     subtitle: 'topic',
     readPosition: { resource: 'read_positions', field: 'channel_id', message: 'last_read_id' },
+    notifications: { resource: 'notification_settings', field: 'channel_id', level: 'level', muted: 'muted' },
     placeholder: 'Message the channel',
     edit: true,
     delete: { unless: 'reply_count > 0' },
@@ -711,9 +719,11 @@ view<typeof channels>('channels').record({
 | `text` | The message: a text field the sender may set. |
 | `edited` | A date or timestamp field set when a message changes: a changed message says "(edited)", with the time on hover. |
 | `mentions` | A JSON field for the user ids a message mentions: `@` in the box lists the organization's members by name, the ids of those picked land in it, and the text shows each mention picked out. |
+| `mentionGroups` | [Named groups](#group-mentions) `@` lists above the members, such as `@channel` and `@here`: `{ field, groups }`, a JSON field of the message resource for the keys of the groups a message mentions, and the groups, each `{ key, label }`. |
 | `subtitle` | A text field of the record shown beside its title, such as a channel's topic. |
 | `members` | A JSON field of the record holding user ids: the header names the other people in it, each with their presence and [status](/reference/status/#in-the-app), the status text in full beside one person and on hover beside several. The record is titled after them everywhere, as the [`members` title rule](#titles-per-reader) does. |
 | `readPosition` | Where each reader's read position is kept: `{ resource, field, message }`. |
+| `notifications` | Where each reader's own [notification setting](#notification-settings) for the record is kept, which a bell in the header sets: `{ resource, field, level, muted }`. |
 | `unreads` | Where each reader's mark of the record is kept, which a sidebar group with [`unread`](/reference/sidebar/#typing-and-unread-from-the-relay) follows over live queries instead of counting messages: `{ resource, field, lastRead, mentions, latest? }`, a live resource with one record per reader and record that only the reader reads, its relation `field` to the record, its field of the last message read (`lastRead`) and its count of the mentions since (`mentions`); and `latest: { resource, field, message }`, a live resource with each record's newest message. |
 | `placeholder` | The hint in the empty box. Each `{{field}}` in it fills from the record, so `'Message #{{name}}'` names the channel; a field the record has no value for fills as nothing, and one the record does not have is refused. |
 | `empty` | What the conversation says while it has no messages, its `{{field}}`s filled from the record as in `placeholder`, such as `'This is the start of #{{name}}.'`. |
@@ -725,11 +735,42 @@ view<typeof channels>('channels').record({
 | `call` | The record's [call](/reference/calls/), by the name of the [API function](/guides/api-functions/) that admits people to it. |
 | `typing` | `true`: a line above the box says who else types, by their names among the organization's members, and the others hear while the reader types, each shown until six seconds after the last they sent or until they send or empty the box; a thread's panel says who types in that thread alone. It works with or without a relay: through the app's [realtime relay](/reference/realtime-relay/#pages) when it has one, whose channel resources then include the record's resource, and otherwise over the record's own [channel](/reference/channels/), which only those who may read the record join. |
 
-The header shows the record's title, which the top bar repeats at mobile width and so shows there only with `members`, the subtitle, the call with `call`, and *Details*, a link to the record's standard page at `?standard=true`, with its sections, Edit and Delete. The latest 50 messages show oldest first, with *Load earlier messages* at the top for more. A day divider opens each day, and one person's messages sent within five minutes of each other show under their name once. A message resource with [`.live()`](/reference/live/) shows new, changed and deleted messages as they happen. Every read goes through the reader's own access: a message they may not read never shows, and a reader who may not read the messages, a field each one needs or the fields of `thread` gets the standard page. The box shows for a reader who may create messages.
+The header shows the record's title, which the top bar repeats at mobile width and so shows there only with `members`, the subtitle, the call with `call`, the reader's notification bell with `notifications`, and *Details*, a link to the record's standard page at `?standard=true`, with its sections, Edit and Delete. The latest 50 messages show oldest first, with *Load earlier messages* at the top for more. A day divider opens each day, and one person's messages sent within five minutes of each other show under their name once. A message resource with [`.live()`](/reference/live/) shows new, changed and deleted messages as they happen. Every read goes through the reader's own access: a message they may not read never shows, and a reader who may not read the messages, a field each one needs or the fields of `thread` gets the standard page. The box shows for a reader who may create messages.
 
 With `readPosition`, the conversation opens on a *New messages* line above the first message someone else wrote since the reader's position, and moves the position to the highest message key shown whenever they read to the end; it never moves back, even when another tab of the same reader moved it further. It is written at most once every 5 seconds: the first move at once, then the furthest of the next 5 seconds at their end, also when the reader left the page meanwhile, so reading a busy conversation writes the position once per 5 seconds rather than once per message. The read position resource keeps one record per reader and record: its `.author()` is the reader, a filterable field, `field` is a filterable relation to the record and `message` an integer field holding the key of the newest message read, both writable, so the message resource's key is one integer column that grows as messages arrive. The page reads and writes only the reader's own position. <gap>A move cannot be kept when yet another tab moves the position between this tab's reread and its write, which then shows an error, because a second retry of the conditional write is not implemented.</gap> Without `readPosition`, there is no line and nothing is written.
 
 <StoryFrame id="record-page-conversation-page--channel-conversation" title="A channel's conversation, with its topic, grouped messages, a mention and the New messages line" height={560} />
+
+#### Notification settings
+
+With `notifications`, each reader chooses for themselves how a conversation notifies them: a bell in the header opens their setting beside it, or in a sheet from the bottom at mobile width, with the levels and *Mute*. Picking a level saves it and closes the popover; *Mute* switches at once, and the bell shows crossed out while the conversation is muted. A refused change keeps the setting as it was and shows the server's reason.
+
+The setting resource keeps one record per reader and record: its `.author()` is the reader, a filterable field, and `field` is a filterable relation to the record, both as the [read position](#conversation-pages) has them. `level` is an enum field whose values, in their order, are the levels offered, each named by its `.valueLabels()` in the setting resource's view, such as `{ all: 'All messages', mentions: 'Mentions only', nothing: 'Nothing' }`; `muted` is a boolean field. Either may be left out, not both, and both are writable; with both, each has a `.default()` or is nullable, as the reader's first change sets only one. The reader's first change creates their record, later ones change it. The table keeps the reader and `field` unique, such as by `unique (user_id, channel_id)`, so when two tabs make the first change at once, the second changes the record the first made rather than adding another. Before they change anything, each shows the value a create gives it, the field's `.default()`, and none when it has none. The page reads and writes only the reader's own record, and a reader who may not read the resource, its author or the fields it names gets no bell.
+
+Protobase only keeps the setting. Who gets told of a message stays the app's own: it reads the settings where it sends notifications, such as where it [sends](/reference/notifications/#sending) them for a new message. A sidebar group with [`unread`](/reference/sidebar/#typing-and-unread-from-the-relay) draws a muted conversation dimmed and never bold.
+
+```ts
+const notificationSettings = resource('notification_settings')
+  .fields({
+    id: f.integer().readOnly(),
+    user_id: f.text().readOnly().filterable(),
+    channel_id: f.relation('channels').filterable(),
+    level: f.enum(['all', 'mentions', 'nothing']).default('all'),
+    muted: f.boolean().default(false),
+  })
+  .primaryKey((r) => r.id)
+  .author((r) => r.user_id)
+
+view<typeof notificationSettings>('notification_settings').fields((r) => ({
+  level: r.level.valueLabels({ all: 'All messages', mentions: 'Mentions only', nothing: 'Nothing' }),
+}))
+```
+
+<StoryFrame id="record-page-conversation-page-notifications--notification-setting" title="A channel's bell with the reader's levels and Mute, and a muted channel dimmed in the sidebar" height={560} />
+
+#### Group mentions
+
+With `mentionGroups`, `@` in the box lists the groups whose key starts with what is typed after it, above the members, each as `@key` with its label, on the web and at mobile width. Picking one writes `@key` into the text, and a message keeps the keys of the groups written in it as words of their own in `field`, a JSON field of the message resource such as `["channel"]`, also after an edit. The text shows each one picked out as a person's mention is. A key holds only letters, digits, `_` and `-`, and each is named once; `field` is not the page's `mentions`. Whom a group reaches stays the app's own, such as everyone in the conversation for `channel` and those online for `here`: it reads `field` where it sends notifications. With `mentionGroups` but no `mentions`, `@` lists the groups alone.
 
 #### Reactions, edits, deletes and threads
 

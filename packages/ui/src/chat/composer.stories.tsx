@@ -38,7 +38,7 @@ export const Mentions: StoryObj = {
     await userEvent.type(box, 'see you at 10  ')
     expect(box).toHaveValue('Thanks @Ann de Vries \nsee you at 10  ')
     await userEvent.keyboard('{Enter}')
-    expect(send).toHaveBeenCalledWith('Thanks @Ann de Vries \nsee you at 10', ['ann'])
+    expect(send).toHaveBeenCalledWith('Thanks @Ann de Vries \nsee you at 10', ['ann'], [])
     expect(box).toHaveValue('')
   },
 }
@@ -59,7 +59,7 @@ export const MentionsEditedAway: StoryObj = {
     await userEvent.keyboard('{Escape}')
     expect(canvas.queryByRole('listbox')).toBeNull()
     await userEvent.keyboard('{Enter}')
-    expect(send).toHaveBeenLastCalledWith('@Bo Janshi @x', [])
+    expect(send).toHaveBeenLastCalledWith('@Bo Janshi @x', [], [])
   },
 }
 

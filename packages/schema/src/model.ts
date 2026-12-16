@@ -1965,6 +1965,8 @@ export type ConversationPageModel = {
   edited?: string
   /** The user ids a message mentions, a JSON field: `@` in the box lists the organization's members, and each pick lands here. */
   mentions?: string
+  /** Named groups `@` lists above the members, such as `@channel`, kept in a JSON field of their keys. */
+  mentionGroups?: MentionGroupsModel
   /** A text field of the record shown beside its title in the header, such as a channel's topic. */
   subtitle?: string
   /** A JSON field of the record holding user ids: the header names the people other than the reader, with their status, in place of the title. */
@@ -1976,6 +1978,11 @@ export type ConversationPageModel = {
    * instead of counting messages: bold while it is unread, with the count of mentions.
    */
   unreads?: UnreadsModel
+  /**
+   * Where each reader's own notification setting for the record is kept, which a bell in the header sets: a level, a
+   * mute, or both. The sidebar draws a muted record dimmed. Who gets told stays the app's own.
+   */
+  notifications?: NotificationSettingModel
   /** Emoji reactions under each message, kept in a resource of their own. */
   reactions?: ReactionsModel
   /** The author changes their message's text and mentions in place, as the resource's update access allows. */
@@ -2052,6 +2059,39 @@ export type ReadPositionModel = {
   field: string
   /** The integer field that holds the key of the newest message read; the message resource's key is one integer column. */
   message: string
+}
+
+/**
+ * The resource that keeps each reader's own notification setting for a record: one record per reader and record, which
+ * its table keeps unique, its `.author()` the reader and `field` a relation to the record, holding a `level`, a `muted`
+ * flag, or both, each with a default or nullable when both are named. The app reads these records to decide whom it
+ * tells of a message.
+ */
+export type NotificationSettingModel = {
+  /** The setting resource, which has an `.author()` field. */
+  resource: string
+  /** The relation of `resource` that holds the record's key. */
+  field: string
+  /** An enum field whose values, in their order, are the levels offered, named by their `valueLabels` in the resource's view. */
+  level?: string
+  /** A boolean field: true mutes the record, which the sidebar then draws dimmed and never bold. */
+  muted?: string
+}
+
+/** Named groups a message mentions, such as `@channel`, which the app resolves to people itself. */
+export type MentionGroupsModel = {
+  /** The JSON field of the message resource the keys of the groups a message mentions go in, such as `["channel"]`. */
+  field: string
+  /** The groups `@` lists above the members, in their order. */
+  groups: MentionGroupModel[]
+}
+
+/** A group a message mentions by `@` and its key, such as `@here`. */
+export type MentionGroupModel = {
+  /** The group's key, letters, digits, `_` and `-`: written as `@key` in the text and stored in the field. */
+  key: string
+  /** What the list says beside it, such as `Notify everyone online`. */
+  label: string
 }
 
 /**
