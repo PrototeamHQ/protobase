@@ -1,48 +1,33 @@
 import type { KeyObject } from 'node:crypto'
-import { shellReleaseFile, shellReleasePointer, type MobileReleaseAnswer } from '@protobase/schema/internal'
+import { releaseStatementFile } from '@protobase/schema/internal'
 import { composeRelease, type ReleaseFile } from './release'
 
-/** The shell release a static site serves: the shell's files, the key that signs them, their order and the host apps. */
-export type ShellSiteInput = { files: ReleaseFile[]; key: KeyObject; order: number[]; appIds: string[] }
+/** The shell release a static site serves: the shell's files, the key that signs them and their order. */
+export type ShellSiteInput = { files: ReleaseFile[]; key: KeyObject; order: number[] }
 
-// A bundle id of iOS or an application id of Android: letters, digits, dots, - and _, as a pointer's path takes it.
-const appIdShape = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/
-
-// Hashed names and release folders never change, so they are cached for good; only the pointers change in place.
-const headers = `/assets/*
+// Every file's URL names its content, by its hashed name or the `?h=` the updater asks with, so it is kept for good;
+// the statement, which names the current release, only briefly, and the updater asks for it with `?t=` besides.
+const headers = `/*
   Cache-Control: public, max-age=31536000, immutable
-/releases/*
-  Cache-Control: public, max-age=31536000, immutable
-/apps/*
+/${releaseStatementFile}
+  ! Cache-Control
   Cache-Control: public, max-age=60
 `
 
-const encode = (text: string) => new TextEncoder().encode(text)
-const same = (a: Uint8Array, b: Uint8Array) => a.byteLength === b.byteLength && a.every((byte, i) => byte === b[i])
+// The host's own files beside the release's: its headers, and a 404 page, without which it answers a missing path
+// with the shell's index.html.
+const hostFiles = ['_headers', '404.html']
 
 /**
- * Every file of a static site that serves the shell release of `files` to the host apps `appIds`, by its path on the
- * site: for each app a release signed for it alone (`composeRelease`, bound to the app and `order`, not to a binary),
- * its files where `shellReleaseFile` puts them, so the apps share the hashed assets, and its pointer
- * (`shellReleasePointer`); and the host's `_headers`, which caches all but the pointers for good, and an empty
- * `404.html`, so a missing file is a 404 rather than another file's bytes.
+ * Every file of the static site that serves the shell release of `files` to host apps, by its path on the site: one
+ * release for every app, its statement bound to `order` alone (`composeRelease`), at `release.json`, each file at its
+ * own path, as an app's own server serves its release under `/api/mobile`, and the host's `_headers` and an empty
+ * `404.html`.
  */
-export const shellReleaseSite = ({ files, key, order, appIds }: ShellSiteInput) => {
-  if (appIds.length === 0) throw new Error('A shell release needs at least one app id to sign for')
-  const site = new Map<string, Uint8Array>()
-  const put = (path: string, content: Uint8Array) => {
-    const held = site.get(path)
-    if (held && !same(held, content)) throw new Error(`Two files of the shell release would be served at ${path}`)
-    site.set(path, content)
-  }
-  for (const appId of appIds) {
-    if (!appIdShape.test(appId)) throw new Error(`${appId} is no app id: letters, digits, - and _, in parts joined by dots`)
-    const release = composeRelease(files, { key, binding: { order, appId } })
-    for (const [href, file] of release.files) put(shellReleaseFile(release.bundleId, href), file.content)
-    const pointer: Pick<MobileReleaseAnswer, 'bundleId' | 'required'> = { bundleId: release.bundleId, required: false }
-    put(shellReleasePointer(appId), encode(JSON.stringify(pointer)))
-  }
-  put('_headers', encode(headers))
-  put('404.html', new Uint8Array())
-  return site
+export const shellReleaseSite = ({ files, key, order }: ShellSiteInput) => {
+  const clash = files.find((file) => hostFiles.includes(file.href))
+  if (clash) throw new Error(`The shell has a ${clash.href}, a file the site's host reads`)
+  const release = composeRelease(files, { key, binding: { order } })
+  const encode = (text: string) => new TextEncoder().encode(text)
+  return new Map<string, Uint8Array>([...release.files, [releaseStatementFile, release.statement], ['_headers', encode(headers)], ['404.html', new Uint8Array()]])
 }

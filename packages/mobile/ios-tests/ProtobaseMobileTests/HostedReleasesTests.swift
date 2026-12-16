@@ -1,30 +1,23 @@
 import XCTest
 @testable import ProtobaseMobile
 
-/** Answers a check as the server would, with the release it names. */
-private final class FakeAsking: ReleaseAsking {
-    var answer_: ReleaseAnswer?
-    func answer() -> ReleaseAnswer? { answer_ }
-}
-
 /** The host target: a check sets a release next, a swap serves it, and a start keeps only what passes its check. */
 final class HostedReleasesTests: XCTestCase {
     private let app = TestApp()
-    private let asking = FakeAsking()
     private var root: String { app.root + "/hosted" }
 
     override func setUp() {
         app.buildIn(["index.html": bytes("<p>own</p>")])
+        app.source.statement = nil
     }
 
     private func hosted() -> HostedReleases {
-        HostedReleases(pins: app.hostPins, asking: asking, source: app.source, builtInFiles: URL(fileURLWithPath: app.builtInFiles), storage: .init(root: root, defaults: app.defaults))
+        HostedReleases(pins: app.hostPins, source: app.source, builtInFiles: URL(fileURLWithPath: app.builtInFiles), storage: .init(root: root, defaults: app.defaults))
     }
 
-    private func offer(_ order: Int64, required: Bool = false) -> TestRelease {
-        let release = app.release(["index.html": bytes("<p>\(order)</p>")], order: [order], bound: false)
-        asking.answer_ = ReleaseAnswer(bundleId: release.bundleId, required: required)
-        return release
+    // A shell release of order `order`, which the release base then serves.
+    private func offer(_ order: Int64) -> TestRelease {
+        app.release(["index.html": bytes("<p>\(order)</p>")], order: [order], forApp: false)
     }
 
     private func check(_ releases: HostedReleases) -> HostedCheck {
@@ -53,13 +46,26 @@ final class HostedReleasesTests: XCTestCase {
         XCTAssertFalse(releases.swap())
     }
 
-    func testAChecklessAnswerChangesNothing() {
+    // The statement alone says whether anything changed: no file is fetched for the release set next or swapped in.
+    func testNoStatementOrTheReleaseSetNextOrRunningChangesNothing() {
         let releases = hosted()
-        asking.answer_ = nil
-        XCTAssertEqual(check(releases), .unchanged)
-        _ = offer(2000, required: true)
         XCTAssertEqual(check(releases), .unchanged)
         XCTAssertNil(releases.nextFiles)
+        _ = offer(2000)
+        guard case .ready = check(releases) else { return XCTFail("the release was not set next") }
+        app.source.requests = []
+        XCTAssertEqual(check(releases), .unchanged)
+        XCTAssertTrue(releases.swap())
+        XCTAssertEqual(check(releases), .unchanged)
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file, ReleaseStatement.file])
+    }
+
+    func testARolledBackReleaseChangesNothing() {
+        let releases = hosted()
+        let release = offer(2000)
+        app.defaults.set(release.bundleId, forKey: BlockedBundles.key)
+        XCTAssertEqual(check(releases), .unchanged)
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file])
     }
 
     func testANewerReleaseReplacesTheOneSetNextAndTheSwapDeletesTheOld() {
@@ -68,10 +74,8 @@ final class HostedReleasesTests: XCTestCase {
         _ = check(releases)
         XCTAssertTrue(releases.swap())
         let second = offer(3000)
-        let third = offer(4000)
-        asking.answer_ = ReleaseAnswer(bundleId: second.bundleId, required: false)
         _ = check(releases)
-        asking.answer_ = ReleaseAnswer(bundleId: third.bundleId, required: false)
+        let third = offer(4000)
         _ = check(releases)
         XCTAssertFalse(app.exists(root + "/bundles/" + second.bundleId))
         XCTAssertTrue(releases.swap())
@@ -90,24 +94,33 @@ final class HostedReleasesTests: XCTestCase {
         XCTAssertEqual(index(releases.currentFiles), "<p>3000</p>")
     }
 
-    func testTakesTheShellReleaseWhateverBinaryOrShellVersionItsStatementNames() {
+    func testTakesAReleaseForEveryAppOrForTheHostsOwnAndRefusesAnotherApps() {
         let releases = hosted()
-        let bound = app.release(["index.html": bytes("<p>bound</p>")], order: [2000])
-        asking.answer_ = ReleaseAnswer(bundleId: bound.bundleId, required: false)
-        guard case .ready = check(releases) else { return XCTFail("an app's own release was refused") }
-        let other = TestRelease.make(["index.html": bytes("<p>x</p>")], order: [3000], key: app.key, appId: "net.protobase.other", fingerprint: nil, shellVersion: nil)
-        app.source.serve(other)
-        asking.answer_ = ReleaseAnswer(bundleId: other.bundleId, required: false)
+        _ = app.release(["index.html": bytes("<p>own app</p>")], order: [2000])
+        guard case .ready = check(releases) else { return XCTFail("a release for the host's app was refused") }
+        app.source.serve(TestRelease.make(["index.html": bytes("<p>x</p>")], order: [3000], key: app.key, appId: "net.protobase.other"))
         XCTAssertEqual(check(releases), .refused("it is a release of another app"))
     }
 
     func testRefusesAReleaseOfAnotherKey() {
         let releases = hosted()
-        let other = TestRelease.make(["index.html": bytes("<p>x</p>")], order: [2000], key: TestKey.rsa())
-        app.source.serve(other)
-        asking.answer_ = ReleaseAnswer(bundleId: other.bundleId, required: false)
-        guard case .refused = check(releases) else { return XCTFail("a release of another key was taken") }
+        app.source.serve(TestRelease.make(["index.html": bytes("<p>x</p>")], order: [2000], key: TestKey.rsa()))
+        XCTAssertEqual(check(releases), .refused("its statement is not signed with the app's key"))
         XCTAssertNil(releases.nextFiles)
+    }
+
+    // The same download as the app's own updater, with its one retry when the release changes in the middle of it.
+    func testTakesTheNewReleaseWhenTheBaseSwitchesInTheMiddleOfADownload() {
+        let releases = hosted()
+        let a = offer(2000)
+        let b = TestRelease.make(["index.html": bytes("<p>3000</p>")], order: [3000], key: app.key, appId: nil)
+        app.source.before = { [unowned self] asked in
+            if asked == "index.html" && app.source.statement == a.statement { app.source.serve(b) }
+        }
+        XCTAssertEqual(check(releases), .ready(URL(fileURLWithPath: root + "/bundles/" + b.bundleId, isDirectory: true)))
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file, "index.html", ReleaseStatement.file, "index.html"])
+        XCTAssertTrue(releases.swap())
+        XCTAssertEqual(index(releases.currentFiles), "<p>3000</p>")
     }
 
     func testARestartKeepsTheSwappedReleaseWhileItPassesItsCheck() {
@@ -143,15 +156,14 @@ final class HostedReleasesTests: XCTestCase {
 
     func testAReadyReleaseIsThereWhileItsDoneRuns() {
         let releases = hosted()
-        let second = offer(2000)
-        let third = offer(3000)
-        asking.answer_ = ReleaseAnswer(bundleId: second.bundleId, required: false)
+        _ = offer(2000)
+        let third = TestRelease.make(["index.html": bytes("<p>3000</p>")], order: [3000], key: app.key, appId: nil)
         let done = expectation(description: "both checks")
         done.expectedFulfillmentCount = 2
         var present: Bool?
         releases.check { outcome in
             if case let .ready(folder) = outcome { present = self.app.exists(folder.path) }
-            self.asking.answer_ = ReleaseAnswer(bundleId: third.bundleId, required: false)
+            self.app.source.serve(third)
             done.fulfill()
         }
         releases.check { _ in done.fulfill() }
@@ -162,8 +174,8 @@ final class HostedReleasesTests: XCTestCase {
     }
 
     func testMakeRefusesANameOrAShellThatNamesNoBuildTime() {
-        let settings = HostedReleaseSettings(site: "https://shell.example.com/", publicKey: app.key.pem)
-        XCTAssertEqual(settings.site, "https://shell.example.com")
+        let settings = HostedReleaseSettings(base: "https://shell.example.com//", publicKey: app.key.pem)
+        XCTAssertEqual(settings.base, "https://shell.example.com")
         let builtIn = URL(fileURLWithPath: app.builtInFiles)
         guard case let .failure(refusal) = HostedReleases.make(settings, builtInFiles: builtIn, name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("a shell without its manifest was taken") }
         XCTAssertEqual(refusal.reason, "HostedReleases needs a built shell, whose protobase.shell.json names its build time")
@@ -171,10 +183,104 @@ final class HostedReleasesTests: XCTestCase {
         XCTAssertEqual(ShellManifest.builtInOrder(builtIn), "1797381746589,0")
         guard case .failure = HostedReleases.make(settings, builtInFiles: builtIn, name: "../x", appId: TestRelease.appId) else { return XCTFail("a name with a separator was taken") }
         guard case .success = HostedReleases.make(settings, builtInFiles: builtIn, name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("the settings were refused") }
+        guard case let .failure(http) = HostedReleases.make(HostedReleaseSettings(base: "http://shell.example.com", publicKey: app.key.pem), builtInFiles: builtIn, name: "test-" + UUID().uuidString, appId: TestRelease.appId) else {
+            return XCTFail("an http release base was taken")
+        }
+        XCTAssertEqual(http.reason, "plugins.LiveUpdate.releaseBase must be an https URL, or http to the device itself, in a Protobase app")
+    }
+}
+
+/** The host target end to end, over the network as a static site answers: its `release.json`, then its files, flat. */
+final class HostedReleasesNetworkTests: XCTestCase {
+    private let app = TestApp()
+    private let base = "https://shell.example.com"
+    private var root: String { app.root + "/hosted" }
+    private var statementUrl: String { base + "/release.json?t=1800000000000" }
+
+    override func setUp() {
+        app.buildIn(["index.html": bytes("<p>own</p>")])
+        StubProtocol.answers = [:]
+        StubProtocol.requested = []
     }
 
-    func testThePointerNamesTheApp() {
-        XCTAssertEqual(ReleasePointer(site: "https://shell.example.com", appId: "net.protobase.app")?.url.absoluteString, "https://shell.example.com/apps/net.protobase.app/release.json")
-        for appId in ["", "../x", "a/b", ".hidden", "a?b"] { XCTAssertNil(ReleasePointer(site: "https://shell.example.com", appId: appId), appId) }
+    private func hosted() -> HostedReleases {
+        HostedReleases(
+            pins: app.hostPins, source: ReleaseFetch(base: base, configuration: stubbedConfiguration(), now: { testNow }),
+            builtInFiles: URL(fileURLWithPath: app.builtInFiles), storage: .init(root: root, defaults: app.defaults))
+    }
+
+    // The address a static site serves `href` of `release` at, with its query.
+    private func address(_ href: String, of release: TestRelease) -> String {
+        let path = href.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"))! }
+        return base + "/" + path.joined(separator: "/") + (href.hasPrefix("assets/") ? "" : "?h=" + Sha256.of(release.files[href]!))
+    }
+
+    // Serves `release` as a static site would.
+    private func publish(_ release: TestRelease) {
+        for href in release.files.keys { StubProtocol.answers[address(href, of: release)] = .ok(release.files[href]!) }
+        StubProtocol.answers[statementUrl] = .ok(release.statement)
+    }
+
+    private func check(_ releases: HostedReleases) -> HostedCheck {
+        let done = expectation(description: "check")
+        var outcome: HostedCheck?
+        releases.check {
+            outcome = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+        return outcome!
+    }
+
+    private func index(_ folder: URL) -> String {
+        String(decoding: try! Data(contentsOf: folder.appendingPathComponent("index.html")), as: UTF8.self)
+    }
+
+    func testTakesTheReleaseItsStatementNamesWithTheQueryEachRequestCarries() {
+        let releases = hosted()
+        let release = TestRelease.make(["index.html": bytes("<p>2000</p>"), "protobase.sw.js": bytes("sw"), "assets/a b.js": bytes("x")], order: [2000], key: app.key, appId: nil)
+        publish(release)
+        XCTAssertEqual(check(releases), .ready(URL(fileURLWithPath: root + "/bundles/" + release.bundleId, isDirectory: true)))
+        XCTAssertEqual(StubProtocol.requested, [
+            base + "/release.json?t=1800000000000",
+            base + "/assets/a%20b.js",
+            base + "/index.html?h=" + Sha256.of(bytes("<p>2000</p>")),
+            base + "/protobase.sw.js?h=" + Sha256.of(bytes("sw")),
+        ])
+        XCTAssertTrue(releases.swap())
+        XCTAssertEqual(index(releases.currentFiles), "<p>2000</p>")
+        StubProtocol.requested = []
+        XCTAssertEqual(check(releases), .unchanged)
+        XCTAssertEqual(StubProtocol.requested, [statementUrl])
+    }
+
+    // A static host sends `index.html` on to `<base>/`, which is followed.
+    func testFollowsAStaticHostsRedirectWithinTheBase() {
+        let releases = hosted()
+        let release = TestRelease.make(["index.html": bytes("<p>2000</p>")], order: [2000], key: app.key, appId: TestRelease.appId)
+        publish(release)
+        let query = "?h=" + Sha256.of(bytes("<p>2000</p>"))
+        StubProtocol.answers[base + "/index.html" + query] = .redirect(base + "/" + query)
+        StubProtocol.answers[base + "/" + query] = .ok(bytes("<p>2000</p>"))
+        guard case .ready = check(releases) else { return XCTFail("a redirect within the base was refused") }
+    }
+
+    func testRefusesAReleaseOfAnotherAppOrAFileRedirectedOutOfTheBase() {
+        let releases = hosted()
+        publish(TestRelease.make(["index.html": bytes("<p>x</p>")], order: [2000], key: app.key, appId: "net.protobase.other"))
+        XCTAssertEqual(check(releases), .refused("it is a release of another app"))
+        let moved = TestRelease.make(["index.html": bytes("<p>y</p>")], order: [3000], key: app.key, appId: nil)
+        publish(moved)
+        StubProtocol.answers[address("index.html", of: moved)] = .redirect("https://attacker.example/index.html")
+        StubProtocol.answers["https://attacker.example/index.html"] = .ok(bytes("<p>y</p>"))
+        XCTAssertEqual(check(releases), .refused("the server answered 302 for index.html"))
+        XCTAssertFalse(StubProtocol.requested.contains("https://attacker.example/index.html"))
+        XCTAssertNil(releases.nextFiles)
+    }
+
+    func testNoStatementChangesNothing() {
+        let releases = hosted()
+        XCTAssertEqual(check(releases), .unchanged)
+        XCTAssertEqual(StubProtocol.requested, [statementUrl])
     }
 }

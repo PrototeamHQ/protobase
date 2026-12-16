@@ -16,19 +16,24 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * The releases URL on loopback, on a plain socket so it runs on the JVM and on a device alike: answers
- * `GET /releases/<id>?href=` from what a test puts in `answers`, one request per connection, and records each asked.
- * Below `/site/` it is a static site instead (`siteUrl`): each path from `site`, or a redirect from `siteRedirects`.
+ * A release base on loopback, `base()`, on a plain socket so it runs on the JVM and on a device alike: answers each
+ * path below it, `release.json` and each href, from what a test puts in `files`, or with a 308 redirect from
+ * `redirects`, one request per connection, ignoring the query as a release base does. It records each path asked,
+ * decoded, in `asked`, and each request target as sent, query and all, in `targets`; `beforeAnswer`, when set, runs
+ * with each path before it is answered, so a test can switch releases mid-download.
  */
 final class ReleaseServer implements AutoCloseable {
 
-    final Map<String, byte[]> answers = Collections.synchronizedMap(new HashMap<>());
+    static final String BASE_PATH = "/api/mobile";
+
+    final Map<String, byte[]> files = Collections.synchronizedMap(new HashMap<>());
+    final Map<String, String> redirects = Collections.synchronizedMap(new HashMap<>());
     final List<String> asked = Collections.synchronizedList(new ArrayList<>());
-    volatile String redirect;
-    final Map<String, byte[]> site = Collections.synchronizedMap(new HashMap<>());
-    final Map<String, String> siteRedirects = Collections.synchronizedMap(new HashMap<>());
+    final List<String> targets = Collections.synchronizedList(new ArrayList<>());
+    volatile Consumer<String> beforeAnswer;
     private final ServerSocket socket;
 
     ReleaseServer(int port) throws IOException {
@@ -59,29 +64,20 @@ final class ReleaseServer implements AutoCloseable {
         for (String header = in.readLine(); header != null && !header.isEmpty(); header = in.readLine()) {}
         OutputStream out = client.getOutputStream();
         String target = line == null ? "" : line.split(" ")[1];
-        if (target.startsWith("/site/")) {
-            String path = decode(target.substring("/site/".length()));
-            asked.add("site:" + path);
-            String location = siteRedirects.get(path);
-            byte[] body = site.get(path);
-            if (location != null) respond(out, "308 Permanent Redirect", "Location: " + location + "\r\n", null);
-            else if (body == null) respond(out, "404 Not Found", "", null);
-            else respond(out, "200 OK", "", body);
-            return;
-        }
-        int query = target.indexOf("?href=");
-        if (!target.startsWith("/releases/") || query < 0) {
+        targets.add(target);
+        if (!target.startsWith(BASE_PATH + "/")) {
             respond(out, "404 Not Found", "", null);
             return;
         }
-        String key = target.substring("/releases/".length(), query) + "?" + decode(target.substring(query + "?href=".length()));
-        asked.add(key);
-        if (redirect != null) {
-            respond(out, "302 Found", "Location: " + redirect + "\r\n", null);
-            return;
-        }
-        byte[] body = answers.get(key);
-        if (body == null) respond(out, "404 Not Found", "", null);
+        int query = target.indexOf('?');
+        String path = decode(target.substring(BASE_PATH.length() + 1, query < 0 ? target.length() : query));
+        asked.add(path);
+        Consumer<String> before = beforeAnswer;
+        if (before != null) before.accept(path);
+        String location = redirects.get(path);
+        byte[] body = files.get(path);
+        if (location != null) respond(out, "308 Permanent Redirect", "Location: " + location + "\r\n", null);
+        else if (body == null) respond(out, "404 Not Found", "", null);
         else respond(out, "200 OK", "", body);
     }
 
@@ -92,38 +88,20 @@ final class ReleaseServer implements AutoCloseable {
         out.flush();
     }
 
+    // A path's percent-encoding, in which a + is itself.
     private static String decode(String value) throws UnsupportedEncodingException {
-        return URLDecoder.decode(value, "UTF-8");
+        return URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
     }
 
-    String url() {
-        return "http://127.0.0.1:" + socket.getLocalPort() + "/releases";
+    /** The release base, `http://127.0.0.1:<port>/api/mobile`. */
+    String base() {
+        return "http://127.0.0.1:" + socket.getLocalPort() + BASE_PATH;
     }
 
-    String siteUrl() {
-        return "http://127.0.0.1:" + socket.getLocalPort() + "/site";
-    }
-
-    /** Serves `release` as a shell release's site lays it out (shellReleaseFile), with app `appId`'s pointer to it. */
-    void serveSite(TestRelease release, String appId) {
-        String folder = "releases/" + release.bundleId + "/";
-        site.put(folder + ReleaseStatement.FILE, release.statement);
-        site.put(folder + ReleaseManifest.FILE, release.manifest);
-        for (Map.Entry<String, byte[]> file : release.files.entrySet()) {
-            site.put(file.getKey().startsWith("assets/") ? file.getKey() : folder + file.getKey(), file.getValue());
-        }
-        site.put("apps/" + appId + "/release.json", ("{\"bundleId\":\"" + release.bundleId + "\",\"required\":false}").getBytes(StandardCharsets.UTF_8));
-    }
-
-    /** Serves `release` under `id`, as the server serves it under its own. */
-    void serve(TestRelease release, String id) {
-        answers.put(id + "?" + ReleaseStatement.FILE, release.statement);
-        answers.put(id + "?" + ReleaseManifest.FILE, release.manifest);
-        for (Map.Entry<String, byte[]> file : release.files.entrySet()) answers.put(id + "?" + file.getKey(), file.getValue());
-    }
-
+    /** Serves `release` as the base's current one: its statement as `release.json` and each file at its href. */
     void serve(TestRelease release) {
-        serve(release, release.bundleId);
+        files.put(ReleaseStatement.FILE, release.statement);
+        for (Map.Entry<String, byte[]> file : release.files.entrySet()) files.put(file.getKey(), file.getValue());
     }
 
     @Override

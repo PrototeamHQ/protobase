@@ -25,12 +25,12 @@ import org.json.JSONObject;
 
 /**
  * The live updater for a host's own native views, which serve the shell's files themselves rather than through
- * Capacitor's web view (GuardedLiveUpdate's target). They take Protobase's shell release from the static site that
- * serves it (ReleasePointer, ReleaseLocation.site), signed for the host's app id alone and for every binary of it,
- * through the same checks as every release: the statement, key, app and order checks, and the download
- * (ReleaseDownload, BundleCheck). The host serves `currentFiles()`, or its own shell while that is null, starts a
- * `check`, which sets a new release next and says so, and calls `swap` when it is ready to serve that release, such as
- * before it opens a view. Nothing else changes which files it serves. Needs Android 8 (API 26), for java.util.Base64.
+ * Capacitor's web view (GuardedLiveUpdate's target). They take Protobase's shell release from the release base that
+ * serves it, `<base>/release.json` and the files beside it, downloaded as the app's own updater downloads them
+ * (ReleaseDownload), through the same checks as every release: the statement, key, app and order checks
+ * (BundleCheck). The shell release names no app, as one release serves every host app; one that names another app is
+ * refused. The host serves `currentFiles()`, or its own shell while that is null, starts a `check`, which sets a new
+ * release next and says so, and calls `swap` when it is ready to serve that release, such as before it opens a view. Nothing else changes which files it serves. Needs Android 8 (API 26), for java.util.Base64.
  *
  * Its releases, their downloads and its state are its own, in the folder it is given, so a host may keep several, one
  * per set of files it serves.
@@ -57,8 +57,7 @@ public final class HostedReleases {
     private final PublicKey key;
     private final ReleaseBinary binary;
     private final long[] builtInOrder;
-    private final ReleasePointer.Asking asking;
-    private final ReleaseLocation location;
+    private final String base;
     private final File bundles;
     private final File downloads;
     private final File stateFile;
@@ -66,24 +65,22 @@ public final class HostedReleases {
 
     /**
      * The updater of the binary's own shell, whose `protobase.shell.json` is `shellManifest`, taking releases from the
-     * site `settings` names for app `appId`, keeping what it downloads in `storage`, a folder of its own; or why it
-     * cannot. A debuggable build may take them over http from the device itself.
+     * release base `settings` names for app `appId`, keeping what it downloads in `storage`, a folder of its own; or why
+     * it cannot. A debuggable build may take them over http from the device itself.
      */
     public static HostedReleases make(HostedReleaseSettings settings, byte[] shellManifest, File storage, String appId, boolean debuggable) throws Refusal {
         long[] builtInOrder = builtInOrder(shellManifest);
         if (builtInOrder == null) throw new Refusal("HostedReleases needs a built shell, whose protobase.shell.json names its build time");
-        if (!ReleasesUrl.isOwnSource(settings.site, debuggable)) throw new Refusal("HostedReleases needs an https site, or in a debuggable build http to the device itself");
-        String pointer = ReleasePointer.url(settings.site, appId);
-        if (pointer == null) throw new Refusal("HostedReleases needs the app's id");
-        return new HostedReleases(rsaKey(settings.publicKey), new ReleaseBinary(appId, null, null), builtInOrder, ReleasePointer.at(pointer), ReleaseLocation.site(settings.site), storage);
+        if (!ReleaseBase.isAllowed(settings.base, debuggable)) throw new Refusal("HostedReleases needs an https release base, or in a debuggable build http to the device itself");
+        if (appId == null || appId.isEmpty()) throw new Refusal("HostedReleases needs the app's id");
+        return new HostedReleases(rsaKey(settings.publicKey), new ReleaseBinary(appId), builtInOrder, settings.base, storage);
     }
 
-    HostedReleases(PublicKey key, ReleaseBinary binary, long[] builtInOrder, ReleasePointer.Asking asking, ReleaseLocation location, File storage) {
+    HostedReleases(PublicKey key, ReleaseBinary binary, long[] builtInOrder, String base, File storage) {
         this.key = key;
         this.binary = binary;
         this.builtInOrder = builtInOrder;
-        this.asking = asking;
-        this.location = location;
+        this.base = base;
         bundles = new File(storage, "bundles");
         downloads = new File(storage, "downloads");
         stateFile = new File(storage, STATE);
@@ -109,7 +106,7 @@ public final class HostedReleases {
     }
 
     /**
-     * Asks the site for a release and, when it names a new one, downloads it, checks it and sets it next, in the
+     * Asks the release base for its release and, when it is a new one, downloads it, checks it and sets it next, in the
      * background; `done` gets what happened, on the updater's own thread, before the next check starts, so a release
      * reported ready is still there while `done` runs.
      */
@@ -148,13 +145,15 @@ public final class HostedReleases {
             next = state.getProperty(NEXT);
             highest = ReleaseOrder.parse(state.getProperty(HIGHEST));
         }
-        String id = asking.bundleId();
-        if (id == null || id.equals(current) || id.equals(next)) return HostedCheck.UNCHANGED;
         File dir = new File(downloads, UUID.randomUUID().toString());
         try {
             if (!dir.mkdirs() || !(bundles.isDirectory() || bundles.mkdirs())) throw new IOException("Cannot create " + dir);
             OwnFiles own = current == null ? OwnFiles.NONE : OwnFiles.inFolder(new File(bundles, current));
-            ReleaseStatement downloaded = new ReleaseDownload(location, key, binary).download(id, dir, own, builtInOrder, highest);
+            // A release the host serves or has set next is no new one.
+            ReleaseDownload.Wanted wanted = bundleId -> !bundleId.equals(current) && !bundleId.equals(next);
+            ReleaseStatement downloaded = new ReleaseDownload(base, key, binary).download(dir, own, builtInOrder, highest, wanted);
+            if (downloaded == null) return HostedCheck.UNCHANGED;
+            String id = downloaded.id;
             synchronized (lock) {
                 File target = new File(bundles, id);
                 // The same release downloaded before stays; it is checked again below anyway.
@@ -167,6 +166,8 @@ public final class HostedReleases {
                 prune();
                 return HostedCheck.ready(target);
             }
+        } catch (ReleaseDownload.NoAnswer e) {
+            return HostedCheck.UNCHANGED;
         } catch (BundleRefused e) {
             synchronized (lock) {
                 save();

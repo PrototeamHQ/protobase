@@ -13,9 +13,9 @@ const input = {
 describe('liveUpdateSettings', () => {
   it('gives the guard the key as base64 SPKI, the order of the built-in files and the releases URL', () => {
     expect(liveUpdateSettings(input)).toEqual({
-      settings: { publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'), builtInOrder: '1800000000000,0', releasesUrl: 'https://shop.example.com/api/mobile/releases' },
+      settings: { publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'), builtInOrder: '1800000000000,0', releaseBase: 'https://shop.example.com/api/mobile' },
     })
-    expect(liveUpdateSettings({ ...input, apiOrigin: 'http://localhost:3000' }).settings?.releasesUrl).toBe('http://localhost:3000/api/mobile/releases')
+    expect(liveUpdateSettings({ ...input, apiOrigin: 'http://localhost:3000' }).settings?.releaseBase).toBe('http://localhost:3000/api/mobile')
   })
 
   it('leaves the updater out without a key, saying how to turn it on', () => {

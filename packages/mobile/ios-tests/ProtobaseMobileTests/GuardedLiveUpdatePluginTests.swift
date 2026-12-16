@@ -6,7 +6,9 @@ final class GuardedLiveUpdatePluginTests: XCTestCase {
     private let app = TestApp()
     private var fake = FakeStockLiveUpdate()
     private var plugin = GuardedLiveUpdatePlugin()
-    private var releases: String { app.settings.releasesUrl! }
+    private var statementUrl: String { app.settings.releaseBase! + "/release.json" }
+    // What the last call resolved with.
+    private var resolved: [String: Any]?
 
     private func started(_ settings: LiveUpdateSettings? = nil) -> GuardedLiveUpdatePlugin {
         plugin.start(settings ?? app.settings, StockLiveUpdate(plugin: fake), appId: TestRelease.appId, environment: app.environment)
@@ -17,7 +19,10 @@ final class GuardedLiveUpdatePluginTests: XCTestCase {
     private func call(_ method: String, _ options: [String: Any] = [:]) -> String? {
         var error: String?
         let answered = expectation(description: method)
-        let call = CAPPluginCall(callbackId: "1", methodName: method, options: options, success: { _, _ in answered.fulfill() }, error: {
+        let call = CAPPluginCall(callbackId: "1", methodName: method, options: options, success: { result, _ in
+            self.resolved = result?.data
+            answered.fulfill()
+        }, error: {
             error = $0?.message ?? ""
             answered.fulfill()
         })!
@@ -57,27 +62,24 @@ final class GuardedLiveUpdatePluginTests: XCTestCase {
 
     // Security case 17, and every method refused once it refused to load.
     func testRefusesEveryMethodWhenItRefusedToLoad() {
-        var refusals: [(LiveUpdateSettings) -> LiveUpdateSettings] = [
+        let refusals: [(LiveUpdateSettings) -> LiveUpdateSettings] = [
             { var s = $0; s.autoUpdateStrategy = "background"; return s },
             { var s = $0; s.autoBlockRolledBackBundles = false; return s },
-            { var s = $0; s.releasesUrl = nil; return s },
-            { var s = $0; s.releasesUrl = "http://api.example.com/releases"; return s },
+            { var s = $0; s.releaseBase = nil; return s },
+            { var s = $0; s.releaseBase = "http://api.example.com/api/mobile"; return s },
             { var s = $0; s.publicKey = nil; return s },
             { var s = $0; s.publicKey = TestKey.ecPem(); return s },
             { var s = $0; s.publicKey = "garbage"; return s },
-            { var s = $0; s.fingerprint = nil; return s },
-            { var s = $0; s.shellVersion = "1.0"; return s },
             { var s = $0; s.builtInOrder = nil; return s },
             { var s = $0; s.builtInOrder = "0"; return s },
         ]
-        refusals.append { var s = $0; s.shellVersion = nil; return s }
         for change in refusals {
             fake = FakeStockLiveUpdate()
             plugin = GuardedLiveUpdatePlugin()
             _ = started(change(app.settings))
             XCTAssertFalse(fake.loaded)
             for method in LiveUpdateStockNames.all {
-                XCTAssertEqual(call(method, ["artifactType": "manifest", "bundleId": "b1", "url": releases + "/b1"]), refused(method))
+                XCTAssertEqual(call(method, ["artifactType": "manifest", "url": statementUrl]), refused(method))
             }
             XCTAssertTrue(fake.calls.isEmpty)
             XCTAssertTrue(app.source.requests.isEmpty)
@@ -99,20 +101,21 @@ final class GuardedLiveUpdatePluginTests: XCTestCase {
     func testDownloadsItselfAndRefusesWhatItDidNotBuild() {
         _ = started()
         let release = app.release(["index.html": bytes("x")], order: [2000])
-        XCTAssertEqual(call("downloadBundle", ["artifactType": "manifest", "bundleId": "../b1", "url": releases + "/../b1"]), refused("downloadBundle"))
-        XCTAssertEqual(call("downloadBundle", ["artifactType": "manifest", "bundleId": release.bundleId, "url": "https://attacker.example/" + release.bundleId]), refused("downloadBundle"))
+        XCTAssertEqual(call("downloadBundle", ["artifactType": "manifest", "url": app.settings.releaseBase! + "/releases/" + release.bundleId]), refused("downloadBundle"))
+        XCTAssertEqual(call("downloadBundle", ["artifactType": "manifest", "url": "https://attacker.example/release.json"]), refused("downloadBundle"))
         XCTAssertTrue(app.source.requests.isEmpty)
-        XCTAssertNil(call("downloadBundle", ["artifactType": "manifest", "bundleId": release.bundleId, "url": releases + "/" + release.bundleId, "publicKey": "x", "checksum": "x", "signature": "x"]))
+        XCTAssertNil(call("downloadBundle", ["artifactType": "manifest", "url": statementUrl, "bundleId": "other", "publicKey": "x", "checksum": "x", "signature": "x"]))
+        XCTAssertEqual(resolved as? [String: String], ["bundleId": release.bundleId])
         XCTAssertTrue(app.exists(app.bundle(release.bundleId)))
         XCTAssertTrue(fake.calls.isEmpty, "the stock downloader never runs")
     }
 
-    func testRefusesARolledBackReleaseBeforeAnyRequest() {
+    func testRefusesARolledBackReleaseBeforeAnyOfItsFiles() {
         _ = started()
         let release = app.release(["index.html": bytes("x")], order: [2000])
         app.defaults.set(release.bundleId, forKey: BlockedBundles.key)
-        XCTAssertEqual(call("downloadBundle", ["artifactType": "manifest", "bundleId": release.bundleId, "url": releases + "/" + release.bundleId]), "LiveUpdate.downloadBundle refused release \(release.bundleId): it was rolled back")
-        XCTAssertTrue(app.source.requests.isEmpty)
+        XCTAssertEqual(call("downloadBundle", ["artifactType": "manifest", "url": statementUrl]), "LiveUpdate.downloadBundle refused the release: it was rolled back")
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file])
     }
 
     // Security case 13: no reset to the built-in files, and only a checked bundle reaches the stock code.
@@ -140,6 +143,6 @@ final class GuardedLiveUpdatePluginTests: XCTestCase {
 
     // Downloads as the plugin would, without spending the run's download budget.
     private func guardedDownload(_ id: String) throws {
-        try app.makeGuard().download(id)
+        XCTAssertEqual(try app.makeGuard().download(), id)
     }
 }

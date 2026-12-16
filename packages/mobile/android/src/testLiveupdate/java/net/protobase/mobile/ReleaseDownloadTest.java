@@ -4,14 +4,18 @@ import static net.protobase.mobile.Refusals.refused;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyPair;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.After;
 import org.junit.Before;
@@ -45,63 +49,131 @@ public class ReleaseDownloadTest {
     // The binary's own files, older than every release below.
     private static final long[] BUILT_IN = { 4, 0 };
 
-    private ReleaseStatement download(String id, OwnFiles own, long[] builtIn, long[] highest) throws Exception {
-        return new ReleaseDownload(server.url(), KEY.getPublic(), TestRelease.BINARY).download(id, dir, own, builtIn, highest);
+    private ReleaseStatement download(OwnFiles own, long[] builtIn, long[] highest) throws Exception {
+        return new ReleaseDownload(server.base(), KEY.getPublic(), TestRelease.BINARY).download(dir, own, builtIn, highest, ReleaseDownload.ANY);
     }
 
-    private ReleaseStatement download(String id, File current, long[] builtIn, long[] highest) throws Exception {
-        return download(id, current == null ? OwnFiles.NONE : OwnFiles.inFolder(current), builtIn, highest);
+    private ReleaseStatement download(File current, long[] highest) throws Exception {
+        return download(current == null ? OwnFiles.NONE : OwnFiles.inFolder(current), BUILT_IN, highest);
     }
 
-    private ReleaseStatement download(String id, File current, long[] highest) throws Exception {
-        return download(id, current, BUILT_IN, highest);
+    private ReleaseStatement download() throws Exception {
+        return download((File) null, ReleaseOrder.NONE);
     }
 
-    private ReleaseStatement download(String id) throws Exception {
-        return download(id, (File) null, ReleaseOrder.NONE);
+    // The request targets the download sent, below the base, query and all.
+    private List<String> targets() {
+        List<String> targets = new ArrayList<>();
+        for (String target : server.targets) targets.add(target.substring(ReleaseServer.BASE_PATH.length() + 1));
+        return targets;
+    }
+
+    private static String sum(Map<String, byte[]> files, String href) {
+        return Sha256.of(files.get(href));
     }
 
     @Test
-    public void downloadsAReleaseBoundToItsStatementIntoTheFolder() throws Exception {
+    public void downloadsTheBasesReleaseBoundToItsStatementIntoTheFolder() throws Exception {
         TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
         server.serve(release);
-        assertArrayEquals(new long[] { 6, 0 }, download(release.bundleId).order);
+        ReleaseStatement statement = download();
+        assertEquals(release.bundleId, statement.id);
+        assertArrayEquals(new long[] { 6, 0 }, statement.order);
         assertEquals("a(2)", new String(Files.readAllBytes(new File(dir, "assets/a.js").toPath()), StandardCharsets.UTF_8));
+        assertArrayEquals(release.statement, Files.readAllBytes(new File(dir, ReleaseStatement.FILE).toPath()));
+        assertArrayEquals(release.manifest, Files.readAllBytes(new File(dir, ReleaseManifest.FILE).toPath()));
         BundleCheck.check(dir, release.bundleId, KEY.getPublic(), TestRelease.BINARY);
     }
 
     @Test
-    public void refusesAnOlderReleaseServedUnderTheNewId() throws Exception {
-        TestRelease older = TestRelease.of(KEY, new long[] { 5, 0 }, OLD);
-        TestRelease newer = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
-        server.serve(older, newer.bundleId);
-        refused("its id does not name", () -> download(newer.bundleId));
+    public void asksTheStatementWithTheTimeAnUnhashedFileWithItsChecksumAndAnAssetBare() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
+        server.serve(release);
+        long before = System.currentTimeMillis();
+        download();
+        List<String> targets = targets();
+        assertEquals(4, targets.size());
+        assertTrue(targets.get(0), targets.get(0).matches("release\\.json\\?t=[0-9]+"));
+        long asked = Long.parseLong(targets.get(0).substring("release.json?t=".length()));
+        assertTrue(asked >= before && asked <= System.currentTimeMillis());
+        assertEquals("assets/a.js", targets.get(1));
+        assertEquals("assets/b.js", targets.get(2));
+        assertEquals("index.html?h=" + sum(NEW, "index.html"), targets.get(3));
     }
 
     @Test
-    public void refusesAnOlderReleaseThanOneTheAppDownloaded() throws Exception {
+    public void asksEachFileAtItsHrefEachSegmentPercentEncoded() throws Exception {
+        Map<String, byte[]> files = TestRelease.files("index.html", "<p>", "assets/a b+c~*'é.js", "a", "sub dir/x?.html", "x");
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, files);
+        server.serve(release);
+        download();
+        List<String> targets = targets();
+        assertTrue(targets.contains("assets/a%20b%2Bc~%2A%27%C3%A9.js"));
+        assertTrue(targets.contains("sub%20dir/x%3F.html?h=" + sum(files, "sub dir/x?.html")));
+        assertEquals("a", new String(Files.readAllBytes(new File(dir, "assets/a b+c~*'é.js").toPath()), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void addressesEncodeAllButUnreservedCharactersOfEachSegment() {
+        String sum = Sha256.of(new byte[0]);
+        assertEquals("https://s.example/api/mobile/x/A-z_0.9~/%3F%23%25%26%3D%3A%40%20%E2%82%AC?h=" + sum, ReleaseDownload.fileUrl("https://s.example/api/mobile", new ReleaseManifest.Item("x/A-z_0.9~/?#%&=:@ €", sum, 0)));
+        assertEquals("https://s.example/assets/a%20b.js", ReleaseDownload.fileUrl("https://s.example", new ReleaseManifest.Item("assets/a b.js", sum, 0)));
+        assertEquals("https://s.example/assetsx.js?h=" + sum, ReleaseDownload.fileUrl("https://s.example", new ReleaseManifest.Item("assetsx.js", sum, 0)));
+        assertEquals("https://s.example/release.json?t=1700000000000", ReleaseDownload.statementUrl("https://s.example", 1700000000000L));
+    }
+
+    @Test
+    public void refusesAReleaseOlderThanOneTheAppDownloadedBeforeAskingForAnyFile() throws Exception {
         TestRelease older = TestRelease.of(KEY, new long[] { 5, 0 }, OLD);
         server.serve(older);
-        refused("older than a release the app downloaded", () -> download(older.bundleId, (File) null, new long[] { 6, 0 }));
-        assertFalse(new File(dir, "index.html").exists());
+        refused("older than a release the app downloaded", () -> download((File) null, new long[] { 6, 0 }));
+        assertEquals(0, dir.list().length);
+        assertEquals(1, server.asked.size());
     }
 
     @Test
     public void refusesAReleaseNotNewerThanTheBuiltInFilesBeforeWritingAnyFile() throws Exception {
         TestRelease older = TestRelease.of(KEY, new long[] { 5, 0 }, OLD);
         server.serve(older);
-        refused("not newer than the app's built-in files", () -> download(older.bundleId, (File) null, new long[] { 6, 0 }, ReleaseOrder.NONE));
-        refused("not newer than the app's built-in files", () -> download(older.bundleId, (File) null, new long[] { 5, 0 }, ReleaseOrder.NONE));
+        refused("not newer than the app's built-in files", () -> download(OwnFiles.NONE, new long[] { 6, 0 }, ReleaseOrder.NONE));
+        refused("not newer than the app's built-in files", () -> download(OwnFiles.NONE, new long[] { 5, 0 }, ReleaseOrder.NONE));
         assertFalse(new File(dir, "index.html").exists());
     }
 
     @Test
-    public void refusesAFileOfTheSignedReleaseAlteredOnTheWay() throws Exception {
+    public void refusesAStatementSignedWithAnotherKey() throws Exception {
+        server.serve(TestRelease.of(TestRelease.newKey(), new long[] { 6, 0 }, NEW));
+        refused("not signed with the app's key", this::download);
+        assertEquals(1, server.asked.size());
+    }
+
+    @Test
+    public void aBaseThatAnswersNoStatementIsNoAnswer() throws Exception {
+        try {
+            download();
+            throw new AssertionError("downloaded");
+        } catch (ReleaseDownload.NoAnswer e) {
+            assertEquals(1, server.asked.size());
+        }
+    }
+
+    @Test
+    public void refusesAStatementOverOneMebibyte() throws Exception {
+        server.files.put(ReleaseStatement.FILE, new byte[ReleaseStatement.MAX_BYTES + 1]);
+        refused("its statement is larger than", this::download);
+    }
+
+    @Test
+    public void goesOnOnlyWithAReleaseItWants() throws Exception {
         TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
         server.serve(release);
-        // The same size as the file the manifest names, so only its checksum tells them apart.
-        server.answers.put(release.bundleId + "?assets/a.js", "a(3)".getBytes(StandardCharsets.UTF_8));
-        refused("its assets/a.js is not the file its manifest names", () -> download(release.bundleId));
+        ReleaseDownload download = new ReleaseDownload(server.base(), KEY.getPublic(), TestRelease.BINARY);
+        assertNull(download.download(dir, OwnFiles.NONE, BUILT_IN, ReleaseOrder.NONE, id -> !id.equals(release.bundleId)));
+        refused("it was rolled back", () -> download.download(dir, OwnFiles.NONE, BUILT_IN, ReleaseOrder.NONE, id -> {
+            throw new BundleRefused("it was rolled back");
+        }));
+        assertEquals(2, server.asked.size());
+        assertEquals(0, dir.list().length);
     }
 
     @Test
@@ -113,87 +185,12 @@ public class ReleaseDownloadTest {
         for (byte[] content : OLD.values()) own.put(Sha256.of(content), content);
         // A copy that does not hash to what it is listed under is fetched instead.
         own.put(Sha256.of(NEW.get("index.html")), "<!doctype html>evil".getBytes(StandardCharsets.UTF_8));
-        download(release.bundleId, checksum -> own.containsKey(checksum) ? new ByteArrayInputStream(own.get(checksum)) : null, BUILT_IN, ReleaseOrder.NONE);
-        assertTrue(server.asked.contains(release.bundleId + "?assets/a.js"));
-        assertTrue(server.asked.contains(release.bundleId + "?index.html"));
-        assertFalse(server.asked.contains(release.bundleId + "?assets/b.js"));
+        download(checksum -> own.containsKey(checksum) ? new ByteArrayInputStream(own.get(checksum)) : null, BUILT_IN, ReleaseOrder.NONE);
+        assertTrue(server.asked.contains("assets/a.js"));
+        assertTrue(server.asked.contains("index.html"));
+        assertFalse(server.asked.contains("assets/b.js"));
         assertEquals("<!doctype html>new", new String(Files.readAllBytes(new File(dir, "index.html").toPath()), StandardCharsets.UTF_8));
         BundleCheck.check(dir, release.bundleId, KEY.getPublic(), TestRelease.BINARY);
-    }
-
-    @Test
-    public void refusesTwoSignedFilesSwappedBetweenHrefs() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
-        server.serve(release);
-        server.answers.put(release.bundleId + "?assets/a.js", NEW.get("assets/b.js"));
-        server.answers.put(release.bundleId + "?assets/b.js", NEW.get("assets/a.js"));
-        refused("is not the file its manifest names", () -> download(release.bundleId));
-    }
-
-    @Test
-    public void refusesTheSameHrefsAnswerFromAnEarlierReleaseWithTheSameKey() throws Exception {
-        TestRelease older = TestRelease.of(KEY, new long[] { 5, 0 }, OLD);
-        TestRelease newer = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
-        server.serve(newer);
-        server.answers.put(newer.bundleId + "?assets/a.js", older.files.get("assets/a.js"));
-        refused("its assets/a.js is not the file its manifest names", () -> download(newer.bundleId));
-        server.serve(newer);
-        server.answers.put(newer.bundleId + "?" + ReleaseManifest.FILE, older.manifest);
-        refused("its manifest is not the one its statement names", () -> download(newer.bundleId));
-    }
-
-    @Test
-    public void refusesAClimbingHrefBeforeWritingOrAskingForAnyFile() throws Exception {
-        String sum = Sha256.of("evil".getBytes(StandardCharsets.UTF_8));
-        byte[] manifest = ("[{\"href\":\"index.html\",\"checksum\":\"" + sum + "\",\"sizeInBytes\":4},{\"href\":\"../../escaped.js\",\"checksum\":\"" + sum + "\",\"sizeInBytes\":4}]").getBytes(StandardCharsets.UTF_8);
-        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, TestRelease.files("index.html", "evil", "../../escaped.js", "evil"), manifest, TestRelease.APP_ID, TestRelease.FINGERPRINT, TestRelease.SHELL);
-        server.serve(release);
-        refused("outside its folder", () -> download(release.bundleId));
-        assertFalse(new File(temp.getRoot(), "escaped.js").exists());
-        assertEquals(0, dir.list().length);
-        assertEquals(2, server.asked.size());
-    }
-
-    @Test
-    public void refusesAReleaseForAnotherBinary() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW, "[]".getBytes(), TestRelease.APP_ID, TestRelease.FINGERPRINT, "0.15.0");
-        server.serve(release);
-        refused("another shell version", () -> download(release.bundleId));
-    }
-
-    @Test
-    public void refusesAFileLargerThanItsManifestSays() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
-        server.serve(release);
-        server.answers.put(release.bundleId + "?assets/a.js", "a(2)a(2)".getBytes(StandardCharsets.UTF_8));
-        refused("its assets/a.js is not the file its manifest names", () -> download(release.bundleId));
-    }
-
-    @Test
-    public void downloadsAShellReleaseFromASiteFollowingItsRedirectsWithinTheSiteAlone() throws Exception {
-        ReleaseBinary host = new ReleaseBinary(TestRelease.APP_ID, null, null);
-        TestRelease release = TestRelease.shell(KEY, new long[] { 6, 0 }, NEW, TestRelease.APP_ID);
-        server.serveSite(release, TestRelease.APP_ID);
-        String page = "releases/" + release.bundleId + "/index.html";
-        server.site.put("releases/" + release.bundleId + "/", server.site.remove(page));
-        server.siteRedirects.put(page, server.siteUrl() + "/releases/" + release.bundleId + "/");
-        ReleaseDownload download = new ReleaseDownload(ReleaseLocation.site(server.siteUrl()), KEY.getPublic(), host);
-        assertArrayEquals(new long[] { 6, 0 }, download.download(release.bundleId, dir, OwnFiles.NONE, BUILT_IN, ReleaseOrder.NONE).order);
-        assertTrue(server.asked.contains("site:assets/a.js"));
-        BundleCheck.check(dir, release.bundleId, KEY.getPublic(), host);
-        for (String target : new String[] { "http://localhost:1/site/x", server.siteUrl() + "/../releases/x", server.url() + "/x" }) {
-            File other = temp.newFolder();
-            server.siteRedirects.put(page, target);
-            refused("the server answered 308 for index.html", () -> download.download(release.bundleId, other, OwnFiles.NONE, BUILT_IN, ReleaseOrder.NONE));
-        }
-    }
-
-    @Test
-    public void followsNoRedirect() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
-        server.serve(release);
-        server.redirect = server.url() + "/" + release.bundleId + "?href=" + ReleaseStatement.FILE;
-        refused("the server answered 302", () -> download(release.bundleId));
     }
 
     @Test
@@ -202,15 +199,132 @@ public class ReleaseDownloadTest {
         File current = older.layOut(temp.newFolder("bundles"));
         TestRelease newer = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
         server.serve(newer);
-        server.answers.remove(newer.bundleId + "?assets/b.js");
-        download(newer.bundleId, current, ReleaseOrder.NONE);
-        assertFalse(server.asked.contains(newer.bundleId + "?assets/b.js"));
+        server.files.remove("assets/b.js");
+        download(current, ReleaseOrder.NONE);
+        assertFalse(server.asked.contains("assets/b.js"));
 
         // The running bundle's copy altered on disk: fetched instead, and refused when the server has none.
         dir = temp.newFolder("downloads", "two");
         server.asked.clear();
         TestRelease.write(new File(current, "assets/b.js"), "b(9)");
-        refused("the server answered 404 for assets/b.js", () -> download(newer.bundleId, current, ReleaseOrder.NONE));
-        assertTrue(server.asked.contains(newer.bundleId + "?assets/b.js"));
+        refused("the server answered 404 for assets/b.js", () -> download(current, ReleaseOrder.NONE));
+        assertTrue(server.asked.contains("assets/b.js"));
+    }
+
+    @Test
+    public void refusesAClimbingHrefBeforeWritingOrAskingForAnyFile() throws Exception {
+        String sum = Sha256.of("evil".getBytes(StandardCharsets.UTF_8));
+        byte[] manifest = ("[{\"href\":\"index.html\",\"checksum\":\"" + sum + "\",\"sizeInBytes\":4},{\"href\":\"../../escaped.js\",\"checksum\":\"" + sum + "\",\"sizeInBytes\":4}]").getBytes(StandardCharsets.UTF_8);
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, TestRelease.files("index.html", "evil"), manifest, TestRelease.APP_ID);
+        server.serve(release);
+        refused("outside its folder", this::download);
+        assertFalse(new File(temp.getRoot(), "escaped.js").exists());
+        assertEquals(0, dir.list().length);
+        assertEquals(1, server.asked.size());
+    }
+
+    @Test
+    public void refusesAReleaseForAnotherAppAndTakesOneThatNamesNone() throws Exception {
+        server.serve(TestRelease.of(KEY, new long[] { 6, 0 }, NEW, "com.example.other"));
+        refused("another app", this::download);
+        TestRelease shell = TestRelease.shell(KEY, new long[] { 6, 0 }, NEW);
+        server.serve(shell);
+        assertEquals(shell.bundleId, download().id);
+    }
+
+    @Test
+    public void startsOnceMoreQuietlyWhenTheBaseSwitchedReleasesMidDownload() throws Exception {
+        TestRelease a = TestRelease.of(KEY, new long[] { 6, 0 }, OLD);
+        TestRelease b = TestRelease.of(KEY, new long[] { 7, 0 }, NEW);
+        server.serve(a);
+        // B goes live once A's statement is read and before its files are asked.
+        server.beforeAnswer = path -> {
+            if (path.startsWith("assets/")) {
+                server.beforeAnswer = null;
+                server.serve(b);
+            }
+        };
+        ReleaseStatement statement = download();
+        assertEquals(b.bundleId, statement.id);
+        assertArrayEquals(new long[] { 7, 0 }, statement.order);
+        assertEquals("<!doctype html>new", new String(Files.readAllBytes(new File(dir, "index.html").toPath()), StandardCharsets.UTF_8));
+        assertArrayEquals(b.statement, Files.readAllBytes(new File(dir, ReleaseStatement.FILE).toPath()));
+        BundleCheck.check(dir, b.bundleId, KEY.getPublic(), TestRelease.BINARY);
+        assertEquals(2, server.asked.stream().filter(ReleaseStatement.FILE::equals).count());
+    }
+
+    @Test
+    public void refusesAFileThatStillIsNotTheManifestsAfterOneRetry() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
+        server.serve(release);
+        // The same size as the file the manifest names, so only its checksum tells them apart.
+        server.files.put("assets/a.js", "a(3)".getBytes(StandardCharsets.UTF_8));
+        refused("its assets/a.js is not the file its manifest names", this::download);
+        assertEquals(2, server.asked.stream().filter(ReleaseStatement.FILE::equals).count());
+        assertEquals(2, server.asked.stream().filter("assets/a.js"::equals).count());
+    }
+
+    @Test
+    public void refusesTwoSignedFilesSwappedBetweenHrefsOrALargerFile() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
+        server.serve(release);
+        server.files.put("assets/a.js", NEW.get("assets/b.js"));
+        server.files.put("assets/b.js", NEW.get("assets/a.js"));
+        refused("is not the file its manifest names", this::download);
+        server.serve(release);
+        server.files.put("assets/a.js", "a(2)a(2)".getBytes(StandardCharsets.UTF_8));
+        refused("its assets/a.js is not the file its manifest names", this::download);
+    }
+
+    @Test
+    public void followsRedirectsWithinTheBaseAlone() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
+        server.serve(release);
+        // A static host sends `index.html` on to `<base>/`.
+        server.files.put("", server.files.remove("index.html"));
+        server.redirects.put("index.html", server.base() + "/");
+        assertEquals(release.bundleId, download().id);
+        String[] outside = {
+            "http://localhost:" + URI.create(server.base()).getPort() + ReleaseServer.BASE_PATH + "/",
+            server.base(),
+            server.base() + "/../other/",
+            server.base() + "/%2e%2e/other/",
+            "https://elsewhere.example/",
+        };
+        for (String target : outside) {
+            dir = temp.newFolder();
+            server.redirects.put("index.html", target);
+            server.targets.clear();
+            refused("the server answered 308 for index.html", this::download);
+            // The statement, assets/a.js, assets/b.js and index.html, and nothing it was sent on to: a refused redirect
+            // is no mismatch, so no retry either.
+            assertEquals(target, 4, server.targets.size());
+        }
+    }
+
+    @Test
+    public void followsAtMostThreeRedirects() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
+        server.serve(release);
+        byte[] body = server.files.remove("index.html");
+        server.redirects.put("index.html", "index2.html");
+        server.redirects.put("index2.html", "index3.html");
+        server.redirects.put("index3.html", "index4.html");
+        server.files.put("index4.html", body);
+        download();
+        server.redirects.put("index4.html", "index5.html");
+        server.files.put("index5.html", body);
+        dir = temp.newFolder();
+        refused("the server answered 308 for index.html", this::download);
+    }
+
+    @Test
+    public void judgesARedirectByItsNormalizedAddress() {
+        URI from = URI.create("https://s.example/b/x/index.html?h=00");
+        assertEquals(URI.create("https://s.example/b/x/"), ReleaseDownload.follows("https://s.example/b", from, "./"));
+        assertEquals(URI.create("https://s.example/b/y?h=00"), ReleaseDownload.follows("https://s.example/b", from, "/b/x/../y?h=00"));
+        for (String location : new String[] { "../../bc/x", "/b", "/b/%2E%2E/x", "https://s.example:444/b/x", "http://s.example/b/x", "::" }) {
+            assertNull(location, ReleaseDownload.follows("https://s.example/b", from, location));
+        }
     }
 }

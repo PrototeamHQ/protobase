@@ -15,7 +15,6 @@ import { serverCloser } from './close-server'
 import { checkStartup } from './startup-checks'
 import { closeSockets } from './close-sockets'
 import { servedRelease } from './mobile-release'
-import { protobaseVersion } from '../version/version'
 import type { BundleUi } from './bundle-ui'
 import type { ServeEnv } from './env'
 
@@ -82,8 +81,8 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
     // no jobs at all, as it may serve with a role that changes nothing; while an update holds the writes, once they return.
     const retiring = !jobs && env.runJobs ? await writeWhenAllowed(() => retireSchedules(db, builtAt), (error) => console.error(error)) : undefined
-    const release = project.mobile ? await servedRelease({ site, mobile: project.mobile, issuer: project.auth?.issuer, signingKey: env.mobileSigningKey, serverVersion: protobaseVersion, push: Boolean(project.notifications) }) : undefined
-    const mobile = project.mobile && { ...(release && { release }), serverVersion: protobaseVersion }
+    const release = project.mobile ? await servedRelease({ site, mobile: project.mobile, issuer: project.auth?.issuer, signingKey: env.mobileSigningKey }) : undefined
+    const mobile = project.mobile && { release }
     const app = createServeApp({ admin, requestLog: env.requestLog, site, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }), ...(mobile && { mobile }) })
     // WebSockets for the record channels and the app's functions, upgraded by the app's own routes. Each request names
     // its client in X-Forwarded-For.

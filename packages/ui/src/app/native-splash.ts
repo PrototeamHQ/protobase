@@ -6,8 +6,8 @@ export type NativeSplash = { show: () => Promise<unknown>; hide: () => Promise<u
 
 /**
  * Capacitor's splash screen in the iOS or Android app, which covers the app from launch until the shell has drawn and
- * while it reloads into a release, staying until `hide()`; `undefined` in a browser and in a binary without it. A
- * binary that holds it takes only releases that hide it, as its native fingerprint names that contract.
+ * while it reloads into a release, staying until `hide()`; `undefined` in a browser and in a binary without it. Every
+ * page hides it, as the binary takes no release older than its own files.
  */
 export const nativeSplash = (bridge: NativeBridge | undefined): NativeSplash | undefined => {
   if (!bridge?.isPluginAvailable(splashPlugin)) return

@@ -2,15 +2,17 @@ import Foundation
 
 /**
  * Checks a bundle folder on disk before the app runs it: its statement names its id and is signed with the app's key
- * for this binary, its manifest is the one the statement names, every file it lists is there with its checksum and
- * size, and the folder holds nothing else, no link either. Nothing is followed through a link.
+ * for this app, its copy of the manifest is the one the statement carries, every file it lists is there with its
+ * checksum and size, and the folder holds nothing else, no link either. Nothing is followed through a link.
  */
 enum BundleCheck {
     static func check(_ dir: String, bundleId: String, key: ReleaseKey, binary: ReleaseBinary) throws -> ReleaseStatement {
         if LocalFile.kind(dir) != .folder { throw BundleRefused("it is no bundle folder") }
         let statement = try ReleaseStatement.verify(LocalFile.read(dir + "/" + ReleaseStatement.file, limit: ReleaseStatement.maxBytes, "its statement"), bundleId: bundleId, key: key)
         try binary.accept(statement)
-        let manifest = try ReleaseManifest.verify(LocalFile.read(dir + "/" + ReleaseManifest.file, limit: ReleaseManifest.maxBytes, "its manifest"), statement: statement)
+        let manifest = statement.manifest
+        let copy = try ReleaseManifest.parse(LocalFile.read(dir + "/" + ReleaseManifest.file, limit: ReleaseManifest.maxBytes, "its manifest"))
+        if copy != manifest { throw BundleRefused("its manifest is not the one its statement carries") }
         var expected: Set<String> = [ReleaseStatement.file, ReleaseManifest.file]
         for item in manifest.items { expected.insert(item.href) }
         var budget = expected.count * 2

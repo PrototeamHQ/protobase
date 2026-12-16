@@ -6,11 +6,11 @@ import java.io.File;
 public final class HostedCheck {
 
     public enum Kind {
-        /** The site named no new release, or gave no answer. */
+        /** The release base named no new release, or gave no answer. */
         UNCHANGED,
         /** A new release is downloaded, checked and set next, in `folder`: the host swaps it in when it likes. */
         READY,
-        /** The release the site named was refused, and `reason` says why. */
+        /** The release the release base named was refused, and `reason` says why. */
         REFUSED,
         /** The release could not be downloaded. */
         FAILED,

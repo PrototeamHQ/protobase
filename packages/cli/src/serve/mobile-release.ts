@@ -1,7 +1,7 @@
 import type { KeyObject } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { MobileConfig } from '@protobase/server'
-import { composeRelease, nativeFingerprint, releaseOrder, withApiOrigin, type OfferedRelease } from '@protobase/server/mobile-release'
+import { composeRelease, releaseOrder, withApiOrigin, type MobileRelease } from '@protobase/server/mobile-release'
 import type { ServedSite } from './app'
 import { siteFiles } from './site-files'
 
@@ -23,30 +23,23 @@ export type ServedReleaseInput = {
   mobile?: MobileConfig
   issuer?: string
   signingKey?: KeyObject
-  serverVersion: string
-  /** Whether the app has `notifications()`, with which its binaries compile native push in. */
-  push?: boolean
 }
 
 /**
  * The release of the app's files a server offers its mobile app: every file the site serves, its SPA page naming the
- * API origin as the app's own files do, for binaries of the fingerprint of the site's native packages, the project's
- * plugins and whether it has native push. Signed, its statement binds it to its order, the app id, that fingerprint and the server's Protobase version.
- * None without a mobile section, without the site's files (the API alone, whose files a host serves), a site that
- * names no native packages (a bundle built before them), an API origin an app calls, or, signed, an order.
+ * API origin as the app's own files do, signed with the app's key, its statement binding it to its order and the app
+ * id. None without a mobile section, the site's files (the API alone, whose files a host serves), an API origin an
+ * app calls, a signing key or an order (a bundle that names no build time).
  */
-export const servedRelease = async ({ site, mobile, issuer, signingKey, serverVersion, push = false }: ServedReleaseInput): Promise<OfferedRelease | undefined> => {
+export const servedRelease = async ({ site, mobile, issuer, signingKey }: ServedReleaseInput): Promise<MobileRelease | undefined> => {
   const origin = releaseOrigin(issuer)
-  if (!mobile || !site?.native || !origin) return undefined
-  const order = releaseOrder(site)
-  if (signingKey && !order) return undefined
-  const fingerprint = nativeFingerprint(site.native, mobile.plugins, { push })
+  const order = site && releaseOrder(site)
+  if (!mobile || !site || !origin || !signingKey || !order) return undefined
   const files = await Promise.all(
     (await siteFiles(site)).map(async ({ href, file }) => ({
       href,
       content: href === site.spa ? new TextEncoder().encode(withApiOrigin(await readFile(file, 'utf8'), origin)) : new Uint8Array(await readFile(file)),
     })),
   )
-  const signing = signingKey && order && { key: signingKey, binding: { order, appId: mobile.appId, fingerprint, shellVersion: serverVersion } }
-  return { ...composeRelease(files, signing), fingerprint, origin }
+  return composeRelease(files, { key: signingKey, binding: { order, appId: mobile.appId } })
 }

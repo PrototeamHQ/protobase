@@ -2,31 +2,22 @@ import XCTest
 @testable import ProtobaseMobile
 
 final class LiveUpdateDownloadTests: XCTestCase {
-    private let releases = "https://api.example.com/api/mobile/releases"
+    private let base = "https://api.example.com/api/mobile"
 
-    private func call(_ bundleId: String) -> [AnyHashable: Any] {
-        ["artifactType": "manifest", "bundleId": bundleId, "url": releases + "/" + bundleId]
-    }
-
-    func testTakesTheIdOfAManifestFromTheReleasesUrl() {
-        var input = call("b1")
-        input["publicKey"] = "attacker"
-        input["checksum"] = "attacker"
-        XCTAssertEqual(LiveUpdateDownload.bundleId(input, releasesUrl: releases), "b1")
-    }
-
-    func testRefusesBundleIdsWithUrlMetacharacters() {
-        for id in ["../b1", "%2e%2e", "/b1", "b1/../x", "https://attacker.example/x", "x?y", "x#y", "@evil.com", "a.b", ""] {
-            XCTAssertNil(LiveUpdateDownload.bundleId(call(id), releasesUrl: releases), id)
-        }
+    func testTakesTheReleaseOfTheReleaseBaseByItsStatementsAddress() {
+        XCTAssertTrue(LiveUpdateDownload.accepts(["artifactType": "manifest", "url": base + "/release.json"], releaseBase: base))
+        // A caller's bundle id, checksum and key change nothing.
+        XCTAssertTrue(LiveUpdateDownload.accepts(["artifactType": "manifest", "url": base + "/release.json", "bundleId": "../x", "publicKey": "attacker", "checksum": "attacker"], releaseBase: base))
     }
 
     func testRefusesAnotherUrlTypeOrMissingInput() {
-        XCTAssertNil(LiveUpdateDownload.bundleId(["artifactType": "manifest", "bundleId": "b1", "url": "https://attacker.example/b1"], releasesUrl: releases))
-        XCTAssertNil(LiveUpdateDownload.bundleId(["artifactType": "manifest", "bundleId": "b1", "url": releases + "/b1/"], releasesUrl: releases))
-        XCTAssertNil(LiveUpdateDownload.bundleId(["artifactType": "zip", "bundleId": "b1", "url": releases + "/b1"], releasesUrl: releases))
-        XCTAssertNil(LiveUpdateDownload.bundleId(["bundleId": "b1", "url": releases + "/b1"], releasesUrl: releases))
-        XCTAssertNil(LiveUpdateDownload.bundleId(["artifactType": "manifest", "bundleId": 1, "url": releases + "/1"], releasesUrl: releases))
+        for url: Any in ["https://attacker.example/api/mobile/release.json", base + "/release.json?t=1", base + "/release.json/", base + "/releases/b1", base + "//release.json",
+                         base + "/x/../release.json", "http://api.example.com/api/mobile/release.json", 1] {
+            XCTAssertFalse(LiveUpdateDownload.accepts(["artifactType": "manifest", "url": url], releaseBase: base), "\(url)")
+        }
+        XCTAssertFalse(LiveUpdateDownload.accepts(["artifactType": "zip", "url": base + "/release.json"], releaseBase: base))
+        XCTAssertFalse(LiveUpdateDownload.accepts(["url": base + "/release.json"], releaseBase: base))
+        XCTAssertFalse(LiveUpdateDownload.accepts(["artifactType": "manifest"], releaseBase: base))
     }
 
     func testBudgetTakesItsLimitEvenUnderConcurrentCalls() {

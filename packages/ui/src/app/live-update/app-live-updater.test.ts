@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { protobaseVersion } from '../../plugins/plugin-api'
 import type { NativeBridge } from '../native-auth-fetch'
 import { appLiveUpdater } from './app-live-updater'
 
@@ -11,30 +10,28 @@ const nativeBridge = (plugins: string[]) => {
   return { bridge, nativePromise }
 }
 
-const userAgent = 'Mozilla/5.0 (Linux; Android 16) ProtobaseNative/0123456789abcdef'
-const input = { apiOrigin: 'https://shop.example.com', userAgent }
+const input = { apiOrigin: 'https://shop.example.com' }
 
 describe('appLiveUpdater', () => {
-  it('is none in a browser, and in a binary without the live updater, such as the iOS app', () => {
+  it('is none in a browser, and in a binary without the live updater', () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
     expect(appLiveUpdater({ ...input, bridge: undefined, fetch })).toBeUndefined()
     expect(appLiveUpdater({ ...input, bridge: nativeBridge(['ProtobaseAuth']).bridge, fetch })).toBeUndefined()
   })
 
-  it("asks the API the page names for this binary's release, with the shell's own version", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ bundleId: null, url: null, required: false }))
+  it("asks the API the page names for its release's statement", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('', { status: 404 }))
     await appLiveUpdater({ ...input, bridge: nativeBridge(['LiveUpdate']).bridge, fetch })!.check()
-    expect(fetch.mock.calls[0]![0]).toBe(`https://shop.example.com/api/mobile/release?fingerprint=0123456789abcdef&shell_version=${protobaseVersion}`)
+    expect(fetch.mock.calls[0]![0]).toMatch(/^https:\/\/shop\.example\.com\/api\/mobile\/release\.json\?t=\d+$/)
   })
 
-  it('only tells the plugin the files started without the fingerprint or the API origin', async () => {
+  it('only tells the plugin the files started without the API origin', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
     const { bridge, nativePromise } = nativeBridge(['LiveUpdate'])
-    for (const updater of [appLiveUpdater({ ...input, userAgent: 'Mozilla/5.0', bridge, fetch }), appLiveUpdater({ ...input, apiOrigin: undefined, bridge, fetch })]) {
-      await updater!.ready()
-      await updater!.check()
-    }
+    const updater = appLiveUpdater({ apiOrigin: undefined, bridge, fetch })!
+    await updater.ready()
+    await updater.check()
     expect(fetch).not.toHaveBeenCalled()
-    expect(nativePromise.mock.calls.map(([, method]) => method).filter((method) => !method.startsWith('get'))).toEqual(['ready', 'ready'])
+    expect(nativePromise.mock.calls.map(([, method]) => method).filter((method) => !method.startsWith('get'))).toEqual(['ready'])
   })
 })

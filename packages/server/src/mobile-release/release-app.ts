@@ -1,54 +1,41 @@
 import { Hono } from 'hono'
 import { getMimeType } from 'hono/utils/mime'
-import { mobileReleaseBasePath, mobileReleaseParams, mobileReleasePath, mobileReleasesPath, type MobileReleaseAnswer } from '@protobase/schema/internal'
-import { badRequest, notFound, problemResponse, type HttpProblem } from '../problem'
+import { mobileReleaseBasePath, releaseStatementFile } from '@protobase/schema/internal'
+import { notFound, problemResponse } from '../problem'
 import type { MobileRelease } from './release'
-import { isShellVersion, shellUpdateRequired } from './shell-update'
-
-/** The release a server offers: its files, the native fingerprint of the binaries it runs on and the API origin it calls. */
-export type OfferedRelease = MobileRelease & { fingerprint: string; origin: string }
 
 export type MobileReleaseAppInput = {
   /** `undefined` when the server serves no release, such as the API alone, whose app files a host serves. */
-  release?: OfferedRelease
-  /** The server's Protobase version, which the shell a device runs must work with. */
-  serverVersion: string
+  release?: MobileRelease
+}
+
+// The statement changes with each release, so a cache keeps it briefly; the updater asks with `?t=` besides. A file's
+// URL names its content, by its hashed name or the `?h=` the updater adds, so it is kept for good.
+const statementCache = 'public, max-age=60'
+const fileCache = 'public, max-age=31536000, immutable'
+
+// The href a path names, each segment decoded once; `undefined` for a malformed escape.
+const pathOf = (path: string) => {
+  try {
+    return path.split('/').map(decodeURIComponent).join('/')
+  } catch {
+    return undefined
+  }
 }
 
 /**
- * The live updater's routes. `GET /api/mobile/release` tells a device the release it should run: the server's own,
- * when it runs on the device's binary and the device's shell works with the server, and whether the update is required. `GET /api/mobile/releases/<bundle id>?href=`
- * serves the release's manifest and files, each with its sha256 in `X-Checksum` and, signed, its `X-Signature`, which
- * the updater checks each file against: it never checks a file against the manifest.
+ * The live updater's routes under `mobileReleaseBasePath`: `release.json`, the release's statement, which names the
+ * current release and lists its files, and each file at its own path (`releaseFilePath`). A query is ignored: it is
+ * only for caches. Public, as the app's page reads the statement on its own origin.
  */
-export const mobileReleaseApp = ({ release, serverVersion }: MobileReleaseAppInput) =>
-  new Hono()
-    .get(mobileReleasePath, (c) => {
-      const problem = (error: HttpProblem) => problemResponse(error, c.req.path)
-      const fingerprint = c.req.query(mobileReleaseParams.fingerprint)
-      const shellVersion = c.req.query(mobileReleaseParams.shellVersion)
-      if (!fingerprint) return problem(badRequest('invalid-fingerprint', `${mobileReleaseParams.fingerprint} must name the native fingerprint of the app`))
-      if (!shellVersion || !isShellVersion(shellVersion)) return problem(badRequest('invalid-shell-version', `${mobileReleaseParams.shellVersion} must be the x.y.z Protobase version of the shell the app runs`))
-      const required = shellUpdateRequired(shellVersion, serverVersion)
-      // A release is built for the server's own shell version, which a binary of a shell that must update refuses.
-      const offered = release?.fingerprint === fingerprint && !required ? release : undefined
-      const answer: MobileReleaseAnswer = {
-        bundleId: offered?.bundleId ?? null,
-        url: offered ? `${offered.origin}${mobileReleaseBasePath(offered.bundleId)}` : null,
-        required,
-      }
-      // Public, and read by the app's page on its own origin.
-      return c.json(answer, 200, { 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
+export const mobileReleaseApp = ({ release }: MobileReleaseAppInput) =>
+  new Hono().get(`${mobileReleaseBasePath}/*`, (c) => {
+    const href = pathOf(new URL(c.req.url).pathname.slice(mobileReleaseBasePath.length + 1))
+    const content = !release || href === undefined ? undefined : href === releaseStatementFile ? release.statement : release.files.get(href)
+    if (!content) return problemResponse(notFound('The release has no such file, or there is no release'), c.req.path)
+    return c.body(content as Uint8Array<ArrayBuffer>, 200, {
+      'content-type': getMimeType(href as string) ?? 'application/octet-stream',
+      'cache-control': href === releaseStatementFile ? statementCache : fileCache,
+      'access-control-allow-origin': '*',
     })
-    .get(`${mobileReleasesPath}/:bundleId`, (c) => {
-      const href = c.req.query('href') ?? ''
-      const file = release && c.req.param('bundleId') === release.bundleId ? release.files.get(href) : undefined
-      if (!file) return problemResponse(notFound('The release has no such file, or is no longer served'), c.req.path)
-      return c.body(file.content as Uint8Array<ArrayBuffer>, 200, {
-        'content-type': getMimeType(href) ?? 'application/octet-stream',
-        // A release's id is a hash of its files, so what it serves never changes.
-        'cache-control': 'public, max-age=31536000, immutable',
-        'x-checksum': file.checksum,
-        ...(file.signature && { 'x-signature': file.signature }),
-      })
-    })
+  })

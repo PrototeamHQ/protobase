@@ -7,7 +7,7 @@ final class BundleCheckTests: XCTestCase {
     private lazy var dir = app.bundle(release.bundleId)
 
     override func setUp() {
-        for (href, data) in release.served { app.write(dir + "/" + href, data) }
+        for (href, data) in release.stored { app.write(dir + "/" + href, data) }
     }
 
     private func check() -> String? {
@@ -57,6 +57,14 @@ final class BundleCheckTests: XCTestCase {
 
     func testRefusesAFolderUnderAnotherId() {
         let other = TestRelease.make(["index.html": bytes("2")], order: [3000], key: app.key)
-        XCTAssertEqual(refusal { _ = try BundleCheck.check(dir, bundleId: other.bundleId, key: app.pins.key, binary: app.pins.binary) }, "its id does not name its statement and the app's key")
+        XCTAssertEqual(refusal { _ = try BundleCheck.check(dir, bundleId: other.bundleId, key: app.pins.key, binary: app.pins.binary) }, "its id does not name its statement")
+    }
+
+    // The copy of the manifest a download copies files by must be the one the statement carries.
+    func testRefusesAManifestCopyOtherThanTheStatementCarries() {
+        app.write(dir + "/" + ReleaseManifest.file, TestRelease.manifestOf(["index.html": bytes("<p>1</p>"), "assets/app.js": bytes("2")]))
+        XCTAssertEqual(check(), "its manifest is not the one its statement carries")
+        try! FileManager.default.removeItem(atPath: dir + "/" + ReleaseManifest.file)
+        XCTAssertEqual(check(), "its manifest is missing")
     }
 }

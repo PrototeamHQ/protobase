@@ -93,7 +93,7 @@ public class BundleCheckTest {
     public void refusesAManifestWithAnAbsoluteOrClimbingHref() throws Exception {
         for (String href : new String[] { "/data/local/tmp/x.js", "../x.js" }) {
             byte[] manifest = ("[{\"href\":\"" + href + "\",\"checksum\":\"" + Sha256.of(new byte[0]) + "\",\"sizeInBytes\":0}]").getBytes();
-            TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files(), manifest, TestRelease.APP_ID, TestRelease.FINGERPRINT, TestRelease.SHELL);
+            TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files(), manifest, TestRelease.APP_ID);
             release.layOut(root);
             refused("outside its folder", () -> check(release));
         }
@@ -108,10 +108,10 @@ public class BundleCheckTest {
     }
 
     @Test
-    public void refusesABundleForAnotherBinary() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES, "[]".getBytes(), TestRelease.APP_ID, "fedcba9876543210", TestRelease.SHELL);
+    public void refusesABundleForAnotherApp() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES, "com.example.other");
         release.layOut(root);
-        refused("another binary", () -> check(release));
+        refused("another app", () -> check(release));
     }
 
     @Test

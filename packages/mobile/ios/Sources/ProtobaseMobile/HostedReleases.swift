@@ -2,10 +2,10 @@ import Foundation
 
 /**
  * The live updater for a host's own native views, which serve the shell's files themselves rather than through
- * Capacitor's web view (GuardedLiveUpdatePlugin's target). They take Protobase's shell release from the static site
- * that serves it (ReleasePointer, ReleaseLocation.site), signed for the host's app id alone and for every binary of it,
- * through the same guard as every release (LiveUpdateGuard): the statement, key, app and order checks, and the
- * download. What differs is the swap: the host reads `currentFiles`, the folder it serves, starts a `check`, which sets
+ * Capacitor's web view (GuardedLiveUpdatePlugin's target). They take Protobase's shell release from the release base
+ * that serves it, such as a static site, by the same fetch as an app's own releases (ReleaseFetch), signed for every
+ * app or for the host's app alone, through the same guard as every release (LiveUpdateGuard): the statement, key, app
+ * and order checks, and the download with its one retry. What differs is the swap: the host reads `currentFiles`, the folder it serves, starts a `check`, which sets
  * a new release next and says so, and calls `swap` when it is ready to serve that release, such as before it opens a
  * view. Nothing else changes which files it serves.
  *
@@ -33,28 +33,23 @@ public final class HostedReleases {
     private let lock = NSLock()
 
     private let guarded: LiveUpdateGuard
-    private let asking: ReleaseAsking
     private let state: HostedReleaseState
     private let builtInFiles: URL
 
     /**
      * The updater of the shell in `builtInFiles`, the binary's own with its `protobase.shell.json`, taking releases from
-     * the site `settings` names, or why it cannot. `name` is one path component naming this set of files.
+     * the release base `settings` names, or why it cannot. `name` is one path component naming this set of files.
      */
     public static func make(_ settings: HostedReleaseSettings, builtInFiles: URL, name: String = "shell", appId: String? = Bundle.main.bundleIdentifier) -> Result<HostedReleases, LoadRefusal> {
         guard BundlesFolder.isBundleIdShape(name) else { return .failure(LoadRefusal("HostedReleases needs a name of letters, digits, - and _")) }
         guard let builtInOrder = ShellManifest.builtInOrder(builtInFiles) else { return .failure(LoadRefusal("HostedReleases needs a built shell, whose protobase.shell.json names its build time")) }
-        let pins = LiveUpdatePins.make(releasesUrl: settings.site, publicKey: settings.publicKey, builtInOrder: builtInOrder, appId: appId, bound: nil)
-        return pins.flatMap { pins in
-            guard let pointer = ReleasePointer(site: pins.releasesUrl, appId: pins.binary.appId) else { return .failure(LoadRefusal("HostedReleases' site and app id make no address")) }
-            return .success(HostedReleases(pins: pins, asking: pointer, source: ReleaseFetch(location: .site(pins.releasesUrl)), builtInFiles: builtInFiles, storage: .app(name)))
-        }
+        let pins = LiveUpdatePins.make(releaseBase: settings.base, publicKey: settings.publicKey, builtInOrder: builtInOrder, appId: appId)
+        return pins.map { HostedReleases(pins: $0, source: ReleaseFetch(base: $0.releaseBase), builtInFiles: builtInFiles, storage: .app(name)) }
     }
 
-    init(pins: LiveUpdatePins, asking: ReleaseAsking, source: ReleaseSource, builtInFiles: URL, storage: Storage) {
+    init(pins: LiveUpdatePins, source: ReleaseSource, builtInFiles: URL, storage: Storage) {
         let state = HostedReleaseState(defaults: storage.defaults)
         self.state = state
-        self.asking = asking
         self.builtInFiles = builtInFiles
         let bundles = storage.bundles
         guarded = LiveUpdateGuard(pins: pins, environment: LiveUpdateGuard.Environment(
@@ -80,8 +75,8 @@ public final class HostedReleases {
     }
 
     /**
-     * Asks the server for a release and, when it names a new one, downloads it, checks it and sets it next, in the
-     * background; `done` gets what happened, on the main queue. A check while one runs waits for it and for its `done`,
+     * Fetches the release base's statement and, when it names a new release, neither the current nor the next one nor
+     * one rolled back, downloads it, checks it and sets it next, in the background; `done` gets what happened, on the main queue. A check while one runs waits for it and for its `done`,
      * so a release reported ready is still there while `done` runs.
      */
     public func check(_ done: @escaping (HostedCheck) -> Void = { _ in }) {
@@ -112,14 +107,15 @@ public final class HostedReleases {
 
     private func run() -> HostedCheck {
         let (current, next) = locked { (state.current, state.next) }
-        guard let id = SwapDecision.take(asking.answer(), current: current, next: next) else { return .unchanged }
+        guard let statement = try? guarded.environment.source.fetchStatement() else { return .unchanged }
+        guard let id = SwapDecision.take(ReleaseStatement.id(of: statement), current: current, next: next), !guarded.isBlocked(id) else { return .unchanged }
         do {
-            try guarded.download(id)
+            let taken = try guarded.download(first: statement)
             try locked {
-                try guarded.setNext(id) { state.next = id }
+                try guarded.setNext(taken) { state.next = taken }
                 prune()
             }
-            return .ready(folder(id))
+            return .ready(folder(taken))
         } catch let refused as BundleRefused {
             locked { prune() }
             return .refused(refused.reason)

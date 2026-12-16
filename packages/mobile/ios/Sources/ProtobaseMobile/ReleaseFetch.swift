@@ -1,45 +1,45 @@
 import Foundation
 
-/** Where a download takes a release's files from, at most `limit` bytes, in chunks. */
+/** Where a download takes a release from: its statement, as the release base serves it now, and its files. */
 protocol ReleaseSource {
-    func fetch(bundleId: String, href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws
+    /** The release base's `release.json`, at most `ReleaseStatement.maxBytes`. */
+    func fetchStatement() throws -> Data
+    /** File `item` of the release, at most its size, in chunks; past it, ReleaseTooLarge. */
+    func fetch(_ item: ReleaseManifest.Item, into sink: @escaping (Data) throws -> Void) throws
 }
 
 /** A release could not be fetched: the connection failed or timed out. */
 struct ReleaseFetchFailed: Error {}
 
-/**
- * Where a release's files are: under an app's releases URL, `<releasesUrl>/<id>?href=<file>`, or on a static site that
- * serves a shell release, where `shellReleaseFile` puts them: a hashed asset at `<site>/<file>`, any other file at
- * `<site>/releases/<id>/<file>`.
- */
-enum ReleaseLocation {
-    case server(releasesUrl: String)
-    case site(String)
-}
+/** A file came larger than its limit, and was cut off there. */
+struct ReleaseTooLarge: Error {}
 
 /**
- * Fetches a release's file from the app's own releases URL, or its shell release's site, over a session of its own,
- * with no cache or cookies: only a 200 is an answer, and the transfer stops the moment it passes its limit. A releases
- * URL's redirect is never followed; a site's is, within the site alone, as a static host sends `index.html` on to its
- * folder. Each byte is still the manifest's to vouch for. Blocks its caller, which must not be the main thread, until
- * the file is in or refused.
+ * Fetches a release from its release base, flat under it (`releaseFilePath` in @protobase/schema), over a session of
+ * its own, with no cache or cookies:
+ *
+ * - the statement as `<base>/release.json?t=<now in ms>`, so no cache answers with a stale one;
+ * - a file under `assets/`, whose name is hashed, as `<base>/<href>`; any other as `<base>/<href>?h=<its checksum>`,
+ *   so a cached copy is always the version the manifest names. Each segment of an href is percent-encoded but for RFC
+ *   3986's unreserved characters.
+ *
+ * Only a 200 is an answer, and the transfer stops the moment it passes its limit. A redirect is followed only within
+ * the base, `<base>/`, as a static host sends `index.html` on to `<base>/`; every other is refused. Each byte is still
+ * the statement's to vouch for. Blocks its caller, which must not be the main thread, until the file is in or refused.
  */
 final class ReleaseFetch: ReleaseSource {
     private static let requestTimeout: TimeInterval = 30
     private static let resourceTimeout: TimeInterval = 600
-    // RFC 3986's unreserved characters; every other byte of an href is percent-encoded, a space as %20.
+    // RFC 3986's unreserved characters; every other byte of a segment is percent-encoded, a space as %20.
     private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
-    private let location: ReleaseLocation
+    private let base: String
     private let configuration: URLSessionConfiguration
+    private let now: () -> Date
 
-    convenience init(releasesUrl: String, configuration: URLSessionConfiguration = .ephemeral) {
-        self.init(location: .server(releasesUrl: releasesUrl), configuration: configuration)
-    }
-
-    init(location: ReleaseLocation, configuration: URLSessionConfiguration = .ephemeral) {
-        self.location = location
+    init(base: String, configuration: URLSessionConfiguration = .ephemeral, now: @escaping () -> Date = Date.init) {
+        self.base = base
+        self.now = now
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieStorage = nil
@@ -49,28 +49,37 @@ final class ReleaseFetch: ReleaseSource {
         self.configuration = configuration
     }
 
-    func url(bundleId: String, href: String) -> URL? {
-        switch location {
-        case let .server(releasesUrl):
-            guard let query = href.addingPercentEncoding(withAllowedCharacters: Self.unreserved) else { return nil }
-            return URL(string: releasesUrl + "/" + bundleId + "?href=" + query)
-        case let .site(site):
-            let path = href.hasPrefix("assets/") ? href : "releases/" + bundleId + "/" + href
-            let segments = path.split(separator: "/", omittingEmptySubsequences: false).map { String($0).addingPercentEncoding(withAllowedCharacters: Self.unreserved) }
-            guard segments.allSatisfy({ $0 != nil }) else { return nil }
-            return URL(string: site + "/" + segments.map { $0! }.joined(separator: "/"))
+    /** The address of the statement, as of now. */
+    func statementUrl() -> URL? {
+        URL(string: base + "/" + ReleaseStatement.file + "?t=" + String(Int64((now().timeIntervalSince1970 * 1000).rounded(.down))))
+    }
+
+    /** The address of file `item`. */
+    func url(_ item: ReleaseManifest.Item) -> URL? {
+        let segments = item.href.split(separator: "/", omittingEmptySubsequences: false).map { String($0).addingPercentEncoding(withAllowedCharacters: Self.unreserved) }
+        guard segments.allSatisfy({ $0 != nil }) else { return nil }
+        let query = item.href.hasPrefix("assets/") ? "" : "?h=" + item.checksum
+        return URL(string: base + "/" + segments.map { $0! }.joined(separator: "/") + query)
+    }
+
+    func fetchStatement() throws -> Data {
+        guard let url = statementUrl() else { throw BundleRefused("its statement has no address") }
+        var data = Data()
+        do {
+            try get(url, name: ReleaseStatement.file, limit: Int64(ReleaseStatement.maxBytes)) { data.append($0) }
+        } catch is ReleaseTooLarge {
+            throw BundleRefused("its statement is too large")
         }
+        return data
     }
 
-    // The address a redirect may go on to: on the site, below its root; never from a releases URL.
-    private var redirectsWithin: String? {
-        if case let .site(site) = location { return site + "/" }
-        return nil
+    func fetch(_ item: ReleaseManifest.Item, into sink: @escaping (Data) throws -> Void) throws {
+        guard let url = url(item) else { throw BundleRefused("its \(item.href) has no address") }
+        try get(url, name: item.href, limit: item.size, into: sink)
     }
 
-    func fetch(bundleId: String, href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
-        guard let url = url(bundleId: bundleId, href: href) else { throw BundleRefused("its \(href) has no address") }
-        let transfer = Transfer(href: href, limit: limit, within: redirectsWithin, sink: sink)
+    private func get(_ url: URL, name: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
+        let transfer = Transfer(name: name, limit: limit, within: base + "/", sink: sink)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: queue)
@@ -83,32 +92,32 @@ final class ReleaseFetch: ReleaseSource {
 
 /** One fetch's state, read and written only on its session's serial delegate queue until `done` is signalled. */
 private final class Transfer: NSObject, URLSessionDataDelegate {
-    let href: String
+    let name: String
     let limit: Int64
-    let within: String?
+    let within: String
     let sink: (Data) throws -> Void
     let done = DispatchSemaphore(value: 0)
     var received: Int64 = 0
     var failure: Error?
 
-    init(href: String, limit: Int64, within: String?, sink: @escaping (Data) throws -> Void) {
-        self.href = href
+    init(name: String, limit: Int64, within: String, sink: @escaping (Data) throws -> Void) {
+        self.name = name
         self.limit = limit
         self.within = within
         self.sink = sink
     }
 
-    // A redirect is no answer unless it stays below `within`: with nil the 3xx itself arrives as the response, which is
-    // refused below.
+    // A redirect is no answer unless it stays below `within`: otherwise the 3xx itself arrives as the response, which
+    // is refused below.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let within, let target = request.url?.standardized.absoluteString, target.hasPrefix(within) else { return completionHandler(nil) }
+        guard let target = request.url?.standardized.absoluteString, target.hasPrefix(within) else { return completionHandler(nil) }
         completionHandler(request)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 200 { return completionHandler(.allow) }
-        failure = BundleRefused("the server answered \(status) for \(href)")
+        failure = BundleRefused("the server answered \(status) for \(name)")
         completionHandler(.cancel)
     }
 
@@ -116,7 +125,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate {
         if failure != nil { return }
         received += Int64(data.count)
         if received > limit {
-            failure = BundleRefused("its \(href) is larger than \(limit) bytes")
+            failure = ReleaseTooLarge()
             return dataTask.cancel()
         }
         do {

@@ -13,7 +13,7 @@ final class LiveUpdateGuardTests: XCTestCase {
 
     private func downloaded(_ order: Int64) -> String {
         let release = release(order)
-        XCTAssertNil(refusal { try guarded.download(release.bundleId) })
+        XCTAssertEqual(try? guarded.download(), release.bundleId)
         return release.bundleId
     }
 
@@ -54,9 +54,9 @@ final class LiveUpdateGuardTests: XCTestCase {
         XCTAssertNil(setNext(b))
         let restarted = app.makeGuard()
         let a = release(2000)
-        XCTAssertEqual(refusal { try restarted.download(a.bundleId) }, "it is older than a release the app downloaded")
+        XCTAssertEqual(refusal { _ = try restarted.download() }, "it is older than a release the app downloaded")
         // Planted on disk as if downloaded before the mark.
-        for (href, data) in a.served { app.write(app.bundle(a.bundleId) + "/" + href, data) }
+        for (href, data) in a.stored { app.write(app.bundle(a.bundleId) + "/" + href, data) }
         XCTAssertEqual(setNext(a.bundleId, on: restarted), "it is older than a release the app downloaded")
         XCTAssertFalse(app.exists(app.bundle(a.bundleId)))
     }
@@ -66,9 +66,10 @@ final class LiveUpdateGuardTests: XCTestCase {
         app.builtInOrder = "5000"
         let fresh = app.makeGuard()
         let old = release(2000)
-        for (href, data) in old.served { app.write(app.bundle(old.bundleId) + "/" + href, data) }
+        for (href, data) in old.stored { app.write(app.bundle(old.bundleId) + "/" + href, data) }
         XCTAssertEqual(setNext(old.bundleId, on: fresh), "it is not newer than the bundle the app runs")
-        XCTAssertEqual(refusal { try fresh.download(self.release(3000).bundleId) }, "it is not newer than the app's built-in files")
+        _ = release(3000)
+        XCTAssertEqual(refusal { _ = try fresh.download() }, "it is not newer than the app's built-in files")
     }
 
     // A planted file refuses the bundle, which is deleted, and the next bundle stays as it was.
@@ -95,13 +96,14 @@ final class LiveUpdateGuardTests: XCTestCase {
     // Security case 16, and a release that rolled back on its first start is not downloaded again.
     func testRefusesARolledBackBundleAtTheSwitchAndTheDownload() {
         let a = release(2000)
-        XCTAssertNil(refusal { try guarded.download(a.bundleId) })
+        XCTAssertEqual(try? guarded.download(), a.bundleId)
         block(a.bundleId)
         XCTAssertEqual(setNext(a.bundleId), "it was rolled back")
-        let requests = app.source.requests.count
-        XCTAssertEqual(refusal { try guarded.download(a.bundleId) }, "it was rolled back")
+        app.source.requests = []
+        XCTAssertEqual(refusal { _ = try guarded.download() }, "it was rolled back")
         XCTAssertTrue(guarded.isBlocked(a.bundleId))
-        XCTAssertEqual(app.source.requests.count, requests)
+        // Its statement names it; none of its files is fetched.
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file])
         XCTAssertEqual(chosen, [])
     }
 
@@ -110,7 +112,8 @@ final class LiveUpdateGuardTests: XCTestCase {
         let a = downloaded(2000)
         block(7)
         XCTAssertEqual(setNext(a), "it was rolled back")
-        XCTAssertEqual(refusal { try guarded.download(self.release(3000).bundleId) }, "it was rolled back")
+        _ = release(3000)
+        XCTAssertEqual(refusal { _ = try guarded.download() }, "it was rolled back")
     }
 
     // The running bundle's order is read from its statement, and refused when it cannot be checked.
@@ -122,7 +125,7 @@ final class LiveUpdateGuardTests: XCTestCase {
         try FileManager.default.removeItem(atPath: app.bundle(a) + "/" + ReleaseStatement.file)
         XCTAssertEqual(setNext(b), "the running bundle's statement could not be checked: its statement is missing")
         app.write(app.bundle(a) + "/" + ReleaseStatement.file, TestRelease.make(["index.html": bytes("x")], order: [1], key: app.key).statement)
-        XCTAssertEqual(setNext(b), "the running bundle's statement could not be checked: its id does not name its statement and the app's key")
+        XCTAssertEqual(setNext(b), "the running bundle's statement could not be checked: its id does not name its statement")
         XCTAssertEqual(chosen, [])
     }
 
@@ -133,7 +136,8 @@ final class LiveUpdateGuardTests: XCTestCase {
         for mark: Any in ["x", "1,,2", 5] {
             app.defaults.set(mark, forKey: LiveUpdateMarks.key)
             XCTAssertEqual(setNext(a), "the highest order the app downloaded cannot be read", "\(mark)")
-            XCTAssertEqual(refusal { try guarded.download(self.release(3000).bundleId) }, "the highest order the app downloaded cannot be read")
+            _ = release(3000)
+            XCTAssertEqual(refusal { _ = try guarded.download() }, "the highest order the app downloaded cannot be read")
         }
     }
 

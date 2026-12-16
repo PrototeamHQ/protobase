@@ -179,19 +179,19 @@ mobile: {
 },
 ```
 
-Build the binary again. Each deploy of the app then reaches it: it downloads the files that changed in the background and runs them at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases come from a server of the same Protobase minor as the binary (below 1.0) and the same native code; a newer minor, or a Protobase release that changes the native code, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
+Build the binary again. Each deploy of the app then reaches it: it downloads the files that changed in the background and runs them at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Every release reaches every binary of the app, a newer Protobase minor included: the shell checks each native plugin before it calls it and does without one an older binary lacks, so a new native feature needs a store release before people get it. See [the live updater](/reference/cli/#the-live-updater).
 
 ### In a host app's own views
 
-A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes Protobase's own shell release with `HostedReleases` from `@protobase/mobile`, on iOS and Android (8 and up). Each Protobase release publishes it, signed with Protobase's shell release key, for the host apps it is signed for, on a static site: a pointer per app, `apps/<app id>/release.json`, naming the current release; the shell's hashed files under `assets/`, which every release shares; and each release's other files, its statement and manifest among them, under `releases/<id>/`. Only the pointers change in place, so the rest is cached for good.
+A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes Protobase's own shell release with `HostedReleases` from `@protobase/mobile`, on iOS and Android (8 and up). Each Protobase release publishes it, signed with Protobase's shell release key, on a static site laid out as an app's own server lays out its release under `/api/mobile` ([Mobile releases](/reference/cli/#mobile-releases)): `release.json`, the statement that lists every file, and each file at its own path. It is one release for every host app, so its statement names no app, and the same updater reads it.
 
-A shell release is bound to the host app's id and to its order, never to a binary: every binary of the app takes the newest one. The shell does without what a binary does not offer, such as a native plugin an older binary lacks. The download takes the same checks as an app's own release: the statement, signed with the key the binary pins, the app id, the manifest and every file's checksum, and an order above the binary's own shell and every release it took before. A release that fails any of them changes nothing.
+A shell release is bound to its order alone, never to a binary: every binary of the app takes the newest one. The shell does without what a binary does not offer, such as a native plugin an older binary lacks. The download takes the same checks as an app's own release: the statement, signed with the key the binary pins, every file's checksum, and an order above the binary's own shell and every release it took before. A release that fails any of them changes nothing.
 
 The host decides when a new release takes over:
 
 ```swift
 let releases = try HostedReleases.make(
-  HostedReleaseSettings(site: "https://protobase-shell.pages.dev", publicKey: publicKey),
+  HostedReleaseSettings(base: "https://protobase-shell.pages.dev", publicKey: publicKey),
   builtInFiles: Bundle.main.url(forResource: "shell", withExtension: nil)!   // the binary's own shell, with its protobase.shell.json
 ).get()
 
@@ -222,7 +222,7 @@ With [`notifications()`](/reference/notifications/) on, the `ios` and `android` 
 
 The user turns push on from the bell, or from your own button with [`usePushNotifications`](/reference/notifications/#in-the-browser). The phone asks for the permission then. Signing out removes the phone's registration.
 
-A tap on a notification whose `url` is on your app's server opens that page inside the app. Any other `http` or `https` url opens in the phone's browser, never inside the app, and any other url opens nothing. Turning push on or off changes the app's native code, so it ships in a store release, not a [live update](#7-live-updates). <gap>An app with `notifications()` on cannot get live updates on Protobase Cloud because fingerprinting its release with the manifest's `push` is not implemented there.</gap> <gap>A self-hosted server cannot offer live updates to an app whose config function turns `notifications()` on for `build` and not for `serve`, or the other way round, because fingerprinting a served release from its bundle's manifest is not implemented.</gap>
+A tap on a notification whose `url` is on your app's server opens that page inside the app. Any other `http` or `https` url opens in the phone's browser, never inside the app, and any other url opens nothing. Turning push on or off changes the app's native code, so it ships in a store release, not a [live update](#7-live-updates).
 
 ### Android
 

@@ -78,6 +78,7 @@ public class GuardedLiveUpdateTest {
 
         final CountDownLatch answered = new CountDownLatch(1);
         volatile String error;
+        volatile JSObject result;
 
         Call(JSObject data) {
             super(null, "LiveUpdate", "test", "test", data);
@@ -90,6 +91,7 @@ public class GuardedLiveUpdateTest {
 
         @Override
         public void resolve(JSObject data) {
+            result = data;
             answered.countDown();
         }
 
@@ -105,14 +107,22 @@ public class GuardedLiveUpdateTest {
         }
     }
 
+    // Downloads the release the base serves, which is release `bundleId`, as page script asks for it; returns why it
+    // was refused, or null when the call resolved with that id.
     private String download(String bundleId) throws Exception {
+        Call call = downloadFrom(server.base() + "/" + ReleaseStatement.FILE);
+        String error = call.await();
+        if (error == null) assertEquals(bundleId, call.result.getString("bundleId"));
+        return error;
+    }
+
+    private Call downloadFrom(String url) {
         JSObject data = new JSObject();
         data.put("artifactType", "manifest");
-        data.put("bundleId", bundleId);
-        data.put("url", server.url() + "/" + bundleId);
+        data.put("url", url);
         Call call = new Call(data);
         plugin.downloadBundle(call);
-        return call.await();
+        return call;
     }
 
     private String setNext(String bundleId) throws Exception {
@@ -154,12 +164,10 @@ public class GuardedLiveUpdateTest {
     }
 
     @Test
-    public void refusesAnOlderReleaseServedUnderANewIdAtDownloadAndAtSetNextBundle() throws Exception {
+    public void refusesAnOlderReleaseLaidOutUnderANewIdAtSetNextBundle() throws Exception {
         TestRelease older = release(1, OLD);
         TestRelease newer = release(2, NEW);
-        server.serve(older, newer.bundleId);
-        refused("its id does not name", download(newer.bundleId));
-        // The same release on disk under the new id, as the stock downloader would have left it.
+        // The older release on disk under the new id, as a download the guard did not check would have left it.
         older.layOut(bundles, newer.bundleId);
         refused("its id does not name", setNext(newer.bundleId));
         assertFalse(new File(bundles, newer.bundleId).exists());
@@ -170,8 +178,8 @@ public class GuardedLiveUpdateTest {
     public void refusesTwoSignedFilesSwappedBetweenHrefs() throws Exception {
         TestRelease release = release(2, TestRelease.files("index.html", "<!doctype html>", "assets/a.js", "aaa", "assets/b.js", "bbb"));
         server.serve(release);
-        server.answers.put(release.bundleId + "?assets/a.js", release.files.get("assets/b.js"));
-        server.answers.put(release.bundleId + "?assets/b.js", release.files.get("assets/a.js"));
+        server.files.put("assets/a.js", release.files.get("assets/b.js"));
+        server.files.put("assets/b.js", release.files.get("assets/a.js"));
         refused("is not the file its manifest names", download(release.bundleId));
         File dir = release.layOut(bundles);
         TestRelease.write(new File(dir, "assets/a.js"), "bbb");
@@ -185,7 +193,7 @@ public class GuardedLiveUpdateTest {
         TestRelease older = release(1, OLD);
         TestRelease newer = release(2, NEW);
         server.serve(newer);
-        server.answers.put(newer.bundleId + "?assets/a.js", older.files.get("assets/a.js"));
+        server.files.put("assets/a.js", older.files.get("assets/a.js"));
         refused("its assets/a.js is not the file its manifest names", download(newer.bundleId));
         assertFalse(new File(bundles, newer.bundleId).exists());
     }
@@ -194,11 +202,11 @@ public class GuardedLiveUpdateTest {
     public void refusesAClimbingHrefBeforeWritingAnyFile() throws Exception {
         String sum = Sha256.of("evil".getBytes());
         byte[] manifest = ("[{\"href\":\"index.html\",\"checksum\":\"" + sum + "\",\"sizeInBytes\":4},{\"href\":\"../../escaped.js\",\"checksum\":\"" + sum + "\",\"sizeInBytes\":4}]").getBytes();
-        TestRelease release = TestRelease.of(key, new long[] { BUILT_IN + 2, 0 }, TestRelease.files("index.html", "evil", "../../escaped.js", "evil"), manifest, appId, TestRelease.FINGERPRINT, TestRelease.SHELL);
+        TestRelease release = TestRelease.of(key, new long[] { BUILT_IN + 2, 0 }, TestRelease.files("index.html", "evil", "../../escaped.js", "evil"), manifest, appId);
         server.serve(release);
         refused("outside its folder", download(release.bundleId));
         assertFalse(new File(context.getFilesDir(), "escaped.js").exists());
-        assertEquals(2, server.asked.size());
+        assertEquals(1, server.asked.size());
         String[] left = new File(context.getFilesDir(), "_protobase_live_update_downloads").list();
         assertTrue(left == null || left.length == 0);
         assertFalse(new File(bundles, release.bundleId).exists());
@@ -209,8 +217,8 @@ public class GuardedLiveUpdateTest {
         TestRelease a = release(1, OLD);
         TestRelease b = release(2, NEW);
         server.serve(a);
-        server.serve(b);
         assertNull(download(a.bundleId));
+        server.serve(b);
         assertNull(download(b.bundleId));
         refused("older than a release the app downloaded", setNext(a.bundleId));
         assertFalse(new File(bundles, a.bundleId).exists());
@@ -309,12 +317,36 @@ public class GuardedLiveUpdateTest {
     }
 
     @Test
-    public void refusesAtSetNextBundleAReleaseForAnotherBinaryOnDisk() throws Exception {
-        TestRelease fingerprint = TestRelease.of(key, new long[] { BUILT_IN + 2, 0 }, NEW, TestRelease.manifestOf(NEW), appId, "fedcba9876543210", TestRelease.SHELL);
-        TestRelease shell = TestRelease.of(key, new long[] { BUILT_IN + 3, 0 }, NEW, TestRelease.manifestOf(NEW), appId, TestRelease.FINGERPRINT, "0.15.0");
-        refused("another binary", setNextLaidOut(fingerprint));
-        refused("another shell version", setNextLaidOut(shell));
+    public void refusesAReleaseForAnotherAppAtDownloadAndAtSetNextBundle() throws Exception {
+        TestRelease other = TestRelease.of(key, new long[] { BUILT_IN + 2, 0 }, NEW, "com.example.other");
+        server.serve(other);
+        refused("another app", download(other.bundleId));
+        refused("another app", setNextLaidOut(other));
         assertNull(nextId());
+    }
+
+    @Test
+    public void takesAReleaseThatNamesNoApp() throws Exception {
+        TestRelease release = TestRelease.of(key, new long[] { BUILT_IN + 2, 0 }, NEW, (String) null);
+        server.serve(release);
+        assertNull(download(release.bundleId));
+        assertNull(setNext(release.bundleId));
+        assertEquals(release.bundleId, nextId());
+    }
+
+    @Test
+    public void refusesADownloadFromAnyOtherAddressThanTheBasesStatement() throws Exception {
+        TestRelease release = release(2, NEW);
+        server.serve(release);
+        String[] urls = {
+            server.base() + "/releases/" + release.bundleId,
+            server.base() + "/" + ReleaseStatement.FILE + "?t=1",
+            server.base() + "/",
+            server.base() + "/" + ReleaseStatement.FILE + "/",
+            "https://elsewhere.example/api/mobile/" + ReleaseStatement.FILE,
+        };
+        for (String url : urls) refused("downloadBundle", downloadFrom(url).await());
+        assertTrue(server.asked.isEmpty());
     }
 
     private String setNextLaidOut(TestRelease release) throws Exception {
@@ -327,10 +359,10 @@ public class GuardedLiveUpdateTest {
         // The test app's own index.html, which its assets' manifest lists.
         TestRelease release = release(2, TestRelease.files("index.html", "<!doctype html>\n<title>built-in</title>\n", "assets/a.js", "a(2)"));
         server.serve(release);
-        server.answers.remove(release.bundleId + "?index.html");
+        server.files.remove("index.html");
         assertNull(download(release.bundleId));
-        assertFalse(server.asked.contains(release.bundleId + "?index.html"));
-        assertTrue(server.asked.contains(release.bundleId + "?assets/a.js"));
+        assertFalse(server.asked.contains("index.html"));
+        assertTrue(server.asked.contains("assets/a.js"));
         assertNull(setNext(release.bundleId));
     }
 }

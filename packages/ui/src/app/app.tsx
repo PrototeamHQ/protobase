@@ -468,7 +468,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
   // Before `/meta` names the app's language, and when it names none, the screens are in this one
   setFallbackLocale(locale ?? 'en')
   const apiOrigin = rest.baseUrl && new URL(rest.baseUrl, window.location.href).origin
-  const updater = useMemo(() => appLiveUpdater({ bridge: nativeBridge, apiOrigin, userAgent: navigator.userAgent, fetch: window.fetch.bind(window) }), [nativeBridge, apiOrigin])
+  const updater = useMemo(() => appLiveUpdater({ bridge: nativeBridge, apiOrigin, fetch: window.fetch.bind(window) }), [nativeBridge, apiOrigin])
   const afterSignIn = useMemo(() => updater && (() => updateAfterSignIn(updater, sessionPageKeeper())), [updater])
   const tabBar = useMemo(() => nativeTabBar(nativeBridge), [nativeBridge])
   const edgeSwipe = useMemo(() => nativeEdgeSwipe(nativeBridge), [nativeBridge])

@@ -43,10 +43,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Every reachable method is declared here or by Capacitor's Plugin; load() refuses to load otherwise, so a plugin
  *   upgrade that adds a method leaves no LiveUpdate at all rather than an open one.
  * - The methods the shell needs that take no input clear what page script passed before the stock code reads it.
- * - downloadBundle takes only a manifest from the app's own releases URL, `releasesUrl + "/" + bundleId`, over https
- *   or, in a debuggable build alone, loopback http (ReleasesUrl), and downloads it itself (ReleaseDownload), bound by
- *   the release's statement to the id, the pinned `publicKey`, this binary and its order; a caller's checksum and
- *   signature are dropped. A few per run of the app, so a loop cannot drain the data plan.
+ * - downloadBundle takes only the statement of the app's own release base, `releaseBase + "/release.json"`, over https
+ *   or, in a debuggable build alone, loopback http (ReleaseBase), and downloads the release it names itself
+ *   (ReleaseDownload), bound by that statement to the pinned `publicKey`, this app and its order; a caller's bundle id,
+ *   checksum and signature are dropped, and the call resolves with `{ bundleId }`, the id of the release it stored,
+ *   which the page passes to setNextBundle. A few per run of the app, so a loop cannot drain the data plan.
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, which the CLI computes as the
  *   server computes a release's, so a reinstalled app cannot be taken below its own files; and neither takes a bundle
  *   the stock code blocked after rolling it back (BlockedBundles), which it checks only in the refused sync().
@@ -80,7 +81,7 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     private static final String ORDER_PREFS = "ProtobaseLiveUpdate";
     private static final String HIGHEST_ORDER = "highestOrder";
 
-    private String releasesUrl;
+    private String releaseBase;
     private PublicKey publicKey;
     private ReleaseBinary binary;
     private long[] builtInOrder;
@@ -110,18 +111,13 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
         if (builtInOrder == null) {
             refuseToLoad("plugins.LiveUpdate needs the order of the binary's own files, builtInOrder, in a Protobase app: run protobase mobile again");
         }
-        releasesUrl = config.getString("releasesUrl");
+        releaseBase = config.getString("releaseBase");
         boolean debuggable = (getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        if (!ReleasesUrl.isOwnSource(releasesUrl, debuggable)) {
-            refuseToLoad("plugins.LiveUpdate.releasesUrl must be an https URL, or in a debuggable build http to the device itself, in a Protobase app");
+        if (!ReleaseBase.isAllowed(releaseBase, debuggable)) {
+            refuseToLoad("plugins.LiveUpdate.releaseBase must be an https URL, or in a debuggable build http to the device itself, in a Protobase app");
         }
         publicKey = rsaKey(config.getString("publicKey"));
-        String fingerprint = config.getString("fingerprint");
-        String shellVersion = config.getString("shellVersion");
-        if (fingerprint == null || !Hex.isHex(fingerprint, 16) || !ReleaseStatement.isVersion(shellVersion)) {
-            refuseToLoad("plugins.LiveUpdate needs the binary's fingerprint and shellVersion in a Protobase app: run protobase mobile again");
-        }
-        binary = new ReleaseBinary(getContext().getPackageName(), fingerprint, shellVersion);
+        binary = new ReleaseBinary(getContext().getPackageName());
         // What a download the app did not finish left.
         File downloads = new File(getContext().getFilesDir(), DOWNLOADS);
         BundleRemoval.delete(downloads, downloads);
@@ -155,17 +151,15 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     @Override
     @PluginMethod
     public void downloadBundle(PluginCall call) {
-        String bundleId = call.getString("bundleId");
         boolean allowed =
             "manifest".equals(call.getString("artifactType")) &&
-            BundlesFolder.isBundleId(BundlesFolder.of(getContext()), bundleId) &&
-            (releasesUrl + "/" + bundleId).equals(call.getString("url"));
+            (releaseBase + "/" + ReleaseStatement.FILE).equals(call.getString("url"));
         if (!allowed) {
             Refusal.rejectMethod(call, "LiveUpdate", "downloadBundle");
             return;
         }
-        if (blocked(bundleId)) {
-            call.reject("LiveUpdate.downloadBundle refused release " + bundleId + ": it was rolled back");
+        if (BlockedBundles.blocksAll(blockedList())) {
+            call.reject("LiveUpdate.downloadBundle refused the release: it was rolled back");
             return;
         }
         if (downloads.incrementAndGet() > MAX_DOWNLOADS) {
@@ -173,29 +167,36 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
             return;
         }
         clear(call);
-        downloader.execute(() -> download(call, bundleId));
+        downloader.execute(() -> download(call));
     }
 
     // Answers the call once what the download left is deleted, so its caller never sees it.
-    private void download(PluginCall call, String bundleId) {
+    private void download(PluginCall call) {
         File downloads = new File(getContext().getFilesDir(), DOWNLOADS);
         File dir = new File(downloads, UUID.randomUUID().toString());
+        String bundleId = null;
         String refusal = null;
         try {
-            downloadInto(dir, bundleId);
+            bundleId = downloadInto(dir);
         } catch (BundleRefused e) {
-            refusal = "LiveUpdate.downloadBundle refused release " + bundleId + ": " + e.getMessage();
+            refusal = "LiveUpdate.downloadBundle refused the release: " + e.getMessage();
         } catch (IOException e) {
-            refusal = "LiveUpdate.downloadBundle could not download release " + bundleId;
+            refusal = "LiveUpdate.downloadBundle could not download the release";
         } finally {
             BundleRemoval.delete(downloads, dir);
         }
-        if (refusal == null) call.resolve();
-        else call.reject(refusal);
+        if (refusal != null) {
+            call.reject(refusal);
+            return;
+        }
+        JSObject result = new JSObject();
+        result.put("bundleId", bundleId);
+        call.resolve(result);
     }
 
-    // Downloads release `bundleId` into `dir`, then moves it into the bundles folder and raises the highest order.
-    private void downloadInto(File dir, String bundleId) throws BundleRefused, IOException {
+    // Downloads the base's release into `dir`, then moves it into the bundles folder and raises the highest order.
+    // Returns its id.
+    private String downloadInto(File dir) throws BundleRefused, IOException {
         File bundles = BundlesFolder.of(getContext());
         if (!dir.mkdirs() || !(bundles.isDirectory() || bundles.mkdirs())) throw new IOException("Cannot create " + dir);
         String current = bundleIdOf(getBridge().getServerBasePath());
@@ -204,8 +205,12 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
         synchronized (order) {
             highest = highestOrder();
         }
-        ReleaseStatement statement = new ReleaseDownload(releasesUrl, publicKey, binary).download(bundleId, dir, own, builtInOrder, highest);
-        File target = new File(bundles, bundleId);
+        ReleaseDownload.Wanted notBlocked = id -> {
+            if (blocked(id)) throw new BundleRefused("it was rolled back");
+            return true;
+        };
+        ReleaseStatement statement = new ReleaseDownload(releaseBase, publicKey, binary).download(dir, own, builtInOrder, highest, notBlocked);
+        File target = new File(bundles, statement.id);
         // The same release downloaded before stays; setNextBundle checks it anyway.
         if (!target.exists() && !dir.renameTo(target)) throw new IOException("Cannot move " + dir);
         synchronized (order) {
@@ -213,6 +218,7 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
                 prefs().edit().putString(HIGHEST_ORDER, ReleaseOrder.format(statement.order)).commit();
             }
         }
+        return statement.id;
     }
 
     @Override
@@ -275,8 +281,11 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     }
 
     private boolean blocked(String bundleId) {
-        String list = getContext().getSharedPreferences(LiveUpdatePlugin.SHARED_PREFERENCES_NAME, Activity.MODE_PRIVATE).getString(BlockedBundles.KEY, null);
-        return BlockedBundles.blocks(list, bundleId);
+        return BlockedBundles.blocks(blockedList(), bundleId);
+    }
+
+    private String blockedList() {
+        return getContext().getSharedPreferences(LiveUpdatePlugin.SHARED_PREFERENCES_NAME, Activity.MODE_PRIVATE).getString(BlockedBundles.KEY, null);
     }
 
     private SharedPreferences prefs() {

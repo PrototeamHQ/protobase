@@ -1,6 +1,7 @@
 package net.protobase.mobile;
 
 import static net.protobase.mobile.Refusals.refused;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -25,18 +26,13 @@ public class ReleaseManifestTest {
     }
 
     @Test
-    public void readsTheManifestItsStatementNames() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files("index.html", "<!doctype html>", "assets/app.js", "1"));
-        ReleaseStatement statement = ReleaseStatement.verify(release.statement, release.bundleId, KEY.getPublic());
-        ReleaseManifest manifest = ReleaseManifest.verify(release.manifest, statement, temp.getRoot());
+    public void writesTheManifestFileAlikeFromTheStatementsEntries() throws Exception {
+        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files("index.html", "<!doctype html>", "assets/a \"b'é.js", "1"));
+        ReleaseManifest manifest = ReleaseStatement.verify(release.statement, release.bundleId, KEY.getPublic()).manifest;
         assertEquals(2, manifest.items.size());
-    }
-
-    @Test
-    public void refusesAManifestItsStatementDoesNotName() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files("index.html", "a"));
-        ReleaseStatement statement = ReleaseStatement.verify(release.statement, release.bundleId, KEY.getPublic());
-        refused("not the one its statement names", () -> ReleaseManifest.verify(manifest("index.html"), statement, temp.getRoot()));
+        assertArrayEquals(release.manifest, manifest.bytes());
+        assertArrayEquals(manifest.bytes(), ReleaseManifest.parse(manifest.bytes(), temp.getRoot()).bytes());
+        assertEquals("assets/a \"b'é.js", ReleaseManifest.parse(manifest.bytes(), temp.getRoot()).items.get(0).href);
     }
 
     @Test

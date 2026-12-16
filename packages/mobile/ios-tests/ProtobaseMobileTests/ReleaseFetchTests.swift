@@ -53,24 +53,56 @@ final class StubProtocol: URLProtocol {
     }
 }
 
+/** A session configuration whose requests StubProtocol answers. */
+func stubbedConfiguration() -> URLSessionConfiguration {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubProtocol.self]
+    return configuration
+}
+
+/** A clock for a test: 1 800 000 000 000 ms after the epoch. */
+let testNow = Date(timeIntervalSince1970: 1_800_000_000)
+
 final class ReleaseFetchTests: XCTestCase {
-    private let releases = "https://api.example.com/api/mobile/releases"
+    private let base = "https://shell.example.com/api/mobile"
+    private var statementUrl: String { base + "/release.json?t=1800000000000" }
 
-    private let site = "https://shell.example.com"
+    private func item(_ href: String, _ content: Data) -> ReleaseManifest.Item {
+        ReleaseManifest.Item(href: href, checksum: Sha256.of(content), size: Int64(content.count))
+    }
 
-    private func fetch(_ href: String, limit: Int64 = 1024, from location: ReleaseLocation? = nil) -> (data: Data, refusal: String?) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubProtocol.self]
-        let fetch = ReleaseFetch(location: location ?? .server(releasesUrl: releases), configuration: configuration)
-        var data = Data()
-        var reason: String?
+    private func source() -> ReleaseFetch {
+        ReleaseFetch(base: base, configuration: stubbedConfiguration(), now: { testNow })
+    }
+
+    // Runs `body` off the main thread, as the guard does, and waits for it.
+    private func offMain<T>(_ body: @escaping () -> T) -> T {
+        var result: T?
         let done = expectation(description: "fetched")
         DispatchQueue.global().async {
-            reason = refusal { try fetch.fetch(bundleId: "b1", href: href, limit: limit) { data.append($0) } }
+            result = body()
             done.fulfill()
         }
         wait(for: [done], timeout: 20)
-        return (data, reason)
+        return result!
+    }
+
+    private func fetch(_ item: ReleaseManifest.Item) -> (data: Data, refusal: String?) {
+        let source = source()
+        return offMain {
+            var data = Data()
+            let reason = refusal { try source.fetch(item) { data.append($0) } }
+            return (data, reason)
+        }
+    }
+
+    private func fetchStatement() -> (data: Data?, refusal: String?) {
+        let source = source()
+        return offMain {
+            var data: Data?
+            let reason = refusal { data = try source.fetchStatement() }
+            return (data, reason)
+        }
     }
 
     override func setUp() {
@@ -78,65 +110,102 @@ final class ReleaseFetchTests: XCTestCase {
         StubProtocol.requested = []
     }
 
-    func testFetchesTheFileOfTheReleaseByItsHref() {
-        StubProtocol.answers[releases + "/b1?href=assets%2Fa%20b%3F%23%26.js"] = .ok(bytes("x"))
-        let result = fetch("assets/a b?#&.js")
+    // Cache busting: the statement with the time, a file outside assets/ with its checksum, a hashed asset as it is.
+    func testFetchesTheStatementAndEachFileFlatUnderTheBaseWithItsQuery() {
+        let page = item("index.html", bytes("<p>1</p>"))
+        let worker = item("protobase.sw.js", bytes("sw"))
+        let asset = item("assets/app.js", bytes("asset"))
+        StubProtocol.answers[statementUrl] = .ok(bytes("statement"))
+        StubProtocol.answers[base + "/index.html?h=" + page.checksum] = .ok(bytes("<p>1</p>"))
+        StubProtocol.answers[base + "/protobase.sw.js?h=" + worker.checksum] = .ok(bytes("sw"))
+        StubProtocol.answers[base + "/assets/app.js"] = .ok(bytes("asset"))
+        XCTAssertEqual(fetchStatement().data, bytes("statement"))
+        XCTAssertEqual(fetch(page).data, bytes("<p>1</p>"))
+        XCTAssertEqual(fetch(worker).data, bytes("sw"))
+        XCTAssertEqual(fetch(asset).data, bytes("asset"))
+        XCTAssertEqual(StubProtocol.requested, [statementUrl, base + "/index.html?h=" + page.checksum, base + "/protobase.sw.js?h=" + worker.checksum, base + "/assets/app.js"])
+    }
+
+    func testAsksForTheStatementAtTheTimeOfEachFetch() {
+        var now = Date(timeIntervalSince1970: 1_800_000_000.1239)
+        let source = ReleaseFetch(base: base, now: { now })
+        XCTAssertEqual(source.statementUrl()?.absoluteString, base + "/release.json?t=1800000000123")
+        now = Date(timeIntervalSince1970: 1_800_000_001)
+        XCTAssertEqual(source.statementUrl()?.absoluteString, base + "/release.json?t=1800000001000")
+    }
+
+    // Each segment keeps only RFC 3986's unreserved characters, as `releaseFilePath` encodes it.
+    func testPercentEncodesEachSegmentOfTheHref() {
+        let source = source()
+        let cases = [
+            "assets/a b?#&.js": "assets/a%20b%3F%23%26.js",
+            "assets/ü.js": "assets/%C3%BC.js",
+            "assets/a+b/c%d=e;f.txt": "assets/a%2Bb/c%25d%3De%3Bf.txt",
+            "assets/A-z_0.9~/x": "assets/A-z_0.9~/x",
+        ]
+        for (href, path) in cases {
+            XCTAssertEqual(source.url(item(href, bytes("x")))?.absoluteString, base + "/" + path, href)
+        }
+        let page = item("sub dir/a?b.html", bytes("x"))
+        XCTAssertEqual(source.url(page)?.absoluteString, base + "/sub%20dir/a%3Fb.html?h=" + page.checksum)
+        StubProtocol.answers[base + "/assets/a%20b%3F%23%26.js"] = .ok(bytes("x"))
+        let result = fetch(item("assets/a b?#&.js", bytes("x")))
         XCTAssertNil(result.refusal)
         XCTAssertEqual(result.data, bytes("x"))
     }
 
-    // Security case 7: a redirect is not followed, whatever file it answers for.
-    func testDoesNotFollowARedirect() {
-        for href in [ReleaseStatement.file, ReleaseManifest.file, "index.html"] {
-            let target = "https://attacker.example/" + href
-            StubProtocol.answers[releases + "/b1?href=" + href.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~")))!] = .redirect(target)
-            StubProtocol.answers[target] = .ok(bytes("evil"))
-            let result = fetch(href)
-            XCTAssertEqual(result.refusal, "the server answered 302 for \(href)")
-            XCTAssertTrue(result.data.isEmpty)
-            XCTAssertFalse(StubProtocol.requested.contains(target))
-        }
-    }
-
-    func testFetchesASitesHashedAssetAtItsPathAndEveryOtherFileUnderItsRelease() {
-        StubProtocol.answers[site + "/assets/a%20b.js"] = .ok(bytes("asset"))
-        StubProtocol.answers[site + "/releases/b1/" + ReleaseStatement.file] = .ok(bytes("statement"))
-        StubProtocol.answers[site + "/releases/b1/sub/index.html"] = .ok(bytes("page"))
-        XCTAssertEqual(fetch("assets/a b.js", from: .site(site)).data, bytes("asset"))
-        XCTAssertEqual(fetch(ReleaseStatement.file, from: .site(site)).data, bytes("statement"))
-        XCTAssertEqual(fetch("sub/index.html", from: .site(site)).data, bytes("page"))
-    }
-
-    // A static host sends `index.html` on to its folder: followed on the site, never off it.
-    func testFollowsASitesRedirectOnlyWithinTheSite() {
-        StubProtocol.answers[site + "/releases/b1/index.html"] = .redirect(site + "/releases/b1/")
-        StubProtocol.answers[site + "/releases/b1/"] = .ok(bytes("page"))
-        let within = fetch("index.html", from: .site(site))
+    // A static host sends `index.html` on to `<base>/`: followed within the base, never out of it.
+    func testFollowsARedirectOnlyWithinTheBase() {
+        let page = item("index.html", bytes("page"))
+        StubProtocol.answers[base + "/index.html?h=" + page.checksum] = .redirect(base + "/?h=" + page.checksum)
+        StubProtocol.answers[base + "/?h=" + page.checksum] = .ok(bytes("page"))
+        let within = fetch(page)
         XCTAssertNil(within.refusal)
         XCTAssertEqual(within.data, bytes("page"))
-        for target in ["https://attacker.example/releases/b1/", "https://shell.example.com.attacker.example/x", "http://shell.example.com/releases/b1/"] {
-            StubProtocol.answers[site + "/releases/b1/protobase.sw.js"] = .redirect(target)
-            StubProtocol.answers[target] = .ok(bytes("evil"))
-            let result = fetch("protobase.sw.js", from: .site(site))
+        let worker = item("protobase.sw.js", bytes("sw"))
+        let outside = [
+            "https://attacker.example/api/mobile/protobase.sw.js",
+            "https://shell.example.com.attacker.example/api/mobile/protobase.sw.js",
+            "http://shell.example.com/api/mobile/protobase.sw.js",
+            "https://shell.example.com/api/mobilex/protobase.sw.js",
+            base + "/../protobase.sw.js",
+            "https://shell.example.com/protobase.sw.js",
+        ]
+        for target in outside {
+            StubProtocol.requested = []
+            StubProtocol.answers[base + "/protobase.sw.js?h=" + worker.checksum] = .redirect(target)
+            StubProtocol.answers[target] = .ok(bytes("sw"))
+            let result = fetch(worker)
             XCTAssertEqual(result.refusal, "the server answered 302 for protobase.sw.js", target)
-            XCTAssertFalse(StubProtocol.requested.contains(target))
+            XCTAssertTrue(result.data.isEmpty, target)
+            XCTAssertEqual(StubProtocol.requested, [base + "/protobase.sw.js?h=" + worker.checksum], target)
         }
+        StubProtocol.requested = []
+        StubProtocol.answers[statementUrl] = .redirect("https://attacker.example/release.json")
+        XCTAssertEqual(fetchStatement().refusal, "the server answered 302 for release.json")
+        XCTAssertEqual(StubProtocol.requested, [statementUrl])
     }
 
     func testRefusesAnyAnswerButA200() {
-        StubProtocol.answers[releases + "/b1?href=index.html"] = .status(404)
-        XCTAssertEqual(fetch("index.html").refusal, "the server answered 404 for index.html")
+        let page = item("index.html", bytes("x"))
+        StubProtocol.answers[base + "/index.html?h=" + page.checksum] = .status(404)
+        XCTAssertEqual(fetch(page).refusal, "the server answered 404 for index.html")
+        XCTAssertEqual(fetchStatement().refusal, "the server answered 404 for release.json")
     }
 
     // Security case 11: a body larger than its limit, or one without end, is cut off at the limit.
     func testCutsOffABodyLargerThanItsLimit() {
-        StubProtocol.answers[releases + "/b1?href=a.js"] = .ok(Data(count: 1025))
-        let large = fetch("a.js", limit: 1024)
-        XCTAssertEqual(large.refusal, "its a.js is larger than 1024 bytes")
+        let small = item("assets/a.js", Data(count: 1024))
+        StubProtocol.answers[base + "/assets/a.js"] = .ok(Data(count: 1025))
+        let large = fetch(small)
+        XCTAssertEqual(large.refusal, "unexpected ReleaseTooLarge")
         XCTAssertTrue(large.data.isEmpty)
-        StubProtocol.answers[releases + "/b1?href=b.js"] = .endless
-        let endless = fetch("b.js", limit: 1024 * 1024)
-        XCTAssertEqual(endless.refusal, "its b.js is larger than 1048576 bytes")
+        let big = item("assets/b.js", Data(count: 1024 * 1024))
+        StubProtocol.answers[base + "/assets/b.js"] = .endless
+        let endless = fetch(big)
+        XCTAssertEqual(endless.refusal, "unexpected ReleaseTooLarge")
         XCTAssertLessThanOrEqual(endless.data.count, 1024 * 1024)
+        StubProtocol.answers[statementUrl] = .endless
+        XCTAssertEqual(fetchStatement().refusal, "its statement is too large")
     }
 }

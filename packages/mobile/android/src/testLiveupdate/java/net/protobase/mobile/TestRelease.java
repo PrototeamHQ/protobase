@@ -12,13 +12,14 @@ import java.security.Signature;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** A release as the server's composeRelease makes one, signed with a test key, to serve or to lay out as a bundle. */
+/**
+ * A release as the server's composeRelease makes one, signed with a test key, to serve or to lay out as a bundle: its
+ * statement, `release.json`, embeds its manifest, and `manifest` is that manifest as the guard writes its file.
+ */
 final class TestRelease {
 
     static final String APP_ID = "com.example.shop";
-    static final String FINGERPRINT = "0123456789abcdef";
-    static final String SHELL = "0.14.2";
-    static final ReleaseBinary BINARY = new ReleaseBinary(APP_ID, FINGERPRINT, SHELL);
+    static final ReleaseBinary BINARY = new ReleaseBinary(APP_ID);
 
     static KeyPair newKey() {
         try {
@@ -52,8 +53,9 @@ final class TestRelease {
         return of(key, order, files, APP_ID);
     }
 
+    /** A release that names app `appId`, as an app's own server signs it, or none when it is null. */
     static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, String appId) {
-        return of(key, order, files, manifestOf(files), appId, FINGERPRINT, SHELL);
+        return of(key, order, files, manifestOf(files), appId);
     }
 
     static byte[] manifestOf(Map<String, byte[]> files) {
@@ -65,14 +67,15 @@ final class TestRelease {
         return items.append(']').toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /** A shell release, as the shell's site serves it: bound to the app alone. */
-    static TestRelease shell(KeyPair key, long[] order, Map<String, byte[]> files, String appId) {
-        return of(key, order, files, manifestOf(files), appId, null, null);
+    /** Protobase's shell release, as its release base serves it to every host app: it names no app. */
+    static TestRelease shell(KeyPair key, long[] order, Map<String, byte[]> files) {
+        return of(key, order, files, manifestOf(files), null);
     }
 
-    static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, byte[] manifest, String appId, String fingerprint, String shell) {
-        String binding = fingerprint == null ? "" : ",\"fingerprint\":" + quote(fingerprint) + ",\"shellVersion\":" + quote(shell);
-        String payload = "{\"manifest\":\"" + Sha256.of(manifest) + "\",\"order\":[" + ReleaseOrder.format(order) + "],\"appId\":" + quote(appId) + binding + "}";
+    /** A release whose statement embeds `manifest`, a JSON array, as it is. */
+    static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, byte[] manifest, String appId) {
+        String app = appId == null ? "" : ",\"appId\":" + quote(appId);
+        String payload = "{\"manifest\":" + new String(manifest, StandardCharsets.UTF_8) + ",\"order\":[" + ReleaseOrder.format(order) + "]" + app + "}";
         return signed(key, payload.getBytes(StandardCharsets.UTF_8), manifest, files);
     }
 
@@ -82,15 +85,15 @@ final class TestRelease {
         byte[] signed = new byte[context.length + payload.length];
         System.arraycopy(context, 0, signed, 0, context.length);
         System.arraycopy(payload, 0, signed, context.length, payload.length);
-        return withStatement(key, statementOf(payload, sign(key.getPrivate(), signed)), manifest, files);
+        return withStatement(statementOf(payload, sign(key.getPrivate(), signed)), manifest, files);
     }
 
     static byte[] statementOf(byte[] payload, byte[] signature) {
         return ("{\"payload\":\"" + Hex.encode(payload) + "\",\"signature\":\"" + Hex.encode(signature) + "\"}").getBytes(StandardCharsets.UTF_8);
     }
 
-    static TestRelease withStatement(KeyPair key, byte[] statement, byte[] manifest, Map<String, byte[]> files) {
-        return new TestRelease(Sha256.of(statement, key.getPublic().getEncoded()).substring(0, 16), statement, manifest, files);
+    static TestRelease withStatement(byte[] statement, byte[] manifest, Map<String, byte[]> files) {
+        return new TestRelease(Sha256.of(statement).substring(0, 16), statement, manifest, files);
     }
 
     // A JSON string of `text`, which in these tests holds no control character.

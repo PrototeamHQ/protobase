@@ -3,11 +3,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { releaseStatementFile } from '@protobase/schema/internal'
-import { nativeFingerprint, releaseOrder } from '@protobase/server/mobile-release'
+import { releaseOrder } from '@protobase/server/mobile-release'
 import { releaseOrigin, servedRelease } from './mobile-release'
 
-const serverVersion = '0.14.2'
+const { privateKey: signingKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 
 describe('releaseOrigin', () => {
   it("is the issuer's https origin, or plain http to this machine only", () => {
@@ -27,43 +26,28 @@ describe('servedRelease', () => {
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
-  const native = { '@capacitor/core': '8.5.3' }
-  const site = () => ({ publicDir, spa: 'index.html', api: ['/api'], native })
+  const site = () => ({ publicDir, spa: 'index.html', api: ['/api'], builtAt: 5 })
   const mobile = { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.0' } }
+  const issuer = 'https://shop.example.com'
 
-  it("runs on binaries of the site's native packages and the project's plugins, its page naming the API origin", async () => {
-    const release = await servedRelease({ site: site(), mobile, issuer: 'https://shop.example.com', serverVersion })
-    expect(release?.fingerprint).toBe(nativeFingerprint(native, mobile.plugins))
-    expect(release?.origin).toBe('https://shop.example.com')
-    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toContain('content="https://shop.example.com"')
+  it('serves the site’s files, its page naming the API origin', async () => {
+    const release = await servedRelease({ site: site(), mobile, issuer, signingKey })
+    expect(new TextDecoder().decode(release?.files.get('index.html'))).toContain('content="https://shop.example.com"')
   })
 
-  it('runs on binaries with native push when the app has notifications()', async () => {
-    const release = await servedRelease({ site: site(), mobile, issuer: 'https://shop.example.com', serverVersion, push: true })
-    expect(release?.fingerprint).toBe(nativeFingerprint(native, mobile.plugins, { push: true }))
-    expect(release?.fingerprint).not.toBe(nativeFingerprint(native, mobile.plugins))
+  it('states the order releaseOrder computes and the app id, and nothing of a binary', async () => {
+    const release = await servedRelease({ site: site(), mobile, issuer, signingKey })
+    const { payload } = JSON.parse(new TextDecoder().decode(release?.statement)) as { payload: string }
+    const { manifest, ...binding } = JSON.parse(Buffer.from(payload, 'hex').toString()) as Record<string, unknown>
+    expect(binding).toEqual({ order: releaseOrder({ builtAt: 5 }), appId: mobile.appId })
+    expect(manifest).toEqual([expect.objectContaining({ href: 'index.html' })])
   })
 
-  it('is none without a mobile section, a site naming its native packages or an origin an app calls', async () => {
-    expect(await servedRelease({ site: site(), issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
-    expect(await servedRelease({ mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
-    expect(await servedRelease({ site: { publicDir, spa: 'index.html', api: ['/api'] }, mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
-    expect(await servedRelease({ site: site(), mobile, issuer: 'http://shop.example.com', serverVersion })).toBeUndefined()
-  })
-
-  const statement = (release?: { files: Map<string, { content: Uint8Array }> }) => {
-    const { payload } = JSON.parse(new TextDecoder().decode(release?.files.get(releaseStatementFile)?.content)) as { payload: string }
-    return JSON.parse(Buffer.from(payload, 'hex').toString()) as Record<string, unknown>
-  }
-
-  it('signed, states the order releaseOrder computes, the app id, the fingerprint and the server version', async () => {
-    const { privateKey: signingKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-    const release = await servedRelease({ site: { ...site(), builtAt: 5 }, mobile, issuer: 'https://shop.example.com', signingKey, serverVersion })
-    expect(statement(release)).toMatchObject({ order: releaseOrder({ builtAt: 5 }), appId: mobile.appId, fingerprint: nativeFingerprint(native, mobile.plugins), shellVersion: serverVersion })
-  })
-
-  it('signed, is none for a bundle that names no build time', async () => {
-    const { privateKey: signingKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-    expect(await servedRelease({ site: site(), mobile, issuer: 'https://shop.example.com', signingKey, serverVersion })).toBeUndefined()
+  it('is none without a mobile section, the site, an origin an app calls, a signing key or a build time', async () => {
+    expect(await servedRelease({ site: site(), issuer, signingKey })).toBeUndefined()
+    expect(await servedRelease({ mobile, issuer, signingKey })).toBeUndefined()
+    expect(await servedRelease({ site: site(), mobile, issuer: 'http://shop.example.com', signingKey })).toBeUndefined()
+    expect(await servedRelease({ site: site(), mobile, issuer })).toBeUndefined()
+    expect(await servedRelease({ site: { publicDir, spa: 'index.html', api: ['/api'] }, mobile, issuer, signingKey })).toBeUndefined()
   })
 })

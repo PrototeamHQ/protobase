@@ -49,38 +49,40 @@ enum TestDer {
     }
 }
 
-/** A release as the server composes it (packages/server/src/mobile-release): its id and every file it serves. */
+/** A release as the server composes it (packages/server/src/mobile-release): its id, its statement and its files. */
 struct TestRelease {
     static let appId = "net.protobase.test"
-    static let fingerprint = "0123456789abcdef"
-    static let shellVersion = "0.57.1"
 
     let bundleId: String
-    var served: [String: Data]
+    let statement: Data
+    /** The files the release base serves beside `release.json`, by href. */
+    var files: [String: Data]
+    /** The manifest's copy a bundle folder keeps. */
+    let manifest: Data
 
-    var statement: Data { served[ReleaseStatement.file]! }
-    var manifest: Data { served[ReleaseManifest.file]! }
+    /** Everything a bundle folder of the release holds. */
+    var stored: [String: Data] {
+        var stored = files
+        stored[ReleaseStatement.file] = statement
+        stored[ReleaseManifest.file] = manifest
+        return stored
+    }
 
     /**
-     * The release of `files` signed with `key`; `manifest` and `payload` stand in for what the server would write,
-     * and `signer` signs in place of `key`, whose SPKI still goes into the id. Without a fingerprint and shell version
-     * it is a shell release, bound to the app alone.
+     * The release of `files` signed with `key`; `entries` and `payload` stand in for what the server would write, and
+     * `signer` signs in place of `key`. Without an app id it is a shell release, for every app.
      */
     static func make(
-        _ files: [String: Data], order: [Int64], key: TestKey, appId: String = appId, fingerprint: String? = fingerprint, shellVersion: String? = shellVersion,
-        manifest: Data? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
+        _ files: [String: Data], order: [Int64], key: TestKey, appId: String? = appId,
+        entries: [[String: Any]]? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
     ) -> TestRelease {
-        let manifest = manifest ?? manifestOf(files)
-        var fields: [String: Any] = ["manifest": Sha256.of(manifest), "order": order, "appId": appId]
-        if let fingerprint { fields["fingerprint"] = fingerprint }
-        if let shellVersion { fields["shellVersion"] = shellVersion }
+        let entries = entries ?? entriesOf(files)
+        var fields: [String: Any] = ["manifest": entries, "order": order]
+        if let appId { fields["appId"] = appId }
         let signedPayload = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
         // `payload` changes what the statement carries, not what was signed.
         let statement = statementOf(payload?(signedPayload) ?? signedPayload, key: signer ?? key, signed: signedPayload)
-        var served = files
-        served[ReleaseManifest.file] = manifest
-        served[ReleaseStatement.file] = statement
-        return TestRelease(bundleId: idOf(statement, key), served: served)
+        return TestRelease(bundleId: idOf(statement), statement: statement, files: files, manifest: manifestOf(entries: entries))
     }
 
     static func statementOf(_ payload: Data, key: TestKey, signed: Data? = nil) -> Data {
@@ -88,12 +90,16 @@ struct TestRelease {
         return try! JSONSerialization.data(withJSONObject: ["payload": Hex.encode(payload), "signature": Hex.encode(signature)], options: [.sortedKeys])
     }
 
-    static func idOf(_ statement: Data, _ key: TestKey) -> String {
-        String(Sha256.of(statement, key.spki).prefix(16))
+    static func idOf(_ statement: Data) -> String {
+        String(Sha256.of(statement).prefix(16))
+    }
+
+    static func entriesOf(_ files: [String: Data]) -> [[String: Any]] {
+        files.keys.sorted().map { ["href": $0, "checksum": Sha256.of(files[$0]!), "sizeInBytes": files[$0]!.count] }
     }
 
     static func manifestOf(_ files: [String: Data]) -> Data {
-        manifestOf(entries: files.keys.sorted().map { ["href": $0, "checksum": Sha256.of(files[$0]!), "sizeInBytes": files[$0]!.count] })
+        manifestOf(entries: entriesOf(files))
     }
 
     static func manifestOf(entries: [[String: Any]]) -> Data {
@@ -101,19 +107,35 @@ struct TestRelease {
     }
 }
 
-/** Serves releases from memory as the releases URL would, recording every file asked for. */
+/**
+ * Serves one release at a time from memory, flat, as a release base would, recording each request by what it asked
+ * for: `release.json` or a file's href.
+ */
 final class FakeSource: ReleaseSource {
-    var releases: [String: [String: Data]] = [:]
-    private(set) var requests: [String] = []
+    var statement: Data?
+    var files: [String: Data] = [:]
+    var requests: [String] = []
+    /** Runs before each answer with what was asked for, so a test can switch releases in the middle of a download. */
+    var before: ((String) -> Void)?
 
+    /** Serves `release` in place of what it served. */
     func serve(_ release: TestRelease) {
-        releases[release.bundleId] = release.served
+        statement = release.statement
+        files = release.files
     }
 
-    func fetch(bundleId: String, href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
-        requests.append(bundleId + "?href=" + href)
-        guard let data = releases[bundleId]?[href] else { throw BundleRefused("the server answered 404 for \(href)") }
-        if Int64(data.count) > limit { throw BundleRefused("its \(href) is larger than \(limit) bytes") }
+    func fetchStatement() throws -> Data {
+        requests.append(ReleaseStatement.file)
+        before?(ReleaseStatement.file)
+        guard let statement else { throw BundleRefused("the server answered 404 for \(ReleaseStatement.file)") }
+        return statement
+    }
+
+    func fetch(_ item: ReleaseManifest.Item, into sink: @escaping (Data) throws -> Void) throws {
+        requests.append(item.href)
+        before?(item.href)
+        guard let data = files[item.href] else { throw BundleRefused("the server answered 404 for \(item.href)") }
+        if Int64(data.count) > item.size { throw ReleaseTooLarge() }
         // In small chunks, as a network would hand them over.
         var at = 0
         while at < data.count {
@@ -121,11 +143,6 @@ final class FakeSource: ReleaseSource {
             try sink(data.subdata(in: at..<end))
             at = end
         }
-    }
-
-    /** The hrefs asked for of release `bundleId`. */
-    func hrefs(_ bundleId: String) -> [String] {
-        requests.filter { $0.hasPrefix(bundleId + "?href=") }.map { String($0.dropFirst(bundleId.count + 6)) }
     }
 }
 
@@ -159,17 +176,16 @@ final class TestApp {
     var settings: LiveUpdateSettings {
         LiveUpdateSettings(
             autoUpdateStrategy: "none", autoDeleteBundles: true, autoBlockRolledBackBundles: true, readyTimeout: 30000,
-            releasesUrl: "https://api.example.com/api/mobile/releases", publicKey: key.pem, fingerprint: TestRelease.fingerprint,
-            shellVersion: TestRelease.shellVersion, builtInOrder: builtInOrder)
+            releaseBase: "https://api.example.com/api/mobile", publicKey: key.pem, builtInOrder: builtInOrder)
     }
 
     var pins: LiveUpdatePins {
         try! LiveUpdatePins.make(settings, appId: TestRelease.appId).get()
     }
 
-    /** The pins of a host app's binary, which takes its app's shell release whatever binary it is. */
+    /** The pins of a host app's binary, which takes the shell release from a static site. */
     var hostPins: LiveUpdatePins {
-        try! LiveUpdatePins.make(releasesUrl: "https://shell.example.com", publicKey: key.pem, builtInOrder: builtInOrder, appId: TestRelease.appId, bound: nil).get()
+        try! LiveUpdatePins.make(releaseBase: "https://shell.example.com", publicKey: key.pem, builtInOrder: builtInOrder, appId: TestRelease.appId).get()
     }
 
     func environment(_ pins: LiveUpdatePins) -> LiveUpdateGuard.Environment {
@@ -190,9 +206,9 @@ final class TestApp {
         write(builtInFiles + "/" + ReleaseManifest.file, TestRelease.manifestOf(files))
     }
 
-    /** A release of `files`, served by the app's source; `bound` false makes it a shell release, for the app alone. */
-    func release(_ files: [String: Data], order: [Int64], bound: Bool = true) -> TestRelease {
-        let release = bound ? TestRelease.make(files, order: order, key: key) : TestRelease.make(files, order: order, key: key, fingerprint: nil, shellVersion: nil)
+    /** A release of `files`, served by the app's source; `forApp` false makes it a shell release, for every app. */
+    func release(_ files: [String: Data], order: [Int64], forApp: Bool = true) -> TestRelease {
+        let release = TestRelease.make(files, order: order, key: key, appId: forApp ? TestRelease.appId : nil)
         source.serve(release)
         return release
     }

@@ -3,13 +3,14 @@ package net.protobase.mobile;
 import java.io.File;
 import java.io.IOException;
 import java.security.PublicKey;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Checks a bundle folder on disk before the app runs it: its statement names its id and is signed with the app's key
- * for this binary, its manifest is the one the statement names, every file it lists is there with its checksum and
- * size, and the folder holds nothing else, no link either.
+ * Checks a bundle folder on disk before the app runs it: its statement, `release.json`, names its id and is signed
+ * with the app's key for this app, its manifest file is the one the guard writes from the statement's manifest, every
+ * file that lists is there with its checksum and size, and the folder holds nothing else, no link either.
  */
 final class BundleCheck {
 
@@ -20,7 +21,11 @@ final class BundleCheck {
             if (!dir.isDirectory() || BundleRemoval.isLink(dir)) throw new BundleRefused("it is no bundle folder");
             ReleaseStatement statement = ReleaseStatement.verify(Bounded.read(new File(dir, ReleaseStatement.FILE), ReleaseStatement.MAX_BYTES, "its statement"), bundleId, key);
             binary.accept(statement);
-            ReleaseManifest manifest = ReleaseManifest.verify(Bounded.read(new File(dir, ReleaseManifest.FILE), ReleaseManifest.MAX_BYTES, "its manifest"), statement, dir);
+            ReleaseManifest manifest = statement.manifest;
+            manifest.checkInside(dir);
+            if (!Arrays.equals(Bounded.read(new File(dir, ReleaseManifest.FILE), ReleaseManifest.MAX_BYTES, "its manifest"), manifest.bytes())) {
+                throw new BundleRefused("its manifest is not the one its statement names");
+            }
             Set<String> expected = new HashSet<>();
             expected.add(ReleaseStatement.FILE);
             expected.add(ReleaseManifest.FILE);

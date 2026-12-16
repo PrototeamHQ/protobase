@@ -8,9 +8,10 @@ import Capacitor
  * script reaches; page script's input never reaches the stock code, which gets a new call with what the guard built.
  *
  * - The methods the shell needs that take no input get none.
- * - downloadBundle takes only a manifest from the app's own releases URL, `releasesUrl + "/" + bundleId`, and the guard
- *   downloads it itself (LiveUpdateGuard, ReleaseDownload), bound by the release's statement to the id, the pinned
- *   `publicKey`, this binary and its order. A few per run of the app (DownloadBudget).
+ * - downloadBundle takes only the release of the app's own release base, by its statement's address,
+ *   `releaseBase + "/release.json"`, and the guard downloads it itself (LiveUpdateGuard, ReleaseDownload), bound by
+ *   that statement to the pinned `publicKey`, this app and its order, and resolves with its id, `{ bundleId }`. A few
+ *   per run of the app (DownloadBudget).
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, and neither takes a bundle the
  *   stock code blocked after rolling it back (BlockedBundles), which it checks only in the refused sync().
  * - setNextBundle takes an id naming a bundle (BundlesFolder.isBundleId), checks it on disk (BundleCheck) and takes it
@@ -66,7 +67,7 @@ public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
             defaults: .standard,
             currentPath: { [weak self] in self?.serverBasePath() },
             nextPath: { KeyValueStore.standard["serverBasePath", as: String.self] },
-            source: ReleaseFetch(releasesUrl: pins.releasesUrl))
+            source: ReleaseFetch(base: pins.releaseBase))
     }
 
     private func serverBasePath() -> String? {
@@ -90,17 +91,15 @@ public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
     // Guarded
 
     @objc func downloadBundle(_ call: CAPPluginCall) {
-        guard stock != nil, let guarded, let bundleId = LiveUpdateDownload.bundleId(call.options, releasesUrl: guarded.pins.releasesUrl) else { return refuse(call) }
-        if guarded.isBlocked(bundleId) { return call.reject("LiveUpdate.downloadBundle refused release \(bundleId): it was rolled back") }
+        guard stock != nil, let guarded, LiveUpdateDownload.accepts(call.options, releaseBase: guarded.pins.releaseBase) else { return refuse(call) }
         guard DownloadBudget.shared.take() else { return call.reject("LiveUpdate.downloadBundle was called too often in this run of the app") }
         Self.downloads.async {
             do {
-                try guarded.download(bundleId)
-                call.resolve()
+                call.resolve(["bundleId": try guarded.download()])
             } catch let refused as BundleRefused {
-                call.reject("LiveUpdate.downloadBundle refused release \(bundleId): \(refused.reason)")
+                call.reject("LiveUpdate.downloadBundle refused the release: \(refused.reason)")
             } catch {
-                call.reject("LiveUpdate.downloadBundle could not download release \(bundleId)")
+                call.reject("LiveUpdate.downloadBundle could not download the release")
             }
         }
     }

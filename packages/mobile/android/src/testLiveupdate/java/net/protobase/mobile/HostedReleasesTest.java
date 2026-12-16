@@ -41,17 +41,20 @@ public class HostedReleasesTest {
     }
 
     private HostedReleases hosted(long[] builtIn) {
-        String pointer = ReleasePointer.url(server.siteUrl(), TestRelease.APP_ID);
-        return new HostedReleases(KEY.getPublic(), new ReleaseBinary(TestRelease.APP_ID, null, null), builtIn, ReleasePointer.at(pointer), ReleaseLocation.site(server.siteUrl()), storage);
+        return new HostedReleases(KEY.getPublic(), new ReleaseBinary(TestRelease.APP_ID), builtIn, server.base(), storage);
     }
 
     private HostedReleases hosted() {
         return hosted(BUILT_IN);
     }
 
+    // Serves a shell release of order `order` as the base's current one.
     private TestRelease offer(long order) {
-        TestRelease release = TestRelease.shell(KEY, new long[] { order, 0 }, TestRelease.files("index.html", "<p>" + order + "</p>", "assets/a-" + order + ".js", "a"), TestRelease.APP_ID);
-        server.serveSite(release, TestRelease.APP_ID);
+        return offer(TestRelease.shell(KEY, new long[] { order, 0 }, TestRelease.files("index.html", "<p>" + order + "</p>", "assets/a-" + order + ".js", "a")));
+    }
+
+    private TestRelease offer(TestRelease release) {
+        server.serve(release);
         return release;
     }
 
@@ -77,17 +80,43 @@ public class HostedReleasesTest {
         assertEquals("<p>2000</p>", index(releases.currentFiles()));
         assertNull(releases.nextFiles());
         assertFalse(releases.swap());
+        String base = ReleaseServer.BASE_PATH + "/";
+        assertTrue(server.targets.get(0), server.targets.get(0).startsWith(base + "release.json?t="));
+        assertTrue(server.targets.contains(base + "assets/a-2000.js"));
+        assertTrue(server.targets.contains(base + "index.html?h=" + Sha256.of(release.files.get("index.html"))));
+        // The release it serves is no new one: only its statement is asked.
+        server.targets.clear();
         assertEquals(HostedCheck.Kind.UNCHANGED, check(releases).kind);
+        assertEquals(1, server.targets.size());
     }
 
     @Test
-    public void noAnswerOrARequiredReleaseChangesNothing() throws Exception {
+    public void noAnswerChangesNothing() throws Exception {
         HostedReleases releases = hosted();
         assertEquals(HostedCheck.Kind.UNCHANGED, check(releases).kind);
-        TestRelease release = offer(2000);
-        server.site.put("apps/" + TestRelease.APP_ID + "/release.json", ("{\"bundleId\":\"" + release.bundleId + "\",\"required\":true}").getBytes(StandardCharsets.UTF_8));
+        offer(2000);
+        server.redirects.put(ReleaseStatement.FILE, "https://elsewhere.example/release.json");
         assertEquals(HostedCheck.Kind.UNCHANGED, check(releases).kind);
         assertNull(releases.nextFiles());
+        assertFalse(server.asked.stream().anyMatch(path -> !path.equals(ReleaseStatement.FILE)));
+    }
+
+    @Test
+    public void takesTheReleaseTheBaseSwitchedToMidDownload() throws Exception {
+        HostedReleases releases = hosted();
+        offer(2000);
+        TestRelease b = TestRelease.shell(KEY, new long[] { 3000, 0 }, TestRelease.files("index.html", "<p>3000</p>", "assets/a-2000.js", "b"));
+        server.beforeAnswer = path -> {
+            if (path.startsWith("assets/")) {
+                server.beforeAnswer = null;
+                server.serve(b);
+            }
+        };
+        HostedCheck outcome = check(releases);
+        assertEquals(HostedCheck.Kind.READY, outcome.kind);
+        assertEquals(new File(storage, "bundles/" + b.bundleId), outcome.folder);
+        assertTrue(releases.swap());
+        assertEquals("<p>3000</p>", index(releases.currentFiles()));
     }
 
     @Test
@@ -115,11 +144,9 @@ public class HostedReleasesTest {
         releases.swap();
         offer(2000);
         assertEquals("it is older than a release the app downloaded", check(releases).reason);
-        TestRelease other = TestRelease.shell(KEY, new long[] { 5000, 0 }, TestRelease.files("index.html", "x"), "com.example.other");
-        server.serveSite(other, TestRelease.APP_ID);
+        offer(TestRelease.of(KEY, new long[] { 5000, 0 }, TestRelease.files("index.html", "x"), "com.example.other"));
         assertEquals("it is a release of another app", check(releases).reason);
-        TestRelease foreign = TestRelease.shell(TestRelease.newKey(), new long[] { 6000, 0 }, TestRelease.files("index.html", "x"), TestRelease.APP_ID);
-        server.serveSite(foreign, TestRelease.APP_ID);
+        offer(TestRelease.shell(TestRelease.newKey(), new long[] { 6000, 0 }, TestRelease.files("index.html", "x")));
         assertEquals(HostedCheck.Kind.REFUSED, check(releases).kind);
         assertEquals("<p>3000</p>", index(releases.currentFiles()));
     }
@@ -154,8 +181,8 @@ public class HostedReleasesTest {
         HostedReleases.make(new HostedReleaseSettings("https://shell.example.com/", key), manifest, temp.newFolder(), TestRelease.APP_ID, false);
         String[][] refusals = {
             { "https://shell.example.com", key, "{}", TestRelease.APP_ID, "built shell" },
-            { "http://shell.example.com", key, "{\"builtAt\":1000}", TestRelease.APP_ID, "https site" },
-            { "https://shell.example.com", key, "{\"builtAt\":1000}", "../x", "app's id" },
+            { "http://shell.example.com", key, "{\"builtAt\":1000}", TestRelease.APP_ID, "https release base" },
+            { "https://shell.example.com", key, "{\"builtAt\":1000}", "", "app's id" },
             { "https://shell.example.com", "nope", "{\"builtAt\":1000}", TestRelease.APP_ID, "RSA public key" },
         };
         for (String[] refusal : refusals) {
@@ -169,12 +196,17 @@ public class HostedReleasesTest {
     }
 
     @Test
-    public void thePointerNamesTheAppAndTakesOnlyAReleaseToRun() {
-        assertEquals("https://shell.example.com/apps/com.example.shop/release.json", ReleasePointer.url("https://shell.example.com", "com.example.shop"));
-        for (String appId : new String[] { "", "../x", "a/b", ".hidden", null }) assertNull(ReleasePointer.url("https://s", appId));
-        assertEquals("abcdef0123456789", ReleasePointer.bundleId("{\"bundleId\":\"abcdef0123456789\",\"required\":false}".getBytes(StandardCharsets.UTF_8)));
-        for (String body : new String[] { "{\"bundleId\":null,\"required\":false}", "{\"bundleId\":\"a/b\",\"required\":false}", "{\"bundleId\":\"x\"}", "nope" }) {
-            assertNull(body, ReleasePointer.bundleId(body.getBytes(StandardCharsets.UTF_8)));
-        }
+    public void takesAReleaseThatNamesTheHostsOwnApp() throws Exception {
+        HostedReleases releases = hosted();
+        offer(TestRelease.of(KEY, new long[] { 2000, 0 }, TestRelease.files("index.html", "<p>own</p>"), TestRelease.APP_ID));
+        assertEquals(HostedCheck.Kind.READY, check(releases).kind);
+        assertTrue(releases.swap());
+        assertEquals("<p>own</p>", index(releases.currentFiles()));
+    }
+
+    @Test
+    public void theSettingsDropTrailingSlashes() {
+        assertEquals("https://shell.example.com", new HostedReleaseSettings("https://shell.example.com//", "k").base);
+        assertEquals("https://s.example/api/mobile", new HostedReleaseSettings("https://s.example/api/mobile/", "k").base);
     }
 }

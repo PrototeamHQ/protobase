@@ -20,6 +20,14 @@ final class BlockedBundles {
 
     private BlockedBundles() {}
 
+    /**
+     * Whether `list`, the stock plugin's, blocks every release: when it cannot be read, so it fails closed. A download
+     * then asks for nothing, as it learns a release's id only from its statement.
+     */
+    static boolean blocksAll(String list) {
+        return blocks(list, null);
+    }
+
     /** Whether `list`, the stock plugin's, blocks `bundleId`; any id when the list cannot be read, so it fails closed. */
     static boolean blocks(String list, String bundleId) {
         if (list == null || list.isEmpty()) return false;

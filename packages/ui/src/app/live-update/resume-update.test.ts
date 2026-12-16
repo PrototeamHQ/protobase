@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { MobileReleaseAnswer } from '@protobase/schema/internal'
 import { createLiveUpdater } from './live-updater'
 import { createResumeUpdate } from './resume-update'
 
@@ -7,7 +6,7 @@ class Refused extends Error {}
 
 const minute = 60_000
 
-// A plugin that runs bundle `a` and has `next` set for the next start, and a server that answers `given`.
+// A plugin that runs bundle `a` and has `next` set for the next start, and a server that serves release `given`.
 const setup = ({
   next = 'b',
   given,
@@ -15,7 +14,7 @@ const setup = ({
   refuseReload = false,
 }: {
   next?: string | null
-  given?: MobileReleaseAnswer
+  given?: string
   holdsChanges?: boolean
   refuseReload?: boolean
 } = {}) => {
@@ -28,13 +27,14 @@ const setup = ({
       methods.push(method)
       if (method === 'getCurrentBundle') return { bundleId: 'a' }
       if (method === 'getNextBundle') return { bundleId: next }
+      if (method === 'downloadBundle') return { bundleId: given }
       if (method === 'reload' && refuseReload) throw new Refused('LiveUpdate.reload refused')
     },
   }
   const updater = createLiveUpdater({
     bridge,
     check: async () => given,
-    releasesUrl: 'https://shop.example.com/api/mobile/releases',
+    releaseBase: 'https://shop.example.com/api/mobile',
   })
   const page = {
     keep: () => void pages.push('kept'),
@@ -90,7 +90,7 @@ describe('createResumeUpdate', () => {
   it('checks for a release when none is downloaded, setting it next for a later return', async () => {
     const app = setup({
       next: 'a',
-      given: { bundleId: 'c', url: null, required: false },
+      given: 'c',
     })
     await app.awayFor(10 * minute)
     expect(app.methods).not.toContain('reload')

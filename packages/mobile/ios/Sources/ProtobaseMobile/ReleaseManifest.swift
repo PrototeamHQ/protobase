@@ -1,10 +1,12 @@
 import Foundation
 
 /**
- * A release's manifest (`releaseManifestFile` in @protobase/schema): every file by `href`, with its sha256 and size.
- * Each href is checked as the very string the guard joins to a folder, before any file of it is read or written.
+ * A release's manifest: every file by `href`, with its sha256 and size. A release's statement carries it; a bundle
+ * folder and the binary's own files keep a copy beside the files, `capawesome-live-update-manifest.json`
+ * (`releaseManifestFile` in @protobase/schema), from which a download copies unchanged files. Each href is checked as
+ * the very string the guard joins to a folder, before any file of it is read or written.
  */
-struct ReleaseManifest {
+struct ReleaseManifest: Equatable {
     static let file = "capawesome-live-update-manifest.json"
     static let maxBytes = 4 * 1024 * 1024
     static let maxFiles = 10_000
@@ -12,7 +14,7 @@ struct ReleaseManifest {
     static let maxTotalBytes: Int64 = 256 * 1024 * 1024
     private static let maxHref = 1024
 
-    struct Item {
+    struct Item: Equatable {
         let href: String
         let checksum: String
         let size: Int64
@@ -20,16 +22,15 @@ struct ReleaseManifest {
 
     let items: [Item]
 
-    /** The manifest `bytes` hold, when they are the ones `statement` names. */
-    static func verify(_ bytes: Data, statement: ReleaseStatement) throws -> ReleaseManifest {
-        if Sha256.of(bytes) != statement.manifest { throw BundleRefused("its manifest is not the one its statement names") }
-        return try parse(bytes)
-    }
-
-    /** The manifest `bytes` hold, each href a path inside the folder that holds it. */
+    /** The manifest the file `bytes` hold, each href a path inside the folder that holds it. */
     static func parse(_ bytes: Data) throws -> ReleaseManifest {
         if bytes.count > maxBytes { throw BundleRefused("its manifest is too large") }
-        guard let entries = Json.parse(bytes) as? [Any] else { throw BundleRefused("its manifest is malformed") }
+        return try parse(entries: Json.parse(bytes) as Any)
+    }
+
+    /** The manifest of `entries`, parsed JSON, as a statement's payload carries it. */
+    static func parse(entries: Any) throws -> ReleaseManifest {
+        guard let entries = entries as? [Any] else { throw BundleRefused("its manifest is malformed") }
         if entries.count > maxFiles { throw BundleRefused("its manifest lists too many files") }
         var items: [Item] = []
         var names: Set<String> = [folded(file), folded(ReleaseStatement.file)]
@@ -43,6 +44,11 @@ struct ReleaseManifest {
             items.append(item)
         }
         return ReleaseManifest(items: items)
+    }
+
+    /** The manifest as its file holds it, which `parse` reads back. */
+    func encoded() throws -> Data {
+        try JSONSerialization.data(withJSONObject: items.map { ["href": $0.href, "checksum": $0.checksum, "sizeInBytes": $0.size] as [String: Any] }, options: [.sortedKeys])
     }
 
     /** `name` as a volume that ignores case and Unicode normalization sees it. */

@@ -47,8 +47,28 @@ final class LiveUpdateGuard {
         if isBlocked(bundleId) { throw BundleRefused("it was rolled back") }
     }
 
-    /** Downloads release `bundleId`, a bundle id, into the bundles folder, and raises the highest order downloaded. */
-    func download(_ bundleId: String) throws {
+    /**
+     * Downloads the release the release base serves into the bundles folder, starting from its statement `first` when
+     * the caller fetched it already, raises the highest order downloaded and returns the release's id. When a file is
+     * not the one its manifest names, the base may have switched releases between its statement and the file: the
+     * whole download is tried once more, quietly, from a fresh statement, and the id is that statement's. Only a
+     * second mismatch refuses it.
+     */
+    func download(first: Data? = nil) throws -> String {
+        let statement = try first ?? environment.source.fetchStatement()
+        do {
+            return try download(statement)
+        } catch is ReleaseChanged {
+            do {
+                return try download(environment.source.fetchStatement())
+            } catch let changed as ReleaseChanged {
+                throw changed.refused
+            }
+        }
+    }
+
+    private func download(_ statementBytes: Data) throws -> String {
+        let bundleId = ReleaseStatement.id(of: statementBytes)
         try refuseBlocked(bundleId)
         let dir = environment.downloads + "/" + UUID().uuidString
         defer { BundleRemoval.delete(root: environment.downloads, target: dir) }
@@ -58,11 +78,12 @@ final class LiveUpdateGuard {
         let own = OwnFiles.inFolder(current.map { environment.bundles + "/" + $0 } ?? environment.builtInFiles)
         let highest = try locked { try marks.highest() }
         let release = ReleaseDownload(source: environment.source, key: pins.key, binary: pins.binary)
-        let statement = try release.download(bundleId, into: dir, own: own, builtIn: pins.builtInOrder, highest: highest)
+        let statement = try release.download(statementBytes, bundleId: bundleId, into: dir, own: own, builtIn: pins.builtInOrder, highest: highest)
         // The same release downloaded before stays; setNextBundle checks it anyway.
         let target = environment.bundles + "/" + bundleId
         if LocalFile.kind(target) == .missing && rename(dir, target) != 0 { throw BundleRefused("it could not be moved into place") }
         try locked { try marks.raise(statement.order) }
+        return bundleId
     }
 
     /**
@@ -87,7 +108,7 @@ final class LiveUpdateGuard {
     }
 
     // The running bundle's order: the built-in files', or what its statement says, checked against the key and this
-    // binary. One that cannot be read or checked refuses, rather than falling back to the built-in order.
+    // app. One that cannot be read or checked refuses, rather than falling back to the built-in order.
     private func currentOrder() throws -> [Int64] {
         guard let current = bundleIdOf(environment.currentPath()) else { return pins.builtInOrder }
         do {

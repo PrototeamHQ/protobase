@@ -1,71 +1,50 @@
-/** The query parameters of the mobile release answer. Only `mobileReleaseQuery` writes them. */
-export const mobileReleaseParams = {
-  /** The native fingerprint of the binary asking (`ProtobaseNative/<fingerprint>` in its user agent). */
-  fingerprint: 'fingerprint',
-  /** The Protobase version of the shell the device runs, which says whether the update is required. */
-  shellVersion: 'shell_version',
-} as const
-
-/** Where a device asks which release it should run: `GET` with the `mobileReleaseParams`. */
-export const mobileReleasePath = '/api/mobile/release'
-
-/** Where the releases' files are served, each release under its bundle id (see `mobileReleaseBasePath`). */
-export const mobileReleasesPath = '/api/mobile/releases'
+/**
+ * Where an app's own server serves its mobile release: the release base `<api origin>/api/mobile`, under which
+ * `releaseStatementFile` and every file of the release sit, flat (see `releaseFilePath`). Protobase's shell release
+ * for host apps sits the same way at the root of its static site.
+ */
+export const mobileReleaseBasePath = '/api/mobile'
 
 /**
- * The updater's manifest, a JSON array of `{ href, checksum, sizeInBytes }` (checksum the file's sha256 in hex): the
- * file name `@capawesome/capacitor-live-update` reads in a release and in the app's own files.
+ * A release's statement, at `<base>/release.json`: `{ payload, signature }`, `payload` the lowercase hex of the JSON
+ * `ReleaseBinding` and `signature` the lowercase hex of the SHA256withRSA of `releaseStatementContext` followed by
+ * those decoded bytes. It is the one file that names the current release: the updater fetches it with `?t=<now>`, so
+ * no cache answers with an older one, and takes the files its manifest lists.
  */
-export const releaseManifestFile = 'capawesome-live-update-manifest.json'
+export const releaseStatementFile = 'release.json'
 
-/**
- * A signed release's statement, `{ payload, signature }`: `payload` the lowercase hex of the JSON `ReleaseBinding`,
- * and `signature` the lowercase hex of the SHA256withRSA of `releaseStatementContext` followed by those decoded bytes. It binds the
- * manifest to the release's order, app, binary and shell, which the per-file signatures say nothing of.
- */
-export const releaseStatementFile = 'protobase-release.json'
-
-/** What a statement's signature covers ahead of its payload, so no signed file of the app reads as a statement. */
+/** What a statement's signature covers ahead of its payload, so no other signed bytes read as a statement. */
 export const releaseStatementContext = 'protobase-mobile-release\n'
 
 /**
- * What a statement binds a release to: its manifest's sha256 in hex, its `order` (compared element by element, a
- * device takes only a release above its own) and the app id of the binaries it runs on. An app's own release also
- * binds the native fingerprint of those binaries and the Protobase version of the server, whose shells it works with.
- * A shell release for host apps (`shellReleasePointer`) binds neither: one release runs on every binary of the app,
- * and the shell does without what a binary does not offer.
+ * The manifest's name in an app's own files and in each release a device stores, which the updater compares a new
+ * release's manifest with, to copy the files it holds already rather than download them.
  */
-export type ReleaseBinding = { manifest: string } & ReleaseTarget
+export const releaseManifestFile = 'capawesome-live-update-manifest.json'
+
+/** A file of a release: its path in the app's files, its sha256 in lowercase hex and its size in bytes. */
+export type ReleaseManifestEntry = { href: string; checksum: string; sizeInBytes: number }
+
+/**
+ * What a statement binds a release to: its `manifest`, every file the release holds, and its `order`, compared
+ * element by element, as a device takes only a release above the one it runs. An app's own release names its
+ * `appId` too, which a binary of another app refuses; Protobase's shell release names none, as it runs in every host
+ * app, which pins its key.
+ */
+export type ReleaseBinding = { manifest: ReleaseManifestEntry[] } & ReleaseTarget
 
 /** What a statement binds a release to beside its manifest (see `ReleaseBinding`). */
-export type ReleaseTarget = { order: number[]; appId: string } & ({ fingerprint: string; shellVersion: string } | { fingerprint?: never; shellVersion?: never })
+export type ReleaseTarget = { order: number[]; appId?: string }
+
+// RFC 3986's unreserved characters, the only ones a path segment keeps as they are.
+const encodeSegment = (segment: string) => encodeURIComponent(segment).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 
 /**
- * Where a static site serving Protobase's shell release to host apps holds the release's pointer for the app
- * `appId`: a `MobileReleaseAnswer` naming the current release, the one file of the site that changes in place.
+ * The path of the file `href` under a release's base: each segment percent-encoded. The updater asks for a file
+ * outside `assets/`, whose name says nothing of its content, with `?h=<its checksum>`, so a cache keyed on the URL
+ * never answers with another version; the server and a static host look the file up by its path alone.
  */
-export const shellReleasePointer = (appId: string) => `apps/${appId}/release.json`
+export const releaseFilePath = (href: string) => href.split('/').map(encodeSegment).join('/')
 
-/**
- * Where such a site holds a file of release `bundleId`: a file under `assets/`, whose name carries its content's hash,
- * at its own path, which every release shares; any other, the statement and manifest included, under the release's
- * own folder, `releases/<bundleId>/`.
- */
-export const shellReleaseFile = (bundleId: string, href: string) => (href.startsWith('assets/') ? href : `releases/${bundleId}/${href}`)
-
-/**
- * The base URL path of the release `bundleId`: the updater fetches `<base>?href=<file>` for its manifest and each file.
- * The id sits in the path because the iOS updater replaces the base URL's whole query when it adds `href`.
- */
-export const mobileReleaseBasePath = (bundleId: string) => `${mobileReleasesPath}/${encodeURIComponent(bundleId)}`
-
-/** The query of the mobile release answer for a binary of `fingerprint` running a shell of `shellVersion`. */
-export const mobileReleaseQuery = ({ fingerprint, shellVersion }: { fingerprint: string; shellVersion: string }) =>
-  new URLSearchParams({ [mobileReleaseParams.fingerprint]: fingerprint, [mobileReleaseParams.shellVersion]: shellVersion }).toString()
-
-/**
- * The mobile release answer: the release the device should run, `bundleId` and `url` (the absolute base URL) both
- * null when none runs on its binary, and whether the update is required, since the shell it runs no longer works with
- * the server's API.
- */
-export type MobileReleaseAnswer = { bundleId: string | null; url: string | null; required: boolean }
+/** Whether the file `href` has a content-hashed name, which the updater asks for without a query. */
+export const isHashedReleaseFile = (href: string) => href.startsWith('assets/')

@@ -16,17 +16,14 @@ final class ReleaseManifestTests: XCTestCase {
         XCTAssertEqual(manifest.items.map(\.size), [1, 2])
     }
 
-    // Security case 6.
-    func testRefusesAManifestOtherThanTheStatementNames() throws {
+    // Security case 6: the manifest is the statement's, under its signature, and its file copy reads back the same.
+    func testTheStatementCarriesTheManifest() throws {
         let key = TestKey.rsa()
-        let release = TestRelease.make(["index.html": bytes("a")], order: [2000], key: key)
+        let release = TestRelease.make(["index.html": bytes("a"), "assets/b.js": bytes("bb")], order: [2000], key: key)
         let statement = try ReleaseStatement.verify(release.statement, bundleId: release.bundleId, key: ReleaseKey.parse(key.pem)!)
-        XCTAssertNoThrow(try ReleaseManifest.verify(release.manifest, statement: statement))
-        let added = TestRelease.manifestOf(entries: [entry("index.html"), entry("evil.js")])
-        let changed = TestRelease.manifestOf(entries: [entry("index.html", "evil")])
-        for manifest in [added, changed] {
-            XCTAssertEqual(refusal { _ = try ReleaseManifest.verify(manifest, statement: statement) }, "its manifest is not the one its statement names")
-        }
+        XCTAssertEqual(statement.manifest.items.map(\.href), ["assets/b.js", "index.html"])
+        XCTAssertEqual(try ReleaseManifest.parse(statement.manifest.encoded()), statement.manifest)
+        XCTAssertEqual(try ReleaseManifest.parse(release.manifest), statement.manifest)
     }
 
     // Security cases 8 and 9, and the climbing href.
@@ -38,7 +35,7 @@ final class ReleaseManifestTests: XCTestCase {
     }
 
     func testRefusesTheUpdatersOwnNamesAndDuplicatesAsTheVolumeSeesThem() {
-        for href in [ReleaseManifest.file, ReleaseStatement.file, "PROTOBASE-RELEASE.json"] {
+        for href in [ReleaseManifest.file, ReleaseStatement.file, "RELEASE.JSON", "Capawesome-Live-Update-Manifest.json"] {
             XCTAssertNotNil(parse([entry(href)]), href)
         }
         XCTAssertNotNil(parse([entry("a.js"), entry("a.js")]))
@@ -62,6 +59,7 @@ final class ReleaseManifestTests: XCTestCase {
             XCTAssertNotNil(parse([bad]), "\(bad)")
         }
         XCTAssertEqual(refusal { _ = try ReleaseManifest.parse(bytes("{}")) }, "its manifest is malformed")
+        XCTAssertEqual(refusal { _ = try ReleaseManifest.parse(entries: "[]") }, "its manifest is malformed")
     }
 
     func testCapsTheFilesTheyListAndTheirTotal() {

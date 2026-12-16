@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MobileReleaseAnswer } from '@protobase/schema/internal'
 import { createLiveUpdater } from './live-updater'
 
 class Refused extends Error {}
@@ -25,10 +24,9 @@ const bridge = (handlers: Record<string, Handler> = {}) => {
   }
 }
 
-const releasesUrl = 'https://shop.example.com/api/mobile/releases'
-const answer = (bundleId: string | null, required = false): MobileReleaseAnswer => ({ bundleId, url: bundleId && `${releasesUrl}/${bundleId}`, required })
+const releaseBase = 'https://shop.example.com/api/mobile'
 
-const updater = (fake: ReturnType<typeof bridge>, given: MobileReleaseAnswer | undefined) => createLiveUpdater({ bridge: fake.bridge, check: async () => given, releasesUrl })
+const updater = (fake: ReturnType<typeof bridge>, given: string | undefined) => createLiveUpdater({ bridge: fake.bridge, check: async () => given, releaseBase })
 
 describe('createLiveUpdater', () => {
   it('tells the plugin the files it runs started', async () => {
@@ -37,17 +35,24 @@ describe('createLiveUpdater', () => {
     expect(fake.methods()).toEqual(['ready'])
   })
 
-  it('downloads a new release in manifest mode from the app releases URL, and sets it next without reloading', async () => {
-    const fake = bridge()
-    await updater(fake, answer('b')).check()
+  it("downloads a new release by the app's statement, and sets the one the guard stored next without reloading", async () => {
+    // The server moved on to c between the check and the download: the guard stored c
+    const fake = bridge({ downloadBundle: () => ({ bundleId: 'c' }) })
+    await updater(fake, 'b').check()
     expect(fake.calls.filter(([method]) => !method.startsWith('get'))).toEqual([
-      ['downloadBundle', { bundleId: 'b', url: `${releasesUrl}/b`, artifactType: 'manifest' }],
-      ['setNextBundle', { bundleId: 'b' }],
+      ['downloadBundle', { url: `${releaseBase}/release.json`, artifactType: 'manifest' }],
+      ['setNextBundle', { bundleId: 'c' }],
     ])
   })
 
+  it('sets nothing when the guard names no release it stored', async () => {
+    const fake = bridge({ downloadBundle: () => undefined })
+    await updater(fake, 'b').check()
+    expect(fake.methods()).not.toContain('setNextBundle')
+  })
+
   it('changes nothing without an answer, for no release, or for the release it runs', async () => {
-    for (const given of [undefined, answer(null), answer(null, true), answer('a')]) {
+    for (const given of [undefined, 'a']) {
       const fake = bridge({ getCurrentBundle: () => ({ bundleId: 'a' }), getNextBundle: () => ({ bundleId: 'a' }) })
       await updater(fake, given).check()
       expect(fake.methods(), JSON.stringify(given)).toEqual(['getCurrentBundle', 'getNextBundle'])
@@ -60,7 +65,7 @@ describe('createLiveUpdater', () => {
         throw new Refused('LiveUpdate.downloadBundle refused release b')
       },
     })
-    await updater(fake, answer('b')).check()
+    await updater(fake, 'b').check()
     expect(fake.methods()).not.toContain('setNextBundle')
   })
 
@@ -69,7 +74,7 @@ describe('createLiveUpdater', () => {
       throw new Refused('LiveUpdate refused to load')
     }
     const fake = bridge({ getCurrentBundle: refuse, getNextBundle: refuse, reload: refuse })
-    await expect(updater(fake, answer('b')).check()).resolves.toBeUndefined()
+    await expect(updater(fake, 'b').check()).resolves.toBeUndefined()
     expect(await updater(fake, undefined).applyNext(() => {})).toBe(false)
   })
 
@@ -79,13 +84,13 @@ describe('createLiveUpdater', () => {
         throw new RangeError('bug')
       },
     })
-    await expect(updater(fake, answer('b')).check()).rejects.toThrow('bug')
+    await expect(updater(fake, 'b').check()).rejects.toThrow('bug')
   })
 
   it('runs one check at a time', async () => {
     let finish = () => {}
     const fake = bridge({ downloadBundle: () => new Promise<void>((resolve) => (finish = resolve)) })
-    const live = updater(fake, answer('b'))
+    const live = updater(fake, 'b')
     const first = live.check()
     const second = live.check()
     expect(second).toBe(first)
@@ -95,15 +100,9 @@ describe('createLiveUpdater', () => {
     expect(fake.methods().filter((method) => method === 'downloadBundle')).toHaveLength(1)
   })
 
-  it('skips a required release, which the guard refuses, without downloading or reloading', async () => {
-    const fake = bridge()
-    await updater(fake, answer('b', true)).check()
-    expect(fake.methods()).toEqual(['getCurrentBundle', 'getNextBundle'])
-  })
-
   it('never asks the plugin for its own files', async () => {
     const fake = bridge({ getCurrentBundle: () => ({ bundleId: 'a' }), getNextBundle: () => ({ bundleId: 'a' }) })
-    for (const given of [answer(null), answer(null, true), undefined]) await updater(fake, given).check()
+    for (const given of [undefined, 'a']) await updater(fake, given).check()
     expect(fake.calls.filter(([method]) => ['setNextBundle', 'reset'].includes(method))).toEqual([])
   })
 
@@ -111,7 +110,7 @@ describe('createLiveUpdater', () => {
     const steps: string[] = []
     const splash = { show: async () => void steps.push('show'), hide: async () => void steps.push('hide') }
     const reloading = bridge({ getCurrentBundle: () => ({ bundleId: 'a' }), getNextBundle: () => ({ bundleId: 'b' }), reload: () => void steps.push('reload') })
-    expect(await createLiveUpdater({ bridge: reloading.bridge, check: async () => undefined, releasesUrl, splash }).applyNext(() => {})).toBe(true)
+    expect(await createLiveUpdater({ bridge: reloading.bridge, check: async () => undefined, releaseBase, splash }).applyNext(() => {})).toBe(true)
     expect(steps).toEqual(['show', 'reload'])
     steps.length = 0
     const refusing = bridge({
@@ -120,7 +119,7 @@ describe('createLiveUpdater', () => {
         throw new Refused('LiveUpdate.reload refused')
       },
     })
-    expect(await createLiveUpdater({ bridge: refusing.bridge, check: async () => undefined, releasesUrl, splash }).applyNext(() => {})).toBe(false)
+    expect(await createLiveUpdater({ bridge: refusing.bridge, check: async () => undefined, releaseBase, splash }).applyNext(() => {})).toBe(false)
     expect(steps).toEqual(['show', 'hide'])
   })
 

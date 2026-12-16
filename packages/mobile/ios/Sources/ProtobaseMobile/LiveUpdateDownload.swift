@@ -1,15 +1,14 @@
 import Foundation
 
 /**
- * What page script may ask to download: a manifest from the app's own releases URL, `releasesUrl + "/" + bundleId`,
- * by a bundle id. The guard downloads it itself (ReleaseDownload); a caller's checksum, signature and key are ignored.
+ * What page script may ask to download: the release the app's own release base serves, by the address of its
+ * statement, `releaseBase + "/release.json"`. The guard downloads it itself (LiveUpdateGuard, ReleaseDownload) and
+ * answers with its id; a caller's bundle id, checksum, signature and key are ignored.
  */
 enum LiveUpdateDownload {
-    /** The bundle id the call asks for, or nil when it is refused. */
-    static func bundleId(_ call: [AnyHashable: Any], releasesUrl: String) -> String? {
-        guard call["artifactType"] as? String == "manifest", let bundleId = call["bundleId"] as? String else { return nil }
-        guard BundlesFolder.isBundleIdShape(bundleId), call["url"] as? String == releasesUrl + "/" + bundleId else { return nil }
-        return bundleId
+    /** Whether the call asks for the release of `releaseBase`. */
+    static func accepts(_ call: [AnyHashable: Any], releaseBase: String) -> Bool {
+        call["artifactType"] as? String == "manifest" && call["url"] as? String == releaseBase + "/" + ReleaseStatement.file
     }
 }
 

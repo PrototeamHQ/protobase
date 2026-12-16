@@ -336,9 +336,10 @@ jobs:
         run: node scripts/wait-for-npm.mjs "$TAG"
 
   # The shell host apps take as a live update (docs/website/src/content/docs/guides/mobile-app.md#in-a-host-apps-own-views):
-  # the shell of the @protobase/ui tarball publish uploaded, signed with PROTOBASE_SHELL_SIGNING_KEY for each app id in
-  # the PROTOBASE_SHELL_APP_IDS variable (scripts/shell-release), deployed as the whole site of the protobase-shell Pages
-  # project, made on the first deploy, so the site holds the latest release alone. It waits for publish, so no phone takes a shell npm does not
+  # the shell of the @protobase/ui tarball publish uploaded, one release for every app signed with
+  # PROTOBASE_SHELL_SIGNING_KEY (scripts/shell-release): release.json and each file at its own path, as an app's own
+  # server serves its release under /api/mobile. It is deployed as the whole site of the protobase-shell Pages project,
+  # made on the first deploy, so the site holds the latest release alone. It waits for publish, so no phone takes a shell npm does not
   # have, and a run by hand with a tag deploys that tag's shell, which a phone that took a newer one refuses as older.
   shell-release:
     needs: [release, publish]
@@ -366,7 +367,6 @@ jobs:
         env:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
           PROTOBASE_MOBILE_SIGNING_KEY: ${{ secrets.PROTOBASE_SHELL_SIGNING_KEY }}
-          PROTOBASE_SHELL_APP_IDS: ${{ vars.PROTOBASE_SHELL_APP_IDS }}
         run: |
           mkdir "$RUNNER_TEMP/ui"
           tar -xzf "$RUNNER_TEMP/packages/protobase-ui-${TAG#v}.tgz" -C "$RUNNER_TEMP/ui"
