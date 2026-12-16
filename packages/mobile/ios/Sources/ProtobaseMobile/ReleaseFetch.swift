@@ -23,13 +23,15 @@ struct ReleaseTooLarge: Error {}
  *   so a cached copy is always the version the manifest names. Each segment of an href is percent-encoded but for RFC
  *   3986's unreserved characters.
  *
- * Only a 200 is an answer, and the transfer stops the moment it passes its limit. A redirect is followed only within
+ * Only a 200 is an answer, and the transfer stops the moment it passes its limit. The statement, at most 1 MiB, has
+ * 15 s in all; a file has 30 s without a byte and 10 minutes in all. A redirect is followed only within
  * the base, `<base>/`, as a static host sends `index.html` on to `<base>/`; every other is refused. Each byte is still
  * the statement's to vouch for. Blocks its caller, which must not be the main thread, until the file is in or refused.
  */
 final class ReleaseFetch: ReleaseSource {
     private static let requestTimeout: TimeInterval = 30
     private static let resourceTimeout: TimeInterval = 600
+    static let statementTimeout: TimeInterval = 15
     // RFC 3986's unreserved characters; every other byte of a segment is percent-encoded, a space as %20.
     private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
@@ -66,7 +68,7 @@ final class ReleaseFetch: ReleaseSource {
         guard let url = statementUrl() else { throw BundleRefused("its statement has no address") }
         var data = Data()
         do {
-            try get(url, name: ReleaseStatement.file, limit: Int64(ReleaseStatement.maxBytes)) { data.append($0) }
+            try get(url, name: ReleaseStatement.file, limit: Int64(ReleaseStatement.maxBytes), timeout: Self.statementTimeout) { data.append($0) }
         } catch is ReleaseTooLarge {
             throw BundleRefused("its statement is too large")
         }
@@ -78,10 +80,17 @@ final class ReleaseFetch: ReleaseSource {
         try get(url, name: item.href, limit: item.size, into: sink)
     }
 
-    private func get(_ url: URL, name: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
+    // `timeout`, when given, bounds the request and the whole transfer alike.
+    private func get(_ url: URL, name: String, limit: Int64, timeout: TimeInterval? = nil, into sink: @escaping (Data) throws -> Void) throws {
         let transfer = Transfer(name: name, limit: limit, within: base + "/", sink: sink)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
+        var configuration = self.configuration
+        if let timeout, let copy = configuration.copy() as? URLSessionConfiguration {
+            copy.timeoutIntervalForRequest = timeout
+            copy.timeoutIntervalForResource = timeout
+            configuration = copy
+        }
         let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: queue)
         session.dataTask(with: url).resume()
         transfer.done.wait()

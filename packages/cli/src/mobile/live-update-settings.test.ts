@@ -13,14 +13,14 @@ const input = {
 describe('liveUpdateSettings', () => {
   it('gives the guard the key as base64 SPKI, the order of the built-in files and the releases URL', () => {
     expect(liveUpdateSettings(input)).toEqual({
-      settings: { publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'), builtInOrder: '1800000000000,0', releaseBase: 'https://shop.example.com/api/mobile' },
+      settings: { publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'), builtInOrder: '1800000000000,0', releaseBase: 'https://shop.example.com' },
     })
-    expect(liveUpdateSettings({ ...input, apiOrigin: 'http://localhost:3000' }).settings?.releaseBase).toBe('http://localhost:3000/api/mobile')
+    expect(liveUpdateSettings({ ...input, apiOrigin: 'http://localhost:3000' }).settings?.releaseBase).toBe('http://localhost:3000')
   })
 
-  it('leaves the updater out without a key, saying how to turn it on', () => {
+  it('compiles the updater in without a key, to take unsigned releases from the app\'s own origin', () => {
     const { publicKey: _, ...noKey } = input
-    expect(liveUpdateSettings(noKey)).toEqual({ note: expect.stringContaining('set mobile.publicKey') })
+    expect(liveUpdateSettings(noKey)).toEqual({ settings: { builtInOrder: '1800000000000,0', releaseBase: 'https://shop.example.com' } })
   })
 
   it('never writes a floor of its own when the built-in files name no build time', () => {

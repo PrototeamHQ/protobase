@@ -27,8 +27,6 @@ import java.util.function.Consumer;
  */
 final class ReleaseServer implements AutoCloseable {
 
-    static final String BASE_PATH = "/api/mobile";
-
     final Map<String, byte[]> files = Collections.synchronizedMap(new HashMap<>());
     final Map<String, String> redirects = Collections.synchronizedMap(new HashMap<>());
     final List<String> asked = Collections.synchronizedList(new ArrayList<>());
@@ -65,12 +63,12 @@ final class ReleaseServer implements AutoCloseable {
         OutputStream out = client.getOutputStream();
         String target = line == null ? "" : line.split(" ")[1];
         targets.add(target);
-        if (!target.startsWith(BASE_PATH + "/")) {
+        if (!target.startsWith("/")) {
             respond(out, "404 Not Found", "", null);
             return;
         }
         int query = target.indexOf('?');
-        String path = decode(target.substring(BASE_PATH.length() + 1, query < 0 ? target.length() : query));
+        String path = decode(target.substring(1, query < 0 ? target.length() : query));
         asked.add(path);
         Consumer<String> before = beforeAnswer;
         if (before != null) before.accept(path);
@@ -93,9 +91,9 @@ final class ReleaseServer implements AutoCloseable {
         return URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
     }
 
-    /** The release base, `http://127.0.0.1:<port>/api/mobile`. */
+    /** The release base, the origin `http://127.0.0.1:<port>`, as an app's own origin serves its release. */
     String base() {
-        return "http://127.0.0.1:" + socket.getLocalPort() + BASE_PATH;
+        return "http://127.0.0.1:" + socket.getLocalPort();
     }
 
     /** Serves `release` as the base's current one: its statement as `release.json` and each file at its href. */

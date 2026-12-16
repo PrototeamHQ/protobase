@@ -14,7 +14,7 @@ export const printSigningKeys = (out: (text: string) => void, note: (text: strin
   })
   out(`${mobileSigningKeyVariable}=${privateKey.trim().replace(/\n/g, '\\n')}\n\n${publicKey}`)
   note(
-    `Set ${mobileSigningKeyVariable} on the server, a secret never committed, and the public key as mobile.publicKey in protobase.config.ts. ` +
+    `Set ${mobileSigningKeyVariable} where protobase build runs, a secret never committed, so it signs the app's release.json, and the public key as mobile.publicKey in protobase.config.ts. ` +
       'A store release pins the public key: changing it needs a new one.\n',
   )
 }

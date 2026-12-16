@@ -14,7 +14,7 @@ const files = [
 ]
 
 describe('shellReleaseSite', () => {
-  it('puts the statement at release.json and each file at its own path, flat, as a server does under /api/mobile', () => {
+  it('puts the statement at release.json and each file at its own path, flat, as an app\'s own origin serves its build\'s', () => {
     const site = shellReleaseSite({ files, key, order })
     expect([...site.keys()].sort()).toEqual(['404.html', '_headers', 'assets/app-abc.js', 'index.html', 'protobase.shell.json', releaseStatementFile])
     expect(site.get('index.html')).toEqual(files[0]!.content)

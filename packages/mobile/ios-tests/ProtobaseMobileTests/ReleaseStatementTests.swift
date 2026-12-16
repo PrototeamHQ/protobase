@@ -137,6 +137,35 @@ final class ReleaseStatementTests: XCTestCase {
         XCTAssertNil(verify(fields: ["manifest": entries, "order": [2000]]))
     }
 
+    func testVerifiesAnUnsignedStatementOnlyWithoutAKey() throws {
+        let unsigned = TestRelease.make(["index.html": bytes("a")], order: [2000], key: key, unsigned: true)
+        XCTAssertNil(Json.parse(unsigned.statement).flatMap { ($0 as? [String: Any])?["signature"] })
+        let statement = try ReleaseStatement.verify(unsigned.statement, bundleId: unsigned.bundleId, key: nil)
+        XCTAssertEqual(statement.order, [2000])
+        XCTAssertEqual(statement.appId, TestRelease.appId)
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(unsigned.statement, bundleId: unsigned.bundleId, key: pinned) }, "its statement is not signed with the app's key")
+        // A signature, of any key or none that parses, is not read without a key.
+        let forged = TestRelease.make(["index.html": bytes("a")], order: [2000], key: key, signer: TestKey.rsa())
+        XCTAssertNoThrow(try ReleaseStatement.verify(forged.statement, bundleId: forged.bundleId, key: nil))
+        let payload = try JSONSerialization.data(withJSONObject: ["manifest": entries, "order": [2000]] as [String: Any])
+        let garbled = TestRelease.unsignedStatementOf(payload, extra: ["signature": 7])
+        XCTAssertNoThrow(try ReleaseStatement.verify(garbled, bundleId: TestRelease.idOf(garbled), key: nil))
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(garbled, bundleId: TestRelease.idOf(garbled), key: pinned) }, "its statement is not signed with the app's key")
+    }
+
+    // Unsigned, the payload is held to the same shape.
+    func testHoldsAnUnsignedPayloadToTheSameShape() {
+        func verify(_ fields: [String: Any]) -> String? {
+            let statement = TestRelease.unsignedStatementOf(try! JSONSerialization.data(withJSONObject: fields))
+            return refusal { _ = try ReleaseStatement.verify(statement, bundleId: TestRelease.idOf(statement), key: nil) }
+        }
+        XCTAssertNil(verify(["manifest": entries, "order": [2000], "appId": TestRelease.appId]))
+        XCTAssertEqual(verify(["manifest": entries, "order": [2000], "fingerprint": "0123456789abcdef"]), "its statement does not say exactly what binds it")
+        XCTAssertEqual(verify(["manifest": entries, "order": []]), "its statement names no order")
+        XCTAssertEqual(verify(["manifest": "x", "order": [2000]]), "its manifest is malformed")
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(bytes(#"{"signature":"00"}"#), bundleId: TestRelease.idOf(bytes(#"{"signature":"00"}"#)), key: nil) }, "its statement is malformed")
+    }
+
     func testRefusesAStatementThatIsTooLarge() {
         let statement = Data(count: ReleaseStatement.maxBytes + 1)
         XCTAssertEqual(ReleaseStatement.maxBytes, 1024 * 1024)

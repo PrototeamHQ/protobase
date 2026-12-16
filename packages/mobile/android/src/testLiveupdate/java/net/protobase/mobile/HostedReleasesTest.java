@@ -80,7 +80,7 @@ public class HostedReleasesTest {
         assertEquals("<p>2000</p>", index(releases.currentFiles()));
         assertNull(releases.nextFiles());
         assertFalse(releases.swap());
-        String base = ReleaseServer.BASE_PATH + "/";
+        String base = "/";
         assertTrue(server.targets.get(0), server.targets.get(0).startsWith(base + "release.json?t="));
         assertTrue(server.targets.contains(base + "assets/a-2000.js"));
         assertTrue(server.targets.contains(base + "index.html?h=" + Sha256.of(release.files.get("index.html"))));
@@ -184,6 +184,8 @@ public class HostedReleasesTest {
             { "http://shell.example.com", key, "{\"builtAt\":1000}", TestRelease.APP_ID, "https release base" },
             { "https://shell.example.com", key, "{\"builtAt\":1000}", "", "app's id" },
             { "https://shell.example.com", "nope", "{\"builtAt\":1000}", TestRelease.APP_ID, "RSA public key" },
+            // The shell release is always signed: a host pins its key.
+            { "https://shell.example.com", null, "{\"builtAt\":1000}", TestRelease.APP_ID, "public key of the shell release's signing key" },
         };
         for (String[] refusal : refusals) {
             try {
@@ -207,6 +209,6 @@ public class HostedReleasesTest {
     @Test
     public void theSettingsDropTrailingSlashes() {
         assertEquals("https://shell.example.com", new HostedReleaseSettings("https://shell.example.com//", "k").base);
-        assertEquals("https://s.example/api/mobile", new HostedReleaseSettings("https://s.example/api/mobile/", "k").base);
+        assertEquals("https://s.example/shell", new HostedReleaseSettings("https://s.example/shell/", "k").base);
     }
 }

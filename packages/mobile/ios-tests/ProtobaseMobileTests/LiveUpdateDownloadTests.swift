@@ -2,7 +2,7 @@ import XCTest
 @testable import ProtobaseMobile
 
 final class LiveUpdateDownloadTests: XCTestCase {
-    private let base = "https://api.example.com/api/mobile"
+    private let base = "https://shop.example.com"
 
     func testTakesTheReleaseOfTheReleaseBaseByItsStatementsAddress() {
         XCTAssertTrue(LiveUpdateDownload.accepts(["artifactType": "manifest", "url": base + "/release.json"], releaseBase: base))
@@ -11,8 +11,8 @@ final class LiveUpdateDownloadTests: XCTestCase {
     }
 
     func testRefusesAnotherUrlTypeOrMissingInput() {
-        for url: Any in ["https://attacker.example/api/mobile/release.json", base + "/release.json?t=1", base + "/release.json/", base + "/releases/b1", base + "//release.json",
-                         base + "/x/../release.json", "http://api.example.com/api/mobile/release.json", 1] {
+        for url: Any in ["https://attacker.example/release.json", base + "/release.json?t=1", base + "/release.json/", base + "/api/mobile/release.json", base + "//release.json",
+                         base + "/x/../release.json", "http://shop.example.com/release.json", 1] {
             XCTAssertFalse(LiveUpdateDownload.accepts(["artifactType": "manifest", "url": url], releaseBase: base), "\(url)")
         }
         XCTAssertFalse(LiveUpdateDownload.accepts(["artifactType": "zip", "url": base + "/release.json"], releaseBase: base))

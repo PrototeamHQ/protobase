@@ -43,11 +43,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Every reachable method is declared here or by Capacitor's Plugin; load() refuses to load otherwise, so a plugin
  *   upgrade that adds a method leaves no LiveUpdate at all rather than an open one.
  * - The methods the shell needs that take no input clear what page script passed before the stock code reads it.
+ * - fetchRelease, which the stock plugin lacks, names the release the app's release base serves now (ReleaseCheck),
+ *   for the page, which cannot fetch `release.json` itself without CORS headers; it checks nothing, downloadBundle does.
  * - downloadBundle takes only the statement of the app's own release base, `releaseBase + "/release.json"`, over https
  *   or, in a debuggable build alone, loopback http (ReleaseBase), and downloads the release it names itself
- *   (ReleaseDownload), bound by that statement to the pinned `publicKey`, this app and its order; a caller's bundle id,
- *   checksum and signature are dropped, and the call resolves with `{ bundleId }`, the id of the release it stored,
- *   which the page passes to setNextBundle. A few per run of the app, so a loop cannot drain the data plan.
+ *   (ReleaseDownload), bound by that statement to the pinned `publicKey` when the app signs its releases, to this
+ *   app and to its order; a caller's bundle id, checksum and signature are dropped, and the call resolves with
+ *   `{ bundleId }`, the id of the release it stored, which the page passes to setNextBundle. A few per run of the app,
+ *   so a loop cannot drain the data plan. Without `publicKey` the app signs no release, and the guard takes its
+ *   statements unsigned, still bound to this app, the files' checksums and the order.
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, which the CLI computes as the
  *   server computes a release's, so a reinstalled app cannot be taken below its own files; and neither takes a bundle
  *   the stock code blocked after rolling it back (BlockedBundles), which it checks only in the refused sync().
@@ -75,6 +79,8 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     private static final AtomicInteger downloads = new AtomicInteger();
     // One download at a time, and one lock over the highest order downloaded and the choice of the next bundle.
     private static final ExecutorService downloader = Executors.newSingleThreadExecutor();
+    // The page's release checks, off the main thread and beside a download, which may take long.
+    private static final ExecutorService checker = Executors.newSingleThreadExecutor();
     private static final Object order = new Object();
     // Beside the bundles folder, on the same file system, so a checked download moves into it whole.
     private static final String DOWNLOADS = "_protobase_live_update_downloads";
@@ -125,9 +131,11 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     }
 
     // The key the releases are signed with: an RSA public key as base64 SPKI DER, with or without PEM's lines, as the
-    // stock code reads it (LiveUpdate.java:744-755).
+    // stock code reads it (LiveUpdate.java:744-755); none (null) without `publicKey`, for an app that signs no release,
+    // whose statements the guard takes unsigned (ReleaseStatement). A key that is set but blank or no RSA key refuses.
     private static PublicKey rsaKey(String value) {
-        if (value == null || value.trim().isEmpty()) refuseToLoad("plugins.LiveUpdate.publicKey must be set in a Protobase app");
+        if (value == null) return null;
+        if (value.trim().isEmpty()) refuseToLoad("plugins.LiveUpdate.publicKey must be an RSA public key, or not set, in a Protobase app");
         String body = value.replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replaceAll("\\s", "");
         try {
             PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.decode(body, Base64.DEFAULT)));
@@ -144,6 +152,24 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     private static void refuseToLoad(String reason) {
         Logger.error(reason);
         throw new IllegalStateException(reason);
+    }
+
+    // Added
+
+    /**
+     * The page's check for a new release: `{ bundleId }`, the id of the release the app's release base serves now, or
+     * `{}` for none or no answer (ReleaseCheck). Native, as `release.json` is a plain static file whose host sends no
+     * CORS headers. It takes no input and checks no statement: downloadBundle does.
+     */
+    @PluginMethod
+    public void fetchRelease(PluginCall call) {
+        String base = releaseBase;
+        checker.execute(() -> {
+            String bundleId = ReleaseCheck.currentId(base);
+            JSObject result = new JSObject();
+            if (bundleId != null) result.put("bundleId", bundleId);
+            call.resolve(result);
+        });
     }
 
     // Guarded

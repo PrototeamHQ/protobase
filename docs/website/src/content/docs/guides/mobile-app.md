@@ -162,13 +162,15 @@ To sign without an account in Xcode, as on a build machine, make an App Store Co
 
 ## 7. Live updates
 
-The app updates its files itself from your server, on Android and iOS alike, so it gets UI changes without a store release. Make a key pair once:
+The app updates its files itself from your server, on Android and iOS alike, so it gets UI changes without a store release. `protobase build` writes the app's `release.json` beside its files, which the server serves with the rest of them, and the app reads it from the app's own origin over https.
+
+To have the app take only releases you signed, rather than any your origin serves, make a key pair once:
 
 ```sh
 protobase mobile keys
 ```
 
-Set `PROTOBASE_MOBILE_SIGNING_KEY` from its first line on the server, as a secret, and put the public key in the mobile section, which is safe to commit:
+Set `PROTOBASE_MOBILE_SIGNING_KEY` from its first line where `protobase build` runs, as a secret, and put the public key in the mobile section, which is safe to commit:
 
 ```ts
 mobile: {
@@ -179,11 +181,11 @@ mobile: {
 },
 ```
 
-Build the binary again. Each deploy of the app then reaches it: it downloads the files that changed in the background and runs them at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Every release reaches every binary of the app, a newer Protobase minor included: the shell checks each native plugin before it calls it and does without one an older binary lacks, so a new native feature needs a store release before people get it. See [the live updater](/reference/cli/#the-live-updater).
+Build the binary again. Without a key the app takes unsigned releases, still checking every file against the statement's checksums. Each deploy of the app reaches it: it downloads the files that changed in the background and runs them at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Every release reaches every binary of the app, a newer Protobase minor included: the shell checks each native plugin before it calls it and does without one an older binary lacks, so a new native feature needs a store release before people get it. See [the live updater](/reference/cli/#the-live-updater).
 
 ### In a host app's own views
 
-A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes Protobase's own shell release with `HostedReleases` from `@protobase/mobile`, on iOS and Android (8 and up). Each Protobase release publishes it, signed with Protobase's shell release key, on a static site laid out as an app's own server lays out its release under `/api/mobile` ([Mobile releases](/reference/cli/#mobile-releases)): `release.json`, the statement that lists every file, and each file at its own path. It is one release for every host app, so its statement names no app, and the same updater reads it.
+A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes Protobase's own shell release with `HostedReleases` from `@protobase/mobile`, on iOS and Android (8 and up). Each Protobase release publishes it, signed with Protobase's shell release key, on a static site laid out as an app's own origin serves its release ([Mobile releases](/reference/cli/#mobile-releases)): `release.json`, the statement that lists every file, and each file at its own path. It is one release for every host app, so its statement names no app, and the same updater reads it.
 
 A shell release is bound to its order alone, never to a binary: every binary of the app takes the newest one. The shell does without what a binary does not offer, such as a native plugin an older binary lacks. The download takes the same checks as an app's own release: the statement, signed with the key the binary pins, every file's checksum, and an order above the binary's own shell and every release it took before. A release that fails any of them changes nothing.
 

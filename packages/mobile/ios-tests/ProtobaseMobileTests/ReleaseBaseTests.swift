@@ -3,7 +3,7 @@ import XCTest
 
 final class ReleaseBaseTests: XCTestCase {
     func testAcceptsHttpsAndLoopbackHttp() {
-        for url in ["https://api.example.com/api/mobile", "https://protobase-shell.pages.dev", "http://localhost:4000/api/mobile", "http://127.0.0.1/r", "http://[::1]:3000/r"] {
+        for url in ["https://shop.example.com", "https://protobase-shell.pages.dev", "http://localhost:4000", "http://127.0.0.1/r", "http://[::1]:3000/r"] {
             XCTAssertTrue(ReleaseBase.isAllowed(url), url)
         }
     }

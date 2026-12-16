@@ -1,15 +1,10 @@
 /**
- * Where an app's own server serves its mobile release: the release base `<api origin>/api/mobile`, under which
- * `releaseStatementFile` and every file of the release sit, flat (see `releaseFilePath`). Protobase's shell release
- * for host apps sits the same way at the root of its static site.
- */
-export const mobileReleaseBasePath = '/api/mobile'
-
-/**
  * A release's statement, at `<base>/release.json`: `{ payload, signature }`, `payload` the lowercase hex of the JSON
- * `ReleaseBinding` and `signature` the lowercase hex of the SHA256withRSA of `releaseStatementContext` followed by
- * those decoded bytes. It is the one file that names the current release: the updater fetches it with `?t=<now>`, so
- * no cache answers with an older one, and takes the files its manifest lists.
+ * `ReleaseBinding` and `signature`, when the app signs its releases, the lowercase hex of the SHA256withRSA of
+ * `releaseStatementContext` followed by those decoded bytes. The base is the app's own origin, which serves the
+ * release's files at their own paths, as it serves them on the web, or the root of Protobase's shell release site. It
+ * is the one file that names the current release: the updater fetches it with `?t=<now>`, so no cache answers with an
+ * older one, and takes the files its manifest lists.
  */
 export const releaseStatementFile = 'release.json'
 
@@ -42,7 +37,8 @@ const encodeSegment = (segment: string) => encodeURIComponent(segment).replace(/
 /**
  * The path of the file `href` under a release's base: each segment percent-encoded. The updater asks for a file
  * outside `assets/`, whose name says nothing of its content, with `?h=<its checksum>`, so a cache keyed on the URL
- * never answers with another version; the server and a static host look the file up by its path alone.
+ * never answers with another version; the server and a static host look the file up by its path alone, and may keep
+ * an answer to such a request for good.
  */
 export const releaseFilePath = (href: string) => href.split('/').map(encodeSegment).join('/')
 

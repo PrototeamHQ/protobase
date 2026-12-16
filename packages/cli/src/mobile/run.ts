@@ -86,7 +86,7 @@ export const prepare = async ({ projectDir, platform, api, extensions, live, rel
   const icon = ownIcon && (await appIcon({ ws, projectDir, platform, ...ownIcon }))
   const ownSplash = await splashImage({ ws, projectDir, splash: mobile.splash, platform })
 
-  const { builtInOrder } = live === undefined ? await buildWebPart({ projectDir, ws, extensions, apiOrigin: url.origin, ...(build && { build }), onWarning }) : await placeholderWebPart(ws)
+  const { builtInOrder } = live === undefined ? await buildWebPart({ projectDir, ws, extensions, ...(build && { build }), onWarning }) : await placeholderWebPart(ws)
   const fingerprint = nativeFingerprint(pinnedNative, mobile.plugins, { push: project.notifications })
   // Native push comes with notifications(); on Android only with the project's Firebase file, without which it crashes.
   const push = project.notifications && (platform === 'ios' || (await hasGoogleServices(projectDir)))

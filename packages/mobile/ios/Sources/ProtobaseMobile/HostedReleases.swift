@@ -43,7 +43,9 @@ public final class HostedReleases {
     public static func make(_ settings: HostedReleaseSettings, builtInFiles: URL, name: String = "shell", appId: String? = Bundle.main.bundleIdentifier) -> Result<HostedReleases, LoadRefusal> {
         guard BundlesFolder.isBundleIdShape(name) else { return .failure(LoadRefusal("HostedReleases needs a name of letters, digits, - and _")) }
         guard let builtInOrder = ShellManifest.builtInOrder(builtInFiles) else { return .failure(LoadRefusal("HostedReleases needs a built shell, whose protobase.shell.json names its build time")) }
+        // A shell release is always signed: the settings' key is required.
         let pins = LiveUpdatePins.make(releaseBase: settings.base, publicKey: settings.publicKey, builtInOrder: builtInOrder, appId: appId)
+        if case .success(let made) = pins, made.key == nil { return .failure(LoadRefusal("HostedReleases needs the key that signs the shell release")) }
         return pins.map { HostedReleases(pins: $0, source: ReleaseFetch(base: $0.releaseBase), builtInFiles: builtInFiles, storage: .app(name)) }
     }
 

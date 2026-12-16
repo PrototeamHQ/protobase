@@ -4,27 +4,29 @@ import Capacitor
  * Takes the stock live updater's (8.7.1) place, so page script cannot steer it. The stock class is `public`, not
  * `open`, so it cannot be subclassed here; the CLI lists this class instead of it in capacitor.config.json, and this
  * plugin holds the stock one unregistered (StockLiveUpdate). Capacitor dispatches only the methods a plugin's own
- * `pluginMethods` names (CapacitorBridge.swift, handleJSCall), so this list, every stock method, decides what page
- * script reaches; page script's input never reaches the stock code, which gets a new call with what the guard built.
+ * `pluginMethods` names (CapacitorBridge.swift, handleJSCall), so this list, every stock method and fetchRelease,
+ * decides what page script reaches; page script's input never reaches the stock code, which gets a new call with what the guard built.
  *
  * - The methods the shell needs that take no input get none.
  * - downloadBundle takes only the release of the app's own release base, by its statement's address,
  *   `releaseBase + "/release.json"`, and the guard downloads it itself (LiveUpdateGuard, ReleaseDownload), bound by
- *   that statement to the pinned `publicKey`, this app and its order, and resolves with its id, `{ bundleId }`. A few
+ *   that statement to the pinned `publicKey` when there is one, this app and its order, and resolves with its id, `{ bundleId }`. A few
  *   per run of the app (DownloadBudget).
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, and neither takes a bundle the
  *   stock code blocked after rolling it back (BlockedBundles), which it checks only in the refused sync().
  * - setNextBundle takes an id naming a bundle (BundlesFolder.isBundleId), checks it on disk (BundleCheck) and takes it
  *   only above the running bundle's order and not below the highest the app downloaded. It is the only way to a
  *   downloaded bundle: null, which the stock code takes for the built-in files, reset, sync and the rest are refused.
- * - Everything else is refused, and so is every method when load() refuses to load (LiveUpdateLoadCheck,
- *   LiveUpdatePins): the stock plugin then never loads.
+ * - fetchRelease, Protobase's own, takes no input and answers with the id of the release the base serves, which page
+ *   script cannot fetch itself without CORS headers.
+ * - Everything else is refused, and so is every stock method when load() refuses to load (LiveUpdateLoadCheck,
+ *   LiveUpdatePins): the stock plugin then never loads, and fetchRelease answers `{}`.
  */
 @objc(GuardedLiveUpdatePlugin)
 public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "GuardedLiveUpdatePlugin"
     public let jsName = "LiveUpdate"
-    public let pluginMethods = LiveUpdateMethods.declared.map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
+    public let pluginMethods = LiveUpdateMethods.exposed.map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     // One download at a time.
     private static let downloads = DispatchQueue(label: "net.protobase.mobile.live-update-downloads")
@@ -86,6 +88,23 @@ public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
     private func forwardCleared(_ call: CAPPluginCall) {
         guard let stock else { return refuse(call) }
         stock.forward(call, call.methodName, options: [:])
+    }
+
+    // Protobase's own
+
+    /**
+     * The id of the release the app's own release base serves now, `{ bundleId }`, or `{}` when it serves none the
+     * page could take: it fetches `<releaseBase>/release.json` as a download does (ReleaseFetch), since a plain static
+     * file answers page script's own fetch without CORS headers. Only a 200 of 1 byte to 1 MiB names a release; any
+     * other answer, no network, the timeout or no `releaseBase` is `{}`. The statement is not checked here: the
+     * download checks it.
+     */
+    @objc func fetchRelease(_ call: CAPPluginCall) {
+        guard let guarded else { return call.resolve([:]) }
+        DispatchQueue.global(qos: .utility).async {
+            guard let statement = try? guarded.environment.source.fetchStatement(), !statement.isEmpty else { return call.resolve([:]) }
+            call.resolve(["bundleId": ReleaseStatement.id(of: statement)])
+        }
     }
 
     // Guarded

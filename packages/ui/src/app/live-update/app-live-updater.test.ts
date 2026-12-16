@@ -14,24 +14,21 @@ const input = { apiOrigin: 'https://shop.example.com' }
 
 describe('appLiveUpdater', () => {
   it('is none in a browser, and in a binary without the live updater', () => {
-    const fetch = vi.fn<typeof globalThis.fetch>()
-    expect(appLiveUpdater({ ...input, bridge: undefined, fetch })).toBeUndefined()
-    expect(appLiveUpdater({ ...input, bridge: nativeBridge(['ProtobaseAuth']).bridge, fetch })).toBeUndefined()
+    expect(appLiveUpdater({ ...input, bridge: undefined })).toBeUndefined()
+    expect(appLiveUpdater({ ...input, bridge: nativeBridge(['ProtobaseAuth']).bridge })).toBeUndefined()
   })
 
-  it("asks the API the page names for its release's statement", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('', { status: 404 }))
-    await appLiveUpdater({ ...input, bridge: nativeBridge(['LiveUpdate']).bridge, fetch })!.check()
-    expect(fetch.mock.calls[0]![0]).toMatch(/^https:\/\/shop\.example\.com\/api\/mobile\/release\.json\?t=\d+$/)
+  it("asks the native updater for the release the app's origin serves", async () => {
+    const { bridge, nativePromise } = nativeBridge(['LiveUpdate'])
+    await appLiveUpdater({ ...input, bridge })!.check()
+    expect(nativePromise).toHaveBeenCalledWith('LiveUpdate', 'fetchRelease', {})
   })
 
   it('only tells the plugin the files started without the API origin', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>()
     const { bridge, nativePromise } = nativeBridge(['LiveUpdate'])
-    const updater = appLiveUpdater({ apiOrigin: undefined, bridge, fetch })!
+    const updater = appLiveUpdater({ apiOrigin: undefined, bridge })!
     await updater.ready()
     await updater.check()
-    expect(fetch).not.toHaveBeenCalled()
     expect(nativePromise.mock.calls.map(([, method]) => method).filter((method) => !method.startsWith('get'))).toEqual(['ready'])
   })
 })

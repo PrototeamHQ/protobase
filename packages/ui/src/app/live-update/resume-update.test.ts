@@ -34,7 +34,7 @@ const setup = ({
   const updater = createLiveUpdater({
     bridge,
     check: async () => given,
-    releaseBase: 'https://shop.example.com/api/mobile',
+    releaseBase: 'https://shop.example.com',
   })
   const page = {
     keep: () => void pages.push('kept'),

@@ -16,7 +16,8 @@ import java.util.Locale;
  * Downloads the current release of a release base (ReleaseBase), whose files lie flat under it, into a folder, in place
  * of the stock downloader, which joins a manifest's hrefs to its path unchecked and checks each file only against its
  * own signature (LiveUpdate.java:817-872 of @capawesome/capacitor-live-update 8.7.1). First the statement,
- * `<base>/release.json`, which names the release (its id) and embeds its manifest, checked against the key, this app
+ * `<base>/release.json`, which names the release (its id) and embeds its manifest, checked against the key (when the
+ * app pins one; ReleaseStatement), this app
  * and the highest order the app downloaded, and every href against the folder before any file is fetched; then each
  * file, `<base>/<href>` (`releaseFilePath` in @protobase/schema), hashed as it is written and refused unless it is the
  * one the manifest names. A file the running bundle has with the same checksum (OwnFiles) is copied from it and hashed
@@ -97,7 +98,7 @@ final class ReleaseDownload {
             if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
             InputStream copy = own.open(item.checksum);
             if (copy != null && item.checksum.equals(write(copy, target, item.size))) continue;
-            if (!item.checksum.equals(write(open(fileUrl(base, item), item.href, TIMEOUT_MS), target, item.size))) return item.href;
+            if (!item.checksum.equals(write(open(base, fileUrl(base, item), item.href, TIMEOUT_MS), target, item.size))) return item.href;
         }
         return null;
     }
@@ -106,12 +107,22 @@ final class ReleaseDownload {
     private byte[] fetchStatement(boolean first) throws BundleRefused, IOException {
         InputStream in;
         try {
-            in = open(statementUrl(base, System.currentTimeMillis()), ReleaseStatement.FILE, STATEMENT_TIMEOUT_MS);
+            in = openStatement(base);
         } catch (BundleRefused | IOException e) {
             if (first) throw new NoAnswer(e.getMessage());
             if (e instanceof BundleRefused) throw (BundleRefused) e;
             throw (IOException) e;
         }
+        return readStatement(in);
+    }
+
+    /** The statement `base` answers now, `release.json?t=<now in ms>`, answered 200 (ReleaseCheck asks it too). */
+    static InputStream openStatement(String base) throws BundleRefused, IOException {
+        return open(base, statementUrl(base, System.currentTimeMillis()), ReleaseStatement.FILE, STATEMENT_TIMEOUT_MS);
+    }
+
+    /** What `in`, an answered statement, holds: at most ReleaseStatement.MAX_BYTES, refused beyond. */
+    static byte[] readStatement(InputStream in) throws BundleRefused, IOException {
         try (InputStream statement = in) {
             return Bounded.read(statement, ReleaseStatement.MAX_BYTES, "its statement");
         }
@@ -133,7 +144,7 @@ final class ReleaseDownload {
 
     // What `url` answers with a 200. A redirect is followed only within the base (follows), as a static host sends
     // `index.html` on to `<base>/`, and each byte is the statement's to vouch for.
-    private InputStream open(String url, String what, int timeout) throws BundleRefused, IOException {
+    private static InputStream open(String base, String url, String what, int timeout) throws BundleRefused, IOException {
         URI target = URI.create(url);
         for (int redirects = 0; ; redirects++) {
             HttpURLConnection connection = (HttpURLConnection) target.toURL().openConnection();
@@ -169,14 +180,15 @@ final class ReleaseDownload {
 
     /**
      * Where a redirect from `from` to `location` goes, when it may be followed: an address that, made absolute and
-     * normalized, starts with `<base>/` and holds no encoded dot a server could take for a step out of it. Null
-     * otherwise.
+     * normalized, starts with `<base>/` and holds no step up that normalizing left, as above an origin's root, nor an
+     * encoded dot a server could take for one. Null otherwise.
      */
     static URI follows(String base, URI from, String location) {
         try {
             URI target = from.resolve(new URI(location)).normalize();
             String text = target.toString();
-            if (text.toLowerCase(Locale.ROOT).contains("%2e")) return null;
+            String path = target.getRawPath() == null ? "" : target.getRawPath();
+            if (text.toLowerCase(Locale.ROOT).contains("%2e") || (path + "/").contains("/../")) return null;
             return text.startsWith(base + "/") ? target : null;
         } catch (URISyntaxException | IllegalArgumentException e) {
             return null;

@@ -70,24 +70,29 @@ struct TestRelease {
 
     /**
      * The release of `files` signed with `key`; `entries` and `payload` stand in for what the server would write, and
-     * `signer` signs in place of `key`. Without an app id it is a shell release, for every app.
+     * `signer` signs in place of `key`. Without an app id it is a shell release, for every app; `unsigned`, it is as a
+     * server without the app's key serves it, `{"payload": "<hex>"}`.
      */
     static func make(
         _ files: [String: Data], order: [Int64], key: TestKey, appId: String? = appId,
-        entries: [[String: Any]]? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
+        entries: [[String: Any]]? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil, unsigned: Bool = false
     ) -> TestRelease {
         let entries = entries ?? entriesOf(files)
         var fields: [String: Any] = ["manifest": entries, "order": order]
         if let appId { fields["appId"] = appId }
         let signedPayload = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
         // `payload` changes what the statement carries, not what was signed.
-        let statement = statementOf(payload?(signedPayload) ?? signedPayload, key: signer ?? key, signed: signedPayload)
+        let statement = unsigned ? unsignedStatementOf(signedPayload) : statementOf(payload?(signedPayload) ?? signedPayload, key: signer ?? key, signed: signedPayload)
         return TestRelease(bundleId: idOf(statement), statement: statement, files: files, manifest: manifestOf(entries: entries))
     }
 
     static func statementOf(_ payload: Data, key: TestKey, signed: Data? = nil) -> Data {
         let signature = key.sign(Data("protobase-mobile-release\n".utf8) + (signed ?? payload))
         return try! JSONSerialization.data(withJSONObject: ["payload": Hex.encode(payload), "signature": Hex.encode(signature)], options: [.sortedKeys])
+    }
+
+    static func unsignedStatementOf(_ payload: Data, extra: [String: Any] = [:]) -> Data {
+        try! JSONSerialization.data(withJSONObject: extra.merging(["payload": Hex.encode(payload)]) { _, new in new }, options: [.sortedKeys])
     }
 
     static func idOf(_ statement: Data) -> String {
@@ -156,6 +161,8 @@ final class TestApp {
     var currentPath: String?
     var nextPath: String?
     var builtInOrder = "1000"
+    /** Whether the app pins its key, `publicKey`, and so takes only signed releases. */
+    var signed = true
 
     var bundles: String { root + "/Library/NoCloud/ionic_built_snapshots" }
     var downloads: String { root + "/Library/NoCloud/protobase_live_update_downloads" }
@@ -176,7 +183,7 @@ final class TestApp {
     var settings: LiveUpdateSettings {
         LiveUpdateSettings(
             autoUpdateStrategy: "none", autoDeleteBundles: true, autoBlockRolledBackBundles: true, readyTimeout: 30000,
-            releaseBase: "https://api.example.com/api/mobile", publicKey: key.pem, builtInOrder: builtInOrder)
+            releaseBase: "https://shop.example.com", publicKey: signed ? key.pem : nil, builtInOrder: builtInOrder)
     }
 
     var pins: LiveUpdatePins {
@@ -207,8 +214,8 @@ final class TestApp {
     }
 
     /** A release of `files`, served by the app's source; `forApp` false makes it a shell release, for every app. */
-    func release(_ files: [String: Data], order: [Int64], forApp: Bool = true) -> TestRelease {
-        let release = TestRelease.make(files, order: order, key: key, appId: forApp ? TestRelease.appId : nil)
+    func release(_ files: [String: Data], order: [Int64], forApp: Bool = true, unsigned: Bool = false) -> TestRelease {
+        let release = TestRelease.make(files, order: order, key: key, appId: forApp ? TestRelease.appId : nil, unsigned: unsigned)
         source.serve(release)
         return release
     }

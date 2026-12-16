@@ -15,7 +15,7 @@ const heavy = /better-auth|react-email/
 describe('@protobase/server/mobile-release', () => {
   it('loads neither Better Auth nor React Email, which the main entry does', () => {
     const light = loadedBy(fileURLToPath(new URL('./mobile-release.ts', import.meta.url)))
-    expect(light.some((file) => file.endsWith('/mobile-release/release-app.ts'))).toBe(true)
+    expect(light.some((file) => file.endsWith('/mobile-release/release.ts'))).toBe(true)
     expect(light.filter((file) => heavy.test(file))).toEqual([])
     expect(loadedBy(fileURLToPath(new URL('./index.ts', import.meta.url))).some((file) => heavy.test(file))).toBe(true)
   })

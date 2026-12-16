@@ -15,8 +15,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * A release's statement, `<base>/release.json` (`releaseStatementFile` in @protobase/schema): signed with the app's
- * key, it embeds the release's manifest and binds it to its order and, for an app's own release, to the app.
+ * A release's statement, `<base>/release.json` (`releaseStatementFile` in @protobase/schema): `{ payload, signature }`,
+ * signed with the app's key, or `{ payload }` alone for an app that signs none, whose updater pins no key. The payload
+ * embeds the release's manifest and binds it to its order and, for an app's own release, to the app.
  * Protobase's shell release for host apps names no app, as one release serves every app. It is the only file that says
  * which release is current, and the release's id is the first 16 hex of the sha256 of its bytes. Only bytes the
  * signature covers are parsed for what they say.
@@ -49,20 +50,27 @@ final class ReleaseStatement {
         return Sha256.of(file).substring(0, 16);
     }
 
-    /** The statement `file` holds, when it is the one release `bundleId` names (idOf) and `key` signed what it says. */
+    /**
+     * The statement `file` holds, when it is the one release `bundleId` names (idOf) and `key` signed what it says. With
+     * no key (null), as in an app that signs no release, its payload is taken unsigned and any signature is ignored, as
+     * there is nothing to check it against; every other check stays.
+     */
     static ReleaseStatement verify(byte[] file, String bundleId, PublicKey key) throws BundleRefused {
         if (file.length > MAX_BYTES) throw new BundleRefused("its statement is too large");
         if (!idOf(file).equals(bundleId)) throw new BundleRefused("its id does not name its statement");
         byte[] payload;
-        byte[] signature;
+        Object signature;
         try {
             JSONObject outer = new JSONObject(new String(file, StandardCharsets.UTF_8));
             payload = Hex.decode(outer.getString("payload"), "its statement's payload");
-            signature = Hex.decode(outer.getString("signature"), "its statement's signature");
+            signature = outer.opt("signature");
         } catch (JSONException e) {
             throw new BundleRefused("its statement is malformed");
         }
-        if (!signed(payload, signature, key)) throw new BundleRefused("its statement is not signed with the app's key");
+        if (key != null) {
+            if (!(signature instanceof String)) throw new BundleRefused("its statement is not signed with the app's key");
+            if (!signed(payload, Hex.decode((String) signature, "its statement's signature"), key)) throw new BundleRefused("its statement is not signed with the app's key");
+        }
         try {
             return parse(bundleId, new JSONObject(new String(payload, StandardCharsets.UTF_8)));
         } catch (JSONException e) {

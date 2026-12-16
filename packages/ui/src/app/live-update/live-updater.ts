@@ -10,7 +10,7 @@ export type LiveUpdaterInput = {
   bridge: LiveUpdateBridge
   /** The id of the release the server serves, `undefined` when it gave none (see `checkRelease`). */
   check: () => Promise<string | undefined>
-  /** `<api origin>/api/mobile`, the release base the guard takes a release from only. */
+  /** The API origin, the release base the guard takes a release from only: `<base>/release.json` and its files. */
   releaseBase: string
   /** The native splash, shown over the page while it reloads into a release; none in a binary without it. */
   splash?: NativeSplash

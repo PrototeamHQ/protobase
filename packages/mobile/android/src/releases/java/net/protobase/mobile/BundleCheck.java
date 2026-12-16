@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * Checks a bundle folder on disk before the app runs it: its statement, `release.json`, names its id and is signed
- * with the app's key for this app, its manifest file is the one the guard writes from the statement's manifest, every
+ * with the app's key, when it pins one, for this app, its manifest file is the one the guard writes from the statement's manifest, every
  * file that lists is there with its checksum and size, and the folder holds nothing else, no link either.
  */
 final class BundleCheck {

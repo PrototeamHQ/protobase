@@ -8,15 +8,15 @@ import org.junit.Test;
 public class ReleaseBaseTest {
 
     private static final String[] LOOPBACK = {
-        "http://localhost:4000/api/mobile",
-        "http://127.0.0.1/api/mobile",
-        "http://[::1]/api/mobile",
+        "http://localhost:4000",
+        "http://127.0.0.1",
+        "http://[::1]:4000",
     };
 
     @Test
     public void takesHttpsInEveryBuild() {
         for (boolean debuggable : new boolean[] { false, true }) {
-            assertTrue(ReleaseBase.isAllowed("https://shop.example.com/api/mobile", debuggable));
+            assertTrue(ReleaseBase.isAllowed("https://shop.example.com", debuggable));
             assertTrue(ReleaseBase.isAllowed("https://protobase-shell.pages.dev", debuggable));
         }
     }
@@ -34,8 +34,8 @@ public class ReleaseBaseTest {
     @Test
     public void refusesHttpToAnyOtherHostInEveryBuild() {
         for (boolean debuggable : new boolean[] { false, true }) {
-            assertFalse(ReleaseBase.isAllowed("http://10.0.2.2:4000/api/mobile", debuggable));
-            assertFalse(ReleaseBase.isAllowed("http://shop.example.com/api/mobile", debuggable));
+            assertFalse(ReleaseBase.isAllowed("http://10.0.2.2:4000", debuggable));
+            assertFalse(ReleaseBase.isAllowed("http://shop.example.com", debuggable));
         }
     }
 

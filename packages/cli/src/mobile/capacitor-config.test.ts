@@ -57,7 +57,7 @@ describe('capacitorConfig', () => {
     expect(capacitorConfig({ ...base, plugins: ['@capacitor/camera', 'x'] }).includePlugins).toEqual(['@capacitor/camera', 'x', '@capacitor/keyboard', '@capacitor/splash-screen', '@protobase/mobile'])
   })
 
-  const liveUpdate = { publicKey: 'MIIBIjANBg', builtInOrder: '1800000000000,0', releaseBase: 'https://shop.example.com/api/mobile' }
+  const liveUpdate = { publicKey: 'MIIBIjANBg', builtInOrder: '1800000000000,0', releaseBase: 'https://shop.example.com' }
 
   it('compiles in the live updater with everything its guard needs: a key, a rollback timer and the order of the built-in files', () => {
     const config = capacitorConfig({ ...base, plugins: ['@capacitor/camera'], liveUpdate })

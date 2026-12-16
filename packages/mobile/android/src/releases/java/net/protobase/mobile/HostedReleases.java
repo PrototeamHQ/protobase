@@ -259,7 +259,8 @@ public final class HostedReleases {
         }
     }
 
-    // An RSA public key as base64 SPKI DER, with or without PEM's lines.
+    // An RSA public key as base64 SPKI DER, with or without PEM's lines. The shell release is always signed, so a host
+    // pins its key, unlike an app's own updater, which may take unsigned releases.
     private static PublicKey rsaKey(String value) throws Refusal {
         if (value == null) throw new Refusal("HostedReleases needs the public key of the shell release's signing key");
         String body = value.replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replaceAll("\\s", "");

@@ -14,7 +14,6 @@ import { withClientAddress } from './client-address'
 import { serverCloser } from './close-server'
 import { checkStartup } from './startup-checks'
 import { closeSockets } from './close-sockets'
-import { servedRelease } from './mobile-release'
 import type { BundleUi } from './bundle-ui'
 import type { ServeEnv } from './env'
 
@@ -58,8 +57,7 @@ export const closeGraceMs = 30_000
 // start while the record of migrations lacks the auth schema or the jobs schema this version reads, or the change capture of resources with events, the rollup and formula columns or the built-in assistant's query role is behind, which it only
 // reads: the project's migrations change them, before the new version serves. `startupChecks` false skips those reads,
 // for a restart of a bundle that already started on this database. With jobs it runs them too, unless
-// `runJobs` is off; with file fields it runs their scheduled deletes every `filesCleanupMinutes`, and it prunes the realtime tables (startRealtimePrune). With a mobile section
-// it serves the app's files to the mobile app's live updater, composed once here (see servedRelease). On a read replica,
+// `runJobs` is off; with file fields it runs their scheduled deletes every `filesCleanupMinutes`, and it prunes the realtime tables (startRealtimePrune). On a read replica,
 // `/meta` names how its replication stands (watchReplica).
 export const startServe = async ({ config, env, openDb = (url) => openAppDatabase(pg, url, env.dbConnections), site, ui, builtAt, reporter, closeGraceMs: graceMs = closeGraceMs }: ServeOptions): Promise<RunningServer> => {
   if (!env.databaseUrl) throw new Error('No database: set DATABASE_URL')
@@ -81,9 +79,7 @@ export const startServe = async ({ config, env, openDb = (url) => openAppDatabas
     // A version without jobs runs none, yet ends the recurring jobs of the older versions still serving, unless it runs
     // no jobs at all, as it may serve with a role that changes nothing; while an update holds the writes, once they return.
     const retiring = !jobs && env.runJobs ? await writeWhenAllowed(() => retireSchedules(db, builtAt), (error) => console.error(error)) : undefined
-    const release = project.mobile ? await servedRelease({ site, mobile: project.mobile, issuer: project.auth?.issuer, signingKey: env.mobileSigningKey }) : undefined
-    const mobile = project.mobile && { release }
-    const app = createServeApp({ admin, requestLog: env.requestLog, site, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }), ...(mobile && { mobile }) })
+    const app = createServeApp({ admin, requestLog: env.requestLog, site, ...(jobs && { jobs }), ...(env.drainToken && { drainToken: env.drainToken }) })
     // WebSockets for the record channels and the app's functions, upgraded by the app's own routes. Each request names
     // its client in X-Forwarded-For.
     const sockets = apiWebSocketServer()

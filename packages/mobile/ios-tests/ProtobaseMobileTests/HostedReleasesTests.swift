@@ -187,6 +187,18 @@ final class HostedReleasesTests: XCTestCase {
             return XCTFail("an http release base was taken")
         }
         XCTAssertEqual(http.reason, "plugins.LiveUpdate.releaseBase must be an https URL, or http to the device itself, in a Protobase app")
+        // The shell release is always signed: a host gives the key, or no updater is made.
+        guard case let .failure(unkeyed) = HostedReleases.make(HostedReleaseSettings(base: "https://shell.example.com", publicKey: ""), builtInFiles: builtIn, name: "test-" + UUID().uuidString, appId: TestRelease.appId) else {
+            return XCTFail("settings without a key were taken")
+        }
+        XCTAssertEqual(unkeyed.reason, "plugins.LiveUpdate.publicKey must be an RSA public key in a Protobase app")
+    }
+
+    func testRefusesAnUnsignedShellRelease() {
+        let releases = hosted()
+        _ = app.release(["index.html": bytes("<p>2000</p>")], order: [2000], forApp: false, unsigned: true)
+        XCTAssertEqual(check(releases), .refused("its statement is not signed with the app's key"))
+        XCTAssertNil(releases.nextFiles)
     }
 }
 

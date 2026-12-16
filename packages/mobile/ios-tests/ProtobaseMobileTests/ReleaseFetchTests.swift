@@ -64,7 +64,7 @@ func stubbedConfiguration() -> URLSessionConfiguration {
 let testNow = Date(timeIntervalSince1970: 1_800_000_000)
 
 final class ReleaseFetchTests: XCTestCase {
-    private let base = "https://shell.example.com/api/mobile"
+    private let base = "https://shop.example.com"
     private var statementUrl: String { base + "/release.json?t=1800000000000" }
 
     private func item(_ href: String, _ content: Data) -> ReleaseManifest.Item {
@@ -164,12 +164,11 @@ final class ReleaseFetchTests: XCTestCase {
         XCTAssertEqual(within.data, bytes("page"))
         let worker = item("protobase.sw.js", bytes("sw"))
         let outside = [
-            "https://attacker.example/api/mobile/protobase.sw.js",
-            "https://shell.example.com.attacker.example/api/mobile/protobase.sw.js",
-            "http://shell.example.com/api/mobile/protobase.sw.js",
-            "https://shell.example.com/api/mobilex/protobase.sw.js",
-            base + "/../protobase.sw.js",
-            "https://shell.example.com/protobase.sw.js",
+            "https://attacker.example/protobase.sw.js",
+            "https://shop.example.com.attacker.example/protobase.sw.js",
+            "http://shop.example.com/protobase.sw.js",
+            "https://shop.example.com:8443/protobase.sw.js",
+            "https://user@shop.example.com/protobase.sw.js",
         ]
         for target in outside {
             StubProtocol.requested = []

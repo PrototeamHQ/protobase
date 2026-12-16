@@ -7570,7 +7570,7 @@
           }
         },
         "publicKey": {
-          "description": "The public key, PEM, of the RSA key in `PROTOBASE_MOBILE_SIGNING_KEY`, which `protobase mobile keys`\nprints: with it the Android and iOS app update themselves, taking only releases signed with that key.",
+          "description": "The public key, PEM, of the RSA key in `PROTOBASE_MOBILE_SIGNING_KEY` where `protobase build` runs, which\n`protobase mobile keys` prints: with it the Android and iOS app take only releases signed with that key, and\nwithout it unsigned ones from the app's own origin.",
           "anyOf": [
             {
               "type": "string"

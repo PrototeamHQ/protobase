@@ -6,13 +6,13 @@ import { releaseStatement } from './release-statement'
 export type ReleaseFile = { href: string; content: Uint8Array }
 
 /**
- * A signed release of the app's files: its statement (`releaseStatementFile`), which holds the manifest, every file
- * by `href`, and its id, which names it on a device: the first 16 hex digits of the statement's sha256.
+ * A release of the app's files: its statement (`releaseStatementFile`), which holds the manifest, every file by
+ * `href`, and its id, which names it on a device: the first 16 hex digits of the statement's sha256.
  */
 export type MobileRelease = { id: string; statement: Uint8Array; files: Map<string, Uint8Array> }
 
-/** How a release is signed: the key, and what its statement binds it to beside the manifest. */
-export type ReleaseSigning = { key: KeyObject; binding: ReleaseTarget }
+/** What a release's statement binds it to beside the manifest, and the app's key that signs it, when it has one. */
+export type ReleaseSigning = { key?: KeyObject; binding: ReleaseTarget }
 
 const sha256 = (content: Uint8Array) => createHash('sha256').update(content).digest('hex')
 
@@ -26,8 +26,9 @@ export const releaseManifest = (files: ReleaseFile[]): ReleaseManifestEntry[] =>
 export const releaseId = (statement: Uint8Array) => sha256(statement).slice(0, 16)
 
 /**
- * The release of `files`, signed once here: its statement binds their manifest to `signing.binding`. The statement
- * sits beside the files, and a device keeps the manifest beside them, so no file of the app may have either name.
+ * The release of `files`: its statement binds their manifest to `signing.binding`, signed once here with
+ * `signing.key` when there is one. The statement sits beside the files, and a device keeps the manifest beside them,
+ * so no file of the app may have either name.
  */
 export const composeRelease = (files: ReleaseFile[], signing: ReleaseSigning): MobileRelease => {
   for (const name of [releaseManifestFile, releaseStatementFile]) {

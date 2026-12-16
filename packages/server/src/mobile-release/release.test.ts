@@ -41,6 +41,12 @@ describe('composeRelease', () => {
     expect(JSON.parse(bytes.toString())).toEqual({ manifest: releaseManifest(files), order: [1, 0], appId: 'com.example.shop' })
   })
 
+  it('states it unsigned, with no signature at all, for an app without a key of its own', () => {
+    const statement = JSON.parse(new TextDecoder().decode(composeRelease(files, { binding: { order: [1, 0], appId: 'com.example.shop' } }).statement))
+    expect(Object.keys(statement)).toEqual(['payload'])
+    expect(JSON.parse(Buffer.from(statement.payload, 'hex').toString())).toEqual({ manifest: releaseManifest(files), order: [1, 0], appId: 'com.example.shop' })
+  })
+
   it('names no app when the binding names none, as the shell release for every host app does', () => {
     const { bytes } = payloadOf(composeRelease(files, { key: privateKey, binding: { order: [1, 0] } }).statement)
     expect(Object.keys(JSON.parse(bytes.toString()))).toEqual(['manifest', 'order'])

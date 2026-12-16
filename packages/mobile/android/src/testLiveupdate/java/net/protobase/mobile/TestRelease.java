@@ -72,11 +72,28 @@ final class TestRelease {
         return of(key, order, files, manifestOf(files), null);
     }
 
-    /** A release whose statement embeds `manifest`, a JSON array, as it is. */
+    /**
+     * A release whose statement embeds `manifest`, a JSON array, as it is, signed with `key`, or unsigned, `{ payload }`
+     * alone, as the server of an app without a signing key serves it, when `key` is null.
+     */
     static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, byte[] manifest, String appId) {
+        byte[] payload = payloadOf(order, manifest, appId);
+        return key == null ? withStatement(unsignedStatementOf(payload), manifest, files) : signed(key, payload, manifest, files);
+    }
+
+    /** An app's own release as a server without a signing key serves it: `{ payload }` alone. */
+    static TestRelease unsigned(long[] order, Map<String, byte[]> files) {
+        return of(null, order, files, manifestOf(files), APP_ID);
+    }
+
+    // The payload as the server's releaseStatement writes it: `{ manifest, order, appId? }`, in that order, compact.
+    static byte[] payloadOf(long[] order, byte[] manifest, String appId) {
         String app = appId == null ? "" : ",\"appId\":" + quote(appId);
-        String payload = "{\"manifest\":" + new String(manifest, StandardCharsets.UTF_8) + ",\"order\":[" + ReleaseOrder.format(order) + "]" + app + "}";
-        return signed(key, payload.getBytes(StandardCharsets.UTF_8), manifest, files);
+        return ("{\"manifest\":" + new String(manifest, StandardCharsets.UTF_8) + ",\"order\":[" + ReleaseOrder.format(order) + "]" + app + "}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    static byte[] unsignedStatementOf(byte[] payload) {
+        return ("{\"payload\":\"" + Hex.encode(payload) + "\"}").getBytes(StandardCharsets.UTF_8);
     }
 
     /** A statement whose payload is `payload` exactly, signed with the context line as the server signs it. */

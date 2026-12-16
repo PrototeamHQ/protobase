@@ -64,7 +64,7 @@ public class ReleaseDownloadTest {
     // The request targets the download sent, below the base, query and all.
     private List<String> targets() {
         List<String> targets = new ArrayList<>();
-        for (String target : server.targets) targets.add(target.substring(ReleaseServer.BASE_PATH.length() + 1));
+        for (String target : server.targets) targets.add(target.substring(1));
         return targets;
     }
 
@@ -116,7 +116,7 @@ public class ReleaseDownloadTest {
     @Test
     public void addressesEncodeAllButUnreservedCharactersOfEachSegment() {
         String sum = Sha256.of(new byte[0]);
-        assertEquals("https://s.example/api/mobile/x/A-z_0.9~/%3F%23%25%26%3D%3A%40%20%E2%82%AC?h=" + sum, ReleaseDownload.fileUrl("https://s.example/api/mobile", new ReleaseManifest.Item("x/A-z_0.9~/?#%&=:@ €", sum, 0)));
+        assertEquals("https://s.example/x/A-z_0.9~/%3F%23%25%26%3D%3A%40%20%E2%82%AC?h=" + sum, ReleaseDownload.fileUrl("https://s.example", new ReleaseManifest.Item("x/A-z_0.9~/?#%&=:@ €", sum, 0)));
         assertEquals("https://s.example/assets/a%20b.js", ReleaseDownload.fileUrl("https://s.example", new ReleaseManifest.Item("assets/a b.js", sum, 0)));
         assertEquals("https://s.example/assetsx.js?h=" + sum, ReleaseDownload.fileUrl("https://s.example", new ReleaseManifest.Item("assetsx.js", sum, 0)));
         assertEquals("https://s.example/release.json?t=1700000000000", ReleaseDownload.statementUrl("https://s.example", 1700000000000L));
@@ -276,6 +276,49 @@ public class ReleaseDownloadTest {
         refused("its assets/a.js is not the file its manifest names", this::download);
     }
 
+    // A download by an app that pins no key and so takes unsigned releases.
+    private ReleaseStatement downloadUnsigned(long[] highest) throws Exception {
+        return new ReleaseDownload(server.base(), null, TestRelease.BINARY).download(dir, OwnFiles.NONE, BUILT_IN, highest, ReleaseDownload.ANY);
+    }
+
+    @Test
+    public void withoutAKeyDownloadsAnUnsignedReleaseOrASignedOneAlike() throws Exception {
+        TestRelease release = TestRelease.unsigned(new long[] { 6, 0 }, NEW);
+        server.serve(release);
+        assertEquals(release.bundleId, downloadUnsigned(ReleaseOrder.NONE).id);
+        assertArrayEquals(release.statement, Files.readAllBytes(new File(dir, ReleaseStatement.FILE).toPath()));
+        BundleCheck.check(dir, release.bundleId, null, TestRelease.BINARY);
+        // Signed with a key it does not know: the signature is ignored, as there is nothing to check it against.
+        TestRelease signed = TestRelease.of(TestRelease.newKey(), new long[] { 7, 0 }, NEW);
+        server.serve(signed);
+        dir = temp.newFolder();
+        assertEquals(signed.bundleId, downloadUnsigned(ReleaseOrder.NONE).id);
+    }
+
+    @Test
+    public void withAKeyRefusesAnUnsignedRelease() throws Exception {
+        server.serve(TestRelease.unsigned(new long[] { 6, 0 }, NEW));
+        refused("not signed with the app's key", this::download);
+        assertEquals(1, server.asked.size());
+    }
+
+    @Test
+    public void withoutAKeyStillRefusesAnotherAppsReleaseAnOlderOneAndAFileThatIsNotTheManifests() throws Exception {
+        server.serve(TestRelease.of(null, new long[] { 6, 0 }, NEW, TestRelease.manifestOf(NEW), "com.example.other"));
+        refused("another app", () -> downloadUnsigned(ReleaseOrder.NONE));
+        server.serve(TestRelease.unsigned(new long[] { 5, 0 }, NEW));
+        refused("older than a release the app downloaded", () -> downloadUnsigned(new long[] { 6, 0 }));
+        server.serve(TestRelease.unsigned(new long[] { 6, 0 }, NEW));
+        // The same size as the file the manifest names, so only its checksum tells them apart; and then one too large.
+        server.files.put("assets/a.js", "a(3)".getBytes(StandardCharsets.UTF_8));
+        server.asked.clear();
+        refused("its assets/a.js is not the file its manifest names", () -> downloadUnsigned(ReleaseOrder.NONE));
+        assertEquals(2, server.asked.stream().filter(ReleaseStatement.FILE::equals).count());
+        server.files.put("assets/a.js", "a(2)a(2)".getBytes(StandardCharsets.UTF_8));
+        dir = temp.newFolder();
+        refused("its assets/a.js is not the file its manifest names", () -> downloadUnsigned(ReleaseOrder.NONE));
+    }
+
     @Test
     public void followsRedirectsWithinTheBaseAlone() throws Exception {
         TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, NEW);
@@ -285,7 +328,7 @@ public class ReleaseDownloadTest {
         server.redirects.put("index.html", server.base() + "/");
         assertEquals(release.bundleId, download().id);
         String[] outside = {
-            "http://localhost:" + URI.create(server.base()).getPort() + ReleaseServer.BASE_PATH + "/",
+            "http://localhost:" + URI.create(server.base()).getPort() + "/",
             server.base(),
             server.base() + "/../other/",
             server.base() + "/%2e%2e/other/",
@@ -323,6 +366,7 @@ public class ReleaseDownloadTest {
         URI from = URI.create("https://s.example/b/x/index.html?h=00");
         assertEquals(URI.create("https://s.example/b/x/"), ReleaseDownload.follows("https://s.example/b", from, "./"));
         assertEquals(URI.create("https://s.example/b/y?h=00"), ReleaseDownload.follows("https://s.example/b", from, "/b/x/../y?h=00"));
+        assertNull(ReleaseDownload.follows("https://s.example", from, "/../x"));
         for (String location : new String[] { "../../bc/x", "/b", "/b/%2E%2E/x", "https://s.example:444/b/x", "http://s.example/b/x", "::" }) {
             assertNull(location, ReleaseDownload.follows("https://s.example/b", from, location));
         }

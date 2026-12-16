@@ -2,9 +2,9 @@ import Capacitor
 
 /**
  * The live updater's `plugins.LiveUpdate` settings the guard checks, read with the stock plugin's own keys and defaults
- * (capacitor-live-update's LiveUpdatePlugin.swift, liveUpdateConfig), plus Protobase's `releaseBase` and `builtInOrder`.
- * They come from capacitor.config.json, which ships in the binary outside the web
- * part, beyond page script and a live update.
+ * (capacitor-live-update's LiveUpdatePlugin.swift, liveUpdateConfig), plus Protobase's `releaseBase`, `builtInOrder`
+ * and `publicKey`, which an app whose releases are unsigned leaves out. They come from capacitor.config.json, which
+ * ships in the binary outside the web part, beyond page script and a live update.
  */
 struct LiveUpdateSettings {
     var autoUpdateStrategy: String?

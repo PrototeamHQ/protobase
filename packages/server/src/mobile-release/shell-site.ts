@@ -21,8 +21,8 @@ const hostFiles = ['_headers', '404.html']
 /**
  * Every file of the static site that serves the shell release of `files` to host apps, by its path on the site: one
  * release for every app, its statement bound to `order` alone (`composeRelease`), at `release.json`, each file at its
- * own path, as an app's own server serves its release under `/api/mobile`, and the host's `_headers` and an empty
- * `404.html`.
+ * own path, as an app's own origin serves the release.json its build wrote beside its files, and the host's
+ * `_headers` and an empty `404.html`.
  */
 export const shellReleaseSite = ({ files, key, order }: ShellSiteInput) => {
   const clash = files.find((file) => hostFiles.includes(file.href))

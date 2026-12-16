@@ -133,6 +133,45 @@ public class ReleaseStatementTest {
     }
 
     @Test
+    public void withoutAKeyTakesAnUnsignedStatement() throws Exception {
+        byte[] statement = TestRelease.unsignedStatementOf(payload(valid()));
+        ReleaseStatement read = ReleaseStatement.verify(statement, ReleaseStatement.idOf(statement), null);
+        assertEquals("com.example.shop", read.appId);
+        assertArrayEquals(new long[] { 5, 7 }, read.order);
+        assertEquals(1, read.manifest.items.size());
+        refused("its id does not name", () -> ReleaseStatement.verify(statement, "0000000000000000", null));
+    }
+
+    @Test
+    public void withAKeyRefusesAnUnsignedStatement() throws Exception {
+        byte[] statement = TestRelease.unsignedStatementOf(payload(valid()));
+        refused("not signed with the app's key", () -> ReleaseStatement.verify(statement, ReleaseStatement.idOf(statement), KEY.getPublic()));
+    }
+
+    @Test
+    public void withoutAKeyIgnoresAnySignature() throws Exception {
+        byte[] bytes = payload(valid());
+        byte[][] statements = {
+            TestRelease.signed(KEY, bytes, MANIFEST, TestRelease.files()).statement,
+            TestRelease.signed(TestRelease.newKey(), bytes, MANIFEST, TestRelease.files()).statement,
+            ("{\"payload\":\"" + Hex.encode(bytes) + "\",\"signature\":\"not hex\"}").getBytes(StandardCharsets.UTF_8),
+            ("{\"payload\":\"" + Hex.encode(bytes) + "\",\"signature\":5}").getBytes(StandardCharsets.UTF_8),
+        };
+        for (byte[] statement : statements) assertArrayEquals(new long[] { 5, 7 }, ReleaseStatement.verify(statement, ReleaseStatement.idOf(statement), null).order);
+    }
+
+    @Test
+    public void withoutAKeyStillRefusesAPayloadOfTheWrongShape() throws Exception {
+        String[] payloads = { withKeys(",\"fingerprint\":\"0123456789abcdef\""), valid().replace("[5,7]", "[]"), valid().replace("\"com.example.shop\"", "\"\""), valid().replace("\"index.html\"", "\"../index.html\"") };
+        for (String text : payloads) {
+            byte[] statement = TestRelease.unsignedStatementOf(payload(text));
+            refused("its ", () -> ReleaseStatement.verify(statement, ReleaseStatement.idOf(statement), null));
+        }
+        byte[] malformed = "{\"signature\":\"00\"}".getBytes(StandardCharsets.UTF_8);
+        refused("its statement is malformed", () -> ReleaseStatement.verify(malformed, ReleaseStatement.idOf(malformed), null));
+    }
+
+    @Test
     public void refusesAStatementOverOneMebibyte() throws Exception {
         byte[] statement = new byte[ReleaseStatement.MAX_BYTES + 1];
         refused("its statement is too large", () -> ReleaseStatement.verify(statement, ReleaseStatement.idOf(statement), KEY.getPublic()));

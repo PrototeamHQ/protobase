@@ -7,7 +7,8 @@ import Foundation
 struct LiveUpdatePins {
     /** Where the binary takes releases from (ReleaseFetch). */
     let releaseBase: String
-    let key: ReleaseKey
+    /** The key releases must be signed with, or nil when the app takes them unsigned. */
+    let key: ReleaseKey?
     let binary: ReleaseBinary
     let builtInOrder: [Int64]
 
@@ -17,7 +18,10 @@ struct LiveUpdatePins {
         return make(releaseBase: settings.releaseBase, publicKey: settings.publicKey, builtInOrder: settings.builtInOrder, appId: appId)
     }
 
-    /** The pins, whichever target swaps releases in, or why there are none. */
+    /**
+     * The pins, whichever target swaps releases in, or why there are none. Without `publicKey` the binary takes its
+     * releases unsigned; one that is given must be an RSA public key.
+     */
     static func make(releaseBase: String?, publicKey: String?, builtInOrder: String?, appId: String?) -> Result<LiveUpdatePins, LoadRefusal> {
         guard let builtInOrder = ReleaseOrder.parseBuiltIn(builtInOrder) else {
             return .failure(LoadRefusal("plugins.LiveUpdate needs the order of the binary's own files, builtInOrder, in a Protobase app: run protobase mobile again"))
@@ -25,7 +29,11 @@ struct LiveUpdatePins {
         guard let releaseBase, ReleaseBase.isAllowed(releaseBase) else {
             return .failure(LoadRefusal("plugins.LiveUpdate.releaseBase must be an https URL, or http to the device itself, in a Protobase app"))
         }
-        guard let key = ReleaseKey.parse(publicKey) else { return .failure(LoadRefusal("plugins.LiveUpdate.publicKey must be an RSA public key in a Protobase app")) }
+        var key: ReleaseKey?
+        if let publicKey {
+            guard let parsed = ReleaseKey.parse(publicKey) else { return .failure(LoadRefusal("plugins.LiveUpdate.publicKey must be an RSA public key in a Protobase app")) }
+            key = parsed
+        }
         guard let appId, !appId.isEmpty else { return .failure(LoadRefusal("LiveUpdate needs the app's bundle identifier")) }
         return .success(LiveUpdatePins(releaseBase: releaseBase, key: key, binary: ReleaseBinary(appId: appId), builtInOrder: builtInOrder))
     }

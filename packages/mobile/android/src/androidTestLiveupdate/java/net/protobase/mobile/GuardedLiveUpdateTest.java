@@ -343,7 +343,7 @@ public class GuardedLiveUpdateTest {
             server.base() + "/" + ReleaseStatement.FILE + "?t=1",
             server.base() + "/",
             server.base() + "/" + ReleaseStatement.FILE + "/",
-            "https://elsewhere.example/api/mobile/" + ReleaseStatement.FILE,
+            "https://elsewhere.example/" + ReleaseStatement.FILE,
         };
         for (String url : urls) refused("downloadBundle", downloadFrom(url).await());
         assertTrue(server.asked.isEmpty());

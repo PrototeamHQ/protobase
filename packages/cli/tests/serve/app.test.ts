@@ -2,12 +2,10 @@ import type { Kysely } from 'kysely'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { unauthorized } from '@protobase/server'
 import { projectAdmin } from '../../src/project/project-admin'
 import { createServeApp } from '../../src/serve/app'
-import { servedRelease } from '../../src/serve/mobile-release'
 import type { BuiltProject } from '../../src/config/build-project'
 import { openSnapshotDb } from '../../../../test-support/sql-snapshot'
 
@@ -59,25 +57,25 @@ describe('createServeApp with a site', () => {
   })
 })
 
-describe('createServeApp with a mobile section', () => {
+describe('createServeApp with a mobile release among its files', () => {
   let publicDir: string
   beforeAll(async () => {
     publicDir = await mkdtemp(path.join(tmpdir(), 'protobase-public-'))
     await mkdir(path.join(publicDir, 'assets'))
     await writeFile(path.join(publicDir, 'index.html'), '<head><title>admin</title></head>')
     await writeFile(path.join(publicDir, 'assets/app-1a2b.js'), 'export {}')
+    await writeFile(path.join(publicDir, 'release.json'), '{"payload":"7b7d"}')
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
-  it("serves the site's release to the updater: its statement at release.json and each file at its own path, its page naming the API origin", async () => {
+  it('serves release.json and every file as built, at their own paths, ignoring the query the updater adds', async () => {
     const site = { publicDir, spa: 'index.html', api: ['/api'], builtAt: 5 }
-    const { privateKey: signingKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-    const release = await servedRelease({ site, mobile: { appId: 'com.example.shop' }, issuer: 'https://shop.example.com', signingKey })
-    const app = createServeApp({ admin: projectAdmin(project, db).admin, requestLog: false, site, mobile: { release } })
-    const statement = await app.request(`/api/mobile/release.json?t=${Date.now()}`)
-    expect(new Uint8Array(await statement.arrayBuffer())).toEqual(release?.statement)
-    const file = async (href: string) => (await app.request(`/api/mobile/${href}`)).text()
-    expect(await file('index.html?h=abc')).toBe('<head><title>admin</title><meta name="protobase-api-origin" content="https://shop.example.com"></head>')
+    const app = createServeApp({ admin: projectAdmin(project, db).admin, requestLog: false, site })
+    const statement = await app.request(`/release.json?t=${Date.now()}`)
+    expect(await statement.text()).toBe('{"payload":"7b7d"}')
+    expect(statement.headers.get('cache-control')).toBe('no-cache')
+    const file = async (href: string) => (await app.request(`/${href}`)).text()
+    expect(await file('index.html?h=abc')).toBe('<head><title>admin</title></head>')
     expect(await file('assets/app-1a2b.js')).toBe('export {}')
   })
 })

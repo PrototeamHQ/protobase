@@ -24,7 +24,7 @@ const bridge = (handlers: Record<string, Handler> = {}) => {
   }
 }
 
-const releaseBase = 'https://shop.example.com/api/mobile'
+const releaseBase = 'https://shop.example.com'
 
 const updater = (fake: ReturnType<typeof bridge>, given: string | undefined) => createLiveUpdater({ bridge: fake.bridge, check: async () => given, releaseBase })
 

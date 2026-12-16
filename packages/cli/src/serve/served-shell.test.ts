@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { servedShell } from './served-shell'
+import { ownShellDir, servedShell } from './served-shell'
 
 describe('servedShell', () => {
   let dir: string
@@ -27,5 +27,13 @@ describe('servedShell', () => {
 
   it('refuses a folder that holds no shell', async () => {
     await expect(servedShell(tmpdir())).rejects.toThrow(`${tmpdir()} holds no shell: it has no protobase.shell.json`)
+  })
+})
+
+describe('ownShellDir', () => {
+  it("is PROTOBASE_SHELL, else the installed shell, and none for an app with a mobile section, served as its release.json lists it", () => {
+    expect(ownShellDir(undefined, { PROTOBASE_SHELL: 'shell' }, '/installed')).toBe(path.resolve('shell'))
+    expect(ownShellDir(undefined, {}, '/installed')).toBe('/installed')
+    expect(ownShellDir({ appId: 'com.example.shop', plugins: {} }, { PROTOBASE_SHELL: 'shell' }, '/installed')).toBeUndefined()
   })
 })

@@ -194,6 +194,53 @@ final class ReleaseDownloadTests: XCTestCase {
         XCTAssertNil(download(release.bundleId))
     }
 
+    // Unsigned releases, as a server without the app's key serves them.
+
+    func testTakesAnUnsignedReleaseWithoutAKey() {
+        app.signed = false
+        let release = app.release(v1, order: [2000], unsigned: true)
+        XCTAssertNil(download(release.bundleId))
+        XCTAssertEqual(app.tree(app.bundle(release.bundleId)), ["assets", "assets/app.js", "assets/lib.js", ReleaseManifest.file, "index.html", ReleaseStatement.file].sorted())
+        XCTAssertNil(refusal { try guarded.setNext(release.bundleId) {} })
+    }
+
+    func testRefusesAnUnsignedReleaseWithAKey() {
+        let release = app.release(v1, order: [2000], unsigned: true)
+        XCTAssertEqual(download(), "its statement is not signed with the app's key")
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file])
+        assertNothingLeft(release.bundleId)
+    }
+
+    // Without a key there is nothing to check a signature with: another key's, or one that is no hex, changes nothing.
+    func testIgnoresASignatureWithoutAKey() {
+        app.signed = false
+        let forged = TestRelease.make(v1, order: [2000], key: app.key, signer: TestKey.rsa())
+        app.source.serve(forged)
+        XCTAssertNil(download(forged.bundleId))
+        let payload = try! JSONSerialization.data(withJSONObject: ["manifest": TestRelease.entriesOf(v1), "order": [3000], "appId": TestRelease.appId] as [String: Any], options: [.sortedKeys])
+        let garbled = TestRelease.unsignedStatementOf(payload, extra: ["signature": "not hex"])
+        app.source.statement = garbled
+        XCTAssertNil(download(TestRelease.idOf(garbled)))
+    }
+
+    // Unsigned, every other check still holds: the files, the app and the order.
+    func testChecksEverythingButTheSignatureOfAnUnsignedRelease() {
+        app.signed = false
+        let release = app.release(v1, order: [2000], unsigned: true)
+        app.source.files["assets/app.js"] = bytes("bad")
+        XCTAssertEqual(download(), "its assets/app.js is not the file its manifest names")
+        XCTAssertEqual(app.source.requests, [ReleaseStatement.file, "assets/app.js", ReleaseStatement.file, "assets/app.js"])
+        assertNothingLeft(release.bundleId)
+        app.source.serve(TestRelease.make(v1, order: [2000], key: app.key, appId: "net.protobase.other", unsigned: true))
+        XCTAssertEqual(download(), "it is a release of another app")
+        _ = app.release(v1, order: [1000], unsigned: true)
+        XCTAssertEqual(download(), "it is not newer than the app's built-in files")
+        let newer = app.release(v1, order: [3000], unsigned: true)
+        XCTAssertNil(download(newer.bundleId))
+        _ = app.release(["index.html": bytes("<p>2</p>")], order: [2500], unsigned: true)
+        XCTAssertEqual(download(), "it is older than a release the app downloaded")
+    }
+
     func testRefusesWithoutAStatement() {
         app.source.statement = nil
         XCTAssertEqual(download(), "the server answered 404 for release.json")

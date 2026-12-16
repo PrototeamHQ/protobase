@@ -1,10 +1,8 @@
-// `@protobase/server/mobile-release`: what composes and serves the mobile release of an app's files, apart from the main
-// entry so a host that serves bundles without running their config, such as a router or a static host, imports it
-// without loading the server. `protobase serve` composes its release with the same exports.
+// `@protobase/server/mobile-release`: what composes the mobile release of an app's files, apart from the main entry so
+// the CLI's build, which writes a bundle's release.json, and the shell release's script import it without loading the
+// server.
 export { composeRelease, releaseId, releaseManifest, type MobileRelease, type ReleaseFile, type ReleaseSigning } from './mobile-release/release'
-export { mobileReleaseApp, type MobileReleaseAppInput } from './mobile-release/release-app'
 export { mobileSigningKeyVariable, readSigningKey } from './mobile-release/signing-key'
 export { nativeFingerprint } from './mobile-release/fingerprint'
 export { formatReleaseOrder, releaseOrder, type ReleaseOrderInput } from './mobile-release/release-order'
-export { withApiOrigin } from './mobile-release/api-origin-page'
 export { shellReleaseSite, type ShellSiteInput } from './mobile-release/shell-site'

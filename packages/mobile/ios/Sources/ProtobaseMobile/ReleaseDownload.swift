@@ -13,14 +13,14 @@ struct ReleaseChanged: Error {
  * Downloads a release from its release base into a folder, in place of the stock downloader, which joins a manifest's
  * hrefs to its path unchecked and checks each file only against its own signature (LiveUpdate.swift,
  * downloadBundleFiles and verifyFile, of @capawesome/capacitor-live-update 8.7.1). First the statement, checked
- * against the id, the key, this app and the highest order the app downloaded, with every href of the manifest it
+ * against the id, the key when the app pins one, this app and the highest order the app downloaded, with every href of the manifest it
  * carries; then each file, hashed as it is written and refused unless it is the one the manifest names. A file the
  * running bundle has with the same checksum (OwnFiles) is copied from it and hashed again, so it is bound by its
  * content, never by its href. The folder keeps the statement and a copy of its manifest beside the files.
  */
 struct ReleaseDownload {
     let source: ReleaseSource
-    let key: ReleaseKey
+    let key: ReleaseKey?
     let binary: ReleaseBinary
 
     /**

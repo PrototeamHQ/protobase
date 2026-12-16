@@ -12,6 +12,12 @@ enum LiveUpdateMethods {
         "getConfig", "getCustomId", "getDeviceId", "isSyncing", "reset", "resetConfig", "setChannel", "setConfig", "setCustomId", "sync",
     ]
 
+    /** Protobase's own, which the stock plugin does not have. */
+    static let added = ["fetchRelease"]
+
     static var forwarded: [String] { cleared + checked }
+    /** Every stock method. */
     static var declared: [String] { forwarded + own + refused }
+    /** What the guard declares to Capacitor: every stock method, and Protobase's own. */
+    static var exposed: [String] { declared + added }
 }

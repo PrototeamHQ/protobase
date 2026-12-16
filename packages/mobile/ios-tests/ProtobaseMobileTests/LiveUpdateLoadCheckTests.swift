@@ -57,7 +57,18 @@ final class LiveUpdateLoadCheckTests: XCTestCase {
         XCTAssertEqual(reason { $0.autoBlockRolledBackBundles = false }, "plugins.LiveUpdate.autoBlockRolledBackBundles must be true in a Protobase app")
         XCTAssertEqual(reason { $0.publicKey = TestKey.ecPem() }, "plugins.LiveUpdate.publicKey must be an RSA public key in a Protobase app")
         XCTAssertEqual(reason { $0.builtInOrder = "x" }, "plugins.LiveUpdate needs the order of the binary's own files, builtInOrder, in a Protobase app: run protobase mobile again")
-        XCTAssertEqual(reason { $0.releaseBase = "https://api.example.com/api/mobile?x=1" }, "plugins.LiveUpdate.releaseBase must be an https URL, or http to the device itself, in a Protobase app")
-        XCTAssertEqual(pins.releaseBase, "https://api.example.com/api/mobile")
+        XCTAssertEqual(reason { $0.releaseBase = "https://shop.example.com?x=1" }, "plugins.LiveUpdate.releaseBase must be an https URL, or http to the device itself, in a Protobase app")
+        XCTAssertEqual(reason { $0.publicKey = "" }, "plugins.LiveUpdate.publicKey must be an RSA public key in a Protobase app")
+        XCTAssertEqual(pins.releaseBase, "https://shop.example.com")
+        XCTAssertNotNil(pins.key)
+    }
+
+    // Without `publicKey` the app takes its releases unsigned.
+    func testPinsNoKeyWithoutAPublicKey() throws {
+        let app = TestApp()
+        app.signed = false
+        let pins = try LiveUpdatePins.make(app.settings, appId: TestRelease.appId).get()
+        XCTAssertNil(pins.key)
+        XCTAssertEqual(pins.binary.appId, TestRelease.appId)
     }
 }

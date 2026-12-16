@@ -5,9 +5,9 @@ import java.net.URISyntaxException;
 import java.util.Arrays;
 
 /**
- * A release base, which the live updaters ask for a release and download it from: an app's own server,
- * `<api origin>/api/mobile` (`mobileReleaseBasePath` in @protobase/schema), as `plugins.LiveUpdate.releaseBase` names
- * it, or the static site that serves Protobase's shell release to host apps. It serves one release at a time, flat:
+ * A release base, which the live updaters ask for a release and download it from: an app's own origin, such as
+ * `https://shop.example.com`, as `plugins.LiveUpdate.releaseBase` names it, or the static site that serves
+ * Protobase's shell release to host apps, `https://protobase-shell.pages.dev`. It serves one release at a time, flat:
  * its statement at `<base>/release.json` (ReleaseStatement) and each of its files at `<base>/<href>` (ReleaseDownload).
  */
 final class ReleaseBase {

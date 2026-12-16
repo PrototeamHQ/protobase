@@ -1,12 +1,12 @@
 import Foundation
 
 /**
- * Checks a bundle folder on disk before the app runs it: its statement names its id and is signed with the app's key
- * for this app, its copy of the manifest is the one the statement carries, every file it lists is there with its
+ * Checks a bundle folder on disk before the app runs it: its statement names its id and, when the app pins a key, is
+ * signed with it, for this app, its copy of the manifest is the one the statement carries, every file it lists is there with its
  * checksum and size, and the folder holds nothing else, no link either. Nothing is followed through a link.
  */
 enum BundleCheck {
-    static func check(_ dir: String, bundleId: String, key: ReleaseKey, binary: ReleaseBinary) throws -> ReleaseStatement {
+    static func check(_ dir: String, bundleId: String, key: ReleaseKey?, binary: ReleaseBinary) throws -> ReleaseStatement {
         if LocalFile.kind(dir) != .folder { throw BundleRefused("it is no bundle folder") }
         let statement = try ReleaseStatement.verify(LocalFile.read(dir + "/" + ReleaseStatement.file, limit: ReleaseStatement.maxBytes, "its statement"), bundleId: bundleId, key: key)
         try binary.accept(statement)
