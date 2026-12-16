@@ -76,6 +76,7 @@ export const ThreadPanel = ({ page, owner, recordKey, first, me, searchPeople, t
               placeholder={text('replyPlaceholder')}
               searchPeople={searchPeople}
               mentions={page.mentions}
+              mentionGroups={page.mentionGroups}
               attachments={page.attachments}
               onDraft={typed.onText}
               onSent={typed.onSent}

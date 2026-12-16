@@ -49,4 +49,14 @@ describe('bodyParts', () => {
     expect(bodyParts('@Zoë, and @Zoëlla', [{ name: 'Zoë' }])).toEqual([{ mention: 'Zoë' }, { text: ', and @Zoëlla' }])
     expect(bodyParts('Hi @Bo', [{}])).toEqual([{ text: 'Hi @Bo' }])
   })
+
+  it("marks a group's key whole, so a longer key with a hyphen stays text", () => {
+    expect(bodyParts('@here-other, @here and @Ann-', [{ name: 'here', group: true }, { name: 'Ann' }])).toEqual([
+      { text: '@here-other, ' },
+      { mention: 'here' },
+      { text: ' and ' },
+      { mention: 'Ann' },
+      { text: '-' },
+    ])
+  })
 })

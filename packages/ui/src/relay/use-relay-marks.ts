@@ -1,7 +1,8 @@
 import type { NavRecentModel, ViewModel } from '@protobase/schema'
 import type { NavRecord, RecordMark } from '../app-shell/nav'
-import { text } from '../app-shell/messages'
+import { relayMark } from './relay-mark'
 import { useTypingChannels } from './relay-context'
+import { useMutedRecords } from './use-muted-records'
 import { useUnreadCounts } from './use-unread-counts'
 import { useUnreadMarks } from './use-unread-rows'
 
@@ -10,7 +11,9 @@ const conversationOf = (view: ViewModel) => (view.record && 'conversation' in vi
 /**
  * The sidebar's marks of a group's records from the relay, as its `nav.recent` asks: bold with the count of unread
  * messages (`unread`), or, for a conversation with `unreads`, bold while unread with the count of its mentions, and
- * "typing…" while someone else types in it (`typing`), but in the one open. Undefined for a group that asks for neither.
+ * "typing…" while someone else types in it (`typing`), but in the one open. A record the reader muted by the page's
+ * `notifications` is drawn dimmed and never bold, with its count of mentions alone. Undefined for a group that asks for
+ * neither.
  */
 export const relayMarks = (view: ViewModel, recent: NavRecentModel) => {
   if (!recent.typing && !recent.unread) return
@@ -19,19 +22,15 @@ export const relayMarks = (view: ViewModel, recent: NavRecentModel) => {
     const typing = useTypingChannels()
     // With `unreads`, the reader's own marks, followed live; else the unread messages, counted
     const kept = useUnreadMarks(page)
-    const unread = useUnreadCounts(view.resource, page?.unreads ? undefined : page, records.map((record) => record.id))
+    const keys = records.map((record) => record.id)
+    const unread = useUnreadCounts(view.resource, page?.unreads ? undefined : page, keys)
+    const muted = useMutedRecords(page, keys)
     const marks: Record<string, RecordMark> = {}
     for (const record of records) {
-      const mark = kept?.[record.id]
-      // A kept mark is bold while unread, but in the one open, which shows everything, and counts its mentions.
-      const strong = mark ? mark.unread && !record.active : (unread?.[record.id] ?? 0) > 0
-      const count = mark ? (strong ? mark.mentions : 0) : (unread?.[record.id] ?? 0)
       // The open conversation's own line says who types there, so its row does not.
-      const typed = recent.typing && !record.active && typing.has(`${view.resource}/${record.id}`)
-      if (!strong && !typed) continue
-      // A kept mark counts mentions, a counted one unread messages.
-      const label = mark ? text('mentions', { count }) : text('unread', { count })
-      marks[record.id] = { ...(strong && { strong: true }), ...(count > 0 && { count, label }), ...(typed && { typing: true }) }
+      const typed = recent.typing === true && !record.active && typing.has(`${view.resource}/${record.id}`)
+      const mark = relayMark({ kept: kept?.[record.id], counted: unread?.[record.id], active: record.active, muted: muted.has(record.id), typed })
+      if (mark) marks[record.id] = mark
     }
     return marks
   }

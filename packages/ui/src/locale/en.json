@@ -398,7 +398,8 @@
     "couldNotSearch": "Could not search <lower>{label}</lower>",
     "typing": "typing…",
     "unread": "{count, plural, one {# unread message} other {# unread messages}}",
-    "mentions": "{count, plural, one {# mention} other {# mentions}}"
+    "mentions": "{count, plural, one {# mention} other {# mentions}}",
+    "muted": "muted"
   },
   "app/built-in-views": {
     "table_definitions.tables.names.singular": "Table",
@@ -788,7 +789,12 @@
     "couldNotLoadFiles": "Could not load the files",
     "typingOne": "{name} is typing…",
     "typingTwo": "{first} and {second} are typing…",
-    "typingMany": "Several people are typing…"
+    "typingMany": "Several people are typing…",
+    "notifications": "Notifications",
+    "notificationsMuted": "Notifications, muted",
+    "notifyMe": "Notify me",
+    "mute": "Mute",
+    "notificationsNotSaved": "Notification setting not saved"
   },
   "app/create": {
     "title": "New <lower>{noun}</lower>",
