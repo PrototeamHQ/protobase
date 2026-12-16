@@ -30,7 +30,8 @@ const withPeople = (useMarks: MarksOf | undefined) =>
     return markPeople(marks, usePresence(), useStatuses().data)
   })
 
-const groupKey = ({ model, request }: Group) => keys.navRecent(model.name, request.filter, request.orderBy, request.pageSize)
+// The fields are in the key, so a changed row tree reads its new fields at once
+const groupKey = ({ model, request }: Group) => keys.navRecent(model.name, request.filter, request.orderBy, request.pageSize, request.fields)
 
 /**
  * Refetches a group when a record of its resource is read anew (a record page, or an app following one) and shows

@@ -25,7 +25,7 @@ export const FieldBlock = ({ node, className }: BlockProps) => {
   const inRow = useInSidebarRow()
   if (value.state === 'missing') return null
   // A row reads only its record's own fields, which are ready with it
-  if (inRow) return value.state === 'ready' ? <span className={cn('flex min-w-0 items-center', className)}><RowValue model={value.model} field={value.field} value={value.value} /></span> : null
+  if (inRow) return value.state === 'ready' ? <span className={cn('flex min-w-0 items-center', className)}><RowValue model={value.model} field={value.field} value={value.value} format={format} /></span> : null
   // An empty value reads as `emptyText` when the layout gives one, as the inline field components do
   const empty = emptyText !== undefined && (value.state === 'plain' || value.state === 'ready') && isEmptyFieldValue('TextField', value.value)
   const shown =

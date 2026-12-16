@@ -231,7 +231,7 @@ A row shows one person's presence; a row for a group names no one and shows none
 
 ### Checks
 
-`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks.
+`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks, except the `row` tree's, which only `createAdmin` runs.
 
 `/meta` drops the group, and keeps the rest of `nav`, for a caller who cannot read a field in its filter or order, and lists the records without dots for one who cannot read its status field, so it never names a hidden field.
 

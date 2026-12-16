@@ -2,7 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
 import type { Findings, PageCheckInput } from './check-page'
 import { conditionPaths } from './plan-fields'
-import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
+import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
 import type { CallerAccess } from './prune-page'
 import { walkTree } from './walk'
@@ -56,6 +56,7 @@ const rowProblems = (tree: LayoutNode, model: ResourceModel) => {
       const name = ownName(written)
       if (name === undefined) problems.push(`${path}: a row reads only its record's own fields, and "${written}" is none`)
       else if (model.fields[name]?.type === 'relation') problems.push(`${path}: a row reads only its record's own fields, and "${name}" points at another record, whose title takes another read`)
+      else if (model.fields[name]?.lookup) problems.push(`${path}: a row reads only its record's own fields, and "${name}" is a lookup, which reads a linked record`)
     }
   })
   return problems
@@ -83,5 +84,19 @@ export const navRowFields = (tree: LayoutNode, model: ResourceModel): string[] =
   return [...names]
 }
 
-/** A sidebar row's tree as one caller may see it; `undefined` when nothing of it is left. */
-export const pruneNavRow = (tree: LayoutNode, resource: string, access: CallerAccess): LayoutNode | undefined => pruneRecordBlocks(tree, resource, access)?.tree
+// The tree without the `<Row>`s and `<Show>`s left with nothing in them; `undefined` when nothing is left.
+const withoutEmpty = (node: LayoutNode): LayoutNode | undefined => {
+  const children = node.children.flatMap((child): LayoutChild[] => {
+    if (typeof child === 'string') return [child]
+    const kept = withoutEmpty(child)
+    return kept ? [kept] : []
+  })
+  if ((node.type === 'Row' || node.type === 'Show') && children.length === 0) return
+  return { ...node, children }
+}
+
+/** A sidebar row's tree as one caller may see it, without containers left empty; `undefined` when nothing of it is left. */
+export const pruneNavRow = (tree: LayoutNode, resource: string, access: CallerAccess): LayoutNode | undefined => {
+  const pruned = pruneRecordBlocks(tree, resource, access)?.tree
+  return pruned && withoutEmpty(pruned)
+}
