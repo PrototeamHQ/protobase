@@ -66,4 +66,11 @@ describe('pruneNavRow', () => {
     expect(pruneNavRow(Row({ children: [Field({ source: 'topic' }), Show({ when: 'archived = true', children: Field({ source: 'topic' }) })] }), 'rooms', access(['topic']))).toBeUndefined()
     expect(pruneNavRow(Row({ children: [Show({ when: 'archived = true', children: 'Archived' }), Field({ source: 'topic' })] }), 'rooms', access(['topic']))?.children).toHaveLength(1)
   })
+
+  it('keeps a <Show> whose children are left out while its fallback is left', () => {
+    const show = (fallback: Parameters<typeof Show>[0]['fallback']) => Show({ when: 'archived = true', fallback, children: Field({ source: 'topic' }) })
+    expect(pruneNavRow(show('Not archived'), 'rooms', access(['topic']))?.props.fallback).toBe('Not archived')
+    expect(pruneNavRow(show(Field({ source: 'member_ids' })), 'rooms', access(['topic']))?.props.fallback).toMatchObject({ type: 'Field', props: { source: 'member_ids' } })
+    expect(pruneNavRow(show(Field({ source: 'member_ids' })), 'rooms', access(['topic', 'member_ids']))).toBeUndefined()
+  })
 })

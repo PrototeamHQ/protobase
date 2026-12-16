@@ -84,15 +84,25 @@ export const navRowFields = (tree: LayoutNode, model: ResourceModel): string[] =
   return [...names]
 }
 
-// The tree without the `<Row>`s and `<Show>`s left with nothing in them; `undefined` when nothing is left.
+// The tree without the `<Row>`s and `<Show>`s left with nothing in them, a `<Show>`'s `fallback` counting as content;
+// `undefined` when nothing is left.
 const withoutEmpty = (node: LayoutNode): LayoutNode | undefined => {
   const children = node.children.flatMap((child): LayoutChild[] => {
     if (typeof child === 'string') return [child]
     const kept = withoutEmpty(child)
     return kept ? [kept] : []
   })
-  if ((node.type === 'Row' || node.type === 'Show') && children.length === 0) return
-  return { ...node, children }
+  const props = Object.fromEntries(
+    Object.entries(node.props).flatMap(([name, value]): Array<[string, LayoutValue]> => {
+      if (!isLayoutNode(value) && !(Array.isArray(value) && value.length > 0 && value.every(isLayoutNode))) return [[name, value]]
+      const kept = (Array.isArray(value) ? value : [value]).flatMap((element) => withoutEmpty(element) ?? [])
+      if (kept.length === 0) return []
+      return [[name, Array.isArray(value) ? kept : kept[0]!]]
+    }),
+  )
+  const fallback = props.fallback !== undefined && props.fallback !== ''
+  if ((node.type === 'Row' || (node.type === 'Show' && !fallback)) && children.length === 0) return
+  return { ...node, props, children }
 }
 
 /** A sidebar row's tree as one caller may see it, without containers left empty; `undefined` when nothing of it is left. */
