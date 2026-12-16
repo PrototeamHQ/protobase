@@ -15,6 +15,6 @@ describe('isLiveList', () => {
     expect(isLiveList(keyOf({ fields: ['id'] }))).toBe(false)
     expect(isLiveList(keyOf({ fields: ['live'], labels: {} }))).toBe(false)
     expect(isLiveList(keyOf({ fields: ['live'], labels: { live: 'name' } }))).toBe(false)
-    expect(isLiveList(keys.navRecent('messages', '', '', 50))).toBe(false)
+    expect(isLiveList(keys.navRecent('messages', '', '', 50, ['id']))).toBe(false)
   })
 })

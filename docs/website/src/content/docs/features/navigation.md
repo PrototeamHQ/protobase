@@ -6,6 +6,7 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [Sidebar](/reference/sidebar/): Resources and pages in groups, in the order you set, and a drawer on phones.
 - [Sidebar icons](/reference/sidebar/#sidebar-icons): Each resource shows the icon its view names in the sidebar, bottom bar and profile menu.
 - [Recent records](/reference/sidebar/#recent-records): A sidebar entry lists a few records under it, with status dots or as titles alone, and marked per reader, such as unread ones in bold with a count.
+- [Row content](/reference/sidebar/#row-content): A sidebar entry's records show a small layout after their titles, drawn with each record, such as the other people's presence and status in a direct message.
 - [Create link](/reference/sidebar/#create-link): A sidebar entry links to its create form, such as "New message" under Direct messages, for whoever may create.
 - [Entries for creators](/reference/sidebar/#entries-for-creators): A sidebar entry shows only to those who may create its records, such as the tables list to those who may add tables.
 - [The current organization](/reference/sidebar/#the-current-organization): A sidebar entry opens its list on the organization you work in, which you can clear to see every organization you are a member of.

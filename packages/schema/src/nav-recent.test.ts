@@ -86,4 +86,12 @@ describe('view nav.recent', () => {
     expect(() => plain.nav({ recent: { unread: true } }).toModel(model)).toThrow(/nav.recent.unread counts from the conversation's read positions/)
     expect(() => plain.nav({ recent: { typing: true } }).toModel(model)).toThrow(/nav.recent.typing shows the typing of the record's conversation/)
   })
+
+  it('keeps a row tree as plain data of its own, and refuses one that is no layout element', () => {
+    const row = { type: 'Field', props: { source: 'name', label: false }, children: [] }
+    const built = view<typeof service>('services').nav({ recent: { row } }).toModel(model)
+    expect(built.nav).toEqual({ recent: { row } })
+    expect(built.nav?.recent?.row).not.toBe(row)
+    expect(() => view<typeof service>('services').nav({ recent: { row: 'name' as never } })).toThrow('nav.recent.row takes one layout element, such as <Field source="status" label={false} />')
+  })
 })

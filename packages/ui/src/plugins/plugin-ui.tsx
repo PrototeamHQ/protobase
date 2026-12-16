@@ -22,6 +22,7 @@ const fieldWithin = (plugin: PluginInfo, name: string, widget: FieldWidget): Fie
   display: within(plugin, widget.display, `fields.${name}.display`),
   ...(widget.editor && { editor: within(plugin, widget.editor, `fields.${name}.editor`) }),
   ...(widget.cell && { cell: within(plugin, widget.cell, `fields.${name}.cell`) }),
+  ...(widget.row && { row: within(plugin, widget.row, `fields.${name}.row`) }),
 })
 
 /**

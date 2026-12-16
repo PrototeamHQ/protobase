@@ -132,6 +132,7 @@ export const channelsView = view<typeof channels>('channels').nav({ recent: { or
 | `marks` | The name of a hook in the UI config's `marks` that marks each record for the person reading, such as an unread conversation in bold with a count. See [Marks per reader](#marks-per-reader). Optional. |
 | `typing` | `true`: "typing…" beside a record while someone else types in it, from the [realtime relay](/reference/realtime-relay/#pages). Needs the view's conversation page with `typing`. See [Typing and unread from the relay](#typing-and-unread-from-the-relay). Optional. |
 | `unread` | `true`: a record bold with the count of its unread messages, from the view's conversation page and its `readPosition`, kept by the realtime relay. See [Typing and unread from the relay](#typing-and-unread-from-the-relay). Optional. |
+| `row` | A tree of layout blocks each record's row shows after its title, drawn with that record. See [Row content](#row-content). Optional. |
 
 The entry then works like this:
 
@@ -160,6 +161,34 @@ view<typeof conversations>('conversations')
 - With the conversation page's [`notifications`](/reference/ui-config/#notification-settings) and its `muted` field, `unread` draws a conversation the reader muted dimmed and never bold, and leaves out its count of unread messages; with `unreads` it keeps the count of its mentions. The group reads the reader's own settings of the conversations it lists in one request, and again after the conversation's bell changes one.
 
 Both mark the group's own records over a `marks` hook's, so a direct message's row can still name its person.
+
+### Row content
+
+`row` takes a small tree of [layout blocks](/reference/layouts/), written in JSX as a page's, that each record's row shows after its title. It draws once per row, with that row's record as `@root`, so its bare names read the record's fields. A chat's direct messages show the other people's presence and status with the [`members` field type](/reference/plugins/#members):
+
+```tsx
+// config/direct_messages/ui.tsx
+/** @jsxImportSource @protobase/layout */
+import { Field } from '@protobase/layout'
+
+export const directMessagesView = view<typeof directMessages>('direct_messages')
+  .nav({
+    recent: {
+      orderBy: 'created_at desc', limit: 20, typing: true, unread: true,
+      row: <Field source="member_ids" label={false} />,
+    },
+  })
+  .titleFrom('members', (r) => [r.member_ids])
+  .fields((r) => ({ member_ids: r.member_ids.widget('members') }))
+```
+
+- It holds only blocks that fit on one line of a link: `Field`, `Show`, `Text`, `Row` and text with `{{field}}` slots.
+- It reads only the record's own stored fields: no relation, no `<resource>.count` and no other record. The group's list read selects the fields it reads, so its rows read nothing of their own.
+- A `Field` shows its value alone, without a label: as its [field type's `row` part](/reference/plugins/#field-types), else as plain text, and nothing when it is empty.
+- The row stays one link to the record. What the tree draws describes it for screen readers, after its title.
+- Only text sidebars show it, as with the records themselves.
+
+`createAdmin` refuses to start when the tree holds another block or a component, reads beyond the record's own fields, or names a field the resource does not have. `/meta` prunes it for each caller as a [record page's blocks](/reference/layouts/#record-pages): a `Field` of a field they cannot read is left out, and the whole tree when nothing of it is left. <gap>A row tree cannot hold translated text because translating it for the reader is not implemented, so `<Trans>` is refused there.</gap>
 
 ### Marks per reader
 
@@ -204,7 +233,7 @@ A row shows one person's presence; a row for a group names no one and shows none
 
 ### Checks
 
-`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name, or a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax). `view.toModel(resourceModel)` runs the same checks.
+`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks, except the `row` tree's, which only `createAdmin` runs.
 
 `/meta` drops the group, and keeps the rest of `nav`, for a caller who cannot read a field in its filter or order, and lists the records without dots for one who cannot read its status field, so it never names a hidden field.
 

@@ -1,4 +1,6 @@
 import type { NavRecord, RecordMark } from '../app-shell'
+import type { ReactNode } from 'react'
+import { navRowFields, type LayoutNode } from '@protobase/layout'
 import { appPath, enumLabel, type NavRecentModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { defaultRecentLimit, encodeKey } from '@protobase/schema/internal'
 import { recordKey, recordTitleField } from '../live/model-helpers'
@@ -6,13 +8,27 @@ import { defaultOrderBy } from './list-order'
 import type { MarksHook } from './marks/marks-hook'
 import { titleFieldsOf, type RecordTitleOf } from './titles/record-title-of'
 
-/** The list request behind a sidebar group: its filter, order (the list's sort when unset), size, and only the fields it shows, those its derived title reads included. */
+/**
+ * The list request behind a sidebar group: its filter, order (the list's sort when unset), size, and only the fields it
+ * shows, those its derived title and its row tree read included.
+ */
 export const recentRequest = (model: ResourceModel, view: ViewModel, recent: NavRecentModel) => ({
   filter: recent.filter ?? '',
   orderBy: recent.orderBy ?? defaultOrderBy(model, view),
   pageSize: recent.limit ?? defaultRecentLimit,
-  fields: [...new Set([...model.primaryKey, recordTitleField(model, view), ...titleFieldsOf(model, view), ...(recent.status === undefined ? [] : [recent.status])])],
+  fields: [
+    ...new Set([
+      ...model.primaryKey,
+      recordTitleField(model, view),
+      ...titleFieldsOf(model, view),
+      ...(recent.status === undefined ? [] : [recent.status]),
+      ...(recent.row === undefined ? [] : navRowFields(recent.row as LayoutNode, model)),
+    ]),
+  ],
 })
+
+/** What a group's row shows after its title for a record of its list read, by the record and its key. */
+export type RowContentOf = (row: Record<string, unknown>, key: string) => ReactNode
 
 // A record's status as shown, with its dot's tone and pulse; none in a group without a status field.
 const recordStatus = (model: ResourceModel, view: ViewModel, recent: NavRecentModel, row: Record<string, unknown>) => {
@@ -25,7 +41,10 @@ const recordStatus = (model: ResourceModel, view: ViewModel, recent: NavRecentMo
   }
 }
 
-/** List rows as sidebar records: titled like the record page by `titleOf`, dotted by their status when the group has one, active while open. */
+/**
+ * List rows as sidebar records: titled like the record page by `titleOf`, dotted by their status when the group has one,
+ * with what `contentOf` gives each when the group has a row tree, active while open.
+ */
 export const recentRecords = (
   model: ResourceModel,
   view: ViewModel,
@@ -34,6 +53,7 @@ export const recentRecords = (
   basePath: string,
   activeKey: string | undefined,
   titleOf: RecordTitleOf,
+  contentOf?: RowContentOf,
 ): NavRecord[] => {
   return rows.map((row) => {
     const key = encodeKey(recordKey(model, row))
@@ -43,6 +63,7 @@ export const recentRecords = (
       label: titleOf(model, view, row, key),
       href: appPath({ kind: 'record', resource: model.name, key }, basePath),
       ...(status && { status }),
+      ...(contentOf && { content: contentOf(row, key) }),
       active: key === activeKey,
     }
   })

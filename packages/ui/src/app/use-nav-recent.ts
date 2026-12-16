@@ -1,5 +1,6 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { createElement, useEffect, useMemo } from 'react'
+import type { LayoutNode } from '@protobase/layout'
 import type { ListPage } from '@protobase/client'
 import type { ResourceModel } from '@protobase/schema'
 import type { NavRecent, NavRecord, RecordMark } from '../app-shell'
@@ -11,6 +12,7 @@ import { usePresence, useShownPeople } from '../presence/presence'
 import { useStatuses } from '../status/use-statuses'
 import { markPeople } from './marks/mark-people'
 import { recentMarks, recentRecords, recentRequest, recentRowDiffers } from './nav-recent'
+import { NavRowContent } from './nav-row-content'
 import { useProjectUi } from './pages/project-ui'
 import { useRecordTitle } from './titles/record-titles'
 import { userMenuResources } from './user-menu-from-meta'
@@ -28,7 +30,8 @@ const withPeople = (useMarks: MarksOf | undefined) =>
     return markPeople(marks, usePresence(), useStatuses().data)
   })
 
-const groupKey = ({ model, request }: Group) => keys.navRecent(model.name, request.filter, request.orderBy, request.pageSize)
+// The fields are in the key, so a changed row tree reads its new fields at once
+const groupKey = ({ model, request }: Group) => keys.navRecent(model.name, request.filter, request.orderBy, request.pageSize, request.fields)
 
 /**
  * Refetches a group when a record of its resource is read anew (a record page, or an app following one) and shows
@@ -57,7 +60,8 @@ const useFollowRecords = (groups: Group[]) => {
  * The records of every sidebar group (`nav.recent`), one list request each, under the `list` query key so that any
  * write to the resource refreshes them, as does reading one of their records anew. The server applies the caller's
  * access, as on the list page. A group that names `marks` gets the project UI's hook, which the sidebar calls, and one
- * with `typing` or `unread` the relay's marks over it, its marks' people given their presence and status. With `enabled` false, such as outside any organization, there are none.
+ * with `typing` or `unread` the relay's marks over it, its marks' people given their presence and status, and one
+ * with a `row` tree that tree drawn in each record's row, from the same list read. With `enabled` false, such as outside any organization, there are none.
  */
 export const useNavRecent = (meta: MetaData, basePath: string, active: { resource?: string; key?: string }, enabled = true): Record<string, NavRecent> => {
   const client = useClient()
@@ -85,7 +89,9 @@ export const useNavRecent = (meta: MetaData, basePath: string, active: { resourc
       if (result.isPending) return [model.name, { state: 'loading' }]
       if (result.isError) return [model.name, { state: 'error' }]
       const activeKey = active.resource === model.name ? active.key : undefined
-      return [model.name, { state: 'ready', records: recentRecords(model, view, recent, result.data.items, basePath, activeKey, titleOf), ...(useMarks && { useMarks }) }]
+      const tree = recent.row as LayoutNode | undefined
+      const contentOf = tree && ((row: Record<string, unknown>, key: string) => createElement(NavRowContent, { tree, model, record: row, recordKey: key }))
+      return [model.name, { state: 'ready', records: recentRecords(model, view, recent, result.data.items, basePath, activeKey, titleOf, contentOf), ...(useMarks && { useMarks }) }]
     }),
   )
 }

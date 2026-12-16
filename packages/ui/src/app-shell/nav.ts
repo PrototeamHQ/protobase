@@ -1,9 +1,14 @@
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { StatusTone } from '@protobase/schema'
 import type { StatusMarkProps } from '../status/status-mark'
 
-/** One record under a sidebar entry: its title, where it opens, and its status as shown with its dot, when the group has a status. */
-export type NavRecord = { id: string; label: string; href: string; status?: { label: string; tone: StatusTone; pulse: boolean }; active: boolean }
+/**
+ * One record under a sidebar entry: its title, where it opens, its status as shown with its dot, when the group has a
+ * status, and `content` after its title, such as the group's row tree drawn with the record, which describes the row
+ * for screen readers.
+ */
+export type NavRecord = { id: string; label: string; href: string; status?: { label: string; tone: StatusTone; pulse: boolean }; content?: ReactNode; active: boolean }
 
 /**
  * How a record under a sidebar entry stands out for the person reading, such as an unread conversation: `strong` draws

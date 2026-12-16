@@ -3,6 +3,8 @@ import { humanize } from '../../../live/naming'
 import { Skeleton } from '../../../primitives/skeleton'
 import { useAdminMeta } from '../../meta-gate'
 import { FieldValue } from '../field-value'
+import { useInSidebarRow } from '../in-sidebar-row'
+import { RowValue } from '../row-value'
 import { useScopedPathValue } from '../use-path-value'
 import { cn } from '../../../lib/cn'
 import { plainText } from './plain-value'
@@ -15,12 +17,15 @@ export const fieldLabel = (path: string, viewLabel: string | undefined) => {
   return words[0]!.toUpperCase() + words.slice(1)
 }
 
-/** A label over a value of the record around it; `label={false}` shows the value alone. */
+/** A label over a value of the record around it; `label={false}` shows the value alone, as a sidebar row always does. */
 export const FieldBlock = ({ node, className }: BlockProps) => {
   const { source, label, format, emptyText } = propsOf<FieldProps>(node)
   const { views } = useAdminMeta()
   const value = useScopedPathValue(source)
+  const inRow = useInSidebarRow()
   if (value.state === 'missing') return null
+  // A row reads only its record's own fields, which are ready with it
+  if (inRow) return value.state === 'ready' ? <span className={cn('flex min-w-0 items-center', className)}><RowValue model={value.model} field={value.field} value={value.value} format={format} /></span> : null
   // An empty value reads as `emptyText` when the layout gives one, as the inline field components do
   const empty = emptyText !== undefined && (value.state === 'plain' || value.state === 'ready') && isEmptyFieldValue('TextField', value.value)
   const shown =
