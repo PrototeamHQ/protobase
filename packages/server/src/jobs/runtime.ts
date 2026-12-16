@@ -175,6 +175,10 @@ export const startJobs = async ({ db, scope = noOrganizationTables, jobs, work =
       // As background work, so jobs that hold the database for long leave a connection to page requests, with the long
       // queries the job asked for.
       async ([job]) => {
+        // A lane that found a job fetches again at once when it ends, until a fetch comes back empty, so a backlog drains
+        // as fast as its jobs run rather than one job per poll. pg-boss names no lane to its handler, so every busy lane
+        // of the worker is woken: each of them found a job too.
+        for (const lane of lanes(definition.name)) if (lane.count > 0) boss.notifyWorker(lane.id)
         const current = definitions.get(definition.name) ?? definition
         const documents = documenter
         return runInBackground(async () => {
