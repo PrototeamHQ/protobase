@@ -31,11 +31,11 @@ describe('servedRelease', () => {
   const site = () => ({ publicDir, spa: 'index.html', api: ['/api'], native })
   const mobile = { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.0' } }
 
-  it("runs on binaries of the site's native packages and the project's plugins, its page naming the API origin", async () => {
+  it("runs on binaries of the site's native packages and the project's plugins, its page as built", async () => {
     const release = await servedRelease({ site: site(), mobile, issuer: 'https://shop.example.com', serverVersion })
     expect(release?.fingerprint).toBe(nativeFingerprint(native, mobile.plugins))
     expect(release?.origin).toBe('https://shop.example.com')
-    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toContain('content="https://shop.example.com"')
+    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toBe('<head></head>')
   })
 
   it('runs on binaries with native push when the app has notifications()', async () => {
