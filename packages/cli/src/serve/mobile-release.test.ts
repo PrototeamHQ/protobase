@@ -5,7 +5,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { releaseStatementFile } from '@protobase/schema/internal'
 import { nativeFingerprint, releaseOrder } from '@protobase/server/mobile-release'
-import { addsPageApiOrigin, releaseOrigin, servedRelease } from './mobile-release'
+import { releaseOrigin, servedRelease } from './mobile-release'
 
 const serverVersion = '0.14.2'
 
@@ -19,16 +19,6 @@ describe('releaseOrigin', () => {
   })
 })
 
-describe('addsPageApiOrigin', () => {
-  it('holds for binaries of @protobase/mobile native-19 and later only', () => {
-    expect(addsPageApiOrigin({ '@protobase/mobile': 'native-19' })).toBe(true)
-    expect(addsPageApiOrigin({ '@protobase/mobile': 'native-120' })).toBe(true)
-    expect(addsPageApiOrigin({ '@protobase/mobile': 'native-18' })).toBe(false)
-    expect(addsPageApiOrigin({ '@protobase/mobile': '0.14.2' })).toBe(false)
-    expect(addsPageApiOrigin({ '@capacitor/core': '8.5.3' })).toBe(false)
-  })
-})
-
 describe('servedRelease', () => {
   let publicDir: string
   beforeAll(async () => {
@@ -37,7 +27,7 @@ describe('servedRelease', () => {
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
-  const native = { '@capacitor/core': '8.5.3', '@protobase/mobile': 'native-19' }
+  const native = { '@capacitor/core': '8.5.3' }
   const site = () => ({ publicDir, spa: 'index.html', api: ['/api'], native })
   const mobile = { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.0' } }
 
@@ -55,8 +45,6 @@ describe('servedRelease', () => {
   })
 
   it('is none without a mobile section, a site naming its native packages or an origin an app calls', async () => {
-    // A bundle built before binaries added the API origin themselves: its page would leave theirs without one.
-    expect(await servedRelease({ site: { ...site(), native: { ...native, '@protobase/mobile': 'native-18' } }, mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
     expect(await servedRelease({ site: site(), issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
     expect(await servedRelease({ mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
     expect(await servedRelease({ site: { publicDir, spa: 'index.html', api: ['/api'] }, mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()

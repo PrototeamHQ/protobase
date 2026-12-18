@@ -71,7 +71,7 @@ describe('createServeApp with a mobile section', () => {
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
   it("serves the site's files to the updater as built, each file with its checksum", async () => {
-    const native = { '@capacitor/core': '8.5.3', '@protobase/mobile': 'native-19' }
+    const native = { '@capacitor/core': '8.5.3' }
     const site = { publicDir, spa: 'index.html', api: ['/api'], native }
     const release = await servedRelease({ site, mobile: { appId: 'com.example.shop' }, issuer: 'https://shop.example.com', serverVersion: '0.14.2' })
     const app = createServeApp({ admin: projectAdmin(project, db).admin, requestLog: false, site, mobile: { ...(release && { release }), serverVersion: '0.14.2' } })
