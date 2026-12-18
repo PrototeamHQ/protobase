@@ -564,6 +564,16 @@
   },
   "what the UI is told > lists every write of operations as conditional, and no update for a record of a VM the caller may not update": {
     "(hooks)#0": [
+      {"sql":"\n    select c.conname as name, n.nspname as schema, r.relname as table,\n      (select array_agg(a.attname order by k.i) from unnest(c.conkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.num)::text[] as columns,\n      fn.nspname as referenced_schema, f.relname as referenced_table,\n      (select array_agg(a.attname order by k.i) from unnest(c.confkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num)::text[] as referenced_columns\n    from pg_constraint c\n    join pg_class r on r.oid = c.conrelid\n    join pg_namespace n on n.oid = r.relnamespace\n    join pg_class f on f.oid = c.confrelid\n    join pg_namespace fn on fn.oid = f.relnamespace\n    where c.contype = 'f' and c.conparentid = 0 and c.confdeltype in ('a', 'r')\n      and n.nspname not in ('pg_catalog', 'information_schema')\n    order by fn.nspname, f.relname, n.nspname, r.relname, c.conname","result":{"command":"SELECT","rowCount":8,"columns":[["name",19],["schema",19],["table",19],["columns",1009],["referenced_schema",19],["referenced_table",19],["referenced_columns",1009]],"rows":[
+        ["folders_parent_id_fkey","public","folders","{parent_id}","public","folders","{id}"],
+        ["op_logs_vm_id_fkey","public","op_logs","{vm_id}","public","vms","{id}"],
+        ["operations_vm_id_fkey","public","operations","{vm_id}","public","vms","{id}"],
+        ["transfers_source_vm_id_fkey","public","transfers","{source_vm_id}","public","vms","{id}"],
+        ["transfers_target_vm_id_fkey","public","transfers","{target_vm_id}","public","vms","{id}"],
+        ["vm_drives_vm_id_fkey","public","vm_drives","{vm_id}","public","vms","{id}"],
+        ["vm_files_vm_id_fkey","public","vm_files","{vm_id}","public","vms","{id}"],
+        ["vm_notes_vm_id_fkey","public","vm_notes","{vm_id}","public","vms","{id}"]
+      ]}},
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"id\" as \"id\", \"tenant_id\" as \"tenant_id\", \"vm_id\" as \"vm_id\", \"kind\" as \"kind\", \"deleted_at\" as \"deleted_at\" from \"operations\" as t where \"deleted_at\" is null and \"tenant_id\" = $1 and \"id\" = $2 limit 1","params":["1","1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["tenant_id",23],["vm_id",23],["kind",25],["deleted_at",1184]],"rows":[["1","1","1","reboot",null]]}},

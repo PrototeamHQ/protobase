@@ -1,0 +1,53 @@
+{
+  "(repeated)": [
+    {"sql":"\n    select c.conname as name, n.nspname as schema, r.relname as table,\n      (select array_agg(a.attname order by k.i) from unnest(c.conkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.num)::text[] as columns,\n      fn.nspname as referenced_schema, f.relname as referenced_table,\n      (select array_agg(a.attname order by k.i) from unnest(c.confkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num)::text[] as referenced_columns\n    from pg_constraint c\n    join pg_class r on r.oid = c.conrelid\n    join pg_namespace n on n.oid = r.relnamespace\n    join pg_class f on f.oid = c.confrelid\n    join pg_namespace fn on fn.oid = f.relnamespace\n    where c.contype = 'f' and c.conparentid = 0 and c.confdeltype in ('a', 'r')\n      and n.nspname not in ('pg_catalog', 'information_schema')\n    order by fn.nspname, f.relname, n.nspname, r.relname, c.conname","result":{"command":"SELECT","rowCount":0,"columns":[["name",19],["schema",19],["table",19],["columns",1009],["referenced_schema",19],["referenced_table",19],["referenced_columns",1009]],"rows":[]}}
+  ],
+  "pages in /meta > serves the pages to a caller who may see everything": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
+  "pages in /meta > leaves out pages for other roles and what names hidden fields, as the views do": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
+  "pages in /meta > keeps a view's record and create destinations on a page only for a caller who may open it": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
+  "a conversation in /meta > describes the thread and the composer with their resource and fields": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
+  "a conversation in /meta > leaves out the composer for a caller who cannot post": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
+  "a custom component in /meta > carries its fallback, without what the caller cannot read": {
+    "(hooks)#0": [
+      {"repeated":0},
+      {"repeated":0}
+    ]
+  },
+  "Tailwind classes in /meta > sends the plain elements and every class string as written": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
+  "an image in /meta > describes it to a caller who may call its function, and leaves it out for one who may not": {
+    "(hooks)#0": [
+      {"repeated":0},
+      {"repeated":0}
+    ]
+  },
+  "pages in the user menu > lists the pages the caller gets, and leaves out the others": {
+    "(hooks)#0": [
+      {"repeated":0},
+      {"repeated":0}
+    ]
+  }
+}

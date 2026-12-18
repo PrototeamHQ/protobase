@@ -837,7 +837,18 @@
     "couldNotDelete": "Kon {title} niet verwijderen",
     "changedSinceLoaded": "Gewijzigd sinds de lijst laadde, dus behouden.",
     "stillPointAt": "{plural} verwijzen hier nog naar.",
-    "show": "{plural} tonen"
+    "show": "{plural} tonen",
+    "treeTitle": "{title} verwijderen, met de records die ernaar verwijzen?",
+    "treeDescription": "Deze records verwijzen naar deze <lower>{noun}</lower>, dus worden ze eerst verwijderd, de diepste eerst. Dit kan niet ongedaan worden gemaakt. Vink ze allemaal aan om te bevestigen.",
+    "findingRecords": "De records zoeken die ernaar verwijzen",
+    "couldNotFind": "Kon de records die ernaar verwijzen niet vinden.",
+    "selectAll": "Alles selecteren",
+    "include": "{title} verwijderen",
+    "deleteRecords": "{count, plural, one {# record} other {# records}} verwijderen",
+    "noPermission": "Je hebt niet genoeg rechten om dit record te verwijderen: er verwijzen andere records naar die je niet mag verwijderen.",
+    "cannotDeleteHere": "Er verwijzen andere records naar die hier niet verwijderd kunnen worden, dus dit record kan niet verwijderd worden.",
+    "deletedUntil": "{done} van {total} verwijderd, daarna: {message}",
+    "close": "Sluiten"
   },
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",

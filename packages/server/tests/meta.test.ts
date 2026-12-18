@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Kysely } from 'kysely'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { companies } from '../../../test-support/server'
+import { companies, organizations } from '../../../test-support/server'
 import { as, createFixtureDb, createTestApp, testAuthenticator, type TestApp } from '../../../test-support/server'
 import { createAdmin } from '../src/create-admin'
 import type { ReplicaState } from '../src/replica/replica-state'
@@ -30,6 +30,19 @@ describe('GET /meta', () => {
     expect(body.resources[2].fields.code.default).toEqual({ db: true })
     expect(body.resources[1].fields.status.default).toEqual({ value: 'open' })
     expect(body.protobaseVersion).toBe(packageJson.version)
+  })
+
+  it('names what can keep a resource\'s records from being deleted, from the foreign keys in the database', async () => {
+    // companies.organization_id references organizations (id) with no `on delete`, so its rows refuse a delete
+    const body = await (await app.request('/api/meta', { headers: as(1) })).json()
+    expect(body.deleteBlockers).toEqual({ organizations: { pointing: [{ resource: 'companies', field: 'organizationId' }] } })
+  })
+
+  it('marks the key unseen when the caller cannot list the records pointing at it', async () => {
+    const admins = (ctx: { user: { roles: string[] } }) => ctx.user.roles.includes('admin')
+    const hidden = createAdmin({ resources: [organizations, companies.access({ read: admins, list: admins } as never)], db: fixture.db, authenticate: testAuthenticator })
+    const body = await (await hidden.request('/api/meta', { headers: as(1, 'viewer') })).json()
+    expect(body.deleteBlockers).toEqual({ organizations: { pointing: [], unseen: true } })
   })
 
   it('names the app, Protobase unless the platform names it', async () => {

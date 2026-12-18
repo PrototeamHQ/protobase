@@ -1,4 +1,7 @@
 {
+  "(repeated)": [
+    {"sql":"\n    select c.conname as name, n.nspname as schema, r.relname as table,\n      (select array_agg(a.attname order by k.i) from unnest(c.conkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.num)::text[] as columns,\n      fn.nspname as referenced_schema, f.relname as referenced_table,\n      (select array_agg(a.attname order by k.i) from unnest(c.confkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num)::text[] as referenced_columns\n    from pg_constraint c\n    join pg_class r on r.oid = c.conrelid\n    join pg_namespace n on n.oid = r.relnamespace\n    join pg_class f on f.oid = c.confrelid\n    join pg_namespace fn on fn.oid = f.relnamespace\n    where c.contype = 'f' and c.conparentid = 0 and c.confdeltype in ('a', 'r')\n      and n.nspname not in ('pg_catalog', 'information_schema')\n    order by fn.nspname, f.relname, n.nspname, r.relname, c.conname","result":{"command":"SELECT","rowCount":0,"columns":[["name",19],["schema",19],["table",19],["columns",1009],["referenced_schema",19],["referenced_table",19],["referenced_columns",1009]],"rows":[]}}
+  ],
   "external file URLs > store an https URL as given, with no variants, and link it as it is": {
     "external file URLs > store an https URL as given, with no variants, and link it as it is#0": [
       {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
@@ -60,12 +63,14 @@
   },
   "trusted image hosts > name the hosts public providers link from and those the config adds in /meta": {
     "trusted image hosts > name the hosts public providers link from and those the config adds in /meta#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
+      {"repeated":0}
     ]
   },
   "trusted image hosts > leave them out of /meta when there are none": {
     "trusted image hosts > leave them out of /meta when there are none#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
+      {"repeated":0}
     ]
   }
 }

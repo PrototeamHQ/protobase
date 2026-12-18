@@ -22,6 +22,8 @@ import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
+import { blockingForeignKeys, type ForeignKey } from './blocking-constraints'
+import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
 export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
@@ -59,6 +61,8 @@ export type CallerMeta = {
   /** The caller's account page, at `/-/account`, when they are signed in, pruned as the pages are. */
   account?: PageModel
   permissions: Record<string, ResourcePermissions>
+  /** For the resources the caller may delete whose records foreign keys can keep from being deleted: what points at them. */
+  deleteBlockers?: Record<string, DeleteBlockers>
   /** The user menu with the resources the caller cannot see left out. */
   userMenu?: UserMenuModel
   /** For a visitor who is not signed in, the resources they cannot see whose view tells them what signing in gives. */
@@ -126,6 +130,16 @@ const modelsHash = (deps: Deps) => sha256Hex(stableJson(deps.registry.entries.ma
  */
 export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?: CallerMeta['relay']) => {
   const base = modelsHash(deps)
+  // The database's blocking foreign keys, read once on the first `/meta`: migrations run before a version serves, so
+  // they stay as read while it does. A read that fails is tried again on the next.
+  let foreignKeys: Promise<ForeignKey[]> | undefined
+  const blockingKeys = () => {
+    foreignKeys ??= blockingForeignKeys(deps.db).catch((error: unknown) => {
+      foreignKeys = undefined
+      throw error
+    })
+    return foreignKeys
+  }
 
   const forCaller = async (session: Session, preferred: readonly string[] = []) => {
     const accesses = await Promise.all(deps.registry.entries.map((entry) => requestAccess(deps, entry, session)))
@@ -173,6 +187,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const sources = sourcesFor(deps.sources, session.user.roles)
     const replica = deps.replica?.state()
     const documents = callerDocuments(deps, visible.filter(({ resolved }) => resolved.operations.read).map(({ entry }) => entry.name))
+    const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
+    const blockers = deletable.length > 0 ? deleteBlockers(await blockingKeys(), deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -189,6 +205,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
         delete: resolved.operations.delete,
         conditional: (['create', 'update', 'delete'] as const).filter((op) => resolved.operations[op] && (resolved.recordChecks.includes(op) || resolved.rowFilter[op] !== undefined || (full.parents?.length ?? 0) > 0)),
       } satisfies ResourcePermissions])),
+      ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers }),
       ...(signIn.length > 0 && { signIn }),
       ...(deps.userMenu && { userMenu: { items: deps.userMenu.items.filter(shown) } }),
       ...(bar && barItems.length > 0 && { bottomBar: { label: bar.label, items: barItems } }),

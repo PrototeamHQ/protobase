@@ -72,24 +72,24 @@ describe('user menu in /meta', () => {
 describe('bottom bar in /meta', () => {
   const floor = bottomBar({ label: 'Floor', roles: ['viewer', 'admin'] }, (m) => [m.resource('tasks', { label: 'Tasks' }), m.resource('billing', { label: 'Billing' })])
   const office = bottomBar({ label: 'Office', roles: ['clerk'] }, (m) => [m.resource('billing', { label: 'Billing' })])
-  const withBars = createAdmin({ resources: [tasks, billing], bottomBars: [floor, office], db, authenticate: testAuthenticator })
+  const withBars = () => createAdmin({ resources: [tasks, billing], bottomBars: [floor, office], db, authenticate: testAuthenticator })
 
   it('gives a caller the bar naming their active role, their first', async () => {
-    expect((await metaFor(withBars, 'admin')).bottomBar).toEqual({
+    expect((await metaFor(withBars(), 'admin')).bottomBar).toEqual({
       label: 'Floor',
       items: [{ kind: 'resource', resource: 'tasks', label: 'Tasks' }, { kind: 'resource', resource: 'billing', label: 'Billing' }],
     })
-    expect((await metaFor(withBars, 'viewer,clerk')).bottomBar.label).toBe('Floor')
-    expect(await metaFor(withBars, 'editor,admin')).not.toHaveProperty('bottomBar')
+    expect((await metaFor(withBars(), 'viewer,clerk')).bottomBar.label).toBe('Floor')
+    expect(await metaFor(withBars(), 'editor,admin')).not.toHaveProperty('bottomBar')
   })
 
   it('leaves out resources the caller cannot see, and the bar when none is left', async () => {
-    expect((await metaFor(withBars, 'viewer')).bottomBar.items).toEqual([{ kind: 'resource', resource: 'tasks', label: 'Tasks' }])
-    expect(await metaFor(withBars, 'clerk')).not.toHaveProperty('bottomBar')
+    expect((await metaFor(withBars(), 'viewer')).bottomBar.items).toEqual([{ kind: 'resource', resource: 'tasks', label: 'Tasks' }])
+    expect(await metaFor(withBars(), 'clerk')).not.toHaveProperty('bottomBar')
   })
 
   it('is absent for a caller whose roles no bar names', async () => {
-    expect(await metaFor(withBars, 'editor')).not.toHaveProperty('bottomBar')
+    expect(await metaFor(withBars(), 'editor')).not.toHaveProperty('bottomBar')
   })
 
   it('refuses unknown resources, unknown roles and shared roles at startup', () => {

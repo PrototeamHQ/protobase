@@ -9,6 +9,7 @@ import { useAdminMeta } from '../meta-gate'
 import { useAppAddress } from '../use-app-address'
 import { blockedDelete } from './blocked-delete'
 import { BulkDeleteDialog, ConfirmDeleteDialog, ConflictDialog, type BulkFailure } from './dialogs'
+import { DeleteTreeFlow } from './delete-tree-flow'
 import { text } from './messages'
 import { diffRecords, type FieldChange } from './record-diff'
 
@@ -17,6 +18,7 @@ export type DeleteTarget = { key: string; title: string; etag?: string; snapshot
 
 type Flow =
   | { kind: 'confirm'; target: DeleteTarget }
+  | { kind: 'tree'; target: DeleteTarget }
   | { kind: 'conflict'; target: DeleteTarget; changes: FieldChange[]; fresh: Record<string, unknown> }
   | { kind: 'bulk-confirm'; targets: DeleteTarget[]; settle: (left: DeleteTarget[] | Promise<DeleteTarget[]>) => void }
   | { kind: 'bulk-running'; done: number; total: number }
@@ -46,16 +48,16 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
   const [busy, setBusy] = useState(false)
   const noun = view?.names?.singular ?? humanize(model.name)
   const plural = view?.names?.plural ?? humanize(model.name)
-  const { resources, views } = useAdminMeta()
+  const { resources, views, deleteBlockers } = useAdminMeta()
   const { href, open } = useAppAddress()
 
   // A delete other records still point at names them, and links to them when it can filter their list by this record
   const blocked = (error: ApiError, target: DeleteTarget) =>
     error.blockedBy && blockedDelete({ blockedBy: error.blockedBy, resources, views, noun, ...(model.primaryKey.length === 1 && { key: target.key }) })
 
-  const refresh = () => {
-    for (const prefix of ['page', 'list', 'first-page', 'map']) void queryClient.invalidateQueries({ queryKey: [prefix, model.name] })
-    for (const prefix of ['facets', 'series', 'aggregate', 'histogram', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, model.name] })
+  const refresh = (resource = model.name) => {
+    for (const prefix of ['page', 'list', 'first-page', 'map']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
+    for (const prefix of ['facets', 'series', 'aggregate', 'histogram', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
   }
 
   /** Deletes with the given ETag (`*` for any version). Returns false after opening the conflict dialog on a 412. */
@@ -159,6 +161,17 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
   const dialogs: ReactNode = flow && (
     <>
       {flow.kind === 'confirm' && <ConfirmDeleteDialog title={flow.target.title} noun={noun} busy={busy} onCancel={close} onConfirm={() => void attempt(flow.target, flow.target.etag)} />}
+      {flow.kind === 'tree' && (
+        <DeleteTreeFlow
+          model={model}
+          recordKey={flow.target.key}
+          title={flow.target.title}
+          noun={noun}
+          deleteRecord={() => attempt(flow.target, flow.target.etag)}
+          refresh={refresh}
+          onClose={close}
+        />
+      )}
       {flow.kind === 'conflict' && (
         <ConflictDialog
           title={flow.target.title}
@@ -192,8 +205,14 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
 
   return {
     dialogs,
-    /** Soft-delete resources go straight through; others ask first. */
-    start: (target: DeleteTarget) => (model.softDelete ? attempt(target, target.etag) : setFlow({ kind: 'confirm', target })),
+    /**
+     * Soft-delete resources go straight through; others ask first, and one whose records foreign keys can keep from
+     * being deleted shows the records pointing at the record, to delete with it.
+     */
+    start: (target: DeleteTarget) => {
+      if (model.softDelete) return attempt(target, target.etag)
+      setFlow({ kind: deleteBlockers?.[model.name] ? 'tree' : 'confirm', target })
+    },
     /** Asks once, then resolves to the targets left: all of them when cancelled, those that failed once the run ends. */
     startBulk: (targets: DeleteTarget[]) => new Promise<DeleteTarget[]>((settle) => setFlow({ kind: 'bulk-confirm', targets, settle })),
   }

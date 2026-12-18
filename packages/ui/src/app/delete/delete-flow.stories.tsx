@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within, type Mock } from 'storybook/test'
 import { ApiError, PreconditionFailedError, type Client } from '@protobase/client'
 import { appPath, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { ApiProvider } from '../../data/api-provider'
@@ -22,7 +22,7 @@ const model = {
 
 const view = { resource: 'orders', names: { singular: 'Order', plural: 'Orders' }, fields: { number: { format: 'code' }, status: { valueLabels: { draft: 'Draft', confirmed: 'Confirmed' }, valueColors: { confirmed: 'blue' } } }, filters: [], layout: [], actions: [] } as unknown as ViewModel
 
-const lines = { name: 'order_lines', table: { schema: 'sales', name: 'order_lines' }, primaryKey: ['id'], fields: { id: field('id', 'uuid'), order_id: field('order_id', 'relation', { filterable: true, relation: { resource: 'orders', columns: ['order_id'] } }) } } as unknown as ResourceModel
+const lines = { name: 'order_lines', table: { schema: 'sales', name: 'order_lines' }, primaryKey: ['id'], fields: { id: field('id', 'uuid'), product: field('product', 'text'), order_id: field('order_id', 'relation', { filterable: true, relation: { resource: 'orders', columns: ['order_id'] } }) } } as unknown as ResourceModel
 const linesView = { resource: 'order_lines', names: { singular: 'Order line', plural: 'Order lines' }, fields: {}, filters: [], layout: [], actions: [] } as unknown as ViewModel
 
 // The app's `/meta`, which names the order lines that may keep an order from being deleted.
@@ -194,5 +194,73 @@ export const BulkDeleteLeavesTheFailedOrders: Story = {
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete 2' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Left: SO-2026-000001')
     expect(args.remove).toHaveBeenCalledWith('orders', 'o2', { etag: '*' })
+  },
+}
+
+// The same app where the order lines' foreign key keeps an order from being deleted, and the user may delete both
+const may = { read: true, create: true, update: true, delete: true, conditional: [] }
+const treeMeta: MetaData = { ...adminMeta, permissions: { orders: may, order_lines: may }, deleteBlockers: { orders: { pointing: [{ resource: 'order_lines', field: 'order_id' }] } } }
+const orderLines = [{ id: 'l1', product: 'Espresso beans', order_id: 'o1' }, { id: 'l2', product: 'Oat milk', order_id: 'o1' }]
+
+type TreeArgs = { remove: HarnessProps['remove']; list: (resource: string, params: { filter?: string }) => Promise<{ items: unknown[]; nextPageToken: string }> }
+
+const TreeHarness = () => {
+  const flow = useDeleteFlow({ model, view })
+  return (
+    <div className="p-6">
+      <Button onClick={() => void flow.start({ ...target, etag: '*' })}>Delete order</Button>
+      {flow.dialogs}
+    </div>
+  )
+}
+
+export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
+  args: {
+    remove: fn(async () => undefined),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: ({ remove, list }) => (
+    <Router initialUrl="/orders">
+      <MetaContext.Provider value={treeMeta}>
+        <ApiProvider client={{ remove, list } as unknown as Client}>
+          <ToastProvider>
+            <TreeHarness />
+          </ToastProvider>
+        </ApiProvider>
+      </MetaContext.Provider>
+    </Router>
+  ),
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
+    const shown = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
+    expect(await shown.findByRole('link', { name: /Espresso beans/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'order_lines', key: 'l1' }))
+    expect(args.list).toHaveBeenCalledWith('order_lines', expect.objectContaining({ filter: 'in(order_id, "o1")', fields: ['id', 'order_id'] }))
+    await userEvent.click(shown.getByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(shown.getByRole('button', { name: 'Delete 3 records' }))
+    await waitFor(() => expect(args.remove).toHaveBeenCalledTimes(3))
+    // The lines first, then the order itself
+    expect((args.remove as Mock<HarnessProps['remove']>).mock.calls.map(([resource, key]) => `${resource}/${key}`)).toEqual(['order_lines/l1', 'order_lines/l2', 'orders/o1'])
+    expect(await within(canvasElement).findByText('SO-2026-000001 deleted')).toBeInTheDocument()
+  },
+}
+
+export const NoPermissionForWhatPointsAtIt: StoryObj<TreeArgs> = {
+  args: { remove: fn(async () => undefined), list: fn(async () => ({ items: orderLines, nextPageToken: '' })) },
+  render: ({ remove, list }) => (
+    <Router initialUrl="/orders">
+      <MetaContext.Provider value={{ ...treeMeta, permissions: { orders: may, order_lines: { ...may, delete: false } } }}>
+        <ApiProvider client={{ remove, list } as unknown as Client}>
+          <ToastProvider>
+            <TreeHarness />
+          </ToastProvider>
+        </ApiProvider>
+      </MetaContext.Provider>
+    </Router>
+  ),
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
+    const shown = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
+    expect(shown.getByText(/You do not have sufficient permission to delete this record/)).toBeVisible()
+    expect(args.remove).not.toHaveBeenCalled()
   },
 }

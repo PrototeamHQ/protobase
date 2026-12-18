@@ -1,0 +1,110 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState, type ReactNode } from 'react'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { appPath } from '@protobase/schema'
+import { Router } from '../router'
+import type { TreeRecord } from './blocking-tree'
+import { DeleteTreeDialog, type DeleteTreeDialogProps, type TreeStage } from './delete-tree-dialog'
+
+const record = (resource: string, key: string, parent: string): TreeRecord => ({ id: `${resource}/${key}`, resource, key, parts: [key], parent })
+
+// A company's two orders, the first with two lines and the second with one, and a contact
+const records = [
+  record('orders', '1042', 'companies/12'),
+  record('orders', '1043', 'companies/12'),
+  record('contacts', '7', 'companies/12'),
+  record('order_lines', '1', 'orders/1042'),
+  record('order_lines', '2', 'orders/1042'),
+  record('order_lines', '3', 'orders/1043'),
+]
+const names: Record<string, string> = {
+  'orders/1042': 'SO-2026-001042',
+  'orders/1043': 'SO-2026-001043',
+  'contacts/7': 'Maria Jansen',
+  'order_lines/1': 'Espresso beans',
+  'order_lines/2': 'Oat milk',
+  'order_lines/3': 'Paper cups',
+}
+const singulars: Record<string, string> = { orders: 'Order', contacts: 'Contact', order_lines: 'Order line' }
+
+const dialog = (state: TreeStage, props: Partial<DeleteTreeDialogProps> = {}) => (
+  <DeleteTreeDialog
+    title="Acme Trading"
+    noun="Company"
+    rootId="companies/12"
+    state={state}
+    label={(shown) => names[shown.id] ?? shown.key}
+    singular={(resource) => singulars[resource] ?? resource}
+    onToggle={() => undefined}
+    onConfirm={() => undefined}
+    onClose={() => undefined}
+    {...props}
+  />
+)
+
+const page = (content: ReactNode) => (
+  <Router initialUrl="/companies/12">
+    <div className="h-screen bg-surface">{content}</div>
+  </Router>
+)
+
+// The tree with its checkboxes working, as the flow keeps them
+const Choosing = ({ onConfirm }: { onConfirm: () => void }) => {
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (ids: string[], on: boolean) => setChecked((current) => new Set(on ? [...current, ...ids] : [...current].filter((id) => !ids.includes(id))))
+  return dialog({ stage: 'choose', records, checked }, { onToggle: toggle, onConfirm })
+}
+
+const meta = { title: 'Delete/Tree', tags: ['play'], parameters: { layout: 'fullscreen' }, args: { onConfirm: fn() } } satisfies Meta<{ onConfirm: () => void }>
+export default meta
+type Story = StoryObj<{ onConfirm: () => void }>
+
+const opened = () => within(document.body).findByRole('dialog')
+
+export const Finding: Story = {
+  render: () => page(dialog({ stage: 'finding' })),
+  play: async () => {
+    expect(within(await opened()).getByText('Finding the records that point at it')).toBeVisible()
+  },
+}
+
+export const EveryBoxBeforeTheDelete: Story = {
+  render: ({ onConfirm }) => page(<Choosing onConfirm={onConfirm} />),
+  play: async ({ args }) => {
+    const shown = within(await opened())
+    expect(shown.getByRole('link', { name: /Espresso beans/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'order_lines', key: '1' }))
+    expect(shown.getByRole('link', { name: /Maria Jansen/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'contacts', key: '7' }))
+    const deleteAll = shown.getByRole('button', { name: 'Delete 7 records' })
+    expect(deleteAll).toBeDisabled()
+    await userEvent.click(shown.getByRole('checkbox', { name: 'Delete SO-2026-001042' }))
+    expect(deleteAll).toBeDisabled()
+    await userEvent.click(shown.getByRole('checkbox', { name: 'Select all' }))
+    expect(deleteAll).toBeEnabled()
+    await userEvent.click(deleteAll)
+    expect(args.onConfirm).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const NoPermission: Story = {
+  render: () => page(dialog({ stage: 'denied', reason: 'permission' })),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByText(/You do not have sufficient permission to delete this record/)).toBeVisible()
+    expect(shown.queryByRole('checkbox')).toBeNull()
+  },
+}
+
+export const CannotDeleteHere: Story = {
+  render: () => page(dialog({ stage: 'denied', reason: 'unsupported' })),
+}
+
+export const Deleting: Story = {
+  render: () => page(dialog({ stage: 'deleting', done: 4, total: 7 })),
+  play: async () => {
+    expect(within(await opened()).getByText('4 of 7 done')).toBeVisible()
+  },
+}
+
+export const StoppedPartway: Story = {
+  render: () => page(dialog({ stage: 'failed', done: 3, total: 7, message: 'You may not delete this order' })),
+}

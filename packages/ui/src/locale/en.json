@@ -837,7 +837,18 @@
     "couldNotDelete": "Could not delete {title}",
     "changedSinceLoaded": "Changed since the list loaded, so it was kept.",
     "stillPointAt": "{plural} still point at this <lower>{noun}</lower>.",
-    "show": "Show <lower>{plural}</lower>"
+    "show": "Show <lower>{plural}</lower>",
+    "treeTitle": "Delete {title} and the records that point at it?",
+    "treeDescription": "These records point at this <lower>{noun}</lower>, so they are deleted first, the deepest first. This cannot be undone. Check each one to confirm.",
+    "findingRecords": "Finding the records that point at it",
+    "couldNotFind": "Could not find the records that point at it.",
+    "selectAll": "Select all",
+    "include": "Delete {title}",
+    "deleteRecords": "Delete {count, plural, one {# record} other {# records}}",
+    "noPermission": "You do not have sufficient permission to delete this record: other records point at it that you may not delete.",
+    "cannotDeleteHere": "Other records point at it that cannot be deleted from here, so this record cannot be deleted.",
+    "deletedUntil": "Deleted {done} of {total}, then: {message}",
+    "close": "Close"
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",
