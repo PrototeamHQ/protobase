@@ -18,8 +18,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The releases URL on loopback, on a plain socket so it runs on the JVM and on a device alike: answers
- * `GET /releases/<id>?href=` from what a test puts in `answers`, one request per connection, and records each asked.
+ * An app's origin on loopback, its release base, on a plain socket so it runs on the JVM and on a device alike: answers
+ * `GET /<path>` from what a test puts in `answers` by the decoded path, one request per connection, and records each
+ * path asked.
  */
 final class ReleaseServer implements AutoCloseable {
 
@@ -56,12 +57,11 @@ final class ReleaseServer implements AutoCloseable {
         for (String header = in.readLine(); header != null && !header.isEmpty(); header = in.readLine()) {}
         OutputStream out = client.getOutputStream();
         String target = line == null ? "" : line.split(" ")[1];
-        int query = target.indexOf("?href=");
-        if (!target.startsWith("/releases/") || query < 0) {
+        if (!target.startsWith("/") || target.contains("?")) {
             respond(out, "404 Not Found", "", null);
             return;
         }
-        String key = target.substring("/releases/".length(), query) + "?" + decode(target.substring(query + "?href=".length()));
+        String key = decode(target.substring(1));
         asked.add(key);
         if (redirect != null) {
             respond(out, "302 Found", "Location: " + redirect + "\r\n", null);
@@ -79,23 +79,20 @@ final class ReleaseServer implements AutoCloseable {
         out.flush();
     }
 
+    // A path's percent-encoding decoded, `+` kept, as a static host maps it to a file.
     private static String decode(String value) throws UnsupportedEncodingException {
-        return URLDecoder.decode(value, "UTF-8");
+        return URLDecoder.decode(value.replace("+", "%2B"), "UTF-8");
     }
 
     String url() {
-        return "http://127.0.0.1:" + socket.getLocalPort() + "/releases";
+        return "http://127.0.0.1:" + socket.getLocalPort();
     }
 
-    /** Serves `release` under `id`, as the server serves it under its own. */
-    void serve(TestRelease release, String id) {
-        answers.put(id + "?" + ReleaseStatement.FILE, release.statement);
-        answers.put(id + "?" + ReleaseManifest.FILE, release.manifest);
-        for (Map.Entry<String, byte[]> file : release.files.entrySet()) answers.put(id + "?" + file.getKey(), file.getValue());
-    }
-
+    /** Serves `release` as an app's origin serves the files its build wrote: release.json and each file at its path. */
     void serve(TestRelease release) {
-        serve(release, release.bundleId);
+        answers.clear();
+        answers.put(ReleaseStatement.FILE, release.statement);
+        answers.putAll(release.files);
     }
 
     @Override

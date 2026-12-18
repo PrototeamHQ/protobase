@@ -1,29 +1,29 @@
 import Foundation
 
-/** Where a download takes a release's files from: `releasesUrl/<id>?href=<file>`, at most `limit` bytes, in chunks. */
+/** Where a download takes a release's files from: `<base>/<href>`, at most `limit` bytes, in chunks. */
 protocol ReleaseSource {
-    func fetch(bundleId: String, href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws
+    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws
 }
 
 /** A release could not be fetched: the connection failed or timed out. */
 struct ReleaseFetchFailed: Error {}
 
 /**
- * Fetches a release's file from the app's own releases URL over a session of its own, with no cache or cookies: only a
- * 200 of the releases URL itself is an answer, a redirect is never followed, and the transfer stops the moment it
+ * Fetches a release's file from the app's release base over a session of its own, with no cache or cookies: only a
+ * 200 of the file's address itself is an answer, a redirect is never followed, and the transfer stops the moment it
  * passes its limit. Blocks its caller, which must not be the main thread, until the file is in or refused.
  */
 final class ReleaseFetch: ReleaseSource {
     private static let requestTimeout: TimeInterval = 30
     private static let resourceTimeout: TimeInterval = 600
-    // RFC 3986's unreserved characters; every other byte of an href is percent-encoded, a space as %20.
+    // RFC 3986's unreserved characters; every other byte of an href's segment is percent-encoded, a space as %20.
     private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
-    private let releasesUrl: String
+    private let base: String
     private let configuration: URLSessionConfiguration
 
-    init(releasesUrl: String, configuration: URLSessionConfiguration = .ephemeral) {
-        self.releasesUrl = releasesUrl
+    init(base: String, configuration: URLSessionConfiguration = .ephemeral) {
+        self.base = base
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieStorage = nil
@@ -33,13 +33,18 @@ final class ReleaseFetch: ReleaseSource {
         self.configuration = configuration
     }
 
-    func url(bundleId: String, href: String) -> URL? {
-        guard let query = href.addingPercentEncoding(withAllowedCharacters: Self.unreserved) else { return nil }
-        return URL(string: releasesUrl + "/" + bundleId + "?href=" + query)
+    /** The address of the file `href` under the base, each segment percent-encoded. */
+    func url(href: String) -> URL? {
+        var path = ""
+        for segment in href.split(separator: "/", omittingEmptySubsequences: false) {
+            guard let encoded = String(segment).addingPercentEncoding(withAllowedCharacters: Self.unreserved) else { return nil }
+            path += "/" + encoded
+        }
+        return URL(string: base + path)
     }
 
-    func fetch(bundleId: String, href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
-        guard let url = url(bundleId: bundleId, href: href) else { throw BundleRefused("its \(href) has no address") }
+    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
+        guard let url = url(href: href) else { throw BundleRefused("its \(href) has no address") }
         let transfer = Transfer(href: href, limit: limit, sink: sink)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1

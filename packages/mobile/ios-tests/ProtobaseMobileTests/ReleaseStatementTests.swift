@@ -3,56 +3,68 @@ import XCTest
 
 final class ReleaseStatementTests: XCTestCase {
     private let key = TestKey.rsa()
-    private let binary = ReleaseBinary(appId: TestRelease.appId, fingerprint: TestRelease.fingerprint, shellVersion: TestRelease.shellVersion)
+    private let binary = ReleaseBinary(appId: TestRelease.appId, fingerprint: TestRelease.fingerprint)
     private lazy var pinned = ReleaseKey.parse(key.pem)!
 
     private func verify(_ release: TestRelease) -> String? {
-        refusal { try binary.accept(ReleaseStatement.verify(release.statement, bundleId: release.bundleId, key: pinned)) }
+        refusal { try binary.accept(ReleaseStatement.verify(release.statement, key: pinned)) }
     }
 
-    private func release(order: [Int64] = [2000], appId: String = TestRelease.appId, fingerprint: String = TestRelease.fingerprint, shellVersion: String = TestRelease.shellVersion) -> TestRelease {
-        TestRelease.make(["index.html": bytes("a")], order: order, key: key, appId: appId, fingerprint: fingerprint, shellVersion: shellVersion)
+    private func release(order: Int64 = 2000, appId: String = TestRelease.appId, fingerprint: String = TestRelease.fingerprint) -> TestRelease {
+        TestRelease.make(["index.html": bytes("a")], order: order, key: key, appId: appId, fingerprint: fingerprint)
     }
 
-    func testTakesWhatTheServersComposeReleaseSigned() throws {
+    func testTakesWhatTheBuildsComposeReleaseSigned() throws {
         let key = ReleaseKey.parse(ServerReleaseFixture.publicKey)!
-        let statement = try ReleaseStatement.verify(ServerReleaseFixture.file(ReleaseStatement.file), bundleId: ServerReleaseFixture.bundleId, key: key)
+        let file = ServerReleaseFixture.file(ReleaseStatement.file)
+        let statement = try ReleaseStatement.verify(file, bundleId: ServerReleaseFixture.bundleId, key: key)
+        XCTAssertEqual(statement.id, ServerReleaseFixture.bundleId)
         XCTAssertEqual(statement.order, ServerReleaseFixture.order)
-        XCTAssertEqual(statement.manifest, Sha256.of(ServerReleaseFixture.file(ReleaseManifest.file)))
-        let binary = ReleaseBinary(appId: ServerReleaseFixture.appId, fingerprint: ServerReleaseFixture.fingerprint, shellVersion: ServerReleaseFixture.shellVersion)
+        XCTAssertEqual(statement.manifest.items.map(\.href), ["assets/app.js", "index.html"])
+        for item in statement.manifest.items {
+            let content = ServerReleaseFixture.file(item.href)
+            XCTAssertEqual(item.checksum, Sha256.of(content))
+            XCTAssertEqual(item.size, Int64(content.count))
+        }
+        let binary = ReleaseBinary(appId: ServerReleaseFixture.appId, fingerprint: ServerReleaseFixture.fingerprint)
         XCTAssertNoThrow(try binary.accept(statement))
     }
 
-    func testTakesAReleaseOfThisBinary() {
-        XCTAssertNil(verify(release()))
+    func testTakesAReleaseOfThisBinaryNamedByItsBytes() throws {
+        let release = release()
+        XCTAssertNil(verify(release))
+        XCTAssertEqual(try ReleaseStatement.verify(release.statement, key: pinned).id, release.bundleId)
+        XCTAssertEqual(try ReleaseStatement.verify(release.statement, key: pinned).bytes, release.statement)
     }
 
-    // Security case 1: the id names the pinned key, the signature is another key's.
+    // Security case 1.
     func testRefusesAStatementSignedWithAnotherKey() {
-        let forged = TestRelease.make(["index.html": bytes("a")], order: [2000], key: key, signer: TestKey.rsa())
+        let forged = TestRelease.make(["index.html": bytes("a")], order: 2000, key: key, signer: TestKey.rsa())
         XCTAssertEqual(verify(forged), "its statement is not signed with the app's key")
-        let other = TestKey.rsa()
-        let foreign = TestRelease.make(["index.html": bytes("a")], order: [2000], key: other)
-        XCTAssertEqual(verify(foreign), "its id does not name its statement and the app's key")
     }
 
     func testRefusesAStatementUnderAnotherId() {
         let a = release()
-        let b = release(order: [3000])
-        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(a.statement, bundleId: b.bundleId, key: pinned) }, "its id does not name its statement and the app's key")
+        let b = release(order: 3000)
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(a.statement, bundleId: b.bundleId, key: pinned) }, "its id does not name its statement")
     }
 
     func testRefusesAPayloadChangedAfterSigning() {
-        let changed = TestRelease.make(["index.html": bytes("a")], order: [2000], key: key, payload: { signed in
+        let changed = TestRelease.make(["index.html": bytes("a")], order: 2000, key: key, payload: { signed in
             Data(String(decoding: signed, as: UTF8.self).replacingOccurrences(of: "2000", with: "9000").utf8)
         })
         // Signed over the original payload, carrying the changed one.
         XCTAssertEqual(verify(changed), "its statement is not signed with the app's key")
     }
 
+    func testRefusesAStatementWithoutASignature() {
+        let payload = try! JSONSerialization.data(withJSONObject: ["manifest": [] as [Any], "order": 2000, "appId": TestRelease.appId, "fingerprint": TestRelease.fingerprint])
+        let statement = try! JSONSerialization.data(withJSONObject: ["payload": Hex.encode(payload)])
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, key: pinned) }, "its statement is malformed")
+    }
+
     func testRefusesAPayloadThatSaysMoreOrLessOrOtherTypes() {
-        let manifest = Sha256.of(bytes("[]"))
-        let base: [String: Any] = ["manifest": manifest, "order": [2000], "appId": TestRelease.appId, "fingerprint": TestRelease.fingerprint, "shellVersion": TestRelease.shellVersion]
+        let base: [String: Any] = ["manifest": [] as [Any], "order": 2000, "appId": TestRelease.appId, "fingerprint": TestRelease.fingerprint]
         var cases: [(String, [String: Any])] = []
         var extra = base
         extra["channel"] = "beta"
@@ -60,21 +72,24 @@ final class ReleaseStatementTests: XCTestCase {
         var missing = base
         missing["order"] = nil
         cases.append(("its statement does not say exactly what binds it", missing))
-        for order: Any in [[true], [1.5], [-1], [], Array(repeating: 1, count: 9), "2000"] {
+        for order: Any in [true, 1.5, -1, 0, [2000], "2000"] {
             var bad = base
             bad["order"] = order
             cases.append(("its statement names no order", bad))
         }
-        var badManifest = base
-        badManifest["manifest"] = manifest.uppercased()
-        cases.append(("its statement names no manifest hash", badManifest))
-        var badVersion = base
-        badVersion["shellVersion"] = "1.0"
-        cases.append(("its statement names no shell version", badVersion))
+        var hashManifest = base
+        hashManifest["manifest"] = Sha256.of(bytes("[]"))
+        cases.append(("its statement names no manifest", hashManifest))
+        var badFingerprint = base
+        badFingerprint["fingerprint"] = TestRelease.fingerprint.uppercased()
+        cases.append(("its statement names no fingerprint", badFingerprint))
+        var noApp = base
+        noApp["appId"] = ""
+        cases.append(("its statement names no app", noApp))
         for (reason, fields) in cases {
             let payload = try! JSONSerialization.data(withJSONObject: fields)
             let statement = TestRelease.statementOf(payload, key: key)
-            XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, bundleId: TestRelease.idOf(statement, key), key: pinned) }, reason, "\(fields)")
+            XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, key: pinned) }, reason, "\(fields)")
         }
     }
 
@@ -88,20 +103,8 @@ final class ReleaseStatementTests: XCTestCase {
         XCTAssertEqual(verify(release(fingerprint: "fedcba9876543210")), "it is a release for another binary")
     }
 
-    // Security case 4.
-    func testTakesOnlyAServerWhoseApiTheShellWorksWith() {
-        XCTAssertEqual(verify(release(shellVersion: "0.58.0")), "it is a release for another shell version")
-        XCTAssertEqual(verify(release(shellVersion: "1.57.1")), "it is a release for another shell version")
-        XCTAssertNil(verify(release(shellVersion: "0.57.9")))
-        let one = ReleaseBinary(appId: TestRelease.appId, fingerprint: TestRelease.fingerprint, shellVersion: "1.2.0")
-        for (version, accepted) in [("1.3.0", true), ("1.0.0", true), ("2.2.0", false), ("0.2.0", false)] {
-            let statement = try! ReleaseStatement.verify(release(shellVersion: version).statement, bundleId: release(shellVersion: version).bundleId, key: pinned)
-            XCTAssertEqual(refusal { try one.accept(statement) } == nil, accepted, version)
-        }
-    }
-
     func testRefusesAStatementThatIsTooLarge() {
         let statement = Data(count: ReleaseStatement.maxBytes + 1)
-        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, bundleId: "x", key: pinned) }, "its statement is too large")
+        XCTAssertEqual(refusal { _ = try ReleaseStatement.verify(statement, key: pinned) }, "its statement is too large")
     }
 }

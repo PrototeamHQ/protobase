@@ -31,37 +31,32 @@ public final class HostedReleases {
     private let lock = NSLock()
 
     private let guarded: LiveUpdateGuard
-    private let asking: ReleaseAsking
     private let state: HostedReleaseState
     private let builtInFiles: URL
 
     /**
-     * The updater of the files in `builtInFiles`, the binary's own with the manifest beside them, taking releases by
+     * The updater of the files in `builtInFiles`, the binary's own, taking releases by
      * `settings`, or why it cannot. `name` is one path component naming this set of files.
      */
     public static func make(_ settings: HostedReleaseSettings, builtInFiles: URL, name: String = "shell", appId: String? = Bundle.main.bundleIdentifier) -> Result<HostedReleases, LoadRefusal> {
         guard BundlesFolder.isBundleIdShape(name) else { return .failure(LoadRefusal("HostedReleases needs a name of letters, digits, - and _")) }
-        let pins = LiveUpdatePins.make(releasesUrl: settings.releasesUrl, publicKey: settings.publicKey, fingerprint: settings.fingerprint, shellVersion: settings.shellVersion, builtInOrder: settings.builtInOrder, appId: appId)
-        return pins.flatMap { pins in
-            guard let query = ReleaseQuery(apiOrigin: settings.apiOrigin, binary: pins.binary) else { return .failure(LoadRefusal("HostedReleases' apiOrigin makes no address")) }
-            return .success(HostedReleases(pins: pins, asking: query, source: ReleaseFetch(releasesUrl: pins.releasesUrl), builtInFiles: builtInFiles, storage: .app(name)))
-        }
+        let pins = LiveUpdatePins.make(releaseBase: settings.releaseBase, publicKey: settings.publicKey, fingerprint: settings.fingerprint, builtInOrder: settings.builtInOrder, appId: appId)
+        return pins.map { HostedReleases(pins: $0, source: ReleaseFetch(base: $0.releaseBase), builtInFiles: builtInFiles, storage: .app(name)) }
     }
 
-    init(pins: LiveUpdatePins, asking: ReleaseAsking, source: ReleaseSource, builtInFiles: URL, storage: Storage) {
+    init(pins: LiveUpdatePins, source: ReleaseSource, builtInFiles: URL, storage: Storage) {
         let state = HostedReleaseState(defaults: storage.defaults)
         self.state = state
-        self.asking = asking
         self.builtInFiles = builtInFiles
         let bundles = storage.bundles
         guarded = LiveUpdateGuard(pins: pins, environment: LiveUpdateGuard.Environment(
             bundles: bundles,
             downloads: storage.downloads,
-            builtInFiles: builtInFiles.path,
             defaults: storage.defaults,
             currentPath: { state.current.map { bundles + "/" + $0 } },
             nextPath: { state.next.map { bundles + "/" + $0 } },
-            source: source))
+            source: source,
+            budget: nil))
         guarded.clearDownloads()
         locked { start() }
     }
@@ -77,7 +72,7 @@ public final class HostedReleases {
     }
 
     /**
-     * Asks the server for a release and, when it names a new one, downloads it, checks it and sets it next, in the
+     * Takes the release the base serves and, when it is a new one, downloads it, checks it and sets it next, in the
      * background; `done` gets what happened, on the main queue. A check while one runs waits for it and for its `done`,
      * so a release reported ready is still there while `done` runs.
      */
@@ -108,10 +103,10 @@ public final class HostedReleases {
     }
 
     private func run() -> HostedCheck {
-        let (current, next) = locked { (state.current, state.next) }
-        guard let id = SwapDecision.take(asking.answer(), current: current, next: next) else { return .unchanged }
         do {
-            try guarded.download(id)
+            let id = try guarded.download()
+            let (current, next) = locked { (state.current, state.next) }
+            if id == current || id == next { return .unchanged }
             try locked {
                 try guarded.setNext(id) { state.next = id }
                 prune()
@@ -140,7 +135,7 @@ public final class HostedReleases {
     // Whether release `id` passes its check and is newer than the binary's own files.
     private func holds(_ id: String) -> Bool {
         let statement = try? BundleCheck.check(guarded.environment.bundles + "/" + id, bundleId: id, key: guarded.pins.key, binary: guarded.pins.binary)
-        return statement.map { ReleaseOrder.compare($0.order, guarded.pins.builtInOrder) > 0 } ?? false
+        return statement.map { $0.order > guarded.pins.builtInOrder } ?? false
     }
 
     // Deletes every release folder but the current and next one.

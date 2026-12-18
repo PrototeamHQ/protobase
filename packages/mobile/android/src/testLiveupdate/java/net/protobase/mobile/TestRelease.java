@@ -12,13 +12,12 @@ import java.security.Signature;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** A release as the server's composeRelease makes one, signed with a test key, to serve or to lay out as a bundle. */
+/** A release as `protobase build` writes one, signed with a test key, to serve or to lay out as a bundle. */
 final class TestRelease {
 
     static final String APP_ID = "com.example.shop";
     static final String FINGERPRINT = "0123456789abcdef";
-    static final String SHELL = "0.14.2";
-    static final ReleaseBinary BINARY = new ReleaseBinary(APP_ID, FINGERPRINT, SHELL);
+    static final ReleaseBinary BINARY = new ReleaseBinary(APP_ID, FINGERPRINT);
 
     static KeyPair newKey() {
         try {
@@ -32,13 +31,11 @@ final class TestRelease {
 
     final String bundleId;
     final byte[] statement;
-    final byte[] manifest;
     final Map<String, byte[]> files;
 
-    private TestRelease(String bundleId, byte[] statement, byte[] manifest, Map<String, byte[]> files) {
-        this.bundleId = bundleId;
+    private TestRelease(byte[] statement, Map<String, byte[]> files) {
+        this.bundleId = Sha256.of(statement).substring(0, 16);
         this.statement = statement;
-        this.manifest = manifest;
         this.files = files;
     }
 
@@ -48,43 +45,49 @@ final class TestRelease {
         return files;
     }
 
-    static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files) {
-        return of(key, order, files, APP_ID);
+    static TestRelease of(KeyPair key, long order, Map<String, byte[]> files) {
+        return of(key, order, files, manifestOf(files), APP_ID, FINGERPRINT);
     }
 
-    static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, String appId) {
-        return of(key, order, files, manifestOf(files), appId, FINGERPRINT, SHELL);
+    /** A release of the app `appId`, for this binary otherwise, as a test app on a device has its own id. */
+    static TestRelease of(KeyPair key, long order, Map<String, byte[]> files, String appId) {
+        return of(key, order, files, manifestOf(files), appId, FINGERPRINT);
     }
 
-    static byte[] manifestOf(Map<String, byte[]> files) {
+    /** The manifest of `files`, as composeRelease lists them. */
+    static String manifestOf(Map<String, byte[]> files) {
         StringBuilder items = new StringBuilder("[");
         for (Map.Entry<String, byte[]> file : files.entrySet()) {
             if (items.length() > 1) items.append(',');
             items.append("{\"href\":").append(quote(file.getKey())).append(",\"checksum\":\"").append(Sha256.of(file.getValue())).append("\",\"sizeInBytes\":").append(file.getValue().length).append('}');
         }
-        return items.append(']').toString().getBytes(StandardCharsets.UTF_8);
+        return items.append(']').toString();
     }
 
-    static TestRelease of(KeyPair key, long[] order, Map<String, byte[]> files, byte[] manifest, String appId, String fingerprint, String shell) {
-        String payload = "{\"manifest\":\"" + Sha256.of(manifest) + "\",\"order\":[" + ReleaseOrder.format(order) + "],\"appId\":" + quote(appId) + ",\"fingerprint\":" + quote(fingerprint) + ",\"shellVersion\":" + quote(shell) + "}";
-        return signed(key, payload.getBytes(StandardCharsets.UTF_8), manifest, files);
+    static TestRelease of(KeyPair key, long order, Map<String, byte[]> files, String manifest, String appId, String fingerprint) {
+        return signed(key, payload(manifest, order, appId, fingerprint), files);
     }
 
-    /** A statement whose payload is `payload` exactly, signed with the context line as the server signs it. */
-    static TestRelease signed(KeyPair key, byte[] payload, byte[] manifest, Map<String, byte[]> files) {
+    static String payload(String manifest, long order, String appId, String fingerprint) {
+        return "{\"manifest\":" + manifest + ",\"order\":" + order + ",\"appId\":" + quote(appId) + ",\"fingerprint\":" + quote(fingerprint) + "}";
+    }
+
+    /** A statement whose payload is `payload` exactly, signed with the context line as the build signs it. */
+    static TestRelease signed(KeyPair key, String payload, Map<String, byte[]> files) {
+        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
         byte[] context = "protobase-mobile-release\n".getBytes(StandardCharsets.UTF_8);
-        byte[] signed = new byte[context.length + payload.length];
+        byte[] signed = new byte[context.length + bytes.length];
         System.arraycopy(context, 0, signed, 0, context.length);
-        System.arraycopy(payload, 0, signed, context.length, payload.length);
-        return withStatement(key, statementOf(payload, sign(key.getPrivate(), signed)), manifest, files);
+        System.arraycopy(bytes, 0, signed, context.length, bytes.length);
+        return withStatement(statementOf(bytes, sign(key.getPrivate(), signed)), files);
     }
 
     static byte[] statementOf(byte[] payload, byte[] signature) {
         return ("{\"payload\":\"" + Hex.encode(payload) + "\",\"signature\":\"" + Hex.encode(signature) + "\"}").getBytes(StandardCharsets.UTF_8);
     }
 
-    static TestRelease withStatement(KeyPair key, byte[] statement, byte[] manifest, Map<String, byte[]> files) {
-        return new TestRelease(Sha256.of(statement, key.getPublic().getEncoded()).substring(0, 16), statement, manifest, files);
+    static TestRelease withStatement(byte[] statement, Map<String, byte[]> files) {
+        return new TestRelease(statement, files);
     }
 
     // A JSON string of `text`, which in these tests holds no control character.
@@ -112,7 +115,6 @@ final class TestRelease {
         File dir = new File(root, id);
         for (Map.Entry<String, byte[]> file : files.entrySet()) write(new File(dir, file.getKey()), file.getValue());
         write(new File(dir, ReleaseStatement.FILE), statement);
-        write(new File(dir, ReleaseManifest.FILE), manifest);
         return dir;
     }
 

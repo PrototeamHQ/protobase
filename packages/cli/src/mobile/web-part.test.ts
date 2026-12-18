@@ -2,8 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createHash } from 'node:crypto'
-import { releaseManifestFile } from '@protobase/schema/internal'
 import { manifestFile } from '../bundle/manifest'
 import { buildWebPart, placeholderWebPart } from './web-part'
 import { bundleManifest as manifest } from './web-build-fixture'
@@ -15,7 +13,7 @@ describe('buildWebPart', () => {
   let ws = ''
   afterEach(() => rmSync(ws, { recursive: true, force: true }))
 
-  it('keeps only the bundle\'s public files as built, with their manifest, and removes the bundle', async () => {
+  it('keeps only the bundle\'s public files as built, and removes the bundle', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
     const build = async ({ outDir }: { outDir: string }) => {
       mkdirSync(path.join(outDir, 'node_modules', 'x'), { recursive: true })
@@ -28,14 +26,9 @@ describe('buildWebPart', () => {
     }
     mkdirSync(path.join(ws, 'web'))
     writeFileSync(path.join(ws, 'web', 'stale.js'), '')
-    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: [1_800_000_000_000, 0] })
-    expect(files(path.join(ws, 'web')).sort()).toEqual(['assets/a.js', releaseManifestFile, 'index.html'])
-    const index = readFileSync(path.join(ws, 'web', 'index.html'))
-    expect(index.toString()).toBe('<!doctype html><head></head>')
-    expect(JSON.parse(readFileSync(path.join(ws, 'web', releaseManifestFile), 'utf8'))).toEqual([
-      { href: 'assets/a.js', checksum: createHash('sha256').update('').digest('hex'), sizeInBytes: 0 },
-      { href: 'index.html', checksum: createHash('sha256').update(index).digest('hex'), sizeInBytes: index.byteLength },
-    ])
+    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: 1_800_000_000_000 })
+    expect(files(path.join(ws, 'web')).sort()).toEqual(['assets/a.js', 'index.html'])
+    expect(readFileSync(path.join(ws, 'web', 'index.html'), 'utf8')).toBe('<!doctype html><head></head>')
     expect(existsSync(path.join(ws, 'bundle'))).toBe(false)
   })
 

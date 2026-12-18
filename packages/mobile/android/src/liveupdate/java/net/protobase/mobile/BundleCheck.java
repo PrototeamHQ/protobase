@@ -7,9 +7,9 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Checks a bundle folder on disk before the app runs it: its statement names its id and is signed with the app's key
- * for this binary, its manifest is the one the statement names, every file it lists is there with its checksum and
- * size, and the folder holds nothing else, no link either.
+ * Checks a bundle folder on disk before the app runs it: its statement, `release.json`, names its id and is signed
+ * with the app's key for this binary, every file its manifest lists is there with its checksum and size, and the
+ * folder holds nothing else, no link either.
  */
 final class BundleCheck {
 
@@ -20,10 +20,10 @@ final class BundleCheck {
             if (!dir.isDirectory() || BundleRemoval.isLink(dir)) throw new BundleRefused("it is no bundle folder");
             ReleaseStatement statement = ReleaseStatement.verify(Bounded.read(new File(dir, ReleaseStatement.FILE), ReleaseStatement.MAX_BYTES, "its statement"), bundleId, key);
             binary.accept(statement);
-            ReleaseManifest manifest = ReleaseManifest.verify(Bounded.read(new File(dir, ReleaseManifest.FILE), ReleaseManifest.MAX_BYTES, "its manifest"), statement, dir);
+            ReleaseManifest manifest = statement.manifest;
+            manifest.checkInside(dir);
             Set<String> expected = new HashSet<>();
             expected.add(ReleaseStatement.FILE);
-            expected.add(ReleaseManifest.FILE);
             for (ReleaseManifest.Item item : manifest.items) expected.add(item.href);
             walk(dir, "", expected, new int[] { expected.size() * 2 });
             for (ReleaseManifest.Item item : manifest.items) {

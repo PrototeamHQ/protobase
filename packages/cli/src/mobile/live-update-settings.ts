@@ -1,17 +1,18 @@
-import { mobileReleasesPath } from '@protobase/schema/internal'
-import { formatReleaseOrder } from '@protobase/server/mobile-release'
 import { updaterPublicKey } from './public-key'
 
-/** What the live updater's guard is given beyond the binary's fingerprint and shell version. */
-export type LiveUpdateSettings = { publicKey: string; builtInOrder: string; releasesUrl: string }
+/**
+ * What the live updater's guard is given: the key the app's releases are signed with, the order of its own files, as
+ * text, and the release base, the app's own origin, which serves its release.json and files.
+ */
+export type LiveUpdateSettings = { publicKey: string; builtInOrder: string; releaseBase: string }
 
 export type LiveUpdateInput = {
   /** `mobile.publicKey`, checked. */
   publicKey?: string
-  /** The order of the app's own files, `undefined` when their bundle names no build time. */
-  builtInOrder?: number[]
+  /** The order of the app's own files, their bundle's build time, `undefined` when it names none. */
+  builtInOrder?: number
   apiOrigin: string
-  /** In `ios dev` and `android dev` the app opens protobase dev, which serves no release. */
+  /** In `ios dev` and `android dev` the app opens protobase dev, whose files have no release. */
   live: boolean
 }
 
@@ -32,5 +33,5 @@ export const liveUpdateSettings = ({ publicKey, builtInOrder, apiOrigin, live }:
   if (publicKey === undefined) return { note: 'the app does not update itself: set mobile.publicKey to the public key protobase mobile keys prints' }
   if (!builtInOrder) return { note: "the app does not update itself: its files name no build time, so it could not refuse a release older than them" }
   if (!ownOrigin(apiOrigin)) return { note: `the app does not update itself: it takes releases over https only, or http to this device, not from ${apiOrigin}` }
-  return { settings: { publicKey: updaterPublicKey(publicKey), builtInOrder: formatReleaseOrder(builtInOrder), releasesUrl: `${apiOrigin}${mobileReleasesPath}` } }
+  return { settings: { publicKey: updaterPublicKey(publicKey), builtInOrder: String(builtInOrder), releaseBase: apiOrigin } }
 }

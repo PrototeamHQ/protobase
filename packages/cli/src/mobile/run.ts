@@ -10,7 +10,6 @@ import { capacitorConfig, writeCapacitorConfig } from './capacitor-config'
 import { childEnv, envFileKeys, projectEnvFiles } from './child-env'
 import { runChild, type RunChild } from './child-process'
 import { deviceAppName } from './device-app-name'
-import { protobaseVersion } from '../version/version'
 import { appIcon } from './app-icon'
 import { generatePlatform } from './generate'
 import { hasGoogleServices, missingGoogleServices } from './google-services'
@@ -96,7 +95,7 @@ export const prepare = async ({ projectDir, platform, api, extensions, live, rel
   if (liveUpdate.note) process.stderr.write(`note: ${liveUpdate.note}\n`)
   // An iOS store release registers with production APNs, every other iOS build with the sandbox.
   const apnsEnvironment: ApnsEnvironment | undefined = push && platform === 'ios' ? (release ? 'production' : 'sandbox') : undefined
-  const config = { appId: mobile.appId, appName, fingerprint, shellVersion: protobaseVersion, plugins, allowances, apiOrigin: url.origin, platform, ...(release && { release }), ...(push && { push }), ...(apnsEnvironment && { apnsEnvironment }) }
+  const config = { appId: mobile.appId, appName, fingerprint, plugins, allowances, apiOrigin: url.origin, platform, ...(release && { release }), ...(push && { push }), ...(apnsEnvironment && { apnsEnvironment }) }
   await writeCapacitorConfig(ws, capacitorConfig({ ...config, ...(liveUpdate.settings && { liveUpdate: liveUpdate.settings }) }))
   const cap = capacitorRunner(ws, env, run)
   await generatePlatform(ws, platform, { ...allowances, splash, ...(ownSplash && { splashImage: ownSplash }), ...(icon && { icon }), ...(push && platform === 'android' && { googleServicesFrom: projectDir }), ...(apnsEnvironment && { apnsEnvironment }) }, cap)

@@ -3,7 +3,7 @@ import XCTest
 
 final class BundleCheckTests: XCTestCase {
     private let app = TestApp()
-    private lazy var release = TestRelease.make(["index.html": bytes("<p>1</p>"), "assets/app.js": bytes("1")], order: [2000], key: app.key)
+    private lazy var release = TestRelease.make(["index.html": bytes("<p>1</p>"), "assets/app.js": bytes("1")], order: 2000, key: app.key)
     private lazy var dir = app.bundle(release.bundleId)
 
     override func setUp() {
@@ -56,7 +56,7 @@ final class BundleCheckTests: XCTestCase {
     }
 
     func testRefusesAFolderUnderAnotherId() {
-        let other = TestRelease.make(["index.html": bytes("2")], order: [3000], key: app.key)
-        XCTAssertEqual(refusal { _ = try BundleCheck.check(dir, bundleId: other.bundleId, key: app.pins.key, binary: app.pins.binary) }, "its id does not name its statement and the app's key")
+        let other = TestRelease.make(["index.html": bytes("2")], order: 3000, key: app.key)
+        XCTAssertEqual(refusal { _ = try BundleCheck.check(dir, bundleId: other.bundleId, key: app.pins.key, binary: app.pins.binary) }, "its id does not name its statement")
     }
 }

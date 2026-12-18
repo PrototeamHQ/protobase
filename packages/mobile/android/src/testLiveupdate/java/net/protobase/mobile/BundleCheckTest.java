@@ -1,7 +1,7 @@
 package net.protobase.mobile;
 
 import static net.protobase.mobile.Refusals.refused;
-import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -33,14 +33,14 @@ public class BundleCheckTest {
 
     @Test
     public void takesABundleBoundToItsIdTheKeyAndThisBinary() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 6, 0 }, FILES);
+        TestRelease release = TestRelease.of(KEY, 6, FILES);
         release.layOut(root);
-        assertArrayEquals(new long[] { 6, 0 }, check(release).order);
+        assertEquals(6, check(release).order);
     }
 
     @Test
     public void refusesAFileWhoseBytesAreNotTheManifests() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES);
+        TestRelease release = TestRelease.of(KEY, 1, FILES);
         File dir = release.layOut(root);
         TestRelease.write(new File(dir, "assets/a.js"), "evil");
         refused("its assets/a.js is not the file its manifest names", () -> check(release));
@@ -50,7 +50,7 @@ public class BundleCheckTest {
 
     @Test
     public void refusesTwoFilesSwappedBetweenHrefs() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files("assets/a.js", "aaa", "assets/b.js", "bbb"));
+        TestRelease release = TestRelease.of(KEY, 1, TestRelease.files("assets/a.js", "aaa", "assets/b.js", "bbb"));
         File dir = release.layOut(root);
         TestRelease.write(new File(dir, "assets/a.js"), "bbb");
         TestRelease.write(new File(dir, "assets/b.js"), "aaa");
@@ -59,7 +59,7 @@ public class BundleCheckTest {
 
     @Test
     public void refusesAFileItsManifestDoesNotList() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES);
+        TestRelease release = TestRelease.of(KEY, 1, FILES);
         File dir = release.layOut(root);
         TestRelease.write(new File(dir, "assets/planted.js"), "evil()");
         refused("holds assets/planted.js, which its manifest does not list", () -> check(release));
@@ -67,14 +67,14 @@ public class BundleCheckTest {
 
     @Test
     public void refusesAListedFileThatIsMissing() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES);
+        TestRelease release = TestRelease.of(KEY, 1, FILES);
         new File(release.layOut(root), "assets/b.js").delete();
         refused("it lacks assets/b.js", () -> check(release));
     }
 
     @Test
     public void refusesALinkInTheFolder() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES);
+        TestRelease release = TestRelease.of(KEY, 1, FILES);
         File dir = release.layOut(root);
         File outside = temp.newFile("outside.js");
         Files.write(outside.toPath(), "a()".getBytes());
@@ -92,8 +92,8 @@ public class BundleCheckTest {
     @Test
     public void refusesAManifestWithAnAbsoluteOrClimbingHref() throws Exception {
         for (String href : new String[] { "/data/local/tmp/x.js", "../x.js" }) {
-            byte[] manifest = ("[{\"href\":\"" + href + "\",\"checksum\":\"" + Sha256.of(new byte[0]) + "\",\"sizeInBytes\":0}]").getBytes();
-            TestRelease release = TestRelease.of(KEY, new long[] { 1 }, TestRelease.files(), manifest, TestRelease.APP_ID, TestRelease.FINGERPRINT, TestRelease.SHELL);
+            String manifest = "[{\"href\":\"" + href + "\",\"checksum\":\"" + Sha256.of(new byte[0]) + "\",\"sizeInBytes\":0}]";
+            TestRelease release = TestRelease.of(KEY, 1, TestRelease.files(), manifest, TestRelease.APP_ID, TestRelease.FINGERPRINT);
             release.layOut(root);
             refused("outside its folder", () -> check(release));
         }
@@ -101,27 +101,23 @@ public class BundleCheckTest {
 
     @Test
     public void refusesAnOlderReleaseLaidOutUnderAnotherId() throws Exception {
-        TestRelease older = TestRelease.of(KEY, new long[] { 1 }, FILES);
-        TestRelease newer = TestRelease.of(KEY, new long[] { 2 }, FILES);
+        TestRelease older = TestRelease.of(KEY, 1, FILES);
+        TestRelease newer = TestRelease.of(KEY, 2, FILES);
         older.layOut(root, newer.bundleId);
         refused("its id does not name", () -> check(newer));
     }
 
     @Test
     public void refusesABundleForAnotherBinary() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES, "[]".getBytes(), TestRelease.APP_ID, "fedcba9876543210", TestRelease.SHELL);
+        TestRelease release = TestRelease.of(KEY, 1, FILES, TestRelease.manifestOf(FILES), TestRelease.APP_ID, "fedcba9876543210");
         release.layOut(root);
         refused("another binary", () -> check(release));
     }
 
     @Test
-    public void refusesABundleWithoutItsStatementOrManifestOrWithAMalformedOne() throws Exception {
-        TestRelease release = TestRelease.of(KEY, new long[] { 1 }, FILES);
+    public void refusesABundleWithoutItsStatement() throws Exception {
+        TestRelease release = TestRelease.of(KEY, 1, FILES);
         File dir = release.layOut(root);
-        new File(dir, ReleaseManifest.FILE).delete();
-        refused("its manifest is missing", () -> check(release));
-        TestRelease.write(new File(dir, ReleaseManifest.FILE), "not json");
-        refused("its manifest is not the one its statement names", () -> check(release));
         new File(dir, ReleaseStatement.FILE).delete();
         refused("its statement is missing", () -> check(release));
         refused("it is no bundle folder", () -> BundleCheck.check(new File(root, "0000000000000000"), "0000000000000000", KEY.getPublic(), TestRelease.BINARY));

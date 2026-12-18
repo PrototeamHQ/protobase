@@ -49,35 +49,31 @@ enum TestDer {
     }
 }
 
-/** A release as the server composes it (packages/server/src/mobile-release): its id and every file it serves. */
+/** A release as `protobase build` composes it (packages/server/src/mobile-release): its id and every file it serves. */
 struct TestRelease {
     static let appId = "net.protobase.test"
     static let fingerprint = "0123456789abcdef"
-    static let shellVersion = "0.57.1"
 
     let bundleId: String
     var served: [String: Data]
 
     var statement: Data { served[ReleaseStatement.file]! }
-    var manifest: Data { served[ReleaseManifest.file]! }
 
     /**
-     * The release of `files` signed with `key`; `manifest` and `payload` stand in for what the server would write,
-     * and `signer` signs in place of `key`, whose SPKI still goes into the id.
+     * The release of `files` signed with `key`; `manifest` and `payload` stand in for what the build would write, and
+     * `signer` signs in place of `key`.
      */
     static func make(
-        _ files: [String: Data], order: [Int64], key: TestKey, appId: String = appId, fingerprint: String = fingerprint, shellVersion: String = shellVersion,
-        manifest: Data? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
+        _ files: [String: Data], order: Int64, key: TestKey, appId: String = appId, fingerprint: String = fingerprint,
+        manifest: [[String: Any]]? = nil, payload: ((Data) -> Data)? = nil, signer: TestKey? = nil
     ) -> TestRelease {
-        let manifest = manifest ?? manifestOf(files)
-        let fields: [String: Any] = ["manifest": Sha256.of(manifest), "order": order, "appId": appId, "fingerprint": fingerprint, "shellVersion": shellVersion]
+        let fields: [String: Any] = ["manifest": manifest ?? manifestOf(files), "order": order, "appId": appId, "fingerprint": fingerprint]
         let signedPayload = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
         // `payload` changes what the statement carries, not what was signed.
         let statement = statementOf(payload?(signedPayload) ?? signedPayload, key: signer ?? key, signed: signedPayload)
         var served = files
-        served[ReleaseManifest.file] = manifest
         served[ReleaseStatement.file] = statement
-        return TestRelease(bundleId: idOf(statement, key), served: served)
+        return TestRelease(bundleId: idOf(statement), served: served)
     }
 
     static func statementOf(_ payload: Data, key: TestKey, signed: Data? = nil) -> Data {
@@ -85,31 +81,27 @@ struct TestRelease {
         return try! JSONSerialization.data(withJSONObject: ["payload": Hex.encode(payload), "signature": Hex.encode(signature)], options: [.sortedKeys])
     }
 
-    static func idOf(_ statement: Data, _ key: TestKey) -> String {
-        String(Sha256.of(statement, key.spki).prefix(16))
+    static func idOf(_ statement: Data) -> String {
+        String(Sha256.of(statement).prefix(16))
     }
 
-    static func manifestOf(_ files: [String: Data]) -> Data {
-        manifestOf(entries: files.keys.sorted().map { ["href": $0, "checksum": Sha256.of(files[$0]!), "sizeInBytes": files[$0]!.count] })
-    }
-
-    static func manifestOf(entries: [[String: Any]]) -> Data {
-        try! JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys])
+    static func manifestOf(_ files: [String: Data]) -> [[String: Any]] {
+        files.keys.sorted().map { ["href": $0, "checksum": Sha256.of(files[$0]!), "sizeInBytes": files[$0]!.count] }
     }
 }
 
-/** Serves releases from memory as the releases URL would, recording every file asked for. */
+/** Serves a release from memory as the app's origin would, its statement and files by href, recording every request. */
 final class FakeSource: ReleaseSource {
-    var releases: [String: [String: Data]] = [:]
+    var files: [String: Data] = [:]
     private(set) var requests: [String] = []
 
     func serve(_ release: TestRelease) {
-        releases[release.bundleId] = release.served
+        files = release.served
     }
 
-    func fetch(bundleId: String, href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
-        requests.append(bundleId + "?href=" + href)
-        guard let data = releases[bundleId]?[href] else { throw BundleRefused("the server answered 404 for \(href)") }
+    func fetch(href: String, limit: Int64, into sink: @escaping (Data) throws -> Void) throws {
+        requests.append(href)
+        guard let data = files[href] else { throw BundleRefused("the server answered 404 for \(href)") }
         if Int64(data.count) > limit { throw BundleRefused("its \(href) is larger than \(limit) bytes") }
         // In small chunks, as a network would hand them over.
         var at = 0
@@ -120,9 +112,8 @@ final class FakeSource: ReleaseSource {
         }
     }
 
-    /** The hrefs asked for of release `bundleId`. */
-    func hrefs(_ bundleId: String) -> [String] {
-        requests.filter { $0.hasPrefix(bundleId + "?href=") }.map { String($0.dropFirst(bundleId.count + 6)) }
+    func clearRequests() {
+        requests = []
     }
 }
 
@@ -132,6 +123,7 @@ final class TestApp {
     let defaults: UserDefaults
     private let suite = "live-update-tests-" + UUID().uuidString
     let source = FakeSource()
+    let budget = DownloadBudget(limit: 3)
     let key: TestKey
     var currentPath: String?
     var nextPath: String?
@@ -139,12 +131,10 @@ final class TestApp {
 
     var bundles: String { root + "/Library/NoCloud/ionic_built_snapshots" }
     var downloads: String { root + "/Library/NoCloud/protobase_live_update_downloads" }
-    var builtInFiles: String { root + "/App.app/public" }
 
     init(key: TestKey = TestKey.rsa()) {
         self.key = key
         defaults = UserDefaults(suiteName: suite)!
-        try! FileManager.default.createDirectory(atPath: builtInFiles, withIntermediateDirectories: true)
         try! FileManager.default.createDirectory(atPath: bundles, withIntermediateDirectories: true)
     }
 
@@ -156,8 +146,7 @@ final class TestApp {
     var settings: LiveUpdateSettings {
         LiveUpdateSettings(
             autoUpdateStrategy: "none", autoDeleteBundles: true, autoBlockRolledBackBundles: true, readyTimeout: 30000,
-            releasesUrl: "https://api.example.com/api/mobile/releases", publicKey: key.pem, fingerprint: TestRelease.fingerprint,
-            shellVersion: TestRelease.shellVersion, builtInOrder: builtInOrder)
+            releaseBase: "https://shop.example.com", publicKey: key.pem, fingerprint: TestRelease.fingerprint, builtInOrder: builtInOrder)
     }
 
     var pins: LiveUpdatePins {
@@ -166,8 +155,8 @@ final class TestApp {
 
     func environment(_ pins: LiveUpdatePins) -> LiveUpdateGuard.Environment {
         LiveUpdateGuard.Environment(
-            bundles: bundles, downloads: downloads, builtInFiles: builtInFiles, defaults: defaults,
-            currentPath: { [unowned self] in currentPath }, nextPath: { [unowned self] in nextPath }, source: source)
+            bundles: bundles, downloads: downloads, defaults: defaults,
+            currentPath: { [unowned self] in currentPath }, nextPath: { [unowned self] in nextPath }, source: source, budget: budget)
     }
 
     /** A guard as the app makes one at its start. */
@@ -176,13 +165,8 @@ final class TestApp {
         return LiveUpdateGuard(pins: pins, environment: environment(pins))
     }
 
-    /** The binary's own files, with the manifest the CLI writes beside them. */
-    func buildIn(_ files: [String: Data]) {
-        for (href, data) in files { write(builtInFiles + "/" + href, data) }
-        write(builtInFiles + "/" + ReleaseManifest.file, TestRelease.manifestOf(files))
-    }
-
-    func release(_ files: [String: Data], order: [Int64]) -> TestRelease {
+    /** The release of `files`, which the origin serves from now on. */
+    func release(_ files: [String: Data], order: Int64) -> TestRelease {
         let release = TestRelease.make(files, order: order, key: key)
         source.serve(release)
         return release

@@ -8,9 +8,11 @@ import Capacitor
  * script reaches; page script's input never reaches the stock code, which gets a new call with what the guard built.
  *
  * - The methods the shell needs that take no input get none.
- * - downloadBundle takes only a manifest from the app's own releases URL, `releasesUrl + "/" + bundleId`, and the guard
- *   downloads it itself (LiveUpdateGuard, ReleaseDownload), bound by the release's statement to the id, the pinned
- *   `publicKey`, this binary and its order. A few per run of the app (DownloadBudget).
+ * - downloadBundle takes no input: the guard takes the release the app's release base, `releaseBase`, serves
+ *   (LiveUpdateGuard, ReleaseDownload), its statement `<base>/release.json` checked against the pinned `publicKey`, this
+ *   binary and its order, and resolves with `{ bundleId }`, the release's id, which the page passes to setNextBundle.
+ *   A release it holds already it names without a download; any other it downloads itself, a few per run of the app
+ *   (DownloadBudget).
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, and neither takes a bundle the
  *   stock code blocked after rolling it back (BlockedBundles), which it checks only in the refused sync().
  * - setNextBundle takes an id naming a bundle (BundlesFolder.isBundleId), checks it on disk (BundleCheck) and takes it
@@ -56,17 +58,16 @@ public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
         self.stock = stock
     }
 
-    // Where the stock code keeps bundles and the next one (LiveUpdate.swift, bundlesDirectory and defaultServerPathKey)
-    // and Capacitor its built-in files (CAPBridgeViewController.swift, the `public` folder of the app's bundle).
+    // Where the stock code keeps bundles and the next one (LiveUpdate.swift, bundlesDirectory and defaultServerPathKey).
     private func appEnvironment(_ pins: LiveUpdatePins) -> LiveUpdateGuard.Environment {
         LiveUpdateGuard.Environment(
             bundles: BundlesFolder.path,
             downloads: NSHomeDirectory() + "/Library/NoCloud/protobase_live_update_downloads",
-            builtInFiles: Bundle.main.bundlePath + "/public",
             defaults: .standard,
             currentPath: { [weak self] in self?.serverBasePath() },
             nextPath: { KeyValueStore.standard["serverBasePath", as: String.self] },
-            source: ReleaseFetch(releasesUrl: pins.releasesUrl))
+            source: ReleaseFetch(base: pins.releaseBase),
+            budget: .shared)
     }
 
     private func serverBasePath() -> String? {
@@ -90,17 +91,15 @@ public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
     // Guarded
 
     @objc func downloadBundle(_ call: CAPPluginCall) {
-        guard stock != nil, let guarded, let bundleId = LiveUpdateDownload.bundleId(call.options, releasesUrl: guarded.pins.releasesUrl) else { return refuse(call) }
-        if guarded.isBlocked(bundleId) { return call.reject("LiveUpdate.downloadBundle refused release \(bundleId): it was rolled back") }
-        guard DownloadBudget.shared.take() else { return call.reject("LiveUpdate.downloadBundle was called too often in this run of the app") }
+        guard stock != nil, let guarded else { return refuse(call) }
         Self.downloads.async {
             do {
-                try guarded.download(bundleId)
-                call.resolve()
+                let bundleId = try guarded.download()
+                call.resolve(["bundleId": bundleId])
             } catch let refused as BundleRefused {
-                call.reject("LiveUpdate.downloadBundle refused release \(bundleId): \(refused.reason)")
+                call.reject("LiveUpdate.downloadBundle refused the release: \(refused.reason)")
             } catch {
-                call.reject("LiveUpdate.downloadBundle could not download release \(bundleId)")
+                call.reject("LiveUpdate.downloadBundle could not download the release")
             }
         }
     }

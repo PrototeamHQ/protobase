@@ -1,35 +1,30 @@
-import type { MobileReleaseAnswer } from '@protobase/schema/internal'
 import type { NativeBridge } from '../native-auth-fetch'
 import type { NativeSplash } from '../native-splash'
-import { swapDecision } from './swap-decision'
 
 /** The native bridge the live updater calls, with the error type a plugin rejects with (`window.Capacitor.Exception`). */
 export type LiveUpdateBridge = Pick<NativeBridge, 'nativePromise'> & { Exception: abstract new (...args: never[]) => Error }
 
 export type LiveUpdaterInput = {
   bridge: LiveUpdateBridge
-  /** The server's answer, `undefined` when it gave none (see `checkRelease`). */
-  check: () => Promise<MobileReleaseAnswer | undefined>
-  /** `<api origin>/api/mobile/releases`, which the guard takes a release from only. */
-  releasesUrl: string
   /** The native splash, shown over the page while it reloads into a release; none in a binary without it. */
   splash?: NativeSplash
 }
 
-// The id a getCurrentBundle or getNextBundle answer names, null for the app's own files.
+// The id a downloadBundle, getCurrentBundle or getNextBundle answer names, null for none or the app's own files.
 const bundleIdOf = (result: unknown) => {
   const id = typeof result === 'object' && result !== null ? (result as { bundleId?: unknown }).bundleId : undefined
   return typeof id === 'string' ? id : null
 }
 
 /**
- * The app's side of the live updater, through Protobase's guarded LiveUpdate plugin, which checks every release
- * itself. `ready()` tells the plugin the files the app runs started; `check()` asks the server and takes a new release
- * for the next cold start, one check at a time; `applyNext(beforeReload)` reloads into a release already taken, telling
- * whether it did. None of it shows anything: a release the guard refuses, or a call that fails, leaves the app on the
- * files it runs.
+ * The app's side of the live updater, through Protobase's guarded LiveUpdate plugin, which fetches and checks every
+ * release itself. `ready()` tells the plugin the files the app runs started; `check()` has the plugin take the release
+ * the app's origin serves, its release.json, and sets it for the next cold start when the app neither runs it nor runs
+ * it next, one check at a time; `applyNext(beforeReload)` reloads into a release already taken, telling whether it
+ * did. None of it shows anything: a release the guard refuses, or a call that fails, leaves the app on the files it
+ * runs.
  */
-export const createLiveUpdater = ({ bridge, check, releasesUrl, splash }: LiveUpdaterInput) => {
+export const createLiveUpdater = ({ bridge, splash }: LiveUpdaterInput) => {
   const call = (method: string, options: object = {}) => bridge.nativePromise('LiveUpdate', method, options)
   const refused = (error: unknown) => error instanceof bridge.Exception
 
@@ -44,17 +39,15 @@ export const createLiveUpdater = ({ bridge, check, releasesUrl, splash }: LiveUp
     }
   }
 
-  const take = async (bundleId: string) => {
-    await call('downloadBundle', { bundleId, url: `${releasesUrl}/${bundleId}`, artifactType: 'manifest' })
-    await call('setNextBundle', { bundleId })
-  }
-
+  // The guard answers with the id of the release the origin serves, which it holds: downloaded now, or before when it
+  // is the same release.
   const run = () =>
     unlessRefused(async () => {
-      const [answer, current, next] = await Promise.all([check(), call('getCurrentBundle'), call('getNextBundle')])
-      const swap = swapDecision({ answer, current: bundleIdOf(current), next: bundleIdOf(next) })
-      if (swap.kind === 'none') return
-      await take(swap.bundleId)
+      const served = bundleIdOf(await call('downloadBundle'))
+      if (served === null) return
+      const [current, next] = await Promise.all([call('getCurrentBundle'), call('getNextBundle')])
+      if (served === bundleIdOf(current) || served === bundleIdOf(next)) return
+      await call('setNextBundle', { bundleId: served })
     }, undefined)
 
   // The plugin's reload runs the next bundle under the same rollback as a cold start: the release must call ready().
