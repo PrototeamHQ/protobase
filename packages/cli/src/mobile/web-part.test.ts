@@ -15,7 +15,7 @@ describe('buildWebPart', () => {
   let ws = ''
   afterEach(() => rmSync(ws, { recursive: true, force: true }))
 
-  it('keeps only the bundle\'s public files, its index.html naming the API, with their manifest, and removes the bundle', async () => {
+  it('keeps only the bundle\'s public files as built, with their manifest, and removes the bundle', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
     const build = async ({ outDir }: { outDir: string }) => {
       mkdirSync(path.join(outDir, 'node_modules', 'x'), { recursive: true })
@@ -23,15 +23,15 @@ describe('buildWebPart', () => {
       mkdirSync(path.join(outDir, 'public', 'assets'), { recursive: true })
       writeFileSync(path.join(outDir, 'protobase.config.js'), 'export const secret = 1')
       writeFileSync(path.join(outDir, 'node_modules', 'x', 'index.js'), '')
-      writeFileSync(path.join(outDir, 'public', 'index.html'), '<head></head>')
+      writeFileSync(path.join(outDir, 'public', 'index.html'), '<!doctype html><head></head>')
       writeFileSync(path.join(outDir, 'public', 'assets', 'a.js'), '')
     }
     mkdirSync(path.join(ws, 'web'))
     writeFileSync(path.join(ws, 'web', 'stale.js'), '')
-    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], apiOrigin: 'https://api.example.com', build })).toEqual({ builtInOrder: [1_800_000_000_000, 0] })
+    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: [1_800_000_000_000, 0] })
     expect(files(path.join(ws, 'web')).sort()).toEqual(['assets/a.js', releaseManifestFile, 'index.html'])
     const index = readFileSync(path.join(ws, 'web', 'index.html'))
-    expect(index.toString()).toBe('<head><meta name="protobase-api-origin" content="https://api.example.com"></head>')
+    expect(index.toString()).toBe('<!doctype html><head></head>')
     expect(JSON.parse(readFileSync(path.join(ws, 'web', releaseManifestFile), 'utf8'))).toEqual([
       { href: 'assets/a.js', checksum: createHash('sha256').update('').digest('hex'), sizeInBytes: 0 },
       { href: 'index.html', checksum: createHash('sha256').update(index).digest('hex'), sizeInBytes: index.byteLength },
@@ -44,9 +44,19 @@ describe('buildWebPart', () => {
     const build = async ({ outDir }: { outDir: string }) => {
       mkdirSync(path.join(outDir, 'public'), { recursive: true })
       writeFileSync(path.join(outDir, manifestFile), JSON.stringify(manifest({})))
-      writeFileSync(path.join(outDir, 'public', 'index.html'), '<head></head>')
+      writeFileSync(path.join(outDir, 'public', 'index.html'), '<!doctype html><head></head>')
     }
-    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], apiOrigin: 'https://api.example.com', build })).toEqual({ builtInOrder: undefined })
+    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: undefined })
+  })
+
+  it('refuses a page the app cannot name its API origin in', async () => {
+    ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
+    const build = async ({ outDir }: { outDir: string }) => {
+      mkdirSync(path.join(outDir, 'public'), { recursive: true })
+      writeFileSync(path.join(outDir, manifestFile), JSON.stringify(manifest({})))
+      writeFileSync(path.join(outDir, 'public', 'index.html'), '<!-- </head> --><!doctype html><head></head>')
+    }
+    await expect(buildWebPart({ projectDir: '/project', ws, extensions: [], build })).rejects.toThrow('The app cannot name its API origin: the app\'s index.html does not start with <!doctype html>')
   })
 
   it('stands in a page for a live run', async () => {

@@ -65,12 +65,12 @@ describe('createServeApp with a mobile section', () => {
   beforeAll(async () => {
     publicDir = await mkdtemp(path.join(tmpdir(), 'protobase-public-'))
     await mkdir(path.join(publicDir, 'assets'))
-    await writeFile(path.join(publicDir, 'index.html'), '<head><title>admin</title></head>')
+    await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><head><title>admin</title></head>')
     await writeFile(path.join(publicDir, 'assets/app-1a2b.js'), 'export {}')
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
-  it("serves the site's files to the updater, its page naming the API origin, each file with its checksum", async () => {
+  it("serves the site's files to the updater as built, each file with its checksum", async () => {
     const native = { '@capacitor/core': '8.5.3' }
     const site = { publicDir, spa: 'index.html', api: ['/api'], native }
     const release = await servedRelease({ site, mobile: { appId: 'com.example.shop' }, issuer: 'https://shop.example.com', serverVersion: '0.14.2' })
@@ -85,6 +85,6 @@ describe('createServeApp with a mobile section', () => {
       return body.toString()
     }
     expect(JSON.parse(await file('capawesome-live-update-manifest.json')).map((item: { href: string }) => item.href)).toEqual(['assets/app-1a2b.js', 'index.html'])
-    expect(await file('index.html')).toBe('<head><title>admin</title><meta name="protobase-api-origin" content="https://shop.example.com"></head>')
+    expect(await file('index.html')).toBe('<!doctype html><head><title>admin</title></head>')
   })
 })

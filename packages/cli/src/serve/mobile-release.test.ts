@@ -23,7 +23,7 @@ describe('servedRelease', () => {
   let publicDir: string
   beforeAll(async () => {
     publicDir = await mkdtemp(path.join(tmpdir(), 'protobase-release-'))
-    await writeFile(path.join(publicDir, 'index.html'), '<head></head>')
+    await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><head></head>')
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
@@ -31,11 +31,11 @@ describe('servedRelease', () => {
   const site = () => ({ publicDir, spa: 'index.html', api: ['/api'], native })
   const mobile = { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.0' } }
 
-  it("runs on binaries of the site's native packages and the project's plugins, its page naming the API origin", async () => {
+  it("runs on binaries of the site's native packages and the project's plugins, its page as built", async () => {
     const release = await servedRelease({ site: site(), mobile, issuer: 'https://shop.example.com', serverVersion })
     expect(release?.fingerprint).toBe(nativeFingerprint(native, mobile.plugins))
     expect(release?.origin).toBe('https://shop.example.com')
-    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toContain('content="https://shop.example.com"')
+    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toBe('<!doctype html><head></head>')
   })
 
   it('runs on binaries with native push when the app has notifications()', async () => {
@@ -49,6 +49,15 @@ describe('servedRelease', () => {
     expect(await servedRelease({ mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
     expect(await servedRelease({ site: { publicDir, spa: 'index.html', api: ['/api'] }, mobile, issuer: 'https://shop.example.com', serverVersion })).toBeUndefined()
     expect(await servedRelease({ site: site(), mobile, issuer: 'http://shop.example.com', serverVersion })).toBeUndefined()
+  })
+
+  it('is none, saying why, for a page the app cannot name its API origin in', async () => {
+    const headless = await mkdtemp(path.join(tmpdir(), 'protobase-release-'))
+    await writeFile(path.join(headless, 'index.html'), '<head><!-- </head> --></head>')
+    const warnings: string[] = []
+    expect(await servedRelease({ site: { ...site(), publicDir: headless }, mobile, issuer: 'https://shop.example.com', serverVersion, onWarning: (message) => warnings.push(message) })).toBeUndefined()
+    expect(warnings).toEqual([expect.stringMatching(/^The mobile app gets no live update: .*does not start with <!doctype html>/)])
+    await rm(headless, { recursive: true, force: true })
   })
 
   const statement = (release?: { files: Map<string, { content: Uint8Array }> }) => {

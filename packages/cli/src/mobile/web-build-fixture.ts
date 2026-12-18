@@ -21,5 +21,5 @@ export const fakeWebBuild =
   async ({ outDir }: { outDir: string }) => {
     mkdirSync(path.join(outDir, 'public'), { recursive: true })
     writeFileSync(path.join(outDir, manifestFile), JSON.stringify(bundleManifest(time)))
-    writeFileSync(path.join(outDir, 'public', 'index.html'), '<head></head>')
+    writeFileSync(path.join(outDir, 'public', 'index.html'), '<!doctype html><head></head>')
   }

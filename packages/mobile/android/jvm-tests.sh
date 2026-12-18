@@ -18,6 +18,7 @@ trap 'rm -rf "$out"' EXIT
 guard="$here/src/liveupdate/java/net/protobase/mobile"
 javac -d "$out" -cp "$classpath" \
   "$here/src/main/java/net/protobase/mobile/BundlesFolder.java" \
+  "$here/src/main/java/net/protobase/mobile/ApiOriginMeta.java" \
   "$here/src/testLiveupdate/jvm/android/content/Context.java" \
   $(ls "$guard"/*.java | grep -v GuardedLiveUpdate.java) \
   "$here"/src/testLiveupdate/java/net/protobase/mobile/*.java
