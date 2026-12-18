@@ -14,10 +14,10 @@ import WebKit
 enum PageApiOrigin {
     /** The page `html` with the meta of `apiOrigin`, or `html` itself without an origin or a `</head>`. */
     static func page(_ html: Data, apiOrigin: String?) -> Data {
-        guard let apiOrigin, !apiOrigin.isEmpty, let text = String(data: html, encoding: .utf8) else { return html }
-        guard let at = text.range(of: "</head>") else { return html }
-        let meta = #"<meta name="protobase-api-origin" content=""# + escaped(apiOrigin) + #"">"#
-        return Data((text[..<at.lowerBound] + meta + text[at.lowerBound...]).utf8)
+        // Over the page's bytes, so every other byte stays as it is, whatever the page's encoding.
+        guard let apiOrigin, !apiOrigin.isEmpty, let at = html.range(of: Data("</head>".utf8)) else { return html }
+        let meta = Data((#"<meta name="protobase-api-origin" content=""# + escaped(apiOrigin) + #"">"#).utf8)
+        return html[..<at.lowerBound] + meta + html[at.lowerBound...]
     }
 
     /** `value` as a double-quoted attribute's text. */

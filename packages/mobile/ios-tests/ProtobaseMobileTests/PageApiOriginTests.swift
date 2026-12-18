@@ -37,6 +37,12 @@ final class PageApiOriginTests: XCTestCase {
         XCTAssertEqual(page("<head>é</head>"), "<head>é\(meta)</head>")
     }
 
+    // Bytes that are no UTF-8 stay as they are, and the page still gets the meta.
+    func testKeepsEveryOtherByteOfAPageThatIsNoUtf8() {
+        let notText = Data([0x3c, 0x68, 0x65, 0x61, 0x64, 0x3e, 0xff, 0x3c, 0x2f, 0x68, 0x65, 0x61, 0x64, 0x3e])
+        XCTAssertEqual(PageApiOrigin.page(notText, apiOrigin: origin), Data([0x3c, 0x68, 0x65, 0x61, 0x64, 0x3e, 0xff]) + Data(meta.utf8) + Data("</head>".utf8))
+    }
+
     func testEscapesTheOriginAsAnAttribute() {
         XCTAssertEqual(page("<head></head>", apiOrigin: #"https://a.example/"><script>x</script>&'"#),
                        #"<head><meta name="protobase-api-origin" content="https://a.example/&quot;&gt;&lt;script&gt;x&lt;/script&gt;&amp;&#39;"></head>"#)
@@ -54,8 +60,6 @@ final class PageApiOriginTests: XCTestCase {
         }
         XCTAssertEqual(page("<head></head>", apiOrigin: nil), "<head></head>")
         XCTAssertEqual(page("<head></head>", apiOrigin: ""), "<head></head>")
-        let notText = Data([0x3c, 0x68, 0x65, 0x61, 0x64, 0x3e, 0xff, 0x3c, 0x2f, 0x68, 0x65, 0x61, 0x64, 0x3e])
-        XCTAssertEqual(PageApiOrigin.page(notText, apiOrigin: origin), notText)
     }
 
     // The page is the index.html Capacitor answers the root and every route without an extension with.
