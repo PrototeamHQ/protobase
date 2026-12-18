@@ -3,10 +3,11 @@ name: release
 # Every push to main is released when it holds a fix, feature or breaking change: every check passes on main, the
 # pushed commits follow Conventional Commits, then scripts/release.mjs tags the pushed commit vx.y.z, without a commit
 # to main, the tag is pushed with a GitHub release, and the packages are published to npm and the images to GitHub's
-# registry at the tag's version, which scripts/stamp-version.mjs writes into the package.json files in the runner. Run
+# registry at the tag's version, which scripts/stamp-version.mjs writes into the package.json files in the runner, and
+# the shell's signed release for host apps is attached to the GitHub release. Run
 # by hand without a tag, it releases main's head as a push does: a push made with GITHUB_TOKEN, such as an auto-merge,
 # starts no workflow, but a dispatch always does. Run by hand with a tag, it publishes the packages at that existing
-# tag, skipping versions npm already has, and the images, to repeat a missed publish. See
+# tag, skipping versions npm already has, the images and the shell release, to repeat a missed publish. See
 # docs/website/src/content/docs/reference/versioning.md.
 on:
   push:
@@ -335,6 +336,42 @@ jobs:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
         run: node scripts/wait-for-npm.mjs "$TAG"
 
+  # The shell host apps take as a live update (docs/website/src/content/docs/guides/mobile-app.md#in-a-host-apps-own-views),
+  # attached to the tag's GitHub release: the shell of the @protobase/ui npm serves at the tag's version with its
+  # release.json, signed with PROTOBASE_SHELL_SIGNING_KEY and ordered by the tagged commit's time
+  # (scripts/shell-release), as a tar.gz of fixed timestamps, owners and order, and the key's public key. Both come from
+  # what the tag fixes, so a run by hand with a tag attaches the same bytes again.
+  shell-release:
+    needs: [release, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || needs.release.outputs.tag }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Write the shell release
+        env:
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+          PROTOBASE_MOBILE_SIGNING_KEY: ${{ secrets.PROTOBASE_SHELL_SIGNING_KEY }}
+        run: |
+          (cd "$RUNNER_TEMP" && npm pack "@protobase/ui@${TAG#v}")
+          mkdir "$RUNNER_TEMP/ui"
+          tar -xzf "$RUNNER_TEMP/protobase-ui-${TAG#v}.tgz" -C "$RUNNER_TEMP/ui"
+          shell="$RUNNER_TEMP/ui/package/dist/shell"
+          bun scripts/shell-release/main.ts "$shell" "$(( $(git show -s --format=%ct HEAD) * 1000 ))" "$RUNNER_TEMP/protobase-shell-release.pem"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=a=rX,u+w -C "$shell" -cf - . | gzip -n > "$RUNNER_TEMP/protobase-shell-release.tar.gz"
+      - name: Attach it to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/protobase-shell-release.tar.gz" "$RUNNER_TEMP/protobase-shell-release.pem" --clobber
+
   # The images, on GitHub's registry at the release's version (see image.yml), built from the release's @protobase
   # packages as npm serves them: ghcr.io/prototeamhq/protobase, the serve runtime and the shell of @protobase/cli and
   # @protobase/ui, and ghcr.io/prototeamhq/protobase-dev, Bun and the presets, whose bun.lock files resolve the packages
@@ -373,7 +410,7 @@ jobs:
   # itself. It runs for releases of main only, a failed dispatch neither fails nor holds up the release, and the report
   # measures a release up to its last job before this one (scripts/release-speed/timings.ts).
   release-speed:
-    needs: [plan, pack, try, runner, check, commits, release, publish, image, image-dev]
+    needs: [plan, pack, try, runner, check, commits, release, publish, shell-release, image, image-dev]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     continue-on-error: true
