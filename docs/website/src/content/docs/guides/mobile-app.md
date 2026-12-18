@@ -162,13 +162,13 @@ To sign without an account in Xcode, as on a build machine, make an App Store Co
 
 ## 7. Live updates
 
-The app updates its files itself from your server, on Android and iOS alike, so it gets UI changes without a store release. Make a key pair once:
+The app updates its files itself from your app's origin, on Android and iOS alike, so it gets UI changes without a store release. Make a key pair once:
 
 ```sh
 protobase mobile keys
 ```
 
-Set `PROTOBASE_MOBILE_SIGNING_KEY` from its first line on the server, as a secret, and put the public key in the mobile section, which is safe to commit:
+Set `PROTOBASE_MOBILE_SIGNING_KEY` from its first line where `protobase build` runs, such as your CI, as a secret, and put the public key in the mobile section, which is safe to commit:
 
 ```ts
 mobile: {
@@ -179,7 +179,7 @@ mobile: {
 },
 ```
 
-Build the binary again. <gap>A deploy cannot reach the app because writing the `release.json` its live updater reads is not implemented.</gap> Once its origin serves one, a release reaches it: it downloads the release in the background and runs it at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases run on binaries of the same native code; a Protobase release that changes the native code, or a new native plugin, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
+Build the binary again. With the key, `protobase build` writes the release beside the app's files, `public/release.json`, signed, and each deploy of the app then reaches it: it downloads the release in the background and runs it at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases run on binaries of the same native code; a Protobase release that changes the native code, or a new native plugin, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
 
 ### In a host app's own views
 

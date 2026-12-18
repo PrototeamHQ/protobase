@@ -2,9 +2,9 @@ import { createPrivateKey, type KeyObject } from 'node:crypto'
 import { AppError } from '../app-error'
 
 /**
- * The environment variable holding the RSA private key, PEM, that signs every file of the mobile release, for an app
- * whose updater has the matching public key. The key is whoever deploys the app's: the signature guards the way from
- * the server to the device (proxies, a CDN, a router), not a server that is broken into.
+ * The environment variable holding the RSA private key, PEM, that `protobase build` signs the mobile app's release.json
+ * with, for an app whose updater has the matching public key. The key is whoever builds the app's: the signature
+ * guards the way from the build to the device (the host, proxies, a CDN), not a build that is broken into.
  */
 export const mobileSigningKeyVariable = 'PROTOBASE_MOBILE_SIGNING_KEY'
 
@@ -12,7 +12,7 @@ const minimumBits = 2048
 
 /**
  * The signing key in `PROTOBASE_MOBILE_SIGNING_KEY`, `undefined` when it is unset. Its newlines may be written `\n`, as
- * in an env file that holds one line per value. A key that is not PEM, not RSA or under 2048 bits stops startup.
+ * in an env file that holds one line per value. A key that is not PEM, not RSA or under 2048 bits stops the build.
  */
 export const readSigningKey = (env: Record<string, string | undefined>): KeyObject | undefined => {
   const value = env[mobileSigningKeyVariable]?.trim()

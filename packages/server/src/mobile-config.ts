@@ -7,8 +7,9 @@ export type MobileConfig = {
   /** Extra native Capacitor plugins the app needs, as npm name → version range, such as `{ '@capacitor/camera': '^8.0.0' }`. */
   plugins?: Record<string, string>
   /**
-   * The public key, PEM, of the RSA key in `PROTOBASE_MOBILE_SIGNING_KEY`, which `protobase mobile keys`
-   * prints: with it the Android and iOS app update themselves, taking only releases signed with that key.
+   * The public key, PEM, of the RSA key in `PROTOBASE_MOBILE_SIGNING_KEY` where `protobase build` runs, which
+   * `protobase mobile keys` prints: with it the Android and iOS app update themselves, taking only releases signed with
+   * that key; without it they never update.
    */
   publicKey?: string
   /**

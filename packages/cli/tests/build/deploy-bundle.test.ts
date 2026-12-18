@@ -1,8 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes, verify } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { releaseStatementContext } from '@protobase/schema/internal'
+import { nativeFingerprint } from '@protobase/server/mobile-release'
 import { oauthWellKnownPaths } from '@protobase/server'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { prebuildifyFiles, writePackage } from '../support/packages'
@@ -88,12 +90,15 @@ describe('buildDeployBundle of a bundled project with every part', () => {
   let outDir = ''
   const warnings: string[] = []
   const touchIcon = testPng(180)
+  const signing = generateKeyPairSync('rsa', { modulusLength: 2048 })
   let manifest: Awaited<ReturnType<typeof buildDeployBundle>>
   beforeAll(async () => {
     projectDir = await realpath(await mkdtemp(path.join(tmpdir(), 'protobase-bundled-')))
     await writeFiles(projectDir, {
       'package.json': JSON.stringify({ name: 'app', type: 'module', devDependencies: { '@protobase/server': `^${protobaseVersion}` } }),
       'protobase.config.ts': `import { defineConfig } from '@protobase/config'
+import { releaseStatementContext } from '@protobase/schema/internal'
+import { nativeFingerprint } from '@protobase/server/mobile-release'
 import { oauthWellKnownPaths } from '@protobase/server'
 export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'None', writeHooks: ['hash'], jobs: { prune: {} }, mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' } } })
 `,
@@ -111,9 +116,19 @@ export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'N
     await writePackage(projectDir, { name: 'node-gyp-build' })
     outDir = path.join(projectDir, 'dist')
     // A job's file that throws on import still builds: the build never runs the code the app runs at serve time.
-    manifest = await buildDeployBundle({ projectDir, outDir, sourceMaps: true, onWarning: (message) => warnings.push(message) })
+    manifest = await buildDeployBundle({ projectDir, outDir, sourceMaps: true, onWarning: (message) => warnings.push(message), signingKey: signing.privateKey })
   }, buildTimeout)
   afterAll(() => rm(projectDir, { recursive: true, force: true }))
+
+  it("writes the mobile app's release.json beside the public files, listing each of them, signed with the app's key", async () => {
+    const { payload, signature } = JSON.parse(await readFile(path.join(outDir, 'public/release.json'), 'utf8')) as { payload: string; signature: string }
+    const bytes = Buffer.from(payload, 'hex')
+    expect(verify('sha256', Buffer.concat([Buffer.from(releaseStatementContext), bytes]), signing.publicKey, Buffer.from(signature, 'hex'))).toBe(true)
+    const { manifest: files, order, appId, fingerprint } = JSON.parse(bytes.toString()) as { manifest: { href: string }[]; order: number; appId: string; fingerprint: string }
+    const publicFiles = (await readdir(path.join(outDir, 'public'), { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.relative(path.join(outDir, 'public'), path.join(entry.parentPath, entry.name)))
+    expect(files.map((file) => file.href).sort()).toEqual(publicFiles.filter((file) => file !== 'release.json').sort())
+    expect({ order, appId, fingerprint }).toEqual({ order: manifest.builtAt, appId: 'com.example.shop', fingerprint: nativeFingerprint(pinnedNative, { '@capacitor/camera': '^8.0.1' }) })
+  })
 
   it("names the CLI's version and each part in the manifest, and leaves @protobase packages to the serve runtime", async () => {
     const parts = { protobase: protobaseVersion, plugins: [{ name: 'app', path: 'plugins/app/plugin.json', api: 1 }], theme: 'protobase.theme.css', icons: { favicon: true, png: ['appleTouch'] }, nodeModules: 'node_modules', migrations: 'migrations', mobile: { appId: 'com.example.shop', plugins: { '@capacitor/camera': '^8.0.1' }, push: false } }

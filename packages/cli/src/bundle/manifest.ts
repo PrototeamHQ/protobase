@@ -37,8 +37,7 @@ export type BundleManifest = {
   // The Protobase version of the copies the bundle was built with, the building CLI's in a bundled project and the
   // installed ones in a locked project: the runtime a host serves the bundle on.
   protobase: string
-  // When `protobase build` built it (ms), the first part of its mobile release's order. A bundle built before it names
-  // none, and offers no signed mobile release.
+  // When `protobase build` built it (ms), its mobile release's order. A bundle built before it names none.
   builtAt?: number
   // The config module for the serve runtime, relative to the bundle.
   server: string
@@ -57,11 +56,10 @@ export type BundleManifest = {
   // `/meta` name. A bundle built before it names none.
   icons?: AppIcons
   // The native packages, name → version, that the bundle's copy of the shell runs on in the mobile app (those
-  // @protobase/mobile pins), which the fingerprint of its mobile release names. A bundle built before it names none.
+  // @protobase/mobile pins). A bundle built before it names none.
   native?: Record<string, string>
-  // With the project's `mobile` section, and only then, what of it the fingerprint of the mobile release names besides
-  // `native`: its plugins, name → the spec it gives, empty when it gives none, and whether it has native push; and its
-  // app id.
+  // With the project's `mobile` section, and only then: its plugins, name → the spec it gives, empty when it gives none,
+  // whether it has native push, and its app id.
   mobile?: BundleMobile
   // The packages the config module loads from disk, native add-ons and what they need: a node_modules folder beside
   // `server`, relative to the bundle. Only in a bundle that has some.
