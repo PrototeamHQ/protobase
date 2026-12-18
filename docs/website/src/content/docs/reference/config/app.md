@@ -103,7 +103,7 @@ The app's iOS and Android build: with it, `protobase ios` and `protobase android
 
 - `appId`: the app's id on both iOS and Android, such as `com.example.shop`: two or more dot-separated parts, each a letter then letters and digits.
 - `plugins`: extra native Capacitor plugins, by npm name and version range. A range fetched over plain `http:` or `git:` is refused.
-- `publicKey`: the public key, PEM, of the RSA key the server signs the app's [releases](/reference/cli/#the-live-updater) with, from [`protobase mobile keys`](/reference/cli/#mobile-keys): with it the Android and iOS app update themselves. Anything but an RSA public key of at least 2048 bits stops the build.
+- `publicKey`: the public key, PEM, of the RSA key `protobase build` signs the app's [releases](/reference/cli/#mobile-releases) with, from [`protobase mobile keys`](/reference/cli/#mobile-keys): with it the Android and iOS app update themselves. Anything but an RSA public key of at least 2048 bits stops the build.
 - `icon`: the app's [home-screen icon](/guides/mobile-app/#the-icon), a path from the project's folder to a square PNG of at least 1024 × 1024 pixels or a square SVG, from which `protobase ios` and `protobase android` make every iOS and Android icon. Without it the app shows Protobase's icon.
 - `splash`: the app's own [splash screen](/guides/mobile-app/#the-splash-screen), an `image` centred on a `background` colour, with `dark` values for dark mode, each optional. Without it the app opens on its icon over its theme background.
 
