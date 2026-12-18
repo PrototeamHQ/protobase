@@ -26,11 +26,12 @@ enum BundleCheck {
     // The folders the `files` paths lie in, each once, as the walk meets them.
     private static func folders(_ files: Set<String>) -> Set<String> {
         var folders: Set<String> = []
+        // By bytes, as the file system reads a path: as characters, a `/` followed by a combining mark is no `/`.
+        let slash = UInt8(ascii: "/")
         for file in files {
-            var components = file.split(separator: "/", omittingEmptySubsequences: false).dropLast()
-            while !components.isEmpty {
-                folders.insert(components.joined(separator: "/"))
-                components = components.dropLast()
+            let bytes = Array(file.utf8)
+            for (index, byte) in bytes.enumerated() where byte == slash {
+                folders.insert(String(decoding: bytes[..<index], as: UTF8.self))
             }
         }
         return folders

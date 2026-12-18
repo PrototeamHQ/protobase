@@ -34,6 +34,15 @@ final class ReleaseDownloadTests: XCTestCase {
         XCTAssertEqual(app.source.requests, [ReleaseStatement.file])
     }
 
+    // A download cut short after the folder moved into place left the mark below it: naming it raises the mark.
+    func testRaisesTheHighestOrderForAReleaseItHolds() throws {
+        let release = app.release(v1, order: 2000)
+        XCTAssertEqual(try guarded.download(), release.bundleId)
+        app.defaults.removeObject(forKey: LiveUpdateMarks.key)
+        XCTAssertEqual(try guarded.download(), release.bundleId)
+        XCTAssertEqual(try LiveUpdateMarks(defaults: app.defaults).highest(), 2000)
+    }
+
     func testDownloadsOnlyAFewReleasesARun() {
         for order in Int64(2000)...2002 {
             _ = app.release(["index.html": bytes("<p>\(order)</p>")], order: order)

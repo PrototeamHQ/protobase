@@ -63,6 +63,9 @@ public class GuardedLiveUpdateTest {
         Field downloads = GuardedLiveUpdate.class.getDeclaredField("downloads");
         downloads.setAccessible(true);
         ((AtomicInteger) downloads.get(null)).set(0);
+        Field checks = GuardedLiveUpdate.class.getDeclaredField("checks");
+        checks.setAccessible(true);
+        ((AtomicInteger) checks.get(null)).set(0);
         server = new ReleaseServer(PORT);
         scenario = ActivityScenario.launch(LiveUpdateTestActivity.class);
         scenario.onActivity(activity -> plugin = (GuardedLiveUpdate) activity.getBridge().getPlugin("LiveUpdate").getInstance());
@@ -164,6 +167,17 @@ public class GuardedLiveUpdateTest {
         server.asked.clear();
         assertNull(download(release));
         assertEquals(java.util.Collections.singletonList(ReleaseStatement.FILE), server.asked);
+    }
+
+    @Test
+    public void raisesTheHighestOrderForAReleaseItHolds() throws Exception {
+        TestRelease release = release(2, NEW);
+        server.serve(release);
+        assertNull(download(release));
+        // As a download cut short after the folder moved into place leaves it.
+        context.getSharedPreferences("ProtobaseLiveUpdate", Activity.MODE_PRIVATE).edit().clear().commit();
+        assertNull(download(release));
+        assertEquals(Long.toString(BUILT_IN + 2), context.getSharedPreferences("ProtobaseLiveUpdate", Activity.MODE_PRIVATE).getString("highestOrder", null));
     }
 
     @Test

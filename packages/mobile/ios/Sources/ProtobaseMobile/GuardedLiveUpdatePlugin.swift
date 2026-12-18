@@ -12,7 +12,7 @@ import Capacitor
  *   (LiveUpdateGuard, ReleaseDownload), its statement `<base>/release.json` checked against the pinned `publicKey`, this
  *   binary and its order, and resolves with `{ bundleId }`, the release's id, which the page passes to setNextBundle.
  *   A release it holds already it names without a download; any other it downloads itself, a few per run of the app
- *   (DownloadBudget).
+ *   (DownloadBudget). Each call fetches the statement, so the calls too are bounded per run, before any is queued.
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, and neither takes a bundle the
  *   stock code blocked after rolling it back (BlockedBundles), which it checks only in the refused sync().
  * - setNextBundle takes an id naming a bundle (BundlesFolder.isBundleId), checks it on disk (BundleCheck) and takes it
@@ -92,6 +92,7 @@ public class GuardedLiveUpdatePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func downloadBundle(_ call: CAPPluginCall) {
         guard stock != nil, let guarded else { return refuse(call) }
+        guard DownloadBudget.checks.take() else { return call.reject("LiveUpdate.downloadBundle was called too often in this run of the app") }
         Self.downloads.async {
             do {
                 let bundleId = try guarded.download()

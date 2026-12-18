@@ -19,7 +19,7 @@ final class BundleCheckTests: XCTestCase {
     }
 
     func testTakesAFolderWithFilesDeepInFolders() {
-        let deep = TestRelease.make(["index.html": bytes("<p>1</p>"), "a/b/c/d/x.txt": bytes("x")], order: 2000, key: app.key)
+        let deep = TestRelease.make(["index.html": bytes("<p>1</p>"), "a/b/c/d/x.txt": bytes("x"), "e/\u{301}f/\u{301}g/\u{301}y.txt": bytes("y")], order: 2000, key: app.key)
         let deepDir = app.bundle(deep.bundleId)
         for (href, data) in deep.served { app.write(deepDir + "/" + href, data) }
         XCTAssertNil(refusal { _ = try BundleCheck.check(deepDir, bundleId: deep.bundleId, key: app.pins.key, binary: app.pins.binary) })

@@ -57,7 +57,11 @@ final class LiveUpdateGuard {
         let statement = try release.statement()
         try refuseBlocked(statement.id)
         let target = environment.bundles + "/" + statement.id
-        if LocalFile.kind(target) != .missing { return statement.id }
+        // A release the app holds already, whose highest order a download cut short may not have raised.
+        if LocalFile.kind(target) != .missing {
+            try locked { try marks.raise(statement.order) }
+            return statement.id
+        }
         try locked { try ReleaseOrder.acceptDownload(statement.order, builtIn: pins.builtInOrder, highest: marks.highest()) }
         if let budget = environment.budget, !budget.take() { throw BundleRefused("the app downloaded too many releases in this run") }
         let dir = environment.downloads + "/" + UUID().uuidString

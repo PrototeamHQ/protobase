@@ -42,7 +42,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   release's statement, checked against the pinned `publicKey` and this binary, and resolves with `{ bundleId }`, the
  *   release's id, which the page passes to setNextBundle. A release it holds already, as the one it runs, it names
  *   without a download; any other it downloads itself (ReleaseDownload), every file checked against the statement, a
- *   few per run of the app, so a loop cannot drain the data plan.
+ *   few per run of the app, so a loop cannot drain the data plan. Each call fetches the statement, so the calls too
+ *   are bounded per run, before any is queued.
  * - Both take a release only above the order of the binary's own files, `builtInOrder`, the build time the CLI writes,
  *   so a reinstalled app cannot be taken below its own files; and neither takes a bundle the stock code blocked after
  *   rolling it back (BlockedBundles), which it checks only in the refused sync().
@@ -68,6 +69,9 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
 
     private static final int MAX_DOWNLOADS = 3;
     private static final AtomicInteger downloads = new AtomicInteger();
+    // A check every 15 minutes for two days of use, besides those on coming back to the foreground.
+    private static final int MAX_CHECKS = 200;
+    private static final AtomicInteger checks = new AtomicInteger();
     // One download at a time, and one lock over the highest order downloaded and the choice of the next bundle.
     private static final ExecutorService downloader = Executors.newSingleThreadExecutor();
     private static final Object order = new Object();
@@ -151,6 +155,10 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
     @PluginMethod
     public void downloadBundle(PluginCall call) {
         clear(call);
+        if (checks.incrementAndGet() > MAX_CHECKS) {
+            call.reject("LiveUpdate.downloadBundle was called too often in this run of the app");
+            return;
+        }
         downloader.execute(() -> download(call));
     }
 
@@ -187,7 +195,11 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
         if (blocked(statement.id)) throw new BundleRefused("it was rolled back");
         File bundles = BundlesFolder.of(getContext());
         File target = new File(bundles, statement.id);
-        if (target.exists()) return statement.id;
+        // A release the app holds already, whose highest order a download cut short may not have raised.
+        if (target.exists()) {
+            raiseHighest(statement.order);
+            return statement.id;
+        }
         synchronized (order) {
             ReleaseOrder.acceptDownload(statement.order, builtInOrder, highestOrder());
         }
@@ -195,10 +207,15 @@ public class GuardedLiveUpdate extends LiveUpdatePlugin {
         if (!dir.mkdirs() || !(bundles.isDirectory() || bundles.mkdirs())) throw new IOException("Cannot create " + dir);
         release.fill(dir, statement);
         if (!dir.renameTo(target)) throw new IOException("Cannot move " + dir);
-        synchronized (order) {
-            if (statement.order > highestOrder()) prefs().edit().putString(HIGHEST_ORDER, Long.toString(statement.order)).commit();
-        }
+        raiseHighest(statement.order);
         return statement.id;
+    }
+
+    // Raises the highest order the app downloaded to the signed `releaseOrder` when it is higher.
+    private void raiseHighest(long releaseOrder) throws BundleRefused {
+        synchronized (order) {
+            if (releaseOrder > highestOrder()) prefs().edit().putString(HIGHEST_ORDER, Long.toString(releaseOrder)).commit();
+        }
     }
 
     @Override
