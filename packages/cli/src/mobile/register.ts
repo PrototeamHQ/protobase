@@ -7,6 +7,6 @@ export const registerMobile = (program: Command) => {
 
   mobile
     .command('keys')
-    .description('Print a fresh key pair for live updates: PROTOBASE_MOBILE_SIGNING_KEY for the server, and the public key for mobile.publicKey')
+    .description('Print a fresh key pair for live updates: PROTOBASE_MOBILE_SIGNING_KEY for protobase build, and the public key for mobile.publicKey')
     .action(async () => (await import('./print-signing-keys')).printSigningKeys(out, (text) => void process.stderr.write(text)))
 }

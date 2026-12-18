@@ -1,3 +1,4 @@
+import type { KeyObject } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { cp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -20,6 +21,7 @@ import { pagesCarryClasses, viewsCarryClasses } from './page-classes'
 import type { Extension } from '../project/extensions'
 import { protobaseFolder } from '../project/protobase-folder'
 import { pinnedNative } from '../mobile/pinned-packages'
+import { writeBundleRelease } from './bundle-release'
 
 export type DeployBundleInput = {
   projectDir: string
@@ -32,6 +34,8 @@ export type DeployBundleInput = {
   onWarning?: (message: string) => void
   /** Fails the build on what it otherwise warns of in the pages: a bare name a nearer record shadows. */
   strict?: boolean
+  /** The app's own mobile signing key (`PROTOBASE_MOBILE_SIGNING_KEY`): with a mobile section, it signs the app's release.json. */
+  signingKey?: KeyObject
 }
 
 // A folder of the output that a build writes, such as node_modules, is replaced only when the previous build's
@@ -65,10 +69,10 @@ const copyShell = async (publicDir: string, sourceMaps: boolean) => {
 // theme, checked and minified, and its icons; the project's db/migrations as migrations/; and the manifest saying which
 // paths go to the server, which Protobase version the bundle runs on, its plugins, theme, shell and migrations,
 // which icons are the project's own, the native packages the shell runs on in the mobile app, and with a mobile section
-// its app id, plugins and whether it has native push, and for an app that uses or can move to Realtime the app's part of its entry in the Protobase Realtime apps file, as `realtime`, and the change model a reader of the WAL maps rows to resources by, as `changes`, and the SHA-256 of the config module, which holds every access rule, as `access`. Of the project's server config only the config folder runs at build time, to check its views against its resources; when it declares custom
+// its app id, plugins and whether it has native push, with a signing key the app's release.json beside the public files (writeBundleRelease), and for an app that uses or can move to Realtime the app's part of its entry in the Protobase Realtime apps file, as `realtime`, and the change model a reader of the WAL maps rows to resources by, as `changes`, and the SHA-256 of the config module, which holds every access rule, as `access`. Of the project's server config only the config folder runs at build time, to check its views against its resources; when it declares custom
 // components, or extensions have UI configs, the UI is loaded once to check its names against the config's and each
 // other's.
-export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false }: DeployBundleInput): Promise<BundleManifest> => {
+export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = [], sourceMaps = false, onWarning, strict = false, signingKey }: DeployBundleInput): Promise<BundleManifest> => {
   const protobase = bundleProtobaseVersion(projectDir)
   await removeOwnFolder(outDir, bundleNodeModules, 'nodeModules')
   await removeOwnFolder(outDir, bundleMigrations, 'migrations')
@@ -88,10 +92,12 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const plugins = await buildBundlePlugins({ projectDir, publicDir, extensions, styles: pagesCarryClasses(pages) || viewsCarryClasses(views), ignore: [outDir, path.join(projectDir, protobaseFolder)], sourceMaps })
   for (const warning of await buildTheme({ projectDir, outFile: path.join(publicDir, bundleLayout.theme) })) onWarning?.(warning)
   const icons = await buildIcons({ projectDir, publicDir })
+  const builtAt = Date.now()
+  if (mobileSection?.appId && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
   const manifest: BundleManifest = {
     version: 3,
     protobase,
-    builtAt: Date.now(),
+    builtAt,
     ...bundleLayout,
     api: [...bundleLayout.api],
     plugins,

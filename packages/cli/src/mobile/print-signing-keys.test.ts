@@ -13,7 +13,7 @@ const printed = () => {
 }
 
 describe('printSigningKeys', () => {
-  it('prints a signing key the server reads and the public key that verifies it, which mobile.publicKey takes', () => {
+  it('prints a signing key protobase build reads and the public key that verifies it, which mobile.publicKey takes', () => {
     const { line, publicKey } = printed()
     const [name, value] = [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]
     expect(name).toBe('PROTOBASE_MOBILE_SIGNING_KEY')

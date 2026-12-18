@@ -1,60 +1,55 @@
-import { createHash, createPublicKey, sign, type KeyObject } from 'node:crypto'
-import { releaseManifestFile, releaseStatementContext, releaseStatementFile, type ReleaseBinding } from '@protobase/schema/internal'
+import { createHash, type KeyObject } from 'node:crypto'
+import { releaseStatementFile, type ReleaseManifestEntry } from '@protobase/schema/internal'
 import { releaseStatement } from './release-statement'
 
 /** A file of a release: its path inside the app's files, such as `assets/index-abc123.js`, and its bytes. */
 export type ReleaseFile = { href: string; content: Uint8Array }
 
-/** A file as the updater gets it: its bytes, their sha256 in hex and, with a signing key, their signature. */
-export type ServedReleaseFile = { content: Uint8Array; checksum: string; signature?: string }
-
 /**
- * A release of the app's files: its bundle id, a hash of what binds it and of the signing key's public key, and every
- * file by `href`, the manifest and, signed, the statement included.
+ * The app's own key, which signs its release, and what the release is bound to beside its files: its order (when it
+ * was built, in ms), its app and the native fingerprint of the binaries it runs on.
  */
-export type MobileRelease = { bundleId: string; files: Map<string, ServedReleaseFile> }
-
-/** How a release is signed: the key, and what its statement binds it to beside the manifest. */
-export type ReleaseSigning = { key: KeyObject; binding: Omit<ReleaseBinding, 'manifest'> }
+export type ReleaseSigning = { key: KeyObject; order: number; appId: string; fingerprint: string }
 
 const sha256 = (content: Uint8Array) => createHash('sha256').update(content).digest('hex')
 
-/** The updater's manifest of `files`: each one's `href`, sha256 in hex and size, in the order of their hrefs. */
-export const releaseManifest = (files: ReleaseFile[]) =>
+/** The release's manifest of `files`: each one's `href`, sha256 in hex and size, in the order of their hrefs. */
+export const releaseManifest = (files: ReleaseFile[]): ReleaseManifestEntry[] =>
   [...files]
     .sort((a, b) => (a.href < b.href ? -1 : a.href > b.href ? 1 : 0))
     .map(({ href, content }) => ({ href, checksum: sha256(content), sizeInBytes: content.byteLength }))
 
-// SHA256withRSA in base64, as the updater verifies `X-Signature` against the app's public key.
-const signature = (content: Uint8Array, key: KeyObject) => sign('sha256', content, key).toString('base64')
+// What the app's live updater takes, on Android and iOS alike (ReleaseManifest): a release past them it refuses.
+const maxFiles = 10_000
+const maxFileBytes = 64 * 1024 * 1024
+const maxTotalBytes = 256 * 1024 * 1024
+const maxHrefBytes = 1024
 
-// What signs the files: the public key of `signingKey`, or nothing. It is part of the bundle id, so a response cached
-// under a release's URL never carries another key's signature, or none where one is now expected.
-const signer = (signingKey?: KeyObject) => (signingKey ? createPublicKey(signingKey).export({ type: 'spki', format: 'der' }) : new Uint8Array())
+/** `href` as a volume that ignores case and Unicode normalization sees it, as iOS folds it. */
+const folded = (href: string) => href.normalize('NFC').toLowerCase()
 
-const context = new TextEncoder().encode(releaseStatementContext)
-const startsWithContext = (content: Uint8Array) => content.byteLength >= context.byteLength && context.every((byte, i) => content[i] === byte)
+/** Why the app's live updater would refuse a release of `files`, or `undefined` when it takes it. */
+const releaseProblem = (files: ReleaseFile[]) => {
+  if (files.length > maxFiles) return `it has ${files.length} files, and the app takes at most ${maxFiles}`
+  const names = new Set([folded(releaseStatementFile)])
+  let total = 0
+  for (const { href, content } of files) {
+    if (Buffer.byteLength(href) > maxHrefBytes) return `the path of ${href} is longer than ${maxHrefBytes} bytes`
+    if (content.byteLength > maxFileBytes) return `${href} is larger than 64 MiB`
+    if (names.has(folded(href))) return `${href} has the name of another file, or of ${releaseStatementFile}, but for case`
+    names.add(folded(href))
+    total += content.byteLength
+  }
+  if (total > maxTotalBytes) return 'its files are larger than 256 MiB together'
+}
 
 /**
- * The release of `files`, each hashed and, with `signing`, signed once here. Its manifest is served as a file of its
- * own and, signed, so is its statement, so a file of the app may not have their names. Signed, the id hashes the
- * statement, which holds the manifest's hash, so the same files released in another order get another id.
+ * The statement of the release of `files` (`releaseStatementFile`), which binds their manifest to `signing`'s order,
+ * app and fingerprint and is signed with its key. It sits beside the files, so no file of the app may have its name,
+ * in any case. A release the app's live updater would refuse it does not sign.
  */
-export const composeRelease = (files: ReleaseFile[], signing?: ReleaseSigning): MobileRelease => {
-  for (const name of [releaseManifestFile, releaseStatementFile]) {
-    if (files.some((file) => file.href === name)) throw new Error(`The app's files have a ${name}, the name of a file of the updater's: rename it`)
-  }
-  const signed = files.find((file) => startsWithContext(file.content))
-  if (signed) throw new Error(`The app's file ${signed.href} starts as a release statement's signed bytes do: change its first line`)
-  const manifest = new TextEncoder().encode(JSON.stringify(releaseManifest(files)))
-  const statement = signing && releaseStatement({ manifest: sha256(manifest), ...signing.binding }, signing.key)
-  const served = (content: Uint8Array): ServedReleaseFile => ({ content, checksum: sha256(content), ...(signing && { signature: signature(content, signing.key) }) })
-  return {
-    bundleId: createHash('sha256').update(statement ?? manifest).update(signer(signing?.key)).digest('hex').slice(0, 16),
-    files: new Map([
-      ...files.map(({ href, content }) => [href, served(content)] as const),
-      [releaseManifestFile, served(manifest)],
-      ...(statement ? [[releaseStatementFile, served(statement)] as const] : []),
-    ]),
-  }
+export const composeRelease = (files: ReleaseFile[], { key, ...binding }: ReleaseSigning) => {
+  const problem = releaseProblem(files)
+  if (problem) throw new Error(`The mobile app cannot take this release: ${problem}`)
+  return releaseStatement({ manifest: releaseManifest(files), ...binding }, key)
 }

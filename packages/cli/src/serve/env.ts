@@ -1,7 +1,5 @@
-import type { KeyObject } from 'node:crypto'
 import { isIP } from 'node:net'
 import { AppError, readDbConnections } from '@protobase/server'
-import { readSigningKey } from '@protobase/server/mobile-release'
 import { readTrustedProxies } from './client-address'
 
 // The environment the platform provides. The app's own settings (PROTOBASE_URL, PROTOBASE_SECRET, ...) are its config's.
@@ -27,8 +25,6 @@ export type ServeEnv = {
   drainToken?: string
   // The proxies whose X-Forwarded-For names the client (PROTOBASE_TRUSTED_PROXIES); without them the socket's peer is the client.
   trustedProxies: string[]
-  // The key that signs every file of the mobile release (PROTOBASE_MOBILE_SIGNING_KEY), for an app whose updater checks signatures.
-  mobileSigningKey?: KeyObject
 }
 
 export const defaultPort = 8787
@@ -48,7 +44,6 @@ export const readServeEnv = (env: Record<string, string | undefined>): ServeEnv 
   if (host && isIP(host) === 0) throw new AppError(`PROTOBASE_HOST must be an IP address, such as 127.0.0.1, not "${host}"`)
   const minutes = env.PROTOBASE_FILES_CLEANUP_MINUTES ? Number(env.PROTOBASE_FILES_CLEANUP_MINUTES) : 60
   if (!Number.isInteger(minutes) || minutes < 0) throw new AppError(`PROTOBASE_FILES_CLEANUP_MINUTES must be a whole number of minutes, not "${env.PROTOBASE_FILES_CLEANUP_MINUTES}"`)
-  const mobileSigningKey = readSigningKey(env)
   const connections = env.PROTOBASE_DB_CONNECTIONS ? readDbConnections(env) : undefined
   return {
     port,
@@ -61,6 +56,5 @@ export const readServeEnv = (env: Record<string, string | undefined>): ServeEnv 
     startupChecks: readBoolean(env, 'PROTOBASE_STARTUP_CHECKS', true),
     ...(env.PROTOBASE_JOBS_DRAIN_TOKEN && { drainToken: env.PROTOBASE_JOBS_DRAIN_TOKEN }),
     trustedProxies: readTrustedProxies(env.PROTOBASE_TRUSTED_PROXIES),
-    ...(mobileSigningKey && { mobileSigningKey }),
   }
 }
