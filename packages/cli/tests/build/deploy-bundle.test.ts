@@ -125,7 +125,7 @@ export default defineConfig({ name: oauthWellKnownPaths.length > 0 ? 'Shop' : 'N
     const bytes = Buffer.from(payload, 'hex')
     expect(verify('sha256', Buffer.concat([Buffer.from(releaseStatementContext), bytes]), signing.publicKey, Buffer.from(signature, 'hex'))).toBe(true)
     const { manifest: files, order, appId, fingerprint } = JSON.parse(bytes.toString()) as { manifest: { href: string }[]; order: number; appId: string; fingerprint: string }
-    const publicFiles = (await readdir(path.join(outDir, 'public'), { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.relative(path.join(outDir, 'public'), path.join(entry.parentPath, entry.name)))
+    const publicFiles = (await readdir(path.join(outDir, 'public'), { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.relative(path.join(outDir, 'public'), path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
     expect(files.map((file) => file.href).sort()).toEqual(publicFiles.filter((file) => file !== 'release.json').sort())
     expect({ order, appId, fingerprint }).toEqual({ order: manifest.builtAt, appId: 'com.example.shop', fingerprint: nativeFingerprint(pinnedNative, { '@capacitor/camera': '^8.0.1' }) })
   })
