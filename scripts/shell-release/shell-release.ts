@@ -12,6 +12,9 @@ export const shellReleaseAppId = 'net.protobase.shell'
 // The shell's manifest beside its files, which names the native packages it runs on.
 const shellManifest = 'protobase.shell.json'
 
+const isVersions = (value: unknown): value is Record<string, string> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((item) => typeof item === 'string')
+
 /** Every file of the built shell in `folder` (`@protobase/ui`'s `dist/shell`), by its path inside it. */
 export const readShellFiles = async (folder: string): Promise<ReleaseFile[]> => {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true })
@@ -32,8 +35,8 @@ export const readShellFiles = async (folder: string): Promise<ReleaseFile[]> => 
 export const shellRelease = (files: ReleaseFile[], key: KeyObject, order: number) => {
   const manifest = files.find((file) => file.href === shellManifest)
   if (!manifest) throw new Error(`The shell holds no ${shellManifest}: give the folder of a built shell`)
-  const { native } = JSON.parse(new TextDecoder().decode(manifest.content)) as { native?: Record<string, string> }
-  if (!native) throw new Error(`The shell's ${shellManifest} names no native packages`)
+  const { native } = JSON.parse(new TextDecoder().decode(manifest.content)) as { native?: unknown }
+  if (!isVersions(native)) throw new Error(`The shell's ${shellManifest} names no native packages, as a map of package names to versions`)
   const page = files.find((file) => file.href === 'index.html')
   const problem = page ? appPageProblem(page.content) : 'the shell has no index.html'
   if (problem) throw new Error(`The shell release cannot be written: ${problem}`)

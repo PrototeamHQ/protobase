@@ -36,6 +36,8 @@ describe('shellRelease', () => {
 
   it('refuses a shell without native packages, or with a page the host cannot name its API origin in', () => {
     expect(() => shellRelease(shell({}), privateKey, 1)).toThrow(/names no native packages/)
+    expect(() => shellRelease(shell({ native: { '@capacitor/core': 8 } }), privateKey, 1)).toThrow(/names no native packages/)
+    expect(() => shellRelease(shell({ native: ['@capacitor/core'] }), privateKey, 1)).toThrow(/names no native packages/)
     expect(() => shellRelease(shell({ native }).slice(0, 2), privateKey, 1)).toThrow(/holds no protobase\.shell\.json/)
     expect(() => shellRelease(shell({ native }, '<p>shell</p>'), privateKey, 1)).toThrow(/cannot be written/)
   })

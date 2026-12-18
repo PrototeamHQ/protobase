@@ -340,7 +340,8 @@ jobs:
   # attached to the tag's GitHub release: the shell of the @protobase/ui npm serves at the tag's version with its
   # release.json, signed with PROTOBASE_SHELL_SIGNING_KEY and ordered by the tagged commit's time
   # (scripts/shell-release), as a tar.gz of fixed timestamps, owners and order, and the key's public key. Both come from
-  # what the tag fixes, so a run by hand with a tag attaches the same bytes again.
+  # what the tag fixes, so a run by hand with a tag attaches the same bytes again. A tag from before scripts/shell-release
+# has no shell release, and a run by hand with one attaches none.
   shell-release:
     needs: [release, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
@@ -355,7 +356,14 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      # npm's CDN caches per edge, and this runner may reach another edge than publish did (see image.yml).
+      - name: Wait for npm to serve the @protobase packages
+        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
+        env:
+          TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+        run: bun scripts/wait-for-npm.mjs "$TAG"
       - name: Write the shell release
+        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
         env:
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}
           PROTOBASE_MOBILE_SIGNING_KEY: ${{ secrets.PROTOBASE_SHELL_SIGNING_KEY }}
@@ -367,6 +375,7 @@ jobs:
           bun scripts/shell-release/main.ts "$shell" "$(( $(git show -s --format=%ct HEAD) * 1000 ))" "$RUNNER_TEMP/protobase-shell-release.pem"
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=a=rX,u+w -C "$shell" -cf - . | gzip -n > "$RUNNER_TEMP/protobase-shell-release.tar.gz"
       - name: Attach it to the GitHub release
+        if: ${{ hashFiles('scripts/shell-release/main.ts') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release.outputs.tag }}

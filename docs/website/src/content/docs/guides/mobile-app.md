@@ -202,9 +202,9 @@ Each set of files a host serves takes its own `name`, so their releases stay apa
 
 #### Protobase's own shell
 
-Every Protobase release attaches its shell, signed as a release for host apps, to its [GitHub release](https://github.com/PrototeamHQ/protobase/releases):
+Every Protobase release attaches its shell, signed as a release for host apps, to its [release page](https://github.com/PrototeamHQ/protobase/releases):
 
-- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as npm serves them, with their `release.json`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order. Running the release again for the same tag attaches the same bytes.
+- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as the package registry serves them, with their `release.json`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order. Running the release again for the same tag attaches the same bytes.
 - `protobase-shell-release.pem`: the public key that verifies it, the same for every release.
 
 A host app that serves this shell mirrors the newest release's archive, unpacked as it is, onto a static host of its own, which becomes its release base: each file at its own path, answered with a 200 itself, since the updater follows no redirect, so not from a host that redirects `index.html` to its folder. The binary carries the files of the archive it is built with, pins the public key, and takes the fingerprint and order that archive's `release.json` names:
