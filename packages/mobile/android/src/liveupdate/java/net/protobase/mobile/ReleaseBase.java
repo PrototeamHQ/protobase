@@ -4,20 +4,23 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Arrays;
 
-/** The app's own releases URL, `plugins.LiveUpdate.releasesUrl`, which the live updater downloads from. */
-final class ReleasesUrl {
+/**
+ * The app's release base, `plugins.LiveUpdate.releaseBase`: its own origin, such as `https://shop.example.com`, which
+ * serves its release's statement at `<base>/release.json` and each of the release's files at its own path under it.
+ */
+final class ReleaseBase {
 
-    private ReleasesUrl() {}
+    private ReleaseBase() {}
 
     /**
-     * Whether `url` is a bare origin and path over https, or, in a debuggable build alone, which is what
+     * Whether `base` is a bare origin and path over https, or, in a debuggable build alone, which is what
      * `protobase mobile run` installs, over plain http to the device itself, where no one sits on the path.
      */
-    static boolean isOwnSource(String url, boolean debuggable) {
-        if (url == null) return false;
+    static boolean isAllowed(String base, boolean debuggable) {
+        if (base == null) return false;
         URI uri;
         try {
-            uri = new URI(url);
+            uri = new URI(base);
         } catch (URISyntaxException e) {
             return false;
         }

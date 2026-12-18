@@ -8,7 +8,6 @@ const base = {
   appId: 'com.example.shop',
   appName: 'Shop',
   fingerprint: '0123456789abcdef',
-  shellVersion: '0.14.2',
   plugins: [],
   allowances: { cleartext: false, mixedContent: false },
   apiOrigin: 'https://shop.example.com',
@@ -58,7 +57,7 @@ describe('capacitorConfig', () => {
     expect(capacitorConfig({ ...base, plugins: ['@capacitor/camera', 'x'] }).includePlugins).toEqual(['@capacitor/camera', 'x', '@capacitor/keyboard', '@capacitor/splash-screen', '@protobase/mobile'])
   })
 
-  const liveUpdate = { publicKey: 'MIIBIjANBg', builtInOrder: '1800000000000,0', releasesUrl: 'https://shop.example.com/api/mobile/releases' }
+  const liveUpdate = { publicKey: 'MIIBIjANBg', builtInOrder: '1800000000000', releaseBase: 'https://shop.example.com' }
 
   it('compiles in the live updater with everything its guard needs: a key, a rollback timer and the order of the built-in files', () => {
     const config = capacitorConfig({ ...base, plugins: ['@capacitor/camera'], liveUpdate })
@@ -70,7 +69,6 @@ describe('capacitorConfig', () => {
       autoDeleteBundles: true,
       autoBlockRolledBackBundles: true,
       fingerprint: '0123456789abcdef',
-      shellVersion: '0.14.2',
     })
   })
 

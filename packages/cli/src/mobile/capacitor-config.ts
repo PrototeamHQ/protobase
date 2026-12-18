@@ -13,8 +13,6 @@ export type CapacitorConfigInput = {
   appId: string
   appName: string
   fingerprint: string
-  /** The Protobase version of the shell the binary is built with. */
-  shellVersion: string
   /** The extra plugins' npm names: with the live updater, the only ones compiled into the app. */
   plugins: string[]
   /** With them, the live updater is compiled in (see `liveUpdateSettings`). */
@@ -58,8 +56,8 @@ const readyTimeout = 30_000
  * schemes (the API's CORS list names Capacitor's default origins). WebView debugging is off in an iOS release by name:
  * Capacitor's prebuilt simulator framework is a Debug build, so its default lists a Release app in Safari's Develop menu.
  * `plugins` configures ProtobaseAuth, the keyboard plugin, the splash screen, which stays up until the shell hides it,
- * and, with the live updater, what its guard needs: the key releases are signed with, where they come from, the
- * binary's fingerprint, shell version and the order of its own files, background updates off, a rolled-back bundle blocked and `readyTimeout`, within which the shell must call
+ * and, with the live updater, what its guard needs: the key releases are signed with, the release base they come from
+ * (the app's own origin), the binary's fingerprint and the order of its own files, background updates off, a rolled-back bundle blocked and `readyTimeout`, within which the shell must call
  * ready() or the app goes back to its own files. CapacitorHttp and CapacitorCookies stay off; the keyboard plugin
  * resizes natively, its default, and fills the space beside the keyboard's rounded corners with the page's background
  * instead of black. With `push`, Capacitor's push plugin is compiled in and shows a push while the app is open, and on
@@ -69,7 +67,7 @@ const readyTimeout = 30_000
  * guards it. The file ships outside the app's web part, so the fingerprint in the user agent and ProtobaseAuth's
  * origins are beyond page script and a live update.
  */
-export const capacitorConfig = ({ appId, appName, fingerprint, shellVersion, plugins, liveUpdate, allowances, apiOrigin, platform, release, push, apnsEnvironment }: CapacitorConfigInput) => ({
+export const capacitorConfig = ({ appId, appName, fingerprint, plugins, liveUpdate, allowances, apiOrigin, platform, release, push, apnsEnvironment }: CapacitorConfigInput) => ({
   appId,
   appName,
   webDir: webPartDir,
@@ -82,7 +80,7 @@ export const capacitorConfig = ({ appId, appName, fingerprint, shellVersion, plu
     ...(push && { PushNotifications: { presentationOptions: pushPresentation } }),
     ...(apnsEnvironment && { ProtobasePush: { environment: apnsEnvironment } }),
     ...(liveUpdate && {
-      LiveUpdate: { ...liveUpdate, readyTimeout, autoUpdateStrategy: 'none', autoDeleteBundles: true, autoBlockRolledBackBundles: true, fingerprint, shellVersion },
+      LiveUpdate: { ...liveUpdate, readyTimeout, autoUpdateStrategy: 'none', autoDeleteBundles: true, autoBlockRolledBackBundles: true, fingerprint },
     }),
   },
   ...(allowances.cleartext && { server: { cleartext: true } }),

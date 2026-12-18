@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { MobileReleaseAnswer } from '@protobase/schema/internal'
 import { createLiveUpdater } from './live-updater'
 import { createResumeUpdate } from './resume-update'
 
@@ -7,15 +6,16 @@ class Refused extends Error {}
 
 const minute = 60_000
 
-// A plugin that runs bundle `a` and has `next` set for the next start, and a server that answers `given`.
+// A plugin that runs bundle `a` and has `next` set for the next start, and whose guard holds release `served`, the one
+// the app's origin serves, when it names one.
 const setup = ({
   next = 'b',
-  given,
+  served,
   holdsChanges = false,
   refuseReload = false,
 }: {
   next?: string | null
-  given?: MobileReleaseAnswer
+  served?: string
   holdsChanges?: boolean
   refuseReload?: boolean
 } = {}) => {
@@ -28,14 +28,11 @@ const setup = ({
       methods.push(method)
       if (method === 'getCurrentBundle') return { bundleId: 'a' }
       if (method === 'getNextBundle') return { bundleId: next }
+      if (method === 'downloadBundle') return served && { bundleId: served }
       if (method === 'reload' && refuseReload) throw new Refused('LiveUpdate.reload refused')
     },
   }
-  const updater = createLiveUpdater({
-    bridge,
-    check: async () => given,
-    releasesUrl: 'https://shop.example.com/api/mobile/releases',
-  })
+  const updater = createLiveUpdater({ bridge })
   const page = {
     keep: () => void pages.push('kept'),
     forget: () => void pages.push('forgotten'),
@@ -90,7 +87,7 @@ describe('createResumeUpdate', () => {
   it('checks for a release when none is downloaded, setting it next for a later return', async () => {
     const app = setup({
       next: 'a',
-      given: { bundleId: 'c', url: null, required: false },
+      served: 'c',
     })
     await app.awayFor(10 * minute)
     expect(app.methods).not.toContain('reload')
@@ -108,6 +105,6 @@ describe('createResumeUpdate', () => {
     const app = setup({ refuseReload: true })
     await app.awayFor(10 * minute)
     expect(app.pages).toEqual(['kept', 'forgotten'])
-    expect(app.methods.slice(-2)).toEqual(['getCurrentBundle', 'getNextBundle'])
+    expect(app.methods.slice(-2)).toEqual(['reload', 'downloadBundle'])
   })
 })

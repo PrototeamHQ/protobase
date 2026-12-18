@@ -1,12 +1,10 @@
 import Foundation
 
 /**
- * A release's manifest (`releaseManifestFile` in @protobase/schema): every file by `href`, with its sha256 and size.
- * Each href is checked as the very string the guard joins to a folder, before any file of it is read or written.
+ * A release's manifest, which its signed statement holds (ReleaseStatement): every file by `href`, with its sha256 and
+ * size. Each href is checked as the very string the guard joins to a folder, before any file of it is read or written.
  */
 struct ReleaseManifest {
-    static let file = "capawesome-live-update-manifest.json"
-    static let maxBytes = 4 * 1024 * 1024
     static let maxFiles = 10_000
     static let maxFileBytes: Int64 = 64 * 1024 * 1024
     static let maxTotalBytes: Int64 = 256 * 1024 * 1024
@@ -20,19 +18,11 @@ struct ReleaseManifest {
 
     let items: [Item]
 
-    /** The manifest `bytes` hold, when they are the ones `statement` names. */
-    static func verify(_ bytes: Data, statement: ReleaseStatement) throws -> ReleaseManifest {
-        if Sha256.of(bytes) != statement.manifest { throw BundleRefused("its manifest is not the one its statement names") }
-        return try parse(bytes)
-    }
-
-    /** The manifest `bytes` hold, each href a path inside the folder that holds it. */
-    static func parse(_ bytes: Data) throws -> ReleaseManifest {
-        if bytes.count > maxBytes { throw BundleRefused("its manifest is too large") }
-        guard let entries = Json.parse(bytes) as? [Any] else { throw BundleRefused("its manifest is malformed") }
+    /** The manifest `entries` list, each href a path inside the folder that holds it, other than the statement's. */
+    static func of(_ entries: [Any]) throws -> ReleaseManifest {
         if entries.count > maxFiles { throw BundleRefused("its manifest lists too many files") }
         var items: [Item] = []
-        var names: Set<String> = [folded(file), folded(ReleaseStatement.file)]
+        var names: Set<String> = [folded(ReleaseStatement.file)]
         var total: Int64 = 0
         for entry in entries {
             let item = try self.item(entry)

@@ -3,7 +3,7 @@ import XCTest
 
 final class BundleCheckTests: XCTestCase {
     private let app = TestApp()
-    private lazy var release = TestRelease.make(["index.html": bytes("<p>1</p>"), "assets/app.js": bytes("1")], order: [2000], key: app.key)
+    private lazy var release = TestRelease.make(["index.html": bytes("<p>1</p>"), "assets/app.js": bytes("1")], order: 2000, key: app.key)
     private lazy var dir = app.bundle(release.bundleId)
 
     override func setUp() {
@@ -16,6 +16,13 @@ final class BundleCheckTests: XCTestCase {
 
     func testTakesTheFolderOfItsRelease() {
         XCTAssertNil(check())
+    }
+
+    func testTakesAFolderWithFilesDeepInFolders() {
+        let deep = TestRelease.make(["index.html": bytes("<p>1</p>"), "a/b/c/d/x.txt": bytes("x"), "e/\u{301}f/\u{301}g/\u{301}y.txt": bytes("y")], order: 2000, key: app.key)
+        let deepDir = app.bundle(deep.bundleId)
+        for (href, data) in deep.served { app.write(deepDir + "/" + href, data) }
+        XCTAssertNil(refusal { _ = try BundleCheck.check(deepDir, bundleId: deep.bundleId, key: app.pins.key, binary: app.pins.binary) })
     }
 
     func testRefusesAPlantedFile() {
@@ -56,7 +63,7 @@ final class BundleCheckTests: XCTestCase {
     }
 
     func testRefusesAFolderUnderAnotherId() {
-        let other = TestRelease.make(["index.html": bytes("2")], order: [3000], key: app.key)
-        XCTAssertEqual(refusal { _ = try BundleCheck.check(dir, bundleId: other.bundleId, key: app.pins.key, binary: app.pins.binary) }, "its id does not name its statement and the app's key")
+        let other = TestRelease.make(["index.html": bytes("2")], order: 3000, key: app.key)
+        XCTAssertEqual(refusal { _ = try BundleCheck.check(dir, bundleId: other.bundleId, key: app.pins.key, binary: app.pins.binary) }, "its id does not name its statement")
     }
 }

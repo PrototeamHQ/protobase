@@ -10,14 +10,14 @@ struct LiveUpdateMarks {
 
     let defaults: UserDefaults
 
-    func highest() throws -> [Int64] {
+    func highest() throws -> Int64 {
         guard let value = defaults.object(forKey: Self.key) else { return ReleaseOrder.none }
         guard let text = value as? String, let order = ReleaseOrder.parse(text) else { throw BundleRefused("the highest order the app downloaded cannot be read") }
         return order
     }
 
     /** Raises the mark to `order` when it is higher. */
-    func raise(_ order: [Int64]) throws {
-        if ReleaseOrder.compare(order, try highest()) > 0 { defaults.set(ReleaseOrder.format(order), forKey: Self.key) }
+    func raise(_ order: Int64) throws {
+        if try order > highest() { defaults.set(String(order), forKey: Self.key) }
     }
 }

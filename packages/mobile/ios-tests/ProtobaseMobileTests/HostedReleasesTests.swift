@@ -1,30 +1,23 @@
 import XCTest
 @testable import ProtobaseMobile
 
-/** Answers a check as the server would, with the release it names. */
-private final class FakeAsking: ReleaseAsking {
-    var answer_: ReleaseAnswer?
-    func answer() -> ReleaseAnswer? { answer_ }
-}
-
 /** The host target: a check sets a release next, a swap serves it, and a start keeps only what passes its check. */
 final class HostedReleasesTests: XCTestCase {
     private let app = TestApp()
-    private let asking = FakeAsking()
     private var root: String { app.root + "/hosted" }
+    private var builtInFiles: String { app.root + "/App.app/public" }
 
     override func setUp() {
-        app.buildIn(["index.html": bytes("<p>own</p>")])
+        app.write(builtInFiles + "/index.html", bytes("<p>own</p>"))
     }
 
     private func hosted() -> HostedReleases {
-        HostedReleases(pins: app.pins, asking: asking, source: app.source, builtInFiles: URL(fileURLWithPath: app.builtInFiles), storage: .init(root: root, defaults: app.defaults))
+        HostedReleases(pins: app.pins, source: app.source, builtInFiles: URL(fileURLWithPath: builtInFiles), storage: .init(root: root, defaults: app.defaults))
     }
 
-    private func offer(_ order: Int64, required: Bool = false) -> TestRelease {
-        let release = app.release(["index.html": bytes("<p>\(order)</p>")], order: [order])
-        asking.answer_ = ReleaseAnswer(bundleId: release.bundleId, required: required)
-        return release
+    // The release of `order`, which the origin serves from now on.
+    private func offer(_ order: Int64) -> TestRelease {
+        app.release(["index.html": bytes("<p>\(order)</p>")], order: order)
     }
 
     private func check(_ releases: HostedReleases) -> HostedCheck {
@@ -53,13 +46,21 @@ final class HostedReleasesTests: XCTestCase {
         XCTAssertFalse(releases.swap())
     }
 
-    func testAChecklessAnswerChangesNothing() {
+    func testTheReleaseItServesOrServesNextChangesNothing() {
         let releases = hosted()
-        asking.answer_ = nil
+        _ = offer(2000)
+        guard case .ready = check(releases) else { return XCTFail("the release was not set next") }
         XCTAssertEqual(check(releases), .unchanged)
-        _ = offer(2000, required: true)
+        XCTAssertTrue(releases.swap())
         XCTAssertEqual(check(releases), .unchanged)
         XCTAssertNil(releases.nextFiles)
+    }
+
+    func testAnOriginWithoutAReleaseChangesNothing() {
+        let releases = hosted()
+        XCTAssertEqual(check(releases), .refused("the server answered 404 for \(ReleaseStatement.file)"))
+        XCTAssertNil(releases.nextFiles)
+        XCTAssertEqual(index(releases.currentFiles), "<p>own</p>")
     }
 
     func testANewerReleaseReplacesTheOneSetNextAndTheSwapDeletesTheOld() {
@@ -68,10 +69,8 @@ final class HostedReleasesTests: XCTestCase {
         _ = check(releases)
         XCTAssertTrue(releases.swap())
         let second = offer(3000)
-        let third = offer(4000)
-        asking.answer_ = ReleaseAnswer(bundleId: second.bundleId, required: false)
         _ = check(releases)
-        asking.answer_ = ReleaseAnswer(bundleId: third.bundleId, required: false)
+        let third = offer(4000)
         _ = check(releases)
         XCTAssertFalse(app.exists(root + "/bundles/" + second.bundleId))
         XCTAssertTrue(releases.swap())
@@ -92,9 +91,8 @@ final class HostedReleasesTests: XCTestCase {
 
     func testRefusesAReleaseOfAnotherKey() {
         let releases = hosted()
-        let other = TestRelease.make(["index.html": bytes("<p>x</p>")], order: [2000], key: TestKey.rsa())
+        let other = TestRelease.make(["index.html": bytes("<p>x</p>")], order: 2000, key: TestKey.rsa())
         app.source.serve(other)
-        asking.answer_ = ReleaseAnswer(bundleId: other.bundleId, required: false)
         guard case .refused = check(releases) else { return XCTFail("a release of another key was taken") }
         XCTAssertNil(releases.nextFiles)
     }
@@ -132,15 +130,14 @@ final class HostedReleasesTests: XCTestCase {
 
     func testAReadyReleaseIsThereWhileItsDoneRuns() {
         let releases = hosted()
-        let second = offer(2000)
-        let third = offer(3000)
-        asking.answer_ = ReleaseAnswer(bundleId: second.bundleId, required: false)
+        _ = offer(2000)
+        let third = TestRelease.make(["index.html": bytes("<p>3000</p>")], order: 3000, key: app.key)
         let done = expectation(description: "both checks")
         done.expectedFulfillmentCount = 2
         var present: Bool?
         releases.check { outcome in
             if case let .ready(folder) = outcome { present = self.app.exists(folder.path) }
-            self.asking.answer_ = ReleaseAnswer(bundleId: third.bundleId, required: false)
+            self.app.source.serve(third)
             done.fulfill()
         }
         releases.check { _ in done.fulfill() }
@@ -151,13 +148,8 @@ final class HostedReleasesTests: XCTestCase {
     }
 
     func testMakeRefusesAName() {
-        let settings = HostedReleaseSettings(apiOrigin: "https://api.example.com", publicKey: app.key.pem, fingerprint: TestRelease.fingerprint, shellVersion: TestRelease.shellVersion, builtInOrder: "1000")
-        guard case .failure = HostedReleases.make(settings, builtInFiles: URL(fileURLWithPath: app.builtInFiles), name: "../x", appId: TestRelease.appId) else { return XCTFail("a name with a separator was taken") }
-        guard case .success = HostedReleases.make(settings, builtInFiles: URL(fileURLWithPath: app.builtInFiles), name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("the settings were refused") }
-    }
-
-    func testTheQueryNamesTheBinary() {
-        let query = ReleaseQuery(apiOrigin: "https://api.example.com", binary: app.pins.binary)
-        XCTAssertEqual(query?.url.absoluteString, "https://api.example.com/api/mobile/release?fingerprint=\(TestRelease.fingerprint)&shell_version=\(TestRelease.shellVersion)")
+        let settings = HostedReleaseSettings(releaseBase: "https://shop.example.com", publicKey: app.key.pem, fingerprint: TestRelease.fingerprint, builtInOrder: "1000")
+        guard case .failure = HostedReleases.make(settings, builtInFiles: URL(fileURLWithPath: builtInFiles), name: "../x", appId: TestRelease.appId) else { return XCTFail("a name with a separator was taken") }
+        guard case .success = HostedReleases.make(settings, builtInFiles: URL(fileURLWithPath: builtInFiles), name: "test-" + UUID().uuidString, appId: TestRelease.appId) else { return XCTFail("the settings were refused") }
     }
 }

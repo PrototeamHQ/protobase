@@ -5,17 +5,17 @@ import { liveUpdateSettings } from './live-update-settings'
 const key = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { format: 'pem', type: 'spki' }, privateKeyEncoding: { format: 'pem', type: 'pkcs8' } }).publicKey
 const input = {
   publicKey: key,
-  builtInOrder: [1_800_000_000_000, 0],
+  builtInOrder: 1_800_000_000_000,
   apiOrigin: 'https://shop.example.com',
   live: false,
 }
 
 describe('liveUpdateSettings', () => {
-  it('gives the guard the key as base64 SPKI, the order of the built-in files and the releases URL', () => {
+  it("gives the guard the key as base64 SPKI, the order of the built-in files and the app's origin as the release base", () => {
     expect(liveUpdateSettings(input)).toEqual({
-      settings: { publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'), builtInOrder: '1800000000000,0', releasesUrl: 'https://shop.example.com/api/mobile/releases' },
+      settings: { publicKey: createPublicKey(key).export({ format: 'der', type: 'spki' }).toString('base64'), builtInOrder: '1800000000000', releaseBase: 'https://shop.example.com' },
     })
-    expect(liveUpdateSettings({ ...input, apiOrigin: 'http://localhost:3000' }).settings?.releasesUrl).toBe('http://localhost:3000/api/mobile/releases')
+    expect(liveUpdateSettings({ ...input, apiOrigin: 'http://localhost:3000' }).settings?.releaseBase).toBe('http://localhost:3000')
   })
 
   it('leaves the updater out without a key, saying how to turn it on', () => {

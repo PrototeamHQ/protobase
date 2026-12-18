@@ -54,17 +54,17 @@ final class StubProtocol: URLProtocol {
 }
 
 final class ReleaseFetchTests: XCTestCase {
-    private let releases = "https://api.example.com/api/mobile/releases"
+    private let base = "https://shop.example.com"
 
     private func fetch(_ href: String, limit: Int64 = 1024) -> (data: Data, refusal: String?) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
-        let fetch = ReleaseFetch(releasesUrl: releases, configuration: configuration)
+        let fetch = ReleaseFetch(base: base, configuration: configuration)
         var data = Data()
         var reason: String?
         let done = expectation(description: "fetched")
         DispatchQueue.global().async {
-            reason = refusal { try fetch.fetch(bundleId: "b1", href: href, limit: limit) { data.append($0) } }
+            reason = refusal { try fetch.fetch(href: href, limit: limit) { data.append($0) } }
             done.fulfill()
         }
         wait(for: [done], timeout: 20)
@@ -76,18 +76,20 @@ final class ReleaseFetchTests: XCTestCase {
         StubProtocol.requested = []
     }
 
-    func testFetchesTheFileOfTheReleaseByItsHref() {
-        StubProtocol.answers[releases + "/b1?href=assets%2Fa%20b%3F%23%26.js"] = .ok(bytes("x"))
-        let result = fetch("assets/a b?#&.js")
+    func testFetchesEachFileAtItsOwnPathUnderTheBase() {
+        StubProtocol.answers[base + "/assets/a%20b%3F%23%26%2B.js"] = .ok(bytes("x"))
+        let result = fetch("assets/a b?#&+.js")
         XCTAssertNil(result.refusal)
         XCTAssertEqual(result.data, bytes("x"))
+        StubProtocol.answers[base + "/" + ReleaseStatement.file] = .ok(bytes("{}"))
+        XCTAssertEqual(fetch(ReleaseStatement.file).data, bytes("{}"))
     }
 
     // Security case 7: a redirect is not followed, whatever file it answers for.
     func testDoesNotFollowARedirect() {
-        for href in [ReleaseStatement.file, ReleaseManifest.file, "index.html"] {
+        for href in [ReleaseStatement.file, "index.html"] {
             let target = "https://attacker.example/" + href
-            StubProtocol.answers[releases + "/b1?href=" + href.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~")))!] = .redirect(target)
+            StubProtocol.answers[base + "/" + href] = .redirect(target)
             StubProtocol.answers[target] = .ok(bytes("evil"))
             let result = fetch(href)
             XCTAssertEqual(result.refusal, "the server answered 302 for \(href)")
@@ -97,17 +99,17 @@ final class ReleaseFetchTests: XCTestCase {
     }
 
     func testRefusesAnyAnswerButA200() {
-        StubProtocol.answers[releases + "/b1?href=index.html"] = .status(404)
+        StubProtocol.answers[base + "/index.html"] = .status(404)
         XCTAssertEqual(fetch("index.html").refusal, "the server answered 404 for index.html")
     }
 
     // Security case 11: a body larger than its limit, or one without end, is cut off at the limit.
     func testCutsOffABodyLargerThanItsLimit() {
-        StubProtocol.answers[releases + "/b1?href=a.js"] = .ok(Data(count: 1025))
+        StubProtocol.answers[base + "/a.js"] = .ok(Data(count: 1025))
         let large = fetch("a.js", limit: 1024)
         XCTAssertEqual(large.refusal, "its a.js is larger than 1024 bytes")
         XCTAssertTrue(large.data.isEmpty)
-        StubProtocol.answers[releases + "/b1?href=b.js"] = .endless
+        StubProtocol.answers[base + "/b.js"] = .endless
         let endless = fetch("b.js", limit: 1024 * 1024)
         XCTAssertEqual(endless.refusal, "its b.js is larger than 1048576 bytes")
         XCTAssertLessThanOrEqual(endless.data.count, 1024 * 1024)

@@ -1,7 +1,6 @@
 package net.protobase.mobile;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -12,13 +11,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * A release's manifest (`releaseManifestFile` in @protobase/schema): every file by `href`, with its sha256 and size.
- * Each href is checked as the very string the guard joins to a folder, before any file of it is read or written.
+ * A release's manifest, which its signed statement holds (ReleaseStatement): every file by `href`, with its sha256 and
+ * size. Each href is checked as the very string the guard joins to a folder, before any file of it is read or written.
  */
 final class ReleaseManifest {
 
-    static final String FILE = "capawesome-live-update-manifest.json";
-    static final int MAX_BYTES = 4 * 1024 * 1024;
     static final int MAX_FILES = 10_000;
     static final long MAX_FILE_BYTES = 64L * 1024 * 1024;
     static final long MAX_TOTAL_BYTES = 256L * 1024 * 1024;
@@ -43,23 +40,15 @@ final class ReleaseManifest {
         this.items = Collections.unmodifiableList(items);
     }
 
-    /** The manifest `bytes` hold, when they are the ones `statement` names, its files to lie inside `dir`. */
-    static ReleaseManifest verify(byte[] bytes, ReleaseStatement statement, File dir) throws BundleRefused {
-        if (!Sha256.of(bytes).equals(statement.manifest)) throw new BundleRefused("its manifest is not the one its statement names");
-        return parse(bytes, dir);
-    }
-
-    /** The manifest `bytes` hold, each href naming a file inside `dir`. */
-    static ReleaseManifest parse(byte[] bytes, File dir) throws BundleRefused {
-        if (bytes.length > MAX_BYTES) throw new BundleRefused("its manifest is too large");
+    /** The manifest `array` lists, each href a plain relative path other than the statement's. */
+    static ReleaseManifest of(JSONArray array) throws BundleRefused {
         try {
-            JSONArray array = new JSONArray(new String(bytes, StandardCharsets.UTF_8));
             if (array.length() > MAX_FILES) throw new BundleRefused("its manifest lists too many files");
             List<Item> items = new ArrayList<>();
             Set<String> hrefs = new HashSet<>();
             long total = 0;
             for (int i = 0; i < array.length(); i++) {
-                Item item = item(array.getJSONObject(i), dir);
+                Item item = item(array.getJSONObject(i));
                 if (!hrefs.add(item.href)) throw new BundleRefused("its manifest lists " + item.href + " twice");
                 total += item.size;
                 if (total > MAX_TOTAL_BYTES) throw new BundleRefused("its files are too large");
@@ -71,19 +60,26 @@ final class ReleaseManifest {
         }
     }
 
-    private static Item item(JSONObject entry, File dir) throws JSONException, BundleRefused {
+    /** Refuses the manifest when an href names a file outside `dir` once links are resolved. */
+    void checkInside(File dir) throws BundleRefused {
+        for (Item item : items) {
+            if (!BundlesFolder.contains(dir, new File(dir, item.href))) throw new BundleRefused("its manifest names a file outside its folder");
+        }
+    }
+
+    private static Item item(JSONObject entry) throws JSONException, BundleRefused {
         if (entry.length() != 3) throw new BundleRefused("its manifest has an entry that is not an href, checksum and size");
-        String href = entry.getString("href");
-        String checksum = entry.getString("checksum");
+        Object href = entry.get("href");
+        Object checksum = entry.get("checksum");
         Object size = entry.get("sizeInBytes");
-        if (!isRelativePath(href) || href.equals(FILE) || href.equals(ReleaseStatement.FILE) || !BundlesFolder.contains(dir, new File(dir, href))) {
+        if (!(href instanceof String) || !isRelativePath((String) href) || href.equals(ReleaseStatement.FILE)) {
             throw new BundleRefused("its manifest names a file outside its folder");
         }
-        if (!Hex.isHex(checksum, 64)) throw new BundleRefused("its manifest names no checksum for " + href);
+        if (!(checksum instanceof String) || !Hex.isHex((String) checksum, 64)) throw new BundleRefused("its manifest names no checksum for " + href);
         if (!(size instanceof Integer || size instanceof Long) || ((Number) size).longValue() < 0 || ((Number) size).longValue() > MAX_FILE_BYTES) {
             throw new BundleRefused("its manifest names no size for " + href);
         }
-        return new Item(href, checksum, ((Number) size).longValue());
+        return new Item((String) href, (String) checksum, ((Number) size).longValue());
     }
 
     // Path components joined by `/`: none empty, `.` or `..`, and no `\` or NUL, so neither an absolute path nor one

@@ -39,7 +39,7 @@ describe('pinnedNative', () => {
   })
 
   it('names the native sources @protobase/mobile publishes by its native contract', () => {
-    const recorded = { contract: 19, sources: '3079f418d7333d9689a454f0b87b88a8f3aa307ccffffcc096833e29fe858b8a' }
+    const recorded = { contract: 20, sources: '05794cd9fea1a585bd043748732e83a7c4c40af3efd298f46318e88e8673c2d3' }
     expect({ contract: mobilePackage.nativeContract, sources: nativeSources() }, 'the native sources of @protobase/mobile changed: raise nativeContract in its package.json, then record both here').toEqual(recorded)
   })
 })

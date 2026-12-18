@@ -1,19 +1,19 @@
 import Foundation
 
 /**
- * Checks a bundle folder on disk before the app runs it: its statement names its id and is signed with the app's key
- * for this binary, its manifest is the one the statement names, every file it lists is there with its checksum and
- * size, and the folder holds nothing else, no link either. Nothing is followed through a link.
+ * Checks a bundle folder on disk before the app runs it: its statement, `release.json`, names its id and is signed
+ * with the app's key for this binary, every file its manifest lists is there with its checksum and size, and the
+ * folder holds nothing else, no link either. Nothing is followed through a link.
  */
 enum BundleCheck {
     static func check(_ dir: String, bundleId: String, key: ReleaseKey, binary: ReleaseBinary) throws -> ReleaseStatement {
         if LocalFile.kind(dir) != .folder { throw BundleRefused("it is no bundle folder") }
         let statement = try ReleaseStatement.verify(LocalFile.read(dir + "/" + ReleaseStatement.file, limit: ReleaseStatement.maxBytes, "its statement"), bundleId: bundleId, key: key)
         try binary.accept(statement)
-        let manifest = try ReleaseManifest.verify(LocalFile.read(dir + "/" + ReleaseManifest.file, limit: ReleaseManifest.maxBytes, "its manifest"), statement: statement)
-        var expected: Set<String> = [ReleaseStatement.file, ReleaseManifest.file]
+        let manifest = statement.manifest
+        var expected: Set<String> = [ReleaseStatement.file]
         for item in manifest.items { expected.insert(item.href) }
-        var budget = expected.count * 2
+        var budget = (expected.count + folders(expected).count) * 2
         try walk(dir, prefix: "", expected: expected, budget: &budget)
         for item in manifest.items {
             let path = dir + "/" + item.href
@@ -21,6 +21,20 @@ enum BundleCheck {
             if try Sha256.of(file: path) != item.checksum || fileSize(path) != item.size { throw BundleRefused("its \(item.href) is not the file its manifest names") }
         }
         return statement
+    }
+
+    // The folders the `files` paths lie in, each once, as the walk meets them.
+    private static func folders(_ files: Set<String>) -> Set<String> {
+        var folders: Set<String> = []
+        // By bytes, as the file system reads a path: as characters, a `/` followed by a combining mark is no `/`.
+        let slash = UInt8(ascii: "/")
+        for file in files {
+            let bytes = Array(file.utf8)
+            for (index, byte) in bytes.enumerated() where byte == slash {
+                folders.insert(String(decoding: bytes[..<index], as: UTF8.self))
+            }
+        }
+        return folders
     }
 
     // Every entry below `dir`, as `prefix` + its name: a file must be expected by its exact name, a folder is walked, a
