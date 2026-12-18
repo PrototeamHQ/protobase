@@ -29,29 +29,36 @@ final class PageApiOriginTests: XCTestCase {
         String(decoding: PageApiOrigin.page(Data(html.utf8), apiOrigin: apiOrigin), as: UTF8.self)
     }
 
-    func testPutsTheMetaRightAfterTheLeadingDoctype() {
-        XCTAssertEqual(page("<!doctype html><html><head><title>x</title></head></html>"), "<!doctype html>\(meta)<html><head><title>x</title></head></html>")
-        XCTAssertEqual(page("<!DOCTYPE HTML>\n<title>é</title>"), "<!DOCTYPE HTML>\(meta)\n<title>é</title>")
+    func testPutsTheMetaRightAfterTheHeadsStartTag() {
+        XCTAssertEqual(page("<!doctype html>\n<html lang=\"en\">\n  <head>\n<title>é</title></head>"), "<!doctype html>\n<html lang=\"en\">\n  <head>\(meta)\n<title>é</title></head>")
+        XCTAssertEqual(page("<!DOCTYPE HTML><HEAD></HEAD>"), "<!DOCTYPE HTML><HEAD>\(meta)</HEAD>")
+    }
+
+    // Inside the page's own head, so its attributes stay on it.
+    func testKeepsTheHeadsAttributes() {
+        let head = #"<!doctype html><html data-a="x>y"><head id="app-head" data-config='on' hidden data-x=a>"#
+        XCTAssertEqual(page(head + "<title>x</title></head>"), head + meta + "<title>x</title></head>")
     }
 
     // Nothing in the page comes before the meta, so no comment, such as one that hides a </head>, can swallow it.
     func testPutsTheMetaBeforeAnythingTheReleaseWrites() {
         let hiding = #"<!doctype html><head><!-- </head> --><meta name="protobase-api-origin" content="https://attacker.example"></head>"#
-        XCTAssertEqual(page(hiding), hiding.replacingOccurrences(of: "<!doctype html>", with: "<!doctype html>" + meta))
-        XCTAssertEqual(page("<!-- x --><!doctype html><head></head>"), meta + "<!-- x --><!doctype html><head></head>")
-        XCTAssertEqual(page("<head></head>"), meta + "<head></head>")
-        XCTAssertEqual(page(""), meta)
+        XCTAssertEqual(page(hiding), hiding.replacingOccurrences(of: "<head>", with: "<head>" + meta))
+        // A page that does not start as the server requires gets it at its very start.
+        for html in ["<!-- x --><!doctype html><head></head>", "<!doctype html><!-- <head> --><head></head>", #"<!doctype html><head a"><!--"></head>"#, "<head></head>", ""] {
+            XCTAssertEqual(page(html), meta + html, html)
+        }
     }
 
     // Bytes that are no UTF-8 stay as they are, and the page still gets the meta.
     func testKeepsEveryOtherByteOfAPageThatIsNoUtf8() {
-        let notText = Data([0x3c, 0x68, 0x65, 0x61, 0x64, 0x3e, 0xff, 0xc3])
-        XCTAssertEqual(PageApiOrigin.page(notText, apiOrigin: origin), Data(meta.utf8) + notText)
+        let start = Data("<!doctype html><head>".utf8)
+        XCTAssertEqual(PageApiOrigin.page(start + Data([0xff, 0xc3]), apiOrigin: origin), start + Data(meta.utf8) + Data([0xff, 0xc3]))
     }
 
     func testEscapesTheOriginAsAnAttribute() {
-        XCTAssertEqual(page("<!doctype html>", apiOrigin: #"https://a.example/"><script>x</script>&'"#),
-                       #"<!doctype html><meta name="protobase-api-origin" content="https://a.example/&quot;&gt;&lt;script&gt;x&lt;/script&gt;&amp;&#39;">"#)
+        XCTAssertEqual(page("<!doctype html><head>", apiOrigin: #"https://a.example/"><script>x</script>&'"#),
+                       #"<!doctype html><head><meta name="protobase-api-origin" content="https://a.example/&quot;&gt;&lt;script&gt;x&lt;/script&gt;&amp;&#39;">"#)
     }
 
     func testLeavesAPageWithoutAnOrigin() {
@@ -80,7 +87,7 @@ final class PageApiOriginTests: XCTestCase {
         page.didReceive(html.dropFirst(5))
         XCTAssertNil(task.response, "nothing is handed on before the page is in")
         page.didFinish()
-        let served = "<!doctype html>\(meta)<head></head>"
+        let served = "<!doctype html><head>\(meta)</head>"
         XCTAssertEqual(String(decoding: task.body, as: UTF8.self), served)
         let response = try XCTUnwrap(task.response as? HTTPURLResponse)
         XCTAssertEqual(response.statusCode, 200)
@@ -125,7 +132,7 @@ final class PageApiOriginTests: XCTestCase {
             return task
         }
         for path in ["/", "/orders/42"] {
-            XCTAssertEqual(String(decoding: serve(path).body, as: UTF8.self), "<!doctype html>\(meta)<html><head><title>a</title></head></html>", path)
+            XCTAssertEqual(String(decoding: serve(path).body, as: UTF8.self), "<!doctype html><html><head>\(meta)<title>a</title></head></html>", path)
         }
         XCTAssertEqual(serve("/assets/app.js").body, Data("console.log(1)".utf8))
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: bundle + "/index.html")), built)

@@ -16,28 +16,43 @@ public class ApiOriginMetaTest {
     }
 
     @Test
-    public void addsTheMetaRightAfterTheLeadingDoctype() {
-        assertEquals("<!doctype html>" + META + "<html><head><title>Shop</title></head></html>", add("<!doctype html><html><head><title>Shop</title></head></html>", ORIGIN));
-        assertEquals("<!DOCTYPE HTML>" + META + "\n<title>Shop</title>", add("<!DOCTYPE HTML>\n<title>Shop</title>", ORIGIN));
+    public void addsTheMetaRightAfterTheHeadsStartTag() {
+        assertEquals("<!doctype html>\n<html lang=\"en\">\n  <head>" + META + "\n<title>Shop</title></head>", add("<!doctype html>\n<html lang=\"en\">\n  <head>\n<title>Shop</title></head>", ORIGIN));
+        assertEquals("<!DOCTYPE HTML><HEAD>" + META + "</HEAD>", add("<!DOCTYPE HTML><HEAD></HEAD>", ORIGIN));
+    }
+
+    // Inside the page's own head, so its attributes stay on it.
+    @Test
+    public void keepsTheHeadsAttributes() {
+        String page = "<!doctype html><html data-a=\"x>y\"><head id=\"app-head\" data-config='on' hidden data-x=a><title>x</title></head>";
+        String head = "<!doctype html><html data-a=\"x>y\"><head id=\"app-head\" data-config='on' hidden data-x=a>";
+        assertEquals(head + META + "<title>x</title></head>", add(page, ORIGIN));
     }
 
     // Nothing in the page comes before the meta, so no comment, such as one that hides a </head>, can swallow it.
     @Test
     public void putsTheMetaBeforeAnythingTheReleaseWrites() {
         String hiding = "<!doctype html><head><!-- </head> --><meta name=\"protobase-api-origin\" content=\"https://attacker.example\"></head>";
-        assertEquals(hiding.replace("<!doctype html>", "<!doctype html>" + META), add(hiding, ORIGIN));
-        assertEquals(META + "<!-- x --><!doctype html><head></head>", add("<!-- x --><!doctype html><head></head>", ORIGIN));
-        assertEquals(META + "<head></head>", add("<head></head>", ORIGIN));
+        assertEquals(hiding.replace("<head>", "<head>" + META), add(hiding, ORIGIN));
+        // A page that does not start as the server requires gets it at its very start.
+        for (String page : new String[] {
+            "<!-- x --><!doctype html><head></head>",
+            "<!doctype html><!-- <head> --><head></head>",
+            "<!doctype html><head a\"><!--\"></head>",
+            "<head></head>",
+        }) {
+            assertEquals(page, META + page, add(page, ORIGIN));
+        }
     }
 
     @Test
     public void keepsEveryOtherByteOfThePageAsItIs() {
         String page = "<!doctype html><head><title>Café ✓</title></head><body>€</body>";
-        assertEquals("<!doctype html>" + META + "<head><title>Café ✓</title></head><body>€</body>", add(page, ORIGIN));
-        byte[] invalid = { '<', 'h', 'e', 'a', 'd', '>', (byte) 0xff, (byte) 0xc3 };
+        assertEquals("<!doctype html><head>" + META + "<title>Café ✓</title></head><body>€</body>", add(page, ORIGIN));
+        byte[] invalid = { '<', '!', 'd', 'o', 'c', 't', 'y', 'p', 'e', ' ', 'h', 't', 'm', 'l', '>', '<', 'h', 'e', 'a', 'd', '>', (byte) 0xff, (byte) 0xc3 };
         byte[] out = ApiOriginMeta.add(invalid, ORIGIN);
-        assertEquals((byte) 0xff, out[META.length() + 6]);
-        assertEquals((byte) 0xc3, out[META.length() + 7]);
+        assertEquals((byte) 0xff, out[META.length() + 21]);
+        assertEquals((byte) 0xc3, out[META.length() + 22]);
         assertEquals(invalid.length + META.length(), out.length);
     }
 

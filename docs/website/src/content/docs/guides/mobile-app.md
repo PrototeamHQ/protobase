@@ -183,7 +183,7 @@ Build the binary again. Each deploy of the app then reaches it: it downloads the
 
 ### In a host app's own views
 
-A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes the same releases through the same checks with `HostedReleases` from `@protobase/mobile`'s iOS package. A release's `index.html` names no API origin, so the host serves it with `<meta name="protobase-api-origin" content="<API origin>">` added right after its leading `<!doctype html>`, before anything the page holds. The host decides when a new release takes over:
+A native host app that embeds the shell and serves its files in its own views, rather than through the Capacitor web view, takes the same releases through the same checks with `HostedReleases` from `@protobase/mobile`'s iOS package. A release's `index.html` names no API origin, so the host serves it with `<meta name="protobase-api-origin" content="<API origin>">` added right after its `<head>` start tag, before anything the page holds. The host decides when a new release takes over:
 
 ```swift
 let releases = try HostedReleases.make(

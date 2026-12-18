@@ -8,27 +8,34 @@ import WebKit
  * (packages/ui/src/app/page-api-origin.ts). Neither a server nor the CLI writes it into index.html, so the page, from the
  * binary's own files or a downloaded release, is served as built and checked, and only its served bytes change. The
  * meta goes in even when the page carries one already, so a page never names its own origin: the page refuses two.
- * It goes right after the page's leading `<!doctype html>` (any case), which checkAppPage in @protobase/server
- * requires, or at the very start of a page without one: before any page content, so nothing in the page, such as an
- * unclosed comment, can hide it. The parser opens the head for it there.
+ * It goes right after the head's start tag of a page that starts `<!doctype html>`, an optional `<html>` tag,
+ * `<head>`, with only whitespace and plain attributes between them (apiOriginMetaOffset in @protobase/server, which
+ * refuses any other page): inside the page's own head, keeping its attributes, and before anything the page holds, so
+ * no comment can hide it. Any other page gets it at its very start, before anything it holds too.
  */
 enum PageApiOrigin {
-    private static let doctype = Data("<!doctype html>".utf8)
+    private static let space = "[ \\t\\n\\f\\r]"
+    private static let attribute = space + #"+[^ \t\n\f\r"'<>/=]+(?:"# + space + "*=" + space + #"*(?:"[^"]*"|'[^']*'|[^ \t\n\f\r"'=<>`]+))?"#
+    private static let pageStart = try! NSRegularExpression(
+        pattern: "^<!doctype html>" + space + "*(?:<html(?:" + attribute + ")*" + space + "*>" + space + "*)?<head(?:" + attribute + ")*" + space + "*>",
+        options: [.caseInsensitive]
+    )
 
     /** The page `html` with the meta of `apiOrigin`, or `html` itself without an origin. */
     static func page(_ html: Data, apiOrigin: String?) -> Data {
         guard let apiOrigin, !apiOrigin.isEmpty else { return html }
         // Over the page's bytes, so every other byte stays as it is, whatever the page's encoding.
-        let at = html.startIndex + (startsWithDoctype(html) ? doctype.count : 0)
+        let at = html.startIndex + metaOffset(html)
         let meta = Data((#"<meta name="protobase-api-origin" content=""# + escaped(apiOrigin) + #"">"#).utf8)
         return html[..<at] + meta + html[at...]
     }
 
-    /** Whether `html` starts with `<!doctype html>`, in any case. */
-    private static func startsWithDoctype(_ html: Data) -> Bool {
-        let start = html.prefix(doctype.count)
-        let lowered = start.map { $0 >= 0x41 && $0 <= 0x5a ? $0 + 0x20 : $0 }
-        return start.count == doctype.count && lowered.elementsEqual(doctype)
+    /** The byte offset right after the head's start tag, or 0 when `html` does not start as `pageStart` says. */
+    private static func metaOffset(_ html: Data) -> Int {
+        // ISO-8859-1 maps each byte to one UTF-16 unit, so the match's range is a byte range.
+        guard let text = String(data: html, encoding: .isoLatin1),
+              let start = pageStart.firstMatch(in: text, options: [.anchored], range: NSRange(location: 0, length: (text as NSString).length)) else { return 0 }
+        return start.range.length
     }
 
     /** `value` as a double-quoted attribute's text. */

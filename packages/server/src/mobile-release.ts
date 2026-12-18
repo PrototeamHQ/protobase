@@ -6,4 +6,4 @@ export { mobileReleaseApp, type MobileReleaseAppInput, type OfferedRelease } fro
 export { mobileSigningKeyVariable, readSigningKey } from './mobile-release/signing-key'
 export { nativeFingerprint } from './mobile-release/fingerprint'
 export { formatReleaseOrder, releaseOrder, type ReleaseOrderInput } from './mobile-release/release-order'
-export { checkAppPage } from './mobile-release/app-page'
+export { apiOriginMetaOffset, appPageProblem } from './mobile-release/app-page'

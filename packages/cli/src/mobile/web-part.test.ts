@@ -49,14 +49,14 @@ describe('buildWebPart', () => {
     expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: undefined })
   })
 
-  it('refuses a page that does not start with <!doctype html>, after which the app names the API origin', async () => {
+  it('refuses a page the app cannot name its API origin in', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
     const build = async ({ outDir }: { outDir: string }) => {
       mkdirSync(path.join(outDir, 'public'), { recursive: true })
       writeFileSync(path.join(outDir, manifestFile), JSON.stringify(manifest({})))
       writeFileSync(path.join(outDir, 'public', 'index.html'), '<!-- </head> --><!doctype html><head></head>')
     }
-    await expect(buildWebPart({ projectDir: '/project', ws, extensions: [], build })).rejects.toThrow('does not start with <!doctype html>')
+    await expect(buildWebPart({ projectDir: '/project', ws, extensions: [], build })).rejects.toThrow('The app cannot name its API origin: the app\'s index.html does not start with <!doctype html>')
   })
 
   it('stands in a page for a live run', async () => {

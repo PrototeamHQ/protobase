@@ -51,10 +51,12 @@ describe('servedRelease', () => {
     expect(await servedRelease({ site: site(), mobile, issuer: 'http://shop.example.com', serverVersion })).toBeUndefined()
   })
 
-  it('refuses a page that does not start with <!doctype html>, after which the app names the API origin', async () => {
+  it('is none, saying why, for a page the app cannot name its API origin in', async () => {
     const headless = await mkdtemp(path.join(tmpdir(), 'protobase-release-'))
     await writeFile(path.join(headless, 'index.html'), '<head><!-- </head> --></head>')
-    await expect(servedRelease({ site: { ...site(), publicDir: headless }, mobile, issuer: 'https://shop.example.com', serverVersion })).rejects.toThrow('does not start with <!doctype html>')
+    const warnings: string[] = []
+    expect(await servedRelease({ site: { ...site(), publicDir: headless }, mobile, issuer: 'https://shop.example.com', serverVersion, onWarning: (message) => warnings.push(message) })).toBeUndefined()
+    expect(warnings).toEqual([expect.stringMatching(/^The mobile app gets no live update: .*does not start with <!doctype html>/)])
     await rm(headless, { recursive: true, force: true })
   })
 
