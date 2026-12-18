@@ -845,10 +845,8 @@
     "selectAll": "Alles selecteren",
     "include": "{title} verwijderen",
     "deleteRecords": "{count, plural, one {# record} other {# records}} verwijderen",
-    "noPermission": "Je hebt niet genoeg rechten om dit record te verwijderen: er verwijzen andere records naar die je niet mag verwijderen.",
-    "cannotDeleteHere": "Er verwijzen andere records naar die hier niet verwijderd kunnen worden, dus dit record kan niet verwijderd worden.",
-    "deletedUntil": "{done} van {total} verwijderd, daarna: {message}",
-    "close": "Sluiten"
+    "close": "Sluiten",
+    "permissionErrors": "Sommige records konden door ontbrekende rechten niet automatisch verwijderd worden, dus {title} is behouden."
   },
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",

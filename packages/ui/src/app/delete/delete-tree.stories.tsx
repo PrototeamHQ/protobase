@@ -85,19 +85,6 @@ export const EveryBoxBeforeTheDelete: Story = {
   },
 }
 
-export const NoPermission: Story = {
-  render: () => page(dialog({ stage: 'denied', reason: 'permission' })),
-  play: async () => {
-    const shown = within(await opened())
-    expect(shown.getByText(/You do not have sufficient permission to delete this record/)).toBeVisible()
-    expect(shown.queryByRole('checkbox')).toBeNull()
-  },
-}
-
-export const CannotDeleteHere: Story = {
-  render: () => page(dialog({ stage: 'denied', reason: 'unsupported' })),
-}
-
 export const Deleting: Story = {
   render: () => page(dialog({ stage: 'deleting', done: 4, total: 7 })),
   play: async () => {
@@ -105,6 +92,19 @@ export const Deleting: Story = {
   },
 }
 
-export const StoppedPartway: Story = {
-  render: () => page(dialog({ stage: 'failed', done: 3, total: 7, message: 'You may not delete this order' })),
+export const PermissionErrors: Story = {
+  render: () =>
+    page(
+      dialog({
+        stage: 'refused',
+        failures: [{ record: records[3]!, message: 'You may not delete order_lines' }, { record: records[4]!, message: 'You may not delete order_lines' }],
+        message: 'Other records still point at this record',
+      }),
+    ),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByText('Some records could not be automatically deleted because of permission errors, so Acme Trading was kept.')).toBeVisible()
+    expect(shown.getByRole('link', { name: /Espresso beans/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'order_lines', key: '1' }))
+    expect(shown.getByText('Other records still point at this record')).toBeVisible()
+  },
 }

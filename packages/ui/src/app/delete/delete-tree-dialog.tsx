@@ -6,16 +6,16 @@ import { Dialog } from '../../primitives/dialog'
 import { Spinner } from '../../primitives/spinner'
 import { LinkRow } from '../link-row'
 import type { TreeRecord } from './blocking-tree'
+import type { DeleteFailure } from './delete-rounds'
 import { text } from './messages'
 
 /** Where a delete of a record other records point at stands. */
 export type TreeStage =
   | { stage: 'finding' }
   | { stage: 'not-found'; message: string }
-  | { stage: 'denied'; reason: 'permission' | 'unsupported' }
   | { stage: 'choose'; records: TreeRecord[]; checked: ReadonlySet<string> }
   | { stage: 'deleting'; done: number; total: number }
-  | { stage: 'failed'; done: number; total: number; message: string }
+  | { stage: 'refused'; failures: DeleteFailure[]; message: string }
 
 export type DeleteTreeDialogProps = {
   /** The record's title, and its resource's singular name. */
@@ -65,8 +65,8 @@ const deleteButton = (count: number, onConfirm: () => void, ready: boolean, busy
 
 /**
  * The delete of a record other records point at, over the page: while it finds them, a loader; then the tree of them,
- * each a link to its page with a checkbox, which deletes them and the record once every box is checked; or, when the
- * user may not delete them all, that they do not have sufficient permission.
+ * each a link to its page with a checkbox, which deletes them and the record once every box is checked; and when the
+ * record still could not be deleted, the records the API refused and why.
  */
 export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, onToggle, onConfirm, onClose }: DeleteTreeDialogProps) => {
   const heading = text('treeTitle', { title })
@@ -80,9 +80,25 @@ export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, 
     )
   }
   if (state.stage === 'not-found') return <Dialog title={text('couldNotDelete', { title })} description={`${text('couldNotFind')} ${state.message}`} onClose={onClose} actions={close} />
-  if (state.stage === 'denied') return <Dialog title={text('couldNotDelete', { title })} description={state.reason === 'permission' ? text('noPermission') : text('cannotDeleteHere')} onClose={onClose} actions={close} />
   if (state.stage === 'deleting') return <Dialog title={text('deleting')} description={text('progress', { done: state.done, total: state.total })} onClose={() => undefined} actions={deleteButton(state.total, () => undefined, false, true)} />
-  if (state.stage === 'failed') return <Dialog title={text('couldNotDelete', { title })} description={text('deletedUntil', { done: state.done, total: state.total, message: state.message })} onClose={onClose} actions={close} />
+  if (state.stage === 'refused') {
+    return (
+      <Dialog title={text('couldNotDelete', { title })} description={text('permissionErrors', { title })} onClose={onClose} actions={close}>
+        <ul className="divide-y rounded-md border">
+          {state.failures.map(({ record, message }) => (
+            <li key={record.id} className="px-1">
+              <LinkRow to={{ kind: 'record', resource: record.resource, key: record.parts.length === 1 ? record.parts[0]! : record.parts }} label={label(record)} trailing={singular(record.resource)} onClick={(event: MouseEvent) => inApp(event) && onClose()} />
+              <span className="block px-2 pb-2 text-xs text-danger-text">{message}</span>
+            </li>
+          ))}
+          <li className="px-3 py-2">
+            <span className="font-medium">{title}</span>
+            <span className="block text-xs text-danger-text">{state.message}</span>
+          </li>
+        </ul>
+      </Dialog>
+    )
+  }
   const { records, checked } = state
   // Nothing points at it after all: the plain question
   if (records.length === 0) return <Dialog title={text('confirmTitle', { title })} description={text('confirmDescription', { noun, title })} onClose={onClose} actions={<>{cancel}{deleteButton(1, onConfirm, true)}</>} />

@@ -244,23 +244,26 @@ export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
   },
 }
 
-export const NoPermissionForWhatPointsAtIt: StoryObj<TreeArgs> = {
-  args: { remove: fn(async () => undefined), list: fn(async () => ({ items: orderLines, nextPageToken: '' })) },
-  render: ({ remove, list }) => (
-    <Router initialUrl="/orders">
-      <MetaContext.Provider value={{ ...treeMeta, permissions: { orders: may, order_lines: { ...may, delete: false } } }}>
-        <ApiProvider client={{ remove, list } as unknown as Client}>
-          <ToastProvider>
-            <TreeHarness />
-          </ToastProvider>
-        </ApiProvider>
-      </MetaContext.Provider>
-    </Router>
-  ),
+// The user may not delete the second line, so the order stays: the dialog names the line the API refused
+export const PermissionErrorsKeepTheRecord: StoryObj<TreeArgs> = {
+  args: {
+    remove: fn(async (resource: string, key: string) => {
+      if (key === 'l2') throw new ApiError({ type: 'urn:protobase:problem:access-denied', title: 'Forbidden', status: 403, detail: 'You may not delete this order line' })
+      if (resource === 'orders') throw new ApiError({ type: 'urn:protobase:problem:conflict', title: 'Conflict', status: 409, detail: 'Other records still point at this record' })
+    }),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: DeleteWithTheRecordsPointingAtIt.render,
   play: async ({ canvasElement, args }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
-    const shown = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
-    expect(shown.getByText(/You do not have sufficient permission to delete this record/)).toBeVisible()
-    expect(args.remove).not.toHaveBeenCalled()
+    const choose = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
+    await userEvent.click(await choose.findByRole('checkbox', { name: 'Select all' }))
+    await userEvent.click(choose.getByRole('button', { name: 'Delete 3 records' }))
+    const refused = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
+    expect(refused.getByText('Some records could not be automatically deleted because of permission errors, so SO-2026-000001 was kept.')).toBeVisible()
+    expect(refused.getByRole('link', { name: /Oat milk/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'order_lines', key: 'l2' }))
+    expect(refused.getByText('You may not delete this order line')).toBeVisible()
+    expect(refused.queryByRole('link', { name: /Espresso beans/ })).toBeNull()
+    expect(args.remove).toHaveBeenCalledTimes(3)
   },
 }

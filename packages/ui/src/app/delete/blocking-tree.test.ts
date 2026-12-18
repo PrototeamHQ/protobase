@@ -1,12 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ResourcePermissions } from '@protobase/client'
 import type { ResourceModel } from '@protobase/schema'
 import { walkBlockingTree, type ListAll, type WalkInput } from './blocking-tree'
 
-const model = (name: string, extra: Partial<ResourceModel> = {}) => ({ name, primaryKey: ['id'], fields: { id: { name: 'id', type: 'integer' } }, ...extra }) as unknown as ResourceModel
-const resources = { companies: model('companies'), orders: model('orders'), lines: model('lines'), notes: model('notes'), categories: model('categories'), archived: model('archived', { softDelete: 'deleted_at' }) }
-const may = (deleting = true): ResourcePermissions => ({ read: true, create: true, update: true, delete: deleting, conditional: [] })
-const permissions = Object.fromEntries(Object.keys(resources).map((name) => [name, may()]))
+const model = (name: string) => ({ name, primaryKey: ['id'], fields: { id: { name: 'id', type: 'integer' } } }) as unknown as ResourceModel
+const resources = { companies: model('companies'), orders: model('orders'), lines: model('lines'), notes: model('notes'), categories: model('categories') }
 
 // The tables' rows, and a list that answers a filter of `in(field, "1", "2")` terms joined by `or`, as the API does
 const tables: Record<string, Array<Record<string, unknown>>> = {
@@ -20,13 +17,12 @@ const fakeList = (): ListAll => vi.fn(async (resource: string, filter: string) =
   (tables[resource] ?? []).filter((row) => terms(filter).some(({ field, values }) => values.includes(String(row[field])))))
 
 const walk = (input: Partial<WalkInput>) =>
-  walkBlockingTree({ root: { resource: 'companies', key: '1' }, blockers: {}, resources, permissions, list: fakeList(), ...input })
+  walkBlockingTree({ root: { resource: 'companies', key: '1' }, blockers: {}, resources, list: fakeList(), ...input })
 
 describe('walkBlockingTree', () => {
   it('finds the records pointing at the record, and those pointing at them, each under the first it points at', async () => {
     const tree = await walk({ blockers: { companies: { pointing: [{ resource: 'orders', field: 'company_id' }] }, orders: { pointing: [{ resource: 'lines', field: 'order_id' }] } } })
     expect(tree).toEqual({
-      kind: 'tree',
       records: [
         { id: 'orders/10', resource: 'orders', key: '10', parts: [10], parent: 'companies/1' },
         { id: 'orders/11', resource: 'orders', key: '11', parts: [11], parent: 'companies/1' },
@@ -51,31 +47,31 @@ describe('walkBlockingTree', () => {
     // The note points at an order and at a line of it: found beside the lines, it still goes before them
     const blockers = { companies: { pointing: [{ resource: 'orders', field: 'company_id' }] }, orders: { pointing: [{ resource: 'lines', field: 'order_id' }, { resource: 'notes', field: 'order_id' }] }, lines: { pointing: [{ resource: 'notes', field: 'line_id' }] } }
     const tree = await walk({ blockers })
-    expect(tree.kind === 'tree' && tree.order).toEqual([['lines/101', 'notes/200'], ['orders/11', 'lines/100'], ['orders/10']])
+    expect(tree.order).toEqual([['lines/101', 'notes/200'], ['orders/11', 'lines/100'], ['orders/10']])
   })
 
   it('follows a resource pointing at itself down its tree', async () => {
     const tree = await walk({ root: { resource: 'categories', key: '1' }, blockers: { categories: { pointing: [{ resource: 'categories', field: 'parent_id' }] } } })
-    expect(tree.kind === 'tree' && tree.order).toEqual([['categories/3'], ['categories/2']])
+    expect(tree.order).toEqual([['categories/3'], ['categories/2']])
   })
 
   it('needs no request for a record nothing points at', async () => {
     const list = fakeList()
-    expect(await walk({ list })).toEqual({ kind: 'tree', records: [], order: [] })
+    expect(await walk({ list })).toEqual({ records: [], order: [] })
     expect(list).not.toHaveBeenCalled()
   })
 
-  it('denies the delete when records point at it from where the user cannot follow them', async () => {
-    expect(await walk({ blockers: { companies: { pointing: [], unseen: true } } })).toEqual({ kind: 'denied', reason: 'permission' })
+  it('reads none of a resource the app does not show the user, whose records the delete tells about', async () => {
+    const list = fakeList()
+    const tree = await walk({ blockers: { companies: { pointing: [{ resource: 'invoices', field: 'company_id' }], unseen: true } }, list })
+    expect(tree).toEqual({ records: [], order: [] })
+    expect(list).not.toHaveBeenCalled()
   })
 
-  it('denies the delete when the user may not delete records pointing at it, or the app does not show their resource', async () => {
-    const blockers = { companies: { pointing: [{ resource: 'orders', field: 'company_id' }] } }
-    expect(await walk({ blockers, permissions: { ...permissions, orders: may(false) } })).toEqual({ kind: 'denied', reason: 'permission' })
-    expect(await walk({ blockers: { companies: { pointing: [{ resource: 'invoices', field: 'company_id' }] } } })).toEqual({ kind: 'denied', reason: 'permission' })
-  })
-
-  it('cannot delete records that only go to the trash, where they still point at it', async () => {
-    expect(await walk({ blockers: { companies: { pointing: [{ resource: 'archived', field: 'company_id' }] } } })).toEqual({ kind: 'denied', reason: 'unsupported' })
+  it('deletes records that point at each other in a circle together, last', async () => {
+    const circle: Record<string, Array<Record<string, unknown>>> = { ...tables, orders: [{ id: 10, company_id: 1, order_id: 11 }, { id: 11, company_id: 1, order_id: 10 }] }
+    const list: ListAll = async (resource, filter) => (circle[resource] ?? []).filter((row) => terms(filter).some(({ field, values }) => values.includes(String(row[field]))))
+    const tree = await walk({ blockers: { companies: { pointing: [{ resource: 'orders', field: 'company_id' }] }, orders: { pointing: [{ resource: 'orders', field: 'order_id' }] } }, list })
+    expect(tree.order).toEqual([['orders/10', 'orders/11']])
   })
 })

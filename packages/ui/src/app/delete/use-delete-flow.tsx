@@ -167,7 +167,7 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
           recordKey={flow.target.key}
           title={flow.target.title}
           noun={noun}
-          deleteRecord={() => attempt(flow.target, flow.target.etag)}
+          onDeleted={() => succeeded(flow.target)}
           refresh={refresh}
           onClose={close}
         />

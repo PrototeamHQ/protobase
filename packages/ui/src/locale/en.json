@@ -845,10 +845,8 @@
     "selectAll": "Select all",
     "include": "Delete {title}",
     "deleteRecords": "Delete {count, plural, one {# record} other {# records}}",
-    "noPermission": "You do not have sufficient permission to delete this record: other records point at it that you may not delete.",
-    "cannotDeleteHere": "Other records point at it that cannot be deleted from here, so this record cannot be deleted.",
-    "deletedUntil": "Deleted {done} of {total}, then: {message}",
-    "close": "Close"
+    "close": "Close",
+    "permissionErrors": "Some records could not be automatically deleted because of permission errors, so {title} was kept."
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",
