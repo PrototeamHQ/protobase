@@ -140,9 +140,6 @@ program
   .option('--source-maps', 'end each script with a //# debugId= comment and write its source map, carrying the same id, beside it', false)
   .option('--strict', 'fail on what it otherwise warns of in the pages, such as a name a nearer record shadows', false)
   .action(async (opts) => {
-    // The signing key leaves the environment before any config, extension or UI code of the project loads.
-    const signingEnv = { PROTOBASE_MOBILE_SIGNING_KEY: process.env.PROTOBASE_MOBILE_SIGNING_KEY }
-    delete process.env.PROTOBASE_MOBILE_SIGNING_KEY
     const [{ buildDeployBundle }, { manifestFile }, { resolveExtensions }, { writeProjectTypes }, { readSigningKey }] = await Promise.all([
       import('./build/deploy-bundle'),
       import('./bundle/manifest'),
@@ -153,7 +150,7 @@ program
     const extensions = resolveExtensions(opts.extend)
     await writeProjectTypes(process.cwd())
     const onWarning = (message: string) => process.stderr.write(`warning: ${message}\n`)
-    const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(signingEnv) })
+    const manifest = await buildDeployBundle({ projectDir: process.cwd(), outDir: path.resolve(opts.out), bun: opts.bun, extensions, sourceMaps: opts.sourceMaps, onWarning, strict: opts.strict, signingKey: readSigningKey(process.env) })
     const packages = manifest.nodeModules ? `, ${manifest.nodeModules}/` : ''
     const plugins = manifest.plugins.length > 0 ? ` with plugins ${manifest.plugins.map((plugin) => plugin.name).join(', ')}` : ''
     out(`built ${opts.out}: ${manifest.server}${packages}, ${manifest.public}/${plugins} and ${manifestFile} (api ${manifest.api.join(', ')})\n`)
