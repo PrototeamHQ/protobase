@@ -4,20 +4,31 @@ import WebKit
 
 /**
  * Tells the app's page its API origin, `plugins.ProtobaseAuth.apiOrigin`, beyond page script: as the page is served,
- * `<meta name="protobase-api-origin" content="<apiOrigin>">` goes in before its `</head>`, which the page reads
+ * `<meta name="protobase-api-origin" content="<apiOrigin>">` goes in, which the page reads
  * (packages/ui/src/app/page-api-origin.ts). Neither a server nor the CLI writes it into index.html, so the page, from the
  * binary's own files or a downloaded release, is served as built and checked, and only its served bytes change. The
  * meta goes in even when the page carries one already, so a page never names its own origin: the page refuses two.
- * It goes before the first `</head>`, spelled exactly so, as checkPageHead in @protobase/server checks the page for:
- * a page without one is served as it is.
+ * It goes right after the page's leading `<!doctype html>` (any case), which checkAppPage in @protobase/server
+ * requires, or at the very start of a page without one: before any page content, so nothing in the page, such as an
+ * unclosed comment, can hide it. The parser opens the head for it there.
  */
 enum PageApiOrigin {
-    /** The page `html` with the meta of `apiOrigin`, or `html` itself without an origin or a `</head>`. */
+    private static let doctype = Data("<!doctype html>".utf8)
+
+    /** The page `html` with the meta of `apiOrigin`, or `html` itself without an origin. */
     static func page(_ html: Data, apiOrigin: String?) -> Data {
+        guard let apiOrigin, !apiOrigin.isEmpty else { return html }
         // Over the page's bytes, so every other byte stays as it is, whatever the page's encoding.
-        guard let apiOrigin, !apiOrigin.isEmpty, let at = html.range(of: Data("</head>".utf8)) else { return html }
+        let at = html.startIndex + (startsWithDoctype(html) ? doctype.count : 0)
         let meta = Data((#"<meta name="protobase-api-origin" content=""# + escaped(apiOrigin) + #"">"#).utf8)
-        return html[..<at.lowerBound] + meta + html[at.lowerBound...]
+        return html[..<at] + meta + html[at...]
+    }
+
+    /** Whether `html` starts with `<!doctype html>`, in any case. */
+    private static func startsWithDoctype(_ html: Data) -> Bool {
+        let start = html.prefix(doctype.count)
+        let lowered = start.map { $0 >= 0x41 && $0 <= 0x5a ? $0 + 0x20 : $0 }
+        return start.count == doctype.count && lowered.elementsEqual(doctype)
     }
 
     /** `value` as a double-quoted attribute's text. */

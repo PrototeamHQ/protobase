@@ -1,7 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { releaseManifestFile } from '@protobase/schema/internal'
-import { checkPageHead, releaseManifest, releaseOrder } from '@protobase/server/mobile-release'
+import { checkAppPage, releaseManifest, releaseOrder } from '@protobase/server/mobile-release'
 import { bundleLayout, readManifest } from '../bundle/manifest'
 import { buildDeployBundle, type DeployBundleInput } from '../build/deploy-bundle'
 import type { Extension } from '../project/extensions'
@@ -43,7 +43,7 @@ export const buildWebPart = async ({ projectDir, ws, extensions, build = buildDe
   await rm(web, { recursive: true, force: true })
   await cp(path.join(bundle, bundleLayout.public), web, { recursive: true })
   await rm(bundle, { recursive: true, force: true })
-  checkPageHead(await readFile(path.join(web, bundleLayout.spa), 'utf8'))
+  checkAppPage(await readFile(path.join(web, bundleLayout.spa)))
   await writeReleaseManifest(web)
   return { builtInOrder: releaseOrder(builtAt === undefined ? {} : { builtAt }) }
 }

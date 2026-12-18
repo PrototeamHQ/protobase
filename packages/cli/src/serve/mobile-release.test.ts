@@ -23,7 +23,7 @@ describe('servedRelease', () => {
   let publicDir: string
   beforeAll(async () => {
     publicDir = await mkdtemp(path.join(tmpdir(), 'protobase-release-'))
-    await writeFile(path.join(publicDir, 'index.html'), '<head></head>')
+    await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><head></head>')
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
 
@@ -35,7 +35,7 @@ describe('servedRelease', () => {
     const release = await servedRelease({ site: site(), mobile, issuer: 'https://shop.example.com', serverVersion })
     expect(release?.fingerprint).toBe(nativeFingerprint(native, mobile.plugins))
     expect(release?.origin).toBe('https://shop.example.com')
-    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toBe('<head></head>')
+    expect(new TextDecoder().decode(release?.files.get('index.html')?.content)).toBe('<!doctype html><head></head>')
   })
 
   it('runs on binaries with native push when the app has notifications()', async () => {
@@ -51,10 +51,10 @@ describe('servedRelease', () => {
     expect(await servedRelease({ site: site(), mobile, issuer: 'http://shop.example.com', serverVersion })).toBeUndefined()
   })
 
-  it('refuses a page without a </head>, where the app could name no API origin', async () => {
+  it('refuses a page that does not start with <!doctype html>, after which the app names the API origin', async () => {
     const headless = await mkdtemp(path.join(tmpdir(), 'protobase-release-'))
-    await writeFile(path.join(headless, 'index.html'), '<body></body>')
-    await expect(servedRelease({ site: { ...site(), publicDir: headless }, mobile, issuer: 'https://shop.example.com', serverVersion })).rejects.toThrow('has no </head>')
+    await writeFile(path.join(headless, 'index.html'), '<head><!-- </head> --></head>')
+    await expect(servedRelease({ site: { ...site(), publicDir: headless }, mobile, issuer: 'https://shop.example.com', serverVersion })).rejects.toThrow('does not start with <!doctype html>')
     await rm(headless, { recursive: true, force: true })
   })
 

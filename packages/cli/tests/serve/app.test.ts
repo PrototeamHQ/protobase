@@ -65,7 +65,7 @@ describe('createServeApp with a mobile section', () => {
   beforeAll(async () => {
     publicDir = await mkdtemp(path.join(tmpdir(), 'protobase-public-'))
     await mkdir(path.join(publicDir, 'assets'))
-    await writeFile(path.join(publicDir, 'index.html'), '<head><title>admin</title></head>')
+    await writeFile(path.join(publicDir, 'index.html'), '<!doctype html><head><title>admin</title></head>')
     await writeFile(path.join(publicDir, 'assets/app-1a2b.js'), 'export {}')
   })
   afterAll(() => rm(publicDir, { recursive: true, force: true }))
@@ -85,6 +85,6 @@ describe('createServeApp with a mobile section', () => {
       return body.toString()
     }
     expect(JSON.parse(await file('capawesome-live-update-manifest.json')).map((item: { href: string }) => item.href)).toEqual(['assets/app-1a2b.js', 'index.html'])
-    expect(await file('index.html')).toBe('<head><title>admin</title></head>')
+    expect(await file('index.html')).toBe('<!doctype html><head><title>admin</title></head>')
   })
 })

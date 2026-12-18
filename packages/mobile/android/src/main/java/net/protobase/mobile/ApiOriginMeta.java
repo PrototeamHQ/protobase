@@ -8,27 +8,28 @@ import java.nio.charset.StandardCharsets;
  * own files or a downloaded release alike, so neither a server nor the build writes it and every file keeps the hash
  * it was built with. The page reads it as it always has (`pageApiOrigin` in @protobase/ui). The origin comes from
  * `plugins.ProtobaseAuth.apiOrigin` in capacitor.config.json, beyond page script. It goes in even when the page
- * carries one already, so a page never names its own origin: the page refuses two.
+ * carries one already, so a page never names its own origin: the page refuses two. It goes right after the page's
+ * leading `<!doctype html>` (any case), which checkAppPage in @protobase/server requires, or at the very start of a
+ * page without one: before any page content, so nothing in the page, such as an unclosed comment, can hide it. The
+ * parser opens the head for it there.
  */
 final class ApiOriginMeta {
 
     static final String NAME = "protobase-api-origin";
 
-    // The first `</head>`, spelled exactly so, as checkPageHead in @protobase/server checks the page for.
-    private static final String HEAD_END = "</head>";
+    private static final String DOCTYPE = "<!doctype html>";
 
     private ApiOriginMeta() {}
 
     /**
-     * `page` with the meta naming `apiOrigin` inserted before its `</head>`; `page` itself when there is no origin or
-     * it has no `</head>`.
+     * `page` with the meta naming `apiOrigin` inserted after its leading doctype, or at its start without one; `page`
+     * itself when there is no origin.
      */
     static byte[] add(byte[] page, String apiOrigin) {
         if (apiOrigin == null || apiOrigin.isEmpty()) return page;
-        String text = new String(page, StandardCharsets.ISO_8859_1);
         // Read over the page's bytes as ISO-8859-1, one char per byte, so an index is a byte offset and no byte changes.
-        int at = text.indexOf(HEAD_END);
-        if (at < 0) return page;
+        String text = new String(page, StandardCharsets.ISO_8859_1);
+        int at = text.regionMatches(true, 0, DOCTYPE, 0, DOCTYPE.length()) ? DOCTYPE.length() : 0;
         byte[] meta = tag(apiOrigin).getBytes(StandardCharsets.UTF_8);
         byte[] out = new byte[page.length + meta.length];
         System.arraycopy(page, 0, out, 0, at);

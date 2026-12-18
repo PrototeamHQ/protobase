@@ -1,7 +1,7 @@
 import type { KeyObject } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { MobileConfig } from '@protobase/server'
-import { checkPageHead, composeRelease, nativeFingerprint, releaseOrder, type OfferedRelease } from '@protobase/server/mobile-release'
+import { checkAppPage, composeRelease, nativeFingerprint, releaseOrder, type OfferedRelease } from '@protobase/server/mobile-release'
 import type { ServedSite } from './app'
 import { siteFiles } from './site-files'
 
@@ -44,7 +44,7 @@ export const servedRelease = async ({ site, mobile, issuer, signingKey, serverVe
     (await siteFiles(site)).map(async ({ href, file }) => ({ href, content: new Uint8Array(await readFile(file)) })),
   )
   const page = files.find(({ href }) => href === site.spa)
-  if (page) checkPageHead(new TextDecoder().decode(page.content))
+  if (page) checkAppPage(page.content)
   const signing = signingKey && order && { key: signingKey, binding: { order, appId: mobile.appId, fingerprint, shellVersion: serverVersion } }
   return { ...composeRelease(files, signing), fingerprint, origin }
 }
