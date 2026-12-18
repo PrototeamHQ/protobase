@@ -31,7 +31,9 @@ final class PageApiOriginTests: XCTestCase {
 
     func testPutsTheMetaBeforeTheEndOfTheHead() {
         XCTAssertEqual(page("<html><head><title>x</title></head><body></body></html>"), "<html><head><title>x</title>\(meta)</head><body></body></html>")
-        XCTAssertEqual(page("<HEAD></HEAD ><p>a</head></p>"), "<HEAD>\(meta)</HEAD ><p>a</head></p>")
+        // Only `</head>` spelled exactly so, as the server checks the page for: an earlier `</HEAD>`, as in a comment, is passed over.
+        XCTAssertEqual(page("<head><!-- </HEAD> --></head>"), "<head><!-- </HEAD> -->\(meta)</head>")
+        XCTAssertEqual(page("<HEAD></HEAD>"), "<HEAD></HEAD>")
         XCTAssertEqual(page("<head>é</head>"), "<head>é\(meta)</head>")
     }
 

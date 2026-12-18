@@ -1,8 +1,6 @@
 package net.protobase.mobile;
 
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The API origin's meta tag, `<meta name="protobase-api-origin" content="<apiOrigin>">` (`apiOriginMeta` in
@@ -16,8 +14,8 @@ final class ApiOriginMeta {
 
     static final String NAME = "protobase-api-origin";
 
-    // Read over the page's bytes as ISO-8859-1, one char per byte, so an index is a byte offset and no byte changes.
-    private static final Pattern HEAD_END = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
+    // The first `</head>`, spelled exactly so, as checkPageHead in @protobase/server checks the page for.
+    private static final String HEAD_END = "</head>";
 
     private ApiOriginMeta() {}
 
@@ -28,13 +26,14 @@ final class ApiOriginMeta {
     static byte[] add(byte[] page, String apiOrigin) {
         if (apiOrigin == null || apiOrigin.isEmpty()) return page;
         String text = new String(page, StandardCharsets.ISO_8859_1);
-        Matcher end = HEAD_END.matcher(text);
-        if (!end.find()) return page;
+        // Read over the page's bytes as ISO-8859-1, one char per byte, so an index is a byte offset and no byte changes.
+        int at = text.indexOf(HEAD_END);
+        if (at < 0) return page;
         byte[] meta = tag(apiOrigin).getBytes(StandardCharsets.UTF_8);
         byte[] out = new byte[page.length + meta.length];
-        System.arraycopy(page, 0, out, 0, end.start());
-        System.arraycopy(meta, 0, out, end.start(), meta.length);
-        System.arraycopy(page, end.start(), out, end.start() + meta.length, page.length - end.start());
+        System.arraycopy(page, 0, out, 0, at);
+        System.arraycopy(meta, 0, out, at, meta.length);
+        System.arraycopy(page, at, out, at + meta.length, page.length - at);
         return out;
     }
 

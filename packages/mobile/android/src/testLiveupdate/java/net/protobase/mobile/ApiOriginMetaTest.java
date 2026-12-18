@@ -18,7 +18,9 @@ public class ApiOriginMetaTest {
     @Test
     public void addsTheMetaBeforeTheHeadsEnd() {
         assertEquals("<!doctype html><html><head><title>Shop</title>" + META + "</head><body></body></html>", add("<!doctype html><html><head><title>Shop</title></head><body></body></html>", ORIGIN));
-        assertEquals("<head>" + META + "</HEAD >\n<body>x</body>", add("<head></HEAD >\n<body>x</body>", ORIGIN));
+        // Only `</head>` spelled exactly so, as the server checks the page for: an earlier `</HEAD>`, as in a comment, is passed over.
+        assertEquals("<head><!-- </HEAD> -->" + META + "</head>", add("<head><!-- </HEAD> --></head>", ORIGIN));
+        assertEquals("<HEAD></HEAD>", add("<HEAD></HEAD>", ORIGIN));
     }
 
     @Test

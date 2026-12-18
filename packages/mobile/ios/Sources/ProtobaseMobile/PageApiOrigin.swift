@@ -8,16 +8,14 @@ import WebKit
  * (packages/ui/src/app/page-api-origin.ts). Neither a server nor the CLI writes it into index.html, so the page, from the
  * binary's own files or a downloaded release, is served as built and checked, and only its served bytes change. The
  * meta goes in even when the page carries one already, so a page never names its own origin: the page refuses two.
- * A page without a `</head>` is served as it is.
+ * It goes before the first `</head>`, spelled exactly so, as checkPageHead in @protobase/server checks the page for:
+ * a page without one is served as it is.
  */
 enum PageApiOrigin {
-    private static let headEnd = try! NSRegularExpression(pattern: #"</head\s*>"#, options: [.caseInsensitive])
-
     /** The page `html` with the meta of `apiOrigin`, or `html` itself without an origin or a `</head>`. */
     static func page(_ html: Data, apiOrigin: String?) -> Data {
         guard let apiOrigin, !apiOrigin.isEmpty, let text = String(data: html, encoding: .utf8) else { return html }
-        let all = NSRange(text.startIndex..., in: text)
-        guard let end = headEnd.firstMatch(in: text, range: all), let at = Range(end.range, in: text) else { return html }
+        guard let at = text.range(of: "</head>") else { return html }
         let meta = #"<meta name="protobase-api-origin" content=""# + escaped(apiOrigin) + #"">"#
         return Data((text[..<at.lowerBound] + meta + text[at.lowerBound...]).utf8)
     }
