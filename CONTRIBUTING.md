@@ -14,6 +14,7 @@ feat(cli)!: refuse bundles without a Protobase version
 
 - `feat` releases a feature, `fix` a fix; `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `style`, `chore` and `revert` release nothing on their own.
 - A breaking change takes `!` after type or scope, or a `BREAKING CHANGE:` footer on what to do, in a new commit; the pull request's title takes the `!`.
+- Before 1.0 a breaking change is only marked and documented: what breaks and the exact upgrade steps. It carries no compatibility code for older versions, bundles, binaries, schemas or servers (no shims, gates, fallbacks or migration paths), and a review does not ask for any. From 1.0 a compatibility rule replaces this one.
 - The subject starts in lowercase and ends without a period. The header is at most 92 characters and every body line at most 100, so the squash merge's ` (#<number>)` suffix or `* ` list item still fits.
 - A `feat` commit adds something a user of Protobase can see or call, and is documented (see [Features and docs](#features-and-docs)). A change no user can see is `fix`, `perf`, `refactor` or `chore`.
 
