@@ -72,7 +72,7 @@ final class ReleaseStatementTests: XCTestCase {
         var missing = base
         missing["order"] = nil
         cases.append(("its statement does not say exactly what binds it", missing))
-        for order: Any in [true, 1.5, -1, 0, [2000], "2000"] {
+        for order: Any in [true, 1.5, -1, 0, Int64(1_000_000_000_000_000_000), [2000], "2000"] {
             var bad = base
             bad["order"] = order
             cases.append(("its statement names no order", bad))

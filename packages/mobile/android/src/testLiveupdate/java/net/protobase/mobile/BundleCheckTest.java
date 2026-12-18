@@ -39,6 +39,13 @@ public class BundleCheckTest {
     }
 
     @Test
+    public void takesABundleWithFilesDeepInFolders() throws Exception {
+        TestRelease release = TestRelease.of(KEY, 6, TestRelease.files("index.html", "<!doctype html>", "a/b/c/d/x.txt", "x"));
+        release.layOut(root);
+        assertEquals(6, check(release).order);
+    }
+
+    @Test
     public void refusesAFileWhoseBytesAreNotTheManifests() throws Exception {
         TestRelease release = TestRelease.of(KEY, 1, FILES);
         File dir = release.layOut(root);

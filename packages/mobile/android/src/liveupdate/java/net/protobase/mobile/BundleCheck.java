@@ -25,7 +25,7 @@ final class BundleCheck {
             Set<String> expected = new HashSet<>();
             expected.add(ReleaseStatement.FILE);
             for (ReleaseManifest.Item item : manifest.items) expected.add(item.href);
-            walk(dir, "", expected, new int[] { expected.size() * 2 });
+            walk(dir, "", expected, new int[] { (expected.size() + folders(expected).size()) * 2 });
             for (ReleaseManifest.Item item : manifest.items) {
                 File file = new File(dir, item.href);
                 if (!file.isFile()) throw new BundleRefused("it lacks " + item.href);
@@ -35,6 +35,15 @@ final class BundleCheck {
         } catch (IOException e) {
             throw new BundleRefused("it could not be read");
         }
+    }
+
+    // The folders the `files` paths lie in, each once, as the walk meets them.
+    private static Set<String> folders(Set<String> files) {
+        Set<String> folders = new HashSet<>();
+        for (String file : files) {
+            for (int slash = file.indexOf('/'); slash >= 0; slash = file.indexOf('/', slash + 1)) folders.add(file.substring(0, slash));
+        }
+        return folders;
     }
 
     // Every entry below `dir`, as `prefix` + its name: a file must be expected, a folder is walked, a link refuses the

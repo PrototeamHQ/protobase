@@ -5,6 +5,9 @@ enum ReleaseOrder {
     /** No order: below every release, the highest order downloaded before the app downloaded any. */
     static let none: Int64 = 0
 
+    /** The highest order the guard takes, the most that fits the 18 digits it keeps the highest order downloaded in. */
+    static let max: Int64 = 999_999_999_999_999_999
+
     // An order the CLI or the guard writes: up to 18 digits, so it never overflows an Int64.
     private static let text = try! NSRegularExpression(pattern: "^[0-9]{1,18}$")
 

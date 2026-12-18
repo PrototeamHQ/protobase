@@ -13,7 +13,7 @@ enum BundleCheck {
         let manifest = statement.manifest
         var expected: Set<String> = [ReleaseStatement.file]
         for item in manifest.items { expected.insert(item.href) }
-        var budget = expected.count * 2
+        var budget = (expected.count + folders(expected).count) * 2
         try walk(dir, prefix: "", expected: expected, budget: &budget)
         for item in manifest.items {
             let path = dir + "/" + item.href
@@ -21,6 +21,19 @@ enum BundleCheck {
             if try Sha256.of(file: path) != item.checksum || fileSize(path) != item.size { throw BundleRefused("its \(item.href) is not the file its manifest names") }
         }
         return statement
+    }
+
+    // The folders the `files` paths lie in, each once, as the walk meets them.
+    private static func folders(_ files: Set<String>) -> Set<String> {
+        var folders: Set<String> = []
+        for file in files {
+            var components = file.split(separator: "/", omittingEmptySubsequences: false).dropLast()
+            while !components.isEmpty {
+                folders.insert(components.joined(separator: "/"))
+                components = components.dropLast()
+            }
+        }
+        return folders
     }
 
     // Every entry below `dir`, as `prefix` + its name: a file must be expected by its exact name, a folder is walked, a

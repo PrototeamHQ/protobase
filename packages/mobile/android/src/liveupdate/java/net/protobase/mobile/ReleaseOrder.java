@@ -8,6 +8,9 @@ final class ReleaseOrder {
     /** No order: below every release, the highest order downloaded before the app downloaded any. */
     static final long NONE = 0;
 
+    /** The highest order the guard takes, the most that fits the 18 digits it keeps the highest order downloaded in. */
+    static final long MAX = 999_999_999_999_999_999L;
+
     // An order the CLI or the guard writes: up to 18 digits, so it never overflows a long.
     private static final Pattern TEXT = Pattern.compile("[0-9]{1,18}");
 

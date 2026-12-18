@@ -77,6 +77,7 @@ public class ReleaseStatementTest {
             valid().replace("}", ",\"extra\":1}"),
             valid().replace("1800000000000", "0"),
             valid().replace("1800000000000", "-1"),
+            valid().replace("1800000000000", "1000000000000000000"),
             valid().replace("1800000000000", "1.5"),
             valid().replace("1800000000000", "[1800000000000,0]"),
             valid().replace("1800000000000", "\"1800000000000\""),

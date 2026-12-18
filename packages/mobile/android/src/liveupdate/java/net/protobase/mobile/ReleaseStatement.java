@@ -94,7 +94,7 @@ final class ReleaseStatement {
         Object appId = payload.get("appId");
         Object fingerprint = payload.get("fingerprint");
         if (!(manifest instanceof JSONArray)) throw new BundleRefused("its statement names no manifest");
-        if (!(order instanceof Integer || order instanceof Long) || ((Number) order).longValue() <= 0) throw new BundleRefused("its statement names no order");
+        if (!(order instanceof Integer || order instanceof Long) || ((Number) order).longValue() <= 0 || ((Number) order).longValue() > ReleaseOrder.MAX) throw new BundleRefused("its statement names no order");
         if (!(appId instanceof String) || ((String) appId).isEmpty()) throw new BundleRefused("its statement names no app");
         if (!(fingerprint instanceof String) || !Hex.isHex((String) fingerprint, 16)) throw new BundleRefused("its statement names no fingerprint");
         return new ReleaseStatement(id, file, ReleaseManifest.of((JSONArray) manifest), ((Number) order).longValue(), (String) appId, (String) fingerprint);

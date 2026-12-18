@@ -41,7 +41,7 @@ struct ReleaseStatement {
     private static func parse(_ payload: [String: Any], id: String, bytes: Data) throws -> ReleaseStatement {
         if Set(payload.keys) != keys { throw BundleRefused("its statement does not say exactly what binds it") }
         guard let entries = payload["manifest"] as? [Any] else { throw BundleRefused("its statement names no manifest") }
-        guard let order = Json.integer(payload["order"]), order > 0 else { throw BundleRefused("its statement names no order") }
+        guard let order = Json.integer(payload["order"]), order > 0, order <= ReleaseOrder.max else { throw BundleRefused("its statement names no order") }
         guard let appId = payload["appId"] as? String, !appId.isEmpty else { throw BundleRefused("its statement names no app") }
         guard let fingerprint = payload["fingerprint"] as? String, Hex.isHex(fingerprint, count: 16) else { throw BundleRefused("its statement names no fingerprint") }
         let manifest = try ReleaseManifest.of(entries)
