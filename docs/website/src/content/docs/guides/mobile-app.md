@@ -179,7 +179,7 @@ mobile: {
 },
 ```
 
-Build the binary again. Each deploy of the app then reaches it: it downloads the release in the background and runs them at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases run on binaries of the same native code; a Protobase release that changes the native code, or a new native plugin, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
+Build the binary again. <gap>A deploy cannot reach the app because writing the `release.json` its live updater reads is not implemented.</gap> Once its origin serves one, a release reaches it: it downloads the release in the background and runs it at its next start, or when it comes back to the foreground after 5 minutes or more away, on the page it showed and still signed in, behind its splash screen. Right after someone signs in, it switches before the app opens. It never switches while in use, within 5 minutes of leaving it, or over unsaved changes on the page, and it asks nobody to reload. A release that fails to start goes back to the files the binary carries. Releases run on binaries of the same native code; a Protobase release that changes the native code, or a new native plugin, needs a store release. See [the live updater](/reference/cli/#the-live-updater).
 
 ### In a host app's own views
 
