@@ -49,6 +49,16 @@ describe('buildWebPart', () => {
     expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: undefined })
   })
 
+  it('refuses a page without a </head>, where the app could name no API origin', async () => {
+    ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
+    const build = async ({ outDir }: { outDir: string }) => {
+      mkdirSync(path.join(outDir, 'public'), { recursive: true })
+      writeFileSync(path.join(outDir, manifestFile), JSON.stringify(manifest({})))
+      writeFileSync(path.join(outDir, 'public', 'index.html'), '<body></body>')
+    }
+    await expect(buildWebPart({ projectDir: '/project', ws, extensions: [], build })).rejects.toThrow('has no </head>')
+  })
+
   it('stands in a page for a live run', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
     await placeholderWebPart(ws)

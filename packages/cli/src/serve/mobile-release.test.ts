@@ -63,6 +63,13 @@ describe('servedRelease', () => {
     expect(await servedRelease({ site: site(), mobile, issuer: 'http://shop.example.com', serverVersion })).toBeUndefined()
   })
 
+  it('refuses a page without a </head>, where the app could name no API origin', async () => {
+    const headless = await mkdtemp(path.join(tmpdir(), 'protobase-release-'))
+    await writeFile(path.join(headless, 'index.html'), '<body></body>')
+    await expect(servedRelease({ site: { ...site(), publicDir: headless }, mobile, issuer: 'https://shop.example.com', serverVersion })).rejects.toThrow('has no </head>')
+    await rm(headless, { recursive: true, force: true })
+  })
+
   const statement = (release?: { files: Map<string, { content: Uint8Array }> }) => {
     const { payload } = JSON.parse(new TextDecoder().decode(release?.files.get(releaseStatementFile)?.content)) as { payload: string }
     return JSON.parse(Buffer.from(payload, 'hex').toString()) as Record<string, unknown>
