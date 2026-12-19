@@ -8,6 +8,9 @@ description: React components, field types, pages and handlers of your own, load
 - [Custom list displays](/reference/custom-components/#list-displays): Draw a list with your own component while the list page keeps loading, filters, search and paging.
 - [Custom record sections](/reference/custom-components/#record-sections): Your own component on a record page, beside its sections, with sections to show instead where it cannot be drawn.
 - [Custom record cards](/reference/custom-components/#record-cards): Draw each card with your own component, with the built-in card as the fallback.
+- [Frame elements](/reference/frames/#declaring-one): A heavy visual of your own, such as a canvas or a remote console, built into a sandboxed page that gets its records, props and theme only from the app and asks it to run actions and follow links.
+- [Frame list displays and editors](/reference/frames/#a-list-display): Draw a list, edit a field or open a file with a frame element, the list page and the form keeping the data.
+- [Frames in doctor](/reference/frames/#declaring-one): `protobase doctor` lists every frame element and what it may ask the app for.
 - [Custom field types](/reference/plugins/#field-types): Register how a kind of value is shown and edited, and pick it per field in a view.
 - [Custom create pages](/reference/custom-components/#create-pages): Replace a resource's create form with your own page, such as a booking flow.
 - [Form parts](/reference/custom-components/#form-parts): Build your own forms from the app's fields, pickers, switches, buttons and dialogs.
@@ -23,6 +26,8 @@ description: React components, field types, pages and handlers of your own, load
 - [Action handlers](/reference/custom-components/#action-handlers): Your own code for a named action, with the record, the API client and the action's inputs.
 - [Shell slots](/reference/custom-components/#shell-slots): Your own components in the top bar, in a panel beside every page, or as the sidebar logo.
 - [Plugins](/reference/plugins/#how-a-plugin-stays-working): Your React code is a plugin that the app loads at start and that keeps working across Protobase releases without changes.
+- [Server plugins](/reference/server-plugins/#writing-one): A plugin that runs on the server adds pages, actions, flows, reader fields, field hints, API functions and frame pages to any app it runs in, checked at startup and pruned for each caller as the app's own config.
+- [Platform server plugins](/reference/server-plugins/#loading): A hosting platform runs its server plugins in every app it hosts by listing them in `PROTOBASE_SERVER_PLUGINS`.
 - [Plugin settings](/reference/plugins/#loading): Plugins are loaded from the config, limited to roles and given settings.
 - [Plugins load where the app has what they use](/reference/plugins/#versions): The plugin build records the Protobase exports and extension points a plugin needs, and an app turns a plugin off when one is missing, naming it, rather than for its version; the plugin API and a range the plugin names itself still count.
 - [Plugin fallbacks](/reference/plugins/#when-a-plugin-is-off): A plugin that fails or does not fit the app is turned off alone, and admins see why.

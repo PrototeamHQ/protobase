@@ -1,6 +1,7 @@
 import { scopeValue } from '@protobase/layout'
 import type { FlowStep } from '@protobase/schema'
-import { flowBody, type Locale } from '@protobase/schema/internal'
+import { appPath } from '@protobase/schema'
+import { fillAddressFrom, flowBody, goTarget, goText, type Locale } from '@protobase/schema/internal'
 import type { WriteTexts } from '../write-prompts'
 import { functionErrors, type InputError } from './answer-errors'
 import type { ActionTarget } from './action-target'
@@ -31,13 +32,14 @@ const labelsOf = (inputs: readonly DialogInput[]) => new Map(inputs.map((input) 
  * checks them when no call comes before it, and the others are checked as far as can be told before their reads. Once
  * approved, it runs as the browser does: the calls before the first dialog, then each dialog walked with its own
  * answers, after the calls before it, and checked, then its calls, each body filled from the record and the answers and
- * reads of the dialogs so far. The first refusal stops it: the problem a call answers, worded as the dialog words it
+ * reads of the dialogs so far and the answers of the named calls before it, and the go step that ends it names where it
+ * goes, as a link does. The first refusal stops it: the problem a call answers, worded as the dialog words it
  * under the inputs it names, or the answers a later dialog refuses, with the calls that ran before it.
  */
 export const prepareFlow = async (target: ActionTarget, answers: Record<string, unknown>, words: WriteTexts, locale: Locale): Promise<PreparedRun> => {
   const { action, resource, catalog, read, actions } = target
   if (action.run?.kind !== 'flow') throw new Error('Not a flow')
-  const { lead, parts } = flowParts(action.run.steps)
+  const { lead, parts, go } = flowParts(action.run.steps)
   const call = (fn: string, query: Record<string, string>) => actions.call(fn, { method: 'GET', query })
   const several = parts.length > 1
   const answersOf = (dialog: string) => (several ? (isObject(answers[dialog]) ? answers[dialog] : {}) : answers)
@@ -79,6 +81,7 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
         const answer = await actions.call(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
         if (!answer.ok) return JSON.stringify({ error: answer.slug, message: answer.message, errors: functionErrors(answer.errors, labels, catalog.texts), ran })
         ran.push({ call: step.call, answer: answer.value })
+        if (step.name !== undefined) scope.data = { ...scope.data, [step.name]: answer.value }
       }
       return
     }
@@ -97,7 +100,12 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
       const refusedCall = await calls(part.calls)
       if (refusedCall) return refusedCall
     }
-    return JSON.stringify({ ran })
+    if (!go) return JSON.stringify({ ran })
+    // Where it goes is returned, unasked, as a link's is: an address in the app as its path
+    const lookup = (path: string) => scopeValue(scope, path)
+    const target = typeof go.go === 'string' ? goTarget(goText(go.go, lookup)) : { path: appPath(fillAddressFrom(go.go, lookup)) }
+    if (!target) return JSON.stringify({ error: 'go-refused', message: text(locale)('goRefused'), ran })
+    return JSON.stringify({ ran, go: 'url' in target ? target.url : target.path, ...(go.newTab && { new_tab: true }) })
   }
   return { errors, fields, run }
 }

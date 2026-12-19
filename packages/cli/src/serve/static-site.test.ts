@@ -81,6 +81,16 @@ describe('serveStaticSite', () => {
     expect((await serveStaticSite(site, page('/plugins/app/plugin.json'))).headers.get('cache-control')).toBe('no-cache')
   })
 
+  it("serves a frame's page as immutable, and as a page that runs nothing when opened by itself", async () => {
+    await mkdir(path.join(site.publicDir, 'frames'), { recursive: true })
+    await writeFile(path.join(site.publicDir, 'frames/SpendMap.0123456789ab.html'), '<!doctype html><script type="module">document.body.append(1)</script>')
+    const response = await serveStaticSite(site, page('/frames/SpendMap.0123456789ab.html'))
+    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(response.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'; frame-ancestors 'none'")
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+  })
+
   it("with a shell of its own, answers the shell's paths, the root and navigations from it, and the rest from the bundle", async () => {
     const dir = path.join(path.dirname(site.publicDir), 'shell')
     await mkdir(path.join(dir, 'assets'), { recursive: true })

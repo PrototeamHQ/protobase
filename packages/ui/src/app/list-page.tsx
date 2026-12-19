@@ -30,6 +30,7 @@ import { MapDisplay } from './displays/map-display'
 import { BoardDisplay, CalendarDisplay, TimelineDisplay } from './displays/lazy-displays'
 import { boardRank } from './displays/board-columns'
 import { CustomDisplay } from './displays/custom-display'
+import { FrameListDisplay } from './displays/frame-list-display'
 import { DisplaySwitch, SortMenu } from './displays/display-controls'
 import { displayRow, listDisplayChoices, loadedFields, shownListDisplay } from './displays/list-displays'
 import { useSeedRecord } from './record-preview'
@@ -141,7 +142,7 @@ const LoadedList = ({ model, address, scope, heading }: LoadedListProps) => {
   usePageScroll(pageScroll)
   // A custom display pages through the rows with `loadMore`; the table and cards scroll through them, and the map asks
   // for the records in its view
-  const displayRows = useDisplayRows(model, rows.page, rows.key, display?.kind === 'custom')
+  const displayRows = useDisplayRows(model, rows.page, rows.key, display?.kind === 'custom' || display?.kind === 'frame')
   const scroll = useListScroll()
 
   const titleField = recordTitleField(model, view)
@@ -283,6 +284,7 @@ const LoadedList = ({ model, address, scope, heading }: LoadedListProps) => {
     if (display.kind === 'board') return <BoardDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} orderBy={orderBy} />
     if (display.kind === 'calendar') return <CalendarDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} at={address.calendar} linkTo={(calendar) => listTo({ calendar })} />
     if (display.kind === 'timeline') return <TimelineDisplay model={model} view={view} display={display} fields={loaded} filter={loadFilter} at={address.timeline} linkTo={(timeline) => listTo({ timeline })} />
+    if (display.kind === 'frame') return <FrameListDisplay model={model} display={display} list={displayRows} />
     return <CustomDisplay display={display} list={displayRows} />
   }
   const shown = handSorting ? (

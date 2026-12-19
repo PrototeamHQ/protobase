@@ -58,6 +58,8 @@ export type {
   MapResult,
   MapLayerModel,
   Meta,
+  MetaFrame,
+  MetaShell,
   ResourcePermissions,
   DeleteBlockers,
   AppTexts,
@@ -76,7 +78,7 @@ export type {
 export { NetworkError } from './network-error'
 export { createAuthSession, AuthError, tokenExpiry, type AuthSession, type AuthSessionOptions } from './auth'
 export { createStaticSession } from './static-session'
-export type { AuthUser, PersonalMailLink, PlatformSignIn, RoleLabel, SamlSignIn, SetupStatus, SignInMethod, SignInResult, SignUpField, TwoFactorMethod } from './auth-types'
+export type { AuthUser, PersonalMailLink, PlatformSignIn, RoleLabel, SamlSignIn, SetupStatus, SignInMethod, SignInResult, SignInStatus, SignUpField, TwoFactorMethod } from './auth-types'
 export type { AppUser, UserInvitation, UserInvitationSent, UsersClient, UsersFound } from './users'
 export type { CurrentOrganization, InvitationPreview, InvitationRefused, InvitationSent, InvitationsSent, Organization, OrganizationInvitation, OrganizationMember, OrganizationPerson, OrganizationRole, OrganizationsClient, OrganizationsFound } from './organizations'
 export type { ActiveRole, RoleOption, RolesClient } from './roles'

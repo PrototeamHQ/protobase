@@ -213,6 +213,20 @@ export default defineConfig(({ env }) => ({
 export default defineConfig({ userTables: true })
 ```
 
+## serverPlugins
+
+- **Type:** `{ package: string; settings?: Record<string, JsonValue> }[]`
+- **Default:** none, and those the environment variable lists
+- **Environment variable:** `PROTOBASE_SERVER_PLUGINS`, package names or absolute module paths separated by commas, run after the config's
+
+The server plugins the app runs. `package` names a package of the project whose default export is a `defineServerPlugin(...)`, or the absolute path of such a module; the plugin gets `settings`, which its own schema checks at startup. Each runs once, where it is first listed. See [Server plugins](/reference/server-plugins/).
+
+```ts
+export default defineConfig({
+  serverPlugins: [{ package: '@acme/review-tools', settings: { tone: 'green' } }],
+})
+```
+
 ## Code of the API
 
 Two files of the project's own change what the API does, each its default export, with no key in the config:

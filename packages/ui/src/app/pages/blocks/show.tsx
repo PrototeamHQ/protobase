@@ -8,8 +8,9 @@ import { propsOf, type BlockProps } from './block-props'
 export const fallbackOf = (node: BlockProps['node'], slots: BlockProps['slots']): ReactNode => (typeof node.props.fallback === 'string' ? node.props.fallback : slots.fallback)
 
 /**
- * Its children while `when` holds, else its `fallback`, as SolidJS's `<Show>`: fields of the records around it, and
- * `<resource>.count` for any resource. Nothing while a value the condition reads loads.
+ * Its children while `when` holds, else its `fallback`, as SolidJS's `<Show>`: fields of the records around it,
+ * `<resource>.count` for any resource, and `@user.<name>`, what `/meta` says of the user. Nothing while a value the
+ * condition reads loads.
  */
 export const ShowBlock = ({ node, children, slots, className }: BlockProps) => {
   const { when } = propsOf<ShowProps>(node)

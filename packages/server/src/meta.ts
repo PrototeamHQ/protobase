@@ -1,7 +1,7 @@
 import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
 import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
-import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
+import { pickView, type BottomBarItemModel, type ReaderValues, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
 import { bottomBarFor, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
@@ -18,11 +18,14 @@ import { requestAccess, writeOnlyFields } from './request-access'
 import { seesRuntime } from './runtime/runtime-settings'
 import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
+import { readerOf } from './reader-values'
+import { callerShell, shellPages, type CallerShell } from './shell/caller-shell'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
+import { callerFrames, type MetaFrame } from './meta-frames'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
 export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
@@ -64,6 +67,10 @@ export type CallerMeta = {
   deleteBlockers?: Record<string, DeleteBlockers>
   /** With `deleteBlockers`: how many operations one batch write takes, so a delete knows up front whether its records fit. */
   maxBatchOperations?: number
+  /** What the session says of the caller, which the conditions of their pages read as `@user.id`, `@user.roles` and `@user.organization_id`. */
+  reader: ReaderValues
+  /** The app's shell as the caller sees it: its top bar's and banner's trees and its own actions, when any is left for them. */
+  shell?: CallerShell
   /** The user menu with the resources the caller cannot see left out. */
   userMenu?: UserMenuModel
   /** For a visitor who is not signed in, the resources they cannot see whose view tells them what signing in gives. */
@@ -110,6 +117,8 @@ export type CallerMeta = {
   plugins?: PluginRef[]
   /** The other APIs whose resources the admin app draws for the caller: those for everyone, and those for one of their roles. */
   sources?: SourceRef[]
+  /** The pages of the frame elements the caller's pages, views and dialogs draw, by name. */
+  frames?: Record<string, MetaFrame>
 }
 
 // What a visitor is told about a resource: what its view calls it, its icon, where it sits in the sidebar without its recent
@@ -153,7 +162,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
     const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions))
     const dialogs = openedDialogs(pruned, views)
+    const reader = readerOf(session, deps.sessionFacts)
     const callerAccess = {
+      reader,
       createPages,
       models: listed,
       permissions,
@@ -161,13 +172,14 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       functions,
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
+    const shell = deps.shell && callerShell(deps.shell, callerAccess)
     const withBlocks = views.map((view) => withNavRow(withRecordBlocks(view, callerAccess), callerAccess))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined
     // The app's own texts in the reader's language: the messages their trees name, and the labels and page titles in it
     const language = textsLanguage(deps.translations, preferred, deps.locale)
-    const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : [])], withBlocks, dialogs) : undefined
+    const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : []), ...shellPages(shell)], withBlocks, dialogs) : undefined
     const shownPages = texts ? pages.map((page) => translatedPage(page, texts)) : pages
     const shownViews = deps.translations && language ? withBlocks.map((view) => translatedView(view, deps.translations!, language)) : withBlocks
     const shown = (item: UserMenuItemModel | BottomBarItemModel) =>
@@ -181,6 +193,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
     // From the foreign keys read as the server started, trimmed to what this caller may delete and list
     const blockers = deps.foreignKeys && deletable.length > 0 ? deleteBlockers(deps.foreignKeys, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
+    const frames = callerFrames({ pages, account, views: withBlocks, dialogs, shell }, deps.frames, deps.pluginFrames)
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -190,6 +203,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       pages: shownPages,
       ...(dialogs.length > 0 && { dialogs }),
       ...(account && { account: texts ? translatedPage(account, texts) : account }),
+      reader,
       permissions: Object.fromEntries(visible.map(({ entry, resolved, full }) => [entry.name, {
         read: resolved.operations.read || resolved.operations.list,
         create: resolved.operations.create,
@@ -199,6 +213,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       } satisfies ResourcePermissions])),
       ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers, maxBatchOperations: deps.maxBatchOperations }),
       ...(signIn.length > 0 && { signIn }),
+      ...(shell && { shell }),
       ...(deps.userMenu && { userMenu: { items: deps.userMenu.items.filter(shown) } }),
       ...(bar && barItems.length > 0 && { bottomBar: { label: bar.label, items: barItems } }),
       ...(deps.assistant && seesAssistant(session.user.roles) && { assistant: { url: deps.assistant } }),
@@ -216,6 +231,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(plugins.length > 0 && { plugins }),
       ...(sources.length > 0 && { sources }),
       ...(Object.keys(documents).length > 0 && { documents }),
+      ...(Object.keys(frames).length > 0 && { frames }),
     }
     return { body, etag: `"${(await sha256Hex(stableJson(body))).slice(0, 32)}"` }
   }

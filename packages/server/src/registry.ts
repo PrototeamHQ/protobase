@@ -1,4 +1,5 @@
-import { keyTypes, type KeyType, type FieldModel, type ResourceModel } from '@protobase/schema'
+import { keyTypes, type KeyType, type FieldModel, type ReaderDefinition, type ResourceModel } from '@protobase/schema'
+import type { BuiltInReader } from './readers/built-in-readers'
 import type { ResourceSource } from './resource-source'
 
 export type EtagSource = { field: FieldModel; kind: 'version' | 'timestamp' }
@@ -14,6 +15,10 @@ export type Entry = {
   authorType?: KeyType
   /** A database-managed `version` or `updated_at` column, when the table has one; otherwise ETags hash the row. */
   etag?: EtagSource
+  /** The code of its reader fields, its own and those the framework adds, by name. */
+  readers: Record<string, ReaderDefinition>
+  /** The reader fields the framework adds, which no access rule of the resource names: read by whoever reads what they read. */
+  addedReaders: string[]
 }
 
 export type Registry = {
@@ -56,10 +61,26 @@ const repeatedCheck = (entries: Entry[]) => {
   return undefined
 }
 
-export const buildRegistry = (resources: ResourceSource[]): Registry => {
-  const built = resources.map((source) => ({ source, model: source.toModel() }))
+// The resource's reader fields with those the framework adds, and the code of each; a name taken twice is refused.
+const withReaders = (source: ResourceSource, model: ResourceModel, added: Record<string, BuiltInReader> = {}) => {
+  const own = source.readerDefinitions?.() ?? {}
+  const missing = Object.keys(model.readers ?? {}).find((name) => !Object.hasOwn(own, name))
+  if (missing !== undefined) throw new Error(`Resource "${model.name}": reader field "${missing}" has no code: build the resource with resource(), which keeps it`)
+  const taken = Object.keys(added).find((name) => Object.hasOwn(model.fields, name) || Object.hasOwn(model.lookups ?? {}, name) || Object.hasOwn(own, name))
+  if (taken !== undefined) throw new Error(`Resource "${model.name}" has a field named "${taken}", the name of a reader field the framework or a server plugin adds; rename one of them`)
+  const readers = { ...model.readers, ...Object.fromEntries(Object.entries(added).map(([name, reader]) => [name, reader.model])) }
+  const definitions = { ...own, ...Object.fromEntries(Object.entries(added).map(([name, reader]) => [name, reader.definition])) }
+  return { model: Object.keys(readers).length > 0 ? { ...model, readers } : model, readers: definitions, addedReaders: Object.keys(added) }
+}
+
+/** The resources' entries, checked; `readers` holds the reader fields the framework adds, by resource (see `builtInReaders`). */
+export const buildRegistry = (resources: ResourceSource[], readers: Record<string, Record<string, BuiltInReader>> = {}): Registry => {
+  const built = resources.map((source) => {
+    const model = source.toModel()
+    return { source, ...withReaders(source, model, readers[model.name]) }
+  })
   const models = new Map(built.map(({ model }) => [model.name, model]))
-  const entries = built.map(({ source, model }): Entry => {
+  const entries = built.map(({ source, model, readers: definitions, addedReaders }): Entry => {
     if (/[/:?#]/.test(model.name)) throw new Error(`Resource name "${model.name}" cannot be used in a URL path`)
     if (Object.hasOwn(model.fields, 'etag')) throw new Error(`Resource "${model.name}" has a field named "etag", which the API uses for the record version`)
     const types = keyTypes(model, (name) => models.get(name))
@@ -77,6 +98,8 @@ export const buildRegistry = (resources: ResourceSource[]): Registry => {
       ...(owner && { ownerType: owner }),
       ...(author && { authorType: author }),
       ...(etag && { etag }),
+      readers: definitions,
+      addedReaders,
     }
   })
   const byName = new Map(entries.map((entry) => [entry.name, entry]))

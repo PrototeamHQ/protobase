@@ -54,6 +54,7 @@ export { appNameOver, defaultAppName, shownAppName } from './app-name'
 export { webManifestPath } from './web-app/web-manifest-route'
 export type { AppIdentity } from './app-identity'
 export { pngIcons, type AppIcons, type PngIcon } from './web-app/app-icons'
+export type { MetaFrame } from './meta-frames'
 export { type PlatformSignIn } from './better-auth/platform-sign-in'
 export { readPlatformSignIns } from './better-auth/platform-sign-in-env'
 export { authSchemaMigration } from './better-auth/auth-schema'
@@ -198,6 +199,9 @@ export { appFilesUnder, errorOrigin, throwingFile, type ErrorOrigin, type IsAppF
 export { routedReporter, type ReporterRoutes } from './error-reporting/routed-reporter'
 export { AppError } from './app-error'
 export { beforeSignInPluginsVariable, pluginOptions, pluginsBeforeSignIn, pluginsFor, pluginsVariable, type PluginOption, type PluginRef } from './plugins/plugin-settings'
+export { defineServerPlugin, isServerPlugin, type EnabledServerPlugin, type PluginReaderField, type ServerPlugin, type ServerPluginConfig, type ServerPluginContribution, type ServerPluginInput } from './plugins/server/server-plugin'
+export type { SessionFact } from './shell/session-facts'
+export { serverPluginOptions, serverPluginsVariable, type ServerPluginOption } from './plugins/server/server-plugin-list'
 export { checkSourceNames, sourceOptions, sourcesFor, sourcesVariable, type SourceOption, type SourceRef } from './sources/source-settings'
 export {
   defineFunction,

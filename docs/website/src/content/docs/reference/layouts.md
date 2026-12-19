@@ -74,6 +74,7 @@ renderText(<Page title="Order"><Field source="status" /></Page>, {
 | `fields` | Per field path, its `label` and the `valueLabels` its enum values read as; a field without a label reads under its path. |
 | `records` | Per `ReferenceManyField`, `ReferenceArrayField` or `ReferenceField` element and the record around it, the records it holds, which you loaded; its `RecordsIterator` then reads as its children once per record, in that record, and an empty list as its `empty`. Without it, the block reads as a link to its records. An `ArrayField` reads its items from the record around it. For a `RecordCard`, its record, which its children read; for a `CardRow`, its records, its children once per record. For a `Table` with `select`, the row chosen, and for a `Timeline` with `select`, the chosen bar's first record, whose record its children read; without it they read as nothing. It gets the element, the record around it and the element's place in the tree, the pointer the [read plan](#how-a-page-reads-its-data) names its block by. |
 | `params` | The [page parameters](#page-parameters) the page's address holds, such as `{ window: '30d' }`, which `@params` and the `SelectInput`s read, each held to its choices. |
+| `reader` | What the session says of the person reading, `{ id, roles, organization_id }`, which [conditions on the reader](#conditions-on-the-reader) read. Without it, a condition that names `@user` reads as holding. |
 | `tables` | Per `Table` or `Timeline` element, its place in the tree, the record around it and the records of the list around it (which a table without `resource` shows), the records it shows and its columns (`{ columns: [{ name, label, title?, badge?, valueLabels? }], rows }`), which you loaded; the table then reads as its heading and a Markdown table. Without it, a table reads as its heading. A `Timeline` reads the same way, a row per segment, its columns its `lane`, `bar`, `color`, `start` and `end` fields. |
 | `locale` | The reader's locale, such as `nl-NL`, in which [field components](#field-values) without `locales` format numbers and dates; the runtime's default when omitted. |
 | `basePath` | What links start with, such as `https://example.com/admin`. |
@@ -121,7 +122,7 @@ A prop is a string, a finite number, a boolean, `null`, or an array or plain obj
 - **At build time.** `protobase build` and `protobase dev` read every file with the `@jsxImportSource @protobase/layout` comment and refuse a function, class or `new` value in a prop or child, and any call to a hook (`useState`, ...), with the file, line and column. Two kinds of arrow are data and pass: a [filter's arrow](#the-condition-builder), and a [`Graph`](/reference/blocks/#graph)'s `edgeFilter`, `animated`, `dashed` and `dotted`, and a record block's child arrow or a `Graph`'s `node` in a [typed layout](#typed-layouts), each one expression, never a body of statements. No project code runs for this.
 - **When the config loads.** The JSX runtime refuses anything else that is not plain data (a function in a variable, a `Date`, a `Map`, `NaN`), `page()` checks every element's props against its block (unknown, missing and mistyped props, children where none are allowed, elements that need a record outside one), and `createAdmin` checks every resource, field, filter, sort, action and condition against the models. Each problem names its place, such as `Page "overview": <Page> › <Table resource="invoices">: unknown column "amount" on invoices`.
 
-Behaviour comes from [named actions](#named-actions); React code from [custom components](/reference/custom-components/).
+Behaviour comes from [named actions](#named-actions); pieces of your own made of blocks from [named trees](#named-trees); React code from [custom components](/reference/custom-components/).
 
 ## Data
 
@@ -203,8 +204,10 @@ A filter's arrow and a typed layout's `when` write AIP-160 with one builder. A f
 | `f.plan.name.ne('Pro')` | `plan.name != "Pro"` |
 | `f.due_at.lt(now().plus('7d'))` | `due_at < now() + 7d` |
 | `f.task_id.eq(data.id)` | `task_id = {{id}}` |
+| `f.assignee_id.eq(user.id)` | `assignee_id = @user.id` |
+| `user.roles.contains('staff')` | `@user.roles:"staff"` |
 
-`now().plus(...)` and `now().minus(...)` take a duration, a number and one of `s`, `m`, `h`, `d` or `w`. A filter's arrow gives one condition, or the layout fails as it loads; AIP-160 text stays for what the builder does not write, such as `related()`.
+`now().plus(...)` and `now().minus(...)` take a duration, a number and one of `s`, `m`, `h`, `d` or `w`. `user`, from `@protobase/layout`, gives [what the session says of the reader](#conditions-on-the-reader): `user.id` and `user.organization_id` as values a field compares with, and `user.roles.contains(role)`. A filter's arrow gives one condition, or the layout fails as it loads; AIP-160 text stays for what the builder does not write, such as `related()`.
 
 ## Texts in the reader's language
 
@@ -381,12 +384,65 @@ A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to t
 | --- | --- |
 | `status`, `plan.name` | A field of the records around it, through relations, by the [lookup of paths](#paths-and-scopes). |
 | `invoices.count` | How many `invoices` the user can see (an exact count from the list API). |
+| `@user.id`, `@user.roles`, `@user.organization_id` | What the session says of the person reading: see [conditions on the reader](#conditions-on-the-reader). |
+| `@session.guest` | A fact the app works out from the reader's session, such as whether they are a guest: see [session facts](/reference/shell/#session-facts). |
 
 Comparisons, `AND`, `OR`, `NOT`, parentheses, `isNull(field)`, `in(field, "a", "b")`, `now()` and `now() + 7d` or `now() - 1h` work; a time compares with a timestamp field as the list API compares it. Any other function, such as `regex()` or `related()`, works only in a list's `filter`, which the API reads, and a condition that calls one fails as the config loads. A field that is missing or that the user cannot read makes the comparison false, and a `Show` that names a resource or field the user cannot see is left out of their page.
 
 In a [typed layout](#typed-layouts), `when` takes [the builder's](#the-condition-builder) condition too: `when={data.status.eq('done')}` or `when={resources.invoices.count.gt(0)}`.
 
 Record pages take the same conditions in the `when` of `l.section`, `l.related` and `l.sidebar`; see [Form and read view](/reference/ui-config/#form-and-read-view).
+
+### Conditions on the reader
+
+`@user.id`, `@user.roles` and `@user.organization_id` name what the session says of the person reading: their key, their roles and the organization they work in. `@user.roles:"staff"` asks whether their roles hold one, and a field compares with their key or organization, `assignee_id = @user.id`, on a record's own fields:
+
+```tsx
+<Show when='@user.roles:"staff"'>
+  <Action name="reassign" />
+</Show>
+<RecordsIterator>
+  <Show when="assignee_id = @user.id" fallback="Assigned to someone else">
+    <Text>Yours</Text>
+  </Show>
+</RecordsIterator>
+```
+
+- The server fills them in from the session and gives them to the page in [`/meta`](/reference/api/#meta-and-openapi-per-caller), never from the page itself, so each reader's `/meta` is their own.
+- A `Show` whose condition reads only `@user` and `@session` and fails for the reader, with no `fallback`, is left out of their `/meta`, with what it holds, so a staff-only part never reaches anyone else's browser.
+- A visitor has no `@user.id`, and a comparison with it holds for nobody, `!=` too; their roles are those of the `anonymous` role. A name the session does not give, such as `@user.email`, and `@user.roles` on the right of a comparison or among `in()`'s values, fail as the config loads.
+- `@session.<name>` reads a [session fact](/reference/shell/#session-facts) the app or a plugin declares, such as `@session.guest = true`, and is decided per reader as `@user` is. A fact nobody declares stops startup.
+- A list's `filter` takes the same names, which the API fills in: see [filtering by the person reading](/reference/api/#filtering-by-the-person-reading).
+- A condition only chooses what is drawn. What the reader may read and change is still what the [access rules](/reference/access/) allow.
+
+## Named trees
+
+A piece of your own made of blocks, such as a badge you place on cards, record pages and related rows, is a **named tree**: declared once with `tree(name, options, body)`, exported, and used through a plain import like a block.
+
+```tsx
+// config/tickets/due-badge.tsx
+/** @jsxImportSource @protobase/layout */
+import { ChipField, DateField, Show, Switch, Match, Text, tree } from '@protobase/layout'
+
+export const DueBadge = tree('DueBadge', { needs: 'record', fields: ['due_at', 'status'], props: { soonDays: 'number' } }, () => (
+  <Show when="due_at != null AND status != 'done'">
+    <Switch fallback={<Text>Due <DateField source="due_at" format="relative" /></Text>}>
+      <Match when="due_at < now()"><ChipField source="status" /></Match>
+      <Match when="due_at < now() + {{@props.soonDays}}d"><Text>Due soon</Text></Match>
+    </Switch>
+  </Show>
+))
+
+// anywhere a ticket is around it
+<DueBadge soonDays={3} />
+```
+
+- `needs` is the context it must sit in: `record` (inside a record, or on a record page), `list` (inside a `ReferenceManyField`'s, `ReferenceArrayField`'s or `ArrayField`'s list), `form` (in a [dialog](/reference/dialogs/)) or `page`, anywhere, the default.
+- `fields` are fields the record around it must have.
+- `props` are what a use takes, each `text`, `number`, `boolean`, `field` (a field of the record around it), `condition` or `elements`, with `?` when a use may leave it out. `children: 'elements'` takes the elements written inside a use. TypeScript types a use's props from them.
+- The body is built once, as the config loads, and reads the props as `{{@props.<name>}}`: a whole prop or child takes the value as it is, elements too, and text inside a longer text or a condition takes its text, escaped where it is quoted. In a condition, `@props.<name>` is also a name, which takes the value as a literal: `status = @props.status`. A missing optional prop is left out where it is a whole prop or child, and empty, or `null` as a name, elsewhere. Everything else in the body reads the context it is placed in, as built-in blocks do: `{{title}}` and `Field source="title"` read the record around the use.
+
+A use is stored as `{ type: 'Component', props: { name, props } }`. As the server starts, it gathers every named tree the config reaches, those used inside other named trees and plugins' included, and replaces each use with the tree's body before anything is checked, planned or pruned. So the reads of the body join the page's [read plan](#how-a-page-reads-its-data), what a caller may not see is left out of their page as for any block, and a client only ever draws built-in blocks. Each block a use expands to keeps the tree's name as `from: 'DueBadge'`, and errors name the tree and where it is used: `Page "home": <Page> › <DueBadge>: DueBadge needs a record around it`. Startup stops on a use that does not fit where it sits (a missing context, a field the record lacks, a prop it does not declare, a missing one or a value of another kind), on a tree that uses itself, and on two named trees of one name, naming the files that declare them. Trees are found only through the config that uses them, never by their folder. <gap>A named tree cannot be used in an email template because the templates do not expand named trees.</gap>
 
 ## Named actions
 

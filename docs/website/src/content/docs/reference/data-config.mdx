@@ -8,6 +8,7 @@ import bikeShop from '../../../../../../docs-examples/bike-shop/data.ts?raw'
 import keys from '../../../../../../docs-examples/reference/keys.ts?raw'
 import rollups from '../../../../../../docs-examples/reference/rollups.ts?raw'
 import lookups from '../../../../../../docs-examples/reference/lookups.ts?raw'
+import readerFields from '../../../../../../docs-examples/reference/reader-fields.ts?raw'
 import timeRollups from '../../../../../../docs-examples/reference/time-rollups.ts?raw'
 import timeRollupsPage from '../../../../../../docs-examples/reference/time-rollups-page.tsx?raw'
 import access from '../../../../../../docs-examples/reference/access.ts?raw'
@@ -169,6 +170,35 @@ first_blocker: f.relation('steps').lookup({
 - `filter`, `prefer` and `sort` are written in the [filter](/reference/api/#filters) and order language, may use `related()`, and are checked when the server starts. In them `{{name}}` is the record's own field `name`, compared as a column, not as text.
 - A list reads it in one grouped query over the records of its page, after the page; a record reads it the same way for its one record. No query runs per record.
 - It is read when the record is read; nothing is stored. A caller who may not read the linked records, a field `{{name}}` names, or the resource a `related()` term reads, does not have the field.
+
+## Reader fields
+
+- <gap>A reader field cannot be filtered or sorted by because filtering on a value worked out after the read is not implemented.</gap>
+- <gap>A reader field cannot be a file or a relation because reading labels and downloads for a value worked out after the read is not implemented.</gap>
+
+A **reader field** is a value that differs for each person reading and is stored nowhere, such as whether a task is the reader's favourite or the names of a conversation's other members. A TypeScript function on the server works it out for the records a read returns.
+
+<Code code={readerFields} lang="ts" title="docs-examples/reference/reader-fields.ts" />
+
+`.reader(name, { field, reads, compute })`, after `.fields()`, adds it to the resource:
+
+| Key | |
+| --- | --- |
+| `field` | The field it is shown as, such as `f.boolean()`: its type, and so how lists, record pages and `/meta` show it. Read-only and optional. |
+| `reads` | The record's own fields it reads, lookup fields included. A read that asks for the reader field reads them too, and a caller who cannot read one of them does not have the reader field at all. |
+| `compute` | `(records, context) => values`, typed with `ReaderCompute` from `@protobase/schema`: one value per record, in their order. `undefined` is empty. |
+
+`compute` runs once per read, for the whole page of records it returns, never once per record: a list's page, a record read alone, and the record a write returns. It runs only when the read asks for its field, by `fields` or by asking for every field. A function that reads other records reads them for the whole page at once, such as with one `in (...)` query, as the example does. Beside the records it gets:
+
+| | |
+| --- | --- |
+| `caller` | Who reads: `id`, `roles`, `organization` with organizations on, and `anonymous` for a request without a token. |
+| `db` | The app's database, with no access rules or organization scope, so the function keeps to the caller itself. For the record a write returns, it is the write's transaction. |
+| `memberNames(ids)` | The names of these user ids among the members of the caller's organization, by user id, in one read; empty without organizations. |
+
+- It shows in lists, record pages, `/meta` and the API as any read-only field does, and views, sidebar [marks](/reference/sidebar/#marks-per-reader) and [titles per reader](/reference/ui-config/#titles-per-reader) may name it.
+- It is not stored, so the record's ETag, events, history, live updates and the filters of access rules do not see it, as for a [lookup](#lookups). An open page reads it again when it reads its records again.
+- The server does not start while it has the name of another field, reads no field or a sensitive one, or is filterable or sortable.
 
 ## Time rollups
 

@@ -1,7 +1,7 @@
 import { KeyRound, Mail } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { SignInMethod } from '@protobase/client'
-import { Button } from '../primitives/button'
+import { Button, buttonClass } from '../primitives/button'
 import { Input } from '../primitives/input'
 import { RouteLink, type RouteTarget } from '../primitives/route-link'
 import { brandName } from '../app-shell/app-mark'
@@ -18,6 +18,10 @@ export type SignInFormProps = {
   workspace?: string
   /** Shown above the form, for example after a password reset. */
   notice?: string
+  /** What the app's shell has the form come filled in with, such as a demo app's shared account; what someone types replaces it. */
+  prefill?: { email?: string; password?: string }
+  /** The app's lines above the form, each with links under it as buttons, such as a demo app's "sign in with the account filled in". */
+  notices?: ReadonlyArray<{ text: string; links?: ReadonlyArray<{ label: string; href: string }> }>
   /** The ways to sign in the server offers; default a password only. */
   methods?: SignInMethod[]
   /**
@@ -59,9 +63,9 @@ const Divider = () => (
   </div>
 )
 
-export const SignInForm = ({ onSubmit, busy, error, workspace, notice, methods = ['password'], first = 'password', onSendCode, onPasskey, passkeyDomains = [], forgotPassword, providers = [], onContinueWith, signUp, onBrowse, appName, runsOnNote = false }: SignInFormProps) => {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, notices = [], methods = ['password'], first = 'password', onSendCode, onPasskey, passkeyDomains = [], forgotPassword, providers = [], onContinueWith, signUp, onBrowse, appName, runsOnNote = false }: SignInFormProps) => {
+  const [email, setEmail] = useState(prefill?.email ?? '')
+  const [password, setPassword] = useState(prefill?.password ?? '')
   const [passwordChosen, setPasswordChosen] = useState(false)
   const emailInput = useRef<HTMLInputElement>(null)
   const withPassword = methods.includes('password')
@@ -84,6 +88,20 @@ export const SignInForm = ({ onSubmit, busy, error, workspace, notice, methods =
           {notice}
         </p>
       )}
+      {notices.map((line, index) => (
+        <div key={index} role="note" className="mb-4 flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-body">
+          <p>{line.text}</p>
+          {line.links && line.links.length > 0 && (
+            <span className="flex flex-wrap gap-2">
+              {line.links.map((link) => (
+                <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={buttonClass({ size: 'sm' })}>
+                  {link.label}
+                </a>
+              ))}
+            </span>
+          )}
+        </div>
+      ))}
       {(offered.length > 0 || withPasskey) && (
         <>
           <div className="flex flex-col gap-2">

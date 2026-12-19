@@ -9,12 +9,12 @@ import type { Row } from './types'
  * value is never shown, yet every change moves it), as `textHash` computes it in the database; without one it is a hash
  * of the exposed fields, which are only the fields the caller may read, so a change to a hidden field cannot be
  * detected. Lookup fields are left out: they are the linked records', which a write of this one neither reads nor
- * changes.
+ * changes; so are reader fields, which are the caller's and stored nowhere.
  */
 export const etagOf = async (entry: Entry, raw: Row, exposed: Row) => {
   const hash = async (text: string) => (await sha256Hex(text)).slice(0, 32)
   if (entry.etag) return `"${etagPrefix(entry.etag)}${await hash(String(raw[etagAlias]))}"`
-  const own = Object.fromEntries(Object.entries(exposed).filter(([name]) => !Object.hasOwn(entry.model.lookups ?? {}, name)))
+  const own = Object.fromEntries(Object.entries(exposed).filter(([name]) => !Object.hasOwn(entry.model.lookups ?? {}, name) && !Object.hasOwn(entry.model.readers ?? {}, name)))
   return `"h${await hash(stableJson(own))}"`
 }
 

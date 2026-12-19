@@ -28,6 +28,8 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [Sign-in policy](/reference/auth/#sign-in-policy): Admins choose which sign-in methods are on, off or required, and the server refuses a policy that would lock people out.
 - [GitHub and social sign-in](/reference/auth/#sign-in-with-github): People sign in with GitHub or another social provider.
 - [Sign-in links](/reference/auth/#sign-in-links-and-connected-accounts): A link signs someone in with a sign-in provider at once, without the sign-in page.
+- [Sign-in page options](/reference/shell/#the-sign-in-page): The app or a server plugin fills the sign-in form in, such as with a demo app's shared account, and adds a line with links above it.
+- [One-time link codes](/reference/shell/#the-sign-in-page): A code in a link's address signs someone in: the page takes it out of the address and trades it once with the app's function, so a link preview never spends it.
 - [Connected accounts](/reference/auth/#sign-in-links-and-connected-accounts): People link GitHub or another sign-in provider to their account from the account page.
 - [SAML sign-in](/reference/auth/#sign-in-with-saml): People sign in through any SAML provider.
 - [OpenID Connect providers](/reference/auth/#platform-sign-in-providers): A host adds OpenID Connect providers for people who already have an account, each with its own id, name and ways to sign in.

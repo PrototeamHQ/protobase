@@ -22,9 +22,14 @@ type FlowDialogProps = {
   danger?: boolean
   /** The record the flow runs on, which the dialog's `{{…}}` read. */
   scope: LayoutRecord | undefined
+  /** What the flow's calls before its first dialog answered, which its later steps read. */
+  led?: FlowAnswers
   onCancel: () => void
-  /** Runs the calls of a dialog's button with what was answered; `last` for the flow's last dialog. A failure it throws keeps the dialog open. */
-  onCalls: (calls: CallStep[], answers: FlowAnswers, last: boolean) => Promise<void>
+  /**
+   * Runs the calls of a dialog's button with what was answered, resolving to that with the named calls' answers; `last`
+   * for the flow's last dialog. A failure it throws keeps the dialog open.
+   */
+  onCalls: (calls: CallStep[], answers: FlowAnswers, last: boolean) => Promise<FlowAnswers>
   /** Called once the last dialog's calls succeeded. */
   onDone: () => void
 }
@@ -47,14 +52,14 @@ export const FlowDialog = (props: FlowDialogProps) =>
     <FlowDialogs {...props} />
   )
 
-const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }: FlowDialogProps) => {
+const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onDone }: FlowDialogProps) => {
   const { dialogs = [] } = useAdminMeta()
   const texts = useAppTexts()
   const formId = useId()
   const steps = action.run?.kind === 'flow' ? action.run.steps : []
   const { parts } = flowParts(steps)
   const [index, setIndex] = useState(0)
-  const [answers, setAnswers] = useState<FlowAnswers>({ form: {}, data: {} })
+  const [answers, setAnswers] = useState<FlowAnswers>(led ?? { form: {}, data: {} })
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
   const mailbox = useActionMailbox(action, failure)
@@ -82,10 +87,10 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
           setRunning(true)
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(part.calls, reached, last).then(
-            () => {
+            (called) => {
               if (!open.current) return
               if (last) return onDone()
-              setAnswers(reached)
+              setAnswers(called)
               setIndex(index + 1)
             },
             (error: unknown) => {

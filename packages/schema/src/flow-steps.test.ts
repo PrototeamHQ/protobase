@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flowBody, flowStepErrors } from './flow-steps'
+import { flowBody, flowStepErrors, goTarget, goText } from './flow-steps'
 import { actions as a } from './view-actions'
 
 describe('flow actions', () => {
@@ -20,10 +20,41 @@ describe('flow actions', () => {
   it('refuses no steps, a step of another shape, a slot that is no path and a dialog read before any dialog', () => {
     expect(flowStepErrors([])).toEqual(['a flow takes at least one step'])
     expect(flowStepErrors([{ dialog: '' }])).toEqual(["step 1: a dialog step is { dialog: '<name>' }"])
-    expect(flowStepErrors([{ call: 'f', go: 1 } as never])).toEqual(["step 1: a step is { dialog: '<name>' } or { call: '<function>', body? }"])
+    expect(flowStepErrors([{ call: 'f', go: 1 } as never])).toEqual(["step 1: a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"])
     expect(flowStepErrors([{ call: 'f', body: { a: '{{a b}}' } }])).toEqual(['step 1: "{{a b}}" holds no path; write a field\'s name, @form.<input> or @data.<name>.<key>'])
     expect(flowStepErrors([{ call: 'f', body: { from: '{{@form.from}}' } }])).toEqual(['step 1: "{{@form.from}}" reads a dialog, and no dialog step comes before this call'])
     expect(() => a.flow('x', { label: 'X', steps: [] })).toThrow('Action "x": a flow takes at least one step')
+  })
+
+  it('takes a go step last, its URL from a named call before it or an https: one, or an address', () => {
+    expect(flowStepErrors([{ call: 'sign-in-link', name: 'signin' }, { go: '{{@data.signin.url}}', newTab: true }])).toEqual([])
+    expect(flowStepErrors([{ go: 'https://pay.example.com/checkout?id={{id}}' }])).toEqual([])
+    expect(flowStepErrors([{ go: { kind: 'record', resource: 'orders', key: '{{id}}' } }])).toEqual([])
+  })
+
+  it('refuses a go step that is not last, a fixed URL that is no https: one, and an answer no named call before it gives', () => {
+    expect(flowStepErrors([{ go: 'https://example.com' }, { call: 'f' }])).toEqual(['step 1: a go step ends the flow, so it comes last'])
+    expect(flowStepErrors([{ go: 'javascript:alert(1)' }])).toEqual([`step 1: go "javascript:alert(1)" is no https: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`])
+    expect(flowStepErrors([{ go: '/orders' }])[0]).toContain('is no https: URL')
+    expect(flowStepErrors([{ go: 'https://example.com', newTab: 'yes' } as never])).toEqual(['step 1: "newTab" is true or false'])
+    expect(flowStepErrors([{ go: 'https://example.com', body: {} } as never])).toEqual(["step 1: a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"])
+    expect(flowStepErrors([{ call: 'f' }, { go: '{{@data.signin.url}}' }])).toEqual(['step 2: "{{@data.signin.url}}" reads a dialog or a named call, and neither comes before this step'])
+  })
+
+  it('refuses two calls of one name and a name that is no text', () => {
+    expect(flowStepErrors([{ call: 'f', name: 'a' }, { call: 'g', name: 'a' }])).toEqual(['step 2: another call is named "a" already'])
+    expect(flowStepErrors([{ call: 'f', name: '' }])).toEqual(["step 1: \"name\" names the call's answer for the steps after it, such as 'signin'"])
+  })
+
+  it("fills a go step's URL: one whole slot as it is, a slot inside longer text percent-encoded", () => {
+    expect(goText('{{@data.signin.url}}', () => 'https://a.example/?x=1&y=2')).toBe('https://a.example/?x=1&y=2')
+    expect(goText('https://pay.example/?ref={{name}}', () => 'a b&c')).toBe('https://pay.example/?ref=a%20b%26c')
+  })
+
+  it('goes only to an https: URL or a path of the app', () => {
+    expect(goTarget('https://pay.example/c?x=1')).toEqual({ url: 'https://pay.example/c?x=1' })
+    expect(goTarget('/orders/7?tab=lines#a')).toEqual({ path: '/orders/7?tab=lines#a' })
+    for (const refused of ['http://pay.example', 'javascript:alert(1)', '//evil.example/x', '/\\evil.example', 'mailto:a@b.example', '', 7, undefined]) expect(goTarget(refused)).toBeUndefined()
   })
 
   it('fills a body: a whole slot keeps its type, a slot without a value leaves its key out, text is filled as text', () => {

@@ -1,4 +1,4 @@
-import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel, type RowButtonModel } from '@protobase/schema'
+import { checkOrderBy, parseOrderBy, type AppAddress, type ReaderValues, type ResourceModel, type RowButtonModel } from '@protobase/schema'
 import { addressErrors, followableRowButton, pruneByShape, shapes } from '@protobase/schema/internal'
 import { chartFields } from './check-chart'
 import { timelineFields } from './check-timeline'
@@ -6,6 +6,7 @@ import { edgeConditionFields, edgeConditions } from './graph-edges'
 import { compileReadPlan } from './compile-read-plan'
 import { threadFields } from './check-conversation'
 import { scopedConditionReadable } from './check-condition'
+import { readerOnlyHolds } from './reader-show'
 import { listModelProblems } from './check-list-models'
 import { pathFindings } from './check-paths'
 import { pruneToolCalls, type ToolCallSource } from './check-tool-calls'
@@ -20,6 +21,8 @@ import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
 import { pruneDiffNotes } from './diff-notes'
+import { isFrameNode } from './frame-node'
+import { pruneFrame } from './prune-frame'
 import { treeScope } from './form-inputs'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
@@ -36,6 +39,8 @@ export type CallerAccess = {
   functions?: (name: string) => boolean
   /** Whether every `Link` is kept, as in a source's dialog, whose links out of the source the app draws as such. */
   anyLinks?: boolean
+  /** What the session says of the caller: a `Show` whose condition reads only that, and fails for them, is left out with what it holds unless it has a fallback. */
+  reader?: ReaderValues
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
@@ -83,6 +88,7 @@ const pruneCustom = (node: LayoutNode, scope: Scope, { models }: CallerAccess): 
 }
 
 const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: ReadonlySet<string>, chosen: ReadonlySet<string>): LayoutNode | null => {
+  if (isFrameNode(node)) return pruneFrame(node, access.models) && pruneCustom(node, scope, access)
   if (node.custom) return pruneCustom(node, scope, access)
   const { models } = access
   const own = text(node.props.resource)
@@ -181,7 +187,8 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
     case 'Show':
-      return conditionFits(node.props.when) ? node : null
+      if (!conditionFits(node.props.when)) return null
+      return node.props.fallback === undefined && readerOnlyHolds(String(node.props.when), access.reader) === false ? null : node
     case 'Switch':
       return node.children.every((child) => typeof child === 'string' || conditionFits(child.props.when)) ? node : null
     // A tab whose every element is left out has nothing to show, and tabs without one are left out too.

@@ -54,6 +54,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@protobase/client": "workspace:*",
+    "@protobase/frame": "workspace:*",
     "@protobase/layout": "workspace:*",
     "@protobase/schema": "workspace:*",
     "@protobase/workflows": "workspace:*",

@@ -11,6 +11,7 @@ import type { Issue } from './check'
 import { captureFileIssues } from './capture-files'
 import { readMigrationSql } from './migration-sql'
 import { formatIssue, loadDoctorProject, unplannedNotes } from './project'
+import { frameNotes } from './frame-notes'
 import { lookupReadModels } from './lookup-models'
 import { readShapes } from './read-shapes'
 import { relationIssues } from './relation-issues'
@@ -38,6 +39,7 @@ export const runDoctorWithoutDatabase = async (options: { configDir: string; pro
   const issues = [...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
+  for (const note of frameNotes(project)) out(note)
   const errors = issues.filter((i) => i.severity === 'error').length
   if (errors === 0) await checkServerBuild(source)
   const skipped = [

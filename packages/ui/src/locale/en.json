@@ -1727,6 +1727,7 @@
     "timelineNow": "now",
     "timelinePoint": "Point at a bar to see its times.",
     "noDialog": "The dialog {name} is missing.",
+    "goRefused": "It would go to a place that is no https: address or page of the app, so it did not go.",
     "readFailed": "Could not load {name}"
   },
   "app/rank-after": {
@@ -1961,6 +1962,8 @@
     "repeatPassword": "Repeat new password",
     "setPassword": "Set new password",
     "signingInWith": "Signing in with {name}",
+    "redeeming": "Signing you in…",
+    "redeemFailed": "This link could not be used: {message}",
     "takingYouTo": "Taking you to {name}…",
     "providerNotOffered": "Signing in with {name} is not offered here. Sign in another way.",
     "turnOnTwoFactor": "Turn on two-factor authentication",

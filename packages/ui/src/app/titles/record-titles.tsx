@@ -30,7 +30,8 @@ const WithMembers = ({ rules, user, children }: Props) => {
 
 /**
  * Titles records with the project UI's `titles` rules for the signed-in reader, who gets the organization's members
- * when the app has organizations and a view derives its titles; `useRecordTitle()` gives it to whatever titles a record.
+ * when the app has organizations and a view derives its titles by such a rule; `useRecordTitle()` gives it to whatever
+ * titles a record.
  */
 export const RecordTitles = ({ children }: { children: ReactNode }) => {
   const { views } = useAdminMeta()
@@ -38,7 +39,8 @@ export const RecordTitles = ({ children }: { children: ReactNode }) => {
   const auth = useOptionalAuth()
   const user = auth?.state.kind === 'signed-in' ? auth.state.user : undefined
   const rules = titles ?? {}
-  const derives = Object.values(views).some((view) => view.titleFrom !== undefined)
+  // Only a rule of the project UI titles in the browser; a reader field's title comes worked out from the server
+  const derives = Object.values(views).some((view) => view.titleFrom !== undefined && 'rule' in view.titleFrom)
   if (derives && user && auth?.organizations) return <WithMembers rules={rules} user={user}>{children}</WithMembers>
   return <WithoutMembers rules={rules} user={user}>{children}</WithoutMembers>
 }

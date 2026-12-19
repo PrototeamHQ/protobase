@@ -46,6 +46,7 @@ export const labelRequests = async (deps: Deps, session: Session, model: Resourc
     const named = Object.hasOwn(access.model.fields, field) ? access.model.fields[field]! : undefined
     if (!access.resolved.operations.list || !named) return { relation, field }
     if (unnameable.has(named.type)) throw invalid(entry, `"${field}" is a ${named.type} field, which cannot name a record`)
+    if (named.reader) throw invalid(entry, `"${field}" is a reader field, which labels do not read: list the related records with it`)
     return { relation, field, access }
   }))
 }

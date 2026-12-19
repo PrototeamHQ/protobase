@@ -1,5 +1,5 @@
 import { checkFilter, checkOrderBy, parseFilter, parseOrderBy } from './filter'
-import type { NavRecentModel, ResourceModel, StatusTone } from './model'
+import type { NavMarksModel, NavRecentModel, ResourceModel, StatusTone } from './model'
 
 export const statusTones = ['neutral', 'info', 'success', 'warning', 'danger'] as const satisfies readonly StatusTone[]
 
@@ -23,6 +23,30 @@ export const orderByErrors = (model: ResourceModel, source: string) => {
   return checked.ok ? [] : checked.errors
 }
 
+// The field types each of a mark's parts reads
+const markTypes: Record<keyof NavMarksModel, readonly string[]> = {
+  strong: ['boolean'],
+  count: ['integer', 'bigint', 'decimal'],
+  label: ['text', 'enum'],
+  person: ['text', 'uuid', 'integer', 'bigint'],
+}
+
+/** The fields a sidebar group's marks read; none for marks by a hook of the project UI. */
+export const navMarkFields = (marks: NavRecentModel['marks']) => (typeof marks === 'object' ? Object.values(marks).filter((name) => name !== undefined) : [])
+
+const marksErrors = (marks: NavRecentModel['marks'], model: ResourceModel): string[] => {
+  if (marks === undefined) return []
+  if (typeof marks === 'string') return marks === '' ? ["marks needs the name of a hook in the project UI's marks, or the fields a mark reads"] : []
+  const parts = Object.entries(marks).filter(([, name]) => name !== undefined) as Array<[keyof NavMarksModel, string]>
+  if (parts.length === 0) return ['marks names no field']
+  return parts.flatMap(([part, name]) => {
+    if (!Object.hasOwn(markTypes, part)) return [`marks has no part "${part}"; it takes ${Object.keys(markTypes).join(', ')}`]
+    const field = Object.hasOwn(model.fields, name) ? model.fields[name]! : undefined
+    if (!field) return [`marks ${part} field "${name}" does not exist`]
+    return markTypes[part].includes(field.type) ? [] : [`marks ${part} field "${name}" is a ${field.type} field, not ${markTypes[part].join(' or ')}`]
+  })
+}
+
 /** What is wrong with a sidebar group's config for this model; empty when the group can be shown. */
 export const navRecentErrors = (recent: NavRecentModel, model: ResourceModel): string[] => [
   ...(recent.status === undefined || Object.hasOwn(model.fields, recent.status) ? [] : [`status field "${recent.status}" does not exist`]),
@@ -33,6 +57,6 @@ export const navRecentErrors = (recent: NavRecentModel, model: ResourceModel): s
   ...(recent.limit === undefined || (Number.isInteger(recent.limit) && recent.limit >= 1 && recent.limit <= maxLimit) ? [] : [`limit must be a whole number from 1 to ${maxLimit}`]),
   ...(recent.filter === undefined ? [] : filterErrors(model, recent.filter).map((error) => `filter: ${error.message}`)),
   ...(recent.orderBy === undefined ? [] : orderByErrors(model, recent.orderBy).map((error) => `orderBy: ${error.message}`)),
-  ...(recent.marks === undefined || (typeof recent.marks === 'string' && recent.marks !== '') ? [] : ['marks needs the name of a hook in the project UI\'s marks']),
+  ...marksErrors(recent.marks, model),
   ...(['typing', 'unread'] as const).flatMap((name) => (recent[name] === undefined || recent[name] === true ? [] : [`${name} is true or left out`])),
 ]

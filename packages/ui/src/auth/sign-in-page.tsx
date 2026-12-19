@@ -15,7 +15,7 @@ export type SignInPageProps = Pick<SignInFormProps, 'workspace' | 'notice' | 'fo
 }
 
 export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse, onCodeSent, error: initialError }: SignInPageProps) => {
-  const { identity, signIn, signInSocial, signInProviders, signInMethods, signInFirst, passkeyDomains, sendSignInCode, signInWithPasskey } = useAuth()
+  const { identity, signInOptions, signIn, signInSocial, signInProviders, signInMethods, signInFirst, passkeyDomains, sendSignInCode, signInWithPasskey } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(initialError)
 
@@ -37,6 +37,8 @@ export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse
       error={error}
       workspace={workspace}
       notice={notice}
+      {...(signInOptions.prefill && { prefill: signInOptions.prefill })}
+      {...(signInOptions.notices && { notices: signInOptions.notices })}
       methods={signInMethods}
       first={signInFirst}
       forgotPassword={forgotPassword}

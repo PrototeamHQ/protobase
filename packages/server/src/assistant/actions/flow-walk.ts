@@ -4,16 +4,22 @@ import { walkDialog, type DialogRead, type DialogValues, type FailedRead, type W
 import type { ActionCatalog } from './tool-actions'
 
 type CallStep = Extract<FlowStep, { call: string }>
+type GoStep = Extract<FlowStep, { go: unknown }>
 
-/** A flow cut at its dialogs: the calls before the first, and each dialog with the calls its button runs, as the browser runs them. */
+/**
+ * A flow cut at its dialogs: the calls before the first, and each dialog with the calls its button runs, as the browser
+ * runs them, and the go step that ends it, if any.
+ */
 export const flowParts = (steps: readonly FlowStep[]) => {
   const lead: CallStep[] = []
   const parts: Array<{ dialog: string; calls: CallStep[] }> = []
+  let go: GoStep | undefined
   for (const step of steps) {
     if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [] })
+    else if ('go' in step) go = step
     else (parts.at(-1)?.calls ?? lead).push(step)
   }
-  return { lead, parts }
+  return { lead, parts, go }
 }
 
 /** The dialog `/api/meta` serves the caller on `resource`, which serves no flow without its dialogs. */

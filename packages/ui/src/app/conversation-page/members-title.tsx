@@ -2,7 +2,7 @@ import { useOptionalAuth } from '../../auth/auth-provider'
 import { useMembers } from '../../people/use-members'
 import { presenceOf, usePresence, useShownPeople } from '../../presence/presence'
 import { StatusMark } from '../../status/status-mark'
-import { otherMembers } from '../titles/member-names'
+import { otherMembers } from '@protobase/schema/internal'
 
 /**
  * The people of a members field other than the reader, by name, each with their presence and status as `StatusMark`

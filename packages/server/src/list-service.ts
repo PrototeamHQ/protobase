@@ -19,6 +19,8 @@ import { photosRequest, recordPhotos } from './list-photos'
 import { exposeRow, pickFields } from './rows'
 import { batchReader, transactionReader, type ListReader } from './list-reader'
 import { snapshotReadTransaction } from './transactions'
+import { storedColumns, withoutReaders } from './readers/reader-columns'
+import { withReaderValues } from './readers/reader-values'
 import type { Session } from './types'
 
 // `count=exact` counts no further than this, so a broad filter never reads every match to count it: above it the total
@@ -57,19 +59,21 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
 
   // A version ETag reads a column the caller may not see; the model handed to the query gets it, the column list does not.
   const etagField = entry.etag && !model.fields[entry.etag.field.name] ? full.fields[entry.etag.field.name] : undefined
-  const queryModel = etagField ? { ...model, fields: { ...model.fields, [etagField.name]: etagField } } : model
+  const queryModel = withoutReaders(etagField ? { ...model, fields: { ...model.fields, [etagField.name]: etagField } } : model)
+  // A reader field has no column: the statement reads the fields it reads, and it is worked out from them
+  const stored = storedColumns(model, columns)
   // Without a version column the ETag is a hash of the readable fields, so every readable field is read; a file's
   // download URL names its row, photos are matched to it and row permissions are decided by it, so a selection with a
   // file field, photos or row permissions reads the key too
   const permitted = deps.rowPermissions(entry.name)
-  const keyed = permitted || photos !== undefined || columns?.some((name) => model.fields[name]!.type === 'file')
-  const withKey = keyed && columns ? [...new Set([...columns, ...entry.model.primaryKey.filter((name) => model.fields[name])])] : columns
+  const keyed = permitted || photos !== undefined || stored?.some((name) => model.fields[name]!.type === 'file')
+  const withKey = keyed && stored ? [...new Set([...stored, ...entry.model.primaryKey.filter((name) => model.fields[name])])] : stored
   // A list across tenants reads each row's tenant too, which tells its row permissions whether it is the caller's own
   const across = model.tenantAcross && model.tenant !== undefined ? [model.tenant] : []
   // `etag=false` hashes nothing, so like a version column it needs no field beyond the selection
   const etags = params.etag !== false
-  // A lookup field is no part of the hash, so only one the caller selects is read
-  const hashed = Object.keys(model.fields).filter((name) => !model.fields[name]!.lookup || !columns || columns.includes(name))
+  // A lookup field is no part of the hash, so only one the caller selects is read; a reader field has no column
+  const hashed = Object.keys(queryModel.fields).filter((name) => name !== etagField?.name && (!queryModel.fields[name]!.lookup || !stored || stored.includes(name)))
   const read = (entry.etag || !etags) && withKey ? [...new Set([...withKey, ...across])] : hashed
 
   const shape = { ...(filter && { filter }), ...(sort && { sort }), limit }
@@ -120,7 +124,7 @@ export const listRecords = async (deps: Deps, entry: Entry, session: Session, in
     ? await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => readList(transactionReader(trx)))
     : await readList(batchReader(deps.db, deps.statementTimeoutMs))
 
-  const shown = await presentFiles(access, result.rows)
+  const shown = await presentFiles(access, await withReaderValues(access, result.rows, deps.db, columns))
   const included = photos && (await recordPhotos(deps, photos, model, result.rows))
   return {
     warning: warning ?? included?.warning,
