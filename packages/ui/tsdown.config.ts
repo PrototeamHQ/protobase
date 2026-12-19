@@ -22,6 +22,8 @@ export default defineConfig({
   deps: { neverBundle: [/\.css$/, 'virtual:protobase-project-ui'] },
   copy: [
     { from: 'src/styles.css', to: 'dist' },
+    { from: 'src/frame.css', to: 'dist' },
+    { from: 'src/base.css', to: 'dist' },
     { from: 'src/theme.css', to: 'dist' },
     { from: 'src/tokens.css', to: 'dist' },
     { from: 'src/press.css', to: 'dist' },
