@@ -60,4 +60,4 @@ export const FocusNotice = defineBlock<FocusNoticeProps>('FocusNotice', false)
 export const FocusPanel = defineBlock<FocusPanelProps>('FocusPanel', false)
 
 /** The blocks that fill a focus page, which sit only in a tree whose root is a `FocusPage`. */
-export const focusParts: ReadonlySet<string> = new Set(['FocusSlot', 'FocusActions', 'FocusNotice', 'FocusPanel'])
+export const focusParts: ReadonlySet<string> = new Set(['FocusSlot', 'FocusActions', 'FocusNotice', 'FocusPanel', 'ShownFile'])
