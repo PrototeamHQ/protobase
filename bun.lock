@@ -197,6 +197,14 @@
         "@protobase/server": "workspace:^",
       },
     },
+    "packages/frame": {
+      "name": "@protobase/frame",
+      "version": "0.14.2",
+      "devDependencies": {
+        "tsdown": "^0.23.0",
+        "typescript": "npm:@typescript/typescript6@^6.0.2",
+      },
+    },
     "packages/image-viewer": {
       "name": "@protobase/image-viewer",
       "version": "0.14.2",
@@ -1193,6 +1201,8 @@
     "@protobase/config": ["@protobase/config@workspace:packages/config"],
 
     "@protobase/documents": ["@protobase/documents@workspace:packages/documents"],
+
+    "@protobase/frame": ["@protobase/frame@workspace:packages/frame"],
 
     "@protobase/image-viewer": ["@protobase/image-viewer@workspace:packages/image-viewer"],
 
@@ -3165,6 +3175,8 @@
     "@protobase/config/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 
     "@protobase/documents/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
+
+    "@protobase/frame/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 
     "@protobase/image-viewer/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 

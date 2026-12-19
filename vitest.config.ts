@@ -15,6 +15,7 @@ const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/mobile/page-script-
 // process signals that a handler another file loaded would act on, so each runs in a registry of its own (project
 // `unit-isolated`); a new unit test that does any of these belongs here.
 const mocking = [
+  'packages/frame/src/frame-client.test.ts',
   'docs-examples/email.test.ts',
   'docs-examples/events/subscriptions.test.ts',
   'docs-examples/forms/forms.test.ts',
