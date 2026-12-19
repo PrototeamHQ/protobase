@@ -39,7 +39,7 @@ export type LayoutNode = {
   from?: string
 }
 
-/** The context a named tree must sit in: a record's, a list's, a dialog form's, or any place on a page. */
+/** The context a named tree must sit in: a record's, a list's, a form's (a dialog's or a create page's), or any place on a page. */
 export type TreeNeeds = 'record' | 'list' | 'form' | 'page'
 
 /** What a named tree's prop holds: text, a number, a boolean, a field's name, an AIP-160 condition, or elements. */

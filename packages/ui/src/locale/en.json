@@ -807,7 +807,21 @@
     "details": "Details",
     "otherFields": "Other fields",
     "notAllowed": "Not allowed",
-    "cannotCreate": "You cannot create {plural}."
+    "cannotCreate": "You cannot create {plural}.",
+    "outsideCreate": "{type} draws only on a create page.",
+    "outsideForm": "The field {name} draws only on a create page or a record page.",
+    "steps": "Steps",
+    "stepOf": "Step {number} of {count}: {label}",
+    "stepRefused": "Has a field to put right",
+    "noStep": "This form has no step called {name}.",
+    "back": "Back",
+    "next": "Next",
+    "readingFile": "Reading the file…",
+    "fileNotRead": "The file was not read",
+    "connectNoUrl": "The function {function} gave no https: address to connect with.",
+    "notConnected": "Not connected",
+    "connectedClosing": "Connected. This window closes now.",
+    "defaultsNotRead": "Defaults not read"
   },
   "app/delete": {
     "confirmTitle": "Delete {title}?",

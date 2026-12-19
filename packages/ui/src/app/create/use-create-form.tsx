@@ -1,11 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isApiError, type ProblemError } from '@protobase/client'
+import { createSections } from '@protobase/layout'
+import { wholePlaceholder } from '@protobase/schema/internal'
+import { queryText } from '../dialogs/flow-steps'
+import { filledValue } from '../dialogs/form-scope'
 import type { AppAddress } from '@protobase/schema'
-import { useClient } from '../../data/api-provider'
+import { useClient, useResourceClient } from '../../data/api-provider'
 import { humanize } from '../../live/naming'
 import { recordKey } from '../../live/model-helpers'
 import { fetchLabels } from '../../live/relation-labels'
+import { Field } from '../../record-view/field'
 import { FieldEditor } from '../field-editor'
 import { fieldErrors, fieldMessage } from '../field-errors'
 import { isWideField } from '../field-types/shown-widget'
@@ -13,10 +18,15 @@ import { useAdminMeta } from '../meta-gate'
 import { useProjectUi } from '../pages/project-ui'
 import { useFocusFirstInvalid } from '../use-focus-first-invalid'
 import { nothingSaved, useLiveSave, type SaveMode } from '../use-live-save'
-import { createBody, createSections, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, type Draft } from './create-values'
+import { createBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, type Draft } from './create-values'
+import type { CreateFormField } from './create-record-form'
+import type { FieldShown, RecordForm } from './record-form'
 import { text } from './messages'
 
 const without = <V,>(source: Record<string, V>, name: string): Record<string, V> => Object.fromEntries(Object.entries(source).filter(([key]) => key !== name))
+
+/** An API function whose answer fills the fields nobody gave, read with `query`, whose `{{@form.<field>}}` slots read the form. */
+export type CreateDefaults = { function: string; query?: Readonly<Record<string, string | number | boolean | null>> }
 
 export type CreateFormOptions = {
   resource: string
@@ -26,25 +36,42 @@ export type CreateFormOptions = {
   onCreated: (record: Record<string, unknown> | undefined, opens: AppAddress) => void
   /** Where it says it saved: a toast, or the view's own way by default. */
   feedback?: SaveMode
+  /** The fields the form asks for, as a create page's `FieldInput`s name them; the view's create sections' when omitted. */
+  fields?: readonly string[]
+  /** Fills the fields nobody gave from an API function's answer, as a create page's `defaults` read it, again when `query` changes. */
+  defaults?: CreateDefaults
 }
 
+// A value an answer gives a field, as the form holds a value the address gives: text, a boolean, a chosen record
+const answerValue = (field: Parameters<typeof givenValue>[0], value: unknown) => (typeof value === 'boolean' && field.type === 'boolean' ? value : givenValue(field, value === null || value === undefined ? '' : String(value)))
+
+/** A value as `@form.<field>` reads it: a chosen record as its key. */
+const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
+
 /**
- * The state of a form that creates a record, from the view's layout: for the create page and for a form in place, such
- * as in a focus page's panel. `sections` draw its fields, `set` gives one a value from outside, and `submit` sends what
- * is filled in, with `extra` on top, resolving to whether it did; while one is under way another sends nothing.
+ * The state of a form that creates a record: for the create page, from its tree's `FieldInput`s, and for a form in place,
+ * such as in a focus page's panel, from the view's sections. `sections` draw its fields, `input` draws one, `set` gives
+ * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
+ * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
   const client = useClient()
+  const resourceClient = useResourceClient(resource)
   const queryClient = useQueryClient()
   const { fields: fieldTypes } = useProjectUi()
   const noun = view?.names?.singular ?? humanize(resource)
   const feedback = useLiveSave(mode ?? view?.saveFeedback ?? 'toast', text('subject', { noun }))
-  const shape = createSections(model, view)
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(model, shape, values))
+  const shape = createSections(model, view, { details: text('details'), otherFields: text('otherFields') })
+  const names = asked ?? shape.flatMap((section) => section.fields)
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(model, names, values))
+  // The fields the person, the address, a file or a site gave: a default the function answers never stands in for them
+  const [given, setGiven] = useState<ReadonlySet<string>>(() => new Set(Object.keys(values ?? {})))
   const [errors, setErrors] = useState<Record<string, ProblemError>>({})
+  const [data, setData] = useState<Record<string, unknown>>({})
+  const [labels, setLabels] = useState<Record<string, string>>({})
   // How many creates the server turned down for their fields
   const [rejections, setRejections] = useState(0)
   const ref = useFocusFirstInvalid<HTMLFormElement>(rejections)
@@ -53,22 +80,56 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode }: C
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
 
-  // A relation the address fills in shows the name of the record it points at once that has loaded.
+  // Read again when a value its query reads changes: what was given or the record's own default, never what it answered
+  const draftValues = Object.fromEntries(Object.entries(draft).map(([name, value]) => [name, formValue(value)]))
+  const defaultsQuery = defaults && queryText(Object.fromEntries(Object.entries(defaults.query ?? {}).map(([key, value]) => [key, filledValue({ stack: [], form: draftValues }, value, wholePlaceholder)])))
+  const defaultsRead = useQuery({
+    queryKey: ['create-defaults', resource, defaults?.function, defaultsQuery],
+    queryFn: () => resourceClient.invoke<unknown>(defaults!.function, { query: defaultsQuery! }),
+    enabled: defaults !== undefined,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+  const answer = defaultsRead.data
+  const answered = typeof answer === 'object' && answer !== null && !Array.isArray(answer) ? (answer as Record<string, unknown>) : {}
+  // What the form holds: what was given, else the function's default, else the record's own literal default
+  const current: Draft = { ...draft }
+  for (const name of names) {
+    const field = model.fields[name]
+    if (field && !given.has(name) && Object.hasOwn(answered, name)) current[name] = answerValue(field, answered[name])
+  }
+
+  // A relation given by its key, by the address or an answer, shows the name of the record it points at once that has loaded.
+  const unnamed = names.flatMap((name) => {
+    const value = current[name]
+    return isChosen(value) && value.label === value.key && labels[`${name}:${value.key}`] === undefined ? [[name, value.key] as const] : []
+  })
+  const unnamedKey = JSON.stringify(unnamed)
   useEffect(() => {
-    for (const [name, key] of Object.entries(values ?? {})) {
+    for (const [name, key] of JSON.parse(unnamedKey) as Array<[string, string]>) {
       const target = meta.resources[model.fields[name]?.relation?.resource ?? '']
       if (!target) continue
-      void fetchLabels(queryClient, client, target, [key], meta.views[target.name]).then((labels) => {
-        const label = labels.get(key)
-        if (label) setDraft((current) => (isChosen(current[name]) && current[name].key === key && current[name].label !== label ? { ...current, [name]: { key, label } } : current))
+      void fetchLabels(queryClient, client, target, [key], meta.views[target.name]).then((found) => {
+        const label = found.get(key)
+        if (label) setLabels((known) => ({ ...known, [`${name}:${key}`]: label }))
       })
     }
-  }, [values, meta, model, client, queryClient])
+  }, [unnamedKey, meta, model, client, queryClient])
+  const labelled = (name: string, value: unknown) => (isChosen(value) ? { ...value, label: labels[`${name}:${value.key}`] ?? value.label } : value)
 
   const set = (name: string, value: unknown) => {
-    setErrors((current) => without(current, name))
+    setErrors((known) => without(known, name))
     setTouched(true)
-    setDraft((current) => ({ ...current, [name]: value }))
+    setGiven((known) => new Set(known).add(name))
+    setDraft((known) => ({ ...known, [name]: value }))
+  }
+
+  const fill = (filled: Readonly<Record<string, unknown>>) => {
+    const taken = Object.entries(filled).flatMap(([name, value]) => (names.includes(name) && model.fields[name] ? [[name, answerValue(model.fields[name]!, value)] as const] : []))
+    if (taken.length === 0) return
+    setTouched(true)
+    setGiven((known) => new Set([...known, ...taken.map(([name]) => name)]))
+    setDraft((known) => ({ ...known, ...Object.fromEntries(taken) }))
   }
 
   const submit = async (extra: Record<string, unknown> = {}) => {
@@ -87,7 +148,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode }: C
     feedback.run(async () => {
       let created
       try {
-        created = await client.create(resource, { ...createBody(model, meta.resources, draft), ...extra })
+        created = await client.create(resource, { ...createBody(model, meta.resources, current), ...extra })
       } catch (error) {
         // The record it repeats, under a unique key the resource opens instead (`.openExisting()`), opens as a new one would
         const existing = isApiError(error) ? error.existing : undefined
@@ -104,41 +165,55 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode }: C
       onCreated(created.record, { kind: 'record', resource, key: recordKey(model, created.record) })
     })
 
-  const sections = shape.map((section) => ({
-    title: section.title,
-    help: section.help,
-    fields: section.fields.map((name) => {
-      const field = model.fields[name]!
-      const value = draft[name]
-      const target = field.relation ? meta.resources[field.relation.resource] : undefined
-      const label = view?.fields[name]?.label ?? humanize(name)
-      const problem = errors[name]
-      return {
-        name,
-        label,
-        help: view?.fields[name]?.help,
-        required: isRequired(field),
-        error: problem && fieldMessage(field, label, problem),
-        wide: isWideField(fieldTypes, field, view?.fields[name]),
-        editor: (
-          <FieldEditor
-            field={field}
-            hints={view?.fields[name]}
-            value={isChosen(value) ? value.key : (value ?? (field.type === 'boolean' ? false : ''))}
-            stored={undefined}
-            relationLabel={isChosen(value) ? value.label : undefined}
-            placeholder={hasDatabaseDefault(field) ? text('setByDatabase') : numberDefault(field)}
-            relationPicker={target ? { target, view: meta.views[target.name] } : undefined}
-            invalid={Boolean(errors[name])}
-            resource={model.name}
-            onChange={(next) => set(name, next)}
-          />
-        ),
-      }
-    }),
-  }))
+  // One field as the form draws it: its label, help, whether it is required, the server's problem with it, and its editor
+  const fieldOf = (name: string): CreateFormField | undefined => {
+    const field = model.fields[name]
+    if (!field) return
+    const value = labelled(name, current[name])
+    const target = field.relation ? meta.resources[field.relation.resource] : undefined
+    const label = view?.fields[name]?.label ?? humanize(name)
+    const problem = errors[name]
+    return {
+      name,
+      label,
+      help: view?.fields[name]?.help,
+      required: isRequired(field),
+      error: problem && fieldMessage(field, label, problem),
+      wide: isWideField(fieldTypes, field, view?.fields[name]),
+      editor: (
+        <FieldEditor
+          field={field}
+          hints={view?.fields[name]}
+          value={isChosen(value) ? value.key : (value ?? (field.type === 'boolean' ? false : ''))}
+          stored={undefined}
+          relationLabel={isChosen(value) ? value.label : undefined}
+          placeholder={hasDatabaseDefault(field) ? text('setByDatabase') : numberDefault(field)}
+          relationPicker={target ? { target, view: meta.views[target.name] } : undefined}
+          invalid={Boolean(errors[name])}
+          resource={model.name}
+          onChange={(next) => set(name, next)}
+        />
+      ),
+    }
+  }
 
-  return { ref, sections, set, submit, touched, saving: busy, message: feedback.message }
+  const input = (name: string, shown: FieldShown = {}): ReactNode => {
+    const field = fieldOf(name)
+    if (!field) return null
+    return (
+      <Field name={field.name} label={shown.label ?? field.label} required={field.required} help={shown.help ?? field.help} error={field.error} wide={field.wide}>
+        {field.editor}
+      </Field>
+    )
+  }
+
+  const sections = shape.map((section) => ({ title: section.title, help: section.help, fields: section.fields.flatMap((name) => fieldOf(name) ?? []) }))
+
+  const formValues = useMemo(() => Object.fromEntries(names.map((name) => [name, formValue(current[name])])), [JSON.stringify(names.map((name) => formValue(current[name])))])
+  const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
+  const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill }
+
+  return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form }
 }
 
 export type CreateForm = ReturnType<typeof useCreateForm>

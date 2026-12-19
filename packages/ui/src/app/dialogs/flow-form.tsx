@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSt
 import { formInputTypes, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
+import { useRecordForm } from '../create/record-form'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
@@ -132,8 +133,13 @@ export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => 
   return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [] }
 }
 
-/** The form's values and reads' answers, which `@form` and `@data` read where a block draws; none outside a dialog. */
+/**
+ * The form's values and reads' answers, which `@form` and `@data` read where a block draws: a dialog's, else those of
+ * the record a create page makes or a record page edits; none outside a form.
+ */
 export const useFormScope = () => {
-  const form = useFlowForm()
+  const flow = useFlowForm()
+  const record = useRecordForm()
+  const form = flow ?? record
   return useMemo(() => (form ? { form: form.values, data: form.data } : {}), [form?.values, form?.data])
 }

@@ -121,7 +121,7 @@ export const appPath = (address: AppAddress, basePath = ''): string => {
     case 'page':
       return `${basePath}/${encodeURIComponent(address.page)}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
     case 'create':
-      return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${valuesQuery(address.values)}`
+      return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${address.step ? `/${encodeURIComponent(address.step)}` : ''}${valuesQuery(address.values)}`
     case 'record':
       return `${basePath}/${encodeURIComponent(address.resource)}/${encodeURIComponent(encodeKey(address.key))}${recordQuery(address)}`
     case 'list':
@@ -157,8 +157,10 @@ const filterLayout = (value: string | null): FilterLayout | undefined => (value 
 export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): AppAddress | undefined => {
   const url = new URL(pathAndQuery, 'http://app')
   const segments = decodeSegments(url.pathname)
-  if (!segments || segments.length === 0 || segments.length > 2) return undefined
-  const [first, second] = segments as [string, string | undefined]
+  if (!segments || segments.length === 0 || segments.length > 3) return undefined
+  const [first, second, third] = segments as [string, string | undefined, string | undefined]
+  // Only a create form takes a third segment: the step of its page's `<Steps>`
+  if (third !== undefined && (second !== addressWords.create || pages.has(first))) return undefined
   if (first === '-') return undefined
   if (pages.has(first)) {
     // A page's query is its parameters alone, whatever their names, as its own SelectInputs name them
@@ -167,7 +169,7 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
   }
   if (second === addressWords.create) {
     const values = Object.fromEntries([...url.searchParams].filter(([, value]) => value !== ''))
-    return { kind: 'create', resource: first, ...(Object.keys(values).length > 0 && { values }) }
+    return { kind: 'create', resource: first, ...(Object.keys(values).length > 0 && { values }), ...(third !== undefined && { step: third }) }
   }
   if (second !== undefined) {
     const open = [...new Set(url.searchParams.getAll(addressWords.open).filter((title) => title !== ''))]

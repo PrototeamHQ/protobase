@@ -807,7 +807,21 @@
     "details": "Details",
     "otherFields": "Overige velden",
     "notAllowed": "Niet toegestaan",
-    "cannotCreate": "Je mag geen {plural} aanmaken."
+    "cannotCreate": "Je mag geen {plural} aanmaken.",
+    "outsideCreate": "{type} staat alleen op een pagina die iets aanmaakt.",
+    "outsideForm": "Het veld {name} staat alleen op een pagina die iets aanmaakt of op die van een record.",
+    "steps": "Stappen",
+    "stepOf": "Stap {number} van {count}: {label}",
+    "stepRefused": "Heeft een veld om te verbeteren",
+    "noStep": "Dit formulier heeft geen stap {name}.",
+    "back": "Vorige",
+    "next": "Volgende",
+    "readingFile": "Het bestand wordt gelezen…",
+    "fileNotRead": "Het bestand is niet gelezen",
+    "connectNoUrl": "De functie {function} gaf geen https:-adres om mee te verbinden.",
+    "notConnected": "Niet verbonden",
+    "connectedClosing": "Verbonden. Dit venster sluit nu.",
+    "defaultsNotRead": "Standaardwaarden niet gelezen"
   },
   "app/delete": {
     "confirmTitle": "{title} verwijderen?",

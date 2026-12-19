@@ -179,7 +179,18 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
     // A function read only for who may call it, with what draws its answer
     case 'FunctionData':
+    case 'FileInput':
+    case 'Connect':
       return access.functions?.(String(node.props.function)) ? node : null
+    // Defaults the caller may not read leave the fields as the record's own defaults have them
+    case 'CreatePage': {
+      if (node.props.defaults === undefined || access.functions?.(String(node.props.defaults))) return node
+      const { defaults: _defaults, defaultsQuery: _query, ...props } = node.props
+      return { ...node, props }
+    }
+    // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
+    case 'FieldInput':
+      return scope.root === undefined || readable(String(node.props.source)) ? node : null
     case 'Link':
       return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
@@ -192,6 +203,11 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'Tab':
     case 'Tabs':
       return node.children.length > 0 ? node : null
+    // A form's section or step left with no element would be a lone heading, and steps without one are left out too
+    case 'Section':
+    case 'Step':
+    case 'Steps':
+      return node.children.some((child) => typeof child !== 'string') ? node : null
     default:
       return node
   }

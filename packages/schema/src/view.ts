@@ -1,5 +1,6 @@
 import type {
   ActionModel,
+  BlockElementModel,
   AppAddress,
   CreateModel,
   ExportModel,
@@ -422,6 +423,19 @@ export class ViewBuilder<R extends {
   }
 
   /**
+   * The create form at `/<resource>/new` is `tree`, a `CreatePage` of `@protobase/layout`'s blocks: `FieldInput`s draw
+   * the fields each by its field type's own editor, in `Section`s, `Steps` and conditions over `@form.<field>`, and
+   * `<CreatePage />` with no children draws the default form, from the view's sections. Its `defaults` name an API
+   * function whose answer fills the fields nobody gave, such as a generated password. The server checks the tree as it
+   * starts. Throws on a tree that is no `CreatePage`, and beside `.create({ page })`. See
+   * [Create forms as trees](docs/website/src/content/docs/reference/ui-config.mdx#create-forms-as-trees).
+   */
+  createPage(tree: BlockElementModel) {
+    if (tree.custom || tree.type !== 'CreatePage') throw new Error(`View "${this.state.resource}": createPage takes a <CreatePage> tree, not <${tree.type}>`)
+    return this.next({ createPage: structuredClone(tree) })
+  }
+
+  /**
    * The resource's create address opens `to` in place of the form, replacing the address in the history, `{{field}}`
    * filled from the address's values, for a record that is made where it is used: a workflow's test run opens in the
    * workflow's page. An address that does not give every such field shows the form.
@@ -524,6 +538,7 @@ export class ViewBuilder<R extends {
     if (resource && nav?.tenant === 'current' && !tenantField?.filterable) {
       throw new Error(`View "${this.state.resource}": nav.tenant opens the list on the current tenant, so the resource needs .tenant() on a .filterable() field`)
     }
+    if (this.state.create && this.state.createPage) throw new Error(`View "${this.state.resource}": .create({ page }) and .createPage(tree) both say what /${this.state.resource}/new shows; keep one`)
     if (typeof nav?.create === 'object' && nav.create.label.trim() === '') throw new Error(`View "${this.state.resource}": nav.create needs a label, or true for "New <singular>"`)
     const recentErrors = resource && nav?.recent ? navRecentErrors(nav.recent, resource) : []
     if (recentErrors.length > 0) throw new Error(`View "${this.state.resource}": nav.recent ${recentErrors.join('; ')}`)

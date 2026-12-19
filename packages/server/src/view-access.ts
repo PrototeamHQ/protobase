@@ -340,6 +340,8 @@ const viewShape = (
     import: s.data,
     export: s.data,
     create: s.data,
+    // Its tree is served pruned to what the caller may create, or as the default form of their fields (`withCreatePage`)
+    createPage: s.data,
     // A caller who cannot read the field a focus page draws gets the form, and one who cannot read a conversation's messages the standard page
     record: s.map<RecordPageModel>((page) => recordPageFor(page, resource, model, models)),
     // A caller skips the choices of where a record's page leads that they cannot follow, and without one gets the record's own page

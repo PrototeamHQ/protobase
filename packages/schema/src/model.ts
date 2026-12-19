@@ -377,6 +377,8 @@ export type AppAddress =
       resource: string
       /** Fields of the new record filled in by name, as text; a start the person can change. */
       values?: Readonly<Record<string, string>>
+      /** The step of the create page's `<Steps>` shown, by name (`<Step name>`); the first step when omitted. */
+      step?: string
     }
   | {
       /** A composed page. */
@@ -1872,6 +1874,12 @@ export type ViewModel = {
   export?: false | ExportModel
   /** The page that creates the resource's records, in place of the create form. */
   create?: CreateModel
+  /**
+   * The create form at `/<resource>/new` as a tree rooted in a `CreatePage` block (`.createPage(tree)`), its fields drawn
+   * by `FieldInput`s. A `CreatePage` with no children draws the default form; the server fills that in as it starts, and
+   * serves the default to a view without one, so `/meta` always holds the form the caller sees.
+   */
+  createPage?: BlockElementModel
   /** The component of the app's own that is the whole record page, in place of the standard one. */
   record?: RecordPageModel
   /** The addresses a record's page may open in its place, in order: the first whose `{{field}}`s all have a value in the record, filled with them. */
