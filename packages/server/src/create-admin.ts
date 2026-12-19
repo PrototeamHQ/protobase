@@ -426,6 +426,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     actions: (resource: string) => new Set(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.map((action) => action.name))),
     createPages: new Set(viewModels.filter((view) => view.create).map((view) => view.resource)),
     functions: new Set(Object.keys(apiFunctions)),
+    reveals: (resource: string) => new Set(Object.keys(registry.entries.find((entry) => entry.name === resource)?.source.computedReveals ?? {})),
   }
   checkPages([...pageModels, accountModel], pageCheck)
   const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages })

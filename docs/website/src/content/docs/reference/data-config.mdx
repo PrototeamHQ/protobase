@@ -287,7 +287,7 @@ Without such a sign-in, the reveal is refused with `403` `strong-sign-in-require
 
 ### Computed reveals
 
-<gap>The record page cannot show computed reveals because drawing them there is not implemented: an app's own component reveals them with the client's `reveal`.</gap>
+A [`Reveal`](/reference/blocks/#reveal) block shows one on the record page, behind a button. <gap>The record page's own fields cannot show computed reveals because listing them among a view's fields is not implemented; place a `Reveal` block.</gap>
 
 Some secrets are not in the app's database, such as an API key another service keeps, or are built from several values, such as a file of settings. `.reveals()` names values revealed like a sensitive field but made when one is asked for:
 

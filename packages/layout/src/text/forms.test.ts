@@ -13,6 +13,7 @@ import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu } from '../menu'
 import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
+import { Reveal } from '../reveal'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, CardMeta, CardPicture, CardSubtitle, CardTitle } from '../card-blocks'
 import { DisplaySwitch, FilterChips, ListCards, ListChart, ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, SortMenu, listPageBlockTypes } from '../list-page-blocks'
@@ -153,6 +154,7 @@ const samples: Record<string, LayoutNode> = {
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),
   TypedConfirm: TypedConfirm({ name: 'confirm', label: 'Type the app’s name', value: 'shop' }),
   Checklist: Checklist({ name: 'checked', label: 'Confirm each', choices: ['Tests pass', 'Docs updated'], defaultValue: ['Tests pass'] }),
+  Reveal: Reveal({ field: 'secret', label: 'Reveal the key' }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button

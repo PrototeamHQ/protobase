@@ -13,7 +13,7 @@ import type { ChannelSender } from '../channels/channel-sender'
 import { liveRefresh, type LiveRefresh } from '../live/refresh/live-refresh'
 import { invokeFunction, type ApiFunction, type FunctionCaller } from './define-function'
 import { protectedContext, publicContext, runCall } from './function-context'
-import { functionGate, requireGate, type FunctionGate } from './function-gate'
+import { functionGate, requireCaller, requireGate, type FunctionGate } from './function-gate'
 import type { AppScope } from '../organization-scope/app-scope'
 import type { FunctionRecords } from './records'
 import { noDocuments, type FunctionDocuments } from '../documents/function-documents'
@@ -112,7 +112,7 @@ export const functionRoutes = ({ basePath, functions, authenticate, access, db, 
         return acceptor.answer(name, await invokeFunction(name, fn, request, await publicContext(contextInput, name, resolveCaller, acceptor.accept)))
       }
       const caller = await callerOf(c.req.raw)
-      requireGate(name, gate, caller.session)
+      await requireCaller(name, gate, options, caller.session)
       const recheck = () => recheckCaller(name, gate, c.req.raw, caller.session)
       const acceptor = socketAcceptor({ c, upgradeWebSocket, report, recheck })
       return acceptor.answer(name, await invokeFunction(name, fn, request, await protectedContext(contextInput, name, caller, c.req.raw.headers, acceptor.accept)))

@@ -130,6 +130,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A menu whose every item is left out has nothing to open
     case 'Menu':
       return node.children.some((child) => typeof child !== 'string') ? node : null
+    // A field the caller cannot read is left out; a computed reveal's own read rule answers on its press
+    case 'Reveal':
+      return node.props.field === undefined || (model !== undefined && Object.hasOwn(model.fields, String(node.props.field))) ? node : null
     // Its notes go when the caller cannot read every field they name, and the patch stays
     case 'Diff':
       return readable(String(node.props.source)) ? pruneDiffNotes(node, scope.list?.resource === undefined ? undefined : models[scope.list.resource]) : null
