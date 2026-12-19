@@ -3,6 +3,7 @@ import { Action, CardRow, Field, Image, Link, ModalForm, Page, RecordCard, Recor
 import { fieldRef, type FieldRefValue } from '@protobase/schema'
 import { checkPages, pageProblems } from './check-page'
 import { customElement as component } from './testing/custom-element'
+import { structureProblems } from './check-structure'
 import { RecordRepeater, RelatedList } from './list-blocks'
 import { resolveFieldPath } from './field-path'
 import type { LayoutNode } from './node'
@@ -86,6 +87,13 @@ describe('pageProblems', () => {
       '<Page> › <RecordCards resource="subscriptions">: unknown field "plan.nmae" on plans',
       `<Page> › <RecordCards resource="subscriptions">: no action "remove" on subscriptions; declare it with view('subscriptions').actions(...)`,
     ])
+  })
+
+  it('draws a CardRow as a row of cards or a plain list, and nothing else', () => {
+    const row = (layout: string) => Page({ title: 'x', children: CardRow({ resource: 'subscriptions', layout: layout as 'list', children: Field({ source: 'status' }) }) })
+    expect(pageProblems(model(row('list')), input)).toEqual([])
+    expect(pageProblems(model(row('row')), input)).toEqual([])
+    expect(structureProblems(row('grid'))).toEqual([expect.stringContaining('"layout"')])
   })
 
   it('wants a RecordCards card width only in a carousel', () => {

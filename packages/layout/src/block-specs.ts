@@ -7,7 +7,7 @@ import { focusNoticeLevels, focusZones } from './focus'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -46,7 +46,7 @@ const specs: Record<string, BlockSpec> = {
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
-  CardRow: { children: true, props: { ...data, ...heading, limit: optional('integer'), empty: optional('shown'), span: optional('span') }, reads },
+  CardRow: { children: true, props: { ...data, ...heading, layout: optional('cardRowLayout'), limit: optional('integer'), empty: optional('shown'), span: optional('span') }, reads },
   RecordRow: { children: false, props: { ...data, ...heading, limit: optional('integer'), display: optional('text'), minWidth: optional('cardMinWidth'), gap: optional('cardGap'), empty: optional('shown'), span: optional('span') }, reads },
   RecordCards: {
     children: false,
@@ -272,6 +272,7 @@ const chartTypes = ['bar', 'line', 'donut']
 const buckets = ['hour', 'day', 'week', 'month', 'year']
 const ranges = ['7d', '30d', '90d', '1y', 'all']
 const cardsLayouts = ['stack', 'carousel']
+const cardRowLayouts = ['row', 'list']
 const cardWidths = ['1/4', '1/3', '1/2', '2/3']
 const pageWidths = ['column', 'full']
 const inputTypes = ['text', 'multiline', 'email', 'number', 'date', 'secret']
@@ -339,6 +340,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   bucket: oneOf(buckets),
   range: oneOf(ranges),
   cardsLayout: oneOf(cardsLayouts),
+  cardRowLayout: oneOf(cardRowLayouts),
   cardWidth: oneOf(cardWidths),
   cardMinWidth: [(value) => typeof value === 'number' && cardGridErrors({ minWidth: value }).length === 0, `a whole number of pixels from ${cardMinWidthRange.min} to ${cardMinWidthRange.max}`],
   cardGap: [(value) => typeof value === 'number' && cardGridErrors({ gap: value }).length === 0, `a whole number of pixels from ${cardGapRange.min} to ${cardGapRange.max}`],
