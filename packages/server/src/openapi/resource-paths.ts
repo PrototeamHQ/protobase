@@ -100,6 +100,7 @@ export const resourcePaths = (access: RequestAccess) => {
   const viewActions = pickView(access.deps.views, access.session.user.roles, entry.name)?.actions ?? []
   const aiActions = viewActions.filter((action) => action.run?.kind === 'ai').map((action) => action.name)
   const createActions = viewActions.filter((action) => action.run?.kind === 'create').map((action) => action.name)
+  const updateActions = viewActions.filter((action) => action.run?.kind === 'update').map((action) => action.name)
 
   const paths = {
     [`/${entry.name}`]: {
@@ -209,6 +210,19 @@ export const resourcePaths = (access: RequestAccess) => {
           parameters: [param('key')],
           requestBody: { required: true, content: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: createActions }, inputs: { type: 'object', description: 'The answers to the action\'s inputs, by name' } }, additionalProperties: false }) },
           responses: { 201: { description: 'The record it created; Location and ETag headers', content: json({ type: 'object' }) }, ...keyErrors, 403: error('Forbidden'), 409: error('Conflict') },
+        },
+      },
+    }),
+    ...(updateActions.length > 0 && {
+      [`/${entry.name}/{key}:update`]: {
+        post: {
+          operationId: `updateFrom_${entry.name}`,
+          tags: tag,
+          summary: `Run an update action on a ${entry.name} record`,
+          description: 'Writes the action\'s values as the caller, through the record\'s update rules: an input\'s answer where a value names it, and the moment it runs where a value is {{@now}}. A record the action\'s condition does not hold for is a 409.',
+          parameters: [param('key'), param('ifMatch')],
+          requestBody: { required: true, content: json({ type: 'object', required: ['action'], properties: { action: { type: 'string', enum: updateActions }, inputs: { type: 'object', description: 'The answers to the action\'s inputs, by name' } }, additionalProperties: false }) },
+          responses: { 200: record(name, entry), ...keyErrors, 403: error('Forbidden'), 409: error('Conflict'), 412: error('PreconditionFailed') },
         },
       },
     }),

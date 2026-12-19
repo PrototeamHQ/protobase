@@ -22,7 +22,7 @@ export const prepareRecordAction = (target: ActionTarget, records: ToolRecords, 
   if (run?.kind === 'update') {
     const inputs = action.inputs ?? []
     const { values, errors } = updateAnswers(inputs, answers, read.record, locale)
-    const write = () => records.update(resource, key, updateValues(run.values, values), { etag: read.etag }).then((record) => ran(target, record.etag), refused)
+    const write = () => records.update(resource, key, updateValues(run.values, values, new Date()), { etag: read.etag }).then((record) => ran(target, record.etag), refused)
     return { errors, fields: updateApprovalFields(inputs, values, words), run: write }
   }
   if (run?.kind === 'create') {

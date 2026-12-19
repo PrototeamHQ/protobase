@@ -454,7 +454,7 @@ A use is stored as `{ type: 'Component', props: { name, props } }`. As the serve
 
 | Builder | Does |
 | --- | --- |
-| `a.update(name, { label, set, confirm?, icon?, bulk?, inputs? })` | Updates the record with `set`, with its ETag; not offered on a record that holds those values already, unless it asks for `inputs`, whose answers it writes where `set` says `'{{name}}'`. |
+| `a.update(name, { label, set, confirm?, icon?, bulk?, inputs? })` | Updates the record with `set`, with its ETag; not offered on a record that holds those values already, unless it asks for `inputs`, whose answers it writes where `set` says `'{{name}}'`; `'{{@now}}'` writes the moment the server runs it. |
 | `a.create(name, { label, resource, values, confirm?, icon?, bulk?, inputs? })` | Creates a record of `resource` as the user, on the server, with `values`, `{{field}}` replaced by the record's values and `{{@form.<input>}}` by its inputs' answers; see [actions that create a record](/reference/ui-config/#actions-that-create-a-record). |
 | `a.remove(name, { label, confirm?, icon? })` | Deletes the record (soft delete when the resource has one). |
 | `a.link(name, { label, to, icon? })` | Goes `to` an [address](#addresses) in the app, with `{{field}}` in its key, tab, filter, order or create values replaced by the record's value (one in quotes in a filter, `title = "{{title}}"`, with its quotes escaped, so any text stays one value), and its resource too when that is only `{{field}}`: see [links to a resource the record names](#links-to-a-resource-the-record-names). |

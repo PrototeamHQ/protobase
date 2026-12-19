@@ -182,6 +182,14 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [written])).toThrow('action "note": set "id" names input "nope", which it does not ask for')
   })
 
+  it('wants an update to write {{@now}} only into a timestamp field', () => {
+    const hosts = resource('hosts').table('hosts').fields({ id: f.integer().readOnly(), name: f.text(), maintenance_since: f.timestamp().optional() }).primaryKey((r) => r.id)
+    const hostRegistry = { entries: [{ name: 'hosts', model: hosts.toModel() }] } as unknown as Registry
+    const stamping = (field: 'maintenance_since' | 'name') => view<typeof hosts>('hosts').actions((a) => [a.update('maintenance', { label: 'Maintenance', set: { [field]: '{{@now}}' } })]).toModel()
+    expect(() => checkViews(hostRegistry, [stamping('maintenance_since')])).not.toThrow()
+    expect(() => checkViews(hostRegistry, [stamping('name')])).toThrow('View "hosts": action "maintenance": set "name" is {{@now}}, which only a timestamp field takes')
+  })
+
   it('wants an AI action to write a text or enum field the API writes, from a prompt that reads fields the resource has', () => {
     const tickets = resource('tickets').table('tickets').fields({ id: f.integer().readOnly(), title: f.text(), priority: f.enum(['low', 'high']), secret: f.text().sensitive() }).primaryKey((r) => r.id)
     const ticketRegistry = { entries: [{ name: 'tickets', model: tickets.toModel() }] } as unknown as Registry
