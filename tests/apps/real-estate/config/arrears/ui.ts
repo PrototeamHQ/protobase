@@ -13,9 +13,10 @@ export const arrearsView = view<typeof arrears>('arrears')
   .list((r) => ({ columns: [r.lease_id, r.balance, r.open_charges, r.oldest_due_on], sort: [[r.balance, 'desc']] }))
   .filters((r, w) => [w.range(r.balance, { histogram: true }), w.range(r.open_charges)])
   .actions((a) => [
-    a.action('remind', {
+    // A mail to the lease's primary tenant about what is outstanding, written further in the mail app
+    a.link('remind', {
       label: 'Send reminder',
       icon: 'mail',
-      inputs: (i) => [i.text('note', { label: 'Note', help: 'Added to the mail under what is outstanding.', multiline: true, optional: true })],
+      href: 'mailto:{{tenant_email}}?subject=Rent%20outstanding%20on%20lease%20{{lease_number}}&body=%E2%82%AC{{balance}}%20is%20outstanding%2C%20the%20oldest%20since%20{{oldest_due_on}}.',
     }),
   ])

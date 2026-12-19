@@ -5,6 +5,7 @@ import * as config from '../../apps/property-portal/config'
 import { roles } from '../../apps/property-portal/config/roles'
 import { createDb } from '../../apps/property-portal/db/kysely'
 import { databaseSeeded } from './seeded'
+import { functions } from './functions'
 
 const seeded = await databaseSeeded()
 const db = createDb(4)
@@ -12,7 +13,7 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('property-portal-map-test-secret-12345')
 const { resources, views, pages } = configExports(config)
-const app = createAdmin({ resources, views, pages, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
+const app = createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 // A visitor, who sends no token, sees the published listings only.
 const get = async (path: string) => {

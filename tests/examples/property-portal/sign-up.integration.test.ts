@@ -9,6 +9,7 @@ import { databaseUrl } from '../../apps/property-portal/db/connection'
 import { createDb } from '../../apps/property-portal/db/kysely'
 import { exampleAuth } from '../example-app'
 import { databaseSeeded } from './seeded'
+import { functions } from './functions'
 
 // The portal's own account settings, open sign-up included, on its seeded database: the accounts made here are
 // removed afterwards, with their favorites and searches.
@@ -33,7 +34,7 @@ beforeAll(async () => {
   const mailer = { send: async (message: MailMessage) => { sent.push(message); return {} } }
   const { auth, authenticate, close } = await exampleAuth('property-portal', databaseUrl, { url: origin, secret: 'property-portal-sign-up-test-secret-1234', mailer })
   closeAuth = close
-  app = createAdmin({ resources, views, pages, db, files: { secret: 'property-portal-files-test', sharp }, authenticate, auth, options: { roles } })
+  app = createAdmin({ resources, views, pages, functions, db, files: { secret: 'property-portal-files-test', sharp }, authenticate, auth, options: { roles } })
 })
 
 let client = 0
