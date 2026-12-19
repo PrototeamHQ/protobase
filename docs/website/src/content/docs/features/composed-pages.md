@@ -29,6 +29,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Rows as a tree](/reference/blocks/#rows-as-a-tree): A table nests its rows under their parent by a parent field, indented and foldable.
 - [Row buttons](/reference/blocks/#row-buttons): A table's rows carry a button labelled by a field of the row, such as its next step; the row decides where it goes: a record tab a field names, a list with a filter built from its fields, a list whose resource and filter its fields hold, or an outside https link a field holds. On mobile width the button sits under the row's first cell.
 - [Record rows](/reference/blocks/#recordrow): A sideways row of cards for a filter, favorites or saved searches, with a count and new-record marks.
+- [Function reads on pages](/reference/dialogs/#outside-a-dialog): A page or a record page shows what an API function answers live, such as a key or a plan another system holds, with actions beside it, read once for its block, and read again once a flow on the page ends.
 - [Records as a plain list](/reference/blocks/#cardrow): A card row drawn as lines one under another, each its own tree with a button, such as a to-do list, read in one go with the page.
 - [Record cards](/reference/blocks/#recordcards): Full-width cards with fields and buttons, stacked or in a carousel.
 - [Code blocks](/reference/blocks/#codeblock): A text field in full in a code font that wraps, such as sample data or a log, with a Copy button beside it.

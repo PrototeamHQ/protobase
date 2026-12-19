@@ -5,6 +5,9 @@ import { wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
 import { Spinner } from '../../primitives/spinner'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
+import { ErrorBanner } from '../error-banner'
+import { text } from '../pages/messages'
+import { ReadData } from '../pages/read-data'
 import { RecordScope, useScopeStack } from '../pages/record-scope'
 import { failureErrors } from './form-errors'
 import { useFlowForm } from './flow-form'
@@ -14,7 +17,8 @@ import { functionReadKey, queryText } from './flow-steps'
 /**
  * A `FunctionData` block: reads its function with its query filled where it sits, again whenever a value the query
  * holds changes, such as a `@form` value; an answer to an earlier query that comes in late is dropped. Its answer is the
- * record its children read, and the form's `@data.<name>`; a failed read shows its problem in the form's errors.
+ * record its children read, and the form's `@data.<name>`, or outside a form `@data.<name>` of what it holds; a failed
+ * read shows its problem in the form's errors, or outside a form in place of what it holds.
  */
 export const FunctionDataBlock = ({ node, children, className }: BlockProps) => {
   const { name, function: called, query = {} } = propsOf<FunctionDataProps>(node)
@@ -51,10 +55,15 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
     [reading, readFailed, name],
   )
 
+  // Outside a form, whose errors show it, a failed read says so where its block would draw
+  if (read.error && !form) return <ErrorBanner title={text('couldNotLoad')} error={read.error} />
   if (read.data === undefined) return read.isPending ? <Spinner /> : null
   return (
     <div className={className ?? 'flex flex-col gap-3'} aria-busy={read.isFetching}>
-      <RecordScope value={{ item: read.data }}>{children}</RecordScope>
+      {/* Its children read the answer as their record and as @data.<name>, and act on the record around it */}
+      <RecordScope value={{ item: read.data }} keepsRecord>
+        <ReadData answers={{ [name]: read.data }}>{children}</ReadData>
+      </RecordScope>
     </div>
   )
 }

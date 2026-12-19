@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { createFormNames, defaultCreatePage, drawsDefaultForm, isLayoutNode, type LayoutNode } from '@protobase/layout'
+import { createFormNames, defaultCreatePage, drawsDefaultForm, isLayoutNode, scopeValue, type LayoutNode } from '@protobase/layout'
+import { useFlowGo } from '../dialogs/flow-go'
+import type { GoStep } from '../dialogs/flow-steps'
 import { appPath, type AppAddress, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { humanize } from '../../live/naming'
 import { Notice, useAdminMeta, usePermissions } from '../meta-gate'
@@ -9,6 +11,7 @@ import { useNavigationGuard } from '../router'
 import { useAppAddress } from '../use-app-address'
 import { CreateSessionProvider } from './create-session'
 import { RecordFormProvider } from './record-form'
+import { createCalls } from './create-offered'
 import { CreatedPage } from './created-page'
 import { useCreateForm, type CreateDefaults, type MadeRecord } from './use-create-form'
 import { text as appText } from '../messages'
@@ -22,7 +25,7 @@ export const CreatePage = ({ resource, values }: CreatePageProps) => {
   const model = meta.resources[resource]
   const permissions = usePermissions(resource)
   if (!model) return <Notice title={appText('notFound')}>{appText('noResource', { name: resource })}</Notice>
-  if (!can(permissions, 'create')) return <Notice title={text('notAllowed')}>{text('cannotCreate', { plural: meta.views[resource]?.names?.plural.toLowerCase() ?? resource })}</Notice>
+  if (!createCalls(meta.views[resource]) && !can(permissions, 'create')) return <Notice title={text('notAllowed')}>{text('cannotCreate', { plural: meta.views[resource]?.names?.plural.toLowerCase() ?? resource })}</Notice>
   return <LoadedCreate resource={resource} values={values} />
 }
 
@@ -73,19 +76,38 @@ const LoadedCreate = ({ resource, values }: CreatePageProps) => {
   const [made, setMade] = useState<MadeRecord[]>()
   const defaults = defaultsOf(tree)
   const count = countOf(tree)
+  const goTo = useFlowGo()
+  const answerName = typeof tree.props.answer === 'string' ? tree.props.answer : 'answer'
+  // What a form that posts to a function was answered, which its `Created` part shows when it does not go elsewhere
+  const [answered, setAnswered] = useState<{ answer: unknown; sent: Record<string, unknown> }>()
+  const call =
+    typeof tree.props.call === 'string'
+      ? {
+          function: tree.props.call,
+          onAnswered: (answer: unknown, sent: Record<string, unknown>) => (tree.props.go === undefined ? setAnswered({ answer, sent }) : setLeaving({ answer, sent })),
+        }
+      : undefined
+  // Where the answer says to go, once the guard below has let go: what was typed is sent, so leaving asks nothing
+  const [leaving, setLeaving] = useState<{ answer: unknown; sent: Record<string, unknown> }>()
   const form = useCreateForm({
     resource,
     values,
     fields: createFormNames(tree).inputs,
     ...(defaults && { defaults }),
     ...(count && { count }),
+    ...(call && { call }),
     onCreated: (_, opens, records) => (created && records && records.length > 0 ? setMade(records) : setNewRecord(opens)),
   })
   // What is typed, or being created, is gone when the page is left; it stays across the form's steps
-  useNavigationGuard(!newRecord && !made && (form.touched || form.saving), 'input-lost', { within: appPath({ kind: 'create', resource }) })
+  useNavigationGuard(!newRecord && !made && !answered && !leaving && (form.touched || form.saving), 'input-lost', { within: appPath({ kind: 'create', resource }) })
   useEffect(() => {
     if (newRecord) go(newRecord, { replace: true })
   }, [newRecord, go])
+  useEffect(() => {
+    if (!leaving) return
+    const step = { go: tree.props.go as GoStep['go'], ...(tree.props.newTab === true && { newTab: true }) }
+    goTo(step, (path) => scopeValue({ stack: [], form: leaving.sent, data: { [answerName]: leaving.answer } }, path))
+  }, [leaving])
   const session = {
     resource,
     ...(values && { values }),
@@ -101,6 +123,7 @@ const LoadedCreate = ({ resource, values }: CreatePageProps) => {
     onCancel: () => go({ kind: 'list', resource }),
   }
   if (created && made) return <CreatedPage node={created} model={model} view={view} noun={session.noun} collection={session.collection} made={made} values={form.form.values} />
+  if (answered) return <CreatedPage node={created ?? { type: 'Created', props: {}, children: [] }} model={model} view={view} noun={session.noun} collection={session.collection} made={[]} values={{ ...form.form.values, ...answered.sent }} data={{ ...form.form.data, [answerName]: answered.answer }} />
   return (
     <CreateSessionProvider value={session}>
       <RecordFormProvider value={form.form}>
