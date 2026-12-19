@@ -8,6 +8,7 @@ import { Diff } from '../diff'
 import { FocusActions, FocusNotice, FocusPage, FocusPanel, FocusSlot } from '../focus'
 import { InPlaceForm } from '../in-place-form'
 import { SearchPicker } from '../search-picker'
+import { ShownFile } from '../shown-file'
 import { Banner } from '../banner'
 import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu } from '../menu'
@@ -145,6 +146,7 @@ const samples: Record<string, LayoutNode> = {
   FocusNotice: FocusNotice({ level: 'info', children: text }),
   FocusPanel: FocusPanel({ name: 'details', title: 'Details', children: text }),
   SearchPicker: SearchPicker({ resource: 'tasks', label: 'title' }),
+  ShownFile: ShownFile({ source: 'report', children: text }),
   InPlaceForm: InPlaceForm({ resource: 'tasks', submit: 'Add task', fields: ['title'] }),
   Call: Call({ function: 'meeting', query: { meeting: '{{id}}' } }),
   CodeBlock: CodeBlock({ source: 'title' }),
