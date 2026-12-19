@@ -5,6 +5,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 
 - [Record actions](/reference/ui-config/#actions-and-views-per-role): Buttons that update fields, delete, open a link, run an AI action or call your own code.
 - [Actions that create a record](/reference/ui-config/#actions-that-create-a-record): A button makes a record of another resource from the one it is on, such as an operation that starts a VM, with values from the record and its inputs, written by the server as the person through that resource's access rules.
+- [Actions that open what they create](/reference/ui-config/#actions-that-create-a-record): A create action can go to the record it made once made, such as the operation it started, to follow its progress.
 - [Actions that ask for input](/reference/ui-config/#actions-that-ask-for-input): An action opens a dialog for text, numbers, dates, choices or records before it runs.
 - [Secret inputs](/reference/ui-config/#secret-inputs): An action can take a secret value, such as an API key, in a masked input that browsers and password managers do not offer to save, and the value is never sent back.
 - [Actions that send from someone's mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox): An action that sends from the person's own mailbox offers to connect it right in its dialog while none is linked or its link expired.
