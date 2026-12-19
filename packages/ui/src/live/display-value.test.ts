@@ -19,6 +19,15 @@ describe('displayValue', () => {
     expect(displayValue(field('boolean'), true)).toBe('Yes')
     expect(displayValue(field('enum'), 'shipped')).toBe('shipped')
   })
+  it('shows a size in bytes in its binary unit, the exact count on hover', () => {
+    expect(displayValue(field('bigint'), '1610612736', { format: 'bytes' })).toBe('1.5 GiB')
+    expect(displayValue(field('integer'), 512, { format: 'bytes' })).toBe('512 bytes')
+    expect(valueTitle(field('bigint'), '1610612736', undefined, { format: 'bytes' })).toBe('1,610,612,736 bytes')
+  })
+  it("shows a boolean the view shows as an icon as the icon's label while true, and as empty while false", () => {
+    expect(displayValue(field('boolean'), true, { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' })).toBe('Not shaped yet')
+    expect(displayValue(field('boolean'), false, { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' })).toBe('—')
+  })
   it("shows an enum value by the view's label, else as stored", () => {
     expect(displayValue(field('enum'), 'ideal', { valueLabels: { ideal: 'iDEAL' } })).toBe('iDEAL')
     expect(displayValue(field('enum'), 'bank_transfer', { valueLabels: { ideal: 'iDEAL' } })).toBe('bank_transfer')

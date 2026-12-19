@@ -6,6 +6,7 @@ import { linkTextOf } from '../../live/link-text'
 import { recordKey } from '../../live/model-helpers'
 import { humanize } from '../../live/naming'
 import { Badge } from '../../primitives/badge'
+import { IconMark } from '../../primitives/icon-mark'
 import { CodeBlock } from '../../primitives/code-block'
 import { AppLink } from '../use-app-address'
 import { useSeedRecord } from '../record-preview'
@@ -41,9 +42,16 @@ type RecordCardProps = {
   mark?: string
 }
 
-// A meta field's value after the icon its view names.
-const MetaValue = ({ icon, children }: { icon: string | undefined; children: ReactNode }) => {
+// A meta field's value after the icon its view names; a boolean the view shows as an icon is that icon alone, named by its label.
+const MetaValue = ({ icon, iconLabel, children }: { icon: string | undefined; iconLabel?: string; children: ReactNode }) => {
   const Icon = namedIcon(icon)
+  if (Icon && iconLabel !== undefined) {
+    return (
+      <dd className="flex items-center">
+        <IconMark icon={Icon} label={iconLabel} />
+      </dd>
+    )
+  }
   return (
     <dd className="flex items-center gap-1 tabular-nums">
       {Icon && <Icon className="size-3.5 shrink-0" aria-hidden />}
@@ -121,6 +129,11 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
       </>
     )
   }
+  // A boolean the view shows as an icon, unless a field type draws it, shows on the meta row as its icon while true and not at all while false
+  const iconOnly = (name: string) => {
+    const field = model.fields[name]
+    return field?.type === 'boolean' && view?.fields[name]?.format === 'icon' && !shownWidget(fieldTypes, field, view.fields[name])
+  }
   // A card component draws its own content, so only the built-in card steps through photos
   const photos = Card ? undefined : display.photos
   const status = badge === undefined ? undefined : row.record[badge]
@@ -165,12 +178,16 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
       {shownCode !== undefined && <CodeBlock>{rawCode(model.fields[shownCode], row.record[shownCode]) ?? text(shownCode)}</CodeBlock>}
       {meta.length > 0 && (
         <dl className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-1 text-xs text-muted-foreground">
-          {filledMeta(row, meta).map((name) => (
-            <div key={name} className="flex gap-1">
-              <dt className="sr-only">{label(name)}</dt>
-              <MetaValue icon={view?.fields[name]?.icon}>{metaValue(name)}</MetaValue>
-            </div>
-          ))}
+          {filledMeta(row, meta)
+            .filter((name) => !iconOnly(name) || row.record[name] === true)
+            .map((name) => (
+              <div key={name} className="flex gap-1">
+                <dt className="sr-only">{label(name)}</dt>
+                <MetaValue icon={view?.fields[name]?.icon} iconLabel={iconOnly(name) ? view?.fields[name]?.iconLabel : undefined}>
+                  {metaValue(name)}
+                </MetaValue>
+              </div>
+            ))}
         </dl>
       )}
       {raised.length > 0 && (

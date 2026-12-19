@@ -9,6 +9,7 @@ import { ShownValue } from './pages/field-value'
 import { AppLink } from './use-app-address'
 import { enumLabel, type AppAddress, type FieldModel, type FieldViewModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { RelationPicker } from './relation-picker'
+import type { FormValue } from './relation-choices'
 import { SensitiveField } from './sensitive-field'
 import { FileField } from './file-field'
 import { MailSenderSelect } from '../mailbox/mail-sender-select'
@@ -36,8 +37,11 @@ export type FieldEditorProps = {
   relationLabel?: string
   /** The record a relation value leads to. */
   relationTo?: AppAddress
-  /** A relation the user may change is chosen with a picker, and stays a link beside it to the record chosen. */
-  relationPicker?: { target: ResourceModel; view: ViewModel | undefined }
+  /**
+   * A relation the user may change is chosen with a picker, and stays a link beside it to the record chosen; `form`
+   * gives the values of the form it sits in, which the view's `choices` read.
+   */
+  relationPicker?: { target: ResourceModel; view: ViewModel | undefined; form?: FormValue }
   invalid?: boolean
   /** The user may not change this record: show values, not inputs. */
   locked?: boolean
@@ -60,7 +64,18 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
   if (field.type === 'file') return <FileField field={field} hints={hints} resource={resource ?? ''} record={record} value={value} locked={locked || !resource} invalid={invalid} onChange={onChange} />
   if (field.sensitive) return <SensitiveField field={field} hints={hints} value={value} reveal={reveal} locked={locked || field.readOnly} invalid={invalid} placeholder={placeholder} onChange={onChange} />
   if (field.type === 'relation' && relationPicker && !field.readOnly && !locked) {
-    const picker = <RelationPicker target={relationPicker.target} view={relationPicker.view} value={String(value)} label={relationLabel} invalid={invalid} onChange={(next, label) => onChange({ key: next, label })} />
+    const picker = (
+      <RelationPicker
+        target={relationPicker.target}
+        view={relationPicker.view}
+        value={String(value)}
+        label={relationLabel}
+        invalid={invalid}
+        choices={hints?.choices}
+        form={relationPicker.form}
+        onChange={(next, label) => onChange({ key: next, label })}
+      />
+    )
     if (!relationTo) return picker
     return (
       <div className="flex items-center gap-1">

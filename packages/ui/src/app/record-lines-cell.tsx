@@ -1,8 +1,8 @@
 import { useId } from 'react'
 import type { ProblemError } from '@protobase/client'
-import type { AppAddress, FieldModel, FieldViewModel, ResourceModel, ViewModel } from '@protobase/schema'
+import type { AppAddress, FieldModel, FieldViewModel } from '@protobase/schema'
 import { FieldControlContext } from '../primitives/field-control'
-import { FieldEditor } from './field-editor'
+import { FieldEditor, type FieldEditorProps } from './field-editor'
 import { fieldMessage } from './field-errors'
 import { text } from './record-messages'
 
@@ -17,7 +17,7 @@ export type LineCellProps = {
   stored: unknown
   relationLabel?: string
   relationTo?: AppAddress
-  relationPicker?: { target: ResourceModel; view: ViewModel | undefined }
+  relationPicker?: FieldEditorProps['relationPicker']
   locked: boolean
   /** The server's problem with this field of the line, from the last save. */
   problem?: ProblemError

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '@protobase/client'
-import type { ResourceModel, ViewModel } from '@protobase/schema'
+import type { RelationChoicesModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { useList } from '../data/use-list'
 import { labelFieldOf } from '../live/model-helpers'
 import { humanize } from '../live/naming'
 import { PickerCombobox, usePickerSearch } from './picker/picker-combobox'
 import { relationOptionsQuery, titleMatches } from './relation-options'
+import { bothFilters, choicesFilter, type FormValue } from './relation-choices'
 import { text as appText } from './messages'
 import { useRecordTitle } from './titles/record-titles'
 
@@ -21,14 +22,21 @@ export type RelationPickerProps = {
   /** A choice keeps the list open and starts a new search, for picking several records. */
   several?: boolean
   invalid?: boolean
+  /** The records it offers, by the view's `choices`: those its filter matches, in its order. */
+  choices?: RelationChoicesModel
+  /** The values of the form it sits in, which the choices' `{{@form.<field>}}` slots read; it offers none while one is empty. */
+  form?: FormValue
   onChange: (value: string, label: string) => void
 }
 
+const noForm: FormValue = () => undefined
+
 /**
  * Picks a record of another resource: type to narrow the records by their search fields or title, scroll for more, and
- * choose with the mouse or with the arrow keys and Enter; Escape closes the list.
+ * choose with the mouse or with the arrow keys and Enter; Escape closes the list. With `choices` it offers only the
+ * records their filter matches for the values of the form, in their order.
  */
-export const RelationPicker = ({ target, view, value, label, chosen = [value], several = false, invalid, onChange }: RelationPickerProps) => {
+export const RelationPicker = ({ target, view, value, label, chosen = [value], several = false, invalid, choices, form = noForm, onChange }: RelationPickerProps) => {
   const search = usePickerSearch()
   const keyField = target.primaryKey[0]!
   const labelField = labelFieldOf(target, view)
@@ -40,12 +48,14 @@ export const RelationPicker = ({ target, view, value, label, chosen = [value], s
   const query = relationOptionsQuery(target, labelField, search.text, refused || (view?.titleFrom !== undefined && !target.search?.length))
   const fields = [...new Set([keyField, labelField, ...(view?.titleFrom?.fields ?? [])])]
   const nameOf = (item: Record<string, unknown>) => (view?.titleFrom ? titleOf(target, view, item, String(item[keyField])) : String(item[labelField]))
-  const rows = useList(target.name, { filter: query.filter, fields, enabled: search.open })
+  const narrowed = choicesFilter(choices, form)
+  const rows = useList(target.name, { filter: bothFilters(narrowed.filter, query.filter), orderBy: choices?.orderBy, fields, enabled: search.open && !narrowed.waiting })
   const expensive = query.filter !== undefined && rows.error instanceof ApiError && rows.error.slug === 'expensive-query'
   useEffect(() => {
     if (expensive) setRefused(true)
   }, [expensive])
-  const items = query.local ? rows.items.filter((item) => titleMatches(nameOf(item), search.text)) : rows.items
+  const offered = narrowed.waiting ? [] : rows.items
+  const items = query.local ? offered.filter((item) => titleMatches(nameOf(item), search.text)) : offered
   const { fetchNextPage } = rows
   // `cancelRefetch: false` keeps a page already on its way instead of asking for it again.
   const loadMore = useCallback(() => fetchNextPage({ cancelRefetch: false }), [fetchNextPage])
@@ -60,7 +70,7 @@ export const RelationPicker = ({ target, view, value, label, chosen = [value], s
       placeholder={appText('searchPlural', { plural: (view?.names?.plural ?? humanize(target.name)).toLowerCase() })}
       invalid={invalid}
       paging={{ more: Boolean(rows.hasNextPage), loaded: rows.items.length, loadMore }}
-      loading={rows.isPending || rows.isFetchingNextPage}
+      loading={!narrowed.waiting && (rows.isPending || rows.isFetchingNextPage)}
       failed={Boolean(rows.error) && !expensive}
       onChoose={(option) => onChange(option.key, option.label)}
     />

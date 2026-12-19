@@ -12,6 +12,7 @@ import { contactFormat } from './contact-links'
 import { valueTone } from './value-color'
 import { jsonSummary } from './json-summary'
 import { linkTextOf } from './link-text'
+import { namedIcon } from '../app/named-icon'
 
 const widths: Record<ColumnKind, number> = {
   text: 200,
@@ -25,6 +26,7 @@ const widths: Record<ColumnKind, number> = {
   number: 100,
   signed: 110,
   percent: 110,
+  bytes: 100,
   user: 130,
   file: 180,
 }
@@ -49,10 +51,16 @@ const kindOf = (field: FieldModel, view: ViewModel['fields'][string] | undefined
       return view?.format === 'percent' ? 'percent' : view?.currency !== undefined ? 'money' : 'number'
     case 'integer':
     case 'bigint':
-      return view?.format === 'signed' ? 'signed' : 'number'
+      return view?.format === 'signed' ? 'signed' : view?.format === 'bytes' ? 'bytes' : 'number'
     default:
       return view?.format === 'code' || (index === 0 && field.name === 'id') ? 'id' : 'text'
   }
+}
+
+// A boolean the view shows as an icon marks its true values with that icon
+const markOf = (view: ViewModel['fields'][string] | undefined) => {
+  const icon = view?.format === 'icon' ? namedIcon(view.icon) : undefined
+  return icon && { icon, label: view?.iconLabel ?? '' }
 }
 
 const currencyCents = (value: unknown) => Math.round(Number.parseFloat(String(value)) * 100)
@@ -90,6 +98,7 @@ export const columnsFromModel = (resource: ResourceModel, view: ViewModel | unde
       ...(field.type === 'enum' && viewField?.badgeShape && { shape: viewField.badgeShape }),
       ...(prefix !== undefined && { prefix }),
       ...(viewField?.suffix !== undefined && { suffix: viewField.suffix }),
+      ...(kind === 'boolean' && markOf(viewField) && { mark: markOf(viewField)! }),
       ...(kind === 'datetime' && viewField?.format === 'relative' && { relative: true }),
       ...(kind === 'money' && viewField?.decimals !== undefined && { decimals: viewField.decimals }),
       ...(kind === 'money' && viewField?.currency !== undefined && { currency: viewField.currency, value: (row: { [key: string]: unknown }) => (row[name] == null ? null : currencyCents(row[name])) }),

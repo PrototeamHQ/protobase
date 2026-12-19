@@ -15,6 +15,8 @@ import { relatedActionErrors, relatedButtonErrors, relatedSectionErrors } from '
 import { relatedColumnErrors } from './view-related-column'
 import { editableErrors } from './view-editable'
 import { actionWhenErrors, actionWhenFields } from './view-action-when'
+import { iconFormatErrors } from './view-icon-format'
+import { relationChoicesErrors } from './view-relation-choices'
 
 // The fields a link action takes from the record.
 const linkFields = (run: ActionRun | undefined) => (run?.kind !== 'link' ? [] : 'to' in run ? addressPlaceholders(run.to) : hrefPlaceholders(run.href))
@@ -72,14 +74,14 @@ const waitingValueErrors = (view: ViewModel, model: ResourceModel) =>
     return hints.waitingValues.filter((value) => !field.enumValues?.includes(value)).map((value) => `waiting value "${value}" is not a value of "${name}"`)
   })
 
-// A currency names what a decimal amount is in, and a sign shows on a whole number, such as a stock change.
+// A currency names what a decimal amount is in, and a sign or a size in bytes shows on a whole number, such as a stock change.
 const numberHintErrors = (view: ViewModel, model: ResourceModel) =>
   Object.entries(view.fields).flatMap(([name, hints]) => {
     const field = model.fields[name]
     if (!field) return []
     const currency = hints.currency !== undefined && field.type !== 'decimal' ? [`currency of "${name}" needs a decimal field, not ${field.type}`] : []
-    const signed = hints.format === 'signed' && field.type !== 'integer' && field.type !== 'bigint' ? [`format('signed') of "${name}" needs an integer field, not ${field.type}`] : []
-    return [...currency, ...signed]
+    const whole = (hints.format === 'signed' || hints.format === 'bytes') && field.type !== 'integer' && field.type !== 'bigint' ? [`format('${hints.format}') of "${name}" needs an integer field, not ${field.type}`] : []
+    return [...currency, ...whole]
   })
 
 // Only text runs over several lines, holds markdown or HTML or is an address to write, call or open, so a box that
@@ -302,7 +304,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

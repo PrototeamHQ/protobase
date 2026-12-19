@@ -5,6 +5,7 @@ description: The list page of each resource, with its columns, filters, charts, 
 
 - [Names and columns](/reference/ui-config/#names-and-columns): Each resource gets singular and plural names and a title field, and a list shows the columns you choose, with a starting sort and search.
 - [Field display hints](/reference/ui-config/#names-and-columns): Labels, help lines, badges, codes, percentages, currencies, units, decimals and relative times such as "5 minutes ago".
+- [Sizes in bytes and icon flags](/reference/ui-config/#names-and-columns): A count of bytes shows in its binary unit, such as 1.5 GiB, with the exact count on hover, and a yes-or-no field can show as an icon only while it is true, such as a question mark on cards not yet shaped.
 - [Email, phone and web links](/reference/ui-config/#names-and-columns): Fields marked as email, phone or URL show as links and are edited with the matching phone keyboard and browser autofill.
 - [JSON fields and link text](/reference/ui-config/#json-fields-and-link-text): Tables show JSON fields readably, and links can carry their own text.
 - [Markdown and long text](/reference/ui-config/#names-and-columns): Long text is edited in a box that grows with it. Markdown fields have Write and Preview and show rendered on the record page.
