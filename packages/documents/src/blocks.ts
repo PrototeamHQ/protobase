@@ -2,7 +2,7 @@ import { defineBlock, type LayoutChildren } from '@protobase/layout'
 
 // The blocks a document draws, each one React PDF element: written with `/** @jsxImportSource @protobase/layout */`,
 // they compile to plain data, as a page's blocks do. A document reads its records with the layout blocks that read
-// them (`ReferenceField`, `ReferenceManyField` with `RecordsIterator`, `RecordCard`), shows parts with `Show` and
+// them (`LinkedRecord`, `RelatedList` with `RecordRepeater`, `RecordCard`), shows parts with `Show` and
 // `Switch`, and writes values with the field components, each drawing no element of its own.
 
 /** A style's properties, as React PDF takes them, such as `{ fontSize: 10, borderBottom: '0.75pt solid #8c8c8c' }`. */

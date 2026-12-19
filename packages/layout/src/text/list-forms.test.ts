@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Field, Page } from '../blocks'
 import { component } from '../component'
 import { Text } from '../elements'
-import { ArrayField, RecordsIterator, ReferenceField, ReferenceManyField } from '../list-blocks'
+import { FieldItems, RecordRepeater, LinkedRecord, RelatedList } from '../list-blocks'
 import type { LayoutNode } from '../node'
 import { renderText } from './render-text'
 
@@ -17,13 +17,13 @@ const records = (node: LayoutNode, record: Record<string, unknown> | undefined) 
   if (node.props.reference === 'workers') return [{ id: 3, name: 'Ann' }]
 }
 
-const nestedList = ReferenceManyField({
+const nestedList = RelatedList({
   reference: 'task_claims',
   target: 'task_id',
-  children: RecordsIterator({
+  children: RecordRepeater({
     children: [
       Field({ source: 'worker' }),
-      ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordsIterator({ children: Field({ source: 'name', label: false }) }) }),
+      RelatedList({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordRepeater({ children: Field({ source: 'name', label: false }) }) }),
     ],
   }),
 })
@@ -34,27 +34,27 @@ describe('text forms of lists', () => {
   })
 
   it('reads a custom component’s fallback in the list around it', () => {
-    const ClaimBoard = component('ClaimBoard', { fallback: RecordsIterator({ children: Field({ source: 'status', label: false }) }) })
-    const board = ReferenceManyField({ reference: 'task_claims', target: 'task_id', children: ClaimBoard({}) })
+    const ClaimBoard = component('ClaimBoard', { fallback: RecordRepeater({ children: Field({ source: 'status', label: false }) }) })
+    const board = RelatedList({ reference: 'task_claims', target: 'task_id', children: ClaimBoard({}) })
     const statuses = () => [{ id: 1, status: 'open' }, { id: 2, status: 'done' }]
     expect(renderText(board, { record: task, records: statuses })).toBe('open\n\ndone')
   })
 
   it('links to the related records while the text does not have them', () => {
     expect(renderText(nestedList, { record: task })).toBe('[task\\_claims](/task_claims?filter=task_id+%3D+7)')
-    expect(renderText(ReferenceManyField({ reference: 'task_claims', target: 'task_id', sort: ['id desc'] }))).toBe('[task\\_claims](/task_claims?order_by=id+desc)')
+    expect(renderText(RelatedList({ reference: 'task_claims', target: 'task_id', sort: ['id desc'] }))).toBe('[task\\_claims](/task_claims?order_by=id+desc)')
   })
 
-  it('reads an ArrayField’s text items as this, and its object items by key', () => {
-    expect(renderText(ArrayField({ source: 'labels', children: RecordsIterator({ children: Field({ source: 'this', label: false }) }) }), { record: task })).toBe('urgent\n\nsmall')
-    expect(renderText(ArrayField({ source: 'checks', children: RecordsIterator({ children: Field({ source: 'name', label: false }) }) }), { record: task })).toBe('lint\n\ntypes')
+  it('reads a FieldItems’s text items as this, and its object items by key', () => {
+    expect(renderText(FieldItems({ source: 'labels', children: RecordRepeater({ children: Field({ source: 'this', label: false }) }) }), { record: task })).toBe('urgent\n\nsmall')
+    expect(renderText(FieldItems({ source: 'checks', children: RecordRepeater({ children: Field({ source: 'name', label: false }) }) }), { record: task })).toBe('lint\n\ntypes')
   })
 
-  it('reads a ReferenceField as a link to its record, its children in that record', () => {
+  it('reads a LinkedRecord as a link to its record, its children in that record', () => {
     const claim = { id: 1, worker_id: 3 }
-    expect(renderText(ReferenceField({ source: 'worker_id', reference: 'workers' }), { record: claim })).toBe('[3](/workers/3)')
-    expect(renderText(ReferenceField({ source: 'worker_id', reference: 'workers', children: Text({ children: 'By' }) }), { record: claim })).toBe('[By](/workers/3)')
-    expect(renderText(ReferenceField({ source: 'worker_id', reference: 'workers', link: false, children: Field({ source: 'name', label: false }) }), { record: claim, records })).toBe('Ann')
-    expect(renderText(ReferenceField({ source: 'worker_id', reference: 'workers', empty: 'Nobody' }), { record: { id: 2 } })).toBe('Nobody')
+    expect(renderText(LinkedRecord({ source: 'worker_id', reference: 'workers' }), { record: claim })).toBe('[3](/workers/3)')
+    expect(renderText(LinkedRecord({ source: 'worker_id', reference: 'workers', children: Text({ children: 'By' }) }), { record: claim })).toBe('[By](/workers/3)')
+    expect(renderText(LinkedRecord({ source: 'worker_id', reference: 'workers', link: false, children: Field({ source: 'name', label: false }) }), { record: claim, records })).toBe('Ann')
+    expect(renderText(LinkedRecord({ source: 'worker_id', reference: 'workers', empty: 'Nobody' }), { record: { id: 2 } })).toBe('Nobody')
   })
 })

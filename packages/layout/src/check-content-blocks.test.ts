@@ -6,7 +6,7 @@ import { structureProblems } from './check-structure'
 import { compileReadPlan } from './compile-read-plan'
 import { CodeBlock, CopyButton } from './copy-blocks'
 import { Text } from './elements'
-import { ReferenceManyField, RecordsIterator } from './list-blocks'
+import { RelatedList, RecordRepeater } from './list-blocks'
 import { Menu } from './menu'
 import type { LayoutChildren } from './node'
 import { pruneTree } from './prune-page'
@@ -26,9 +26,9 @@ describe('CodeBlock and CopyButton', () => {
   })
 
   it('need a record for a field, and a copy button copies a field or a text', () => {
-    expect(structureProblems(page(CodeBlock({ source: 'memo' })))).toEqual(['<Page> › <CodeBlock source="memo">: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator'])
+    expect(structureProblems(page(CodeBlock({ source: 'memo' })))).toEqual(['<Page> › <CodeBlock source="memo">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater'])
     expect(structureProblems(page(CopyButton({ value: 'npx protobase init' })))).toEqual([])
-    expect(structureProblems(page(CopyButton({ source: 'memo' })))).toEqual(['<Page> › <CopyButton source="memo">: with "source" needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator'])
+    expect(structureProblems(page(CopyButton({ source: 'memo' })))).toEqual(['<Page> › <CopyButton source="memo">: with "source" needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater'])
     expect(structureProblems(inInvoice(CopyButton({ source: 'memo', value: 'x' } as never)))[0]).toContain('takes exactly one of "source"')
     expect(pageProblems({ name: 'x', title: 'x', tree: inInvoice(CopyButton({ value: 'Invoice {{numbr}}' })) }, input)[0]).toContain('"numbr"')
   })
@@ -55,9 +55,9 @@ describe('Menu', () => {
       '<Page> › <Menu>: holds <Link>s and <Action>s only, not text; give the text a <Link>',
       '<Page> › <Menu>: holds <Link>s and <Action>s only, not a <Text>',
     ])
-    const inList = inInvoice(ReferenceManyField({ reference: 'invoices', target: 'id', children: RecordsIterator({ children: [] }) }))
+    const inList = inInvoice(RelatedList({ reference: 'invoices', target: 'id', children: RecordRepeater({ children: [] }) }))
     expect(structureProblems(inList)).toEqual([])
-    const listed = Page({ title: 'x', children: RecordCard({ resource: 'invoices', recordKey: '1', children: ReferenceManyField({ reference: 'invoices', target: 'id', children: menu(Action({ name: 'send' })) }) }) })
+    const listed = Page({ title: 'x', children: RecordCard({ resource: 'invoices', recordKey: '1', children: RelatedList({ reference: 'invoices', target: 'id', children: menu(Action({ name: 'send' })) }) }) })
     expect(structureProblems(listed)[0]).toContain("a menu's action runs on one record")
   })
 

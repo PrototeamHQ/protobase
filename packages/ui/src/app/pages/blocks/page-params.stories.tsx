@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Field, Page, ReferenceField, SelectInput, Table, page } from '@protobase/layout'
+import { Field, Page, LinkedRecord, SelectInput, Table, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
@@ -49,7 +49,7 @@ const recent = page(
         sort: ['claimed_at desc'],
         columns: ['title', 'status', 'claimed_at'],
         select: 'claim',
-        children: [Field({ source: 'title' }), Field({ source: 'status' }), ReferenceField({ source: 'worker_id', reference: 'workers' })],
+        children: [Field({ source: 'title' }), Field({ source: 'status' }), LinkedRecord({ source: 'worker_id', reference: 'workers' })],
       }),
     ],
   }),

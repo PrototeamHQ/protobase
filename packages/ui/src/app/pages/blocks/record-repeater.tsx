@@ -33,4 +33,4 @@ export const RecordsEach = ({ children, wrap = (entry, key) => <Fragment key={ke
 }
 
 /** Its children once per entry of the list around it, with nothing drawn around them, as react-admin's RecordsIterator. */
-export const RecordsIteratorBlock = ({ children }: BlockProps) => <RecordsEach>{children}</RecordsEach>
+export const RecordRepeaterBlock = ({ children }: BlockProps) => <RecordsEach>{children}</RecordsEach>

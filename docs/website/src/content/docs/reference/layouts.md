@@ -72,7 +72,7 @@ renderText(<Page title="Order"><Field source="status" /></Page>, {
 | --- | --- |
 | `record` | The record around the tree. `Field`, the [field components](#field-values), `Diff`, `Stat field`, `Progress`, `Show` conditions and the `{{field}}`s of addresses read it, through relations as nested objects (`plan.name`); a count a condition names, such as `billing_profiles.count`, is a key of its own. The `{{path}}`s of props read it too. Without it, a field reads as its label alone, a condition as holding (a `Show` reads as its children, a `Switch` as its first `Match`), a prop's `{{path}}`s as empty, and addresses keep their `{{field}}`s. |
 | `fields` | Per field path, its `label` and the `valueLabels` its enum values read as; a field without a label reads under its path. |
-| `records` | Per `ReferenceManyField`, `ReferenceArrayField` or `ReferenceField` element and the record around it, the records it holds, which you loaded; its `RecordsIterator` then reads as its children once per record, in that record, and an empty list as its `empty`. Without it, the block reads as a link to its records. An `ArrayField` reads its items from the record around it. For a `RecordCard`, its record, which its children read; for a `CardRow`, its records, its children once per record. For a `Table` with `select`, the row chosen, and for a `Timeline` with `select`, the chosen bar's first record, whose record its children read; without it they read as nothing. It gets the element, the record around it and the element's place in the tree, the pointer the [read plan](#how-a-page-reads-its-data) names its block by. |
+| `records` | Per `RelatedList`, `LinkedRecords` or `LinkedRecord` element and the record around it, the records it holds, which you loaded; its `RecordRepeater` then reads as its children once per record, in that record, and an empty list as its `empty`. Without it, the block reads as a link to its records. A `FieldItems` reads its items from the record around it. For a `RecordCard`, its record, which its children read; for a `CardRow`, its records, its children once per record. For a `Table` with `select`, the row chosen, and for a `Timeline` with `select`, the chosen bar's first record, whose record its children read; without it they read as nothing. It gets the element, the record around it and the element's place in the tree, the pointer the [read plan](#how-a-page-reads-its-data) names its block by. |
 | `params` | The [page parameters](#page-parameters) the page's address holds, such as `{ window: '30d' }`, which `@params` and the `SelectInput`s read, each held to its choices. |
 | `reader` | What the session says of the person reading, `{ id, roles, organization_id }`, which [conditions on the reader](#conditions-on-the-reader) read. Without it, a condition that names `@user` reads as holding. |
 | `tables` | Per `Table` or `Timeline` element, its place in the tree, the record around it and the records of the list around it (which a table without `resource` shows), the records it shows and its columns (`{ columns: [{ name, label, title?, badge?, valueLabels? }], rows }`), which you loaded; the table then reads as its heading and a Markdown table. Without it, a table reads as its heading. A `Timeline` reads the same way, a row per segment, its columns its `lane`, `bar`, `color`, `start` and `end` fields. |
@@ -127,35 +127,35 @@ Behaviour comes from [named actions](#named-actions); pieces of your own made of
 
 ## Data
 
-`Stat`, `RecordCard`, `Table`, `CardRow`, `RecordRow`, `RecordCards` and `Thread` read records of a `resource`. `filter` is AIP-160, exactly as the list API's `filter`, so a filter that works in the list's URL works here, or [the builder's arrow](#the-condition-builder), `filter={(f) => f.status.eq('open')}`, which writes that text. `sort` is a list of fields, each with `asc` or `desc` if it likes, `sort={['due_at', 'total desc']}`, the list API's `order_by` one entry at a time. `Thread` takes no `sort`: it orders its messages by its `time` field, newest first. `ReferenceManyField`, `ReferenceArrayField` and `ReferenceField` read records of their `reference` that the record around them points to or is pointed at by: see [related records](#related-records).
+`Stat`, `RecordCard`, `Table`, `CardRow`, `RecordRow`, `RecordCards` and `Thread` read records of a `resource`. `filter` is AIP-160, exactly as the list API's `filter`, so a filter that works in the list's URL works here, or [the builder's arrow](#the-condition-builder), `filter={(f) => f.status.eq('open')}`, which writes that text. `sort` is a list of fields, each with `asc` or `desc` if it likes, `sort={['due_at', 'total desc']}`, the list API's `order_by` one entry at a time. `Thread` takes no `sort`: it orders its messages by its `time` field, newest first. `RelatedList`, `LinkedRecords` and `LinkedRecord` read records of their `reference` that the record around them points to or is pointed at by: see [related records](#related-records).
 
-A `RecordCard` (its first match), a `ReferenceField`, each card of a `CardRow` and each entry of a `RecordsIterator` hold a **record**. Inside one, `Field`, `Diff`, `Progress`, `Stat field`, `Show`, `Action`, `Call` and `ModalForm mode="edit"` work on that record, and a `RecordCard`'s header `actions` do too. A field name may follow relations: `company_id.city` is the city of the record's company, fetched like the record page fetches it and cached.
+A `RecordCard` (its first match), a `LinkedRecord`, each card of a `CardRow` and each entry of a `RecordRepeater` hold a **record**. Inside one, `Field`, `Diff`, `Progress`, `Stat field`, `Show`, `Action`, `Call` and `ModalForm mode="edit"` work on that record, and a `RecordCard`'s header `actions` do too. A field name may follow relations: `company_id.city` is the city of the record's company, fetched like the record page fetches it and cached.
 
 ## Related records
 
 A list's next pages, with `pagination="more"`, are a read of the list's own.
 
-A record's related records repeat under it as a list: a `ReferenceManyField` holds the records of another resource that point at it, a `ReferenceArrayField` the records whose keys a JSON field of it lists, and an `ArrayField` the items of a JSON list it holds. A `RecordsIterator` inside one draws its children once for each entry, with nothing around them, and a `Table` without `resource` draws the list as a table. A `ReferenceField` draws the one record a field points at. They take the names, props and defaults of the [react-admin](/features/compatibility/#react-admin) components of the same names.
+A record's related records repeat under it as a list: a `RelatedList` holds the records of another resource that point at it, a `LinkedRecords` the records whose keys a JSON field of it lists, and a `FieldItems` the items of a JSON list it holds. A `RecordRepeater` inside one draws its children once for each entry, with nothing around them, and a `Table` without `resource` draws the list as a table. A `LinkedRecord` draws the one record a field points at. They take the props and defaults of [react-admin](/features/compatibility/#react-admin)'s `RelatedList`, `LinkedRecords`, `FieldItems`, `RecordRepeater` and `LinkedRecord`, under names that say what each does.
 
 ```tsx
 <RecordCard resource="tasks" recordKey="7">
-  <ArrayField source="labels">
-    <RecordsIterator><Field source="this" label={false} /></RecordsIterator>
-  </ArrayField>
-  <ReferenceManyField reference="task_claims" target="task_id" sort={['claimed_at desc']}>
-    <RecordsIterator>
+  <FieldItems source="labels">
+    <RecordRepeater><Field source="this" label={false} /></RecordRepeater>
+  </FieldItems>
+  <RelatedList reference="task_claims" target="task_id" sort={['claimed_at desc']}>
+    <RecordRepeater>
       <Card title="Claim {{@index}}">
-        <ReferenceField source="worker_id" reference="workers" />
-        <ReferenceManyField reference="claim_steps" target="claim_id" perPage={10} empty="No steps yet">
-          <RecordsIterator><Field source="name" /></RecordsIterator>
-        </ReferenceManyField>
+        <LinkedRecord source="worker_id" reference="workers" />
+        <RelatedList reference="claim_steps" target="claim_id" perPage={10} empty="No steps yet">
+          <RecordRepeater><Field source="name" /></RecordRepeater>
+        </RelatedList>
       </Card>
-    </RecordsIterator>
-  </ReferenceManyField>
+    </RecordRepeater>
+  </RelatedList>
 </RecordCard>
 ```
 
-Each entry is a record of the stack while its children draw, so `Field`, `Show`, `{{path}}` placeholders and nested lists inside it read it, and `@index`, `@first` and `@last` count its place in the list. A text item of an `ArrayField`, such as a label, is read as `this`; an object item by its keys, which no model describes, so the build does not check them, and it warns when an item's key could shadow a field of a record further out. A list ties itself to the record around it by a field of that record, its `source`; a `ReferenceManyField`'s is `id` of the nearest record by default. A `ReferenceManyField`'s and a `ReferenceArrayField`'s `filter` and `sort` are a data block's: AIP-160 text or the builder's arrow, and a list of fields. react-admin's objects are not taken: write `filter={{ status: 'open' }}` as `filter="status = 'open'"` and `sort={{ field: 'claimed_at', order: 'DESC' }}` as `sort={['claimed_at desc']}`. Without `sort`, such a list is in its key's order, descending, as react-admin's is. A `ReferenceManyField`'s `pagination="more"` adds a button that reads the next `perPage` records into the same list. The [blocks reference](/reference/blocks/#related-records) lists every prop.
+Each entry is a record of the stack while its children draw, so `Field`, `Show`, `{{path}}` placeholders and nested lists inside it read it, and `@index`, `@first` and `@last` count its place in the list. A text item of a `FieldItems`, such as a label, is read as `this`; an object item by its keys, which no model describes, so the build does not check them, and it warns when an item's key could shadow a field of a record further out. A list ties itself to the record around it by a field of that record, its `source`; a `RelatedList`'s is `id` of the nearest record by default. A `RelatedList`'s and a `LinkedRecords`'s `filter` and `sort` are a data block's: AIP-160 text or the builder's arrow, and a list of fields. react-admin's objects are not taken: write `filter={{ status: 'open' }}` as `filter="status = 'open'"` and `sort={{ field: 'claimed_at', order: 'DESC' }}` as `sort={['claimed_at desc']}`. Without `sort`, such a list is in its key's order, descending, as react-admin's is. A `RelatedList`'s `pagination="more"` adds a button that reads the next `perPage` records into the same list. The [blocks reference](/reference/blocks/#related-records) lists every prop.
 
 ## Typed layouts
 
@@ -163,7 +163,7 @@ A layout written as a function of what it reads is typed by the app's resources:
 
 ```tsx
 /** @jsxImportSource @protobase/layout */
-import { Card, Page, Show, Table, Text, layout, now, page, recordLayout, RecordsIterator, ReferenceManyField } from '@protobase/layout'
+import { Card, Page, Show, Table, Text, layout, now, page, recordLayout, RecordRepeater, RelatedList } from '@protobase/layout'
 import { l, view } from '@protobase/schema'
 
 export const today = page('today', layout(({ resources }) => (
@@ -176,9 +176,9 @@ export const today = page('today', layout(({ resources }) => (
 
 export const tasksView = view<typeof tasks>('tasks').layout(() => [
   l.blocks(recordLayout('tasks', ({ data }) => (
-    <ReferenceManyField reference="task_runs" target="task_id">
-      <RecordsIterator<'task_runs'>>{(run) => <Card title={`${run.outcome} of ${data.title}`} />}</RecordsIterator>
-    </ReferenceManyField>
+    <RelatedList reference="task_runs" target="task_id">
+      <RecordRepeater<'task_runs'>>{(run) => <Card title={`${run.outcome} of ${data.title}`} />}</RecordRepeater>
+    </RelatedList>
   ))),
 ])
 ```
@@ -187,7 +187,7 @@ export const tasksView = view<typeof tasks>('tasks').layout(() => [
 | --- | --- |
 | `data` | The record page's record, in `recordLayout` only: `data.title` is the placeholder `{{title}}`, so `` `Runs of ${data.title}` `` is `Runs of {{title}}`. |
 | `resources` | `resources.invoices.count` is how many `invoices` the user can see, for a [condition](#conditions). |
-| A record block's child | A `RecordCard`, a `CardRow`, a `ReferenceField` or a `RecordsIterator` takes a function of its record as its children, `(run) => ...`, and a [`Graph`](/reference/blocks/#graph) one of its node's record as its `node`. Inside it `run.outcome` is `{{outcome}}`, the page's record is `{{@root.title}}`, and a record further out is `{{../outcome}}`. |
+| A record block's child | A `RecordCard`, a `CardRow`, a `LinkedRecord` or a `RecordRepeater` takes a function of its record as its children, `(run) => ...`, and a [`Graph`](/reference/blocks/#graph) one of its node's record as its `node`. Inside it `run.outcome` is `{{outcome}}`, the page's record is `{{@root.title}}`, and a record further out is `{{../outcome}}`. |
 
 With `.protobase/register.d.ts`, which `protobase types`, `dev` and `build` write from `config/index.ts` and `locales/` (see [`types`](/reference/cli/#types)), TypeScript checks the names against the app: `resource` against its resources, `columns`, `fields`, `sort` and the filter's fields against the resource's fields, `data` against the record's fields, and a [`<Trans>`](#texts-in-the-readers-language)'s key against its texts. Without the file, any name type-checks and the server checks them as it starts. Export a typed layout inside `page()` or a view, as above: a tree exported bare, `export const tree = layout(...)`, refers to its own type through the register, and TypeScript gives up on it.
 
@@ -226,14 +226,14 @@ A key of a namespace is `invoices:send.title`, or `send.title` with `ns="invoice
 
 The build compiles each page into a read plan: one ordinary API read per data block, each known before any record is read, so all of them start together when the page opens and none waits for another's rows. There is no combined page query: each read is a request of its own. `/api/meta` sends each user the plan of the page as they see it, so it holds no read of a resource they cannot read and no field they cannot read.
 
-- **One read per block.** `Stat`, `RecordCard`, `Table`, `CardRow`, `RecordRow`, `RecordCards`, `Thread`, `Chart`, `Timeline`, `ReferenceManyField`, `ReferenceArrayField` and `ReferenceField` each make one list, count or `:aggregate` read. A `Thread`'s tool calls, the row a `Table`'s or the bar a `Timeline`'s `select` chose, each `<resource>.count` a condition names and the total per record of a `Table` or `RecordCards` inside the records of another (`#total`) are reads of their own. A block under `Show` or `Match` is read anyway: the condition decides only what is drawn.
+- **One read per block.** `Stat`, `RecordCard`, `Table`, `CardRow`, `RecordRow`, `RecordCards`, `Thread`, `Chart`, `Timeline`, `RelatedList`, `LinkedRecords` and `LinkedRecord` each make one list, count or `:aggregate` read. A `Thread`'s tool calls, the row a `Table`'s or the bar a `Timeline`'s `select` chose, each `<resource>.count` a condition names and the total per record of a `Table` or `RecordCards` inside the records of another (`#total`) are reads of their own. A block under `Show` or `Match` is read anyway: the condition decides only what is drawn.
 - **Fields are derived.** You never write `fields`. Each read asks for its key and every field drawn in its scope: by `Field`s, [field components](#field-values), `{{path}}`s, conditions and table columns, and the fields a nested list ties itself by. A block whose view decides what it draws, such as a `Table` without `columns` or a `RecordRow`, reads every field. So does a read whose records an `Action` or an edit form changes, since it asks for each record's ETag and an ETag covers the whole record. The other reads ask for no ETag (`etag=false`), so the database reads only their fields.
-- **A nested read carries the read around it.** A block inside the records of another ties itself to them by a field: a `ReferenceManyField`'s `target`, a `ReferenceField`'s or `ReferenceArrayField`'s `source`, or `task_id = {{id}}` as a top-level `AND` term of a filter. Its read takes that as a [`related()`](/reference/api/#filtering-through-related-records) term holding the outer read's own filter, order and page size, such as `related(task_id, tasks.id, (status = "open"), "id desc", 10)`, never the values of records read first. A `ReferenceArrayField` ties itself by the JSON list of keys the same way, `related(id, tasks.waits, …)`. Terms nest for a list two levels deep.
-- **Per record, in one read.** Inside a repeated record, such as a `CardRow` or a `RecordsIterator`, a list reads its `perPage` (or `limit`) for each record with [`limit_per`](/reference/api/#first-rows-per-value), and a `Stat` count is one `:aggregate` grouped by the field it ties itself by. Each nested read holds at most 500 records in all, the API's largest page, and the build warns when the records around it times its page are more, as some records would show fewer. A `ReferenceArrayField` there reads one page for all the records around it, of up to `perPage` records for each of them, since one record can sit in several lists. A `RecordRow` there needs a `limit`.
+- **A nested read carries the read around it.** A block inside the records of another ties itself to them by a field: a `RelatedList`'s `target`, a `LinkedRecord`'s or `LinkedRecords`'s `source`, or `task_id = {{id}}` as a top-level `AND` term of a filter. Its read takes that as a [`related()`](/reference/api/#filtering-through-related-records) term holding the outer read's own filter, order and page size, such as `related(task_id, tasks.id, (status = "open"), "id desc", 10)`, never the values of records read first. A `LinkedRecords` ties itself by the JSON list of keys the same way, `related(id, tasks.waits, …)`. Terms nest for a list two levels deep.
+- **Per record, in one read.** Inside a repeated record, such as a `CardRow` or a `RecordRepeater`, a list reads its `perPage` (or `limit`) for each record with [`limit_per`](/reference/api/#first-rows-per-value), and a `Stat` count is one `:aggregate` grouped by the field it ties itself by. Each nested read holds at most 500 records in all, the API's largest page, and the build warns when the records around it times its page are more, as some records would show fewer. A `LinkedRecords` there reads one page for all the records around it, of up to `perPage` records for each of them, since one record can sit in several lists. A `RecordRow` there needs a `limit`.
 - **The page's own record.** A field of it that the address does not hold, `{{@root.project_id}}`, becomes `related()` on that record by its key, so the page's record is not read first. Page parameters and the page record's key stay `{{…}}` slots in the plan, which the address fills.
 - **Indexes.** [`protobase doctor`](/reference/cli/#doctor) judges every planned read with the scan guard's rule, the outer reads its `related()` terms carry included, so it reports a nested read's missing index before the API refuses the read.
 
-When a page opens, the web starts every read of its plan at once, with the page's parameters filled in, whatever a condition says and however deep a block sits. A `RecordCard`, `CardRow`, `Stat`, `ReferenceManyField`, `ReferenceArrayField` and `ReferenceField` then draw from their read and read nothing themselves; one inside the records of another takes the rows of its own record out of its read, by the field it ties itself by. Inside a record the plan did not read, such as one of a list's later pages, a `ReferenceManyField`, `ReferenceArrayField` or counting `Stat` tied to that record reads once for all the records of that page: a `ReferenceManyField` the first `perPage` records per record in one list with the page's keys in `in()` and `limit_per`, a `ReferenceArrayField` every key the page's records name, a `Stat` one `:aggregate` grouped by the field it ties itself by; each record takes its own rows or count out of it, never reading by itself. A `Table`, `Thread`, `Chart` and `RecordCards`, the row a `select` chose, a `Thread`'s tool calls and each `<resource>.count` a condition names start in the same wave with the very request their block makes, labels, photos and totals included, so the block finds it loading or loaded once it draws and nothing is read twice. A `Table`, `Thread` or `RecordCards` inside the records of another draws its first rows from its planned read in the same way, its own record's out of all: that read asks for the names of the records its relations point at and its cards' photos, as the block's own read would, and beside it a count gives each record its total, so a table says "The first 10 of 37." for each record. Only what comes after, such as a thread's earlier messages or a table sorted by one of its headers, the block reads itself. A `Show` or `Match` decides only what is drawn: switching what it shows starts no new read. A change to a resource, live or the page's own, reads again exactly the reads of that resource, and a nested read also when the records around it change.
+When a page opens, the web starts every read of its plan at once, with the page's parameters filled in, whatever a condition says and however deep a block sits. A `RecordCard`, `CardRow`, `Stat`, `RelatedList`, `LinkedRecords` and `LinkedRecord` then draw from their read and read nothing themselves; one inside the records of another takes the rows of its own record out of its read, by the field it ties itself by. Inside a record the plan did not read, such as one of a list's later pages, a `RelatedList`, `LinkedRecords` or counting `Stat` tied to that record reads once for all the records of that page: a `RelatedList` the first `perPage` records per record in one list with the page's keys in `in()` and `limit_per`, a `LinkedRecords` every key the page's records name, a `Stat` one `:aggregate` grouped by the field it ties itself by; each record takes its own rows or count out of it, never reading by itself. A `Table`, `Thread`, `Chart` and `RecordCards`, the row a `select` chose, a `Thread`'s tool calls and each `<resource>.count` a condition names start in the same wave with the very request their block makes, labels, photos and totals included, so the block finds it loading or loaded once it draws and nothing is read twice. A `Table`, `Thread` or `RecordCards` inside the records of another draws its first rows from its planned read in the same way, its own record's out of all: that read asks for the names of the records its relations point at and its cards' photos, as the block's own read would, and beside it a count gives each record its total, so a table says "The first 10 of 37." for each record. Only what comes after, such as a thread's earlier messages or a table sorted by one of its headers, the block reads itself. A `Show` or `Match` decides only what is drawn: switching what it shows starts no new read. A change to a resource, live or the page's own, reads again exactly the reads of that resource, and a nested read also when the records around it change.
 
 Each read in the plan (`page.reads.reads`) names its block by a JSON Pointer into the page's tree, such as `/children/0/children/2`, which `elementAt(tree, pointer)` finds. It gives the read's `resource`, its `kind` (`list`, `count` or `aggregate`), `filter`, `orderBy`, `pageSize`, `limitPer`, `groupBy`, `fields` (absent for every field), `etag`, and for a read inside the records of another its `split`: the `field` its rows hold the value `source`, a path, reads where the block draws, and the `parent` read, by `planReadId(read)`. `compileReadPlan(tree, { models })` makes the same plan from a tree of your own. `runReadPlan(plan, read, { params })` starts every read at once through `read` and gives each outcome by `planReadId`, and `plannedRows(read, rows, scope)` the rows of one record around a block.
 
@@ -243,7 +243,7 @@ A [custom component](/reference/custom-components/#reads) is planned when it dec
 
 ## Field values
 
-<gap>A [`ReferenceField`](#related-records), a related record, cannot sit in a line of text.</gap>
+<gap>A [`LinkedRecord`](#related-records), a related record, cannot sit in a line of text.</gap>
 
 The field components show one value of the record around them inside a line of text: in a `Text`, a `Link` or a `Summary`, beside words and links. They are [react-admin's field components](https://marmelab.com/react-admin/Fields.html), with the same names, props and defaults, so a layout reads as a react-admin page does. `source` is a [path](#paths-and-scopes), and a `source` no record around it has fails the build with the closest field, as any path does.
 
@@ -286,7 +286,7 @@ Where Protobase differs from react-admin:
 - `TextField` and `ChipField` show an enum value by its label from the view, where react-admin shows the stored value.
 - Props that take code in react-admin, such as `transform`, `render` or icons, are not taken: a layout holds data only.
 
-<gap>A layout cannot show a related record's value inside a line of text with a `ReferenceField` because drawing a `ReferenceField` inline is not implemented; it stands on its own, as [related records](#related-records) show.</gap>
+<gap>A layout cannot show a related record's value inside a line of text with a `LinkedRecord` because drawing a `LinkedRecord` inline is not implemented; it stands on its own, as [related records](#related-records) show.</gap>
 
 In the [text form](#text-form) each one reads as its formatted value, a `UrlField` as a Markdown link, and a `BooleanField` as Yes or No.
 
@@ -294,7 +294,7 @@ In the [text form](#text-form) each one reads as its formatted value, a `UrlFiel
 
 ## Paths and scopes
 
-A `RecordCard`, a `ReferenceField`, each card of a `CardRow` and each entry of a [`RecordsIterator`](#related-records) put their record on a stack of records: an element inside both a task's `RecordCard` and a `CardRow` of its claims sits in a claim, inside the task. A bare name is looked up in the innermost record, then in each record further out, then in the page's own record; the [compatibility page](/features/compatibility/#template-paths) says which template syntax this follows:
+A `RecordCard`, a `LinkedRecord`, each card of a `CardRow` and each entry of a [`RecordRepeater`](#related-records) put their record on a stack of records: an element inside both a task's `RecordCard` and a `CardRow` of its claims sits in a claim, inside the task. A bare name is looked up in the innermost record, then in each record further out, then in the page's own record; the [compatibility page](/features/compatibility/#template-paths) says which template syntax this follows:
 
 | Path | Reads |
 | --- | --- |
@@ -302,7 +302,7 @@ A `RecordCard`, a `ReferenceField`, each card of a `CardRow` and each entry of a
 | `meta.size` | `meta` as above, then `size` from that value only: when it has none, the path is empty, and no record further out is tried. |
 | `../id`, `../../id` | The record one, or two, out from the nearest. |
 | `this.id`, `./id` | The nearest record only. |
-| `@index`, `@first`, `@last` | The card's place among a `CardRow`'s cards, or the entry's among a `RecordsIterator`'s, from 0, and whether it is the first or the last. |
+| `@index`, `@first`, `@last` | The card's place among a `CardRow`'s cards, or the entry's among a `RecordRepeater`'s, from 0, and whether it is the first or the last. |
 | `@root.id` | The page's own record, in a [block tree on a record page](#record-pages). |
 | `@params.window` | The [page parameter](#page-parameters) `window`, which a `SelectInput source="window"` on the page sets. |
 | `@form.from`, `@data.preview.number` | In a [dialog](/reference/dialogs/), its input `from`, and the answer of its function read `preview`. |
@@ -319,7 +319,7 @@ A placeholder quoted on its own in a filter or condition, `title = '{{title}}'`,
 The build checks every path where it sits:
 
 - **Typos.** A name no record around it has fails, naming every record searched and the closest field: `"claimd_at" is no field of task_claims, tasks; did you mean claimed_at?`. A name the build accepts that has no value in a record draws empty.
-- **Bad roots.** `../` past the outermost record, `@root` on a page without a record, `@index` outside a `CardRow` or `RecordsIterator`, and `@params.x` without a `SelectInput source="x"` on the page fail.
+- **Bad roots.** `../` past the outermost record, `@root` on a page without a record, `@index` outside a `CardRow` or `RecordRepeater`, and `@params.x` without a `SelectInput source="x"` on the page fail.
 - **Reads that would wait.** A per-row value in a filter in any other place than a top-level `AND` equality (with `>=`, inside `OR` or `NOT`, a second one), `@index`, `@first`, `@last` or `this` in a filter, key or values, and any placeholder in `resource`, `sort`, `columns` or `limit` fail with "this would wait for the parent's rows": each block's records are one read of their own, and none may wait for another's rows.
 - **Shadowing.** A bare name that more than one record around it has reads the nearest, and the build warns which it read and how to write the others: `"id" resolves to task_claims; write ../id for the one of tasks`. `protobase build --strict` fails on it instead. `this.`, `./`, `../` and `@` paths never warn.
 
@@ -364,7 +364,7 @@ A page holds a choice in its own address: `SelectInput` draws a select whose cho
   <SelectInput source="window" label="Window" defaultValue="7d" choices={[{ id: '7d', name: 'Last 7 days' }, { id: '30d', name: 'Last 30 days' }]} />
   <Table resource="task_claims" title="Claims of the last {{@params.window}}" filter="claimed_at >= now() - {{@params.window}}" select="claim">
     <Field source="status" />
-    <ReferenceField source="worker_id" reference="workers" />
+    <LinkedRecord source="worker_id" reference="workers" />
   </Table>
 </Page>
 ```
@@ -405,11 +405,11 @@ Record pages take the same conditions in the `when` of `l.section`, `l.related` 
 <Show when='@user.roles:"staff"'>
   <Action name="reassign" />
 </Show>
-<RecordsIterator>
+<RecordRepeater>
   <Show when="assignee_id = @user.id" fallback="Assigned to someone else">
     <Text>Yours</Text>
   </Show>
-</RecordsIterator>
+</RecordRepeater>
 ```
 
 - The server fills them in from the session and gives them to the page in [`/meta`](/reference/api/#meta-and-openapi-per-caller), never from the page itself, so each reader's `/meta` is their own.
@@ -441,7 +441,7 @@ export const DueBadge = tree('DueBadge', { needs: 'record', fields: ['due_at', '
 <DueBadge soonDays={3} />
 ```
 
-- `needs` is the context it must sit in: `record` (inside a record, or on a record page), `list` (inside a `ReferenceManyField`'s, `ReferenceArrayField`'s or `ArrayField`'s list), `form` (in a [dialog](/reference/dialogs/) or a [create form](/reference/ui-config/#create-forms-as-trees)) or `page`, anywhere, the default.
+- `needs` is the context it must sit in: `record` (inside a record, or on a record page), `list` (inside a `RelatedList`'s, `LinkedRecords`'s or `FieldItems`'s list), `form` (in a [dialog](/reference/dialogs/) or a [create form](/reference/ui-config/#create-forms-as-trees)) or `page`, anywhere, the default.
 - `fields` are fields the record around it must have.
 - `props` are what a use takes, each `text`, `number`, `boolean`, `field` (a field of the record around it), `condition` or `elements`, with `?` when a use may leave it out. `children: 'elements'` takes the elements written inside a use. TypeScript types a use's props from them.
 - The body is built once, as the config loads, and reads the props as `{{@props.<name>}}`: a whole prop or child takes the value as it is, elements too, and text inside a longer text or a condition takes its text, escaped where it is quoted. In a condition, `@props.<name>` is also a name, which takes the value as a literal: `status = @props.status`. A missing optional prop is left out where it is a whole prop or child, and empty, or `null` as a name, elsewhere. Everything else in the body reads the context it is placed in, as built-in blocks do: `{{title}}` and `Field source="title"` read the record around the use.
@@ -463,21 +463,21 @@ A use is stored as `{ type: 'Component', props: { name, props } }`. As the serve
 | `a.action(name, { label, confirm?, icon?, bulk?, inputs? })` | Runs the handler the app registers under `name` in [`protobase.ui.tsx`](/reference/custom-components/#action-handlers), after asking for its [`inputs`](/reference/ui-config/#actions-that-ask-for-input) in a dialog when it has some. |
 | `a.flow(name, { label, steps, icon?, mailbox? })` | Opens [dialog layouts](/reference/dialogs/) and calls API functions in turn, with no code; see [Flows](/reference/dialogs/#flows). |
 
-`icon` is one of `archive`, `arrow-right-left`, `ban`, `bath`, `bed`, `bell`, `bookmark`, `calendar`, `camera`, `circle-help`, `copy`, `cpu`, `door-open`, `download`, `external-link`, `file-text`, `hard-drive`, `heart`, `history`, `house`, `key`, `land-plot`, `leaf`, `memory`, `network`, `play`, `plug`, `plus`, `power`, `restart`, `ruler`, `send`, `server`, `stop`, `table`, `tag`, `terminal`, `upload`, `wallet` or `wrench`; another name shows a lightning bolt. With `confirm` the button asks first. Every builder also takes `when`, `otherwise` and `reason`, which limit the action to the records it [applies to](/reference/ui-config/#where-an-action-applies), and `variant: 'danger'`, which draws it in red. The button is disabled, with the reason as its tooltip, when the user may not update or delete the record (or, for an AI action, the field it writes), when an `a.action` has no handler, or when an update, delete or AI action has no record. After an action, everything shown of that resource reloads, and so do the lists its record page shows: what its `l.blocks` trees read, such as a `ReferenceManyField` of the records the action wrote, and its `l.related` tables. The record page's action rail runs the same actions the same way; there an `a.link` is a real link that looks like the rail's buttons, which the browser can preview, copy or open in a new tab, while a disabled one is a disabled button with its reason. <gap>An `<Action>` block for an `a.link` cannot be opened in a new tab or copied as a link because drawing link actions as links is not implemented for the block.</gap>
+`icon` is one of `archive`, `arrow-right-left`, `ban`, `bath`, `bed`, `bell`, `bookmark`, `calendar`, `camera`, `circle-help`, `copy`, `cpu`, `door-open`, `download`, `external-link`, `file-text`, `hard-drive`, `heart`, `history`, `house`, `key`, `land-plot`, `leaf`, `memory`, `network`, `play`, `plug`, `plus`, `power`, `restart`, `ruler`, `send`, `server`, `stop`, `table`, `tag`, `terminal`, `upload`, `wallet` or `wrench`; another name shows a lightning bolt. With `confirm` the button asks first. Every builder also takes `when`, `otherwise` and `reason`, which limit the action to the records it [applies to](/reference/ui-config/#where-an-action-applies), and `variant: 'danger'`, which draws it in red. The button is disabled, with the reason as its tooltip, when the user may not update or delete the record (or, for an AI action, the field it writes), when an `a.action` has no handler, or when an update, delete or AI action has no record. After an action, everything shown of that resource reloads, and so do the lists its record page shows: what its `l.blocks` trees read, such as a `RelatedList` of the records the action wrote, and its `l.related` tables. The record page's action rail runs the same actions the same way; there an `a.link` is a real link that looks like the rail's buttons, which the browser can preview, copy or open in a new tab, while a disabled one is a disabled button with its reason. <gap>An `<Action>` block for an `a.link` cannot be opened in a new tab or copied as a link because drawing link actions as links is not implemented for the block.</gap>
 
 ### Actions in a list
 
 It runs only on the records the list has loaded, up to its `perPage` and any pages read with `pagination="more"`, and its dialog shows no progress, as for [signing several records off](/reference/blocks/#signing-several-records-off).
 
-Where an `Action` sits decides what it runs on. Directly in a `ReferenceManyField` or `ReferenceArrayField`, outside its `RecordsIterator`, it runs on every loaded record of that list; inside the `RecordsIterator`, it runs on the one record of its entry:
+Where an `Action` sits decides what it runs on. Directly in a `RelatedList` or `LinkedRecords`, outside its `RecordRepeater`, it runs on every loaded record of that list; inside the `RecordRepeater`, it runs on the one record of its entry:
 
 ```tsx
-<ReferenceManyField reference="approvals" target="release_id">
+<RelatedList reference="approvals" target="release_id">
   <Action name="approve" />
-  <RecordsIterator>
+  <RecordRepeater>
     <Card title="{{title}}"><Action name="approve" /></Card>
-  </RecordsIterator>
-</ReferenceManyField>
+  </RecordRepeater>
+</RelatedList>
 ```
 
 The list's button counts the records the action applies to, such as **Approve (3)**, and runs as a [selection in a list](/reference/blocks/#signing-several-records-off) does, whether or not the action has `bulk`: it asks its question or inputs once, a checklist shows each box once however many records hold it, and a record the person may not change is refused and named while the others run. It is not offered when the list holds no record the action applies to, and an `a.link` is not offered there. An `Action` with `resource` naming another resource keeps working as outside the list. In the [text form](#text-form), the list's action reads as its label alone, `Approve`. <gap>The text form cannot count the records a list's action applies to because the layout package has no resolver for whether an action applies to a record.</gap>

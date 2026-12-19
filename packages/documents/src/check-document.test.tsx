@@ -1,5 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { Action, Match, NumberField, RecordsIterator, ReferenceField, ReferenceManyField, Show, Switch, TextField, type LayoutNode } from '@protobase/layout'
+import { Action, Match, NumberField, RecordRepeater, LinkedRecord, RelatedList, Show, Switch, TextField, type LayoutNode } from '@protobase/layout'
 import { describe, expect, it } from 'vitest'
 import { Box, Document, Page, PageNumber, Row, Text, Watermark } from './blocks'
 import { documentProblems } from './check-document'
@@ -15,11 +15,11 @@ describe('documentProblems', () => {
             <Row>
               <Text style="heading total">Invoice <TextField source="number" /></Text>
             </Row>
-            <ReferenceManyField reference="invoice_lines" target="invoice_id">
-              <RecordsIterator>
+            <RelatedList reference="invoice_lines" target="invoice_id">
+              <RecordRepeater>
                 <Box wrap={false}><Text><NumberField source="amount" options={{ style: 'currency', currency: '{{currency}}' }} /></Text></Box>
-              </RecordsIterator>
-            </ReferenceManyField>
+              </RecordRepeater>
+            </RelatedList>
             <PageNumber format="{page} / {pages}" fixed />
             <Watermark textStyle="heading">DRAFT</Watermark>
           </Page>
@@ -50,8 +50,8 @@ describe('documentProblems', () => {
   })
 
   it('takes a reference in a reference, as a document draws neither as a link', () => {
-    const country = <ReferenceField source="country_id" reference="countries"><Text><TextField source="name" /></Text></ReferenceField>
-    expect(documentProblems(<Document resource="invoices"><Page><ReferenceField source="client_id" reference="clients">{country}</ReferenceField></Page></Document>)).toEqual([])
+    const country = <LinkedRecord source="country_id" reference="countries"><Text><TextField source="name" /></Text></LinkedRecord>
+    expect(documentProblems(<Document resource="invoices"><Page><LinkedRecord source="client_id" reference="clients">{country}</LinkedRecord></Page></Document>)).toEqual([])
   })
 
   it("checks a fallback's elements and text where they draw", () => {

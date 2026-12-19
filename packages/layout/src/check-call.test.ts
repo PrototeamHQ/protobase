@@ -22,7 +22,7 @@ describe('Call', () => {
   })
 
   it('needs a record, and takes names as text only', () => {
-    expect(structureProblems(Page({ title: 'x', children: call }))).toEqual([`<Page> › <Call>: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator`])
+    expect(structureProblems(Page({ title: 'x', children: call }))).toEqual([`<Page> › <Call>: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater`])
     expect(structureProblems(inInvoice(Call({ function: 'invoice-call', names: { caller: 3 } as unknown as Record<string, string> })))[0]).toContain('"names" must be names by member')
   })
 

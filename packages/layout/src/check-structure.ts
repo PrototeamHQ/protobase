@@ -22,13 +22,13 @@ import { selectOf } from './select-blocks'
 import { innermost, label, pageScope, walkTree, type Scope } from './walk'
 
 /**
- * Problems that need a record around the element, which a `RecordCard`, a `CardRow` card or a `RecordsIterator` row
+ * Problems that need a record around the element, which a `RecordCard`, a `CardRow` card or a `RecordRepeater` row
  * provides, or the record page's own record around its tree.
  */
 const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
   if (innermost(scope) || scope.root !== undefined) return []
   const { props } = node
-  const outside = 'needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator'
+  const outside = 'needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater'
   if (inlineFieldTypes.has(node.type) || cardBlockFields(node).length > 0) return [outside]
   switch (node.type) {
     case 'Field':
@@ -46,7 +46,7 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
     case 'ModalForm':
       return props.mode === 'edit' && (props.resource === undefined || props.recordKey === undefined) ? [`in edit mode ${outside}, or name "resource" and "recordKey"`] : []
     case 'Action':
-      return props.resource === undefined && scope.list?.resource === undefined ? [`${outside}, or in a ReferenceManyField or ReferenceArrayField to run on its records, or name "resource"`] : []
+      return props.resource === undefined && scope.list?.resource === undefined ? [`${outside}, or in a RelatedList or LinkedRecords to run on its records, or name "resource"`] : []
     case 'InPlaceForm':
       return props.resource === undefined ? [`${outside}, or name "resource"`] : []
     default:
@@ -62,8 +62,8 @@ const statProblems = ({ props }: LayoutNode): string[] => {
 
 const chartStructureProblems = ({ props }: LayoutNode): string[] => (props.sum !== undefined && props.average !== undefined ? ['takes "sum" or "average", not both'] : [])
 
-// A `ReferenceField` links to its record unless `link` is false, as react-admin's does.
-const isLink = (node: LayoutNode) => !node.custom && (node.type === 'Link' || node.type === 'UrlField' || (node.type === 'ReferenceField' && node.props.link !== false))
+// A `LinkedRecord` links to its record unless `link` is false, as react-admin's does.
+const isLink = (node: LayoutNode) => !node.custom && (node.type === 'Link' || node.type === 'UrlField' || (node.type === 'LinkedRecord' && node.props.link !== false))
 
 // A link inside a link is no valid HTML: browsers split them apart.
 const nestedLinkProblems = ({ children }: LayoutNode): string[] => {
@@ -156,7 +156,7 @@ const focusProblems = (node: LayoutNode, tree: LayoutNode, focus: boolean): stri
 export const mailOnlyBlocks = new Set(['Email', 'Button', 'Divider'])
 
 /** The blocks an email draws: text, links, images and its own, shown by its data's values and conditions. */
-const mailBlocks = new Set([...mailOnlyBlocks, 'Text', 'Trans', 'Link', 'Image', 'Box', 'Row', 'Column', 'Show', 'Switch', 'Match', 'ArrayField', 'RecordsIterator', 'Field', 'TextField', 'NumberField', 'DateField', 'BooleanField', 'UrlField', 'ChipField', 'Fragment'])
+const mailBlocks = new Set([...mailOnlyBlocks, 'Text', 'Trans', 'Link', 'Image', 'Box', 'Row', 'Column', 'Show', 'Switch', 'Match', 'FieldItems', 'RecordRepeater', 'Field', 'TextField', 'NumberField', 'DateField', 'BooleanField', 'UrlField', 'ChipField', 'Fragment'])
 
 // An email's tree is drawn once, as the mail is sent, from its data alone: no reads, actions or page addresses
 const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
@@ -171,7 +171,7 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
  * The problems of one built-in block where `scope` is, without the models: its props and children against its spec, a
  * record around the blocks that show a record's fields, and its links, pictures, text, conditions and `{{path}}`s.
  * Wherever it sits in the tree, as another tree that takes built-in blocks, such as a document's, checks them; with
- * `links: false` for one that draws a `ReferenceField` as no link, so one may sit in another.
+ * `links: false` for one that draws a `LinkedRecord` as no link, so one may sit in another.
  */
 export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: { links?: boolean } = {}): string[] => {
   const spec = blockSpecs[node.type]
@@ -182,7 +182,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: 
     ...(node.type === 'Stat' ? statProblems(node) : []),
     ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
     ...(node.type === 'Link' ? linkProblems(node) : []),
-    ...(links && node.type === 'ReferenceField' && isLink(node) ? nestedLinkProblems(node) : []),
+    ...(links && node.type === 'LinkedRecord' && isLink(node) ? nestedLinkProblems(node) : []),
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
     ...(node.type === 'CopyButton' ? copyButtonProblems(node) : []),

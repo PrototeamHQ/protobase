@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CardRow, Field, Page, RecordCard, RecordsIterator, ReferenceManyField, component, page } from '@protobase/layout'
+import { CardRow, Field, Page, RecordCard, RecordRepeater, RelatedList, component, page } from '@protobase/layout'
 import type { TableIndexes } from '@protobase/query'
 import { f, resource } from '@protobase/schema'
 import { indexIssues } from './index-issues'
@@ -28,7 +28,7 @@ const board = page(
         title: 'Open',
         resource: 'tasks',
         filter: "status = 'open'",
-        children: ReferenceManyField({ reference: 'task_claims', target: 'task_id', sort: ['claimed_at desc'], perPage: 3, children: RecordsIterator({ children: Field({ source: 'claimed_at' }) }) }),
+        children: RelatedList({ reference: 'task_claims', target: 'task_id', sort: ['claimed_at desc'], perPage: 3, children: RecordRepeater({ children: Field({ source: 'claimed_at' }) }) }),
       }),
       Clock({}),
     ],
@@ -46,9 +46,9 @@ describe('pageShapes', () => {
       {
         resource: 'task_claims',
         request: 'GET /task_claims?filter=related(task_id, tasks.id, (status = "open"), "", 12)&order_by=claimed_at desc&limit_per=task_id:3',
-        from: 'page "board", <ReferenceManyField>',
+        from: 'page "board", <RelatedList>',
       },
-      { resource: 'tasks', request: 'GET /tasks?filter=status = "open"', from: 'page "board", <ReferenceManyField> related tasks.id' },
+      { resource: 'tasks', request: 'GET /tasks?filter=status = "open"', from: 'page "board", <RelatedList> related tasks.id' },
     ])
   })
 
@@ -56,8 +56,8 @@ describe('pageShapes', () => {
     const none: TableIndexes = { kind: 'table', indexes: [btree('tasks_pkey', 'id')] }
     const claimed = indexIssues(models.task_claims, { kind: 'table', indexes: [btree('task_claims_pkey', 'id')] }, shapes)
     expect(claimed.map((issue) => issue.suggestion)).toEqual(['create index on "task_claims" ("task_id", "claimed_at");'])
-    expect(claimed[0]!.message).toContain('page "board", <ReferenceManyField>')
-    expect(indexIssues(models.tasks, none, shapes)[0]!.message).toContain('page "board", <ReferenceManyField> related tasks.id')
+    expect(claimed[0]!.message).toContain('page "board", <RelatedList>')
+    expect(indexIssues(models.tasks, none, shapes)[0]!.message).toContain('page "board", <RelatedList> related tasks.id')
   })
 
   it('judges a filter whose page parameter fills an enum, number or timestamp field by a value that field takes', () => {

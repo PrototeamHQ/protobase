@@ -490,14 +490,14 @@ d.cards({ title: r.title, image: r.photo }, {
 
 A root `Column` stands for the card itself: its children draw in the card one under the other, and its classes go on the card. A card's tree reads nothing of its own: the fields it reads, those of its conditions and of the conditions of the actions it places included, load with the list's one read, and a relation shows the name that read gives it. So it holds only the card blocks, the lists and counts below, `Field`, the field components (`TextField`, `NumberField`, `DateField`, `DateRangeField`, `BooleanField`, `UrlField`, `ChipField`), `Row`, `Column`, `Box`, `Text`, `Show`, `Switch`, `Match`, `Progress`, `Image` with `src`, `Link` and `Action` on the card's record, and reads only the record's own fields, its relations and its [lookups](/reference/data-config/#lookups). The server refuses to start on another block, a custom component, a path through a relation such as `team_id.name` (a lookup field reads it with the list), a `<resource>.count`, an `<Image function>` or an action of another resource, as it does on a field the resource does not have.
 
-A card's lists and counts are read once for each page of cards the list loads, never per card: a `ReferenceManyField` with its `perPage` of at most 12 as one list of the first records per card, with the page's keys in `in()` and `limit_per`, so a page of 40 cards fits the API's largest page of 500; a `ReferenceArrayField`, also with a `perPage` of at most 12, as every record the page's cards name, read page by page; and a `Stat` whose `resource` and `filter` count the records tied to the card, `field = {{name}}` of one of the card's fields and terms without `{{…}}`, as one `:aggregate` grouped by `field`. Their `RecordsIterator` draws each card's own records. The server refuses a list without such a `perPage`, with `pagination`, inside another list, or a count tied to anything else:
+A card's lists and counts are read once for each page of cards the list loads, never per card: a `RelatedList` with its `perPage` of at most 12 as one list of the first records per card, with the page's keys in `in()` and `limit_per`, so a page of 40 cards fits the API's largest page of 500; a `LinkedRecords`, also with a `perPage` of at most 12, as every record the page's cards name, read page by page; and a `Stat` whose `resource` and `filter` count the records tied to the card, `field = {{name}}` of one of the card's fields and terms without `{{…}}`, as one `:aggregate` grouped by `field`. Their `RecordRepeater` draws each card's own records. The server refuses a list without such a `perPage`, with `pagination`, inside another list, or a count tied to anything else:
 
 ```tsx
 <Column>
   <CardTitle source="title" />
-  <ReferenceManyField reference="claims" target="task_id" perPage={2} sort={['id desc']}>
-    <RecordsIterator><Text className="text-xs">Claimed by {'{{who}}'}</Text></RecordsIterator>
-  </ReferenceManyField>
+  <RelatedList reference="claims" target="task_id" perPage={2} sort={['id desc']}>
+    <RecordRepeater><Text className="text-xs">Claimed by {'{{who}}'}</Text></RecordRepeater>
+  </RelatedList>
   <Stat label="Open claims" resource="claims" filter="task_id = {{id}} AND open = true" />
 </Column>
 ```

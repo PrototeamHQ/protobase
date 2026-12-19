@@ -35,7 +35,7 @@ const message = (error: unknown) => mailboxProblemText(error) ?? (error instance
  * action's name. One whose `when` does not hold for the record is left out, or blocked with its `reason`; an update
  * whose values the record holds already is left out, and so is a link to a URL the record holds while it holds none.
  * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded. One that ran reloads the resource
- * and the lists its record page shows, such as a `ReferenceManyField` of the records the action wrote.
+ * and the lists its record page shows, such as a `RelatedList` of the records the action wrote.
  * `lead` runs a flow's calls before its first dialog, as its button is pressed, and resolves to what they answered.
  * `submit` runs one with the answers to its inputs (a handler gets them, an update writes them) and throws its failure, for the dialog to show.
  * `runEach` runs one on each of several records it applies to, as a list's selection does, with the answers to its inputs

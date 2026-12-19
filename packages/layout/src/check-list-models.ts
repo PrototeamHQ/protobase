@@ -48,29 +48,29 @@ const targetProblems = (reference: ResourceModel, target: string): string[] => {
   return field.filterable ? [] : [`target: "${target}" of ${reference.name} is not filterable, so the list cannot be read by it`]
 }
 
-/** Problems of a `ReferenceManyField`, `ReferenceArrayField`, `ArrayField` or `ReferenceField` against the models. */
+/** Problems of a `RelatedList`, `LinkedRecords`, `FieldItems` or `LinkedRecord` against the models. */
 export const listModelProblems = (node: LayoutNode, scope: Scope, input: ListCheckInput): string[] => {
   const reference = text(node.props.reference)
   const model = reference === undefined ? undefined : input.models[reference]
   if (reference !== undefined && !model) return [`unknown resource "${reference}"`]
   // A reference block's source that resolves nowhere is reported by the placeholder check, which reads it as the
-  // implicit equality; an ArrayField's reads nothing, so it is reported here
+  // implicit equality; a FieldItems's reads nothing, so it is reported here
   const found = sourceField(node, scope, input)
   const field = 'field' in found && !found.deep ? found.field : undefined
   const perPage = typeof node.props.perPage === 'number' && node.props.perPage > maxPerPage ? [`perPage: at most ${maxPerPage}, the API's largest page`] : []
   switch (node.type) {
-    case 'ReferenceManyField':
+    case 'RelatedList':
       return [...perPage, ...targetProblems(model!, String(node.props.target)), ...filterProblems(model!, node.props.filter), ...sortProblems(model!, node.props.sort)]
-    case 'ReferenceArrayField': {
+    case 'LinkedRecords': {
       const kind = field && field.type !== 'json' ? [`source: "${node.props.source}" is a ${field.type} field; it must be a JSON list of ${reference}'s keys`] : []
       const key = model!.primaryKey.length === 1 ? [] : [`${reference} has a key of several fields, which a list of keys cannot hold`]
       return [...perPage, ...kind, ...key, ...filterProblems(model!, node.props.filter), ...sortProblems(model!, node.props.sort)]
     }
-    case 'ReferenceField': {
+    case 'LinkedRecord': {
       const kind = field?.type === 'relation' && field.relation?.resource !== reference ? [`source: "${node.props.source}" points at ${field.relation?.resource}, not ${reference}`] : []
       return [...kind, ...(model!.primaryKey.length === 1 ? [] : [`${reference} has a key of several fields, which one field cannot hold`])]
     }
-    case 'ArrayField': {
+    case 'FieldItems': {
       if ('problem' in found) return [found.problem!]
       return field && field.type !== 'json' ? [`source: "${node.props.source}" is a ${field.type} field; it must be a JSON list`] : []
     }

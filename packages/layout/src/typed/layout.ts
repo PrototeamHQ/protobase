@@ -24,7 +24,7 @@ export const layout = (build: (scope: { resources: Resources; data: Recorded<Rec
 
 /**
  * A tree drawn from data of the type `Data`, such as an email's, written with the data in hand: `data.name` is
- * `{{name}}` where it ends up as text, and `data.lines` a list an `ArrayField` repeats. Built once into a static tree.
+ * `{{name}}` where it ends up as text, and `data.lines` a list a `FieldItems` repeats. Built once into a static tree.
  */
 export const dataLayout = <Data extends object>(build: (scope: { data: Recorded<Data> }) => LayoutChildren): LayoutNode => oneNode(() => build({ data: recorder() as Recorded<Data> }), '<dataLayout>')
 

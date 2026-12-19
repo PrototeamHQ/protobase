@@ -5,7 +5,7 @@ import type { PlanReader } from './block-query'
 import { nestedRead } from './nested-plan-reads'
 
 /** The blocks that draw from their planned read; the others still read as they draw, unless inside the records of another. */
-const drawsFromPlan = new Set(['RecordCard', 'CardRow', 'Stat', 'ReferenceManyField', 'ReferenceArrayField', 'ReferenceField', 'SearchPicker'])
+const drawsFromPlan = new Set(['RecordCard', 'CardRow', 'Stat', 'RelatedList', 'LinkedRecords', 'LinkedRecord', 'SearchPicker'])
 
 // A block's own read, as the blocks that draw from the plan make it, and every read a custom component declares; the
 // row a `select` chose is read where it draws

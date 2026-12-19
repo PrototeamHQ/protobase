@@ -29,7 +29,7 @@ const pageSizeOf = (node: LayoutNode, reads: BlockReads): number | undefined => 
   const { limit, perPage } = node.props
   switch (node.type) {
     case 'RecordCard':
-    case 'ReferenceField':
+    case 'LinkedRecord':
       return 1
     case 'CardRow':
       return number(limit) ?? 12
@@ -46,9 +46,9 @@ const pageSizeOf = (node: LayoutNode, reads: BlockReads): number | undefined => 
     // A graph draws all of its nodes and edges at once
     case 'Graph':
       return maxPerPage
-    case 'ReferenceManyField':
+    case 'RelatedList':
       return number(perPage) ?? defaultPerPage
-    case 'ReferenceArrayField':
+    case 'LinkedRecords':
       return number(perPage) ?? maxPerPage
     default: {
       // A custom component's limit is only the prop its reads name, as where it reads by itself; it draws what its read
@@ -63,8 +63,8 @@ const keyOf = (model: ResourceModel) => model.primaryKey[0]!
 
 // The equality a reference block implies with the record around it
 const impliedSplits = (node: LayoutNode, model: ResourceModel): ImpliedSplit[] => {
-  if (node.type === 'ReferenceManyField') return [{ field: String(node.props.target), path: text(node.props.source) ?? defaultSource }]
-  if (node.type === 'ReferenceArrayField' || node.type === 'ReferenceField') return [{ field: keyOf(model), path: String(node.props.source) }]
+  if (node.type === 'RelatedList') return [{ field: String(node.props.target), path: text(node.props.source) ?? defaultSource }]
+  if (node.type === 'LinkedRecords' || node.type === 'LinkedRecord') return [{ field: keyOf(model), path: String(node.props.source) }]
   return []
 }
 
@@ -74,7 +74,7 @@ const ownSort = (node: LayoutNode, reads: BlockReads, model: ResourceModel) => {
   if (node.type === 'Thread') return threadSort(String(node.props.time))
   if (node.type === 'Timeline') return timelineReadSort(node)
   const given = sortText(reads.sort === undefined ? undefined : (node.props[reads.sort] as LayoutValue | undefined))
-  if (given !== undefined || !['ReferenceManyField', 'ReferenceArrayField'].includes(node.type)) return given
+  if (given !== undefined || !['RelatedList', 'LinkedRecords'].includes(node.type)) return given
   return defaultSort(keyOf(model))
 }
 
@@ -113,7 +113,7 @@ const ownFields = (node: LayoutNode, reads: BlockReads, model: ResourceModel): S
     case 'RecordRow':
       return undefined
     // Without children, it draws the record's title
-    case 'ReferenceField':
+    case 'LinkedRecord':
       return node.children.length > 0 ? names([]) : undefined
     default: {
       if (node.custom && reads.fields !== undefined) return names(namedFields(node, reads.fields))
@@ -158,7 +158,7 @@ type Shape = Pick<Draft, 'kind' | 'pageSize' | 'limitPer' | 'groupBy'>
 const completeShape = (node: LayoutNode, { parent, field }: SplitFilter): Shape => {
   const many = parent !== undefined && parent.pageSize !== 1
   if (node.type === 'Stat') return many ? { kind: 'aggregate', groupBy: [field!] } : { kind: 'count' }
-  const single = node.type === 'RecordCard' || node.type === 'ReferenceField'
+  const single = node.type === 'RecordCard' || node.type === 'LinkedRecord'
   return single && !many ? { kind: 'list', pageSize: 1 } : { kind: 'list' }
 }
 
@@ -175,13 +175,13 @@ const shapeOf = (node: LayoutNode, n: number | undefined, split: SplitFilter, co
   if (!many) return counts ? { kind: 'count' } : { kind: 'list', ...(n !== undefined && { pageSize: n }) }
   const parents = rowsOf(parent)
   if (counts) return { kind: 'aggregate', groupBy: [field!], pageSize: Math.min(maxPerPage, parents) }
-  if (node.type === 'ReferenceField') return { kind: 'list', pageSize: Math.min(maxPerPage, parents) }
+  if (node.type === 'LinkedRecord') return { kind: 'list', pageSize: Math.min(maxPerPage, parents) }
   if (n === undefined) {
     context.problems.push(`${label(node)}: inside a repeated record it needs a limit, so each record's page can be read at once`)
     return { kind: 'list' }
   }
   // Each record's JSON list may hold several keys, so a list reads the API's largest page, and still may not hold all
-  if (node.type !== 'ReferenceArrayField' && listed(split, context)) {
+  if (node.type !== 'LinkedRecords' && listed(split, context)) {
     context.warnings.push(`${label(node)}: the JSON lists of keys of the ${parents} records around it may hold more than the ${maxPerPage} records one read holds at ${n} each, so some may show fewer; lower its limit or the one around it`)
     return { kind: 'list', pageSize: maxPerPage, limitPer: { field: field!, count: n } }
   }
@@ -189,7 +189,7 @@ const shapeOf = (node: LayoutNode, n: number | undefined, split: SplitFilter, co
   if (parents * n > maxPerPage) context.warnings.push(`${label(node)}: ${parents} records around it × ${n} each is more than the ${maxPerPage} records one read holds, so some may show fewer; lower its limit or the one around it`)
   const total = Math.min(maxPerPage, parents * n)
   // A list of keys can point at the same record from several records, so it is not one page per record
-  if (node.type === 'ReferenceArrayField') return { kind: 'list', pageSize: total }
+  if (node.type === 'LinkedRecords') return { kind: 'list', pageSize: total }
   return { kind: 'list', pageSize: total, limitPer: { field: field!, count: n } }
 }
 

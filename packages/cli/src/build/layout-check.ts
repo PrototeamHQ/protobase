@@ -25,7 +25,7 @@ const what = (expression: ts.Expression): string | undefined => {
 }
 
 // The blocks whose children may be a function of the record each draws its children in
-const recordChildBlocks = new Set(['RecordCard', 'CardRow', 'ReferenceField', 'RecordsIterator'])
+const recordChildBlocks = new Set(['RecordCard', 'CardRow', 'LinkedRecord', 'RecordRepeater'])
 
 // The props that may be one arrow: a filter's or a condition's of the block's records, and a graph's `node`, of the
 // record each node draws in

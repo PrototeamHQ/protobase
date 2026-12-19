@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Page, Show, Table, Thread } from './blocks'
 import { component } from './component'
 import { SelectInput } from './page-params'
-import { RecordsIterator, ReferenceManyField } from './list-blocks'
+import { RecordRepeater, RelatedList } from './list-blocks'
 import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
 import { field, model, nested } from './testing/models'
 
@@ -45,8 +45,8 @@ describe('recordBlocksFindings', () => {
   })
 
   it('warns of a name a nearer record shadows, saying how to reach the page record', () => {
-    const tree = ReferenceManyField({ reference: 'task_claims', target: 'task_id', children: RecordsIterator({ children: Field({ source: 'status' }) }) })
-    expect(findings(tree).warnings).toEqual(['<ReferenceManyField reference="task_claims"> › <RecordsIterator> › <Field source="status">: "status" resolves to task_claims; write ../status or @root.status for the one of tasks (@root)'])
+    const tree = RelatedList({ reference: 'task_claims', target: 'task_id', children: RecordRepeater({ children: Field({ source: 'status' }) }) })
+    expect(findings(tree).warnings).toEqual(['<RelatedList reference="task_claims"> › <RecordRepeater> › <Field source="status">: "status" resolves to task_claims; write ../status or @root.status for the one of tasks (@root)'])
   })
 
   it('refuses a block or custom component that chooses a row into the address', () => {

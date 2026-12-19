@@ -52,7 +52,7 @@ const partsOf = (children: Placed[], options: TextOptions, oneLine: boolean, lis
   return parts
 }
 
-// A RecordsIterator reads as its children once per record of the list around it, each in that record; while the text
+// A RecordRepeater reads as its children once per record of the list around it, each in that record; while the text
 // does not have the list, once without a record, as a field reads as its label alone
 const iterate = (children: Placed[], options: TextOptions, list: unknown[] | undefined) => {
   if (list === undefined) return blocks(partsOf(children, { ...options, record: undefined, fields: undefined }, false))
@@ -62,9 +62,9 @@ const iterate = (children: Placed[], options: TextOptions, list: unknown[] | und
 // A CardRow's records, when the caller read them: its children read once per record, a part each
 const cardsOf = (node: LayoutNode, options: TextOptions, at: string) => (!node.custom && node.type === 'CardRow' ? options.records?.(node, options.record, at) : undefined)
 
-// The record the children of a ReferenceField, a RecordCard or a block's `select` read, when the caller read it; none otherwise
+// The record the children of a LinkedRecord, a RecordCard or a block's `select` read, when the caller read it; none otherwise
 const childOptions = (node: LayoutNode, options: TextOptions, at: string): TextOptions => {
-  if (selectOf(node) || (!node.custom && (node.type === 'ReferenceField' || node.type === 'RecordCard'))) {
+  if (selectOf(node) || (!node.custom && (node.type === 'LinkedRecord' || node.type === 'RecordCard'))) {
     const record = referencedRecord(node, options, at)
     return { ...options, record, fields: undefined }
   }
@@ -94,7 +94,7 @@ const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | 
     const formatted = formatMessage(options.texts, String(node.props.i18nKey), isObject(node.props.values) ? node.props.values : {}, tags)
     return (Array.isArray(formatted) ? formatted : [formatted]).map(plain).join('')
   }
-  if (!node.custom && node.type === 'RecordsIterator') return iterate(placed(node.children, at, 'children'), options, around).trim()
+  if (!node.custom && node.type === 'RecordRepeater') return iterate(placed(node.children, at, 'children'), options, around).trim()
   // A list context puts its list around its children; other elements pass on the one around them
   const listed = listOf(node, options, at)
   const list = listed ?? (childScope(node, pageScope).stack.length > 0 ? undefined : around)

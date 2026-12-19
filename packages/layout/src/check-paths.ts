@@ -108,7 +108,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (perRow.get(read)! > 1) problems.push(`${prop}: "{{${path}}}" is a second per-row condition, and a read splits by one; ${waits}`)
   }
   // A reference block's `source` is the implicit equality `target = {{source}}`, or `id in {{source}}`
-  if (['ReferenceManyField', 'ReferenceArrayField', 'ReferenceField'].includes(node.type)) dataSlot('source', typeof node.props.source === 'string' ? node.props.source : defaultSource, true)
+  if (['RelatedList', 'LinkedRecords', 'LinkedRecord'].includes(node.type)) dataSlot('source', typeof node.props.source === 'string' ? node.props.source : defaultSource, true)
   const filter = node.props.filter
   for (const prop of ['filter', 'edgeFilter']) {
     const value = node.props[prop]

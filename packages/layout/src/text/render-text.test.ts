@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Grid, Link, Page, Progress, RecordCard, Show, Stat } from '../blocks'
 import { component } from '../component'
 import { Box, Column, Row, Text } from '../elements'
-import { RecordsIterator, ReferenceManyField } from '../list-blocks'
+import { RecordRepeater, RelatedList } from '../list-blocks'
 import { blocks } from './markdown'
 import { renderText } from './render-text'
 import { textForms } from './forms'
@@ -76,18 +76,18 @@ describe('renderText', () => {
   })
 
   it('reads a custom component’s fallback in the list around it, even where its select gives its children a record', () => {
-    const Picker = component<{ nodes: string; select: string }>('Picker', { reads: [{ resource: 'nodes', select: 'select' }], fallback: RecordsIterator({ children: Field({ source: 'title', label: false }) }) })
-    const tree = ReferenceManyField({ reference: 'tasks', target: 'project_id', children: Picker({ nodes: 'tasks', select: 'task' }) })
+    const Picker = component<{ nodes: string; select: string }>('Picker', { reads: [{ resource: 'nodes', select: 'select' }], fallback: RecordRepeater({ children: Field({ source: 'title', label: false }) }) })
+    const tree = RelatedList({ reference: 'tasks', target: 'project_id', children: Picker({ nodes: 'tasks', select: 'task' }) })
     const records = () => [{ title: 'Roof' }, { title: 'Walls' }]
     expect(renderText(tree, { record: { id: 1 }, records })).toBe('Roof\n\nWalls')
   })
 
-  it('reads an Action in a list as its label without a count, as the text cannot tell which records it applies to, and one inside its RecordsIterator once per record', () => {
+  it('reads an Action in a list as its label without a count, as the text cannot tell which records it applies to, and one inside its RecordRepeater once per record', () => {
     const Approve = () => Action({ name: 'approve', label: 'Approve' })
-    const tree = ReferenceManyField({ reference: 'tasks', target: 'project_id', children: [Approve(), RecordsIterator({ children: [Field({ source: 'title', label: false }), Approve()] })] })
+    const tree = RelatedList({ reference: 'tasks', target: 'project_id', children: [Approve(), RecordRepeater({ children: [Field({ source: 'title', label: false }), Approve()] })] })
     const records = () => [{ title: 'Roof' }, { title: 'Walls' }, { title: 'Door' }]
     expect(renderText(tree, { record: { id: 1 }, records })).toBe('Approve\n\nRoof\n\nApprove\n\nWalls\n\nApprove\n\nDoor\n\nApprove')
-    expect(renderText(ReferenceManyField({ reference: 'tasks', target: 'project_id', children: Action({ name: 'archive', resource: 'projects', label: 'Archive' }) }), { record: { id: 1 }, records })).toBe('Archive')
+    expect(renderText(RelatedList({ reference: 'tasks', target: 'project_id', children: Action({ name: 'archive', resource: 'projects', label: 'Archive' }) }), { record: { id: 1 }, records })).toBe('Archive')
   })
 
   it('takes a form of its own for a custom component', () => {
