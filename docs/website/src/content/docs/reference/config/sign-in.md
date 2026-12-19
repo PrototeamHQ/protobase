@@ -239,6 +239,17 @@ Lets the signed-in person delete their own account from the account page, as app
 export default defineConfig({ auth: { accountDeletion: false } })
 ```
 
+## auth.analytics
+
+- **Type:** `{ posthog: { key: string; host: string }; consentUrl?: string }`
+- **Default:** off
+
+Records the sessions of people whose consent your deployment recorded, in a PostHog project: `posthog.key` is the project's public token, `posthog.host` where its events go. `consentUrl` is your page where people manage their consent, which the account page links to. `protobase migration` adds each user's consent to the user table. See [Session recording](/reference/auth/#session-recording).
+
+```ts
+export default defineConfig({ auth: { analytics: { posthog: { key: 'phc_...', host: 'https://eu.i.posthog.com' }, consentUrl: 'https://example.com/privacy/consent' } } })
+```
+
 ## auth.tables
 
 - **Type:** `{ prefix?: string }`, and for each [built-in table](/reference/auth/#table-and-column-names), by its name, `{ name?: string; columns?: { [column]?: string } }` with its built-in columns as keys

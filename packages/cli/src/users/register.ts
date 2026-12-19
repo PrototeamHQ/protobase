@@ -93,6 +93,19 @@ export const registerUsers = (program: Command) => {
   }
 
   users
+    .command('consent')
+    .description("Record a user's consent to analytics as the deployment got it (auth.analytics): given or withdrawn, and where")
+    .argument('<email>')
+    .argument('<state>', 'given or withdrawn')
+    .requiredOption('--source <text>', 'where the consent was given or withdrawn, such as "example.com sign-up, cookie banner v3"')
+    .option('--at <time>', 'when, as an ISO time (default now)')
+    .action(async (email: string, state: string, opts) => {
+      const [{ consentCommand }, { setAnalyticsConsent }, auth] = await Promise.all([import('./consent'), import('@protobase/server'), loadAuth()])
+      await consentCommand((consent) => setAnalyticsConsent(auth, consent), { email, state, source: opts.source, ...(opts.at !== undefined && { at: opts.at }) }, out)
+      finish(0)
+    })
+
+  users
     .command('roles')
     .description('List the roles of the project (the first is admin)')
     .action(async () => {

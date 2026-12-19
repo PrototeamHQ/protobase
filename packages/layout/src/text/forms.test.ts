@@ -70,6 +70,7 @@ const samples: Record<string, LayoutNode> = {
   ConnectedApps: built.ConnectedApps({}),
   PersonalAccessTokens: built.PersonalAccessTokens({}),
   DeleteAccount: built.DeleteAccount({}),
+  AnalyticsConsent: built.AnalyticsConsent({}),
   Box: Box({ children: text }),
   Row: Row({ children: text }),
   Column: Column({ children: text }),

@@ -11,6 +11,10 @@ describe('what the start cache keeps of the auth state', () => {
     expect(keepsStartCache({ kind: 'signed-in', user })).toBe(true)
   })
 
+  it('keeps no consent to analytics, which the session answers each time the app starts', () => {
+    expect(startCacheStep({ kind: 'signed-in', user: { ...user, analyticsConsent: true } }, status)).toEqual({ save: { user, status } })
+  })
+
   it('forgets everything on signing out, which a 401 does too', () => {
     expect(startCacheStep({ kind: 'signed-out' }, status)).toBe('clear')
   })

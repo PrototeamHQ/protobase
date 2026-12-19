@@ -42,6 +42,8 @@ export type MetaData = {
   runtime?: { url: string }
   /** The error tracker the app sends its errors to, when the app reports them (see `startErrorReporting`). */
   errorReporting?: { dsn: string; environment?: string }
+  /** Session recording for people who consented, and the deployment's consent page, for someone signed in (see `useSessionRecording`). */
+  analytics?: { posthog: { key: string; host: string }; consentUrl?: string }
   /** The map style the app's maps are drawn with, and the layers they may switch to, when the app has one (see `MapSection`). */
   maps?: { style: string; layers?: MapLayerModel[] }
   /** Whether the top bar draws the notification bell: the app has notifications and their `ui` is not false (see `ShellBell`). */

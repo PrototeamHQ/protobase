@@ -188,6 +188,7 @@ const specs: Record<string, BlockSpec> = {
   ConnectedApps: { children: false, props: {} },
   PersonalAccessTokens: { children: false, props: {} },
   DeleteAccount: { children: false, props: {} },
+  AnalyticsConsent: { children: false, props: {} },
   Box: { children: true, props: {} },
   CardTitle: { children: false, props: { source: required('text'), badge: optional('text') } },
   CardSubtitle: { children: false, props: { source: required('text') } },

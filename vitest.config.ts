@@ -99,6 +99,7 @@ const snapshotIsolated = [
   'packages/server/src/better-auth/connections/unlink-guard.test.ts',
   'packages/server/src/better-auth/host-cookies.test.ts',
   'packages/server/tests/account-change-confirmation.test.ts',
+  'packages/server/tests/analytics-consent.test.ts',
   'packages/server/tests/admin-users.test.ts',
   'packages/server/tests/app-invitations.test.ts',
   'packages/server/tests/app-tokens.test.ts',

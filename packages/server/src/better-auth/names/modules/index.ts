@@ -1,3 +1,4 @@
+import { analyticsConsent } from './analytics-consent'
 import { auth } from './auth'
 import { mailSenders } from './mail-senders'
 import { mcp } from './mcp'
@@ -10,7 +11,7 @@ import { staffSignIn } from './staff-sign-in'
 import { twoFactor } from './two-factor'
 
 /** Every built-in module of the auth store. */
-export const builtInModules = [auth, twoFactor, passkeys, signInPolicy, staffSignIn, organizations, mcp, personalAccessTokens, mailSenders, platformDevices] as const
+export const builtInModules = [auth, twoFactor, passkeys, signInPolicy, staffSignIn, organizations, mcp, personalAccessTokens, mailSenders, platformDevices, analyticsConsent] as const
 
 type Modules = (typeof builtInModules)[number]
 

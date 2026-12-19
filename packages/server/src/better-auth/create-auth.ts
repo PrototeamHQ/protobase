@@ -111,6 +111,8 @@ import { passwordConfirmationPath, passwordConfirmationPlugin } from './password
 import { tokenClaims } from './token-claims'
 import { twoFactorAfterFirstFactor } from './two-factor-challenge'
 import { metadataField, userTable, type UserTableOptions } from './user-table'
+import { analyticsSettings, type AnalyticsOptions } from './analytics/analytics-settings'
+import { analyticsConsentFields } from './analytics/consent-fields'
 import { betterAuthNames } from './names/better-auth-names'
 import { storeNamesPlugin } from './names/names-plugin'
 import { modulesOf } from './names/modules-on'
@@ -342,6 +344,11 @@ export type CreateAuthOptions = {
    * `add_verifier` (`auth/hooks.ts` `senderVerifiers`), or a host's runtime passes; needs `personalMail`. Default none.
    */
   senderVerifiers?: readonly SenderAddressVerifier[]
+  /**
+   * Records the sessions of people who consented to analytics, in a PostHog project (see `AnalyticsOptions`); each
+   * user's consent is a column of the user table, which a migration adds. Off by default.
+   */
+  analytics?: AnalyticsOptions
 }
 
 // The session hooks, with a new session ending the one the browser's cookie held (see `endReplacedSession`).
@@ -570,7 +577,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
   const keys = signingKeys(jwtOptions)
   const { secrets, legacySecret } = versionedSecrets(options.secret, options.previousSecrets)
   const trusted = [options.baseURL, ...origins, ...(options.trustedOrigins ?? [])]
-  const userFields = { ...named.fields('user', [emailConfirmedField]), ...(organizations && named.fields('user', [lastOrganizationField])), ...metadataField(users) }
+  const userFields = { ...named.fields('user', [emailConfirmedField]), ...(organizations && named.fields('user', [lastOrganizationField])), ...(options.analytics && named.fields('user', [...analyticsConsentFields])), ...metadataField(users) }
   const accountDeletion = options.accountDeletion !== false
   const deleteUser = accountDeletion ? { deleteUser: selfDeletionOptions({ lockedAccounts, mcp: Boolean(mcp), context, ...(deletion && { deletion }) }) } : {}
   return {
@@ -948,6 +955,8 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     openIdProvider: Boolean(openId),
     /** Personal access tokens, when on: the prefix every token starts with. */
     personalAccessTokens,
+    /** Session recording for people who consented, when on (`analytics`): the PostHog project and the consent page. */
+    analytics: analyticsSettings(options.analytics),
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
     /** The job that delivers the OpenID provider's logout tokens to the origins its sessions got ID tokens for, when it is one. */
