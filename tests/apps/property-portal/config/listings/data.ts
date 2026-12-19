@@ -1,5 +1,6 @@
 import { f, resource } from '@protobase/schema'
 import { photoVariants } from '../photo-variants'
+import { isFavorite } from './is-favorite'
 import { listingIssues } from './rules'
 
 export const energyLabels = ['a_plus_4', 'a_plus_3', 'a_plus_2', 'a_plus', 'a', 'b', 'c', 'd', 'e', 'f', 'g'] as const
@@ -53,3 +54,4 @@ export const listings = resource('listings')
   .primaryKey((r) => r.id)
   .search((r) => [r.address, r.postal_code])
   .validate(listingIssues)
+  .reader('is_favorite', { field: f.boolean(), reads: (r) => [r.id], compute: isFavorite })

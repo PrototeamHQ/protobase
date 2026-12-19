@@ -89,13 +89,14 @@ export const listingsView = view<typeof listings>('listings')
   ])
 
 /**
- * Signed in, a listing can be saved to favorites, taken off them again, and noted on. The note's form starts with the
- * listing chosen; whoever writes it is its only reader.
+ * Signed in, a listing can be saved to favorites, taken off them again, and noted on: which of the first two the page
+ * offers follows `is_favorite`, worked out for the reader. The note's form starts with the listing chosen; whoever
+ * writes it is its only reader.
  */
 export const memberListingsView = listingsView
   .actions((a) => [
-    a.action('save_favorite', { label: 'Save to favorites' }),
-    a.action('remove_favorite', { label: 'Remove from favorites' }),
+    a.create('save_favorite', { label: 'Save to favorites', icon: 'heart', resource: 'favorites', values: { listing_id: '{{id}}' }, when: 'is_favorite = false' }),
+    a.flow('remove_favorite', { label: 'Remove from favorites', icon: 'heart', steps: [{ call: 'remove-favorite', body: { listing_id: '{{id}}' } }], when: 'is_favorite = true' }),
     a.link('add_note', { label: 'Add a note', icon: 'file-text', to: { kind: 'create', resource: 'notes', values: { listing_id: '{{id}}' } } }),
   ])
   .forRoles(['member'])

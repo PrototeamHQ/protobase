@@ -6,6 +6,7 @@ import * as config from '../../apps/real-estate/config'
 import { portfolioOverview } from '../../apps/real-estate/config'
 import { roles } from '../../apps/real-estate/config/roles'
 import { createDb } from '../../apps/real-estate/db/kysely'
+import { sql } from 'kysely'
 import { databaseSeeded } from './seeded'
 
 const seeded = await databaseSeeded()
@@ -41,6 +42,19 @@ describe.skipIf(!seeded)('the real estate API against its seeded database', () =
       const key = primaryKey.map((field) => encodeURIComponent(body.items[0][field])).join(',')
       expect((await api(`/v1/${name}/${key}`)).status, `${name}/${key}`).toBe(200)
     }
+  })
+
+  it("gives each arrears row its lease's number and primary tenant's address, which its reminder mails", async () => {
+    const body = await (await api('/v1/arrears?page_size=20&fields=lease_id,lease_number,tenant_email')).json()
+    expect(body.items.length).toBeGreaterThan(0)
+    const leases = body.items.map((row: { lease_id: string }) => row.lease_id)
+    const { rows } = await sql<{ lease_id: string; number: string; email: string }>`
+      select l.id::text as lease_id, l.number, t.email from leasing.leases l
+      join leasing.lease_tenants lt on lt.lease_id = l.id and lt.role = 'primary' join leasing.tenants t on t.id = lt.tenant_id
+      where l.id in (${sql.join(leases.map((id: string) => sql`${id}::bigint`))})
+    `.execute(db)
+    const expected = new Map(rows.map((row) => [row.lease_id, { lease_number: row.number, tenant_email: row.email }]))
+    for (const row of body.items) expect(row, `lease ${row.lease_id}`).toMatchObject(expected.get(String(row.lease_id)) ?? { lease_number: expect.any(String) })
   })
 
   it('answers every block of the overview, as the page asks for it', async () => {
