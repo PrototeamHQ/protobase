@@ -16,7 +16,7 @@ const overscan = 3
 /**
  * The cards of a row of `total` to draw when it is scrolled `scrollLeft` into a view `width` wide: from `start` up to
  * `end` (not included), the ones in view and `overscan` more on each side, none past either end. A card is `cards.width`
- * wide, or the view's width when that is narrower, as a `SnapRow` sizes it.
+ * wide, or the view's width when that is narrower, as a `SnapRow` sizes it: both as drawn (`drawnRowCards`), in pixels.
  */
 export const rowWindow = (scrollLeft: number, width: number, total: number, cards: RowCards = snapSpacing) => {
   const step = Math.max(1, Math.min(cards.width, width)) + cards.gap
@@ -36,4 +36,7 @@ const placesAround = 50
 export const rowPlaces = (start: number, end: number, total: number) => ({ from: Math.max(0, start - placesAround), to: Math.min(total, end + placesAround) })
 
 /** The width of `count` cards of a row and the gaps between them, as a `SnapRow` sizes its cards, for a spacer that stands in for them. */
-export const rowSpan = (count: number, cards: RowCards = snapSpacing) => `calc(${count} * (min(${cards.width}px, 100%) + ${snapRem(cards.gap)}) - ${snapRem(cards.gap)})`
+export const rowSpan = (count: number, cards: RowCards = snapSpacing) => `calc(${count} * (min(${snapRem(cards.width)}, 100%) + ${snapRem(cards.gap)}) - ${snapRem(cards.gap)})`
+
+/** A row's cards as the page draws them: a `SnapRow` gives their sizes in rem, so they grow with the root text size of `rootSize` pixels. */
+export const drawnRowCards = ({ width, gap }: RowCards, rootSize: number): RowCards => ({ width: (width * rootSize) / 16, gap: (gap * rootSize) / 16 })

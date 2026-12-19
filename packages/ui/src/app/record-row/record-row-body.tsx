@@ -57,7 +57,7 @@ const rowDisplay = (view: ViewModel | undefined, name: string | undefined): Card
 const Loading = ({ cards }: { cards: RowCards }) => (
   <div className="flex overflow-hidden" style={{ gap: snapRem(cards.gap) }}>
     {Array.from({ length: 3 }, (_, index) => (
-      <Skeleton key={index} className="h-24 shrink-0" style={{ width: `${cards.width}px` }} />
+      <Skeleton key={index} className="h-24 shrink-0" style={{ width: snapRem(cards.width) }} />
     ))}
   </div>
 )

@@ -16,8 +16,8 @@ describe('snapItemWidth', () => {
 
 describe('snapItemSize', () => {
   it('is a fixed card width without a share, never wider than the row', () => {
-    expect(snapItemSize(undefined)).toEqual({ width: 'min(256px, 100%)', minWidth: '0px' })
-    expect(snapItemSize(undefined, { width: 320, minWidth: 192, gap: 12 })).toEqual({ width: 'min(320px, 100%)', minWidth: '0px' })
+    expect(snapItemSize(undefined)).toEqual({ width: 'min(16rem, 100%)', minWidth: '0px' })
+    expect(snapItemSize(undefined, { width: 320, minWidth: 192, gap: 12 })).toEqual({ width: 'min(20rem, 100%)', minWidth: '0px' })
   })
 
   it('is the share of the row with one, never narrower than 12rem or the row', () => {

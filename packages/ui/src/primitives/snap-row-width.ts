@@ -25,4 +25,4 @@ export const snapItemWidth = (share: number, gap = snapSpacing.gap) => {
  * narrow phone does not cut a card off.
  */
 export const snapItemSize = (share: number | undefined, { width, minWidth, gap }: SnapSpacing = snapSpacing) =>
-  share === undefined ? { width: `min(${width}px, 100%)`, minWidth: '0px' } : { width: snapItemWidth(share, gap), minWidth: `min(100%, ${snapRem(minWidth)})` }
+  share === undefined ? { width: `min(${snapRem(width)}, 100%)`, minWidth: '0px' } : { width: snapItemWidth(share, gap), minWidth: `min(100%, ${snapRem(minWidth)})` }

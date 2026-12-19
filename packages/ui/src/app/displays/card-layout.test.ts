@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchoredTop, cardColumns, cardGridOf, cardGridStyle, cardPlace, cardWidth, placeRow, recordRange } from './card-layout'
+import { anchoredTop, cardColumns, cardGridOf, cardGridStyle, drawnCardGrid, cardPlace, cardWidth, placeRow, recordRange } from './card-layout'
 
 describe('card layout', () => {
   it('fits as many 15rem cards with their gaps as the width holds, at least one', () => {
@@ -20,6 +20,11 @@ describe('card layout', () => {
     expect(cardColumns(664, grid)).toBe(2)
     expect(cardWidth(664, 2, grid.gap)).toBe(320)
     expect(cardColumns(1000, cardGridOf({ gap: 0 }))).toBe(4)
+  })
+
+  it('measures the grid as drawn at a larger root text size', () => {
+    expect(drawnCardGrid(cardGridOf({ minWidth: 320, gap: 24 }), 32)).toEqual({ minWidth: 640, gap: 48 })
+    expect(drawnCardGrid(cardGridOf({}), 16)).toEqual({ minWidth: 240, gap: 12 })
   })
 
   it('draws the grid in rem', () => {

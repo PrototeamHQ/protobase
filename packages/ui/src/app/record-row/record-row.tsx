@@ -7,7 +7,8 @@ import { snapSpacing } from '../../primitives/snap-row-width'
 import { useSnapScroll } from '../../primitives/use-snap-scroll'
 import { displayRow, type ListDisplayRow } from '../displays/list-displays'
 import { RecordCard } from '../displays/record-card'
-import { rowPlaces, rowSpan, rowWindow, type RowCards } from './row-window'
+import { useRootFontSize } from '../../lib/use-root-font-size'
+import { drawnRowCards, rowPlaces, rowSpan, rowWindow, type RowCards } from './row-window'
 import { text } from './messages'
 
 type CardsDisplayModel = Extract<ListDisplayModel, { kind: 'cards' }>
@@ -36,7 +37,8 @@ const Spacer = ({ count, cards }: { count: number; cards: RowCards }) => <li ari
  */
 export const RecordRow = ({ model, view, display, source, label, cards, isNew }: RecordRowProps) => {
   const { total } = source
-  const shown = (scrolled: { left: number; width: number }) => rowWindow(scrolled.left, scrolled.width, total, cards)
+  const drawn = drawnRowCards(cards, useRootFontSize())
+  const shown = (scrolled: { left: number; width: number }) => rowWindow(scrolled.left, scrolled.width, total, drawn)
   const scroll = useSnapScroll((scrolled) => {
     const { start, end } = shown(scrolled)
     return `${start}-${end}`

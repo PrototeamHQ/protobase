@@ -9,6 +9,9 @@ export const cardGridOf = ({ minWidth, gap }: CardGridModel): CardGrid => ({ min
 
 const rem = (pixels: number) => `${pixels / 16}rem`
 
+/** A grid's sizes as the page draws them: `cardGridStyle` gives them in rem, so they grow with the root text size of `rootSize` pixels. */
+export const drawnCardGrid = ({ minWidth, gap }: CardGrid, rootSize: number): CardGrid => ({ minWidth: (minWidth * rootSize) / 16, gap: (gap * rootSize) / 16 })
+
 /** The grid's CSS, `repeat(auto-fill, minmax(<minWidth>, 1fr))` with its gap, in rem so it grows with the root size. */
 export const cardGridStyle = ({ minWidth, gap }: CardGrid): CSSProperties => ({ gridTemplateColumns: `repeat(auto-fill, minmax(${rem(minWidth)}, 1fr))`, gap: rem(gap) })
 

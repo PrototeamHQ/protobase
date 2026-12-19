@@ -4,7 +4,8 @@ import { usePagedRows } from '../../data-grid/use-paged-rows'
 import { useVirtualRows } from '../../data-grid/use-virtual-rows'
 import { createFlipGuard } from '../../lib/flip-guard'
 import { Skeleton } from '../../primitives/skeleton'
-import { anchoredTop, cardColumns, cardPlace, cardWidth, placeRow, recordRange, type CardGrid, type CardLayout } from './card-layout'
+import { useRootFontSize } from '../../lib/use-root-font-size'
+import { anchoredTop, cardColumns, cardPlace, cardWidth, drawnCardGrid, placeRow, recordRange, type CardGrid, type CardLayout } from './card-layout'
 import { withMeasuredHeight, type MeasuredHeights } from './measured-heights'
 
 type VirtualCardsProps = {
@@ -27,11 +28,13 @@ type VirtualCardsProps = {
  * change of width keeps the loaded pages and the first record in view. Every card in a width is as tall as the tallest
  * drawn so far at that width.
  */
-export const VirtualCards = ({ source, label, grid, initialIndex, onScrollIndex, minHeight, children }: VirtualCardsProps) => {
+export const VirtualCards = ({ source, label, grid: given, initialIndex, onScrollIndex, minHeight, children }: VirtualCardsProps) => {
   const { total } = source
   // The record to start at is the one at mount; later ones are where the list has been since
   const [startIndex] = useState(initialIndex)
   const [width, setWidth] = useState(0)
+  // The grid's sizes grow with the root text size, as the loading grid's rem do
+  const grid = drawnCardGrid(given, useRootFontSize())
   const columns = cardColumns(width, grid)
   const itemWidth = cardWidth(width, columns, grid.gap)
   const [measured, setMeasured] = useState<MeasuredHeights>(() => new Map())

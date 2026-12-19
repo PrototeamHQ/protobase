@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rowCardsOf, rowPlaces, rowSpan, rowWindow } from './row-window'
+import { drawnRowCards, rowCardsOf, rowPlaces, rowSpan, rowWindow } from './row-window'
 
 describe('rowWindow', () => {
   it('draws the cards in view and three more on each side', () => {
@@ -37,8 +37,17 @@ describe('rowPlaces', () => {
 
 describe('rowSpan', () => {
   it('is as wide as that many cards and the gaps between them', () => {
-    expect(rowSpan(3)).toBe('calc(3 * (min(256px, 100%) + 0.75rem) - 0.75rem)')
-    expect(rowSpan(3, { width: 320, gap: 24 })).toBe('calc(3 * (min(320px, 100%) + 1.5rem) - 1.5rem)')
+    expect(rowSpan(3)).toBe('calc(3 * (min(16rem, 100%) + 0.75rem) - 0.75rem)')
+    expect(rowSpan(3, { width: 320, gap: 24 })).toBe('calc(3 * (min(20rem, 100%) + 1.5rem) - 1.5rem)')
+  })
+})
+
+describe('drawnRowCards', () => {
+  it('measures the cards as drawn at a larger root text size, so the window steps as they do', () => {
+    const drawn = drawnRowCards({ width: 300, gap: 48 }, 32)
+    expect(drawn).toEqual({ width: 600, gap: 96 })
+    // Card 60 starts at 60 * 696px; the window draws it, not cards past it
+    expect(rowWindow(60 * 696, 600, 100, drawn)).toEqual({ start: 57, end: 64 })
   })
 })
 
