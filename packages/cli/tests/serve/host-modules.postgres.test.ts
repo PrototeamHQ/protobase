@@ -11,16 +11,18 @@ import { openPostgresDatabase, postgresTemplateReady } from '../../../../test-su
 
 const timeout = 60_000
 
-// A config module as `protobase build` writes it, importing two host modules, with two public functions: `teapot`
-// throws hono's HTTPException(418) and `missing` throws notFound().
+// A config module as `protobase build` writes it, importing three host modules, one of them lazy, with three public
+// functions: `teapot` throws hono's HTTPException(418), `missing` throws notFound() and `email` names the type of the
+// email layout.
 const configModule = `import { HTTPException } from 'hono/http-exception'
 import { notFound } from '@protobase/server'
+import { EmailLayout } from '@protobase/server/email'
 const fn = (handler) => async () => ({ default: { kind: 'function', options: { public: true }, handler } })
 export const own = {
   config: { auth: false },
   label: 'protobase.config.ts',
   files: {
-    functions: { teapot: fn(() => { throw new HTTPException(418) }), missing: fn(() => { throw notFound('no such thing') }) },
+    functions: { teapot: fn(() => { throw new HTTPException(418) }), missing: fn(() => { throw notFound('no such thing') }), email: fn(() => Response.json({ layout: typeof EmailLayout })) },
     modules: { 'auth/authenticate.ts': async () => ({ default: async () => null }) },
   },
 }
@@ -85,14 +87,15 @@ const serve = async (bundle: string) => {
 const statuses = async (base: string) => ({
   teapot: (await fetch(`${base}/api/functions/teapot`)).status,
   missing: (await fetch(`${base}/api/functions/missing`)).status,
+  email: await (await fetch(`${base}/api/functions/email`)).json(),
 })
 
 describe.skipIf(!(await postgresTemplateReady('empty')))("protobase serve under Bun gives a bundle the CLI's own host modules", () => {
   it('serves a bundle whose project installed none of them', async () => {
-    expect(await statuses(await serve(await createProject(false)))).toEqual({ teapot: 418, missing: 404 })
+    expect(await statuses(await serve(await createProject(false)))).toEqual({ teapot: 418, missing: 404, email: { layout: 'function' } })
   }, timeout)
 
   it("serves a bundle with the CLI's copies when the project holds other ones", async () => {
-    expect(await statuses(await serve(await createProject(true)))).toEqual({ teapot: 418, missing: 404 })
+    expect(await statuses(await serve(await createProject(true)))).toEqual({ teapot: 418, missing: 404, email: { layout: 'function' } })
   }, timeout)
 })
