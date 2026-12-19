@@ -1,6 +1,7 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import type { FrameSpec, LayoutNode } from '@protobase/layout'
 import type { FieldModel, ListDisplayModel, ResourceModel } from '@protobase/schema'
+import type { SiblingFile } from '../file-viewers/file-viewer'
 
 /** A file a frame viewer opens: its name, media type, stored `uri` and link. */
 export type FrameViewedFile = { uri: string; name: string; type: string; size?: number; url: string }
@@ -16,7 +17,7 @@ export type FrameListRows = { rows: Array<{ key: string; record: Record<string, 
 export type FrameSlots = {
   element: ComponentType<{ node: LayoutNode & { frame: FrameSpec }; at?: string; fallback: ReactNode }>
   fieldEditor: ComponentType<{ node: LayoutNode; field: FieldModel; value: unknown; onChange: (value: unknown) => void; invalid: boolean }>
-  fileViewer: ComponentType<{ node: LayoutNode; file: FrameViewedFile }>
+  fileViewer: ComponentType<{ node: LayoutNode; file: FrameViewedFile; siblings: SiblingFile[] }>
   listDisplay: ComponentType<{ model: ResourceModel; display: Extract<ListDisplayModel, { kind: 'frame' }>; list: FrameListRows }>
 }
 

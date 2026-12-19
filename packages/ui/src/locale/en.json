@@ -825,7 +825,10 @@
     "connectNoUrl": "The function {function} gave no https: address to connect with.",
     "notConnected": "Not connected",
     "connectedClosing": "Connected. This window closes now.",
-    "defaultsNotRead": "Defaults not read"
+    "defaultsNotRead": "Defaults not read",
+    "created": "{count, plural, one {{noun} created} other {# <lower>{collection}</lower> created}}",
+    "open": "Open {title}",
+    "createdLinks": "Made"
   },
   "app/delete": {
     "confirmTitle": "Delete {title}?",

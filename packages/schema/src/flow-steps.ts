@@ -16,14 +16,29 @@ const strings = (value: unknown): string[] => {
 /** The paths of every `{{…}}` in a call's body, as written. */
 export const bodyPaths = (body: Record<string, unknown> | undefined) => strings(body ?? {}).flatMap(templatePlaceholders)
 
-/** The paths of every `{{…}}` a step fills: a call's body, or where a go step sends the person. */
+/** The paths of every `{{…}}` a step fills: a call's body, a dialog's buttons' calls' bodies, or where a go step sends the person. */
 export const stepPaths = (step: FlowStep) => {
-  if ('dialog' in step) return []
+  if ('dialog' in step) return (step.buttons ?? []).flatMap((button) => button.calls.flatMap((call) => bodyPaths(call.body)))
   if ('go' in step) return typeof step.go === 'string' ? templatePlaceholders(step.go) : addressPlaceholders(step.go)
   return bodyPaths(step.body)
 }
 
-const stepShape = "a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"
+const stepShape = "a step is { dialog: '<name>', buttons? }, { call: '<function>', body?, name? } or { go, newTab? }"
+
+const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }] }"
+
+// A button beside a dialog's own: its text, and at least one call, each a function and a body; its calls are named nothing, as no step reads them
+const buttonErrors = (buttons: unknown): string[] => {
+  if (!Array.isArray(buttons)) return ['"buttons" is a list of { label, calls }']
+  return buttons.flatMap((button, index) => {
+    const at = `button ${index + 1}`
+    if (!isObject(button) || typeof button.label !== 'string' || button.label === '' || Object.keys(button).some((key) => key !== 'label' && key !== 'calls')) return [`${at}: ${buttonShape}`]
+    if (!Array.isArray(button.calls) || button.calls.length === 0) return [`${at} "${button.label}": ${buttonShape}, with at least one call`]
+    return button.calls.flatMap((call: unknown) =>
+      !isObject(call) || typeof call.call !== 'string' || call.call === '' || Object.keys(call).some((key) => key !== 'call' && key !== 'body') || (call.body !== undefined && !isObject(call.body)) ? [`${at} "${button.label}": ${buttonShape}`] : [],
+    )
+  })
+}
 
 // A go step's URL that starts with fixed text is an `https:` or `mailto:` one; a place in the app is written as an address. One that
 // starts with a slot is known only as the flow goes, which checks it then.
@@ -57,8 +72,10 @@ export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
     const keys = Object.keys(step)
     if ('dialog' in step) {
       dialogs += 1
-      if (keys.length !== 1 || typeof step.dialog !== 'string' || step.dialog === '') return [`${at}: a dialog step is { dialog: '<name>' }`]
-      return []
+      if (keys.some((key) => key !== 'dialog' && key !== 'buttons') || typeof step.dialog !== 'string' || step.dialog === '') return [`${at}: a dialog step is { dialog: '<name>', buttons? }`]
+      const buttons = step.buttons === undefined ? [] : buttonErrors(step.buttons).map((error) => `${at}: ${error}`)
+      if (buttons.length > 0) return buttons
+      return stepPaths(step).flatMap((path) => (parseTemplatePath(path) ? [] : [`${at}: "{{${path}}}" holds no path; write a field's name, @form.<input> or @data.<name>.<key>`]))
     }
     const isGo = 'go' in step && !('call' in step)
     const shape = isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab') ? stepShape : goError(step.go, step.newTab)) : callError(step as Record<string, unknown>, keys, named)

@@ -19,11 +19,13 @@ export type FrameHandlers = {
   href: (destination: FrameDestination) => string | undefined
   focus: (take: boolean) => void
   ticket: (fn: string, body: Record<string, unknown> | undefined) => Promise<string>
+  /** Reads a sibling of the file a viewer's frame opened, by its name; absent where the frame opened no file. */
+  file?: (name: string) => Promise<Blob>
 }
 
 /**
- * Handles one request of a frame: only what its spec declares, its actions and ticket functions by name, and form
- * values only where it edits a field. A refused request gets an error naming why, and an action or ticket its answer.
+ * Handles one request of a frame: only what its spec declares, its actions and ticket functions by name, form
+ * values only where it edits a field, and files only among the siblings of the file it opened. A refused request gets an error naming why, and an action or ticket its answer.
  */
 export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handlers: FrameHandlers, send: (message: HostSend) => void) => {
   switch (request.kind) {
@@ -61,6 +63,13 @@ export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handl
       return void handlers.ticket(request.function, request.body).then(
         (ticket) => send({ kind: 'ticket.done', id: request.id, ok: true, ticket }),
         () => send({ kind: 'ticket.done', id: request.id, ok: false, problem: `${request.function} gave no ticket` }),
+      )
+    }
+    case 'file.read': {
+      if (!handlers.file) return send({ kind: 'file.done', id: request.id, ok: false, problem: 'The frame opened no file, so it has no siblings' })
+      return void handlers.file(request.name).then(
+        (content) => send({ kind: 'file.done', id: request.id, ok: true, content }),
+        () => send({ kind: 'file.done', id: request.id, ok: false, problem: `${request.name} could not be read` }),
       )
     }
   }

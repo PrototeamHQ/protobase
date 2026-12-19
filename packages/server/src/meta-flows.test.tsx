@@ -43,6 +43,15 @@ describe('served flows', () => {
   it('leaves out a flow whose call the caller may not make', () => {
     expect(served((name) => name === 'send-preview')).toEqual([])
   })
+
+  it("keeps a flow without the buttons of its dialog whose calls the caller may not make", () => {
+    const steps = [{ dialog: 'send_invoice', buttons: [{ label: 'Send a test', calls: [{ call: 'send-test', body: { to: '{{@form.to}}' } }] }] }, ...(flow.run?.kind === 'flow' ? flow.run.steps.slice(1) : [])]
+    const tested = { ...view, actions: [{ ...flow, run: { kind: 'flow' as const, steps } }] }
+    const dialogs = [pruneDialog(send, 'invoices', { models: { invoices }, permissions: {}, actions: () => new Set(), functions: () => true })!]
+    const run = (functions: (name: string) => boolean) => withServedFlows(tested, invoices, dialogs, functions).actions[0]?.run
+    expect(run(() => true)).toEqual({ kind: 'flow', steps })
+    expect(run((name) => name !== 'send-test')).toEqual({ kind: 'flow', steps: [{ dialog: 'send_invoice' }, ...steps.slice(1)] })
+  })
 })
 
 describe('opened dialogs', () => {
