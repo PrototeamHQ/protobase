@@ -23,8 +23,8 @@ const attachments = resource('attachments')
 const tasksView = view<typeof tasks>('tasks').title((r) => r.title).names({ singular: 'Task', plural: 'Tasks' })
 const attachmentsView = view<typeof attachments>('attachments').names({ singular: 'File', plural: 'Files' }).list((r) => ({ columns: [r.file, r.task_id] }))
 
-// Notes with a heading, a 300 px image beside them and raw HTML, which shows as text
-const notes = '# Release notes\n\nThe new **chart**:\n\n![Chart](shots/a.png)\n\n<script>parent.postMessage("ran", "*")</script>'
+// Notes with a heading, a 300 px image beside them and HTML, which draws sanitised, without its script
+const notes = '# Release notes\n\nThe new **chart**:\n\n![Chart](shots/a.png)\n\n<details><summary>Changes</summary><table><tr><td><b>Faster</b> charts</td></tr></table></details>\n\n<script>parent.postMessage("ran", "*")</script>'
 const markdown = (text: string) => `data:text/markdown;base64,${btoa(text)}`
 
 const rows = {
@@ -49,7 +49,7 @@ const Files = ({ path }: { path: string }) => {
   )
 }
 
-/** A Markdown file's link opens it rendered in the sandboxed frame, with the image beside it, as tall as its page; its raw HTML stays text. */
+/** A Markdown file's link opens it rendered in the sandboxed frame, with the image beside it, as tall as its page; the HTML in it draws sanitised. */
 export const OpenAMarkdownFile: StoryObj = {
   tags: ['play', 'sealed-frames'],
   render: () => <Files path="/attachments/1" />,
@@ -64,7 +64,8 @@ export const OpenAMarkdownFile: StoryObj = {
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
     const page = frame.getAttribute('srcdoc') ?? ''
     expect(page).toContain('<h1>Release notes</h1>')
-    expect(page).toContain('&lt;script&gt;')
+    expect(page).toContain('<td><b>Faster</b> charts</td>')
+    expect(page).not.toContain('postMessage("ran"')
     expect(page).toContain('src="data:image/png')
     await waitFor(() => expect(frame.getBoundingClientRect().height).toBeGreaterThan(300), { timeout: 10_000 })
   },

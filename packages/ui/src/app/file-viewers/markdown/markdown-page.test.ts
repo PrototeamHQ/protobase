@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { markdownPage } from './markdown-page'
 
@@ -10,7 +11,10 @@ describe('markdownPage', () => {
     expect(page).toContain('<img src="shots/a.png" alt="Chart" loading="lazy">')
   })
 
-  it('shows raw HTML as text', () => {
-    expect(markdownPage('<script>alert(1)</script>')).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+  it('draws the HTML in it as an HTML field does, dropping scripts', () => {
+    const page = markdownPage('Before\n\n<details><summary>More</summary><b>bold</b> <a href="https://example.com">site</a></details>\n\n<script>alert(1)</script><img src="x" onerror="alert(1)">')
+    expect(page).toContain('<b>bold</b> <a href="https://example.com" target="_blank" rel="noopener noreferrer nofollow">site</a>')
+    expect(page).toContain('<img src="x">')
+    expect(page).not.toMatch(/<script|onerror|alert/)
   })
 })
