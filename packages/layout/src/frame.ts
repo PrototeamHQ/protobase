@@ -22,7 +22,7 @@ export type FrameOptions = {
   actions?: string[]
   /** The API functions it may ask the host for a ticket from. */
   tickets?: string[]
-  /** The WebSocket paths of the app's API it may connect to with a ticket; it connects to nothing else. */
+  /** The API functions whose sockets it may connect to, with a ticket; it connects to nothing else. */
   sockets?: string[]
   /** Sandbox flags it needs besides scripts, such as `allow-pointer-lock` for a remote console. */
   sandbox?: FrameSandboxFlag[]
@@ -63,7 +63,7 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
   const problem =
     listProblem('actions', options.actions, (name) => name.trim() !== '', "['open_task']") ??
     listProblem('tickets', options.tickets, (name) => functionName.test(name), "['console_ticket']") ??
-    listProblem('sockets', options.sockets, (path) => path.startsWith('/') && !path.includes('?') && !path.includes('#'), "['/api/functions/console']") ??
+    listProblem('sockets', options.sockets, (name) => functionName.test(name), "['console']") ??
     listProblem('sandbox', options.sandbox, (flag) => (frameSandboxFlags as readonly string[]).includes(flag), `['${frameSandboxFlags[0]}']`)
   if (problem) return problem
   if ((options.sockets?.length ?? 0) > 0 && (options.tickets?.length ?? 0) === 0) return 'sockets connect with a ticket: name the function that gives one in tickets'

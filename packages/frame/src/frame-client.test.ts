@@ -11,7 +11,7 @@ const init: FrameInit = {
   size: { width: 800, compact: false },
   locale: 'en',
   form: { value: 'a', readOnly: false, invalid: false, dirty: false },
-  sockets: { '/api/functions/console': 'wss://app.test/api/functions/console' },
+  sockets: { console: 'wss://app.test/api/functions/console' },
 }
 
 // A host as the app is one: it answers `ready` from its frame's window with `init` and a port, and keeps the other end
@@ -84,6 +84,6 @@ describe('connect', () => {
     expect(frame.form?.dirty).toBe(true)
     await settled()
     expect(fake.received.at(-1)).toEqual({ kind: 'form.set', value: 'b' })
-    expect(() => frame.socket('/api/other', 't')).toThrow('not one of the frame\'s declared sockets')
+    expect(() => frame.socket('other', 't')).toThrow('not one of the frame\'s declared sockets')
   })
 })

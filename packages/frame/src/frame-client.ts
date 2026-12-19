@@ -32,16 +32,19 @@ export type FrameClient = {
   setValue: (value: unknown) => void
   /** Says whether the value it holds can be saved, and why not; Save waits for a valid one. */
   setValidity: (valid: boolean, message?: string) => void
-  /** Asks the host to run one of its declared actions, on the record around it or on the row `key` of a read or the list. */
-  runAction: (name: string, on?: { read?: string; key?: string; values?: Record<string, unknown> }) => Promise<ActionOutcome>
+  /**
+   * Asks the host to run one of its declared actions, on the record around it or on the row `key` of a read or the list,
+   * as its button would: asking the person first when it has a confirm, inputs or a dialog.
+   */
+  runAction: (name: string, on?: { read?: string; key?: string }) => Promise<ActionOutcome>
   /** Asks the host to go to an address of the app, or a URL, in a new tab when `newTab`. */
   navigate: (destination: FrameDestination, options?: { newTab?: boolean }) => void
   /** Takes the keyboard, as an editor surface does, or gives it back. */
   focus: (take: boolean) => void
   /** Asks the host for a ticket from one of its declared ticket functions, to connect one of its sockets with. */
   ticket: (fn: string, body?: Record<string, unknown>) => Promise<string>
-  /** Opens one of its declared sockets with a ticket, as the URL's `ticket` parameter. */
-  socket: (path: string, ticket: string, protocols?: string | string[]) => WebSocket
+  /** Opens the socket of one of its declared socket functions with a ticket, as the URL's `ticket` parameter. */
+  socket: (fn: string, ticket: string, protocols?: string | string[]) => WebSocket
 }
 
 /**
@@ -138,9 +141,9 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
       if (!answer.ok || answer.ticket === undefined) throw new Error(answer.problem ?? `The app gave no ticket from ${fn}`)
       return answer.ticket
     },
-    socket: (path, ticket, protocols) => {
-      const url = state.sockets?.[path]
-      if (url === undefined) throw new Error(`"${path}" is not one of the frame's declared sockets`)
+    socket: (fn, ticket, protocols) => {
+      const url = state.sockets?.[fn]
+      if (url === undefined) throw new Error(`"${fn}" is not one of the frame's declared sockets`)
       const address = new URL(url)
       address.searchParams.set('ticket', ticket)
       return new WebSocket(address, protocols)

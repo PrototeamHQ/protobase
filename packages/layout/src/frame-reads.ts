@@ -1,11 +1,7 @@
+import type { FrameRead } from './frame-spec'
 import type { BlockReads, LayoutValue } from './node'
 
-/**
- * One read a frame declares: records of `resource`, with its filter (AIP-160) and sort (AIP-132 entries), the fields
- * the frame draws and how many it reads at most. The host reads them with the page and passes the rows in; the frame
- * itself never fetches.
- */
-export type FrameRead = { resource: string; filter?: string; sort?: string[]; fields?: string[]; limit?: number }
+export type { FrameRead }
 
 const readName = /^[a-z][A-Za-z0-9_]*$/
 

@@ -48,7 +48,7 @@ export type FrameInit = {
   size: FrameSize
   locale: string
   form?: FrameForm
-  /** The WebSocket URL of each of the frame's declared sockets, by its path, to connect to with a ticket. */
+  /** The WebSocket URL of each of the frame's declared sockets, by its function's name, to connect to with a ticket. */
   sockets?: Record<string, string>
 }
 
@@ -75,7 +75,7 @@ export type FrameRequest =
   | { kind: 'height'; height: number }
   | { kind: 'form.set'; value: unknown }
   | { kind: 'form.validity'; valid: boolean; message?: string }
-  | { kind: 'action.run'; id: string; name: string; read?: string; key?: string; values?: Record<string, unknown> }
+  | { kind: 'action.run'; id: string; name: string; read?: string; key?: string }
   | ({ kind: 'navigate'; newTab: boolean } & FrameDestination)
   | { kind: 'focus'; take: boolean }
   | { kind: 'ticket'; id: string; function: string; body?: Record<string, unknown> }
@@ -100,7 +100,7 @@ const requestChecks: Record<FrameRequest['kind'], (data: Record<string, unknown>
   height: (data) => typeof data.height === 'number' && Number.isFinite(data.height) && data.height >= 0,
   'form.set': (data) => 'value' in data,
   'form.validity': (data) => typeof data.valid === 'boolean' && optionalText(data.message),
-  'action.run': (data) => text(data.id) && text(data.name) && (data.read === undefined || text(data.read)) && (data.key === undefined || text(data.key, 2000)) && (data.values === undefined || isObject(data.values)),
+  'action.run': (data) => text(data.id) && text(data.name) && (data.read === undefined || text(data.read)) && (data.key === undefined || text(data.key, 2000)),
   navigate: (data) => typeof data.newTab === 'boolean' && ((isObject(data.to) && typeof data.to.kind === 'string') || text(data.href, 8000)),
   focus: (data) => typeof data.take === 'boolean',
   ticket: (data) => text(data.id) && text(data.function) && (data.body === undefined || isObject(data.body)),

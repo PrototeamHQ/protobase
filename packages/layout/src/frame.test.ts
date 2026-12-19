@@ -21,7 +21,7 @@ const SpendMap = frame<{ title: string }>('SpendMap', {
 
 const page = (tree: LayoutNode): PageModel => ({ name: 'spend', title: 'Spend', tree })
 const actions: Record<string, string[]> = { invoices: ['remind'], subscriptions: ['cancel'] }
-const input = { models, actions: (resource: string) => new Set(actions[resource] ?? []), functions: new Set(['spend_map_image', 'console_ticket']) }
+const input = { models, actions: (resource: string) => new Set(actions[resource] ?? []), functions: new Set(['spend_map_image', 'console_ticket', 'console']) }
 const access = (models: Parameters<typeof prunePage>[2]['models']) => ({ models, permissions: {}, actions: () => new Set<string>(), functions: () => true })
 
 describe('frame', () => {
@@ -48,7 +48,7 @@ describe('frame', () => {
     expect(() => frame('Table', { bundle: './a.tsx' })).toThrow('is a built-in block')
     expect(() => frame('Map', { bundle: './a.css' })).toThrow('bundle must name its entry module')
     expect(() => frame('Map', { bundle: './a.tsx', reads: { 'Open tasks': { resource: 'tasks' } } })).toThrow('read "Open tasks" must be a name')
-    expect(() => frame('Map', { bundle: './a.tsx', sockets: ['/api/functions/console'] })).toThrow('sockets connect with a ticket')
+    expect(() => frame('Map', { bundle: './a.tsx', sockets: ['console'] })).toThrow('sockets connect with a ticket')
     expect(() => frame('Map', { bundle: './a.tsx', sandbox: ['allow-same-origin' as never] })).toThrow('sandbox must list names')
     expect(() => frame('Map', { bundle: './a.tsx', height: { min: 400, max: 300 } })).toThrow('height.max')
   })
@@ -68,7 +68,7 @@ describe('frame', () => {
     expect(pageProblems(page(Page({ title: 'Spend', children: SpendMap({ title: 'Open' }) })), input)).toEqual([])
     const Unknown = frame('Unknown', { bundle: './a.tsx', actions: ['archive'] })
     expect(pageProblems(page(Page({ title: 'x', children: Unknown({}) })), input)).toEqual(['<Page> › <Unknown>: frame action "archive" is no action of a record it can act on: it has no record around it and no reads'])
-    const OfRecord = frame('OfRecord', { bundle: './a.tsx', needs: 'record', actions: ['cancel'], tickets: ['console_ticket', 'nope'], sockets: ['/api/functions/console'] })
+    const OfRecord = frame('OfRecord', { bundle: './a.tsx', needs: 'record', actions: ['cancel'], tickets: ['console_ticket', 'nope'], sockets: ['console'] })
     expect(pageProblems(page(Page({ title: 'x', children: OfRecord({}) })), input)).toEqual(['<Page> › <OfRecord>: <OfRecord> is a frame of a record, so it needs a record around it'])
     expect(pageProblems(page(Page({ title: 'x', children: RecordCard({ resource: 'subscriptions', children: OfRecord({}) }) })), input)).toEqual(['<Page> › <RecordCard resource="subscriptions"> › <OfRecord>: frame ticket "nope" is no API function of the app'])
     const OfList = frame('OfList', { bundle: './a.tsx', needs: 'list' })

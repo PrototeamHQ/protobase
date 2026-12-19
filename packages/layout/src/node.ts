@@ -1,5 +1,4 @@
-import type { FrameRead } from './frame-reads'
-import type { FrameSpec } from './frame-spec'
+import type { FrameRead, FrameSpec } from './frame-spec'
 
 /** A static value a layout prop may hold: what survives `JSON.stringify` unchanged, plus elements (also plain data). */
 export type LayoutValue = string | number | boolean | null | LayoutValue[] | { [key: string]: LayoutValue }

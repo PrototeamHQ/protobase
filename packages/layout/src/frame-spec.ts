@@ -1,4 +1,11 @@
 /**
+ * One read a frame declares: records of `resource`, with its filter (AIP-160) and sort (AIP-132 entries), the fields
+ * the frame draws and how many it reads at most. The host reads them with the page and passes the rows in; the frame
+ * itself never fetches.
+ */
+export type FrameRead = { resource: string; filter?: string; sort?: string[]; fields?: string[]; limit?: number }
+
+/**
  * What a frame element needs around it: nothing (`page`), the record it sits in (`record`), the list a list display
  * draws (`list`), the value of the field it edits (`form`) or the file a viewer opens (`file`).
  */
@@ -29,7 +36,7 @@ export type FrameSpec = {
   actions?: string[]
   /** The API functions it may ask the host for a ticket from, which authenticates one of its `sockets`. */
   tickets?: string[]
-  /** The WebSocket paths of the app's API it may connect to, such as `/api/functions/console`; none without them. */
+  /** The API functions whose sockets it may connect to (`/api/functions/<name>`), with a ticket; none without them. */
   sockets?: string[]
   sandbox?: FrameSandboxFlag[]
   height: FrameHeight
