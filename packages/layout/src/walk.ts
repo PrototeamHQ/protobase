@@ -1,4 +1,5 @@
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
+import { formInputTypes } from './form-input-types'
 import { selectOf } from './select-blocks'
 
 /**
@@ -22,10 +23,10 @@ export type ListFrame = { resource?: string; items: boolean; block: string }
 export type Scope = { stack: readonly Frame[]; root?: string; list?: ListFrame; form?: FormScope }
 
 /**
- * In a dialog or a create page: the names of its inputs, which `@form.<name>` reads, a create page's being its fields,
- * and of its function reads, which `@data.<name>` reads.
+ * In a dialog, a create page or a page's `Form` (`page`): the names of its inputs, which `@form.<name>` reads, a create
+ * page's being its fields, and of its function reads and a form's answer, which `@data.<name>` reads.
  */
-export type FormScope = { inputs: ReadonlySet<string>; data: ReadonlySet<string> }
+export type FormScope = { inputs: ReadonlySet<string>; data: ReadonlySet<string>; page?: true }
 
 export const pageScope: Scope = { stack: [] }
 
@@ -34,6 +35,24 @@ export const innermost = (scope: Scope): Frame | undefined => scope.stack.at(-1)
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
+// A page's form: the names of its inputs, and of its function reads and its answer, from anywhere inside it
+const pageFormScope = (node: LayoutNode): FormScope => {
+  const inputs = new Set<string>()
+  const data = new Set<string>([typeof node.props.answer === 'string' ? node.props.answer : 'answer'])
+  const visit = (at: LayoutNode) => {
+    for (const child of at.children) {
+      if (!isLayoutNode(child)) continue
+      if (!child.custom && typeof child.props.name === 'string') {
+        if (formInputTypes.has(child.type)) inputs.add(child.props.name)
+        if (child.type === 'FunctionData') data.add(child.props.name)
+      }
+      visit(child)
+    }
+  }
+  visit(node)
+  return { inputs, data, page: true }
+}
+
 // A record pushed ends the list around it: a RecordRepeater inside it would draw another list's records
 const pushed = (scope: Scope, frame: Frame): Scope => ({ stack: [...scope.stack, frame], ...(scope.root !== undefined && { root: scope.root }), ...(scope.form && { form: scope.form }) })
 
@@ -41,7 +60,7 @@ const listed = (scope: Scope, list: ListFrame): Scope => ({ ...scope, list })
 
 /**
  * The scope of an element's children: a `RecordCard` and a `LinkedRecord` push their record, a block or custom
- * component with `select` the row chosen, a `FunctionData` its answer, a `CardRow` each of its rows, a `RecordRepeater` each record or item of the list around it; a list context puts its list around them.
+ * component with `select` the row chosen, a page's `Form` the names of its inputs and answer, a `FunctionData` its answer, a `CardRow` each of its rows, a `RecordRepeater` each record or item of the list around it; a list context puts its list around them.
  */
 export const childScope = (node: LayoutNode, scope: Scope): Scope => {
   const block = label(node)
@@ -60,9 +79,12 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
       return listed(scope, { resource: text(node.props.reference), items: false, block })
     case 'FieldItems':
       return listed(scope, { items: true, block })
+    case 'Form':
+      return { ...scope, form: pageFormScope(node) }
     case 'FunctionData':
     case 'FileInput':
     case 'Connect':
+    case 'Answered':
       return pushed(scope, { repeated: false, item: true, answer: true, block })
     case 'ShownFile':
       if (scope.list?.items !== false) return scope

@@ -230,8 +230,14 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'Call':
     case 'LogStream':
       return access.functions?.(String(node.props.function)) ? node : null
+    // A form only for who may call its function, or create the records it makes
+    case 'Form':
+      if (node.props.call !== undefined) return access.functions?.(String(node.props.call)) ? node : null
+      return access.permissions[String(node.props.create)]?.create ? node : null
     // Defaults the caller may not read leave the fields as the record's own defaults have them
     case 'CreatePage': {
+      // A form that posts to a function the caller may not call has nothing to send
+      if (node.props.call !== undefined && !access.functions?.(String(node.props.call))) return null
       if (node.props.defaults === undefined || access.functions?.(String(node.props.defaults))) return node
       const { defaults: _defaults, defaultsQuery: _query, ...props } = node.props
       return { ...node, props }

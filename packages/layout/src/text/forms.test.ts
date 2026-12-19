@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as pageForm from '../page-form'
 import * as built from '../blocks'
 import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
@@ -140,6 +141,8 @@ const samples: Record<string, LayoutNode> = {
   Step: create.Step({ name: 'who', label: 'Who', children: text }),
   FileInput: create.FileInput({ name: 'sheet', function: 'read-sheet', label: 'Sheet', children: text }),
   Connect: create.Connect({ name: 'code', function: 'install-url', label: 'Connect the code host', children: text }),
+  Form: pageForm.Form({ submit: 'Add', call: 'add-user', children: Input({ name: 'email', label: 'Email', type: 'email' }) }),
+  Answered: pageForm.Answered({ title: 'Added', children: text }),
   CreateCount: create.CreateCount({ name: 'count', label: 'How many', max: 20 }),
   Created: create.Created({ title: 'Machine created', children: text }),
   FocusPage: FocusPage({ label: 'Review', children: text }),

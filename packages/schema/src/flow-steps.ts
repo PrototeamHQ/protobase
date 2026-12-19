@@ -25,9 +25,11 @@ export const stepPaths = (step: FlowStep) => {
 
 const stepShape = "a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"
 
-// A go step's URL that starts with fixed text is an `https:` or `mailto:` one; a place in the app is written as an address. One that
-// starts with a slot is known only as the flow goes, which checks it then.
-const goError = (go: unknown, newTab: unknown) => {
+/**
+ * Why a go step's `go` cannot be used: a URL that starts with fixed text is an `https:` or `mailto:` one, and a place in
+ * the app is written as an address. One that starts with a slot is known only as the flow goes, which checks it then.
+ */
+export const goError = (go: unknown, newTab: unknown) => {
   if (newTab !== undefined && typeof newTab !== 'boolean') return '"newTab" is true or false'
   if (isObject(go)) return typeof go.kind === 'string' ? undefined : "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
   if (typeof go !== 'string' || go === '') return "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"

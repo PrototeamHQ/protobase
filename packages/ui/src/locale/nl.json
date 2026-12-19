@@ -828,7 +828,8 @@
     "defaultsNotRead": "Standaardwaarden niet gelezen",
     "created": "{count, plural, one {{noun} aangemaakt} other {# {collection} aangemaakt}}",
     "open": "{title} openen",
-    "createdLinks": "Aangemaakt"
+    "createdLinks": "Aangemaakt",
+    "sent": "Klaar"
   },
   "app/delete": {
     "confirmTitle": "{title} verwijderen?",

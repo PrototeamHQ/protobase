@@ -66,6 +66,8 @@ export type FlowFormHandle = {
   busy: boolean
   check: () => boolean
   fail: (errors: FormError[]) => void
+  /** Keeps an answer under its name, which `@data.<name>` reads, such as what a page's form was answered. */
+  answer: (name: string, answer: unknown) => void
 }
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. */
@@ -125,6 +127,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
       return refused.length === 0
     },
     fail: (failed) => setSources((current) => ({ ...current, call: failed })),
+    answer: answered,
   }
   return <FlowFormContext.Provider value={form}>{children(handle)}</FlowFormContext.Provider>
 }

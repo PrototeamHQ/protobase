@@ -7,7 +7,7 @@ import { focusNoticeLevels, focusZones } from './focus'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -245,7 +245,7 @@ const specs: Record<string, BlockSpec> = {
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
   Dialog: { children: true, props: { title: required('shown'), description: optional('shown') } },
-  CreatePage: { children: true, props: { title: optional('shown'), submit: optional('shown'), defaults: optional('text'), defaultsQuery: optional('query') } },
+  CreatePage: { children: true, props: { title: optional('shown'), submit: optional('shown'), defaults: optional('text'), defaultsQuery: optional('query'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown') } },
   CreateCount: { children: false, props: { name: required('text'), label: required('shown'), max: required('integer'), numbered: optional('texts'), help: optional('shown') } },
   Created: { children: true, props: { title: optional('shown') } },
@@ -261,6 +261,12 @@ const specs: Record<string, BlockSpec> = {
   TypedConfirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
   Checklist: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), choices: required('formChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
   Errors: { children: false, props: {} },
+  // A page's form, which takes a dialog's inputs, and what it shows once it is sent
+  Form: {
+    children: true,
+    props: { submit: required('shown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean') },
+  },
+  Answered: { children: true, props: { title: optional('shown') } },
 }
 
 // Every built-in element takes Tailwind classes for its outer element.
@@ -345,6 +351,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   pageWidth: oneOf(pageWidths),
   textAs: oneOf(textTags),
   address: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.kind === 'string', "an address, such as { kind: 'list', resource: 'orders' }"],
+  go: [(value) => typeof value === 'string' || (isObject(value) && !isLayoutNode(value) && typeof value.kind === 'string'), "an https: or mailto: URL, or an address, such as { kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' }"],
   toolCalls: [isToolCalls, "tool calls, such as { resource: 'tool_calls', name: 'tool', time: 'called_at', status: 'status' }, also taking filter, input, result and error"],
   locales: [(value) => typeof value === 'string' || (Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string')), "a locale or a list of them, such as 'nl-NL'"],
   intlOptions: [

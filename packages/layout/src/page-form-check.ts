@@ -1,0 +1,37 @@
+import type { ResourceModel } from '@protobase/schema'
+import { goError } from '@protobase/schema/internal'
+import { formAnswerName } from './page-form'
+import type { LayoutNode } from './node'
+import { childScope, type Scope } from './walk'
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * What is wrong with a page's `Form`: it calls a function or creates records, one of the two; a function the app does
+ * not have; a resource it does not have, or a body of fields it does not have, or none; an `each` that names no input
+ * of the form, or comes without `create`; and a `go` that is no address or `https:` or `mailto:` URL.
+ */
+export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, functions }: { models: Record<string, ResourceModel>; functions?: ReadonlySet<string> }): string[] => {
+  const { call, create, body, each, go, newTab } = node.props
+  if ((call === undefined) === (create === undefined)) return ['a <Form> either calls a function (call) or creates records (create): give one of them']
+  const problems: string[] = []
+  // What its own inputs are named, as the elements inside it read them
+  const own = childScope(node, scope).form
+  if (call !== undefined) {
+    if (functions && !functions.has(String(call))) problems.push(`no function "${call}"; add functions/${call}.ts`)
+    if (each !== undefined) problems.push('each goes with create, one record for each item; a call sends its body once')
+  }
+  if (create !== undefined) {
+    const target = models[String(create)]
+    if (!target) problems.push(`create: unknown resource "${create}"`)
+    else if (isObject(body)) problems.push(...Object.keys(body).filter((field) => !Object.hasOwn(target.fields, field)).map((field) => `body: "${field}" is no field of ${target.name}`))
+    if (body === undefined) problems.push('create takes a body: the fields of the records it makes')
+    if (each !== undefined && !own?.inputs.has(String(each))) problems.push(`each: "${each}" names no input of the form`)
+  }
+  if (go !== undefined) {
+    const error = goError(go, newTab)
+    if (error) problems.push(`go: ${error}`)
+  }
+  if (own?.inputs.has(formAnswerName(node))) problems.push(`its answer "${formAnswerName(node)}" takes the name of an input; name it apart with answer`)
+  return problems
+}
