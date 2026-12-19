@@ -3,6 +3,7 @@ import { useQueries } from '@tanstack/react-query'
 import { fillComponentReads, filterText, maxPerPage, planReadId, readsOf, selectOf, sortText, type LayoutNode, type LayoutValue } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useClient } from '../../data/api-provider'
+import { listEveryPage } from '../../data/list-every-page'
 import { keys } from '../../data/query-keys'
 import type { RouteTarget } from '../../primitives/route-link'
 import { useAdminMeta } from '../meta-gate'
@@ -71,10 +72,12 @@ export const useElementReads = (node: LayoutNode, at: string | undefined): Compo
       const sort = sortText(prop(node, reads.sort)) ?? ''
       const limit = prop(node, reads.limit)
       const pageSize = typeof limit === 'number' ? limit : maxPerPage
+      const all = prop(node, reads.all) === true
+      const params = { filter: filter || undefined, orderBy: sort || undefined, pageSize }
       return {
         enabled: planned[index] === undefined,
-        queryKey: keys.list(model.name, filter, sort, pageSize, ''),
-        queryFn: () => client.list(model.name, { filter: filter || undefined, orderBy: sort || undefined, pageSize }),
+        queryKey: [...keys.list(model.name, filter, sort, pageSize, ''), ...(all ? ['all'] : [])],
+        queryFn: () => (all ? listEveryPage(client, model.name, params) : client.list(model.name, params)),
       }
     }),
   })

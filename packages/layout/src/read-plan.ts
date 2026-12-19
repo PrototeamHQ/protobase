@@ -27,6 +27,8 @@ export type PlanRead = {
   orderBy?: string
   /** As the list's `page_size`, or an aggregate's `limit`; the API's default without one. */
   pageSize?: number
+  /** Whether it holds every record it finds, read page after page of `pageSize`, rather than the first page. */
+  all?: true
   /** As `limit_per=<field>:<count>`: the first `count` records per value of `field`, one page per record around it. */
   limitPer?: { field: string; count: number }
   /** An aggregate's `group_by` fields; what it computes per group comes from its block, such as a `Chart`'s `sum`. */
