@@ -1751,7 +1751,7 @@
     "timelineNow": "nu",
     "timelinePoint": "Wijs een balk aan om de tijden te zien.",
     "noDialog": "Het venster {name} ontbreekt.",
-    "goRefused": "Het zou naar een plek gaan die geen https:-adres of pagina van de app is, dus het ging er niet heen.",
+    "goRefused": "Het zou naar een plek gaan die geen https:- of mailto:-adres of pagina van de app is, dus het ging er niet heen.",
     "readFailed": "Kon {name} niet laden",
     "copy": "Kopiëren",
     "copied": "Gekopieerd",

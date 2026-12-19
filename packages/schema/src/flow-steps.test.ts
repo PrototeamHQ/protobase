@@ -34,8 +34,8 @@ describe('flow actions', () => {
 
   it('refuses a go step that is not last, a fixed URL that is no https: one, and an answer no named call before it gives', () => {
     expect(flowStepErrors([{ go: 'https://example.com' }, { call: 'f' }])).toEqual(['step 1: a go step ends the flow, so it comes last'])
-    expect(flowStepErrors([{ go: 'javascript:alert(1)' }])).toEqual([`step 1: go "javascript:alert(1)" is no https: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`])
-    expect(flowStepErrors([{ go: '/orders' }])[0]).toContain('is no https: URL')
+    expect(flowStepErrors([{ go: 'javascript:alert(1)' }])).toEqual([`step 1: go "javascript:alert(1)" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`])
+    expect(flowStepErrors([{ go: '/orders' }])[0]).toContain('is no https: or mailto: URL')
     expect(flowStepErrors([{ go: 'https://example.com', newTab: 'yes' } as never])).toEqual(['step 1: "newTab" is true or false'])
     expect(flowStepErrors([{ go: 'https://example.com', body: {} } as never])).toEqual(["step 1: a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"])
     expect(flowStepErrors([{ call: 'f' }, { go: '{{@data.signin.url}}' }])).toEqual(['step 2: "{{@data.signin.url}}" reads a dialog or a named call, and neither comes before this step'])
@@ -55,6 +55,17 @@ describe('flow actions', () => {
     expect(goTarget('https://pay.example/c?x=1')).toEqual({ url: 'https://pay.example/c?x=1' })
     expect(goTarget('/orders/7?tab=lines#a')).toEqual({ path: '/orders/7?tab=lines#a' })
     for (const refused of ['http://pay.example', 'javascript:alert(1)', '//evil.example/x', '/\\evil.example', 'mailto:a@b.example', '', 7, undefined]) expect(goTarget(refused)).toBeUndefined()
+  })
+
+  it("goes to a mailto: URL too for a flow's go step, its slots percent-encoded as an https: one's, and to no other scheme", () => {
+    const go = goText('mailto:{{email}}?subject=Invoice%20{{number}}', (path) => ({ email: 'ann@shop.example', number: 'INV 7&8' })[path])
+    expect(go).toBe('mailto:ann%40shop.example?subject=Invoice%20INV%207%268')
+    expect(goTarget(go, { mail: true })).toEqual({ url: go })
+    expect(goTarget('https://pay.example/c', { mail: true })).toEqual({ url: 'https://pay.example/c' })
+    expect(goTarget(go)).toBeUndefined()
+    for (const refused of ['tel:+3112345678', 'sms:+3112345678', 'javascript:alert(1)', 'http://pay.example', 'data:text/html,x']) expect(goTarget(refused, { mail: true })).toBeUndefined()
+    expect(flowStepErrors([{ go: 'mailto:{{email}}' }])).toEqual([])
+    expect(flowStepErrors([{ go: 'tel:{{phone}}' }])[0]).toContain('is no https: or mailto: URL')
   })
 
   it('fills a body: a whole slot keeps its type, a slot without a value leaves its key out, text is filled as text', () => {

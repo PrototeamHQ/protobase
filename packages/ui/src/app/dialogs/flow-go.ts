@@ -8,7 +8,7 @@ const newTab = (href: string) => window.open(href, '_blank', 'noopener,noreferre
 
 /**
  * Goes where a flow's go step says, its slots read through `lookup`: an address in the app, or a URL that turns out an
- * `https:` one, left for in place, or a path of the app, which the router follows; with `newTab`, in a new tab. Any
+ * `https:` or `mailto:` one, left for in place, or a path of the app, which the router follows; with `newTab`, in a new tab. Any
  * other place, such as a `javascript:` URL a call answered, is refused with an error and nothing opens.
  */
 export const useFlowGo = () => {
@@ -20,7 +20,7 @@ export const useFlowGo = () => {
       else go(to)
       return
     }
-    const target = goTarget(goText(step.go, lookup))
+    const target = goTarget(goText(step.go, lookup), { mail: true })
     if (!target) throw new Error(text('goRefused'))
     if ('path' in target) {
       if (step.newTab) newTab(target.path)

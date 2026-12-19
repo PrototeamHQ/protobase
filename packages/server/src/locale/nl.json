@@ -52,7 +52,7 @@
     "noSuchDialog": "{name} is geen dialoog van deze actie",
     "answerDefault": "Beantwoord {label}: de standaardwaarde komt uit het record of een lezing",
     "refusedAnswers": "Sommige antwoorden worden geweigerd",
-    "goRefused": "De flow zou naar een plek gaan die geen https:-URL of pad van de app is, dus gaat hij er niet heen",
+    "goRefused": "De flow zou naar een plek gaan die geen https:- of mailto:-URL of pad van de app is, dus gaat hij er niet heen",
     "choices": "Keuzes: {choices}.",
     "choicesLater": "De keuzes komen uit een lezing van de antwoorden ervoor; run_action toetst het antwoord eraan.",
     "readDefault": "De standaardwaarde, {value}, komt uit het record of een lezing: geef die door, of een andere waarde.",
