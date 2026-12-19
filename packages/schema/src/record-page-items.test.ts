@@ -17,7 +17,7 @@ describe('view.recordPage', () => {
       el('RecordColumns', {}, [
         el('RecordSidebar', {}, [el('RecordSummary'), el('RecordActions')]),
         el('RecordMain', {}, [
-          el('RecordTabs', {}, [el('RecordTab', { title: 'Issue' }, [el('Section', { title: 'Issue', fields: ['title', 'state'] })]), el('RecordTab', { title: 'Notes' }, [el('Section', { title: 'Notes', fields: ['notes'] })])]),
+          el('RecordTabs', {}, [el('RecordTab', { title: 'Issue' }, [el('RecordSection', { title: 'Issue', fields: ['title', 'state'] })]), el('RecordTab', { title: 'Notes' }, [el('RecordSection', { title: 'Notes', fields: ['notes'] })])]),
           el('SidebarFields', { fields: ['state'] }),
           el('History', { limit: 5 }),
         ]),
@@ -42,7 +42,7 @@ describe('view.recordPage', () => {
     const main = (...children: BlockElementModel[]) => el('RecordPage', {}, [el('RecordMain', {}, children)])
     expect(() => view<typeof tickets>('tickets').layout((r) => [l.section('Issue', [r.title])]).recordPage(main(el('History'))).toModel()).toThrow('go either in .layout(...) or in recordPage')
     expect(() => view<typeof tickets>('tickets').recordPage(el('RecordPage', {}, [el('History')])).toModel()).toThrow('View "tickets" recordPage › <RecordPage> › <History>: <History> is one of the record\'s items, which sit in the RecordMain')
-    expect(() => view<typeof tickets>('tickets').recordPage(main(el('RecordTitle'))).toModel()).toThrow('a RecordMain holds the record\'s items, such as Section, Related and RecordTabs, not <RecordTitle>')
+    expect(() => view<typeof tickets>('tickets').recordPage(main(el('RecordTitle'))).toModel()).toThrow('a RecordMain holds the record\'s items, such as RecordSection, Related and RecordTabs, not <RecordTitle>')
     expect(() => view<typeof tickets>('tickets').recordPage(main(el('RecordTab', { title: 'A' }))).toModel()).toThrow('a RecordTab sits in a RecordTabs')
   })
 })
