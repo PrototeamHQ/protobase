@@ -1,23 +1,31 @@
 import { text } from './messages'
 import type { FormError } from './form-errors'
 
-/** What a drawn input asks for, as the form checks it before the flow goes on. */
-export type InputRule = { label: string; required: boolean; type?: 'text' | 'email' | 'number' }
+/**
+ * What a drawn input asks for, as the form checks it before the flow goes on: `matches` the text a `TypedConfirm`
+ * takes, and `every` the ids a `Checklist` with `all` must hold.
+ */
+export type InputRule = { label: string; required: boolean; type?: 'text' | 'email' | 'number'; matches?: string; every?: readonly (string | number)[] }
 
-const isEmpty = (value: unknown) => value === undefined || value === null || value === ''
+const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+
+const ids = (value: unknown) => new Set(Array.isArray(value) ? value.map(String) : [])
 
 // One address, as the browser's own email input takes it
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
- * The answers the browser refuses, each under its input: a required one left empty (`required`), and one that is no
- * email address (`invalid-email`) or number (`invalid-number`) for its type. The app's `errors.<code>` texts word them
- * over the built-in words, with the input's `label`.
+ * The answers the browser refuses, each under its input: a required one left empty (`required`), one that is no
+ * email address (`invalid-email`) or number (`invalid-number`) for its type, a typed confirmation that is not its text
+ * (`not-typed`, with that `text`), and a checklist that must be ticked in full with a box left (`not-all-ticked`). The
+ * app's `errors.<code>` texts word them over the built-in words, with the input's `label`.
  */
 export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: Readonly<Record<string, unknown>>): FormError[] =>
   [...rules].flatMap(([field, rule]): FormError[] => {
     const value = values[field]
     const params = { label: rule.label }
+    if (rule.matches !== undefined) return String(value ?? '').trim() === rule.matches ? [] : [{ field, code: 'not-typed', params: { ...params, text: rule.matches }, message: text('inputNotTyped', { text: rule.matches }) }]
+    if (rule.every && rule.every.some((id) => !ids(value).has(String(id)))) return [{ field, code: 'not-all-ticked', params, message: text('inputNotAllTicked') }]
     if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: text('inputRequired', params) }] : []
     if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: text('inputEmail') }]
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]

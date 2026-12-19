@@ -23,11 +23,18 @@ type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean;
 export type InputProps = InputBase & { type?: 'text' | 'email' | 'number' }
 
 /**
- * One of `choices`: a constant list, or one slot holding a list of them, such as `"{{senders}}"`. A text choice, such as
- * an address in a list of them, is its own `id` and `name`.
+ * Choices an API function answers, as a list of choices: `GET /api/functions/<function>` with `query`, its slots filled
+ * where the input draws, read again when a value in it changes. With `search`, the input has a search box, whose text
+ * the function gets as that query parameter, read again as the person types.
+ */
+export type FunctionChoices = { function: string; query?: Record<string, string | number | boolean | null>; search?: string }
+
+/**
+ * One of `choices`: a constant list, one slot holding a list of them, such as `"{{senders}}"`, or, for a `Select`, the
+ * list an API function answers. A text choice, such as an address in a list of them, is its own `id` and `name`.
  */
 export type ChoiceInputProps = InputBase & {
-  choices: Array<FormChoice | string> | string
+  choices: Array<FormChoice | string> | string | FunctionChoices
   /**
    * The value it shows from a read, such as `"{{from}}"`, which is no form value of its own: `@form.<name>` stays empty
    * until another is chosen. A value that is none of the choices is offered first.
@@ -44,7 +51,22 @@ export type ChoiceInputProps = InputBase & {
  */
 export type FunctionDataProps = { name: string; function: string; query?: Record<string, string | number | boolean | null>; children?: LayoutChildren }
 
+/**
+ * A box to type `value` into, such as the name of what a flow deletes, which it refuses until what is typed is that
+ * text: a confirmation that the person means this one.
+ */
+export type TypedConfirmProps = Omit<InputBase, 'defaultValue'> & { value: string }
+
+/**
+ * A box to tick for each of `choices`, a constant list or one slot holding one, its form value the list of the ids
+ * ticked, its `defaultValue` the ids ticked to start with, as a list or one slot holding one. `required` refuses it with
+ * none ticked, and `all` until every box is: a sign-off that covers each detail.
+ */
+export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<FormChoice | string> | string; all?: boolean; defaultValue?: Array<string | number> | string }
+
 export const Input = defineBlock<InputProps & Styled>('Input', false)
+export const TypedConfirm = defineBlock<TypedConfirmProps & Styled>('TypedConfirm', false)
+export const Checklist = defineBlock<ChecklistProps & Styled>('Checklist', false)
 export const Select = defineBlock<ChoiceInputProps & Styled>('Select', false)
 export const Segmented = defineBlock<ChoiceInputProps & Styled>('Segmented', false)
 export const FunctionData = defineBlock<FunctionDataProps & Styled>('FunctionData', false)
@@ -61,8 +83,14 @@ export const formChoices = (value: unknown): FormChoice[] =>
       })
     : []
 
+/** The function a `Select`'s choices come from, when they do. */
+export const functionChoicesOf = (node: LayoutNode): FunctionChoices | undefined => {
+  const choices = node.props.choices
+  return !node.custom && node.type === 'Select' && typeof choices === 'object' && choices !== null && !Array.isArray(choices) ? (choices as unknown as FunctionChoices) : undefined
+}
+
 /** The blocks that ask for a value, by the name `@form` reads it under. */
-export const formInputTypes = new Set(['Input', 'Select', 'Segmented'])
+export const formInputTypes = new Set(['Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
 
 /** The blocks only a dialog takes. */
 export const dialogOnlyTypes = new Set(['Dialog', 'FunctionData', 'Errors', ...formInputTypes])

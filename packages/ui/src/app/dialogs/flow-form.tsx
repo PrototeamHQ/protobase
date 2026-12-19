@@ -127,8 +127,13 @@ export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => 
   const form = useFlowForm()
   if (!form) throw new Error(`The input "${name}" draws only in a dialog`)
   const { register } = form
-  const { fallback, label, required, type } = input
-  useLayoutEffect(() => register(name, { fallback, label, required, ...(type && { type }) }), [register, name, fallback, label, required, type])
+  const { fallback, label, required, type, matches, every } = input
+  // The ids a checklist must hold, by their text, so a new list of the same ones registers nothing new
+  const all = every === undefined ? undefined : JSON.stringify(every)
+  useLayoutEffect(
+    () => register(name, { fallback, label, required, ...(type && { type }), ...(matches !== undefined && { matches }), ...(all !== undefined && { every: JSON.parse(all) as Array<string | number> }) }),
+    [register, name, fallback, label, required, type, matches, all],
+  )
   return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [] }
 }
 

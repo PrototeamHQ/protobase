@@ -20,7 +20,7 @@ import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
 import { pruneDiffNotes } from './diff-notes'
-import { treeScope } from './form-inputs'
+import { functionChoicesOf, treeScope } from './form-inputs'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 
@@ -177,6 +177,11 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A function read only for who may call it, with what draws its answer
     case 'FunctionData':
       return access.functions?.(String(node.props.function)) ? node : null
+    // Choices a function answers only for who may call it
+    case 'Select': {
+      const called = functionChoicesOf(node)?.function
+      return called === undefined || access.functions?.(called) ? node : null
+    }
     case 'Link':
       return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in

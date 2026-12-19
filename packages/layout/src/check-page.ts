@@ -22,7 +22,7 @@ import { diffNotesOf, diffNotesProblems } from './diff-notes'
 import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
-import { treeScope } from './form-inputs'
+import { functionChoicesOf, treeScope } from './form-inputs'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
 
 export type PageCheckInput = {
@@ -187,6 +187,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'FunctionData':
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
+    case 'Select': {
+      const called = functionChoicesOf(node)?.function
+      if (functions && called !== undefined && !functions.has(called)) problems.push(`choices: no function "${called}"; add functions/${called}.ts`)
+      break
+    }
     case 'Link':
       if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
       break

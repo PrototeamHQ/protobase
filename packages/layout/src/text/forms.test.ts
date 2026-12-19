@@ -7,7 +7,7 @@ import { Diff } from '../diff'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
-import { Errors, FunctionData, Input, Segmented, Select } from '../form-inputs'
+import { Checklist, Errors, FunctionData, Input, Segmented, Select, TypedConfirm } from '../form-inputs'
 import * as fields from '../inline-fields'
 import type { LayoutNode } from '../node'
 import { Trans } from '../translations'
@@ -85,6 +85,8 @@ const samples: Record<string, LayoutNode> = {
   Select: Select({ name: 'from', label: 'From', choices: [{ id: 'a', name: 'A' }], defaultValue: 'a' }),
   Segmented: Segmented({ name: 'signature', label: 'Signature', choices: '{{choices}}' }),
   Errors: Errors({}),
+  TypedConfirm: TypedConfirm({ name: 'confirm', label: 'Type the app’s name', value: 'shop' }),
+  Checklist: Checklist({ name: 'checked', label: 'Confirm each', choices: ['Tests pass', 'Docs updated'], defaultValue: ['Tests pass'] }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of

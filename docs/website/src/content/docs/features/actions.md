@@ -9,6 +9,8 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Actions that send from someone's mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox): An action that sends from the person's own mailbox offers to connect it right in its dialog while none is linked or its link expired.
 - [Dialogs](/reference/dialogs/#dialogs): A dialog is a JSX layout the server serves, with inputs checked in the browser, a live preview from an API function and errors in the app's own words, so an action asks and shows without UI code.
 - [Flows](/reference/dialogs/#flows): A button opens dialogs and calls API functions in turn, with what the dialogs showed and what was chosen in them.
+- [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
+- [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
 - [Conditional and bulk actions](/reference/ui-config/#where-an-action-applies): Actions show, or show disabled with a reason, only where a condition holds, and run on several selected rows at once.
 - [Signing several records off](/reference/blocks/#signing-several-records-off): An action can sign several records off at once, after a checklist.
 - [Views per role](/reference/ui-config/#actions-and-views-per-role): Each role can get its own view of a resource, with other columns, filters, layout and actions.

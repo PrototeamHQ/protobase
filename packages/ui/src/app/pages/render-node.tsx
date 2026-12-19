@@ -62,7 +62,7 @@ import { DialogBlock } from '../dialogs/dialog-block'
 import { ErrorsBlock } from '../dialogs/errors-block'
 import { useFormScope } from '../dialogs/flow-form'
 import { FunctionDataBlock } from '../dialogs/function-data-block'
-import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
+import { ChecklistBlock, InputBlock, SegmentedBlock, SelectBlock, TypedConfirmBlock } from '../dialogs/input-blocks'
 
 const blocks: Record<string, ComponentType<BlockProps>> = {
   Page: PageBlock,
@@ -128,11 +128,13 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Input: InputBlock,
   Select: SelectBlock,
   Segmented: SegmentedBlock,
+  TypedConfirm: TypedConfirmBlock,
+  Checklist: ChecklistBlock,
   Errors: ErrorsBlock,
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist', 'Errors'])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }
