@@ -8,6 +8,7 @@ import { builtInIndexIssues } from './built-in-models'
 import { checkResource } from './check'
 import { fileIndexIssues, indexIssues } from './index-issues'
 import { formatIssue, loadDoctorProject, unplannedNotes } from './project'
+import { frameNotes } from './frame-notes'
 import { lookupIssues } from './lookup-issues'
 import { lookupReadModels } from './lookup-models'
 import { readShapes } from './read-shapes'
@@ -46,6 +47,7 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   const issues = [...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)
+  for (const note of frameNotes(project)) out(note)
   const errors = issues.filter((i) => i.severity === 'error').length
   // Only a project that passes the checks above can be built as the server builds it; a refusal ends the run with the
   // server's own message. These checks are of the app `serve` runs, from the project's own config, not of `--config`:
