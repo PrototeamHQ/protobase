@@ -113,7 +113,7 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   const standard = <LoadedRecord key={record.isPlaceholderData ? 'preview' : 'loaded'} model={model} recordKey={recordKey} stored={record.data} preview={record.isPlaceholderData} />
   // A file the address opens shows in the viewer for its type, once the whole record has its link
   const loaded = address?.kind === 'record' && !record.isPlaceholderData ? address : undefined
-  const opened = loaded?.file === undefined ? undefined : viewedField(ui, model, record.data.record, loaded.file)
+  const opened = loaded?.file === undefined ? undefined : viewedField(ui, model, record.data.record, loaded.file, views[resource]?.fields[loaded.file])
   const document = loaded?.document === undefined ? undefined : viewedDocument(ui, documents?.[resource] ?? [], record.data.record, loaded.document)
   // Back leads to the page whose file links open viewers: the standard page, also on a view whose record page is another
   const ownPage = views[resource]?.recordOpens !== undefined || views[resource]?.record !== undefined

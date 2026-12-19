@@ -78,6 +78,14 @@ export type FieldModel = {
   formula?: string
   /** A lookup field: the linked record's field it shows, which has no column of this table (`.lookup()`). */
   lookup?: Lookup
+  /**
+   * A reader field: worked out on the server for the person reading, once per page of records, from the record's
+   * fields `reads` names, and stored nowhere (`.reader()`).
+   */
+  reader?: {
+    /** The record's own fields it reads. */
+    reads: string[]
+  }
   /** A rollup's or formula's decimal, for the column `protobase migration` adds. */
   decimal?: {
     /** Its number of digits. */
@@ -137,6 +145,11 @@ export type ResourceModel = {
    * A read's model, such as `/meta`'s, has those the caller may read among its `fields` instead.
    */
   lookups?: Record<string, FieldModel>
+  /**
+   * Its reader fields, by field name (`.reader()`): each worked out for the caller as a read returns its records, with no
+   * column. A read's model, such as `/meta`'s, has those the caller may read among its `fields` instead.
+   */
+  readers?: Record<string, FieldModel>
   /** The fields of its key, in order; records are addressed by it. */
   primaryKey: string[]
   /** The field a delete sets instead of removing the row, and lists leave such rows out (`.softDelete()`). */
@@ -454,6 +467,12 @@ export type FieldViewModel = {
    * without it.
    */
   widget?: FieldWidgetModel
+  /**
+   * A frame element (`frame()` of `@protobase/layout`) that edits the field on forms, declared with `needs: 'form'`, or
+   * that opens a file field's file, declared with `needs: 'file'`. See
+   * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
+   */
+  frame?: BlockElementModel
 }
 
 /**
@@ -487,7 +506,7 @@ export type FieldWidgetModel = {
 /**
  * A way to show a list besides its table: a card per record, its content the built-in one or a component's (`card`),
  * a map of the records at their `latitude` and `longitude`, each opening the card of the cards display named `cards`
- * (`map`), or a project component (`custom`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
+ * (`map`), or a project component (`custom`) or frame element (`frame`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
  * a value, `footer` its fields with a value joined by bullets, and `flags` boolean fields shown as small badges of their
  * labels when true. `name` is what the address names (`?display=cards`); `label` and `icon` are its switch's. See
  * [List displays](docs/website/src/content/docs/reference/ui-config.mdx#list-displays).
@@ -628,6 +647,20 @@ export type ListDisplayModel =
       fields: string[]
       /** The plain data the component gets, with field references where it takes a field. */
       props?: Record<string, JsonValue>
+    }
+  | {
+      /** The rows drawn by a frame element of the list (`frame()` of `@protobase/layout` with `needs: 'list'`). */
+      kind: 'frame'
+      /** What the address names (`?display=map`). */
+      name: string
+      /** The display's name in the switch. */
+      label: string
+      /** The display's icon in the switch. */
+      icon?: string
+      /** The frame's element, with its props. */
+      frame: BlockElementModel
+      /** The fields it shows, loaded with the names of the records relations point at. */
+      fields: string[]
     }
 
 /**
@@ -1248,6 +1281,10 @@ export type BlockElementModel = {
   fallback?: Array<BlockElementModel | string>
   /** Which of a component's props name what it reads. */
   reads?: unknown
+  /** A frame element's spec, as `frame()` of `@protobase/layout` declares it. */
+  frame?: unknown
+  /** The app's named tree (`tree()`) the server expanded this element from, such as `DueBadge`. */
+  from?: string
 }
 
 /**
@@ -1495,7 +1532,7 @@ export type ActionRun =
       writes: string
     }
   | {
-      /** Runs its steps in order on the record: opens a dialog and waits for its button, or calls an API function. */
+      /** Runs its steps in order on the record: opens a dialog and waits for its button, calls an API function, or goes where it says. */
       kind: 'flow'
       /** Its steps, in order. */
       steps: FlowStep[]
@@ -1504,7 +1541,8 @@ export type ActionRun =
 /**
  * One step of a flow action (`a.flow`): `{ dialog }` opens the dialog layout of that name on the record and waits for
  * its button; `{ call, body }` posts `body` to the API function `call`, its `{{…}}`, `{{@form.x}}` and
- * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs and its function reads.
+ * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs, its function reads and the answers of the
+ * named calls before it; `{ go }`, the last step, sends the person where it says, such as where a call's answer says.
  */
 export type FlowStep =
   | {
@@ -1516,6 +1554,17 @@ export type FlowStep =
       call: string
       /** What it posts, its slots filled; a value that is one whole slot keeps its type, and one without a value is left out. */
       body?: Record<string, unknown>
+      /** The name its answer goes by for the steps after it, as `{{@data.<name>.<key>}}`. */
+      name?: string
+    }
+  | {
+      /**
+       * Where it sends the person: a URL, such as `'{{@data.signin.url}}'`, which must turn out an `https:` URL or a
+       * path of the app, or an address in the app, its `{{…}}` slots filled as a call's body is.
+       */
+      go: string | AppAddress
+      /** Opens it in a new tab, leaving the app open. */
+      newTab?: boolean
     }
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */
@@ -1606,6 +1655,21 @@ export type ActionInputModel = {
 /** The colour of a status dot in the sidebar. */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
+/**
+ * The fields a sidebar record's mark is read from, each optional: usually reader fields (`.reader()`), worked out on the
+ * server for the person reading.
+ */
+export type NavMarksModel = {
+  /** A boolean field: the record's title is drawn bold while it holds. */
+  strong?: string
+  /** A number field: a badge with it at the end of the row, none at 0. */
+  count?: string
+  /** A text field added to the record's name for screen readers and its tooltip, such as "3 mentions". */
+  label?: string
+  /** A field with the user id of the one person the record stands for: the row shows their presence and status. */
+  person?: string
+}
+
 /** A collapsible list of a few records under the resource's sidebar entry, each with a status dot. */
 export type NavRecentModel = {
   /** The field whose value picks each record's dot; without it, each record is its title alone, with no dot. */
@@ -1621,10 +1685,11 @@ export type NavRecentModel = {
   /** How many records to show, 1 to 20; 3 when omitted. */
   limit?: number
   /**
-   * Marks each record for the person reading, such as bold with a count of unread messages: the name of a hook in the
-   * project UI's `marks`, which the sidebar calls in the browser. Presentation only: it is no field, filter or sort key.
+   * Marks each record for the person reading, such as bold with a count of unread messages: fields of the record, such
+   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects; or the
+   * name of a hook in the project UI's `marks`, which the sidebar calls in the browser.
    */
-  marks?: string
+  marks?: string | NavMarksModel
   /**
    * Says "typing…" beside a record while someone else types in it, wherever the reader is in the app: a record of a
    * channel resource of the app's realtime relay, whose conversation page has `typing`.
@@ -1794,18 +1859,33 @@ export type SearchResultModel = {
 }
 
 /**
- * A record's title derived in the browser, for the person reading it: the project UI's `titles[rule]` gets the record's
- * `fields` and the reader, such as the names of a conversation's other members. Presentation only: it is no field,
- * filter or sort key. `unreadable` marks one that reads a field the caller cannot read, which then titles by the key.
+ * A record's title derived for the person reading it, in place of the stored title: a reader field the server works out
+ * (`reader`), or a rule the project UI's `titles` runs in the browser (`rule`), which gets the record's `fields` and the
+ * reader. Presentation only: it is no filter or sort key. `unreadable` marks one that reads a field the caller cannot
+ * read, which then titles by the key.
  */
-export type TitleFromModel = {
-  /** The name of the function under the project UI's `titles`. */
-  rule: string
-  /** The fields the rule reads, which every request that titles a record asks for. */
-  fields: string[]
-  /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
-  unreadable?: true
-}
+export type TitleFromModel =
+  | {
+      /** The name of the function under the project UI's `titles`. */
+      rule: string
+      /** The fields the rule reads, which every request that titles a record asks for. */
+      fields: string[]
+      /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
+      unreadable?: true
+    }
+  | {
+      /** The reader field whose value is the title. */
+      reader: string
+      /** The reader field alone, which every request that titles a record asks for. */
+      fields: string[]
+      /**
+       * The field of user ids the built-in reader field names the record after, the members other than the reader, for
+       * a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
+       */
+      members?: string
+      /** Set in `/meta` for a caller who cannot read the reader field, which it then leaves out. */
+      unreadable?: true
+    }
 
 /**
  * How the admin shows a resource: its names, list, filters, record page and actions, built by `view(...)` and sent to
@@ -1818,7 +1898,7 @@ export type ViewModel = {
   roles?: string[]
   /** Field used as the record's display title in breadcrumbs, relation links and search results. */
   title?: string
-  /** A title the browser derives per reader in place of `title`, by a rule of the project's UI (see `TitleFromModel`). */
+  /** A title derived per reader in place of `title`, from a reader field or a rule of the project's UI (see `TitleFromModel`). */
   titleFrom?: TitleFromModel
   /** A record in the global search: a title of one or more fields joined by spaces, over a subtitle field by default. */
   searchResult?: SearchResultModel
@@ -2404,8 +2484,29 @@ export type RelatedFilter = {
   span: Span
 }
 
+/** What the session says of the person reading, which a filter names as `@user.<name>`. */
+export type ReaderName = 'id' | 'roles' | 'organization_id'
+
+/**
+ * `field = @user.id`, any comparison of a field with `@user.id` or `@user.organization_id`, or `in(field, @user.roles)`:
+ * the field compared with what the session says of the person reading. The server fills it in from the session before it
+ * checks the filter (`fillReader`), so a parsed filter may hold it and a checked one never does.
+ */
+export type ReaderFilter = {
+  /** Which filter this is. */
+  kind: 'reader'
+  /** The comparison, or `in` for one of a list. */
+  op: CompareOp | 'in'
+  /** The field compared. */
+  field: FieldPath
+  /** What the session says that it is compared with. */
+  name: ReaderName
+  /** Where it stands in the filter text. */
+  span: Span
+}
+
 /** A filter as parsed, its fields as written (`parseFilter`). */
-export type FilterExpr = FilterOf<FieldPath, RelatedFilter>
+export type FilterExpr = FilterOf<FieldPath, RelatedFilter | ReaderFilter>
 
 /** A filter checked against a resource, its fields resolved to the resource's (`checkFilter`). */
 export type CheckedFilter = FilterOf<FieldModel>

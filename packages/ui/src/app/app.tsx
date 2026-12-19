@@ -89,6 +89,9 @@ import { LiveUpdateCheck } from './live-update/live-update-check'
 import { LiveUpdateResume } from './live-update/live-update-resume'
 import { useStatusMenu } from '../status/use-status-menu'
 import { useStatuses } from '../status/use-statuses'
+import { ShellFrames } from './frames/shell-frames'
+import { ShellActions } from './shell-slots/shell-actions'
+import { ShellTrees, ShellTreesBanner } from './shell-slots/shell-trees'
 
 export type AppProps = {
   /** Where `/api/v1` lives. Defaults to the current origin. */
@@ -201,6 +204,14 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // The bell is there when `/meta` names it, for someone signed in as themselves: the history is theirs alone, so staff
   // signed in as them and visitors have none.
   const bell = meta.bell && user && !staff && <ShellBell own={shell?.bell} />
+  // The app's own shell from `/meta`: its top bar's trees and actions, and the banner's trees below the bar
+  const shellTop = (meta.shell?.topBar || meta.shell?.actions) && (
+    <>
+      {meta.shell.topBar && <ShellTrees trees={meta.shell.topBar} />}
+      {meta.shell.actions && <ShellActions actions={meta.shell.actions} />}
+    </>
+  )
+  const shellBanner = meta.shell?.banner && <ShellTreesBanner trees={meta.shell.banner} label={meta.appName} />
   // The person's own status, which only they set: staff signed in as them see no item.
   const status = useStatusMenu(Boolean(meta.status && user && !staff))
   // Everyone's statuses, which the members page shows beside their names.
@@ -377,9 +388,9 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
       onBack={back}
       backIsHistory={backIsHistory}
       sidebarNotice={<NewVersionBanner />}
-      banner={(staff || pluginNotice || onReplica) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{pluginNotice && <PluginNotice off={pluginsOff} />}{onReplica && <ReplicaNotice />}</>}
+      banner={(staff || pluginNotice || onReplica || shellBanner) && <>{staff && <StaffBanner signIn={staff} onStop={stopStaffSession} />}{pluginNotice && <PluginNotice off={pluginsOff} />}{onReplica && <ReplicaNotice />}{shellBanner}</>}
       search={search.available && inOrganization ? { placeholder: search.placeholder, text: search.text, onTextChange: search.setText, query: search.query, loading: search.loading, groups: search.groups, onSelect: open } : undefined}
-      actions={(Actions || bell || reloadButton || runtimeButton || assistantButton) && <>{Actions && <CustomBoundary name="shell.actions" fallback={null}><Actions /></CustomBoundary>}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
+      actions={(shellTop || Actions || bell || reloadButton || runtimeButton || assistantButton) && <>{shellTop}{Actions && <CustomBoundary name="shell.actions" fallback={null}><Actions /></CustomBoundary>}{bell}{reloadButton}{runtimeButton}{assistantButton}</>}
       overlays={
         <>
           {status.dialog}
@@ -424,7 +435,9 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
               <PresenceProvider>
                 <RelayProvider>
                   <RecordTitles>
-                    <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                    <ShellFrames>
+                      <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                    </ShellFrames>
                   </RecordTitles>
                 </RelayProvider>
               </PresenceProvider>

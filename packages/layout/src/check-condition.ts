@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { countedResource, parseCondition } from './condition'
+import { isReaderPath } from './condition-reader'
 import { resolveFieldPath } from './field-path'
 import { sampleSlots } from './filter-slots'
 import { resolveScopePath } from './scope-lookup'
@@ -18,12 +19,13 @@ const countedBy = (models: Models, resource: string | undefined, path: string) =
 
 /**
  * What a view's `when` condition names that the models do not have: a syntax error, a resource it counts that is not
- * one, a field path of `resource`, the record around it, that does not resolve. Without a record, it can only count records.
+ * one, a field path of `resource`, the record around it, that does not resolve. Without a record, it can only count
+ * records and read `@user.<name>`.
  */
 export const conditionProblems = (when: string, resource: string | undefined, models: Models): string[] => {
   const parsed = parseCondition(when)
   if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
-  return parsed.paths.flatMap((name) => {
+  return parsed.paths.filter((name) => !isReaderPath(name)).flatMap((name) => {
     const counted = countedBy(models, resource, name)
     if (counted !== undefined) return models[counted] ? [] : [`"when" counts "${counted}", which is not a resource`]
     if (resource === undefined) return [`"when" names "${name}", but outside a record it can only count records, as "<resource>.count"`]
@@ -52,7 +54,8 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
     else if (resolved.kind === 'field' && resolved.shadows) warnings.push(`"when": ${resolved.shadows}`)
   }
   for (const slot of slots) lookup(slot.path, 'stored')
-  for (const name of parsed.paths) {
+  // What the session says of the reader is always theirs to read
+  for (const name of parsed.paths.filter((path) => !isReaderPath(path))) {
     const counted = countedResource(name, isScopeField(input))
     if (counted !== undefined) {
       if (!input.models[counted]) problems.push(`"when" counts "${counted}", which is not a resource`)

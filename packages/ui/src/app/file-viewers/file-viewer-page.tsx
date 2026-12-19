@@ -1,5 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
-import type { AppAddress, ResourceModel } from '@protobase/schema'
+import { isFrameNode, type LayoutNode } from '@protobase/layout'
+import type { AppAddress, FieldViewModel, ResourceModel } from '@protobase/schema'
+import { frameFileViewer } from './frame-viewer'
 import { formatSize } from '../../live/file-values'
 import { cn } from '../../lib/cn'
 import { buttonClass } from '../../primitives/button'
@@ -17,12 +19,16 @@ import { text } from './messages'
 /** A record's file field with its file, and the viewer for its file's type when there is one. */
 export type ViewedField = { field: string; file: ViewedFile; viewer?: FileViewer }
 
-/** The file of `record`'s field `field`, with the viewer for its media type (`fileViewerFor`) when it has one. */
-export const viewedField = (ui: ProjectUi, model: ResourceModel, record: Record<string, unknown>, field: string): ViewedField | undefined => {
+/**
+ * The file of `record`'s field `field`, with its viewer when it has one: the frame element the view's `hints` give the
+ * field, else the viewer for its media type (`fileViewerFor`).
+ */
+export const viewedField = (ui: ProjectUi, model: ResourceModel, record: Record<string, unknown>, field: string, hints?: FieldViewModel): ViewedField | undefined => {
   if (model.fields[field]?.type !== 'file') return
   const file = viewedFile(record[field])
   if (!file) return
-  const viewer = fileViewerFor(ui, file.type)
+  const frame = hints?.frame as LayoutNode | undefined
+  const viewer = frame && isFrameNode(frame) && frame.frame.needs === 'file' ? frameFileViewer(frame) : fileViewerFor(ui, file.type)
   return viewer ? { field, file, viewer } : { field, file }
 }
 

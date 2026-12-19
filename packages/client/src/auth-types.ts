@@ -85,6 +85,18 @@ export type SetupStatus = {
   appName?: string
   appIcon?: string
   runsOnNote?: boolean
+  signIn?: SignInStatus
+}
+
+/**
+ * The sign-in page's options, as the app's `shell(...)` and its server plugins declare them: `prefill`, what the form
+ * comes filled in with; `redeem`, the address parameters that hold a one-time code, each with the path of the function
+ * that trades it (POST `{ code, path }`, answering `{ url }`); `notices`, lines above the form with links under them.
+ */
+export type SignInStatus = {
+  prefill?: { email?: string; password?: string }
+  redeem?: Array<{ param: string; path: string }>
+  notices?: Array<{ text: string; links?: Array<{ label: string; href: string }> }>
 }
 
 /** A role with its label; `membership` when a member can hold it, `grants` the other roles its holders may give. */

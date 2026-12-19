@@ -57,6 +57,13 @@ describe('run_action', () => {
     expect(await run({ action: 'refresh' }, setup)).toEqual({ ran: [{ call: 'refresh', answer: null }] })
   })
 
+  it('returns where a flow goes, from the answer of a named call before it, and refuses a place that is no https: URL or path of the app', async () => {
+    const going = actionContext({ 'portal-link': { ok: true, value: { url: 'https://portal.example/s/abc' } } })
+    expect(await run({ action: 'portal' }, going)).toEqual({ ran: [{ call: 'portal-link', answer: { url: 'https://portal.example/s/abc' } }], go: 'https://portal.example/s/abc', new_tab: true })
+    const refused = actionContext({ 'portal-link': { ok: true, value: { url: 'javascript:alert(1)' } } })
+    expect(await run({ action: 'portal' }, refused)).toMatchObject({ error: 'go-refused', ran: [{ call: 'portal-link' }] })
+  })
+
   it('stops a flow at a later dialog that refuses its answers, saying which calls ran', async () => {
     const setup = actionContext({ reservation: { ok: true, value: { owners: ['bo'] } }, reserve: { ok: true, value: null } })
     expect(await run({ action: 'transfer', inputs: { pick_owner: { owner: 'ann' }, confirm_owner: { owner: 'cy' } } }, setup)).toEqual({

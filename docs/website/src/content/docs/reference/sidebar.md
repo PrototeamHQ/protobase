@@ -129,7 +129,7 @@ export const channelsView = view<typeof channels>('channels').nav({ recent: { or
 | `filter` | Which records qualify, as AIP-160 text, exactly as `?filter=` on the list API. Use it to leave out finished or inactive records, or to keep them while they are recent: `status != "stopped" OR updated_at > now() - 7d`. |
 | `orderBy` | AIP-132 order, as `?order_by=`; the list's `sort` when omitted. |
 | `limit` | How many records, 1 to 20; 3 when omitted. |
-| `marks` | The name of a hook in the UI config's `marks` that marks each record for the person reading, such as an unread conversation in bold with a count. See [Marks per reader](#marks-per-reader). Optional. |
+| `marks` | Marks each record for the person reading, such as an unread conversation in bold with a count: `{ strong, count, label, person }`, the fields of the record each part reads, such as reader fields, or the name of a hook in the UI config's `marks`. See [Marks per reader](#marks-per-reader). Optional. |
 | `typing` | `true`: "typing…" beside a record while someone else types in it, from the [realtime relay](/reference/realtime-relay/#pages). Needs the view's conversation page with `typing`. See [Typing and unread from the relay](#typing-and-unread-from-the-relay). Optional. |
 | `unread` | `true`: a record bold with the count of its unread messages, from the view's conversation page and its `readPosition`, kept by the realtime relay. See [Typing and unread from the relay](#typing-and-unread-from-the-relay). Optional. |
 | `row` | A tree of layout blocks each record's row shows after its title, drawn with that record. See [Row content](#row-content). Optional. |
@@ -192,7 +192,17 @@ export const directMessagesView = view<typeof directMessages>('direct_messages')
 
 ### Marks per reader
 
-A record can stand out for the person reading, such as a channel with messages they have not read: in bold, with a count at the end of its row. The group names a hook under `marks` in `protobase.ui.tsx`, and the sidebar calls it with the resource's name while it shows the records. It returns each record's mark by the record's key as its address carries it, or `undefined` while it loads, so it can read the API as the reader with `useList`, `useClient` or live updates, and its marks follow them:
+A record can stand out for the person reading, such as a channel with messages they have not read: in bold, with a count at the end of its row.
+
+The group names the fields of the record each part of the mark reads, usually [reader fields](/reference/data-config/#reader-fields), which the server works out for the reader as the group's list read returns the records; the read asks for them like the group's other fields:
+
+```ts
+view<typeof channels>('channels').nav({ recent: { orderBy: 'name asc', limit: 20, marks: { strong: 'is_unread', count: 'mentions', label: 'mention_text', person: 'other_member' } } })
+```
+
+`strong` reads a boolean field, `count` a number field, `label` a text or enum field and `person` a field of user ids; an empty value marks nothing. A mark read from fields is as current as the group's read of its records, which the sidebar reads again after a write to the resource or a record page reads one anew.
+
+Or the group names a hook under `marks` in `protobase.ui.tsx`, and the sidebar calls it with the resource's name while it shows the records. It returns each record's mark by the record's key as its address carries it, or `undefined` while it loads, so it can read the API as the reader with `useList`, `useClient` or live updates, and its marks follow them:
 
 ```tsx
 // protobase.views.ts
@@ -229,11 +239,11 @@ const useConversationMarks = () => {
 }
 ```
 
-A row shows one person's presence; a row for a group names no one and shows none. The records keep the group's order. A mark is presentation only: it is no field, filter or sort key, and the server computes nothing for it; what it counts comes from the requests the hook makes as the reader. Icon sidebars show no records, so no marks either. A group whose name no UI config registers, such as a plugin's that is turned off, shows its records unmarked. <gap>A marks hook that throws cannot be confined to its own group because an error boundary around a group's marks is not implemented, so it stops the sidebar as a throwing component would.</gap>
+A row shows one person's presence; a row for a group names no one and shows none. The records keep the group's order. A mark is presentation only: it is no filter or sort key; a hook's marks come from the requests the hook makes as the reader. Icon sidebars show no records, so no marks either. A group whose name no UI config registers, such as a plugin's that is turned off, shows its records unmarked. <gap>A marks hook that throws cannot be confined to its own group because an error boundary around a group's marks is not implemented, so it stops the sidebar as a throwing component would.</gap>
 
 ### Checks
 
-`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks, except the `row` tree's, which only `createAdmin` runs.
+`createAdmin` refuses to start when a group does not fit its resource: an unknown `status` field, `pulse` without a `status`, a tone outside the palette, a `limit` outside 1 to 20, `marks` without a name or with a field the resource lacks or of another type, a `filter` or `orderBy` the list API would reject (unknown, non-filterable or non-sortable fields, bad syntax), or a [`row`](#row-content) tree that does not fit a row. `view.toModel(resourceModel)` runs the same checks, except the `row` tree's, which only `createAdmin` runs.
 
 `/meta` drops the group, and keeps the rest of `nav`, for a caller who cannot read a field in its filter or order, and lists the records without dots for one who cannot read its status field, so it never names a hidden field.
 

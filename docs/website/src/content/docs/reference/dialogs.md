@@ -87,7 +87,7 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 The form collects every error: its own checks, a failed read and a failed call. An error that names an input, as a problem's `errors: [{ field, code, params }]` does, shows under that input; the others show in `<Errors />`, where it sits. Without an `<Errors />`, the form shows them as its first child. While a check or a failed read is open, the dialog's button is held; a failed call leaves it active, so pressing it again tries again. Changing an input clears its own error and the last call's, and a read that succeeds clears its own.
 
-An error is worded by the app's texts under `errors.<code>`, formatted with its `params`, such as `"errors.from-refused": "You may not send from {from}"`; without that text, the problem's message shows. A problem without `errors` is one error, its type's slug as its code and its `detail` as its message. A failure that is no problem, such as a lost connection, shows as the app's other errors do.
+An error is worded by the app's texts under `errors.<code>`, formatted with its `params`, such as `"errors.from-refused": "You may not send from {from}"`; without that text, the problem's message shows. A problem without `errors` is one error, its type's slug as its code and its `detail` as its message. A function may also refuse inputs with a plain `422` whose JSON body names a message per input, `Response.json({ errors: { pin: 'That PIN is not right' } }, { status: 422 })`: each message shows under the input it names, as the problem `invalid-input` with those errors, and the dialog stays open. A failure that is no problem, such as a lost connection, shows as the app's other errors do.
 
 <gap>A problem's errors cannot show under an input of an earlier dialog of the flow because routing errors back to earlier dialogs is not implemented; they show in the current dialog's `<Errors />`.</gap>
 
@@ -100,9 +100,25 @@ A flow that opens a dialog runs on one record's button only, not on a list's sel
 | Step | Does |
 | --- | --- |
 | `{ dialog: '<name>' }` | Opens that dialog and waits for its button. |
-| `{ call: '<function>', body? }` | Posts `body` to that API function. |
+| `{ call: '<function>', body?, name? }` | Posts `body` to that API function; with `name`, the steps after it read its answer as `{{@data.<name>.<key>}}`. |
+| `{ go, newTab? }` | Ends the flow by going where `go` says; see [Going where a call says](#going-where-a-call-says). |
 
-A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it and `{{@data.<name>.<key>}}` of their function reads. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does: everything shown of the resource reloads and a toast says it is done. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
+A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it, `{{@data.<name>.<key>}}` of their function reads and the answers of the named calls before it. A call's `name` is not a function read's of the flow's dialogs, nor another call's, and the dialogs' own blocks do not read it. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does: everything shown of the resource reloads and a toast says it is done. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
+
+### Going where a call says
+
+A `go` step comes last and sends the person on once the calls before it succeeded, such as to a sign-in link a call made or the record it created:
+
+```ts
+a.flow('open_portal', { label: 'Open portal', steps: [{ call: 'portal-link', name: 'portal', body: { id: '{{id}}' } }, { go: '{{@data.portal.url}}', newTab: true }] })
+a.flow('pay_out', { label: 'Pay out', steps: [{ dialog: 'confirm_pin' }, { call: 'pay-out', name: 'payout', body: { pin: '{{@form.pin}}' } }, { go: { kind: 'record', resource: 'payouts', key: '{{@data.payout.id}}' } }] })
+```
+
+- **A URL** is filled as a body is: one whole slot is its value as it is, a slot inside longer text is percent-encoded. It must turn out an `https:` URL, which the browser leaves for, or a path of the app as its links write it, such as `/orders/4`, which the app opens without reloading. Any other place a call answers, such as an `http:`, `javascript:` or `//host` URL, is refused with an error and nothing opens. A URL that starts with fixed text must start with `https://`; the server refuses another when it starts.
+- **An address**, `{ kind: 'record' | 'list' | 'create' | 'page', ... }` as a link action's `to` takes it, goes to that place in the app, its slots filled from the record, the dialogs and the named calls. The server refuses, when it starts, one the app does not have, and `/api/meta` leaves out the flow for a user who cannot see its resource.
+- **`newTab: true`** opens it in a new tab that gets neither the app's window nor its address, and leaves the app where it was.
+
+The flow then ends as an action does. Over [MCP](/reference/mcp/), `run_action` does not go anywhere: it returns the place as `go`, with `new_tab` when it opens a new tab, as a link action returns where it goes. <gap>A `go` step cannot open a new tab once the browser no longer counts the button's press, after calls that took several seconds, because opening the tab before the calls run is not implemented.</gap>
 
 `mailbox`, `when`, `otherwise`, `reason` and `variant` work as on [`a.action`](/reference/ui-config/#actions-that-send-from-someones-mailbox): with `mailbox: true` the dialog offers to connect a mailbox while none is linked. The server refuses, when it starts, a dialog the app does not export, a function it does not have and a slot that reads what is not there. In `/api/meta`, a user who may not call a flow's functions or does not get its dialogs does not get the flow.
 

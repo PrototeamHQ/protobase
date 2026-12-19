@@ -1,6 +1,7 @@
 import { templatePlaceholders } from '@protobase/schema/internal'
 import { isScopeField } from './check-condition'
 import { countedResource, parseCondition } from './condition'
+import { isReaderPath } from './condition-reader'
 import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode, type LayoutValue } from './node'
 import { reads, type PlanContext, type Rows } from './plan-draft'
@@ -27,8 +28,9 @@ export const conditionPaths = (when: string, isField: (name: string) => boolean)
   const { text, slots } = sampleSlots(when)
   const parsed = parseCondition(text)
   if (!parsed.ok) return { counts: [], paths: slots.map((slot) => slot.path), stored: slots.map((slot) => slot.path) }
-  const counts = parsed.paths.flatMap((path) => countedResource(path, isField) ?? [])
-  return { counts, paths: parsed.paths.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
+  const read = parsed.paths.filter((path) => !isReaderPath(path))
+  const counts = read.flatMap((path) => countedResource(path, isField) ?? [])
+  return { counts, paths: read.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
 }
 
 const conditionProps = ['when', 'working']

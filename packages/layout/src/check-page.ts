@@ -23,6 +23,8 @@ import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
 import { treeScope } from './form-inputs'
+import { frameTreeProblems } from './check-frame'
+import { isFrameNode } from './frame-node'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
 
 export type PageCheckInput = {
@@ -231,9 +233,14 @@ const customReadProblems = (node: LayoutNode, models: Record<string, ResourceMod
   })
 
 // A custom component's `resource` names a resource, and its field references fields of that or the record around it.
-const customProblems = (node: LayoutNode, scope: Scope, { models }: PageCheckInput): string[] => {
+const customProblems = (node: LayoutNode, scope: Scope, input: PageCheckInput): string[] => {
+  const { models } = input
   const declared = customReadProblems(node, models)
   if (declared.length > 0) return declared
+  if (isFrameNode(node)) {
+    const problems = frameTreeProblems(node, scope, input)
+    if (problems.length > 0) return problems
+  }
   const own = text(node.props.resource)
   if (own !== undefined && !models[own]) return [`unknown resource "${own}"`]
   const resource = elementResource(node, scope)

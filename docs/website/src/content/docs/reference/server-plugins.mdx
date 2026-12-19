@@ -1,0 +1,63 @@
+---
+title: Server plugins
+description: Code that runs on the server and adds pages, actions, flows, reader fields, field hints, API functions, frame pages, shell trees, shell actions, sign-in options and session facts to any app's config, checked and pruned as the app's own.
+---
+
+import { Code } from '@astrojs/starlight/components'
+import reviewTools from '../../../../../../docs-examples/reference/server-plugins.tsx?raw'
+
+A server plugin adds to an app's config as the server starts, before anything checks, plans or serves it. What it adds is data of the kinds the config already holds, such as pages and actions, or code that runs on the server, such as API functions and reader fields. So it goes through every startup check the app's own config does, and `/api/meta` prunes it for each caller as it prunes the app's own. Nothing of it runs in the browser.
+
+Plugins and their dependencies are trusted code: they run in the server with the app's database. Run only plugins you trust.
+
+## Writing one
+
+A server plugin is the default export of a module, made with `defineServerPlugin` from `@protobase/server`. This one gives any app with `tasks` a review page, a flow and a reader field:
+
+<Code code={reviewTools} lang="tsx" title="docs-examples/reference/server-plugins.tsx" />
+
+| `defineServerPlugin` | |
+| --- | --- |
+| `name` | The plugin's name, in lowercase words joined by `-`. Two plugins of one name stop startup. |
+| `settings` | A zod schema of the settings it takes. The settings the app gives are parsed by it at startup, and settings it refuses stop startup, naming the plugin and each problem. Without it, the plugin takes none. |
+| `contribute` | Called once as the server starts, with `settings`, `config` and `env`, and returns what the plugin adds. |
+
+`contribute` gets the app's own config as it stands before any plugin adds to it: `config.resources` and `config.views` are the resources' and views' models, so a plugin can add only to the resources an app has. `env` is the server's environment.
+
+## What a plugin adds
+
+| Key | What it adds |
+| --- | --- |
+| `views` | Views of the app's resources, as `view()` builds them. |
+| `pages` | [Composed pages](/reference/layouts/), as `page()` builds them. The [named trees](/reference/layouts/#named-trees) their trees use join the app's, and one name used by two different trees stops startup. |
+| `dialogs` | [Dialogs](/reference/dialogs/) that the flows of its actions open. |
+| `actions` | [Named actions](/reference/layouts/#named-actions), flows among them, by resource: `{ tasks: (a) => [a.flow(...)] }` adds them to every view of `tasks`, after the view's own. |
+| `fields` | [Hints for fields](/reference/ui-config/#names-and-columns) of the app's views, by resource and field, such as a `format`, a `label` or a `suffix`. A hint the app's view gives for the same field wins. |
+| `functions` | [API functions](/guides/api-functions/), served at `/api/functions/<name>` beside the app's. |
+| `readerFields` | [Reader fields](/reference/data-config/#reader-fields) on the app's resources, by resource and name: `field`, the fields it `reads` by name, and `compute`. A caller who cannot read a field it reads does not get it. |
+| `frames` | The pages of the [frame elements](/reference/frames/) its trees draw, by name: `{ src, sha256 }`, built by the plugin as `protobase build` builds the app's own. `/api/meta` names a plugin's page wherever its trees draw the frame, in development too. |
+| `shell` | What it adds to the [app shell](/reference/shell/), as `shell()` builds it: top-bar and banner trees, actions of the app in the top bar, and the sign-in page's options, after the app's own. |
+| `sessionFacts` | [Session facts](/reference/shell/#session-facts) by name, worked out from each caller's session, which conditions read as `@session.<name>`. |
+
+Every name a plugin adds is its own: a page, dialog, function, frame, action on a view, reader field, session fact, shell action, sign-in field to fill in or address parameter to redeem that the app or another plugin already has stops startup, naming both. So does an addition to a resource the app does not have, actions or hints for a resource without a view, and a hint for a field the resource does not have.
+
+<gap>A server plugin cannot add to the side panel or replace the logo, because shell regions for them are not implemented.</gap>
+
+## Loading
+
+The app runs the plugins its config lists in [`serverPlugins`](/reference/config/api/#serverplugins), then those `PROTOBASE_SERVER_PLUGINS` lists, which a hosting platform sets for the plugins it runs in every app:
+
+```ts
+// protobase.config.ts
+export default defineConfig({
+  serverPlugins: [{ package: '@acme/review-tools', settings: { largeFrom: 5 } }],
+})
+```
+
+```sh
+PROTOBASE_SERVER_PLUGINS=@acme/badges,/srv/plugins/guest-access.mjs
+```
+
+Each entry is a package of the project, such as `@acme/review-tools` or `@acme/review-tools/server`, or the absolute path of a module. The variable's entries get no settings. Each runs once, where it is first listed, so the config's settings stay. An entry that is neither, or a module whose default export is no `defineServerPlugin(...)`, stops startup.
+
+The plugins run in that order, and what they add joins the app's own config in the same order: the app's views, pages and functions first, then the first plugin's, then the next.

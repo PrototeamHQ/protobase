@@ -1727,6 +1727,7 @@
     "timelineNow": "nu",
     "timelinePoint": "Wijs een balk aan om de tijden te zien.",
     "noDialog": "Het venster {name} ontbreekt.",
+    "goRefused": "Het zou naar een plek gaan die geen https:-adres of pagina van de app is, dus het ging er niet heen.",
     "readFailed": "Kon {name} niet laden"
   },
   "app/rank-after": {
@@ -1961,6 +1962,8 @@
     "repeatPassword": "Nieuw wachtwoord herhalen",
     "setPassword": "Nieuw wachtwoord instellen",
     "signingInWith": "Inloggen met {name}",
+    "redeeming": "Je wordt ingelogd…",
+    "redeemFailed": "Deze link kon niet worden gebruikt: {message}",
     "takingYouTo": "Je gaat naar {name}…",
     "providerNotOffered": "Inloggen met {name} kan hier niet. Log op een andere manier in.",
     "turnOnTwoFactor": "Tweestapsverificatie aanzetten",

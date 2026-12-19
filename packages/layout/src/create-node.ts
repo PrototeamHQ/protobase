@@ -1,6 +1,7 @@
-import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
+import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue, type NamedTreeModel } from './node'
 import { Condition, Now, fieldRecorder, inScope, isRecorded, keepScope, markScope, placeholder, recorder } from './typed/record'
 import { namespacedKey } from './text-namespaces'
+import { withFrame } from './frame-node'
 
 const advice = 'Layouts are static data, sent to the browser as JSON: use <Action name="..."> for behaviour, or register a custom component for React code.'
 
@@ -109,8 +110,22 @@ const builtRecordProp = (name: string, prop: string, value: unknown): { value: u
   return { value: one(built), scope }
 }
 
+/** The type of the element a named tree's use is, which the server replaces with the tree's body. */
+export const treeUseType = 'Component'
+
+// A use of a named tree: its name and the values of its props, children among them, and the tree it uses, which is
+// how the server finds every tree the config reaches
+const treeUse = (tree: NamedTreeModel, props: Record<string, unknown>): LayoutNode => {
+  const { children, ...rest } = props
+  const where = `<${tree.name}>`
+  const given = normalizeChildren(children, where)
+  const values = Object.fromEntries(Object.entries(rest).flatMap(([key, value]) => (value === undefined ? [] : [[key, staticValue(value, `<${tree.name} ${key}>`)]])))
+  return { type: treeUseType, props: { name: tree.name, props: given.length > 0 ? { ...values, children: given } : values }, children: [], tree }
+}
+
 /** The element for `<type {...props} />`: checks that every prop and child is static and returns plain data. */
 export const createNode = (type: unknown, props: Record<string, unknown>): LayoutNode => {
+  if (isBlock(type) && type.tree) return treeUse(type.tree, props)
   if (typeof type === 'string') throw new Error(`<${type}> is an HTML element, not a layout block: use the blocks from @protobase/layout or a custom component`)
   if (!isBlock(type)) {
     throw new Error(`<${typeof type === 'function' && type.name ? type.name : 'unknown'}> is not a layout block. Components in a layout are declared with component('Name') and implemented in the app; ${advice}`)
@@ -138,6 +153,7 @@ export const createNode = (type: unknown, props: Record<string, unknown>): Layou
   if (type.fallback) node.fallback = type.fallback
   if (ownFallback && fallback !== undefined) node.fallback = normalizeChildren(fallback, `<${name} fallback>`)
   if (type.reads) node.reads = type.reads
+  if (type.frame) withFrame(node, type.frame, type.frameReads)
   return node
 }
 

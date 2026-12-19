@@ -17,10 +17,13 @@ describe('bundleUi', () => {
       ],
       shell: { protobase: '0.12.0', pluginApi: 1, paths: ['/index.html', '/assets'] },
     }
-    expect(bundleUi(manifest)).toEqual({ plugins: ['/plugins/crm/plugin.json', '/plugins/app/plugin.json'], fieldTypes: { phone: ['text'], rating: ['integer', 'decimal'] }, access: '' })
+    expect(bundleUi(manifest)).toEqual({ plugins: ['/plugins/crm/plugin.json', '/plugins/app/plugin.json'], fieldTypes: { phone: ['text'], rating: ['integer', 'decimal'] }, access: '', frames: {} })
     // The config module's SHA-256 the live tokens' access id is bound to.
     expect(bundleUi({ ...manifest, access: 'ab'.repeat(32) }).access).toBe('ab'.repeat(32))
     const icons = { favicon: true, png: ['icon192' as const, 'appleTouch' as const] }
     expect(bundleUi({ ...manifest, icons }).icons).toEqual(icons)
+    // Each frame's page on the app's origin, with the SHA-256 the app checks it by
+    const sha256 = 'cd'.repeat(32)
+    expect(bundleUi({ ...manifest, frames: { SystemMap: { file: 'frames/SystemMap.cdcdcdcdcdcd.html', sha256 } } }).frames).toEqual({ SystemMap: { src: '/frames/SystemMap.cdcdcdcdcdcd.html', sha256 } })
   })
 })

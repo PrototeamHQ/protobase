@@ -10,6 +10,7 @@ import type { RouteTarget } from '../../primitives/route-link'
 import { Skeleton } from '../../primitives/skeleton'
 import { CardsDisplay } from '../displays/cards-display'
 import { CustomDisplay } from '../displays/custom-display'
+import { FrameListDisplay } from '../displays/frame-list-display'
 import { MapDisplay } from '../displays/map-display'
 import { BoardDisplay, CalendarDisplay, TimelineDisplay } from '../displays/lazy-displays'
 import { DisplaySwitch } from '../displays/display-controls'
@@ -174,6 +175,8 @@ export const EmbeddedList = ({ model, view, filter, sort, columns, limit, displa
         <CalendarDisplay model={model} view={view} display={shown} fields={fields} filter={filter} />
       ) : shown.kind === 'timeline' ? (
         <TimelineDisplay model={model} view={view} display={shown} fields={fields} filter={filter} />
+      ) : shown.kind === 'frame' ? (
+        <FrameListDisplay model={model} display={shown} list={list} />
       ) : (
         <CustomDisplay display={shown} list={list} />
       )}

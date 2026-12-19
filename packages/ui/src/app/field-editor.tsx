@@ -13,7 +13,7 @@ import { SensitiveField } from './sensitive-field'
 import { FileField } from './file-field'
 import { MailSenderSelect } from '../mailbox/mail-sender-select'
 import { fromDraft, isEditable, toFieldDraft } from '../live/field-values'
-import { useShownWidget } from './field-types/shown-widget'
+import { useShownEditor } from './field-types/shown-widget'
 import { WidgetPart } from './field-types/widget-part'
 import { humanize } from '../live/naming'
 import { MarkdownEditor } from '../markdown/markdown-editor'
@@ -124,7 +124,7 @@ export const showsValue = (field: FieldModel, hints: FieldViewModel | undefined,
 
 const ChosenEditor = (props: FieldEditorProps) => {
   const { field, hints, value, stored, invalid, locked, onChange } = props
-  const shown = useShownWidget(field, hints)
+  const shown = useShownEditor(field, hints)
   const builtIn = <BuiltInEditor {...props} />
   if (!shown) return builtIn
   if (locked || !isEditable(field, hints)) return <WidgetPart shown={shown} part="display" field={field} value={stored} fallback={builtIn} />

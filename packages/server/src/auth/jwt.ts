@@ -100,7 +100,8 @@ export const jwtSessions = (options: JwtOptions) => {
     const tenantValue = options.tenant === undefined ? claimed : typeof options.tenant === 'function' ? await options.tenant() : options.tenant
     const { client_id: clientId, scope } = payload
     const client = options.oauthClient && typeof clientId === 'string' ? { client: { id: clientId, scopes: scopesOf(scope) } } : {}
-    const session = { user: { id: sub, roles: [...new Set([...rolesOf(roles), ...extraRoles])] }, ...(tenantValue !== undefined && { tenant: tenantValue }), ...client }
+    const { email } = payload
+    const session = { user: { id: sub, roles: [...new Set([...rolesOf(roles), ...extraRoles])], ...(typeof email === 'string' && { email }) }, ...(tenantValue !== undefined && { tenant: tenantValue }), ...client }
     return { payload, session }
   }
 }

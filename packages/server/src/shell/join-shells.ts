@@ -1,0 +1,38 @@
+import type { PageModel, ShellModel, SignInPrefill } from '@protobase/layout'
+import { claim } from '../plugins/server/claimed-names'
+
+// The app's shell and each server plugin's, joined in order: the app's trees and actions first, then each plugin's. An
+// action name, a field of the sign-in form to fill in, or an address parameter to redeem, is one source's.
+
+/** One `shell(...)` and who declared it, for errors. */
+export type LabeledShell = { shell: ShellModel; label: string }
+
+/** The shell of an app that declares none. */
+export const emptyShell = (): ShellModel => ({ topBar: [], banner: [], actions: [], signIn: {} })
+
+/** The shells joined, in their order; a name two of them hold stops startup, naming both. */
+export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
+  const actions = new Map<string, string>()
+  const fields = new Map<string, string>()
+  const params = new Map<string, string>()
+  const joined = emptyShell()
+  for (const { shell, label } of shells) {
+    for (const action of shell.actions) claim(actions, 'shell action', action.name, label)
+    for (const field of Object.keys(shell.signIn.prefill ?? {})) claim(fields, 'sign-in field to fill in', field, label)
+    for (const redeem of shell.signIn.redeem ?? []) claim(params, 'address parameter to redeem', redeem.param, label)
+    joined.topBar.push(...shell.topBar)
+    joined.banner.push(...shell.banner)
+    joined.actions.push(...shell.actions)
+    const prefill: SignInPrefill = { ...joined.signIn.prefill, ...shell.signIn.prefill }
+    joined.signIn = {
+      ...(Object.keys(prefill).length > 0 && { prefill }),
+      ...((joined.signIn.redeem || shell.signIn.redeem) && { redeem: [...(joined.signIn.redeem ?? []), ...(shell.signIn.redeem ?? [])] }),
+      ...((joined.signIn.notices || shell.signIn.notices) && { notices: [...(joined.signIn.notices ?? []), ...(shell.signIn.notices ?? [])] }),
+    }
+  }
+  return joined
+}
+
+/** The shell's trees as pages, for the checks that read every tree of a page alike, such as frames and texts. */
+export const shellTrees = (shell: ShellModel): PageModel[] =>
+  [...shell.topBar, ...shell.banner].map((tree, index) => ({ name: `shell-${index}`, title: '', tree }))

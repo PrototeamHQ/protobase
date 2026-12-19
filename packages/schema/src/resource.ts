@@ -9,6 +9,8 @@ import { bucketsState } from './buckets/buckets-of'
 import type { CheckModel, ParentAccess, PositionAfterModel, ResourceModel, SearchMatch } from './model'
 import type { DerivedModel, DerivedTarget } from './derived/derived-model'
 import type { Effect } from './effects/effect-types'
+import type { AnyField, Field } from './field'
+import type { ReaderCompute, ReaderDefinition, ReaderSpec } from './reader/reader-types'
 import { buildResourceModel, effectsOf, ignoredColumns, type ResourceState } from './resource-model'
 import type { Access, Issue, KeyRefs, RecordOf } from './resource-types'
 import type { Preparer } from './prepare'
@@ -386,6 +388,37 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   /** Its effects, its fields' and its own, by name. */
   effectDefinitions(): Record<string, Effect> {
     return Object.fromEntries(effectsOf(this.state).map(({ effect }) => [effect.name, effect]))
+  }
+
+  /**
+   * A field worked out on the server for the person reading, such as whether a record is their favourite or the names
+   * of a conversation's other members: `compute` gets the page of records a read returns and the caller, once per read
+   * and never once per record, and gives one value per record. Every read that asks for it reads the fields `reads`
+   * names too. It is stored nowhere, so ETags, history, events and the filters of access rules do not see it, and it
+   * cannot be filtered or sorted by. Shown as `field`, read-only and optional. Declare it after `.fields()`. See
+   * [Reader fields](docs/website/src/content/docs/reference/data-config.mdx#reader-fields).
+   *
+   * @example
+   * ```ts
+   * .reader('is_favorite', { field: f.boolean(), reads: (r) => [r.id], compute: isFavorite })
+   * ```
+   */
+  reader<const R extends string, T extends AnyField>(name: R, spec: ReaderSpec<F, T>) {
+    const reads = spec.reads(this.refs()).map((ref) => ref.name)
+    const reader = { field: spec.field.readOnly().optional(), reads, compute: spec.compute as ReaderCompute }
+    type Read = T extends Field<infer V> ? Field<V | null> : T
+    return new ResourceBuilder<F & Record<R, Read>, K, N>(
+      { ...this.state, readers: { ...this.state.readers, [name]: reader } },
+      this.validators as never,
+      this.accessRules as never,
+      this.computedReveals as never,
+      this.preparers as never,
+    )
+  }
+
+  /** Its reader fields' code, by name. */
+  readerDefinitions(): Record<string, ReaderDefinition> {
+    return Object.fromEntries(Object.entries(this.state.readers ?? {}).map(([name, { reads, compute }]) => [name, { reads, compute }]))
   }
 
   /**

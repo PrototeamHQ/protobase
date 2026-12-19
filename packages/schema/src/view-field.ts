@@ -1,5 +1,5 @@
 import { badgeTones, isBadgeTone, type BadgeTone } from './badge-tones'
-import type { BadgeShape, FieldFormat, FieldViewModel, HelpWhen, JsonValue, ShowWhen } from './model'
+import type { BadgeShape, BlockElementModel, FieldFormat, FieldViewModel, HelpWhen, JsonValue, ShowWhen } from './model'
 
 const hexColor = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 
@@ -165,6 +165,19 @@ export class FieldView<N extends string = string, V = unknown> {
    */
   widget(name: string, props?: Record<string, JsonValue>) {
     return this.with({ widget: { name, ...(props && { props }) } })
+  }
+
+  /**
+   * Edits the field on forms with a frame element declared with `needs: 'form'`, which gets the field's value and sets
+   * it over the frame protocol, or opens a file field's file in a frame declared with `needs: 'file'`, which gets the
+   * file's content: `r.body.frame(<OutlineEditor />)`. Elsewhere, such as on the read view and in tables, the field
+   * shows as it would without it. See
+   * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
+   */
+  frame(element: BlockElementModel) {
+    const needs = typeof element?.frame === 'object' && element.frame !== null ? (element.frame as { needs?: unknown }).needs : undefined
+    if (needs !== 'form' && needs !== 'file') throw new Error(`r.${this.name}.frame takes an element of a frame declared with needs: 'form' or 'file', such as <OutlineEditor />`)
+    return this.with({ frame: structuredClone(element) })
   }
 
   private with(patch: FieldViewModel) {

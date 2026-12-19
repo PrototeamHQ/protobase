@@ -1,7 +1,7 @@
 import { conditionReadable, resolveFieldPath } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
-import { addressErrors, bodyPaths, parseTemplatePath, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
+import { addressErrors, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
 import { pruneThreadSection } from './view-conversation'
@@ -142,6 +142,8 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             { kind: s.data, name: s.data, label: s.data, icon: s.data, component: s.data, fields: s.list(s.field), props: s.refs },
             { requires: ['props'] },
           ),
+          // The caller gets the rows of the fields they may read, as a custom display does
+          frame: s.object<Of<ListDisplayModel, 'frame'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, frame: s.data, fields: s.list(s.field) }),
         }),
       ),
       filter: s.data,
@@ -236,15 +238,17 @@ const aiShape = (model: ResourceModel) =>
     return readable ? { kind: 'ai', writes: run.writes } : undefined
   })
 
-// A flow goes when a call's body reads a field of the record the caller cannot read; whether they may call its
-// functions and open its dialogs `/meta` decides once it knows both.
-const flowShape = (model: ResourceModel) =>
+// A flow goes when a call's body or its go step reads a field of the record the caller cannot read, or its go step leads
+// to a resource or page the caller cannot see; whether they may call its functions and open its dialogs `/meta` decides
+// once it knows both.
+const flowShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) =>
   s.map<Of<ActionRun, 'flow'>>((run) => {
-    const fields = run.steps.flatMap((step) => ('call' in step ? bodyPaths(step.body) : [])).flatMap((path) => {
+    const fields = run.steps.flatMap(stepPaths).flatMap((path) => {
       const parsed = parseTemplatePath(path)
       return parsed?.kind === 'context' ? parsed.names.slice(0, 1) : parsed?.kind === 'data' && parsed.variable === 'root' ? parsed.names.slice(0, 1) : []
     })
-    return fields.every((name) => Object.hasOwn(model.fields, name)) ? run : undefined
+    const goes = run.steps.every((step) => !('go' in step) || typeof step.go === 'string' || addressErrors(step.go, { models, createPages, placeholderError: () => undefined }).length === 0)
+    return goes && fields.every((name) => Object.hasOwn(model.fields, name)) ? run : undefined
   })
 
 // An action whose choice picks records of a resource the caller cannot read goes, and so does one whose checklist reads its
@@ -274,7 +278,7 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
         delete: s.data,
         link: linkShape(model, models, createPages),
         ai: aiShape(model),
-        flow: flowShape(model),
+        flow: flowShape(model, models, createPages),
         // The server makes every open action a link as it starts (`withOpenLinks`), so a served view has none
         open: s.data,
       }),
@@ -317,7 +321,7 @@ const viewShape = (
     roles: s.data,
     title: s.field,
     // A derived title reading a field the caller cannot read titles their records by the key, naming none of its fields
-    titleFrom: s.map<TitleFromModel>((from) => (from.fields.every((name) => Object.hasOwn(model.fields, name)) ? from : { rule: from.rule, fields: [], unreadable: true })),
+    titleFrom: s.map<TitleFromModel>((from) => (from.fields.every((name) => Object.hasOwn(model.fields, name)) ? from : { ...from, fields: [], unreadable: true })),
     searchResult: s.object<SearchResultModel>({ title: s.list(s.field, { nonEmpty: true }), subtitle: s.field }),
     nav,
     names: s.data,

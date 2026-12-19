@@ -12,6 +12,7 @@ import { themeLink } from '../project/theme-link'
 import { frameHeaders } from '../serve/static-site'
 import { projectPackages } from '../version/project-packages'
 import { devHost } from './loopback'
+import { devFrames } from '../frames/dev-frames'
 
 export type AppServerOptions = {
   appDir: string
@@ -85,6 +86,7 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
       extensionImports(options.projectDir, options.extensions),
       projectStyles(options.projectDir, options.extensions),
       layoutCheck(),
+      devFrames(options.projectDir),
       react(),
       tailwindcss(),
     ],

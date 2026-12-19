@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { FrameSpec } from '@protobase/layout'
+import { handleFrameRequest, type FrameHandlers } from './frame-requests'
+import type { HostSend } from './frame-session'
+
+const spec: FrameSpec = { needs: 'record', actions: ['approve'], tickets: ['console_ticket'], height: { min: 240 }, phone: 'frame' }
+
+const handlers = (over: Partial<FrameHandlers> = {}): FrameHandlers => ({
+  height: vi.fn(),
+  action: vi.fn(async () => ({ ok: true })),
+  navigate: vi.fn(() => true),
+  focus: vi.fn(),
+  ticket: vi.fn(async () => 't-1'),
+  ...over,
+})
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('handleFrameRequest', () => {
+  it('runs a declared action and answers how it went', async () => {
+    const sent: HostSend[] = []
+    const given = handlers()
+    handleFrameRequest({ kind: 'action.run', id: 'r1', name: 'approve', read: 'tasks', key: '7' }, spec, given, (message) => sent.push(message))
+    await settled()
+    expect(given.action).toHaveBeenCalledWith({ name: 'approve', read: 'tasks', key: '7' })
+    expect(sent).toEqual([{ kind: 'action.done', id: 'r1', ok: true }])
+  })
+
+  it('refuses an action or ticket the frame did not declare, and form values outside a form', async () => {
+    const sent: HostSend[] = []
+    const given = handlers()
+    handleFrameRequest({ kind: 'action.run', id: 'r1', name: 'delete' }, spec, given, (message) => sent.push(message))
+    handleFrameRequest({ kind: 'ticket', id: 'r2', function: 'admin_token' }, spec, given, (message) => sent.push(message))
+    handleFrameRequest({ kind: 'form.set', value: 'x' }, spec, given, (message) => sent.push(message))
+    await settled()
+    expect(given.action).not.toHaveBeenCalled()
+    expect(given.ticket).not.toHaveBeenCalled()
+    expect(sent).toEqual([
+      { kind: 'error', code: 'undeclared-action', about: 'delete' },
+      { kind: 'action.done', id: 'r1', ok: false, problem: '"delete" is not one of the frame\'s actions' },
+      { kind: 'error', code: 'undeclared-ticket', about: 'admin_token' },
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: '"admin_token" is not one of the frame\'s ticket functions' },
+      { kind: 'error', code: 'no-form', about: 'form.set' },
+    ])
+  })
+
+  it('hands out a declared ticket, and says when none came', async () => {
+    const sent: HostSend[] = []
+    handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console_ticket', body: { vm: 3 } }, spec, handlers(), (message) => sent.push(message))
+    handleFrameRequest({ kind: 'ticket', id: 'r2', function: 'console_ticket' }, spec, handlers({ ticket: async () => Promise.reject(new Error('down')) }), (message) => sent.push(message))
+    await settled()
+    expect(sent).toEqual([
+      { kind: 'ticket.done', id: 'r1', ok: true, ticket: 't-1' },
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: 'console_ticket gave no ticket' },
+    ])
+  })
+
+  it('tells the frame a destination the app cannot follow', () => {
+    const sent: HostSend[] = []
+    handleFrameRequest({ kind: 'navigate', newTab: false, href: 'javascript:alert(1)' }, spec, handlers({ navigate: () => false }), (message) => sent.push(message))
+    expect(sent).toEqual([{ kind: 'error', code: 'bad-destination' }])
+  })
+})

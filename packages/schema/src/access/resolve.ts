@@ -209,8 +209,8 @@ export const resolveAccess = async (
       if (await verdict(rules?.[operation], fieldContext(operation), true, `The ${operation} rule of field "${name}"`)) writable[operation].push(name)
     }
   }
-  // A lookup field is only read; whether the caller reads its linked field too is the server's to tell
-  for (const name of Object.keys(model.lookups ?? {})) {
+  // A lookup or reader field is only read; whether the caller reads its linked field or the fields it reads too is told later
+  for (const name of [...Object.keys(model.lookups ?? {}), ...Object.keys(model.readers ?? {})]) {
     if (!(allowed.list || allowed.read) || !inList(lists.read, name)) continue
     if (await verdict(fieldRules[name]?.read, fieldContext('read'), true, `The read rule of field "${name}"`)) readableFields.push(name)
   }

@@ -792,6 +792,20 @@
       ],
       "additionalProperties": false
     },
+    "serverPlugins": {
+      "description": "The server plugins the app runs (see `defineServerPlugin`), each a package's default export with the settings it\ngets, before those `PROTOBASE_SERVER_PLUGINS` adds.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ServerPluginOption"
+          }
+        },
+        {
+          "$ref": "#/definitions/EnvValue"
+        }
+      ]
+    },
     "realtime": {
       "description": "How the record channels are served: `{ processes: 'many' }` when several processes serve the app, `{ sqlSends: true }` to broadcast to channels from SQL, `{ relay }` to hand the connections to a realtime relay (see `RealtimeOptions`).",
       "$ref": "#/definitions/RealtimeOptions"
@@ -7002,6 +7016,55 @@
           ]
         }
       },
+      "additionalProperties": false
+    },
+    "ServerPluginOption": {
+      "type": "object",
+      "properties": {
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "package"
+      ],
       "additionalProperties": false
     },
     "RealtimeOptions": {

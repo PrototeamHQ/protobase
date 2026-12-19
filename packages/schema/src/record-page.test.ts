@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { f, resource } from './index'
-import { recordText } from './record-page'
+import { otherMembers, recordText } from './record-page'
 import { view } from './view'
 
 const channels = resource('channels')
@@ -19,8 +19,15 @@ describe('view.record({ conversation })', () => {
 
   it("titles the record after its members, unless the view sets its own title rule", () => {
     const titled = view<typeof channels>('channels').record({ conversation: { ...conversation, members: 'member_ids' } })
-    expect(titled.toModel(channels.toModel()).titleFrom).toEqual({ rule: 'members', fields: ['member_ids'] })
+    expect(titled.toModel(channels.toModel()).titleFrom).toEqual({ reader: 'member_ids_names', fields: ['member_ids_names'], members: 'member_ids' })
     expect(titled.titleFrom('own', (r) => [r.name]).toModel(channels.toModel()).titleFrom).toEqual({ rule: 'own', fields: ['name'] })
+  })
+
+  it("takes the built-in members rule, and a reader field, as the reader field that titles the record", () => {
+    expect(view<typeof channels>('channels').titleFrom('members', (r) => [r.member_ids]).toModel(channels.toModel()).titleFrom).toEqual({ reader: 'member_ids_names', fields: ['member_ids_names'], members: 'member_ids' })
+    expect(() => view<typeof channels>('channels').titleFrom('members', (r) => [r.member_ids, r.name])).toThrow('titleFrom "members" reads one field of user ids')
+    const named = channels.reader('display', { field: f.text(), reads: (r) => [r.name], compute: () => [] })
+    expect(view<typeof named>('channels').titleFrom((r) => r.display).toModel().titleFrom).toEqual({ reader: 'display', fields: ['display'] })
   })
 
   it('refuses a subtitle or members field the record does not have', () => {
@@ -40,5 +47,12 @@ describe('recordText', () => {
     expect(recordText('Message #{{name}}', { name: 'general' })).toBe('Message #general')
     expect(recordText('This is the start of #{{ name }}.', { name: null })).toBe('This is the start of #.')
     expect(recordText('Message the channel', { name: 'general' })).toBe('Message the channel')
+  })
+})
+
+describe('otherMembers', () => {
+  it('leaves out the reader and anything that is no user id', () => {
+    expect(otherMembers(['u-maya', 'u-sam', 7], 'u-maya')).toEqual(['u-sam'])
+    expect(otherMembers('u-sam', 'u-maya')).toEqual([])
   })
 })
