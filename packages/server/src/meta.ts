@@ -62,7 +62,7 @@ export type CallerMeta = {
   views: ViewModel[]
   /** The composed pages the caller may open, without the elements that name what they cannot see or do. */
   pages: PageModel[]
-  /** The dialogs the caller's flows open, once per resource whose flows open each, pruned as the pages are. */
+  /** The dialogs the caller's flows open, once per resource whose flows open each, and once without one for the shell's flows, pruned as the pages are. */
   dialogs?: DialogModel[]
   /** The caller's account page, at `/-/account`, when they are signed in, pruned as the pages are. */
   account?: PageModel
@@ -173,7 +173,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const permissions = Object.fromEntries(visible.map(({ entry, resolved }) => [entry.name, { create: resolved.operations.create, update: resolved.operations.update }]))
     const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
     const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions))
-    const dialogs = openedDialogs(pruned, views)
+    const recordDialogs = openedDialogs(pruned, views)
     const reader = readerOf(session, deps.sessionFacts)
     const callerAccess = {
       reader,
@@ -184,7 +184,10 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       functions,
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
-    const shell = deps.shell && callerShell(deps.shell, callerAccess)
+    const shellParts = deps.shell ? callerShell(deps.shell, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog)) : undefined
+    const shell = shellParts?.shell
+    // The shell's flows open theirs on no record, served beside the records' own
+    const dialogs = [...recordDialogs, ...(shellParts?.dialogs ?? [])]
     const withBlocks = views.map((view) => withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show

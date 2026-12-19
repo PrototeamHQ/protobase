@@ -6,16 +6,22 @@ import { formNames, secretInputNames } from './form-inputs'
 // A call's body, and where a go step sends, read what the record, the dialogs before it, their function reads and the
 // named calls before it hold.
 
-const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<string>, data: ReadonlySet<string>, spent: ReadonlySet<string>) => {
+// A flow on no record, such as the shell's, reads no field
+const fieldError = (path: string, name: string | undefined, model: ResourceModel | undefined) => {
+  if (name === undefined) return
+  if (!model) return `"{{${path}}}" reads a record's field, but the flow runs on no record`
+  return Object.hasOwn(model.fields, name) ? undefined : `"{{${path}}}": "${name}" is no field of ${model.name}`
+}
+
+const pathError = (path: string, model: ResourceModel | undefined, inputs: ReadonlySet<string>, data: ReadonlySet<string>, spent: ReadonlySet<string>) => {
   const parsed = parseTemplatePath(path)
   if (!parsed) return `"{{${path}}}" holds no path`
   if (parsed.kind === 'context') {
     if (parsed.explicit && parsed.up > 0) return `"{{${path}}}" goes up past the record the flow runs on`
-    const [first] = parsed.names
-    return first === undefined || Object.hasOwn(model.fields, first) ? undefined : `"{{${path}}}": "${first}" is no field of ${model.name}`
+    return fieldError(path, parsed.names[0], model)
   }
   const [name] = parsed.names
-  if (parsed.variable === 'root') return name === undefined || Object.hasOwn(model.fields, name) ? undefined : `"{{${path}}}": "${name}" is no field of ${model.name}`
+  if (parsed.variable === 'root') return fieldError(path, name, model)
   if (parsed.variable === 'form') {
     if (name !== undefined && spent.has(name)) return `"{{${path}}}" reads the secret input "${name}", whose value only the calls of its own dialog's button get`
     if (name === undefined || !inputs.has(name)) return `"{{${path}}}" names no input of the dialogs before it`
@@ -26,11 +32,11 @@ const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<strin
 }
 
 /**
- * Why a flow's steps cannot run on a record of `model`: a dialog that is not in `dialogs`, a function `called` refuses,
+ * Why a flow's steps cannot run on a record of `model`, or on no record without one: a dialog that is not in `dialogs`, a function `called` refuses,
  * a call named as a function read of its dialogs is, or a slot that reads what is not there, the inputs and reads of the
  * dialogs before it and the answers of the named calls before it included.
  */
-export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceModel, dialogs: readonly DialogModel[], called: (name: string) => boolean) => {
+export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceModel | undefined, dialogs: readonly DialogModel[], called: (name: string) => boolean) => {
   const inputs = new Set<string>()
   const data = new Set<string>()
   const reads = new Set<string>()

@@ -298,13 +298,13 @@ export type Findings = { problems: string[]; warnings: string[] }
  * Everything a tree names that the models do not have, and what keeps its reads from being planned, inside the page's
  * own record of resource `root` on a record page; and the warnings of bare names a nearer record shadows.
  */
-export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: string }): Findings => {
+export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: string; data?: readonly string[] }): Findings => {
   const problems: string[] = []
   const warnings: string[] = []
   const params = pageParams(tree)
   const inputs = pageInputs(tree)
   const chosen = chosenParams(tree)
-  const scope = treeScope(tree, input.root)
+  const scope = treeScope(tree, input.root, input.data)
   walkTree(tree, (node, { path, scope }) => {
     const warn = (warning: string) => warnings.push(`${path}: ${warning}`)
     const found = node.custom ? customProblems(node, scope, input) : nodeProblems(node, scope, { ...input, params, inputs, chosen, warn })
@@ -315,7 +315,7 @@ export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: 
   }, { path: label(tree), scope })
   // The plan reads a tree the checks above accept
   if (problems.length === 0) {
-    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }) })
+    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }), ...(input.data && { data: input.data }) })
     problems.push(...planned.problems)
     warnings.push(...planned.warnings)
   }

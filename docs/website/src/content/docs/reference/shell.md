@@ -1,6 +1,6 @@
 ---
 title: App shell
-description: Trees in the top bar and a banner, the app's own actions in the top bar, the sign-in page filled in or redeeming a one-time link code, and session facts that conditions read.
+description: Trees in the top bar and a banner, the app's own actions in the top bar and the dialogs they open, function reads conditions decide on, the sign-in page filled in or redeeming a one-time link code, and session facts that conditions read.
 ---
 
 The shell is what stands around every page: the top bar, a banner below it and the sign-in page. An app adds to it with one `shell(...)` export from `config/index.ts`, and each [server plugin](/reference/server-plugins/) may add one more. All of it is data the server checks as it starts and prunes for each caller in `/api/meta`, so nothing of it runs in the browser but Protobase's own blocks.
@@ -30,6 +30,7 @@ export const appShell = shell({
 | `topBar` | A tree drawn at the end of the top bar, before its built-in buttons such as the bell. |
 | `banner` | A tree drawn across the page below the top bar. |
 | `actions` | The app's own [actions](#actions) in the top bar. |
+| `data` | [Function reads](#function-reads) the trees and actions read as `@data.<name>`. |
 | `signIn` | The [sign-in page's options](#the-sign-in-page). |
 
 The trees are the blocks a [composed page](/reference/layouts/) draws outside a record: text, links, counts, lists and [conditions](/reference/layouts/#conditions), and [named trees](/reference/layouts/#named-trees). They draw around every page, so they set no address of their own: a `Page`, `Tabs`, a `SelectInput` or a block's `select` in one stops the config from loading. What a tree names that the app does not have stops startup, as on a page. A `Show` that reads only what the session says of the reader, `@user.*` and `@session.*`, is decided on the server: a reader it fails for never gets what it holds.
@@ -38,9 +39,29 @@ The app's shell comes first, then each plugin's, in the order they run. An actio
 
 ## Actions
 
-The shell's actions are buttons in the top bar for the app itself, on no record: `a.link(name, { label, href | to })`, a real link that opens an `https:` page in a new tab, and `a.flow(name, { label, steps })`, a [flow](/reference/dialogs/#flows) of API function calls that may end with a [go step](/reference/dialogs/#going-where-a-call-says). A flow's slots read only what an earlier call answered, `{{@data.<name>.<key>}}`. It opens no dialog and asks nothing first, since no resource is around it.
+The shell's actions are buttons in the top bar for the app itself, on no record: `a.link(name, { label, href | to })`, a real link that opens an `https:` page in a new tab, and `a.flow(name, { label, steps })`, a [flow](/reference/dialogs/#flows) of [dialogs](/reference/dialogs/#dialogs) and API function calls that may end with a [go step](/reference/dialogs/#going-where-a-call-says). A flow's dialogs open on no record: their slots read their own inputs and [function reads](/reference/dialogs/#function-reads), and those of the dialogs before them, and what the calls before them answered, `{{@data.<name>.<key>}}`, never a record's field, which stops startup. A last dialog whose button would run nothing, such as steps to follow, has Close alone.
 
-An action's `when` reads only the reader: `@user.roles`, `@user.id`, `@user.organization_id` and [session facts](#session-facts). The server decides it for each caller, so `/api/meta` gives a caller only the actions whose `when` holds for them, without the condition, and leaves out a flow whose functions they may not call. A `when` that names a record's field, a count or the time stops startup.
+```tsx
+export const plans = dialog('plans', <Dialog title="Choose a plan"><Select name="plan" label="Plan" choices={{ function: 'app-plans' }} required /></Dialog>)
+
+export const appShell = shell({
+  data: { billing: { function: 'app-billing' } },
+  banner: <Banner tone="success" title="Thanks for upgrading" param="upgrade" value="done">Your app is on the {'{{@data.billing.plan_name}}'} plan.</Banner>,
+  actions: (a) => [
+    a.flow('upgrade', { label: 'Upgrade', when: '@data.billing.payer = true', steps: [{ dialog: 'plans' }, { call: 'app-checkout', name: 'checkout', body: { plan: '{{@form.plan}}' } }, { go: '{{@data.checkout.url}}' }] }),
+  ],
+})
+```
+
+An action's `when` reads the reader, `@user.roles`, `@user.id`, `@user.organization_id` and [session facts](#session-facts), and the shell's [function reads](#function-reads), `@data.<name>.<key>`. One that reads only the reader is decided by the server for each caller, so `/api/meta` gives a caller only the actions whose `when` holds for them, without the condition. One that reads a function read is decided in the browser once the read has answered, so the button shows only then; it is no access rule, as the API decides what its functions allow. `/api/meta` leaves out a flow whose functions the caller may not call or whose dialogs they do not get. A `when` that names a record's field, a count, the time or a read the shell does not have stops startup.
+
+## Function reads
+
+`data` names reads of [API functions](/guides/api-functions/): `{ <name>: { function, query? } }`, each `GET /api/functions/<function>` with `query`, made as the reader once for each page of the app that opens. The shell's trees read the answer as `@data.<name>.<key>`, in a `Show` or a `{{…}}` slot, and its actions' `when` does too, such as "this person pays for the workspace", which the platform's function answers from its own records for whoever asks. As it is an answer of the moment and no fact of the session, the browser decides what reads it, never `/api/meta`.
+
+- A read's name is lowercase words joined by `_`, and its `query` holds fixed values only, as nothing is around the shell to fill a slot; startup stops on a function the app does not have, and on a name two shells hold.
+- `/api/meta` names a caller only the reads whose function they may call, and prunes what reads the others.
+- A read that fails holds nothing, so a condition on it holds for nobody, as one on a missing field.
 
 ## The sign-in page
 
@@ -69,4 +90,4 @@ export default defineServerPlugin({
 
 A fact answers text, a number or a boolean, or `undefined` when it has none for the session; a comparison with a fact a session has no value for holds for nobody, as one with a missing field. Its name is lowercase words joined by `_`. Server plugins declare facts as `sessionFacts`, and `createAdmin` takes the app's own as `sessionFacts`. A condition that names a fact nobody declares stops startup, and so does a fact two of them declare. In a [typed layout](/reference/layouts/#typed-layouts), `session('guest').eq(true)` writes `@session.guest = true`.
 
-<gap>A shell cannot add to the side panel or replace the logo, because shell regions for them are not implemented.</gap>
+<gap>A shell cannot add to the side panel or replace the logo, because shell regions for them are not implemented.</gap> <gap>A shell's function read cannot pass the reader or the page to its function as a query, because slots in a shell read's query are not implemented; the function knows the reader from the request.</gap>
