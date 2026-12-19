@@ -2116,6 +2116,14 @@ export type RecordPageModel =
       reads?: unknown
     }
   | {
+      /** A frame element of the record, filling the page: the element, rooted in the frame, with its fallback. */
+      frame: true
+      /** The frame's element. */
+      tree: BlockElementModel
+      /** The reads that draw `tree`, as the server plans them for each caller: `@protobase/layout`'s `ReadPlan`. */
+      reads?: unknown
+    }
+  | {
       /** The record's conversation, its whole page. */
       conversation: ConversationPageModel
     }
