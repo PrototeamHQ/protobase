@@ -1,4 +1,4 @@
-import { formChoices, scopeValue, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
+import { formChoices, functionChoicesOf, scopeValue, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
 import { SecretInput } from '../pages/action-inputs/secret-input'
@@ -12,7 +12,9 @@ import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { errorText } from './form-errors'
 import { useFormInput } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
-import { useFunctionChoices } from './function-choices'
+import { useFunctionChoices, usePagedFunctionChoices } from './function-choices'
+import { Button } from '../../primitives/button'
+import { text } from './messages'
 
 // The form inputs of a dialog, drawn as the record form draws its fields: a label, the control, its help, and the
 // errors under it in the app's words.
@@ -128,12 +130,13 @@ export const TypedConfirmBlock = ({ node, className }: BlockProps) => {
 
 /**
  * A `Checklist` block: a box to tick for each of its choices, its form value the ids ticked, in the choices' order;
- * with `all`, the form refuses it until every box is ticked.
+ * with `all`, the form refuses it until every box is ticked. Choices a function answers come in pages, the next with More.
  */
 export const ChecklistBlock = ({ node, className }: BlockProps) => {
   const props = propsOf<ChecklistProps>(node)
   const { scope, input, field } = useInput(node, (inner) => (props.all ? { every: fixedChoices(props.choices, inner).map((choice) => choice.id) } : {}))
-  const choices = fixedChoices(props.choices, scope)
+  const paged = usePagedFunctionChoices(functionChoicesOf(node), scope)
+  const choices = paged?.choices ?? fixedChoices(props.choices, scope)
   const ticked = new Set(Array.isArray(input.value) ? input.value.map(String) : [])
   // Boxes by their text, as the checklist draws them, back to the ids the form holds
   const tick = (names: string[]) => input.choose(choices.filter((choice) => names.includes(choice.name)).map((choice) => choice.id))
@@ -141,6 +144,11 @@ export const ChecklistBlock = ({ node, className }: BlockProps) => {
     <div className={className}>
       <Field {...field}>
         <ChecklistInput label={field.label} boxes={choices.map((choice) => choice.name)} ticked={choices.filter((choice) => ticked.has(String(choice.id))).map((choice) => choice.name)} onChange={tick} />
+        {paged?.more && (
+          <Button type="button" variant="secondary" size="sm" className="mt-2" loading={paged.loading} onClick={paged.more}>
+            {text('moreChoices')}
+          </Button>
+        )}
       </Field>
     </div>
   )

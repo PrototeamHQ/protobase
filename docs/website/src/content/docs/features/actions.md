@@ -22,6 +22,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Asking only when it decides](/reference/layouts/#named-actions): An action asks its question only on a record where a condition holds, such as the approval that starts what it approves.
 - [Notes that keep their draft](/reference/ui-config/#actions-that-ask-for-input): An action's text starts from a field of its record, such as the note saved last time, and keeps what is typed while its dialog is closed and opened again.
 - [Dates in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a date, typed as a date field takes it, starting from a date of the record or one a function answers.
+- [Calls before the button](/reference/dialogs/#calls-before-the-button): A form can call a function as a button among its inputs is pressed, such as a password opening a session with another service, then list what it answers, page by page, as boxes to tick, each one ticked becoming a record of its own.
 - [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
 - [Step-up in flows](/reference/dialogs/#step-up): A flow whose function needs a recent strong sign-in asks the person to confirm it's them in its dialog, then calls it again.
 - [Conditional and bulk actions](/reference/ui-config/#where-an-action-applies): Actions show, or show disabled with a reason, only where a condition holds, and run on several selected rows at once.
