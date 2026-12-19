@@ -90,6 +90,8 @@ export { allOf, filterLiteral, filterText, referenceArrayFilter, referenceArrayR
 export { blockSpecs, type BlockReads, type BlockSpec } from './block-specs'
 export { Box, Button, Column, Divider, Email, Row, Text, type BoxProps, type ButtonProps, type ColumnProps, type DividerProps, type EmailProps, type RowProps, type TextAs, type TextProps } from './elements'
 export { Details, Summary, type DetailsProps, type SummaryProps } from './details'
+export { LogStream, logCursorParam, type LogLine, type LogPage, type LogStreamProps } from './log-stream'
+export { Refresh, type RefreshProps } from './refresh'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,

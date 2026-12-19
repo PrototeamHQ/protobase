@@ -479,6 +479,39 @@ export default defineFunction({ roles: ['admin', 'support'] }, async (request, {
 
 The function reads records as the caller, so the picture shows only what they may see. A reader the function's `roles` or `capability` leave out gets the page without the block. So does a visitor without a token, unless the function is public, since only a public function takes a call without one. A client that draws no images, such as one that shows text only, shows `alt` in its place, or nothing without it; the admin app does the same when the function refuses, answers no image or one the browser cannot draw, also when a later request fails after an earlier one drew a picture. <gap>An Image cannot ask for a sharper picture on high-density screens because a scale in its query is not implemented.</gap>
 
+### LogStream
+
+A log an [API function](/guides/api-functions/) serves, followed as it grows, such as a build's output: the block calls `GET /api/functions/<function>` with `query` and the reader's token, then again every `every` seconds while the browser tab is in view, each time with `after` set to the cursor the answer before gave, and adds the lines it answers, until one answers `done: true`. The lines show in a code font that wraps, under its `title`, and the page grows with them, never a box that scrolls on its own; on a phone they wrap the same way.
+
+| Prop | |
+| --- | --- |
+| `function` | The function's name, as in `functions/<function>.ts`; the server stops at startup when the app has no such function. Required. |
+| `query` | Its query parameters, their `{{path}}` slots filled from the record around it, such as `{ build: '{{id}}' }`. |
+| `every` | Every how many seconds it asks for more, 2 by default. |
+| `title` | The log's title, above it. |
+| `emptyText` | Shown when the log ended without a line. |
+
+The function answers JSON: `lines`, each a text or `{ text, tone }` with `tone` `error` or `muted`; `next`, the cursor the next request sends as `after`; and `done`, true once the log has ended, such as when the build finished.
+
+```tsx
+<LogStream function="build-log" query={{ build: '{{id}}' }} title="Build log" emptyText="The build printed nothing." />
+```
+
+```ts
+// functions/build-log.ts
+import { defineFunction } from '@protobase/server'
+
+export default defineFunction({ roles: ['admin'] }, async (request, { records }) => {
+  const query = new URL(request.url).searchParams
+  const after = Number(query.get('after') ?? 0)
+  const { items } = await records.list('build_lines', { filter: `build_id = ${Number(query.get('build'))} AND line > ${after}`, order_by: 'line asc', page_size: 200 })
+  const { record: build } = await records.get('builds', query.get('build')!)
+  return Response.json({ lines: items.map((item) => item.text), next: items.at(-1)?.line ?? after, done: build.status !== 'building' })
+})
+```
+
+A reader the function's `roles` or `capability` leave out gets the page without the block, and a failed read shows its problem and stops. In the [text form](/reference/layouts/#text-form) it reads as its title alone: a text does not call the function. A log a field of the record holds is a [`CodeBlock`](#codeblock) inside a [`Refresh`](#refresh).
+
 ### Chart
 
 Counts, sums or averages of the records that match `filter`, per value of a field or per hour, day, week, month or year of a date field, in a card. It reads [`:aggregate`](/reference/api/#routes), so only what the user may see is counted, and the grouped field needs an index ([scan guard](/reference/api/#safety)).
@@ -797,6 +830,24 @@ Its children while [`when`](/reference/layouts/#conditions) holds, else its `fal
   <Card title="No orders yet">...</Card>
 </Show>
 ```
+
+### Refresh
+
+Its children, read again every `every` seconds while `when` holds and the browser tab is in view, such as a deploy's status while it runs, so the page follows what the server changes without a [live resource](/reference/live/) pushing it. It reads again every read of the resources the blocks inside it read, and the record around it, whose new values tell when `when` stops holding; a picture's own `refresh` is the [`Image`](#image)'s.
+
+| Prop | |
+| --- | --- |
+| `every` | Every how many seconds, a whole number. Required. |
+| `when` | A [condition](/reference/layouts/#conditions), as a `Show`'s, on the records around it, such as `status = 'building'`. Without it, it reads again for as long as it is shown. |
+
+```tsx
+<Refresh every={5} when="status = 'building'">
+  <Field source="status" />
+  <CodeBlock source="output" />
+</Refresh>
+```
+
+A reader who cannot read a field its condition names gets the page without it and what it holds, as with a `Show`. It draws nothing of its own, on a phone as on a desktop, and in the [text form](/reference/layouts/#text-form) reads as what it holds.
 
 ### Switch and Match
 

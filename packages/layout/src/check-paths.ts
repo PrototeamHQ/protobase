@@ -85,6 +85,8 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (!formBlocks.has(node.type)) continue
     for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
   }
+  // A log's function query is filled where it draws, from the records around it
+  if (node.type === 'LogStream') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
 
   // A slot in a read's data: an address value anywhere, a field of a record around it only as the one per-row split
   // of each read, a Graph's edges being a read of their own
