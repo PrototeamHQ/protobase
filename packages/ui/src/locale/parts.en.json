@@ -1,0 +1,27 @@
+{
+  "primitives": {
+    "close": "Close",
+    "loading": "Loading",
+    "remove": "Remove {label}",
+    "previous": "Previous {label}",
+    "next": "Next {label}",
+    "dragToClose": "Drag down to close"
+  },
+  "record-view": {
+    "headingCount": "({count, plural, one {# <lower>{singular}</lower>} other {# <lower>{plural}</lower>}})",
+    "headingCountRecords": "({count, plural, one {# record} other {# records}})",
+    "savedDifferent": "{name} saved a different value",
+    "example": "Example:",
+    "savedThis": "saved this {ago}:",
+    "keepMine": "Keep mine",
+    "useTheirs": "Use theirs",
+    "actions": "Actions",
+    "saving": "Saving...",
+    "savedAgo": "Saved {ago}",
+    "notSavedRetrying": "Not saved, retrying",
+    "lastEditedBy": "Last edited by",
+    "lastUpdated": "Last updated {ago}",
+    "viewing": "{count} viewing",
+    "tabs": "Tabs"
+  }
+}
