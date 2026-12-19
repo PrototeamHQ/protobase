@@ -95,7 +95,7 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
-`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's button, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty.
+`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's buttons, its [more buttons](#more-buttons) included, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty.
 
 ### Choices from a function
 
@@ -123,11 +123,27 @@ A flow that opens a dialog runs on one record's button only, not on a list's sel
 
 | Step | Does |
 | --- | --- |
-| `{ dialog: '<name>' }` | Opens that dialog and waits for its button. |
+| `{ dialog: '<name>', buttons? }` | Opens that dialog and waits for its button; `buttons` are [more buttons](#more-buttons) beside it. |
 | `{ call: '<function>', body?, name? }` | Posts `body` to that API function; with `name`, the steps after it read its answer as `{{@data.<name>.<key>}}`. |
 | `{ go, newTab? }` | Ends the flow by going where `go` says; see [Going where a call says](#going-where-a-call-says). |
 
 A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it, `{{@data.<name>.<key>}}` of their function reads and the answers of the named calls before it. A call's `name` is not a function read's of the flow's dialogs, nor another call's, and the dialogs' own blocks do not read it. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does: everything shown of the resource reloads and a toast says it is done. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
+
+### More buttons
+
+A dialog step's `buttons` are buttons beside the dialog's own, such as one that tries a mail server's settings before the flow saves them. Each is `{ label, calls }`: pressing it checks the inputs as the dialog's own button does, then posts its `calls` in order, their bodies filled as the own button's calls are, with the dialog's inputs, its [secrets](#secrets) included, as it is a button of that dialog. The dialog stays open: a toast says it is done, and a call's problem shows in the dialog, under the input it names, so the person can change what it refused and press again or go on.
+
+```ts
+a.flow('set_mail_server', {
+  label: 'Save',
+  steps: [
+    { dialog: 'mail_server', buttons: [{ label: 'Send test email', calls: [{ call: 'test-mail', body: { host: '{{@form.host}}', password: '{{@form.password}}' } }] }] },
+    { call: 'set-mail', body: { host: '{{@form.host}}', password: '{{@form.password}}' } },
+  ],
+})
+```
+
+Its calls take no `name`, as no step reads their answers, and the steps after the dialog do not see them. The server checks their functions and slots when it starts, as it checks the flow's own calls, and `/api/meta` leaves out a button whose functions the caller may not call, keeping the flow. <gap>A button beside a dialog's own cannot run over MCP because `run_action` runs only a flow's own steps; it is left out there.</gap>
 
 ### Going where a call says
 
