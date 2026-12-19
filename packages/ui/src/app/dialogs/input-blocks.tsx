@@ -3,6 +3,7 @@ import { fillText, valueText, wholePlaceholder } from '@protobase/schema/interna
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
 import { SecretInput } from '../pages/action-inputs/secret-input'
 import { Input } from '../../primitives/input'
+import { Textarea } from '../../primitives/textarea'
 import { Segmented } from '../../primitives/segmented'
 import { Select } from '../../primitives/select'
 import { Field } from '../../record-view'
@@ -28,7 +29,7 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const scope = useValueScope()
   const texts = useAppTexts()
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder)
-  const input = useFormInput(props.name, { label: props.label as string, required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && { type: props.type }), ...rules(scope), fallback })
+  const input = useFormInput(props.name, { label: props.label as string, required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'multiline' && { type: props.type }), ...rules(scope), fallback })
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   const field = { name: props.name, label: props.label as string, required: props.required === true, help: filledText(scope, props.help), error }
   return { props, scope, input, field }
@@ -42,7 +43,7 @@ const controls = {
   date: { type: 'text', autoComplete: 'off' },
 } as const
 
-/** An `Input` block: a line of text, an email address, a number, a date, or a secret, masked and never offered to save. */
+/** An `Input` block: a line of text, several lines, an email address, a number, a date, or a secret, masked and never offered to save. */
 export const InputBlock = ({ node, className }: BlockProps) => {
   const { props, input, field } = useInput(node)
   const type = (props as InputProps).type ?? 'text'
@@ -51,6 +52,8 @@ export const InputBlock = ({ node, className }: BlockProps) => {
       <Field {...field}>
         {type === 'secret' ? (
           <SecretInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
+        ) : type === 'multiline' ? (
+          <Textarea value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
         ) : (
           <Input {...controls[type]} value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
         )}
