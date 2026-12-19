@@ -56,6 +56,7 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     notifications: own.notifications,
     status: own.status,
     consent: own.consent,
+    strongSignInAt: own.strongSignInAt,
     rings: own.rings,
     callGuests: own.callGuests,
     calls: (resource, key) => to(resource).calls(resource, key),

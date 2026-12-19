@@ -15,6 +15,7 @@ import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu } from '../menu'
 import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
+import { StepUp } from '../step-up'
 import { Reveal } from '../reveal'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, CardMeta, CardPicture, CardSubtitle, CardTitle } from '../card-blocks'
@@ -164,6 +165,7 @@ const samples: Record<string, LayoutNode> = {
   FunctionCall: FunctionCall({ name: 'session', function: 'connect', label: 'Connect', body: { password: '{{@form.password}}' }, children: text }),
   Checklist: Checklist({ name: 'checked', label: 'Confirm each', choices: ['Tests pass', 'Docs updated'], defaultValue: ['Tests pass'] }),
   Reveal: Reveal({ field: 'secret', label: 'Reveal the key' }),
+  StepUp: StepUp({ minutes: 10, children: text }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
