@@ -1610,9 +1610,15 @@ export type DialogButton = {
   /** Its text. */
   label: string
   /** The API functions it posts to, in order, their bodies filled as the dialog's own button's calls are. */
-  calls: Array<{ call: string; body?: Record<string, unknown> }>
+  calls: Array<{
+    /** The API function it posts to, as in `functions/<call>.ts`. */
+    call: string
+    /** What it posts, its slots filled as a call step's `body` is. */
+    body?: Record<string, unknown>
+  }>
 }
 
+/** A step of a flow action (`a.flow`): a dialog it opens, an API function it calls, or a page it goes to. */
 export type FlowStep =
   | {
       /** The name of the dialog layout it opens. */
