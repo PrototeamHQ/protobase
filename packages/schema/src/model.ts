@@ -1491,7 +1491,7 @@ export type ActionRun =
       writes: string
     }
   | {
-      /** Runs its steps in order on the record: opens a dialog and waits for its button, or calls an API function. */
+      /** Runs its steps in order on the record: opens a dialog and waits for its button, calls an API function, or goes where it says. */
       kind: 'flow'
       /** Its steps, in order. */
       steps: FlowStep[]
@@ -1500,7 +1500,8 @@ export type ActionRun =
 /**
  * One step of a flow action (`a.flow`): `{ dialog }` opens the dialog layout of that name on the record and waits for
  * its button; `{ call, body }` posts `body` to the API function `call`, its `{{…}}`, `{{@form.x}}` and
- * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs and its function reads.
+ * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs, its function reads and the answers of the
+ * named calls before it; `{ go }`, the last step, sends the person where it says, such as where a call's answer says.
  */
 export type FlowStep =
   | {
@@ -1512,6 +1513,17 @@ export type FlowStep =
       call: string
       /** What it posts, its slots filled; a value that is one whole slot keeps its type, and one without a value is left out. */
       body?: Record<string, unknown>
+      /** The name its answer goes by for the steps after it, as `{{@data.<name>.<key>}}`. */
+      name?: string
+    }
+  | {
+      /**
+       * Where it sends the person: a URL, such as `'{{@data.signin.url}}'`, which must turn out an `https:` URL or a
+       * path of the app, or an address in the app, its `{{…}}` slots filled as a call's body is.
+       */
+      go: string | AppAddress
+      /** Opens it in a new tab, leaving the app open. */
+      newTab?: boolean
     }
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */

@@ -25,7 +25,7 @@ export { missingCapabilities, type PluginCapabilities } from './plugin-capabilit
 export { redactSecrets } from './redact-secrets'
 export { firstPartyCodeKey } from './first-party-code'
 export { updateSetErrors, updateValues } from './update-set'
-export { bodyPaths, flowBody, flowStepErrors } from './flow-steps'
+export { bodyPaths, flowBody, flowStepErrors, goTarget, goText, stepPaths } from './flow-steps'
 export { actionConditionError } from './view-actions'
 export { addressPlaceholders, appHrefError, bareFilterFields, embeddedFilterFields, fillAddress, fillAddressFrom, fillFilter, fillText, filterField, hostPlaceholder, hrefField, hrefPlaceholders, leavesApp, linkActionError, resourceField, textPlaceholders, valueText, type PathLookup } from './address-template'
 export { fillHref, linkTarget } from './link-target'

@@ -376,7 +376,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   }
   checkPages([...pageModels, accountModel], pageCheck)
   const dialogModels = dialogs.map((entry) => entry.toModel())
-  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions })
+  const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)

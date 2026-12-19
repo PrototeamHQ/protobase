@@ -1,9 +1,10 @@
 import type { FlowStep, ResourceModel } from '@protobase/schema'
-import { bodyPaths, parseTemplatePath } from '@protobase/schema/internal'
+import { parseTemplatePath, stepPaths } from '@protobase/schema/internal'
 import type { DialogModel } from './dialog'
 import { formNames } from './form-inputs'
 
-// A call's body reads what the record, the dialogs before it and their function reads hold.
+// A call's body, and where a go step sends, read what the record, the dialogs before it, their function reads and the
+// named calls before it hold.
 
 const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<string>, data: ReadonlySet<string>) => {
   const parsed = parseTemplatePath(path)
@@ -19,17 +20,23 @@ const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<strin
     if (name === undefined || !inputs.has(name)) return `"{{${path}}}" names no input of the dialogs before it`
     return parsed.names.length > 1 ? `"{{${path}}}" reads into the input "${name}", whose value is no record` : undefined
   }
-  if (parsed.variable === 'data') return name !== undefined && data.has(name) ? undefined : `"{{${path}}}" names no <FunctionData> of the dialogs before it`
+  if (parsed.variable === 'data') return name !== undefined && data.has(name) ? undefined : `"{{${path}}}" names no <FunctionData> of the dialogs before it nor a named call before it`
   return `"{{${path}}}" reads @${parsed.variable}, which a flow does not have`
 }
 
 /**
  * Why a flow's steps cannot run on a record of `model`: a dialog that is not in `dialogs`, a function `called` refuses,
- * or a body slot that reads what is not there, the inputs and reads of the dialogs before it included.
+ * a call named as a function read of its dialogs is, or a slot that reads what is not there, the inputs and reads of the
+ * dialogs before it and the answers of the named calls before it included.
  */
 export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceModel, dialogs: readonly DialogModel[], called: (name: string) => boolean) => {
   const inputs = new Set<string>()
   const data = new Set<string>()
+  const reads = new Set<string>()
+  for (const step of steps) {
+    const found = 'dialog' in step ? dialogs.find((dialog) => dialog.name === step.dialog) : undefined
+    for (const name of found ? formNames(found.tree).data : []) reads.add(name)
+  }
   return steps.flatMap((step, index) => {
     const at = `step ${index + 1}`
     if ('dialog' in step) {
@@ -40,7 +47,11 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
       for (const name of names.data) data.add(name)
       return []
     }
+    const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data) ?? []).map((error) => `${at}: ${error}`)
+    if ('go' in step) return slots
     const missing = called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
-    return [...missing, ...bodyPaths(step.body).flatMap((path) => pathError(path, model, inputs, data) ?? []).map((error) => `${at}: ${error}`)]
+    const clash = step.name !== undefined && reads.has(step.name) ? [`${at}: the call is named "${step.name}", as a <FunctionData> of the flow's dialogs is; name it otherwise`] : []
+    if (step.name !== undefined) data.add(step.name)
+    return [...missing, ...clash, ...slots]
   })
 }

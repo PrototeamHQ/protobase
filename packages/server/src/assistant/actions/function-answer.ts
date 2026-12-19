@@ -15,6 +15,13 @@ const errorsOf = (value: unknown): FunctionError[] =>
 
 const refusal = (slug: string, message: string, errors: unknown): FunctionAnswer => ({ ok: false, slug, message, errors: errorsOf(errors) })
 
+// A plain `422` answer `{ errors: { <input>: '<message>' } }`, each message about the input it names, as the admin app's client reads it
+const inputMessages = (status: number, body: unknown): FunctionError[] | undefined => {
+  if (status !== 422 || !isObject(body) || 'type' in body || !isObject(body.errors)) return
+  const entries = Object.entries(body.errors)
+  return entries.length > 0 && entries.every(([, message]) => typeof message === 'string') ? entries.map(([field, message]) => ({ field, message: message as string })) : undefined
+}
+
 const bodyOf = async (response: Response) => {
   const text = await response.text()
   if (text === '' || !(response.headers.get('content-type') ?? '').includes('json')) return null
@@ -23,12 +30,14 @@ const bodyOf = async (response: Response) => {
 
 /**
  * What a function's response says: its JSON body, `null` without one, or the problem it answers below 500, its slug
- * from its `type`. One that fails at 500 or above is thrown as an error the server reports, never shown.
+ * from its `type`, a plain `422` `{ errors: { <input>: '<message>' } }` an `invalid-input` one listing each message by its input. One that fails at 500 or above is thrown as an error the server reports, never shown.
  */
 export const functionAnswer = async (name: string, response: Response): Promise<FunctionAnswer> => {
   if (response.status >= 500) throw new Error(`The function "${name}" failed with status ${response.status}`)
   const body = await bodyOf(response)
   if (response.ok) return { ok: true, value: body }
+  const messages = inputMessages(response.status, body)
+  if (messages) return { ok: false, slug: 'invalid-input', message: messages.map((entry) => entry.message).join('; '), errors: messages }
   const problem = isObject(body) ? body : {}
   const slug = typeof problem.type === 'string' ? (problem.type.split(':').at(-1) ?? '') : ''
   const message = typeof problem.detail === 'string' ? problem.detail : typeof problem.title === 'string' ? problem.title : response.statusText
