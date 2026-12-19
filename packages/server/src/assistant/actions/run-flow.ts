@@ -103,7 +103,7 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
     if (!go) return JSON.stringify({ ran })
     // Where it goes is returned, unasked, as a link's is: an address in the app as its path
     const lookup = (path: string) => scopeValue(scope, path)
-    const target = typeof go.go === 'string' ? goTarget(goText(go.go, lookup)) : { path: appPath(fillAddressFrom(go.go, lookup)) }
+    const target = typeof go.go === 'string' ? goTarget(goText(go.go, lookup), { mail: true }) : { path: appPath(fillAddressFrom(go.go, lookup)) }
     if (!target) return JSON.stringify({ error: 'go-refused', message: text(locale)('goRefused'), ran })
     return JSON.stringify({ ran, go: 'url' in target ? target.url : target.path, ...(go.newTab && { new_tab: true }) })
   }
