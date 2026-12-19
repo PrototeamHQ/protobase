@@ -200,6 +200,25 @@ if releases.swap() { serve(releases.currentFiles) }
 
 Each set of files a host serves takes its own `name`, so their releases stay apart. A swapped-in release that no longer passes its checks, or that an update of the app made older than the files it carries, gives way to the binary's own files at the next start.
 
+#### Protobase's own shell
+
+Every Protobase release attaches its shell, signed as a release for host apps, to its [release page](https://github.com/PrototeamHQ/protobase/releases):
+
+- `protobase-shell-release.tar.gz`: the shell of `@protobase/ui` at that version, its files as the package registry serves them, with their `release.json`. The release is bound to the app id `net.protobase.shell`, whichever host app takes it, to the fingerprint of the native packages its `protobase.shell.json` names, and to the time of the release's tagged commit, in ms, as its order. Running the release again for the same tag attaches the same bytes.
+- `protobase-shell-release.pem`: the public key that verifies it, the same for every release.
+
+A host app that serves this shell mirrors the newest release's archive, unpacked as it is, onto a static host of its own, which becomes its release base: each file at its own path, answered with a 200 itself, since the updater follows no redirect, so not from a host that redirects `index.html` to its folder. The binary carries the files of the archive it is built with, pins the public key, and takes the fingerprint and order that archive's `release.json` names:
+
+```swift
+let releases = try HostedReleases.make(
+  HostedReleaseSettings(releaseBase: "https://shell.example.com", publicKey: shellPublicKey, fingerprint: shellFingerprint, builtInOrder: shellOrder),
+  builtInFiles: Bundle.main.url(forResource: "shell", withExtension: nil)!,
+  appId: "net.protobase.shell"
+).get()
+```
+
+A Protobase release that changes the native packages the shell runs on changes its fingerprint: binaries built before it keep their last release until a store release built with the new shell.
+
 ## 8. What the stores accept
 
 You submit the app under your own developer account, on both stores: Apple rejects apps from a template or app generation service unless the provider of the app's content submits them ([App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) 4.2.6).
