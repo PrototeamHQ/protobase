@@ -14,6 +14,7 @@ description: Uploaded files and images, where they are kept and how they are ser
 - [File viewers](/reference/files/#viewers): A plugin registers a viewer for a media type, and a file of that type opens in it in the app instead of downloading.
 - [HTML file viewer](/reference/files/#html-files): Uploaded HTML files open in place in a sandboxed frame, with their images, videos and links resolved to the files stored beside them on the same record.
 - [Files one at a time on a focus page](/reference/blocks/#focus-pages): A record's focus page shows the files of its related records one at a time in their viewers, with a switcher of real links, verdicts from the bar on the file shown, and a move to the next file to review.
+- [Sibling files](/reference/files/#sibling-files): A file field names the relations its viewer finds sibling files through, nearest first, such as a go's files before its task's, and a file's frame gets the same siblings, which it links to and reads by name.
 - [File frames by media type](/reference/frames/#a-field-or-a-file): A file field's frame opens only the media types it names, the others opening in Protobase's own viewers.
 - [Image, PDF and Markdown viewers](/reference/files/#image-pdf-and-markdown-viewers): Stored images, PDF files and Markdown files open in the app with Protobase's own viewers, loaded only when such a file opens.
 - [Signed downloads](/reference/files/#downloads): Private files open through short-lived links that stop working once the record no longer holds the file.

@@ -216,6 +216,20 @@ export class FieldView<N extends string = string, V = unknown> {
     return this.with({ frame: structuredClone(element), ...(types && { frameTypes: [...types] }) })
   }
 
+  /**
+   * Where a file field's viewer finds the siblings its file refers to by name, such as a report's images, nearest
+   * first: the record's own other files, then those of the records that share its value of each relation field in
+   * turn, `r.file.siblings(['go_id', 'task_id'])` reading a go's files before its task's. Without it, the files of the
+   * records that share each of its relations a list filters by. See
+   * [Sibling files](docs/website/src/content/docs/reference/files.mdx#sibling-files).
+   */
+  siblings(fields: string[]) {
+    if (!Array.isArray(fields) || fields.length === 0 || fields.some((name) => typeof name !== 'string' || name.trim() === '') || new Set(fields).size !== fields.length) {
+      throw new Error(`r.${this.name}.siblings names the relation fields whose records hold its siblings, each once, such as ['task_id']`)
+    }
+    return this.with({ siblings: [...fields] })
+  }
+
   private with(patch: FieldViewModel) {
     return new FieldView<N, V>(this.name, { ...this.props, ...patch })
   }

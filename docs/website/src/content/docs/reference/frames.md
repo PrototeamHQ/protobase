@@ -64,7 +64,7 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | Member | What it is |
 |---|---|
 | `props`, `locale` | Its element's props, and the reader's language. |
-| `context` | What it sits in: `resource` and `record` (`{ key, record }`), a list display's `list` (`{ rows, total }`), or a viewer's `file` (`{ name, type, content }`, a Blob). |
+| `context` | What it sits in: `resource` and `record` (`{ key, record }`), a list display's `list` (`{ rows, total }`), or a viewer's `file` (`{ name, type, content, siblings }`, its content a Blob). |
 | `reads` | The rows of each declared read, by name. |
 | `theme`, `size` | Light or dark with the app's colour, font and radius tokens, which `connect` also sets on the page's root; its width and whether it is a phone's. |
 | `on(event, listener)` | Hears `context`, `reads`, `theme`, `size`, `form`, `changes` and `error` as they change; the rows of a read follow its live updates. |
@@ -73,6 +73,7 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | `links(destinations)` | The real addresses of places to link to, in order, for `<a href>`s: see [links and activity](#links-and-activity). |
 | `focus(take)` | Takes the keyboard, or gives it back. |
 | `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket from a declared function, and opens a declared function's socket with it as the URL's `ticket`. |
+| `readFile(name)` | In a [file's viewer](#a-field-or-a-file): the content of one of its siblings, by name, as a Blob. |
 | `form`, `setValue`, `setValidity` | In a [field's editor](#a-field-or-a-file): the value, whether it is read-only, refused or changed, and setting it and saying whether it can be saved. |
 
 It reports its page's height to the app by itself. The protocol is version 1: the app answers the frame's first `ready` with `init` and a MessagePort, and both talk only over that port; each side drops a message whose version or kind it does not know.
@@ -123,4 +124,4 @@ Its fallback draws in the area where the frame does not run. A caller who may re
 
 ## A field or a file
 
-`r.body.frame(<OutlineEditor />)` edits a field on forms with a frame declared with `needs: 'form'`: the frame gets the value and sets it, and the form keeps the draft, Save and Discard; a value the form changes itself reaches the frame as a reset. Elsewhere the field shows as it would without it. `r.report.frame(<ReportViewer />)` on a file field opens its file in a frame declared with `needs: 'file'`, which gets the file's content; `r.file.frame(<PullRequestViewer />, { types: ['application/vnd.example.pull-request+json'] })` opens only files of those media types in it, and the others in the viewer for their type. A frame in these slots declares no reads. <gap>Save cannot wait for a frame editor's validity because a form check a field editor reports is not implemented; the frame's message shows under it.</gap>
+`r.body.frame(<OutlineEditor />)` edits a field on forms with a frame declared with `needs: 'form'`: the frame gets the value and sets it, and the form keeps the draft, Save and Discard; a value the form changes itself reaches the frame as a reset. Elsewhere the field shows as it would without it. `r.report.frame(<ReportViewer />)` on a file field opens its file in a frame declared with `needs: 'file'`, which gets the file's content; `r.file.frame(<PullRequestViewer />, { types: ['application/vnd.example.pull-request+json'] })` opens only files of those media types in it, and the others in the viewer for their type. A file's frame gets its [siblings](/reference/files/#sibling-files) as a viewer does, nearest first, each `{ name, type, size, key, field }`: it links to one with `links([{ to: { kind: 'record', resource, key, file: field } }])` and reads one with `readFile(name)`, which reads only those. A frame in these slots declares no reads. <gap>Save cannot wait for a frame editor's validity because a form check a field editor reports is not implemented; the frame's message shows under it.</gap>

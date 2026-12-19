@@ -77,6 +77,20 @@ describe('connect', () => {
     await expect(outcome).resolves.toEqual({ ok: false, problem: 'Not allowed' })
   })
 
+  it('reads a sibling of the file it opened through the host, and says why it could not', async () => {
+    const fake = fakeHost()
+    const frame = await connect(fake)
+    const read = frame.readFile('report.md')
+    await settled()
+    expect(fake.received.at(-1)).toEqual({ kind: 'file.read', id: 'r1', name: 'report.md' })
+    fake.port.postMessage(envelope({ kind: 'file.done', id: 'r1', ok: true, content: new Blob(['# Report']) }))
+    await expect(read.then((blob) => blob.text())).resolves.toBe('# Report')
+    const missing = frame.readFile('nope.md')
+    await settled()
+    fake.port.postMessage(envelope({ kind: 'file.done', id: 'r2', ok: false, problem: 'nope.md could not be read' }))
+    await expect(missing).rejects.toThrow('nope.md could not be read')
+  })
+
   it('sets the form value, and opens only declared sockets with a ticket', async () => {
     const fake = fakeHost()
     const frame = await connect(fake)
