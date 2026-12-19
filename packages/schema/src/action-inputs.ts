@@ -26,9 +26,13 @@ const input = (name: string, kind: ActionInputKind, o: InputOptions<JsonValue>, 
 
 /** The builders `inputs: (i) => [...]` gets, one per kind of answer. */
 export const inputs = {
-  /** A line of text, or several with `multiline`; `max` is the most characters it may have. */
-  text: (name: string, o: InputOptions<string> & { multiline?: boolean; max?: number }) =>
-    input(name, 'text', o, { ...(o.multiline && { multiline: true }), ...(o.max !== undefined && { max: o.max }) }),
+  /**
+   * A line of text, or several with `multiline`; `max` is the most characters it may have. `from` names the field of the
+   * record it starts with, such as the note saved last time, and `draft` keeps what is typed while the dialog is closed
+   * and opened again on the record, for the browser tab, until the action ran.
+   */
+  text: (name: string, o: InputOptions<string> & { multiline?: boolean; max?: number; from?: string; draft?: boolean }) =>
+    input(name, 'text', o, { ...(o.multiline && { multiline: true }), ...(o.max !== undefined && { max: o.max }), ...(o.from !== undefined && { from: o.from }), ...(o.draft && { draft: true }) }),
   /** A whole number; the handler gets a number. */
   integer: (name: string, o: InputOptions<number>) => input(name, 'integer', o),
   /** A number with decimals; the handler gets its text, as the API gives decimals, so no digit is lost. */
@@ -92,9 +96,12 @@ const checkedWhen = (entries: ActionInputModel[], index: number): CheckedFilter 
   return checked.ok ? checked.filter : checked.errors.map((error) => error.message).join('; ')
 }
 
-// A checklist has its boxes in `items`, at least one, or in a field of the record, never both.
+// A checklist has its boxes in `items`, at least one, or in a field of the record, never both; a text starts from a
+// field or its default, not both, and only a text keeps a draft.
 const checklistErrors = (entry: ActionInputModel) => {
-  if (entry.kind !== 'checklist') return []
+  if (entry.kind === 'text' && entry.from !== undefined && entry.default !== undefined) return [`input "${entry.name}": a text starts from "from" or its default, not both`]
+  if (entry.draft && entry.kind !== 'text') return [`input "${entry.name}": only a text keeps a draft`]
+  if (entry.kind !== 'checklist') return entry.from !== undefined && entry.kind !== 'text' ? [`input "${entry.name}": only a checklist or a text takes "from"`] : []
   if ((entry.items === undefined) === (entry.from === undefined)) return [`input "${entry.name}": a checklist takes either "items" or "from"`]
   if (entry.items && entry.items.length === 0) return [`input "${entry.name}": a checklist needs at least one item`]
   return []

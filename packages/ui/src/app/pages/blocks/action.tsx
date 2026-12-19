@@ -86,6 +86,7 @@ export const ActionButton = ({ name, resource, label, variant, title, className,
             {...(title !== undefined && { title: fillText(title, (path) => valueText(scopeValue(values, path))) })}
             danger={shown === 'danger'}
             records={action.record ? [action.record] : []}
+            {...(scope && { draftKey: `${scope.model.name}:${JSON.stringify(scope.key)}:${asking.name}` })}
             {...(scope && { scope })}
             {...(led && { led })}
             onCancel={() => setAsking(undefined)}
