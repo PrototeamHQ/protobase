@@ -1,4 +1,4 @@
-import { configExports, neededModules } from '@protobase/server'
+import { configExports, consentRecordsSettings, neededModules } from '@protobase/server'
 import { runtimeModel, storeNames } from '@protobase/server/internal'
 import { authTarget } from '../migration/snapshot/auth-target'
 import type { BuiltProject } from './build-project'
@@ -39,6 +39,7 @@ export const builtModules = (project: BuiltProject) =>
     assistant: builtInAssistantOn(project.options?.assistant, process.env),
     functions: Object.keys(project.functions ?? {}).length > 0,
     supabaseApi: Boolean(project.options?.supabaseApi),
+    consentRecords: Boolean(project.auth?.consentRecords),
   })
 
 /** The model the app `project` reads of its database's record of migrations (`runtimeModel`). */
@@ -66,5 +67,6 @@ export const configModules = async (config: MergedConfig) => {
     assistant: builtInAssistantOn(config.assistant, process.env),
     functions: hasFunctions(config),
     supabaseApi: Boolean(config.supabaseApi),
+    consentRecords: Boolean(config.auth && consentRecordsSettings(config.auth, process.env)),
   })
 }

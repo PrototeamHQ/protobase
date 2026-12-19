@@ -2089,8 +2089,19 @@
           "$ref": "#/definitions/TokenCheckOptions"
         },
         "analytics": {
-          "description": "Records the sessions of people who consented to analytics, in a PostHog project (see `AnalyticsOptions`); each\nuser's consent is a column of the user table, which a migration adds. Off by default.",
+          "description": "Records the sessions of people whose latest consent choice accepts analytics, in a PostHog project (see\n`AnalyticsOptions`); `PROTOBASE_POSTHOG_KEY` and its siblings turn it on where this is not set. Off by default.",
           "$ref": "#/definitions/AnalyticsOptions"
+        },
+        "consentRecords": {
+          "description": "Keeps people's consent choices in the app's own append-only records (see `ConsentRecordsOptions`).",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "$ref": "#/definitions/ConsentRecordsOptions"
+            }
+          ]
         },
         "schema": {
           "description": "The schema of the auth store in the app's database; default `auth`.",
@@ -2499,36 +2510,6 @@
                   ]
                 },
                 "last_organization_id": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
-                },
-                "analytics_consent": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
-                },
-                "analytics_consent_at": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "$ref": "#/definitions/EnvValue"
-                    }
-                  ]
-                },
-                "analytics_consent_source": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -6170,11 +6151,91 @@
               "$ref": "#/definitions/EnvValue"
             }
           ]
+        },
+        "consentProvider": {
+          "$ref": "#/definitions/ConsentProviderOptions"
         }
       },
       "required": [
         "posthog"
       ],
+      "additionalProperties": false
+    },
+    "ConsentProviderOptions": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "publicKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "publicKey",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "ConsentRecordsOptions": {
+      "type": "object",
+      "properties": {
+        "readers": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/EnvValue"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "signingKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "AuthenticateSettings": {

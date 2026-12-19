@@ -9,6 +9,11 @@ const ids = (app: ModuleApp) => Object.keys(neededModules(app))
 const app = (models: ModuleApp['models'], rest: Partial<ModuleApp> = {}): ModuleApp => ({ models, views: [], jobs: [], signIn: false, ...rest })
 
 describe('neededModules', () => {
+  it('needs the consent records for an app that keeps its own', () => {
+    expect(ids(app([tickets.toModel()], { consentRecords: true }))).toEqual(['consent'])
+    expect(ids(app([tickets.toModel()], { consentRecords: false }))).toEqual([])
+  })
+
   it('needs the jobs schema for jobs of the app, comments, AI fields and time rollups, which jobs serve', () => {
     expect(ids(app([tickets.toModel()]))).toEqual([])
     expect(ids(app([tickets.toModel()], { jobs: [{}] }))).toEqual(['jobs'])

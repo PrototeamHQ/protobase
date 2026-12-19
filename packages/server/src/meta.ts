@@ -6,7 +6,7 @@ import { bottomBarFor, pickLocale, type Locale } from '@protobase/schema/interna
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
 import type { Deps } from './deps'
-import type { AnalyticsSettings } from './better-auth/analytics/analytics-settings'
+import type { AnalyticsSettings } from './consent/consent-settings'
 import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
 import { sha256Hex, stableJson } from './hash'
 import type { MapSettings } from './maps/map-settings'

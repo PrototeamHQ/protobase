@@ -1,4 +1,4 @@
-import type { AnalyticsConsent } from '@protobase/server'
+import type { UserConsent } from '@protobase/server'
 
 /** What `users consent` records: the user, whether consent is `given` or `withdrawn`, where, and when (an ISO time). */
 export type ConsentOptions = { email: string; state: string; source: string; at?: string }
@@ -13,8 +13,8 @@ const parseAt = (at: string) => {
   return time
 }
 
-/** `users consent`: records a user's consent to analytics as the deployment got it, through `set` (`setAnalyticsConsent`). */
-export const consentCommand = async (set: (consent: AnalyticsConsent) => Promise<Recorded>, options: ConsentOptions, out: (text: string) => void) => {
+/** `users consent`: records a user's consent to analytics as the deployment got it, through `set` (`recordUserConsent`). */
+export const consentCommand = async (set: (consent: UserConsent) => Promise<Recorded>, options: ConsentOptions, out: (text: string) => void) => {
   const given = states[options.state]
   if (given === undefined) throw new Error(`"${options.state}" is not a consent state; use given or withdrawn`)
   const at = options.at === undefined ? undefined : parseAt(options.at)

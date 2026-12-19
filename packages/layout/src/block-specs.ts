@@ -259,7 +259,8 @@ const specs: Record<string, BlockSpec> = {
   Select: { children: false, props: { ...formInput, choices: required('functionChoices'), value: optional('scalar'), emptyText: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
-  Checklist: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), choices: required('formChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
+  Checklist: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
+  FunctionCall: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), body: optional('values') } },
   Errors: { children: false, props: {} },
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {

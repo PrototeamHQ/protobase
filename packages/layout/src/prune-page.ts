@@ -225,6 +225,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A function read only for who may call it, with what draws its answer, a call only for who may join it, and a log
     // for who may call its function
     case 'FunctionData':
+    case 'FunctionCall':
     case 'FileInput':
     case 'Connect':
     case 'Call':
@@ -246,7 +247,8 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'FieldInput':
       return scope.root === undefined || readable(String(node.props.source)) ? node : null
     // Choices a function answers only for who may call it
-    case 'Select': {
+    case 'Select':
+    case 'Checklist': {
       const called = functionChoicesOf(node)?.function
       return called === undefined || access.functions?.(called) ? node : null
     }
