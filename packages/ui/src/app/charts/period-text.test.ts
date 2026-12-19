@@ -4,20 +4,21 @@ import { isCurrent, periodText } from './period-text'
 
 const at = (wall: string) => Date.parse(`${wall}Z`)
 const now = at('2026-11-12T15:30:00')
-// The space around a range's dash changes with the ICU data (CLDR 48 puts thin spaces around en-GB's "24 – 30 Aug",
-// CLDR 47 none), so it is written here as one plain space on each side
-const plain = (period: string) => period.replace(/\s*–\s*/g, ' – ')
+// ICU puts thin spaces around a range's dash; written here as plain ones
+const plain = (period: string) => period.replace(/[\u2009\u202f]/g, ' ')
+// en-GB writes a range inside one month with spaces around the dash in CLDR 48 (Node 24, Bun) and without in CLDR 47
+// (Node 22), so these list both spellings
 
 afterEach(() => setAppLocale(undefined))
 
 describe('periodText', () => {
   it('names a past week from its first to its last day', () => {
-    expect(plain(periodText(at('2026-08-24T00:00:00'), 'week', now))).toBe('24 – 30 Aug 2026')
+    expect(['24 – 30 Aug 2026', '24–30 Aug 2026']).toContain(plain(periodText(at('2026-08-24T00:00:00'), 'week', now)))
     expect(plain(periodText(at('2026-08-31T00:00:00'), 'week', now))).toBe('31 Aug – 6 Sept 2026')
   })
 
   it('names a past month from its first to its last day', () => {
-    expect(plain(periodText(at('2026-02-01T00:00:00'), 'month', now))).toBe('1 – 28 Feb 2026')
+    expect(['1 – 28 Feb 2026', '1–28 Feb 2026']).toContain(plain(periodText(at('2026-02-01T00:00:00'), 'month', now)))
   })
 
   it('names the running week or month up to today', () => {
@@ -45,7 +46,7 @@ describe('periodText', () => {
 
   it('writes the period in the app locale', () => {
     setAppLocale('nl')
-    expect(plain(periodText(at('2026-08-24T00:00:00'), 'week', now))).toBe('24 – 30 aug 2026')
+    expect(plain(periodText(at('2026-08-24T00:00:00'), 'week', now))).toBe('24–30 aug 2026')
     expect(periodText(at('2026-11-09T00:00:00'), 'week', now)).toBe('9 nov tot vandaag')
   })
 })
