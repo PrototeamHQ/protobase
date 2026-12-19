@@ -115,10 +115,9 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [written])).toThrow('View "payments": "reference" is markdown or HTML, not both')
   })
 
-  it("refuses a field type of the app's plugins on a field of a storage type it does not show, and trusts unknown ones", () => {
-    const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }), method: r.method.widget('chips') })).toModel()
-    expect(() => checkViews(registry, [shown], [], { iban: ['text'] })).not.toThrow()
-    expect(() => checkViews(registry, [shown], [], { iban: ['text'], chips: ['text', 'integer'] })).toThrow('View "payments": field "method" is enum, and its field type "chips" shows only text, integer')
+  it('refuses a field type that is none of the built-in ones', () => {
+    const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }) })).toModel()
+    expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" names field type "iban", which is none of the built-in ones')
   })
 
   it('refuses a derived title that reads a sensitive field', () => {
@@ -126,10 +125,9 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom((r) => r.iban).toModel()])).toThrow('sensitive field "iban" cannot be in the title')
   })
 
-  it('refuses the built-in members field type on a field that is no JSON, unless a plugin registers its own', () => {
+  it('refuses the built-in members field type on a field that is no JSON', () => {
     const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('members') })).toModel()
     expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" is text, and its field type "members" shows only json')
-    expect(() => checkViews(registry, [shown], [], { members: ['text'] })).not.toThrow()
   })
 
   it('wants links to go to addresses the app has, or out of it', () => {
