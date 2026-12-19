@@ -7,26 +7,18 @@ describe('createPresenceStore', () => {
     const listener = vi.fn()
     const stop = store.subscribe(listener)
     const presence = { 'u-ann': 'online' as const }
-    store.set(presence)
-    store.set(presence)
+    store.heard(presence)
+    store.heard(presence)
     expect(store.get()).toBe(presence)
     expect(listener).toHaveBeenCalledTimes(1)
     stop()
-    store.set(undefined)
+    store.heard(undefined)
     expect(store.get()).toBeUndefined()
     expect(listener).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('createPresenceStore with the relay', () => {
-  it("puts the app's own presence over the relay's", () => {
-    const store = createPresenceStore()
-    store.heard({ 'u-ann': 'offline', 'u-bo': 'away' })
-    expect(store.get()).toEqual({ 'u-ann': 'offline', 'u-bo': 'away' })
-    store.set({ 'u-ann': 'online' })
-    expect(store.get()).toEqual({ 'u-ann': 'online', 'u-bo': 'away' })
-  })
-
   it('keeps who the page shows until each place that shows them lets go, telling only of someone new', () => {
     const store = createPresenceStore()
     const listener = vi.fn()

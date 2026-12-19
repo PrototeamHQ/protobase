@@ -1720,8 +1720,6 @@
     "cannotChange": "You cannot change this record",
     "cannotDelete": "You cannot delete this record",
     "doesNotApply": "Does not apply to this record",
-    "noHandler": "The app has no handler for \"{name}\"",
-    "noInputComponent": "The app has no component \"{component}\" for input \"{input}\"",
     "done": "{label}: done",
     "doneOn": "{label}: done on {done}{skipped, plural, =0 {} other {, skipped # it does not apply to}}{refused, plural, =0 {} other {, refused on #}}{failed, plural, =0 {} other {, failed on #}}",
     "refusedOn": "Not done on {records}: you may not change {count, plural, one {it} other {them}}.",
@@ -1935,7 +1933,6 @@
     "empty": "Ask a question about this app or its data.",
     "noAnswer": "The assistant did not answer",
     "backendNoAnswer": "The assistant backend did not answer",
-    "couldNotDraw": "It could not be drawn.",
     "cannotShowLive": "This version of the app cannot show it live."
   },
   "auth": {

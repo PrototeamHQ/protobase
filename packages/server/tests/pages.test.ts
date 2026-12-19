@@ -1,6 +1,7 @@
 import { Kysely } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { Action, Box, Composer, Field, Image, Page, RecordCard, Row, Stat, Table, Text, Thread, component, page } from '@protobase/layout'
+import { Action, Box, Composer, Field, Image, Page, RecordCard, Row, Stat, Table, Text, Thread, page } from '@protobase/layout'
+import { customElement as component } from '../../layout/src/testing/custom-element'
 import { f, resource, userMenu, view } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
 import { defineFunction } from '../src/functions/define-function'

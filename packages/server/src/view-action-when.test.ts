@@ -38,7 +38,7 @@ describe('action conditions', () => {
   })
 
   it('checks the options of a view written as data', () => {
-    const model = { ...view<typeof vms>('vms').toModel(), actions: [{ name: 'x', label: 'X', bulk: false, when: "status = 'running'", otherwise: 'disable' as const }] }
+    const model = { ...view<typeof vms>('vms').toModel(), actions: [{ name: 'x', label: 'X', bulk: false, run: { kind: 'delete' as const }, when: "status = 'running'", otherwise: 'disable' as const }] }
     expect(actionWhenErrors(model, vms.toModel())).toEqual(['action "x": a button disabled by "when" needs a "reason"'])
   })
 })

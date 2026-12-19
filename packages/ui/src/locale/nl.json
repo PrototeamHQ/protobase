@@ -1720,8 +1720,6 @@
     "cannotChange": "Je kunt dit record niet wijzigen",
     "cannotDelete": "Je kunt dit record niet verwijderen",
     "doesNotApply": "Geldt niet voor dit record",
-    "noHandler": "De app heeft geen handler voor \"{name}\"",
-    "noInputComponent": "De app heeft geen component \"{component}\" voor invoer \"{input}\"",
     "done": "{label}: klaar",
     "doneOn": "{label}: klaar voor {done}{skipped, plural, =0 {} other {, # overgeslagen waarvoor het niet geldt}}{refused, plural, =0 {} other {, # geweigerd}}{failed, plural, =0 {} other {, mislukt voor #}}",
     "refusedOn": "Niet gedaan voor {records}: je mag {count, plural, one {dit record} other {deze records}} niet wijzigen.",
@@ -1935,7 +1933,6 @@
     "empty": "Stel een vraag over deze app of de gegevens ervan.",
     "noAnswer": "De assistent antwoordde niet",
     "backendNoAnswer": "De backend van de assistent antwoordde niet",
-    "couldNotDraw": "Dit kon niet worden getekend.",
     "cannotShowLive": "Deze versie van de app kan dit niet live tonen."
   },
   "auth": {

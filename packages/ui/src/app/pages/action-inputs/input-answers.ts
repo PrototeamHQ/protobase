@@ -4,12 +4,12 @@ import { toDraft, toPatchValue } from '../../../live/field-values'
 import { isChosen, type Draft } from '../../create/create-values'
 import { text } from '../messages'
 
-const fieldTypes: Record<Exclude<ActionInputModel['kind'], 'choice' | 'checklist' | 'custom'>, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', secret: 'text' }
+const fieldTypes: Record<Exclude<ActionInputModel['kind'], 'choice' | 'checklist'>, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', secret: 'text' }
 
 /** The field an input is edited as, so the create form's editors edit it: a choice of options is an enum, of records a relation. */
 export const inputField = (input: ActionInputModel): FieldModel => {
   const base = { name: input.name, column: input.name, nullable: true, readOnly: false, filterable: false, sortable: false, aliases: [] }
-  if (input.kind === 'custom' || input.kind === 'checklist') return { ...base, type: 'json' }
+  if (input.kind === 'checklist') return { ...base, type: 'json' }
   if (input.kind !== 'choice') return { ...base, type: fieldTypes[input.kind] }
   if (input.resource !== undefined) return { ...base, type: 'relation', relation: { resource: input.resource, columns: [input.name] } }
   return { ...base, type: 'enum', enumValues: (input.options ?? []).map((option) => option.value) }
@@ -26,7 +26,6 @@ export const inputHints = (input: ActionInputModel): FieldViewModel => ({
 export const startingAnswers = (inputs: ActionInputModel[]): Draft =>
   Object.fromEntries(
     inputs.map((input) => {
-      if (input.kind === 'custom') return [input.name, input.default ?? null]
       if (input.kind === 'checklist') return [input.name, []]
       if (input.kind === 'boolean') return [input.name, Boolean(input.default)]
       return [input.name, toDraft(input.default)]
@@ -35,7 +34,6 @@ export const startingAnswers = (inputs: ActionInputModel[]): Draft =>
 
 // An answer as the handler gets it: null when empty, a number for an integer, a chosen record's key, a checklist's ticked boxes, a secret as typed.
 const answerOf = (input: ActionInputModel, held: unknown) => {
-  if (input.kind === 'custom') return held ?? null
   if (input.kind === 'checklist') return Array.isArray(held) ? held : []
   // A secret goes to the handler exactly as typed, never trimmed.
   if (input.kind === 'secret') return typeof held === 'string' && held !== '' ? held : null

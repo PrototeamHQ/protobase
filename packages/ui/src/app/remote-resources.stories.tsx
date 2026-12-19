@@ -2,12 +2,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type Client } from '@protobase/client'
-import { component } from '@protobase/layout'
 import { f, l, resource, view } from '@protobase/schema'
 import { useMeta } from '../data/use-meta'
 import { App } from './app'
 import { useLayoutRecord } from './pages/record-scope'
-import { defineUi } from './pages/project-ui'
 import { fakeApi } from './testing/fake-api'
 
 const meta = { title: 'Shell/Remote resources', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -28,16 +26,6 @@ const notes = resource('ticket_notes')
   .fields({ id: f.integer().readOnly().filterable().sortable(), ticket_id: f.relation('tickets').filterable(), body: f.text() })
   .primaryKey((r) => r.id)
 
-/**
- * A section the shop's UI draws on the desk's ticket page: the desk's view names it, the app resolves it by name. It
- * reads where the ticket comes from with `useMeta()`, as a plugin would.
- */
-const TicketSummary = () => {
-  const scope = useLayoutRecord()
-  const source = useMeta().data?.sources?.find((status) => status.state === 'ready' && status.source.resources.includes('tickets'))?.source
-  return <p>{`Ticket ${String(scope?.record.id)} is ${String(scope?.record.status)}, from the ${source?.label ?? 'app'}`}</p>
-}
-
 const ticketsView = view<typeof tickets>('tickets')
   .title((r) => r.title)
   .names({ singular: 'Ticket', plural: 'Tickets' })
@@ -46,7 +34,6 @@ const ticketsView = view<typeof tickets>('tickets')
   .list((r) => ({ columns: [r.title, r.status] }))
   .layout((r) => [
     l.section('Ticket', [r.title, r.status]),
-    l.custom(component('TicketSummary', { plugin: 'desk' }), { title: 'Summary' }),
     l.related('Notes', { resource: 'ticket_notes', field: 'ticket_id', columns: ['body'] }),
   ])
 const notesView = view<typeof notes>('ticket_notes').nav({ hidden: true })
@@ -71,14 +58,12 @@ const downDesk = () => ({ meta: () => Promise.reject(new TypeError('Failed to fe
 // A desk that answers, but not to the shop's sign-in.
 const refusingDesk = () => ({ meta: () => Promise.reject(new ApiError({ type: 'urn:protobase:problem:unauthenticated', title: 'Unauthorized', status: 401, detail: 'The bearer token is invalid or expired' })) }) as unknown as Client
 
-const ui = defineUi({ components: { TicketSummary } })
-
 const Shop = ({ start, desk: deskClient = deskApi }: { start: string; desk?: () => Client }) => {
   const [shop] = useState(() => fakeApi({ resources: [orders.toModel()], views: [ordersView.toModel()], rows: { orders: [{ id: 1, number: 'SO-1001' }] }, sources: [desk] }).client)
   const [sources] = useState(() => ({ [desk.url]: deskClient() }))
   return (
     <div className="h-screen">
-      <App client={shop} sources={sources} auth={session} initialUrl={start} ui={ui} workspace="Sam's shop" />
+      <App client={shop} sources={sources} auth={session} initialUrl={start} workspace="Sam's shop" />
     </div>
   )
 }

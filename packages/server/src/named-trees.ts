@@ -21,7 +21,6 @@ const viewTrees = (layout: readonly LayoutItemModel[]): BlockElementModel[] =>
   layout.flatMap((item) => {
     if (item.kind === 'blocks') return [item.tree]
     if (item.kind === 'group' || item.kind === 'tab') return viewTrees(item.items)
-    if (item.kind === 'custom') return viewTrees(item.fallback ?? [])
     return []
   })
 
@@ -29,7 +28,6 @@ const withTrees = <T extends LayoutItemModel>(layout: readonly T[], expand: (tre
   layout.map((item): T => {
     if (item.kind === 'blocks') return { ...item, tree: expand(item.tree) }
     if (item.kind === 'group' || item.kind === 'tab') return { ...item, items: withTrees(item.items, expand) }
-    if (item.kind === 'custom' && item.fallback) return { ...item, fallback: withTrees(item.fallback, expand) }
     return item
   })
 

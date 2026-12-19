@@ -116,7 +116,6 @@ export const edges = [
   // The other schema modules' steps are compared with what their migrations wrote before they had them.
   { from: ['packages/server/src/schema-modules/written-before-steps.test.ts'], reads: ['packages/server/src/**/written-before-steps.sql'] },
   // The check that @protobase/ui's stable entry exports its building blocks reads every module of its source.
-  { from: ['scripts/ui-exports/building-blocks.test.ts'], reads: ['packages/ui/src/**'] },
   // The examples' tests run on a clone of a template database, migrated and seeded from the example.
   exampleDatabase('erp'),
   exampleDatabase('real-estate'),

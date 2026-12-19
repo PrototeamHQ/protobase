@@ -1,6 +1,6 @@
 import { conditionProblems } from '@protobase/layout'
 import { isRecordCondition, type ActionInputModel, type ActionRun, type CardPhotosModel, type GalleryModel, type ResourceModel, type ViewModel } from '@protobase/schema'
-import { actionInputErrors, addressErrors, builtInFieldTypes, addressPlaceholders, boardErrors, createValueFields, datesErrors, chartFields, displayFields, fieldRefsIn, hrefField, hrefPlaceholders, layoutItems, linkActionError, promptError, promptFields, textPlaceholders, updateSetErrors, viewOfList, withLookups } from '@protobase/schema/internal'
+import { actionInputErrors, addressErrors, builtInFieldTypes, addressPlaceholders, boardErrors, createValueFields, datesErrors, chartFields, displayFields, hrefField, hrefPlaceholders, layoutItems, linkActionError, promptError, promptFields, textPlaceholders, updateSetErrors, viewOfList, withLookups } from '@protobase/schema/internal'
 import type { Registry } from './registry'
 import { cardFavoriteErrors, favoriteOwnerErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
@@ -170,7 +170,7 @@ const inputErrors = (view: ViewModel, model: ResourceModel, models: Record<strin
     if (!inputs) return update.map((error) => `action "${name}": ${error}`)
     const errors = [
       ...update,
-      ...(run && run.kind !== 'update' && run.kind !== 'create' ? [`inputs need a handler, and a${run.kind === 'ai' ? 'n' : ''} ${run.kind} action has none`] : []),
+      ...(run.kind !== 'update' && run.kind !== 'create' ? [`inputs are for an update or a create, and a${run.kind === 'ai' ? 'n' : ''} ${run.kind} action takes none`] : []),
       ...actionInputErrors(inputs),
       ...inputs.flatMap((input) => (input.resource !== undefined && !models[input.resource] ? [`input "${input.name}" picks from resource "${input.resource}", which the app does not have`] : [])),
       ...inputs.flatMap((input) => checklistFromError(input, model)),
@@ -186,7 +186,6 @@ const unknownFieldErrors = (view: ViewModel, model: ResourceModel) => {
   const unknown = (names: string[], what: string) => names.filter((name) => !Object.hasOwn(model.fields, name)).map((name) => `${what} names field "${name}", which ${model.name} does not have`)
   return [
     ...(view.list?.displays ?? []).flatMap((display) => unknown(displayFields(display), `display "${display.name}"`)),
-    ...layoutItems(view.layout).flatMap((item) => (item.kind === 'custom' ? unknown(fieldRefsIn(item.props), `custom section ${item.component}`) : [])),
     ...layoutItems(view.layout).flatMap((item) => (item.kind === 'gallery' && item.image !== undefined ? unknown([item.image], `gallery "${item.title}"`) : [])),
   ]
 }

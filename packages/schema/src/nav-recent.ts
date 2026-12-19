@@ -31,12 +31,13 @@ const markTypes: Record<keyof NavMarksModel, readonly string[]> = {
   person: ['text', 'uuid', 'integer', 'bigint'],
 }
 
-/** The fields a sidebar group's marks read; none for marks by a hook of the project UI. */
-export const navMarkFields = (marks: NavRecentModel['marks']) => (typeof marks === 'object' ? Object.values(marks).filter((name) => name !== undefined) : [])
+/** The fields a sidebar group's marks read. */
+export const navMarkFields = (marks: NavRecentModel['marks']) => Object.values(marks ?? {}).filter((name) => name !== undefined)
 
 const marksErrors = (marks: NavRecentModel['marks'], model: ResourceModel): string[] => {
   if (marks === undefined) return []
-  if (typeof marks === 'string') return marks === '' ? ["marks needs the name of a hook in the project UI's marks, or the fields a mark reads"] : []
+  // A config written as JSON may still give the name of a hook the browser ran
+  if (typeof marks !== 'object') return ['marks names the fields a mark reads, such as { strong: \'is_favorite\' }']
   const parts = Object.entries(marks).filter(([, name]) => name !== undefined) as Array<[keyof NavMarksModel, string]>
   if (parts.length === 0) return ['marks names no field']
   return parts.flatMap(([part, name]) => {

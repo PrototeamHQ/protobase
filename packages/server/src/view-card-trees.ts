@@ -12,9 +12,9 @@ const listsOf = (view: ViewModel): Array<{ at: string; list: ListModel }> => [
   ...(view.lists ?? []).flatMap((named) => (named.list ? [{ at: `View "${view.resource}" list "${named.name}"`, list: named.list }] : [])),
 ]
 
-// The default tree of a display without a tree or a component of its own: the built-in card of its slots
+// The default tree of a display without a tree of its own: the built-in card of its slots
 const withDefaultTree = (display: ListDisplayModel, model: ResourceModel, view: ViewModel): ListDisplayModel => {
-  if (display.kind === 'cards' && display.card === undefined && display.cardTree === undefined) {
+  if (display.kind === 'cards' && display.cardTree === undefined) {
     return { ...display, cardTree: defaultCardTree({ ...display, title: display.title ?? recordTitleField(model, view) }) as BlockElementModel }
   }
   if (display.kind === 'board' && display.cardTree === undefined) {

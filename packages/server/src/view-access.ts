@@ -1,6 +1,6 @@
 import { conditionReadable, resolveFieldPath } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
-import type { RecordPageModel, ActionInputModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
+import type { RecordPageModel, ActionInputModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
@@ -109,7 +109,6 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             flags: s.list(s.field),
             // Names related columns, which `tidyList` narrows
             dots: s.data,
-            card: s.data,
             // Pruned for each caller as the rest of their /meta is built (`withCardTrees`)
             cardTree: s.data,
             photos: s.map<CardPhotosModel>((photos) => (cardPhotosErrors(photos, resource, models).length === 0 ? photos : undefined)),
@@ -140,10 +139,6 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
           ),
           calendar: s.object<Of<ListDisplayModel, 'calendar'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, start: s.field, end: s.field, title: s.field }, { requires: ['start'] }),
           timeline: s.object<Of<ListDisplayModel, 'timeline'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, start: s.field, end: s.field, group: s.field, title: s.field }, { requires: ['start'] }),
-          custom: s.object<Of<ListDisplayModel, 'custom'>>(
-            { kind: s.data, name: s.data, label: s.data, icon: s.data, component: s.data, fields: s.list(s.field), props: s.refs },
-            { requires: ['props'] },
-          ),
           // The caller gets the rows of the fields they may read, as a custom display does
           frame: s.object<Of<ListDisplayModel, 'frame'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, frame: s.data, fields: s.list(s.field) }),
         }),
@@ -213,11 +208,7 @@ const layoutShape = (resource: string, model: ResourceModel, models: Record<stri
     composer: s.map<ComposerSectionModel>((item) => (creates(item, creatable) ? item : undefined)),
     // A block tree is pruned and planned as a composed page's once the caller's actions are known (`withRecordBlocks`)
     blocks: s.data,
-    // A custom section falls back to any main-column item, another custom section included, so its shape, set below, holds these cases, itself included.
-    // A fallback the caller can see none of stays, empty, so the client still draws nothing in the component's place.
-    custom: s.data,
   }
-  main.custom = s.object<CustomSectionModel>({ kind: s.data, component: s.data, title: s.data, sidebar: s.data, when: s.data, props: s.refs, fallback: s.list(s.oneOf<CustomFallbackItemModel>(main)) }, { requires: ['props'] })
   return s.oneOf<LayoutItemModel>({
     ...main,
     sidebar: s.object<Of<LayoutItemModel, 'sidebar'>>({ kind: s.data, fields: s.list(s.field, { nonEmpty: true }), when }, { requires: ['fields', 'when'] }),

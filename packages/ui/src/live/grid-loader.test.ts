@@ -115,7 +115,7 @@ describe('createGridLoader', () => {
   it('asks no label for a relation to a resource whose view derives its titles, and caches what its titles read with the page', async () => {
     const directMessages = { name: 'direct_messages', primaryKey: ['id'], fields: { id: { name: 'id', type: 'text' }, member_ids: { name: 'member_ids', type: 'json' } } } as unknown as ResourceModel
     const messages = { name: 'messages', primaryKey: ['id'], fields: { id: { name: 'id', type: 'text' }, direct_message_id: { name: 'direct_message_id', type: 'relation', relation: { resource: 'direct_messages' } } } } as unknown as ResourceModel
-    const views = { direct_messages: { resource: 'direct_messages', titleFrom: { rule: 'memberNames', fields: ['member_ids'] } } as ViewModel }
+    const views = { direct_messages: { resource: 'direct_messages', titleFrom: { reader: 'member_ids_names', fields: ['member_ids_names'] } } as ViewModel }
     const list = vi.fn(async (resource: string, _params: object) =>
       resource === 'messages'
         ? { items: [{ id: 'm-1', direct_message_id: 'dm-1' }], nextPageToken: '', totalSizeEstimate: 1 }

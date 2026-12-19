@@ -19,11 +19,10 @@ export const incomingRelations = (
   resources: Record<string, ResourceModel>,
   views: Record<string, ViewModel>,
   layout: LayoutItemModel[],
-  registered: (component: string) => boolean,
 ): IncomingRelation[] => {
   if (model.primaryKey.length !== 1) return []
   const listed = new Set(
-    drawnItems(layout, registered).flatMap((item) => {
+    drawnItems(layout).flatMap((item) => {
       if (item.kind === 'thread') return [`${item.resource}.${item.field}`, ...(item.calls ? [`${item.calls.resource}.${item.calls.field}`] : [])]
       return item.kind === 'related' && !item.through && !item.from ? [`${item.resource}.${item.field}`] : []
     }),
@@ -42,13 +41,8 @@ export const incomingRelations = (
   })
 }
 
-// The layout's items the page draws, wherever they sit: a custom item's fallback only when its component is missing
-const drawnItems = (layout: readonly LayoutItemModel[], registered: (component: string) => boolean): LayoutItemModel[] =>
-  layout.flatMap((item) => {
-    if (item.kind === 'group' || item.kind === 'tab') return drawnItems(item.items, registered)
-    if (item.kind === 'custom' && !registered(item.component)) return [item, ...drawnItems(item.fallback ?? [], registered)]
-    return [item]
-  })
+// The layout's items the page draws, wherever they sit
+const drawnItems = (layout: readonly LayoutItemModel[]): LayoutItemModel[] => layout.flatMap((item) => (item.kind === 'group' || item.kind === 'tab' ? drawnItems(item.items) : [item]))
 
 /** The list of the records that point at `key` through `relation`, filtered as its list's address reads. */
 export const incomingAddress = (relation: IncomingRelation, key: string): AppAddress => ({ kind: 'list', resource: relation.resource, filter: printFilter(where.eq(relation.field, key)) })

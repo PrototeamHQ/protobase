@@ -1684,10 +1684,9 @@ export type NavRecentModel = {
   limit?: number
   /**
    * Marks each record for the person reading, such as bold with a count of unread messages: fields of the record, such
-   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects; or the
-   * name of a hook in the project UI's `marks`, which the sidebar calls in the browser.
+   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects.
    */
-  marks?: string | NavMarksModel
+  marks?: NavMarksModel
   /**
    * Says "typing…" beside a record while someone else types in it, wherever the reader is in the app: a record of a
    * channel resource of the app's realtime relay, whose conversation page has `typing`.

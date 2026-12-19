@@ -68,7 +68,7 @@ const searchesOfErrors = (searches: SearchesOfModel, resource: ResourceModel) =>
  */
 type NavInput<R extends { readonly $fields: unknown }> = Omit<NavModel, 'recent'> & {
   recent?: Omit<NavRecentModel, 'status' | 'pulse' | 'marks'> & {
-    marks?: string | { [K in keyof NavMarksModel]?: keyof FieldsOf<R> & string }
+    marks?: { [K in keyof NavMarksModel]?: keyof FieldsOf<R> & string }
   } & ({ status: keyof FieldsOf<R> & string; pulse?: string[] } | { status?: never; pulse?: never })
 }
 

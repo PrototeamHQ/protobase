@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CardRow, Field, Page, RecordCard, RecordRepeater, RelatedList, component, page } from '@protobase/layout'
+import { CardRow, Field, Page, RecordCard, RecordRepeater, RelatedList, page } from '@protobase/layout'
+import { customElement as component } from '../../../layout/src/testing/custom-element'
 import type { TableIndexes } from '@protobase/query'
 import { f, resource } from '@protobase/schema'
 import { indexIssues } from './index-issues'
