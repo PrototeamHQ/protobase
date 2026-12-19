@@ -96,6 +96,15 @@ describe('pageProblems', () => {
     ])
   })
 
+  it('wants a RecordCards least card width only in a carousel, and its gap in either layout', () => {
+    const cards = (props: Record<string, string | number>) => Page({ title: 'x', children: RecordCards({ resource: 'subscriptions', ...props }) })
+    expect(pageProblems(model(cards({ layout: 'carousel', minWidth: 160, gap: 4 })), input)).toEqual([])
+    expect(pageProblems(model(cards({ gap: 4 })), input)).toEqual([])
+    expect(pageProblems(model(cards({ minWidth: 160 })), input)).toEqual([
+      `<Page> › <RecordCards resource="subscriptions">: "minWidth" sizes the cards of a carousel; set layout to 'carousel' or leave it out`,
+    ])
+  })
+
   it('wants forms to set writable fields only', () => {
     const tree = Page({ title: 'x', children: ModalForm({ mode: 'create', label: 'Add', resource: 'subscriptions', fields: ['id', 'organizationId', 'nope', 'status'], values: { other: 1 } }) })
     expect(pageProblems(model(tree), input)).toEqual([

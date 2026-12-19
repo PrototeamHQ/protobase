@@ -128,6 +128,7 @@ export type {
   FilterError,
   OrderByItem,
 } from './model'
+export type { CardGridModel } from './card-grid'
 export { f } from './fields'
 export { maxJsonDepth } from './fields/json-depth'
 export { argumentsSchema, type ArgumentSpec, type ArgumentsSpec, type ArgumentType } from './job-arguments'

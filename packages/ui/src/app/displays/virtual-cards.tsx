@@ -4,12 +4,15 @@ import { usePagedRows } from '../../data-grid/use-paged-rows'
 import { useVirtualRows } from '../../data-grid/use-virtual-rows'
 import { createFlipGuard } from '../../lib/flip-guard'
 import { Skeleton } from '../../primitives/skeleton'
-import { anchoredTop, cardColumns, cardGap, cardPlace, cardWidth, placeRow, recordRange, type CardLayout } from './card-layout'
+import { useRootFontSize } from '../../lib/use-root-font-size'
+import { anchoredTop, cardColumns, cardPlace, cardWidth, drawnCardGrid, placeRow, recordRange, type CardGrid, type CardLayout } from './card-layout'
 import { withMeasuredHeight, type MeasuredHeights } from './measured-heights'
 
 type VirtualCardsProps = {
   source: RowSource
   label: string
+  /** How narrow a card may get and the gap between cards. */
+  grid: CardGrid
   /** The record to start at, the first of its row; a fraction starts that far into the row. */
   initialIndex: number
   /** Called with the first record of the row at the top of the view, and how far into the row, as the view moves. */
@@ -25,16 +28,18 @@ type VirtualCardsProps = {
  * change of width keeps the loaded pages and the first record in view. Every card in a width is as tall as the tallest
  * drawn so far at that width.
  */
-export const VirtualCards = ({ source, label, initialIndex, onScrollIndex, minHeight, children }: VirtualCardsProps) => {
+export const VirtualCards = ({ source, label, grid: given, initialIndex, onScrollIndex, minHeight, children }: VirtualCardsProps) => {
   const { total } = source
   // The record to start at is the one at mount; later ones are where the list has been since
   const [startIndex] = useState(initialIndex)
   const [width, setWidth] = useState(0)
-  const columns = cardColumns(width)
-  const itemWidth = cardWidth(width, columns)
+  // The grid's sizes grow with the root text size, as the loading grid's rem do
+  const grid = drawnCardGrid(given, useRootFontSize())
+  const columns = cardColumns(width, grid)
+  const itemWidth = cardWidth(width, columns, grid.gap)
   const [measured, setMeasured] = useState<MeasuredHeights>(() => new Map())
   const itemHeight = Math.ceil(Math.max(minHeight(itemWidth), measured.get(itemWidth) ?? 0))
-  const rowHeight = itemHeight + cardGap
+  const rowHeight = itemHeight + grid.gap
 
   // Keep the same records in view across a change of columns or card height, once the list has started and reached the
   // top of the view: before it starts, the page can be scrolled to where it was left at the guessed height, and the
@@ -105,7 +110,7 @@ export const VirtualCards = ({ source, label, initialIndex, onScrollIndex, minHe
           if (index >= total) return []
           const row = getRow(index)
           // A grid item stretches to the cell's least height, so a card's `h-full` fills it
-          const place = { top: offset, left: column * (itemWidth + cardGap), width: itemWidth, minHeight: itemHeight }
+          const place = { top: offset, left: column * (itemWidth + grid.gap), width: itemWidth, minHeight: itemHeight }
           if (!row) {
             return (
               <li key={`skeleton-${index}`} aria-hidden className="absolute grid grid-cols-[minmax(0,1fr)]" style={place}>

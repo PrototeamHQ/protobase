@@ -102,6 +102,10 @@ export type RecordRowProps = DataProps &
     limit?: number
     /** The cards display of the resource's view whose cards it draws; its first when omitted. */
     display?: string
+    /** How wide each card is, in pixels; the display's `minWidth` when omitted, else 256. */
+    minWidth?: number
+    /** The space between cards, in pixels; the display's `gap` when omitted, else 12. */
+    gap?: number
     empty?: string
     span?: GridSpan
   }
@@ -120,6 +124,10 @@ export type RecordCardsProps = DataProps &
     layout?: CardsLayout
     /** How wide each card of a carousel is, as a share of the block's width, so the next one peeks in; default `2/3`. */
     cardWidth?: CardWidth
+    /** In a carousel, the narrowest a card gets, in pixels, though never wider than the block; default 192 (12rem). */
+    minWidth?: number
+    /** The space between cards, in pixels; default 12. */
+    gap?: number
     /** The fields each card shows, through relations too (`task_id.title`); the list's columns when omitted. */
     fields?: string[]
     /** Named actions of the resource's view, as buttons on each card. */

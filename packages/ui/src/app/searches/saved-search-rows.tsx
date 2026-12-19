@@ -1,4 +1,4 @@
-import type { ResourceModel, ViewModel } from '@protobase/schema'
+import type { CardGridModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import { recordKey } from '../../live/model-helpers'
 import { humanize } from '../../live/naming'
@@ -12,9 +12,9 @@ import { useSavedSearches, type SavedSearchRow } from './use-saved-searches'
 import { useSearchRow } from './use-search-row'
 import { text } from './messages'
 
-type SearchRowItemProps = { model: ResourceModel; view: ViewModel; target: ResourceModel; targetView: ViewModel | undefined; row: SavedSearchRow }
+type SearchRowItemProps = { model: ResourceModel; view: ViewModel; target: ResourceModel; targetView: ViewModel | undefined; row: SavedSearchRow; cards?: CardGridModel }
 
-const SearchRowItem = ({ model, view, target, targetView, row }: SearchRowItemProps) => {
+const SearchRowItem = ({ model, view, target, targetView, row, cards }: SearchRowItemProps) => {
   const key = encodeKey(recordKey(model, row))
   const { name, chips, title, body } = useSearchRow({ model, of: view.searchesOf!, target, targetView, row, recordKey: key })
   return (
@@ -24,16 +24,16 @@ const SearchRowItem = ({ model, view, target, targetView, row }: SearchRowItemPr
           {name ?? <InlineFilterChips chips={chips} />}
         </AppLink>
       </h3>
-      <RecordRowBody {...body} />
+      <RecordRowBody {...body} cards={cards} />
     </section>
   )
 }
 
 /**
  * The user's saved searches of a view with `searchesOf`, for a page: each with its name or filters, linking to it, over
- * the row of what it finds (`useSearchRow`), in the order of their list. `empty` when there are none.
+ * the row of what it finds (`useSearchRow`), in the order of their list, its cards spaced by `cards`. `empty` when there are none.
  */
-export const SavedSearchRows = ({ model, view, empty }: { model: ResourceModel; view: ViewModel; empty?: string }) => {
+export const SavedSearchRows = ({ model, view, empty, cards }: { model: ResourceModel; view: ViewModel; empty?: string; cards?: CardGridModel }) => {
   const { resources, views } = useAdminMeta()
   const of = view.searchesOf!
   const target = resources[of.resource]
@@ -46,7 +46,7 @@ export const SavedSearchRows = ({ model, view, empty }: { model: ResourceModel; 
   return (
     <div className="flex flex-col divide-y">
       {saved.data.map((row) => (
-        <SearchRowItem key={encodeKey(recordKey(model, row))} model={model} view={view} target={target} targetView={views[of.resource]} row={row} />
+        <SearchRowItem key={encodeKey(recordKey(model, row))} model={model} view={view} target={target} targetView={views[of.resource]} row={row} cards={cards} />
       ))}
     </div>
   )

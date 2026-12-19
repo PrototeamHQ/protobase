@@ -1,10 +1,11 @@
 import { ArrowRight } from 'lucide-react'
 import { useMemo } from 'react'
-import type { ResourceModel, RowButtonModel, ViewModel } from '@protobase/schema'
+import type { CardGridModel, ResourceModel, RowButtonModel, ViewModel } from '@protobase/schema'
 import { useIsXs } from '../../lib/use-media-query'
 import { humanize } from '../../live/naming'
 import { Skeleton } from '../../primitives/skeleton'
 import { SnapRow } from '../../primitives/snap-row'
+import { snapRem, snapSpacing } from '../../primitives/snap-row-width'
 import { useSnapScroll } from '../../primitives/use-snap-scroll'
 import { cutOffNote } from '../embedded-list/cut-off-note'
 import { embeddedDisplay, viewAllAddress } from '../embedded-list/embedded-display'
@@ -38,6 +39,8 @@ type RelatedCardsProps = {
   empty?: string
   /** Each card's share of the width in one row that scrolls sideways, snapping each card to its left edge; stacked when omitted. */
   carousel?: number
+  /** The gap between cards, and in a carousel the narrowest a card gets, in pixels; 12px (8px for compact cards) and 12rem when omitted. */
+  spacing?: CardGridModel
   /** Cards of one or two lines, with this date or timestamp field beside the title, or `{}` for none. */
   compact?: { time?: string }
   /** The enum field whose value colours each card's left edge. */
@@ -58,7 +61,7 @@ const CardsSkeleton = ({ compact, limit }: { compact: boolean; limit: number }) 
  * The first `limit` records of a list as cards stacked full width or in a `carousel`, each with its fields, its
  * actions' buttons and its row button, and a link to the whole list beside a note such as "The first 10 of 37." when there are more.
  */
-export const RelatedCards = ({ model, view, filter, sort, fields, actions, button, limit, display, empty, carousel, compact, tone, planned }: RelatedCardsProps) => {
+export const RelatedCards = ({ model, view, filter, sort, fields, actions, button, limit, display, empty, carousel, spacing = {}, compact, tone, planned }: RelatedCardsProps) => {
   const xs = useIsXs()
   const scroll = useSnapScroll()
   const plural = view?.names?.plural ?? humanize(model.name)
@@ -83,8 +86,8 @@ export const RelatedCards = ({ model, view, filter, sort, fields, actions, butto
     const note = count.data === undefined ? undefined : cutOffNote(scopes.length, count.data, false)
     return (
       <div className="flex flex-col gap-3">
-        {carousel === undefined ? <ul className={compact ? 'flex flex-col gap-2' : 'flex flex-col gap-3'}>{cards}</ul> : (
-          <SnapRow scroll={scroll} label={plural} share={carousel}>
+        {carousel === undefined ? <ul className={compact ? 'flex flex-col gap-2' : 'flex flex-col gap-3'} style={spacing.gap === undefined ? undefined : { gap: snapRem(spacing.gap) }}>{cards}</ul> : (
+          <SnapRow scroll={scroll} label={plural} share={carousel} spacing={{ width: snapSpacing.width, minWidth: spacing.minWidth ?? snapSpacing.minWidth, gap: spacing.gap ?? snapSpacing.gap }}>
             {cards}
           </SnapRow>
         )}
