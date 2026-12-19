@@ -1,0 +1,85 @@
+---
+title: Frame elements
+description: Heavy interactive visuals of your own, built into a sandboxed page that gets its data only from the app.
+---
+
+A frame element draws a visual that no block draws, such as a canvas, a graph editor or a remote console, with code of your own. The code runs in a sandboxed frame with an opaque origin: it cannot read the app's cookies, storage, token or page, calls no API, and connects to nothing. It gets its props, the records it declares and the app's theme from the app, and asks the app to run actions, follow links and give tickets over the frame protocol, which `@protobase/frame` speaks for it. Frames are for heavy visuals; anything a tree of [blocks](/reference/blocks/) can draw is a tree.
+
+## Declaring one
+
+`frame(name, options)` from `@protobase/layout` declares the element, which a tree places like any block. This is the ERP example's order spread, on its overview page:
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+import { Chart, frame } from '@protobase/layout'
+
+export const OrderSpread = frame<{ label: string }>('OrderSpread', {
+  bundle: './order-spread/main.ts',
+  reads: { orders: { resource: 'orders', filter: "status != 'cancelled'", sort: ['created_at desc'], fields: ['id', 'total', 'status', 'created_at'], limit: 200 } },
+  height: { min: 300, max: 300 },
+  fallback: [<Chart resource="orders" groupBy="status" type="bar" />],
+})
+```
+
+| Option | What it does |
+|---|---|
+| `bundle` | The frame's entry module, relative to the file that declares it, written as a string. `protobase build` bundles it with what it imports into one page. |
+| `needs` | What it sits in: `page` (the default), `record` (the record around it), `list`, `form` or `file`, the last three in [their own slots](#a-list-display). |
+| `reads` | Records the app reads for it, by name: `resource`, and `filter`, `sort`, `fields` and `limit` as a list's. They are planned with the page's other reads, one read each, and a filter may take `{{path}}`s of the record around it. |
+| `actions` | Named actions of the view it may ask the app to run. |
+| `tickets` | API functions it may ask the app to call for a ticket. |
+| `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a ticket. |
+| `sandbox` | `allow-pointer-lock` or `allow-downloads`, besides scripts. |
+| `height` | `min` pixels (240 by default) and `max` pixels or a share of the window, such as `'80vh'`. The app sizes the frame to its page within them, so the app's page scrolls. |
+| `phone` | `frame` or `fallback`: what a phone draws. `fallback` by default for a frame that edits a field. |
+| `fallback` | Elements drawn where the frame does not run: on phones when `phone` says so, while it sleeps, when it fails to start in 10 seconds, and in the page's [text form](/reference/layouts/#text-form). |
+
+The server checks a frame where it starts: an action no resource it can act on has, or a ticket or socket function the app does not have, stops it. A caller who cannot read one of its reads, or a field they name, sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
+
+## The frame's code
+
+The bundle imports `@protobase/frame` and connects:
+
+```ts
+import { connect } from '@protobase/frame'
+
+const frame = await connect()
+draw(frame.reads.orders, frame.props)
+frame.on('reads', (reads) => draw(reads.orders, frame.props))
+canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders', key } })
+```
+
+| Member | What it is |
+|---|---|
+| `props`, `locale` | Its element's props, and the reader's language. |
+| `context` | What it sits in: `resource` and `record` (`{ key, record }`), a list display's `list` (`{ rows, total }`), or a viewer's `file` (`{ name, type, content }`, a Blob). |
+| `reads` | The rows of each declared read, by name. |
+| `theme`, `size` | Light or dark with the app's colour, font and radius tokens, which `connect` also sets on the page's root; its width and whether it is a phone's. |
+| `on(event, listener)` | Hears `context`, `reads`, `theme`, `size`, `form` and `error` as they change; the rows of a read follow its live updates. |
+| `runAction(name, { read, key })` | Runs a declared action, as its button would, asking first when it has a confirm, inputs or a dialog: on the record around it, or on the row `key` of the read `read` or of the list. Resolves `{ ok, problem }`. |
+| `navigate(destination, { newTab })` | Goes to an address of the app (`{ to }`), which the app checks, or to a web or mail link (`{ href }`). |
+| `focus(take)` | Takes the keyboard, or gives it back. |
+| `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket from a declared function, and opens a declared function's socket with it as the URL's `ticket`. |
+| `form`, `setValue`, `setValidity` | In a [field's editor](#a-field-or-a-file): the value, whether it is read-only, refused or changed, and setting it and saying whether it can be saved. |
+
+It reports its page's height to the app by itself. The protocol is version 1: the app answers the frame's first `ready` with `init` and a MessagePort, and both talk only over that port; each side drops a message whose version or kind it does not know.
+
+## Isolation
+
+The app reads the frame's page from its own origin, checks it against the SHA-256 the build named, and draws it as the document of an iframe with `sandbox="allow-scripts"` and never `allow-same-origin`, so it has an opaque origin. Before the page's own head it puts a Content-Security-Policy that runs only the page's inline scripts, by their hashes; takes styles, images, media and fonts only from the page and `data:` or `blob:` URLs; and connects to nothing but the sockets of its declared functions. The frame gets only what the caller's `/meta` and reads give them; no token, cookie or ETag reaches it.
+
+`protobase build` writes each page to `public/frames/<name>.<hash>.html`, which the signed `release.json` of a mobile app lists with every other file. `protobase serve` answers them as immutable and as a page that runs nothing when opened by itself (`Content-Security-Policy: sandbox; default-src 'none'`). A host that serves `public/` itself should send the same headers for `frames/`. `protobase dev` builds a frame's page each time the app asks for it, so reloading the app draws the latest code.
+
+## Sleep and limits
+
+A frame runs while it is near the screen, and a page runs at most four at once, in the order they came into view; one past them, or out of view, sleeps and shows its fallback until it runs again with a fresh start.
+
+## A list display
+
+`d.frame(element, { name, label, fields })` draws a list with a frame declared with `needs: 'list'`: it gets the rows the list page loads, of `fields`, with the list's filter, search and order, and runs the view's actions on one by its key. <gap>A list display's frame cannot load the list's next page because paging a frame's list is not implemented.</gap>
+
+## A field or a file
+
+`r.body.frame(<OutlineEditor />)` edits a field on forms with a frame declared with `needs: 'form'`: the frame gets the value and sets it, and the form keeps the draft, Save and Discard; a value the form changes itself reaches the frame as a reset. Elsewhere the field shows as it would without it. `r.report.frame(<ReportViewer />)` on a file field opens its file in a frame declared with `needs: 'file'`, which gets the file's content. A frame in these slots declares no reads. <gap>Save cannot wait for a frame editor's validity because a form check a field editor reports is not implemented; the frame's message shows under it.</gap>
+
+<gap>A frame cannot show the app's link preview for a place it links to because links the host draws for a frame are not implemented.</gap>
