@@ -44,7 +44,7 @@ const pageFormScope = (node: LayoutNode): FormScope => {
       if (!isLayoutNode(child)) continue
       if (!child.custom && typeof child.props.name === 'string') {
         if (formInputTypes.has(child.type)) inputs.add(child.props.name)
-        if (child.type === 'FunctionData') data.add(child.props.name)
+        if (child.type === 'FunctionData' || child.type === 'FunctionCall') data.add(child.props.name)
       }
       visit(child)
     }
@@ -88,6 +88,7 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
       if (!name || scope.form?.data.has(name)) return answered
       return { ...answered, form: { ...scope.form, inputs: scope.form?.inputs ?? new Set(), data: new Set([...(scope.form?.data ?? []), name]) } }
     }
+    case 'FunctionCall':
     case 'FileInput':
     case 'Connect':
     case 'Answered':

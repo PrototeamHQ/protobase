@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { scopeValue, type FunctionCallProps } from '@protobase/layout'
+import { flowBody } from '@protobase/schema/internal'
+import { useResourceClient } from '../../data/api-provider'
+import { Button } from '../../primitives/button'
+import { propsOf, type BlockProps } from '../pages/blocks/block-props'
+import { usePageParamValues } from '../pages/page-params'
+import { Problem } from '../pages/problem'
+import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
+import { useFlowForm } from './flow-form'
+import { failureErrors } from './form-errors'
+import { text } from './messages'
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * A `FunctionCall` block: a button that posts its body to an API function, filled from the form as it is then, a secret
+ * input's value among it, such as a password that opens a session with another service. The answer is `@data.<name>`,
+ * and its children draw in it once it answered; a refusal shows under the inputs it names. Pressing it again asks again.
+ */
+export const FunctionCallBlock = ({ node, children, className }: BlockProps) => {
+  const { name, function: called, label, help, body } = propsOf<FunctionCallProps>(node)
+  const form = useFlowForm()
+  const stack = useScopeStack()
+  const params = usePageParamValues()
+  const resource = stack.find((frame) => 'model' in frame)?.model.name ?? ''
+  const client = useResourceClient(resource)
+  const [busy, setBusy] = useState(false)
+  if (!form) return <Problem>{text('outsideForm', { type: 'FunctionCall' })}</Problem>
+  const read = `call:${name}`
+  const answer = form.data[name]
+
+  const press = async () => {
+    setBusy(true)
+    form.readFailed(read, [])
+    const scope = { ...valueScopeOf(stack), params, form: form.values, data: form.data }
+    const sent = flowBody(isObject(body) ? body : { ...form.values }, (path) => scopeValue(scope, path))
+    await client.invoke<unknown>(String(called), { method: 'POST', body: sent }).then(
+      (answered) => form.answered(name, answered),
+      (error: unknown) => form.readFailed(read, failureErrors(error)),
+    )
+    setBusy(false)
+  }
+
+  return (
+    <div className={className ?? 'flex flex-col gap-4'}>
+      <div className="flex flex-col items-start gap-1">
+        <Button type="button" variant="secondary" loading={busy} onClick={() => void press()}>
+          {String(label ?? '')}
+        </Button>
+        {typeof help === 'string' && <p className="text-muted-foreground">{help}</p>}
+      </div>
+      {answer !== undefined && <RecordScope value={{ item: answer }}>{children}</RecordScope>}
+    </div>
+  )
+}
