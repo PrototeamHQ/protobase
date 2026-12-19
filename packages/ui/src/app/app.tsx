@@ -44,6 +44,7 @@ import { navFromMeta, navItemId } from './nav-from-meta'
 import { useStartAddress } from './use-start-address'
 import { pageTabs, shownPageTab } from './pages/page-tabs'
 import { CustomBoundary } from './pages/custom-boundary'
+import { TreeRendering } from './pages/render-node'
 import { ProjectLogo } from './project-logo'
 import { ShellBell } from './shell-bell'
 import { ProjectUiContext, useProjectUi, type ProjectUi } from './pages/project-ui'
@@ -427,26 +428,29 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
   return (
     <ApiProvider key={owner} baseUrl={baseUrl} socketOrigin={socketOrigin} client={client} sources={sources} token={state.kind === 'visitor' ? undefined : session.token} onUnauthenticated={markSignedOut} persistence={persistence}>
       <MetaGate>
-        <ToastProvider>
-          {!sidebarBanner && <NewVersionToast />}
-          <LiveUpdateCheck />
-          {/* The connect page stands alone, without the shell or the plugins that draw in it */}
-          {path === connectRoute ? (
-            <ConnectRoute />
-          ) : (
-            <PluginGate ui={ui}>
-              <PresenceProvider>
-                <RelayProvider>
-                  <RecordTitles>
-                    <ShellFrames>
-                      <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
-                    </ShellFrames>
-                  </RecordTitles>
-                </RelayProvider>
-              </PresenceProvider>
-            </PluginGate>
-          )}
-        </ToastProvider>
+        {/* Cards and other blocks that draw trees of their own find the renderer anywhere in the app */}
+        <TreeRendering>
+          <ToastProvider>
+            {!sidebarBanner && <NewVersionToast />}
+            <LiveUpdateCheck />
+            {/* The connect page stands alone, without the shell or the plugins that draw in it */}
+            {path === connectRoute ? (
+              <ConnectRoute />
+            ) : (
+              <PluginGate ui={ui}>
+                <PresenceProvider>
+                  <RelayProvider>
+                    <RecordTitles>
+                      <ShellFrames>
+                        <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                      </ShellFrames>
+                    </RecordTitles>
+                  </RelayProvider>
+                </PresenceProvider>
+              </PluginGate>
+            )}
+          </ToastProvider>
+        </TreeRendering>
       </MetaGate>
     </ApiProvider>
   )
