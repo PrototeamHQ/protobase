@@ -1,4 +1,4 @@
-import { parseCondition } from '@protobase/layout'
+import { bareFieldProblem, parseCondition } from '@protobase/layout'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { actionConditionError } from '@protobase/schema/internal'
 
@@ -20,7 +20,9 @@ export const actionWhenErrors = (view: ViewModel, model: ResourceModel) =>
     if (action.when === undefined) return []
     const parsed = parseCondition(action.when)
     if (!parsed.ok) return [`action "${action.name}": "when" is not a valid condition: ${parsed.message}`]
-    return parsed.paths
-      .filter((path) => !Object.hasOwn(model.fields, path))
-      .map((path) => `action "${action.name}": "when" names "${path}", but an action's condition reads only fields ${model.name} has`)
+    return parsed.paths.flatMap((path) => {
+      if (!Object.hasOwn(model.fields, path)) return [`action "${action.name}": "when" names "${path}", but an action's condition reads only fields ${model.name} has`]
+      const bare = parsed.bare.includes(path) ? bareFieldProblem(path, model.fields[path]) : undefined
+      return bare ? [`action "${action.name}": ${bare}`] : []
+    })
   })

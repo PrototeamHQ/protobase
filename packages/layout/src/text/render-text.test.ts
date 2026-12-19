@@ -63,6 +63,13 @@ describe('renderText', () => {
     expect(renderText(Box({ children: [shown, hidden] }))).toBe('Working\n\nDone')
   })
 
+  it('reads a boolean field named alone in a condition as a test that it is true', () => {
+    const favorite = Show({ when: 'is_favorite', children: Text({ children: 'Saved' }) })
+    const other = Show({ when: 'NOT is_favorite', children: Text({ children: 'Not saved' }) })
+    expect(renderText(Box({ children: [favorite, other] }), { record: { is_favorite: true } })).toBe('Saved')
+    expect(renderText(Box({ children: [favorite, other] }), { record: { is_favorite: false } })).toBe('Not saved')
+  })
+
   it('reads stats and progress bars from fields of the record, through relations', () => {
     expect(renderText(Stat({ label: 'Plan', field: 'plan.seats' }), { record })).toBe('**Plan**: 10')
     expect(renderText(Progress({ label: 'Seats', value: 'seats', max: 'plan.seats' }), { record })).toBe('**Seats**: 3 / 10')
