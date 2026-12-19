@@ -36,6 +36,7 @@ const names: Record<SchemaModuleId, ModuleNames> = {
   query: {},
   limits: {},
   assistant: {},
+  consent: {},
   function_privileges: {},
 }
 
@@ -74,6 +75,7 @@ const pinned: Record<string, string> = {
   'limits 1': '2f88df5f25e4b757',
   'limits 2': '28a71d69aae67efa',
   'assistant 1': '95540cb264167b3f',
+  'consent 1': 'fea58237231a8ca0',
   'function_privileges 1': '3d6c60211fc22060',
 }
 

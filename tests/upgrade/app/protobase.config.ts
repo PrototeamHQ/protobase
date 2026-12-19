@@ -14,8 +14,6 @@ export default {
     mcp: true,
     // Device sign-in keeps its own tables; no provider of the environment signs in here.
     signInDevices: true,
-    // Consent to analytics keeps its own columns on the users; nothing is recorded here.
-    analytics: { posthog: { key: 'phc_upgrade', host: 'https://eu.i.posthog.com' } },
   },
   webhooks: {},
   workflows: {},
