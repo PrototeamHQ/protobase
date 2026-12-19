@@ -65,7 +65,6 @@ export type {
   AppTexts,
   MetaResult,
   ReplicaState,
-  PluginRef,
   SourceRef,
   Stored,
   StoredFile,

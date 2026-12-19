@@ -68,7 +68,6 @@ export const useMeta = (): UseQueryResult<MetaData> => {
         ...(result.meta.frames && { frames: result.meta.frames }),
         ...(result.meta.deleteBlockers && { deleteBlockers: result.meta.deleteBlockers }),
         ...(result.meta.maxBatchOperations !== undefined && { maxBatchOperations: result.meta.maxBatchOperations }),
-        ...(result.meta.plugins && { plugins: result.meta.plugins }),
         ...(result.meta.replica && { replica: result.meta.replica }),
         // The sources' own `/meta` is read below `MetaGate` (see `withSources`).
         ...(result.meta.sources && { sources: result.meta.sources.map((source) => ({ source, state: 'loading' as const })) }),

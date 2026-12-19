@@ -1,5 +1,4 @@
 import type { Locale } from '@protobase/schema/internal'
-import type { PluginRef } from './types'
 
 /**
  * The signed-in user: with `auth.analytics` on, also their consent to analytics as the deployment recorded it, `true`
@@ -84,7 +83,6 @@ export type SetupStatus = {
   /** People may make personal access tokens for their scripts, on the account page. */
   personalAccessTokens?: true
   personalMail?: PersonalMailLink[]
-  plugins?: PluginRef[]
   locale?: Locale
   appName?: string
   appIcon?: string

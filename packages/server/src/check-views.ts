@@ -190,13 +190,14 @@ const unknownFieldErrors = (view: ViewModel, model: ResourceModel) => {
   ]
 }
 
-// A field type shows the storage types it names; one neither built in nor registered by the app's plugins is not known here.
-const widgetErrors = (view: ViewModel, model: ResourceModel, registered: Readonly<Record<string, readonly string[]>>) =>
+// A field type is a built-in one, which shows the storage types it names
+const widgetErrors = (view: ViewModel, model: ResourceModel) =>
   Object.entries(view.fields).flatMap(([name, hints]) => {
-    const fieldTypes: Readonly<Record<string, readonly string[]>> = { ...builtInFieldTypes, ...registered }
-    const of = hints.widget && Object.hasOwn(fieldTypes, hints.widget.name) ? fieldTypes[hints.widget.name] : undefined
+    if (!hints.widget) return []
+    if (!Object.hasOwn(builtInFieldTypes, hints.widget.name)) return [`field "${name}" names field type "${hints.widget.name}", which is none of the built-in ones (${Object.keys(builtInFieldTypes).join(', ')}): use a format, relation choices or a frame element`]
+    const of: readonly string[] = builtInFieldTypes[hints.widget.name as keyof typeof builtInFieldTypes]
     const field = model.fields[name]
-    if (!of || !field || of.includes(field.type)) return []
+    if (!field || of.includes(field.type)) return []
     return [`field "${name}" is ${field.type}, and its field type "${hints.widget!.name}" shows only ${of.join(', ')}`]
   })
 
@@ -250,15 +251,15 @@ const listOfErrors = (model: ResourceModel, name: string, models: Record<string,
 
 /**
  * Fails at startup when a view uses a sensitive field where it would show empty, a display or custom section names a
- * field the resource does not have, labels or colours values its enum does not have, shows a field with a field type of
- * `fieldTypes` (each with the storage types it shows) or a built-in one that does not show it,
+ * field the resource does not have, labels or colours values its enum does not have, shows a field with a field type that
+ * is no built-in one or does not show it,
  * edits a list column in its cell that is not a field with an editor of one line the API may write,
  * has a section, related section or sidebar whose `when` condition names what the app does not have, a related section or related list column, more than one related section of lines, a cards display's or gallery's photos or a cards display's favorite button, a `listOf`, a "Save search" button or a
  * `searchesOf` that do not fit the resources, cards
  * displays of one list that name different photos, a chart per value that cannot group or add up its fields, a chart of related records or a conversation that does not fit them, a map that cannot show the
  * record's position or a map display that cannot find the records in its view, a board whose columns are no filterable enum, a calendar or timeline whose dates are no filterable date or timestamp fields, a link to an address the app does not have, an action whose `when` reads what the record does not have, an AI action that cannot write its field, action inputs that do not fit, or a create page that is not one of `pages`.
  */
-export const checkViews = (registry: Registry, views: ViewModel[], pages: readonly string[] = [], fieldTypes: Readonly<Record<string, readonly string[]>> = {}) => {
+export const checkViews = (registry: Registry, views: ViewModel[], pages: readonly string[] = []) => {
   const models = Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
   const pageNames = new Set(pages)
   const createPages = new Set(views.filter((view) => view.create).map((view) => view.resource))
@@ -305,7 +306,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

@@ -8,7 +8,6 @@ import type { ErrorReportingOptions } from './error-reporting/error-reporting-se
 import type { LocaleOption } from './locale/locale-option'
 import type { MapOptions } from './maps/map-settings'
 import type { McpWrites } from './mcp/mcp-writes'
-import type { PluginOption } from './plugins/plugin-settings'
 import type { RuntimeOptions } from './runtime/runtime-settings'
 import type { SourceOption } from './sources/source-settings'
 import type { AuditQueue, PipelineHook, ScanGuardMode } from './types'
@@ -111,11 +110,6 @@ export type AdminOptions = {
    * Unset, each user sees their browser's language when the screens come in it, and English otherwise.
    */
   locale?: LocaleOption
-  /**
-   * The plugins the admin app loads (see `PluginOption`), before the ones the platform lists in `PROTOBASE_PLUGINS`
-   * and, for those that load before sign-in, `PROTOBASE_PLUGINS_BEFORE_SIGN_IN`; `false` turns all of them off.
-   */
-  plugins?: PluginOption[] | false
   /**
    * Other Protobase APIs whose resources the admin app draws as its own (see `SourceOption`), before the ones the
    * platform lists in `PROTOBASE_SOURCES`; `false` turns both off.
