@@ -53,9 +53,10 @@ const hostModules: Record<Exclude<HostModuleId, LazyHostModuleId>, Record<string
 }
 
 // The email layout loads React Email's components, a fifth of a second, so only for a bundle that imports it. A dynamic
-// import, so the runtime's single-file bundle carries it too.
+// import, so the runtime's single-file bundle carries it too. It goes through the CLI's own alias for the module (the
+// `imports` of its package.json): under Bun its own id is the virtual module below, which would load itself again.
 const lazyHostModules: Record<LazyHostModuleId, () => Promise<Record<string, unknown>>> = {
-  '@protobase/server/email': () => import('@protobase/server/email'),
+  '@protobase/server/email': () => import('#server-email'),
 }
 
 type ModuleLoader = () => { exports: Record<string, unknown>; loader: 'object' } | Promise<{ exports: Record<string, unknown>; loader: 'object' }>

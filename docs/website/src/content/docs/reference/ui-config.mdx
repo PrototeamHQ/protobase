@@ -1614,6 +1614,14 @@ The server runs it, as the person who clicks: `POST /{resource}/{key}:create` wi
 
 <StoryFrame id="actions-create--asks-its-inputs" title="Add note asks for its note, then the record's operations list it" height={600} />
 
+With `open: true` the person goes to the record it made, once it is made and the toast says so, such as the operation that carries a request out, where its progress shows. It goes to one record, so a create action with `open` does not also take `bulk`:
+
+```ts
+a.create('refresh', { label: 'Refresh inventory', resource: 'operations', values: { kind: 'host.refresh', host_id: '{{id}}' }, open: true })
+```
+
+<StoryFrame id="actions-create--opens-what-it-made" title="Refresh opens the operation it made" height={600} />
+
 ### Actions that send from someone's mailbox
 
 An `a.action` whose handler sends mail from the signed-in person's [own mailbox](/reference/email/#from-someones-own-mailbox), such as an invoice from their Gmail, says so with `mailbox: true`. While they have linked no mailbox, its dialog offers to connect one instead of running: **Connect Gmail** starts the same sign-in as the account page's and comes back to the page they were on, where the action runs. Someone who signs in with Google without having allowed it to send mail is told that sign-in is no mailbox. The check needs a dialog, so give the action `confirm` or inputs:
