@@ -19,7 +19,7 @@ export type FocusPageProps = {
 const useHostRefs = (setHosts: Dispatch<SetStateAction<FocusHosts>>) =>
   useState(() => {
     const keep = (name: keyof FocusHosts) => (element: HTMLElement | null) => setHosts((current) => (current[name] === element ? current : { ...current, [name]: element }))
-    return { mode: keep('mode'), controls: keep('controls'), state: keep('state'), secondary: keep('secondary'), primary: keep('primary'), notice: keep('notice'), start: keep('start'), end: keep('end') }
+    return { mode: keep('mode'), controls: keep('controls'), state: keep('state'), secondary: keep('secondary'), primary: keep('primary'), notice: keep('notice'), start: keep('start'), end: keep('end'), bottom: keep('bottom') }
   })[0]
 
 const zone = 'flex min-w-0 shrink-0 items-center gap-2 empty:hidden'
@@ -63,6 +63,8 @@ export const FocusPage = ({ label, children }: FocusPageProps) => {
           <div className="relative isolate min-h-0 min-w-0 flex-1">{children}</div>
           <div ref={refs.end} className={cn('h-full shrink-0 empty:hidden', overlays && 'absolute inset-y-0 right-0 z-10 shadow-pop')} />
         </div>
+        {/* What a narrow bar has no room for, in reach of the thumb on a phone; the surface stops above it */}
+        <div ref={refs.bottom} className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] empty:hidden" />
       </section>
     </FocusContext.Provider>
   )

@@ -14,15 +14,17 @@ export type FocusSlotProps = {
   zone: FocusZone
   /** Shows only while nothing else fills the zone, as the framework's Save and save state do. */
   fallback?: boolean
+  /** While the bar is `narrow` or `compact`, draws in a bar at the bottom of the page instead, in reach of the thumb. */
+  thumb?: boolean
   children: ReactNode
 }
 
 /** Draws its children in a zone of the focus page's bar, wherever it is drawn inside the page. */
-export const FocusSlot = ({ zone, fallback = false, children }: FocusSlotProps) => {
-  const { store, hosts } = useFocusParts()
+export const FocusSlot = ({ zone, fallback = false, thumb = false, children }: FocusSlotProps) => {
+  const { store, hosts, size } = useFocusParts()
   useLayoutEffect(() => (fallback ? undefined : store.fill(zone)), [store, zone, fallback])
   const taken = useFocusZoneFilled(zone)
-  const host = hosts[zone]
+  const host = thumb && (size === 'narrow' || size === 'compact') ? hosts.bottom : hosts[zone]
   return host && !(fallback && taken) ? createPortal(children, host) : null
 }
 

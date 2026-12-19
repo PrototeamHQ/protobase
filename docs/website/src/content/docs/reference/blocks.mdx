@@ -975,6 +975,46 @@ A button that connects another site, such as an app installed on a code host. Th
 | `label` | The button. Required. |
 | `help` | Text under it. |
 | `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
+## Focus pages
+
+A record's [focus page](/reference/ui-config/#focus-pages) drawn from blocks, with no component of the app's own: `.record({ focus: true, tree })` takes a tree whose root is a `FocusPage`. Its children are the surface; the parts below fill the bar, the notice strip and the side panels from wherever they sit in it. The framework adds what every focus page has: the record's state and Save, the notices of a save, the view's [actions](/reference/layouts/#named-actions) behind "..." and a link to the record's form. A tree never lists actions of its own: the bar draws the view's declared actions the caller may use, and `FocusActions` only says which of them show by name.
+
+```tsx
+view<typeof gos>('gos').record({
+  focus: true,
+  tree: (
+    <FocusPage label="{{item}}">
+      <FocusActions names={['request_changes', 'approve']} />
+      <Show when="state = 'met'"><FocusNotice level="info">Decided. Nothing else to do.</FocusNotice></Show>
+      <Field source="reason" />
+      <FocusPanel name="files" title="Files" opener="mode">
+        <SearchPicker resource="go_files" filter="go_id = {{@root.id}}" label="name" detail="verdict" />
+      </FocusPanel>
+      <FocusPanel name="note" title="Add a note" opener="secondary">
+        <InPlaceForm resource="go_notes" submit="Add note" fields={['body']} values={{ go_id: '{{id}}' }} />
+      </FocusPanel>
+    </FocusPage>
+  ),
+})
+```
+
+<StoryFrame id="record-page-focus-page-from-blocks--focus-tree" title="A go reviewed on a focus page of blocks" height={560} />
+
+The tree sits in the page's own record, as a record page's [block tree](/reference/layouts/#record-pages) does, and is checked, pruned for each caller and planned the same way when the server starts. The parts that fill a focus page sit only in a focus tree, and a `FocusPage` only at its root.
+
+| Block | Props | |
+| --- | --- | --- |
+| `FocusPage` | `label` | The root: its children are the surface, which scrolls on its own when it holds more than fits, since the page does not. `label`, with `{{field}}` slots filled from the record, names the page, its hidden heading; the record's title when omitted. |
+| `FocusSlot` | `zone`, `fallback` | Its children in a zone of the bar: `mode` says what shows, `controls` holds tools for the surface, `state` says how the work stands, `secondary` and `primary` the page's own buttons, such as an [`Action`](#action). A `primary` of the tree's moves Save to `secondary`, a `state` replaces the framework's, and `fallback` shows it only while nothing else fills the zone. |
+| `FocusActions` | `names` | The view's declared actions it names show by name in the bar, at most two, while there is room; the others stay behind "...". A name the view does not declare stops the server at startup, and one the caller may not use is left out for them. |
+| `FocusNotice` | `level`, `actions` | A strip under the bar that pushes the surface down. One shows at a time, in the order `refused`, `conflict`, `draft`, `info`, the framework's own among them; put it in a `Show` to say when. `actions` are its buttons, at its end. |
+| `FocusPanel` | `name`, `title`, `side`, `opener` | A panel beside the surface, `end` by default, open while the record's address names it, `?panel=<name>`, so it is a link away and stays open on reload. Its X and Escape go to the address without it. `opener` puts a link that opens and closes it in that zone of the bar, named after its `title`. |
+| `SearchPicker` | `resource`, `filter`, `sort`, `limit`, `label`, `detail`, `search`, `to` | A searchable list of the records `filter` finds, up to `limit` (50), each its `label` field over its `detail`, in their [value labels](/reference/ui-config/#names-and-columns). Each is a real link to `to`, its `{{field}}`s filled from the record, or to the record's own page, so picking one opens it; the record whose page it is on is marked. The arrow keys move through what the search finds, and Enter follows the link. It reads in one planned read, and works on any page. |
+| `InPlaceForm` | `submit`, `fields`, `resource`, `values` | A form that creates a record of `resource`, by default the record around it's, where it is drawn: the `fields` of the view's create form, its failure and a `submit` button, with `values` sent with each create, such as the record's key. It starts empty again once the record is made. It is left out for a caller who may not create, and keeps only the fields they may write, as `ModalForm` does. |
+
+**On a phone**, the bar keeps what must stay: the state, Save and "...", where the actions shown by name go too. A `FocusSlot` in `mode` or `primary` moves to a bar at the bottom of the page, in reach of the thumb, while the bar is narrow. A panel covers the screen, a notice's buttons wrap under its text, and the picker's rows are a finger's height.
+
+**In the [text form](/reference/layouts/#text-form)**, a focus page reads as its `label`'s heading over its surface and parts in order: a panel as a section under its `title`, open or not, a notice as a quote, a picker as a list of links to its records with their detail, from the records the caller read, and a form as its `submit` label. `FocusActions` reads as nothing: the actions are the record's, which its text lists with its actions.
 
 ## Accounts
 

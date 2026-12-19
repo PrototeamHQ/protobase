@@ -2,8 +2,8 @@ import { pruneRecordBlocks, recordBlocksFindings, type CallerAccess, type Findin
 import type { LayoutItemModel, TabItemModel, ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 
-// A record page's block trees (`l.blocks`) are checked as composed pages are when the server starts, and pruned and
-// planned for each caller in /meta, inside the page's own record.
+// A record page's block trees (`l.blocks`) and its focus tree (`.record({ focus: true, tree })`) are checked as
+// composed pages are when the server starts, and pruned and planned for each caller in /meta, inside the page's own record.
 
 /** What is wrong with the block trees of every view's record page, and the names in them a nearer record shadows. */
 export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInput): Findings => {
@@ -16,6 +16,10 @@ export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInpu
       problems.push(...found.problems.map((problem) => `View "${view.resource}" blocks: ${problem}`))
       warnings.push(...found.warnings.map((warning) => `View "${view.resource}" blocks: ${warning}`))
     }
+    if (!view.record || !('tree' in view.record)) continue
+    const found = recordBlocksFindings(view.record.tree as LayoutNode, view.resource, input, { focus: true })
+    problems.push(...found.problems.map((problem) => `View "${view.resource}" focus tree: ${problem}`))
+    warnings.push(...found.warnings.map((warning) => `View "${view.resource}" focus tree: ${warning}`))
   }
   return { problems, warnings }
 }
@@ -33,7 +37,7 @@ export const checkRecordBlocks = (views: readonly ViewModel[], input: PageCheckI
 
 /**
  * A view's record page as one caller sees it: each block tree pruned to what they may use, with the read plan of what
- * is left, and gone when nothing is, as is a tab left with nothing in it.
+ * is left, and gone when nothing is, as is a tab left with nothing in it; its focus tree pruned the same way.
  */
 export const withRecordBlocks = (view: ViewModel, access: CallerAccess): ViewModel => {
   const items = <T extends LayoutItemModel>(list: readonly T[]): T[] =>
@@ -49,5 +53,14 @@ export const withRecordBlocks = (view: ViewModel, access: CallerAccess): ViewMod
       if (item.kind === 'custom' && item.fallback) return [{ ...item, fallback: items(item.fallback) }]
       return [item]
     })
-  return layoutItems(view.layout).some((item) => item.kind === 'blocks') ? { ...view, layout: items(view.layout) } : view
+  const withLayout = layoutItems(view.layout).some((item) => item.kind === 'blocks') ? { ...view, layout: items(view.layout) } : view
+  return withFocusTree(withLayout, access)
+}
+
+// A focus tree keeps its `FocusPage` for every caller, whatever else of it is left; with its read plan
+const withFocusTree = (view: ViewModel, access: CallerAccess): ViewModel => {
+  if (!view.record || !('tree' in view.record)) return view
+  const pruned = pruneRecordBlocks(view.record.tree as LayoutNode, view.resource, access)
+  const tree = pruned?.tree ?? { ...(view.record.tree as LayoutNode), children: [] }
+  return { ...view, record: { ...view.record, tree, ...(pruned && { reads: pruned.reads }) } }
 }

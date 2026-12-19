@@ -4,8 +4,8 @@ import type { BlockElementModel, LayoutItemModel, ResourceModel, ViewModel } fro
 // The app's named trees (`tree()`) are gathered from every tree of the config as the server starts and expanded in
 // place, before any check, read plan or pruning sees the config, so /meta serves built-in blocks only. A use is checked
 // where it sits: a dialog in the record of each resource that opens it, a record page's blocks and a sidebar row in
-// their view's record, a list page in the page, a record page in its record, a create page in its form, a document in
-// its resource's.
+// their view's record, as does its focus tree, a list page in the page, a record page in its record, a create page in
+// its form, a document in its resource's.
 
 export type ConfigTrees = {
   pages: PageModel[]
@@ -36,7 +36,7 @@ const withTrees = <T extends LayoutItemModel>(layout: readonly T[], expand: (tre
 const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...[...config.pages, config.account].map((page) => page.tree),
   ...config.dialogs.map((dialog) => dialog.tree),
-  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : [])] as LayoutNode[]),
+  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : []), ...(view.record && 'tree' in view.record ? [view.record.tree] : [])] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
   ...config.shell.topBar,
   ...config.shell.banner,
@@ -79,7 +79,8 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     const listPage = entry.listPage && { listPage: expand(`View "${entry.resource}" listPage`, entry.listPage) }
     const recordPage = entry.recordPage && { recordPage: expand(`View "${entry.resource}" recordPage`, entry.recordPage, entry.resource) }
     const createPage = entry.createPage && { createPage: expand(`View "${entry.resource}" createPage`, entry.createPage) }
-    const expanded = { ...entry, layout, ...listPage, ...recordPage, ...createPage }
+    const record = entry.record && 'tree' in entry.record ? { ...entry.record, tree: expand(`View "${entry.resource}" focus tree`, entry.record.tree, entry.resource) } : entry.record
+    const expanded = { ...entry, layout, ...listPage, ...recordPage, ...createPage, ...(record && { record }) }
     if (!row) return expanded
     return { ...expanded, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
   }

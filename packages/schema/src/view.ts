@@ -416,14 +416,20 @@ export class ViewBuilder<R extends {
    * `(r) => ({ surface: r.body })` needs no component: the surface is one field, drawn by its field type. See
    * [Focus pages](docs/website/src/content/docs/reference/ui-config.mdx#focus-pages).
    *
+   * `{ focus: true, tree }` draws the focus page from blocks, rooted in a `FocusPage` from `@protobase/layout`: its
+   * surface, and the `FocusSlot`s, `FocusActions`, `FocusNotice`s and `FocusPanel`s that fill the page, with no
+   * component of the app's own. The server checks the tree as it starts. See
+   * [Focus page blocks](docs/website/src/content/docs/reference/blocks.mdx#focus-pages).
+   *
    * `conversation` makes the page the record's conversation, filling the area with no component of the app's own: a
    * header, the messages that point at the record and a box that sends one. A conversation with `members` titles its
    * record after them for each reader, as `.titleFrom('members', ...)` does, unless the view sets its own. See
    * [Conversation pages](docs/website/src/content/docs/reference/ui-config.mdx#conversation-pages).
    */
-  record(options: { component: ComponentRef<never>; focus?: boolean } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
+  record(options: { component: ComponentRef<never>; focus?: boolean } | { focus: true; tree: BlockElementModel } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
     if (typeof options === 'function') return this.next({ record: { surface: options(this.refs()).surface.name } })
     if ('conversation' in options) return this.next({ record: { conversation: structuredClone(options.conversation) } })
+    if ('tree' in options) return this.next({ record: { focus: true, tree: structuredClone(options.tree) } })
     return this.next({ record: { component: customComponent(options.component, 'record component'), ...(options.focus && { focus: true }) } })
   }
 

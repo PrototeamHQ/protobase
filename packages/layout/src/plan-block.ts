@@ -1,5 +1,5 @@
-import { where, type FilterExpr, type ResourceModel } from '@protobase/schema'
-import { templatePlaceholders } from '@protobase/schema/internal'
+import { where, type AppAddress, type FilterExpr, type ResourceModel } from '@protobase/schema'
+import { addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
 import { blockSpecs, type BlockReads } from './block-specs'
 import { threadSort } from './check-time'
 import { threadFields } from './check-conversation'
@@ -36,6 +36,8 @@ const pageSizeOf = (node: LayoutNode, reads: BlockReads): number | undefined => 
     case 'Table':
     case 'RecordCards':
       return number(limit) ?? 10
+    case 'SearchPicker':
+      return number(limit) ?? 50
     case 'Thread':
       return number(limit) ?? 50
     // A timeline's own read pages through its records; the plan's is one page of them, as its text form shows
@@ -105,6 +107,9 @@ const ownFields = (node: LayoutNode, reads: BlockReads, model: ResourceModel): S
       return names(timelineFields(node))
     case 'Graph':
       return names([...namedFields(node, reads.fields ?? []), ...(reads.resource === 'edges' ? edgeConditionFields(node) : [])])
+    // Each record's name and detail, and the fields its link reads
+    case 'SearchPicker':
+      return names([text(node.props.label), text(node.props.detail), ...(node.props.to ? addressPlaceholders(node.props.to as AppAddress) : [])].filter((name): name is string => name !== undefined))
     case 'RecordRow':
       return undefined
     // Without children, it draws the record's title
