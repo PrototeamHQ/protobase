@@ -162,6 +162,21 @@ The queue is an `AuditQueue`, `{ publish(event): Promise<void> }`, the default e
 
 `filter` and `order_by` are AIP-160 and AIP-132 text, checked against the model (filterable and sortable fields only). Functions: `in(field, v, ...)`, `search("text")` and bare words (every word, ignoring case, anywhere inside one of the resource's search fields, so `port` finds "Portfolio"; `%`, `_` and `\` are literal; a [`digitsEnd`](/reference/data-config/#resource) field matches only the end of its digits), `similar(field, "text")`, `regex(field, "pattern")`, `isNull(field)`, `now()` with offsets such as `now() - 7d`, and [`related(field, resource.key, (filter), "order_by", limit, "page_token")`](#filtering-through-related-records). A filter is capped at 10,000 characters in a query string and 200,000 in a `:search` body. A proxy in front of the API can refuse a long URL sooner with a `431`, counting the headers too: Protobase Cloud refused about 8,000 characters. So send a long filter to `:search`, as `client.list` does when its query string passes 4,000 characters.
 
+### Filtering by the person reading
+
+`@user.id` and `@user.organization_id` compare a field with what the caller's session says, and `in(field, @user.roles)` keeps the records whose field holds one of their roles:
+
+```text
+tasks          assignee_id = @user.id AND state != "done"
+announcements  in(audience, @user.roles)
+```
+
+- The server fills them in from the session before it checks the filter, so one link, `/tasks?filter=assignee_id = @user.id`, lists each reader's own tasks, and no request can set them to someone else's.
+- A visitor has no `@user.id`, a request outside an organization no `@user.organization_id`, and a comparison with either holds for no record, `!=` too, as a comparison with a missing value does. `in(field, @user.roles)` with no roles holds for none.
+- The field is compared as with a written value, so it needs `.filterable()` and an index, which the [scan guard](#safety) and [`protobase doctor`](/reference/cli/#doctor) ask for as for any other filter.
+- They work in every list-style read, a `related()` subfilter included, and so in a view's opening filter, a related section's filter and a block's `filter`, which the config checks as the field compared with some value. Any other name, such as `@user.email`, `@user.roles` compared with `=`, or `@user.id` as one of `in()`'s values, is a `400` `invalid-filter`.
+- They only choose what the reader sees: the [access rules](/reference/access/) still decide what they may read.
+
 ### Filtering through related records
 
 `related(field, resource.key, (subfilter))` keeps the records whose `field` holds the `key` of a record of `resource` that meets the subfilter, in one read, so a client never reads the keys first and sends them back:

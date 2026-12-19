@@ -5,7 +5,7 @@ import { text } from './messages'
 const where = createWhere()
 const span = { start: 0, end: 0 }
 
-type Atom = Extract<FilterExpr, { kind: 'compare' | 'in' | 'has' | 'similar' | 'regex' }>
+type Atom = Extract<FilterExpr, { kind: 'compare' | 'in' | 'has' | 'similar' | 'regex' | 'reader' }>
 
 // A condition on a field the record may have no value for: unknown then, as SQL's NULL, unless the field is present.
 const guarded = (atom: Atom, condition: FilterExpr) => where.and(condition, { kind: 'present', field: atom.field, span })

@@ -1,7 +1,9 @@
 import { evaluateFilter, parseFilter, type Arg, type Call, type Expr, type Literal } from 'aip-parsers/filter'
+import { misplacedReaderPaths, readerPathProblem, withReaderValues } from './condition-reader'
 
 // `<Show when="...">` conditions: AIP-160 text over named values, such as `status = 'active'` (a field of the record
-// around it), `plan.name = "Pro"` (through a relation) or `billing_profiles.count > 1` (how many records a resource has).
+// around it), `plan.name = "Pro"` (through a relation), `billing_profiles.count > 1` (how many records a resource has)
+// or `@user.roles:"admin"` (what the session says of the person reading).
 
 export type Condition = { ast: Expr | undefined; paths: string[] }
 
@@ -69,7 +71,12 @@ export const parseCondition = (source: string): ConditionParse => {
   if (!parsed.ast) return { ok: false, message: 'the condition is empty' }
   const refused = calls(parsed.ast).find((name) => !evaluable.has(name))
   if (refused !== undefined) return { ok: false, message: `${refused}() only works in a list's filter, which the API reads; a condition can call isNull(), in() and now()` }
-  return { ok: true, ast: parsed.ast, paths: [...new Set(memberPaths(parsed.ast))] }
+  const paths = [...new Set(memberPaths(parsed.ast))]
+  const unknown = paths.map(readerPathProblem).find((problem) => problem !== undefined)
+  if (unknown !== undefined) return { ok: false, message: unknown }
+  const misplaced = misplacedReaderPaths(parsed.ast)[0]
+  if (misplaced !== undefined) return { ok: false, message: `${misplaced} cannot stand there: compare a field with it, as assignee_id = @user.id, or ask whether the roles hold one, as @user.roles:"admin"` }
+  return { ok: true, ast: parsed.ast, paths }
 }
 
 const durationMs = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 } as const
@@ -87,9 +94,12 @@ const timed = (node: unknown, at: number): unknown => {
   return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, timed(value, at)]))
 }
 
-/** True when the condition holds for `values`, keyed by the dotted paths in `condition.paths`; `now()` is the time `at`, the current one by default. */
+/**
+ * True when the condition holds for `values`, keyed by the dotted paths in `condition.paths`, `@user.<name>` included
+ * (`readerConditionValues`); `now()` is the time `at`, the current one by default.
+ */
 export const evaluateCondition = (condition: Condition, values: Record<string, unknown>, at = Date.now()) =>
-  condition.ast !== undefined && evaluateFilter(folded(expanded(timed(condition.ast, at))) as Expr, values)
+  condition.ast !== undefined && evaluateFilter(folded(expanded(withReaderValues(timed(condition.ast, at), values))) as Expr, values)
 
 /** The resource a path counts (`billing_profiles.count`), when it is not a field of the record around it. */
 export const countedResource = (path: string, isField: (name: string) => boolean): string | undefined => {

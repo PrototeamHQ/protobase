@@ -1,8 +1,11 @@
 import type { FieldModel, FieldPath, FilterError, ResourceModel } from '../model'
 import { filterError, suggest } from './errors'
 
-/** `row` is the resource a lookup's filter reads `{{name}}` of; without it a filter holds no `{{name}}`. */
-export type CheckContext = { model: ResourceModel; errors: FilterError[]; row?: ResourceModel }
+/**
+ * `row` is the resource a lookup's filter reads `{{name}}` of; without it a filter holds no `{{name}}`. `sampleReader`
+ * checks each `@user.<name>` as a field compared with a value the session fills in later; without it one is refused.
+ */
+export type CheckContext = { model: ResourceModel; errors: FilterError[]; row?: ResourceModel; sampleReader?: boolean }
 
 export const findField = (model: ResourceModel, name: string) =>
   Object.hasOwn(model.fields, name)

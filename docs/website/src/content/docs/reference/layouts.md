@@ -74,6 +74,7 @@ renderText(<Page title="Order"><Field source="status" /></Page>, {
 | `fields` | Per field path, its `label` and the `valueLabels` its enum values read as; a field without a label reads under its path. |
 | `records` | Per `ReferenceManyField`, `ReferenceArrayField` or `ReferenceField` element and the record around it, the records it holds, which you loaded; its `RecordsIterator` then reads as its children once per record, in that record, and an empty list as its `empty`. Without it, the block reads as a link to its records. An `ArrayField` reads its items from the record around it. For a `RecordCard`, its record, which its children read; for a `CardRow`, its records, its children once per record. For a `Table` with `select`, the row chosen, and for a `Timeline` with `select`, the chosen bar's first record, whose record its children read; without it they read as nothing. It gets the element, the record around it and the element's place in the tree, the pointer the [read plan](#how-a-page-reads-its-data) names its block by. |
 | `params` | The [page parameters](#page-parameters) the page's address holds, such as `{ window: '30d' }`, which `@params` and the `SelectInput`s read, each held to its choices. |
+| `reader` | What the session says of the person reading, `{ id, roles, organization_id }`, which [conditions on the reader](#conditions-on-the-reader) read. Without it, a condition that names `@user` reads as holding. |
 | `tables` | Per `Table` or `Timeline` element, its place in the tree, the record around it and the records of the list around it (which a table without `resource` shows), the records it shows and its columns (`{ columns: [{ name, label, title?, badge?, valueLabels? }], rows }`), which you loaded; the table then reads as its heading and a Markdown table. Without it, a table reads as its heading. A `Timeline` reads the same way, a row per segment, its columns its `lane`, `bar`, `color`, `start` and `end` fields. |
 | `locale` | The reader's locale, such as `nl-NL`, in which [field components](#field-values) without `locales` format numbers and dates; the runtime's default when omitted. |
 | `basePath` | What links start with, such as `https://example.com/admin`. |
@@ -203,8 +204,10 @@ A filter's arrow and a typed layout's `when` write AIP-160 with one builder. A f
 | `f.plan.name.ne('Pro')` | `plan.name != "Pro"` |
 | `f.due_at.lt(now().plus('7d'))` | `due_at < now() + 7d` |
 | `f.task_id.eq(data.id)` | `task_id = {{id}}` |
+| `f.assignee_id.eq(user.id)` | `assignee_id = @user.id` |
+| `user.roles.contains('staff')` | `@user.roles:"staff"` |
 
-`now().plus(...)` and `now().minus(...)` take a duration, a number and one of `s`, `m`, `h`, `d` or `w`. A filter's arrow gives one condition, or the layout fails as it loads; AIP-160 text stays for what the builder does not write, such as `related()`.
+`now().plus(...)` and `now().minus(...)` take a duration, a number and one of `s`, `m`, `h`, `d` or `w`. `user`, from `@protobase/layout`, gives [what the session says of the reader](#conditions-on-the-reader): `user.id` and `user.organization_id` as values a field compares with, and `user.roles.contains(role)`. A filter's arrow gives one condition, or the layout fails as it loads; AIP-160 text stays for what the builder does not write, such as `related()`.
 
 ## Texts in the reader's language
 
@@ -381,12 +384,34 @@ A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to t
 | --- | --- |
 | `status`, `plan.name` | A field of the records around it, through relations, by the [lookup of paths](#paths-and-scopes). |
 | `invoices.count` | How many `invoices` the user can see (an exact count from the list API). |
+| `@user.id`, `@user.roles`, `@user.organization_id` | What the session says of the person reading: see [conditions on the reader](#conditions-on-the-reader). |
 
 Comparisons, `AND`, `OR`, `NOT`, parentheses, `isNull(field)`, `in(field, "a", "b")`, `now()` and `now() + 7d` or `now() - 1h` work; a time compares with a timestamp field as the list API compares it. Any other function, such as `regex()` or `related()`, works only in a list's `filter`, which the API reads, and a condition that calls one fails as the config loads. A field that is missing or that the user cannot read makes the comparison false, and a `Show` that names a resource or field the user cannot see is left out of their page.
 
 In a [typed layout](#typed-layouts), `when` takes [the builder's](#the-condition-builder) condition too: `when={data.status.eq('done')}` or `when={resources.invoices.count.gt(0)}`.
 
 Record pages take the same conditions in the `when` of `l.section`, `l.related` and `l.sidebar`; see [Form and read view](/reference/ui-config/#form-and-read-view).
+
+### Conditions on the reader
+
+`@user.id`, `@user.roles` and `@user.organization_id` name what the session says of the person reading: their key, their roles and the organization they work in. `@user.roles:"staff"` asks whether their roles hold one, and a field compares with their key or organization, `assignee_id = @user.id`, on a record's own fields:
+
+```tsx
+<Show when='@user.roles:"staff"'>
+  <Action name="reassign" />
+</Show>
+<RecordsIterator>
+  <Show when="assignee_id = @user.id" fallback="Assigned to someone else">
+    <Text>Yours</Text>
+  </Show>
+</RecordsIterator>
+```
+
+- The server fills them in from the session and gives them to the page in [`/meta`](/reference/api/#meta-and-openapi-per-caller), never from the page itself, so each reader's `/meta` is their own.
+- A `Show` whose condition reads only `@user` and fails for the reader, with no `fallback`, is left out of their `/meta`, with what it holds, so a staff-only part never reaches anyone else's browser.
+- A visitor has no `@user.id`, and a comparison with it holds for nobody, `!=` too; their roles are those of the `anonymous` role. A name the session does not give, such as `@user.email`, and `@user.roles` on the right of a comparison or among `in()`'s values, fail as the config loads.
+- A list's `filter` takes the same names, which the API fills in: see [filtering by the person reading](/reference/api/#filtering-by-the-person-reading).
+- A condition only chooses what is drawn. What the reader may read and change is still what the [access rules](/reference/access/) allow.
 
 ## Named trees
 

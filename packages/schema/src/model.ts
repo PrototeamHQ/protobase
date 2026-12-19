@@ -2468,8 +2468,29 @@ export type RelatedFilter = {
   span: Span
 }
 
+/** What the session says of the person reading, which a filter names as `@user.<name>`. */
+export type ReaderName = 'id' | 'roles' | 'organization_id'
+
+/**
+ * `field = @user.id`, any comparison of a field with `@user.id` or `@user.organization_id`, or `in(field, @user.roles)`:
+ * the field compared with what the session says of the person reading. The server fills it in from the session before it
+ * checks the filter (`fillReader`), so a parsed filter may hold it and a checked one never does.
+ */
+export type ReaderFilter = {
+  /** Which filter this is. */
+  kind: 'reader'
+  /** The comparison, or `in` for one of a list. */
+  op: CompareOp | 'in'
+  /** The field compared. */
+  field: FieldPath
+  /** What the session says that it is compared with. */
+  name: ReaderName
+  /** Where it stands in the filter text. */
+  span: Span
+}
+
 /** A filter as parsed, its fields as written (`parseFilter`). */
-export type FilterExpr = FilterOf<FieldPath, RelatedFilter>
+export type FilterExpr = FilterOf<FieldPath, RelatedFilter | ReaderFilter>
 
 /** A filter checked against a resource, its fields resolved to the resource's (`checkFilter`). */
 export type CheckedFilter = FilterOf<FieldModel>
