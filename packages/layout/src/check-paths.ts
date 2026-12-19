@@ -85,6 +85,8 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (!formBlocks.has(node.type)) continue
     for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
   }
+  // A copy button's text is filled where it draws, from any path
+  if (node.type === 'CopyButton' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolve('value', path)
 
   // A slot in a read's data: an address value anywhere, a field of a record around it only as the one per-row split
   // of each read, a Graph's edges being a read of their own

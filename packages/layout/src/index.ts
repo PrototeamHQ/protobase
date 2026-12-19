@@ -90,6 +90,9 @@ export { allOf, filterLiteral, filterText, referenceArrayFilter, referenceArrayR
 export { blockSpecs, type BlockReads, type BlockSpec } from './block-specs'
 export { Box, Button, Column, Divider, Email, Row, Text, type BoxProps, type ButtonProps, type ColumnProps, type DividerProps, type EmailProps, type RowProps, type TextAs, type TextProps } from './elements'
 export { Details, Summary, type DetailsProps, type SummaryProps } from './details'
+export { Banner, noticeShown, type BannerProps, type BannerTone } from './banner'
+export { CodeBlock, CopyButton, type CodeBlockProps, type CopyButtonProps } from './copy-blocks'
+export { Menu, menuItemTypes, type MenuProps } from './menu'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,

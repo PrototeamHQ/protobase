@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCopy } from '../primitives/use-copy'
 import { text } from './messages'
 
 /**
@@ -8,24 +8,7 @@ import { text } from './messages'
  * copy the value by hand, which stays shown.
  */
 export const CopyField = ({ value, copyLabel }: { value: string; copyLabel: string }) => {
-  const [copied, setCopied] = useState<'yes' | 'refused'>()
-  useEffect(() => {
-    if (copied !== 'yes') return
-    const timer = setTimeout(() => setCopied(undefined), 2000)
-    return () => clearTimeout(timer)
-  }, [copied])
-
-  const copy = () => {
-    // A page that is not a secure context has no clipboard at all.
-    if (!navigator.clipboard) return setCopied('refused')
-    void navigator.clipboard.writeText(value).then(
-      () => setCopied('yes'),
-      (failure: unknown) => {
-        if (!(failure instanceof DOMException)) throw failure
-        setCopied('refused')
-      },
-    )
-  }
+  const { copied, copy } = useCopy(value)
 
   return (
     <div className="min-w-0 flex-1">

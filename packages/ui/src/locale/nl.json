@@ -1727,7 +1727,10 @@
     "timelineNow": "nu",
     "timelinePoint": "Wijs een balk aan om de tijden te zien.",
     "noDialog": "Het venster {name} ontbreekt.",
-    "readFailed": "Kon {name} niet laden"
+    "readFailed": "Kon {name} niet laden",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "copyRefused": "De browser liet de pagina het niet kopiëren: selecteer het en kopieer het zelf."
   },
   "app/rank-after": {
     "dependsOn": "{record} hangt af van {other}."

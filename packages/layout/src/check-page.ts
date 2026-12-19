@@ -116,7 +116,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
   if (inlineFieldTypes.has(node.type)) inlineFieldPaths(node).forEach(path)
   switch (node.type) {
     case 'Field':
+    case 'CodeBlock':
       path(String(node.props.source))
+      break
+    case 'CopyButton':
+      if (text(node.props.source) !== undefined) path(String(node.props.source))
       break
     case 'Diff': {
       path(String(node.props.source))

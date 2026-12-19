@@ -2,12 +2,14 @@ import { useState } from 'react'
 import type { ActionProps } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../../primitives/button'
+import { menuItemClass } from '../../../primitives/menu-item'
 import { ActionPrompt, asksFirst } from '../action-prompt'
 import { useLayoutList } from '../layout-list'
 import { useLayoutRecord } from '../record-scope'
 import { useRunAction } from '../use-run-action'
 import { propsOf, type BlockProps } from './block-props'
 import { ListActionButton } from './list-action'
+import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
 
 /**
  * A button for a named action of `resource`'s view, by default of the record around it, on that record, asking first
@@ -18,6 +20,7 @@ import { ListActionButton } from './list-action'
  */
 export const ActionButton = ({ name, resource, label, variant, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
+  const menu = useMenuItems()
   const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => onRun?.(label ?? ran.label))
   // The action it asks for, kept while its dialog is open: a flow's own leading call may hide its button
   const [asking, setAsking] = useState<ActionModel>()
@@ -29,30 +32,45 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
   const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((opens) => opens && setAsking(started)) : void action.run())
   return (
     <>
-      {action.action && (
-        <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
-          {text}
-        </Button>
-      )}
+      {action.action &&
+        (menu ? (
+          // In a menu, an item of its list; the button stays here, so its dialog stays open after the menu closes
+          inMenu(
+            menu,
+            <button type="button" role="menuitem" className={menuItemClass} disabled={Boolean(action.blocked) || action.running} title={action.blocked} onClick={() => start(action.action!)}>
+              <span className="min-w-0">
+                <span className={shown === 'danger' ? 'block font-medium text-danger-text' : 'block font-medium'}>{text}</span>
+                {action.blocked && <span className="block text-xs text-muted-foreground">{action.blocked}</span>}
+              </span>
+            </button>,
+          )
+        ) : (
+          <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
+            {text}
+          </Button>
+        ))}
       {asking && (
-        <ActionPrompt
-          action={asking}
-          label={text}
-          danger={shown === 'danger'}
-          records={action.record ? [action.record] : []}
-          {...(scope && { scope })}
-          onCancel={() => setAsking(undefined)}
-          onConfirm={() => {
-            setAsking(undefined)
-            void action.run()
-          }}
-          onSubmit={async (values) => {
-            await action.submit(values)
-            setAsking(undefined)
-          }}
-          onFlow={(calls, answers, last) => action.submitFlow(asking, calls, answers, last)}
-          onDone={() => setAsking(undefined)}
-        />
+        // What its dialog holds is no item of the menu it opened from
+        <MenuItemsProvider value={undefined}>
+          <ActionPrompt
+            action={asking}
+            label={text}
+            danger={shown === 'danger'}
+            records={action.record ? [action.record] : []}
+            {...(scope && { scope })}
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              setAsking(undefined)
+              void action.run()
+            }}
+            onSubmit={async (values) => {
+              await action.submit(values)
+              setAsking(undefined)
+            }}
+            onFlow={(calls, answers, last) => action.submitFlow(asking, calls, answers, last)}
+            onDone={() => setAsking(undefined)}
+          />
+        </MenuItemsProvider>
       )}
     </>
   )

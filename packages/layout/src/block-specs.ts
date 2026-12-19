@@ -6,7 +6,7 @@ import { isDiffNotes } from './diff-notes'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'bannerTone'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -38,6 +38,10 @@ const specs: Record<string, BlockSpec> = {
   RecordCard: { children: true, props: { ...data, ...heading, recordKey: optional('text'), empty: optional('shown'), span: optional('span') }, reads },
   Field: { children: false, props: { source: required('text'), label: optional('label'), format: optional('format'), emptyText: optional('shown') } },
   Diff: { children: false, props: { ...inlineField, notes: optional('diffNotes') } },
+  CodeBlock: { children: false, props: inlineField },
+  CopyButton: { children: false, props: { source: optional('text'), value: optional('text'), label: optional('shown') } },
+  Menu: { children: true, props: { label: required('shown'), variant: optional('variant') } },
+  Banner: { children: true, props: { tone: optional('bannerTone'), title: optional('shown'), param: optional('text'), value: optional('text') } },
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
@@ -290,6 +294,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   formChoices: [(value) => (Array.isArray(value) && value.every((item) => isChoice(item) || typeof item === 'string')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of choices, such as [{ id: 'sender', name: 'Own' }] or ['a@example.com'], or one slot holding them, such as '{{from_choices}}'"],
   inputType: oneOf(inputTypes),
+  bannerTone: oneOf(['info', 'success', 'warning', 'danger']),
   query: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item)), "query parameters by name, such as { id: '{{id}}', from: '{{@form.from}}' }"],
   tableColumns: [(value) => Array.isArray(value) && value.every(isTableColumn), "a list of field names or { name, priority }, such as ['title', { name: 'status', priority: 1 }]"],
   rowButton: [

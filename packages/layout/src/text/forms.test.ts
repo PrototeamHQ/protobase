@@ -3,7 +3,10 @@ import * as built from '../blocks'
 import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
 import { Details, Summary } from '../details'
+import { Banner } from '../banner'
+import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Diff } from '../diff'
+import { Menu } from '../menu'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
@@ -85,6 +88,10 @@ const samples: Record<string, LayoutNode> = {
   Select: Select({ name: 'from', label: 'From', choices: [{ id: 'a', name: 'A' }], defaultValue: 'a' }),
   Segmented: Segmented({ name: 'signature', label: 'Signature', choices: '{{choices}}' }),
   Errors: Errors({}),
+  CodeBlock: CodeBlock({ source: 'title' }),
+  CopyButton: CopyButton({ value: 'npx protobase init' }),
+  Menu: Menu({ label: 'Connect', children: built.Link({ href: 'https://example.com', children: 'Docs' }) }),
+  Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of

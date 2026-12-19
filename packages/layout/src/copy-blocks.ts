@@ -1,0 +1,18 @@
+import type { Styled } from './block-props'
+import { defineBlock } from './create-node'
+import type { InlineFieldProps } from './inline-fields'
+import type { LayoutNode } from './node'
+
+// Text to copy: a field's value in full, in a code font, or a button that copies a field or a text.
+
+/** A text field of the record around it in full, in a code font that wraps its long lines, with a button that copies it. */
+export type CodeBlockProps = InlineFieldProps
+
+/**
+ * A button that copies a value: the field `source` of the record around it, or the text `value`, its `{{path}}` slots
+ * filled where it draws, such as an answer a `FunctionData` read. `label` is the button's text, Copy by default.
+ */
+export type CopyButtonProps = Styled & { label?: string | LayoutNode } & ({ source: string; value?: never } | { value: string; source?: never })
+
+export const CodeBlock = defineBlock<CodeBlockProps>('CodeBlock', false)
+export const CopyButton = defineBlock<CopyButtonProps>('CopyButton', false)
