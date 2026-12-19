@@ -141,6 +141,7 @@ const specs: Record<string, BlockSpec> = {
     props: { ...heading, resource: required('text'), filter: optional('text'), sender: optional('text'), time: required('text'), text: required('text'), status: optional('text'), working: optional('text'), calls: optional('toolCalls'), limit: optional('integer'), empty: optional('shown'), span: optional('span') },
   },
   Composer: { children: false, props: { resource: required('text'), field: required('text'), values: optional('values'), placeholder: optional('text'), span: optional('span') } },
+  Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
   Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant') } },
   ReferenceManyField: {

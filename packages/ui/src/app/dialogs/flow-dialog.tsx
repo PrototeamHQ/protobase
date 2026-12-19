@@ -4,6 +4,8 @@ import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
 import { ResponsiveDialog } from '../../primitives/responsive-dialog'
 import { useActionMailbox } from '../../mailbox/use-action-mailbox'
+import { ConfirmSignIn } from '../confirm-sign-in'
+import { strongSignInMinutes } from '../strong-sign-in'
 import { useAdminMeta } from '../meta-gate'
 import { useAppTexts, withPropTexts } from '../pages/app-texts'
 import { text } from '../pages/messages'
@@ -58,6 +60,8 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
   const mailbox = useActionMailbox(action, failure)
+  // A call the server refused for want of a recent strong sign-in: the dialog asks the person to confirm it's them, then calls again
+  const stepUp = strongSignInMinutes(failure)
   // Whether the dialog is still open: one closed while its calls ran leaves what is open now alone when they end
   const open = useRef(true)
   useEffect(() => {
@@ -90,7 +94,7 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
             },
             (error: unknown) => {
               if (!open.current) return
-              form.fail(failureErrors(error))
+              if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
               setFailure(error)
             },
           )
@@ -105,12 +109,14 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
             actions={
               <>
                 <Button onClick={onCancel}>{text('cancel')}</Button>
-                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || mailbox.blocked}>
+                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || mailbox.blocked || stepUp !== undefined}>
                   {label}
                 </Button>
               </>
             }
           >
+            {/* Beside the form, which it is no part of: it has a form of its own for the authenticator's code */}
+            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => void submit()} />}
             {/* The form checks its answers itself and words what it refuses, under each input */}
             <form
               id={formId}

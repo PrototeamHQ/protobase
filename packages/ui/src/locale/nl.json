@@ -364,7 +364,8 @@
     "stopStaffSession": "Sessie van medewerker stoppen",
     "open": "Openen",
     "openLabel": "{label} openen",
-    "opensNewTab": "(opent in een nieuw tabblad)"
+    "opensNewTab": "(opent in een nieuw tabblad)",
+    "copy": "{label} kopiëren"
   },
   "app-shell": {
     "navigation": "Navigatie",

@@ -106,6 +106,10 @@ A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dial
 
 `mailbox`, `when`, `otherwise`, `reason` and `variant` work as on [`a.action`](/reference/ui-config/#actions-that-send-from-someones-mailbox): with `mailbox: true` the dialog offers to connect a mailbox while none is linked. The server refuses, when it starts, a dialog the app does not export, a function it does not have and a slot that reads what is not there. In `/api/meta`, a user who may not call a flow's functions or does not get its dialogs does not get the flow.
 
+### Step-up
+
+A call to a function that needs a [recent strong sign-in](/guides/api-functions/#recent-strong-sign-in), which the server refuses with `strong-sign-in-required`, asks the person to confirm it's them in the open dialog, with a passkey, their authenticator app's code or an emailed code, whichever their account has, and the dialog's button waits. Once they did, the dialog runs its calls again. The server alone decides: the flow names no step for it, so a function that starts asking for it needs no change to its flows. <gap>A call before a flow's first dialog, or of a flow without one, cannot ask the person to confirm it's them because a step-up outside a dialog is not implemented; its refusal shows as a failing action's does, so put such a call after a dialog.</gap>
+
 A flow of a resource the app draws from a [source](/reference/remote-resources/) runs on the source: its dialogs come from the source's `/meta`, and its function reads and calls go to the source's API. Its dialogs read only the source's texts, so a key the app has too shows the source's text there and the app's on the app's own pages. A link in them to a resource the app does not draw from that source, or to a page, looks like any link, and pressing it shows the error `This resource is not available on the remote server.` instead of opening the app's own.
 
 <gap>A flow that opens a dialog cannot run on a list's selected rows or from a list's row menu because running one dialog for several records is not implemented; its record page and an `<Action>` on one record run it.</gap>

@@ -1,6 +1,7 @@
 import type { ResolveOptions } from '@protobase/schema'
 import { parseCapability } from '@protobase/schema/internal'
 import { forbidden } from '../problem'
+import { requireStrongSignIn, strongSignInDefaultMinutes } from '../strong-sign-in'
 import type { Session } from '../types'
 import type { FunctionOptions } from './define-function'
 
@@ -47,4 +48,11 @@ export const shownGate = (gate: FunctionGate, options: FunctionOptions): Functio
 export const requireGate = (name: string, gate: FunctionGate, session: Session) => {
   if (gate(session)) return
   throw forbidden('function-forbidden', `You may not call the function "${name}"`)
+}
+
+/** Throws the 403 problem for a caller the gate refuses, and the strong sign-in problem for one a `strongSignIn` function needs to confirm it's them. */
+export const requireCaller = async (name: string, gate: FunctionGate, options: FunctionOptions, session: Session) => {
+  requireGate(name, gate, session)
+  if (options.public || !options.strongSignIn) return
+  await requireStrongSignIn(session, options.strongSignIn === true ? strongSignInDefaultMinutes : (options.strongSignIn.minutes ?? strongSignInDefaultMinutes))
 }

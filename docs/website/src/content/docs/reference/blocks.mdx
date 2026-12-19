@@ -438,6 +438,23 @@ In the [text form](/reference/layouts/#text-form) it reads as the patch in a fen
 
 <gap>A Diff block cannot show a renamed file's old name because a second name in the diff view's heading is not implemented; it shows the new name.</gap>
 
+### Reveal
+
+A secret of the record around it behind a button, such as an app's API key or settings file: its sensitive `field`, or a [computed reveal](/reference/data-config/#computed-reveals) of its resource, which the server makes when asked. It shows masked until the button is pressed; then the block asks the server for it, which audits each reveal, and where the secret needs a [recent strong sign-in](/reference/data-config/#recent-strong-sign-in) it first asks the person to confirm it's them, in place. The secret then shows with **Copy** and **Hide**. It is held only while it shows: **Hide** or leaving the page drops it, and the next press asks the server, and audits, again.
+
+| Prop | |
+| --- | --- |
+| `field` | A sensitive field of the record. |
+| `reveal` | A computed reveal of its resource instead; the server stops at startup when the resource has no such reveal. One of `field` and `reveal` is required. |
+| `label` | The button's text; by default "Show" and the field's label. |
+
+```tsx
+<Reveal field="secret_key" />
+<Reveal reveal="env" label="Reveal the .env file" />
+```
+
+The server stops at startup on a `field` that is not sensitive, since the record holds its value: show that with a [`Field`](#field). A reader who cannot read the field gets the page without the block; a computed reveal's own `read` rule refuses the press of one it leaves out. On a phone, Copy and Hide sit under the secret. In the [text form](/reference/layouts/#text-form) it reads as its label alone: a text never holds the secret.
+
 ### Image
 
 A fixed picture at `src`, or one an [API function](/guides/api-functions/) draws.

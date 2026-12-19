@@ -4,6 +4,7 @@ import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
 import { Details, Summary } from '../details'
 import { Diff } from '../diff'
+import { Reveal } from '../reveal'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
@@ -85,6 +86,7 @@ const samples: Record<string, LayoutNode> = {
   Select: Select({ name: 'from', label: 'From', choices: [{ id: 'a', name: 'A' }], defaultValue: 'a' }),
   Segmented: Segmented({ name: 'signature', label: 'Signature', choices: '{{choices}}' }),
   Errors: Errors({}),
+  Reveal: Reveal({ field: 'secret', label: 'Reveal the key' }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of
