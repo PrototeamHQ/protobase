@@ -1962,6 +1962,8 @@
     "repeatPassword": "Repeat new password",
     "setPassword": "Set new password",
     "signingInWith": "Signing in with {name}",
+    "redeeming": "Signing you in…",
+    "redeemFailed": "This link could not be used: {message}",
     "takingYouTo": "Taking you to {name}…",
     "providerNotOffered": "Signing in with {name} is not offered here. Sign in another way.",
     "turnOnTwoFactor": "Turn on two-factor authentication",

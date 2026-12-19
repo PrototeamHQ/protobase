@@ -1,4 +1,4 @@
-import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type TreeRegistry } from '@protobase/layout'
+import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type ShellModel, type TreeRegistry } from '@protobase/layout'
 import type { BlockElementModel, LayoutItemModel, ResourceModel, ViewModel } from '@protobase/schema'
 
 // The app's named trees (`tree()`) are gathered from every tree of the config as the server starts and expanded in
@@ -12,6 +12,7 @@ export type ConfigTrees = {
   dialogs: DialogModel[]
   views: ViewModel[]
   documents: DocumentModel[]
+  shell: ShellModel
 }
 
 // Each block tree of a view's record page, tabs, groups and a custom item's fallback included
@@ -36,6 +37,8 @@ const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...config.dialogs.map((dialog) => dialog.tree),
   ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : [])] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
+  ...config.shell.topBar,
+  ...config.shell.banner,
 ]
 
 /**
@@ -79,6 +82,11 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     dialogs: config.dialogs.map(dialog),
     views: config.views.map(view),
     documents: config.documents.map((entry) => ({ ...entry, tree: expand(`Document "${entry.name}"`, entry.tree, entry.resource) })),
+    shell: {
+      ...config.shell,
+      topBar: config.shell.topBar.map((tree) => structure('Shell topBar', tree, expand('Shell topBar', tree), (tree) => structureProblems(tree, undefined, { slot: true }))),
+      banner: config.shell.banner.map((tree) => structure('Shell banner', tree, expand('Shell banner', tree), (tree) => structureProblems(tree, undefined, { slot: true }))),
+    },
   }
   if (problems.length > 0) throw new Error(`The named trees do not fit where they are used:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   return expanded

@@ -3,6 +3,8 @@ import type { FunctionSource } from '../../functions/define-function'
 import type { MetaFrame } from '../../meta-frames'
 import type { BuiltInReader } from '../../readers/built-in-readers'
 import type { DialogSource, PageSource, ViewSource } from '../../types'
+import type { LabeledShell } from '../../shell/join-shells'
+import { checkFactNames, type SessionFact } from '../../shell/session-facts'
 import { claim } from './claimed-names'
 import { pluginReaders } from './plugin-readers'
 import { pluginSettings } from './plugin-settings-check'
@@ -21,12 +23,16 @@ export type PluggableConfig = {
   functions: Record<string, FunctionSource>
   /** The names of the app's own frame pages that `protobase build` built. */
   frames: readonly string[]
+  /** The app's own session facts. */
+  sessionFacts: Readonly<Record<string, SessionFact>>
 }
 
 /** The config with the plugins' additions, their reader fields by resource and name, and their frames' pages by name. */
 export type PluggedConfig = Omit<PluggableConfig, 'resources' | 'frames'> & {
   readers: Record<string, Record<string, BuiltInReader>>
   frames: Record<string, MetaFrame>
+  /** The shells the plugins add, in their order, each with the plugin's label. */
+  shells: LabeledShell[]
 }
 
 // What each plugin adds, called with its parsed settings and the app's own config
@@ -40,13 +46,16 @@ const contributions = (config: PluggableConfig, plugins: readonly EnabledServerP
   })
 }
 
-// Pages, dialogs, functions and frames are named things: each name once among the app's and every plugin's
+// Pages, dialogs, functions, frames and session facts are named things: each name once among the app's and every plugin's
 const checkNames = (config: PluggableConfig, labeled: readonly LabeledContribution[]) => {
   const pages = new Map(config.pages.map((page) => [page.toModel().name, 'the app']))
   const dialogs = new Map(config.dialogs.map((dialog) => [dialog.toModel().name, 'the app']))
   const functions = new Map(Object.keys(config.functions).map((name) => [name, 'the app']))
   const frames = new Map(config.frames.map((name) => [name, 'the app']))
+  const facts = new Map(Object.keys(config.sessionFacts).map((name) => [name, 'the app']))
   for (const { contribution, label } of labeled) {
+    checkFactNames(contribution.sessionFacts ?? {}, label)
+    for (const name of Object.keys(contribution.sessionFacts ?? {})) claim(facts, 'session fact', name, label)
     for (const page of contribution.pages ?? []) claim(pages, 'page', page.toModel().name, label)
     for (const dialog of contribution.dialogs ?? []) claim(dialogs, 'dialog', dialog.toModel().name, label)
     for (const name of Object.keys(contribution.functions ?? {})) claim(functions, 'function', name, label)
@@ -61,7 +70,7 @@ const checkNames = (config: PluggableConfig, labeled: readonly LabeledContributi
  */
 export const applyServerPlugins = (config: PluggableConfig, plugins: readonly EnabledServerPlugin[], env: Readonly<Record<string, string | undefined>>): PluggedConfig => {
   const { resources: _, frames: __, ...own } = config
-  if (plugins.length === 0) return { ...own, readers: {}, frames: {} }
+  if (plugins.length === 0) return { ...own, readers: {}, frames: {}, shells: [] }
   const labeled = contributions(config, plugins, env)
   checkNames(config, labeled)
   const models = new Map(config.resources.map((model) => [model.name, model]))
@@ -74,5 +83,7 @@ export const applyServerPlugins = (config: PluggableConfig, plugins: readonly En
     functions: Object.assign({}, config.functions, ...labeled.map(({ contribution }) => contribution.functions ?? {})),
     readers,
     frames: Object.assign({}, ...labeled.map(({ contribution }) => contribution.frames ?? {})),
+    sessionFacts: Object.assign({}, config.sessionFacts, ...labeled.map(({ contribution }) => contribution.sessionFacts ?? {})),
+    shells: labeled.flatMap(({ contribution, label }) => (contribution.shell ? [{ shell: contribution.shell.toShellModel(), label }] : [])),
   }
 }

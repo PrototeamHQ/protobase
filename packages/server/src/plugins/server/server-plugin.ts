@@ -1,8 +1,10 @@
 import type { z } from 'zod'
+import type { ShellSource } from '@protobase/layout'
 import type { ActionModel, AnyField, FieldViewModel, JsonValue, ReaderCompute, ResourceModel, ViewModel } from '@protobase/schema'
 import type { ViewActions } from '@protobase/schema/internal'
 import type { FunctionSource } from '../../functions/define-function'
 import type { MetaFrame } from '../../meta-frames'
+import type { SessionFact } from '../../shell/session-facts'
 import type { DialogSource, PageSource, ViewSource } from '../../types'
 
 // A server plugin adds to an app's config as the server starts, before anything checks, plans or serves it: what it
@@ -43,6 +45,10 @@ export type ServerPluginContribution = {
    * SHA-256, as `protobase build` writes them for the app's own frames.
    */
   frames?: Record<string, MetaFrame>
+  /** What it adds to the app's shell (`shell()`): top-bar and banner trees, actions of the app, and sign-in options. */
+  shell?: ShellSource
+  /** Facts worked out from each session, which conditions read as `@session.<name>`, by name (see `SessionFact`). */
+  sessionFacts?: Record<string, SessionFact>
 }
 
 /** The app's config as a plugin sees it, before plugins add to it: its resources' and views' models. */

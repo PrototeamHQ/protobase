@@ -233,6 +233,18 @@ export const user = {
 }
 
 /**
+ * A fact the app's session facts work out from the session, filled in on the server: `session('guest').eq(true)` writes
+ * `@session.guest = true`. A session without a value for it holds no comparison with it.
+ */
+export const session = (name: string) => {
+  const path = `@session.${name}`
+  return {
+    eq: (value: string | number | boolean) => term(`${path} = ${valueText(value)}`),
+    ne: (value: string | number | boolean) => term(`${path} != ${valueText(value)}`),
+  }
+}
+
+/**
  * A recorder of the values in scope: each property read is a path, `data.plan.name`, which is its `{{plan.name}}`
  * placeholder where it ends up as text, and compares like a field in a condition, `data.status.eq('done')`.
  */

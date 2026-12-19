@@ -385,6 +385,7 @@ A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to t
 | `status`, `plan.name` | A field of the records around it, through relations, by the [lookup of paths](#paths-and-scopes). |
 | `invoices.count` | How many `invoices` the user can see (an exact count from the list API). |
 | `@user.id`, `@user.roles`, `@user.organization_id` | What the session says of the person reading: see [conditions on the reader](#conditions-on-the-reader). |
+| `@session.guest` | A fact the app works out from the reader's session, such as whether they are a guest: see [session facts](/reference/shell/#session-facts). |
 
 Comparisons, `AND`, `OR`, `NOT`, parentheses, `isNull(field)`, `in(field, "a", "b")`, `now()` and `now() + 7d` or `now() - 1h` work; a time compares with a timestamp field as the list API compares it. Any other function, such as `regex()` or `related()`, works only in a list's `filter`, which the API reads, and a condition that calls one fails as the config loads. A field that is missing or that the user cannot read makes the comparison false, and a `Show` that names a resource or field the user cannot see is left out of their page.
 
@@ -408,8 +409,9 @@ Record pages take the same conditions in the `when` of `l.section`, `l.related` 
 ```
 
 - The server fills them in from the session and gives them to the page in [`/meta`](/reference/api/#meta-and-openapi-per-caller), never from the page itself, so each reader's `/meta` is their own.
-- A `Show` whose condition reads only `@user` and fails for the reader, with no `fallback`, is left out of their `/meta`, with what it holds, so a staff-only part never reaches anyone else's browser.
+- A `Show` whose condition reads only `@user` and `@session` and fails for the reader, with no `fallback`, is left out of their `/meta`, with what it holds, so a staff-only part never reaches anyone else's browser.
 - A visitor has no `@user.id`, and a comparison with it holds for nobody, `!=` too; their roles are those of the `anonymous` role. A name the session does not give, such as `@user.email`, and `@user.roles` on the right of a comparison or among `in()`'s values, fail as the config loads.
+- `@session.<name>` reads a [session fact](/reference/shell/#session-facts) the app or a plugin declares, such as `@session.guest = true`, and is decided per reader as `@user` is. A fact nobody declares stops startup.
 - A list's `filter` takes the same names, which the API fills in: see [filtering by the person reading](/reference/api/#filtering-by-the-person-reading).
 - A condition only chooses what is drawn. What the reader may read and change is still what the [access rules](/reference/access/) allow.
 
