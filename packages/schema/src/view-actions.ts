@@ -1,6 +1,7 @@
 import { actionInputErrors, inputs } from './action-inputs'
 import { linkActionError } from './address-template'
 import { promptError } from './ai-prompt'
+import { createValueErrors } from './create-values'
 import { flowStepErrors } from './flow-steps'
 import { updateSetErrors } from './update-set'
 import type { ActionInputModel, ActionModel, AppAddress, FlowStep } from './model'
@@ -92,6 +93,21 @@ export const actions = {
     const errors = updateSetErrors(o.set, built.inputs)
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
     return { ...named(name, o), ...built, run: { kind: 'update', values: o.set } }
+  },
+  /**
+   * Creates a record of `resource` from this one, as the person who clicks, through that resource's create rules: the
+   * server reads the record as them and fills `values`, where `{{field}}` is the record's value and `{{@form.<input>}}`
+   * the answer to one of `inputs`, which the button first asks for in a dialog. A value that is one whole slot keeps its
+   * type, and is left out when it has none:
+   * `a.create('start', { label: 'Start', resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', host_id: '{{host_id}}' } })`.
+   * It shows only to someone who may create such a record with every field it sets.
+   * With `bulk`, the list offers it for the selected rows too, asks its inputs once, and creates one record for each it applies to.
+   */
+  create: (name: string, o: ActionOptions & InputsOption & { resource: string; values: Record<string, unknown>; bulk?: boolean }): ActionModel => {
+    const built = builtInputs(name, o.inputs)
+    const errors = [...(o.resource === '' ? ['it names no resource'] : []), ...createValueErrors(o.values, built.inputs)]
+    if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
+    return { ...named(name, o), ...built, run: { kind: 'create', resource: o.resource, values: structuredClone(o.values) } }
   },
   /**
    * Opens the record's `document` (`document()` in the config), such as an invoice's PDF, in the viewer the app has for

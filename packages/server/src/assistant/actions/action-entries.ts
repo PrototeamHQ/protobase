@@ -3,11 +3,11 @@ import type { ActionModel, ResourceModel } from '@protobase/schema'
 import type { ActionCatalog, ActionPermissions } from './tool-actions'
 
 /**
- * What an action does: `update` sets fields, `delete` deletes the record, `link` goes to an address, `ai` has the model
+ * What an action does: `update` sets fields, `create` makes a record of another resource from it, `delete` deletes the record, `link` goes to an address, `ai` has the model
  * write a field, `flow` asks its dialogs and calls API functions, and `browser` runs a handler of the app's in the
  * browser, which nothing runs over MCP.
  */
-export type ActionKind = 'update' | 'delete' | 'link' | 'ai' | 'flow' | 'browser'
+export type ActionKind = 'update' | 'create' | 'delete' | 'link' | 'ai' | 'flow' | 'browser'
 
 // An open action is a link once the server starts (`withOpenLinks`)
 export const actionKind = (action: ActionModel): ActionKind => (action.run?.kind === 'open' ? 'link' : (action.run?.kind ?? 'browser'))

@@ -1,4 +1,5 @@
 import { generateField } from '../ai/generate-route'
+import { runCreateAction } from '../create-action'
 import type { FunctionRequest, ToolActions } from '../assistant/actions/tool-actions'
 import { functionAnswer, thrownAnswer } from '../assistant/actions/function-answer'
 import { toolKey } from '../assistant/records'
@@ -45,5 +46,10 @@ export const mcpActions = ({ deps, meta, calls, session, preferred, request }: M
   generate: (resource, input, action, etag) => {
     const { entry, key } = toolKey(deps, resource, input)
     return generateField(deps, entry, session, key, { action }, new AbortController().signal, etag)
+  },
+  create: async (resource, input, action, inputs) => {
+    const { entry, key } = toolKey(deps, resource, input)
+    const created = await runCreateAction(deps, entry, session, key, { action, inputs })
+    return { resource: created.entry.name, record: created.record, etag: created.etag }
   },
 })

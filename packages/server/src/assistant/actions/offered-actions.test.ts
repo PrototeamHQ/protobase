@@ -16,6 +16,7 @@ describe('the actions the record tools list', () => {
       { name: 'refresh', label: 'Refresh', kind: 'flow' },
       { name: 'portal', label: 'Open portal', kind: 'flow' },
       { name: 'print', label: 'Print', kind: 'browser' },
+      { name: 'credit', label: 'Credit', kind: 'create' },
     ])
   })
 
@@ -24,7 +25,7 @@ describe('the actions the record tools list', () => {
     const read = JSON.parse(await getRecordTool().run({ resource: 'invoices', key: 7, fields: ['number'] }, context))
     expect(read).toMatchObject({ record: { number: 'F-7' }, etag: '"v1"' })
     expect(Object.keys(read.record)).toEqual(['number'])
-    expect(read.actions.map((action: { name: string }) => action.name)).toEqual(['remove', 'summarize', 'send', 'open_site', 'transfer', 'refresh', 'portal', 'print'])
+    expect(read.actions.map((action: { name: string }) => action.name)).toEqual(['remove', 'summarize', 'send', 'open_site', 'transfer', 'refresh', 'portal', 'print', 'credit'])
     expect(records.get).toHaveBeenCalledExactlyOnceWith('invoices', 7, { show_deleted: false })
   })
 

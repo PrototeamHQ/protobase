@@ -85,6 +85,14 @@ describe('run_action', () => {
     expect(setup.records.update).toHaveBeenCalledWith('invoices', 7, { status: 'paid', summary: 'By card' }, { etag: '"v1"' })
   })
 
+  it('creates the record of a create action with its checked answers, as the server runs it, after the user approves', async () => {
+    const setup = actionContext()
+    expect(await run({ action: 'credit', inputs: {} }, setup)).toEqual({ error: 'invalid-input', message: 'Some answers are refused; nothing ran.', errors: [{ input: 'reason', label: 'Reason', message: expect.any(String) }] })
+    expect(await run({ action: 'credit', inputs: { reason: 'Damaged' } }, setup)).toEqual({ ran: 'credit', created: 'credit_notes', record: { id: 9 } })
+    expect(setup.actions.create).toHaveBeenCalledExactlyOnceWith('invoices', 7, 'credit', { reason: 'Damaged' })
+    expect(setup.context.approve).toHaveBeenCalledWith(expect.objectContaining({ fields: [{ label: 'Reason', value: 'Damaged' }] }))
+  })
+
   it("asks before a danger with its question and that it cannot be undone, and deletes nothing when declined", async () => {
     const setup = actionContext()
     setup.context.approve.mockResolvedValueOnce('rejected')

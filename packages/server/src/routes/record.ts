@@ -18,6 +18,8 @@ import { mentionable } from '../comments/mentionable'
 import { postComment } from '../comments/post-comment'
 import { readComments } from '../comments/read-comments'
 import { generateField } from '../ai/generate-route'
+import { createActionBody, runCreateAction } from '../create-action'
+import { createdLocation } from './created-location'
 import { readRecordCalls, watchRecordCalls } from '../calls/record-calls'
 
 export const recordRoutes = (deps: Deps) => {
@@ -65,6 +67,11 @@ export const recordRoutes = (deps: Deps) => {
     if (c.req.param('key').endsWith(':generate')) {
       const generated = await generateField(deps, entry, c.get('session'), keyFromPath(c, entry, ':generate'), await c.req.json(), c.req.raw.signal)
       return c.json({ ...generated.record, etag: generated.etag }, 200, { ETag: generated.etag })
+    }
+    // POST /{resource}/{key}:create with `{ "action": "<name>", "inputs": { ... } }`: the create action's record, made as the caller
+    if (c.req.param('key').endsWith(':create')) {
+      const created = await runCreateAction(deps, entry, c.get('session'), keyFromPath(c, entry, ':create'), createActionBody(await c.req.json()))
+      return c.json({ ...created.record, etag: created.etag }, 201, { Location: createdLocation(deps, created.entry, created.record), ETag: created.etag })
     }
     if (!c.req.param('key').endsWith(':undelete')) throw notFound('There is no such method')
     const restored = await runWrite(deps, entry, c.get('session'), {

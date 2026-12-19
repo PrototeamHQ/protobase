@@ -258,6 +258,15 @@ describe('generate', () => {
   })
 })
 
+describe('createFrom', () => {
+  it("posts the create action's name and answers to the record's :create method and resolves to the record it made", async () => {
+    const { calls, fetch } = fakeFetch(() => json({ id: 3, kind: 'vm.start', etag: '"o1"' }, { status: 201, headers: { etag: '"o1"' } }))
+    const made = await createClient({ fetch }).createFrom('vms', 12, 'start', { note: 'Now' })
+    expect([calls[0]!.url, calls[0]!.init.method, JSON.parse(String(calls[0]!.init.body))]).toEqual(['/api/v1/vms/12:create', 'POST', { action: 'start', inputs: { note: 'Now' } }])
+    expect(made).toMatchObject({ record: { id: 3, kind: 'vm.start' }, etag: '"o1"' })
+  })
+})
+
 describe('comments', () => {
   const wire = { id: '3', created_at: '2026-10-18T09:00:00.000Z', body: 'Hi @Bo', author: { id: 'ann', name: 'Ann' }, mentions: [{ id: 'bo' }] }
 

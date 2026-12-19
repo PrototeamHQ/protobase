@@ -47,6 +47,7 @@ const kindDetail = (target: ActionTarget, ui: boolean, locale: Locale) => {
   // The server makes every open action a link as it starts (`withOpenLinks`), so a served view has none
   if (run.kind === 'open') throw new Error('An open action is served as a link')
   const inputs = action.inputs ?? []
+  if (run.kind === 'create') return { creates: run.resource, sets: Object.keys(run.values), input_schema: inputsSchema(inputs, read.record, locale), ...(ui && inputs.length > 0 && { ui: { inputs } }) }
   return { sets: Object.keys(run.values), input_schema: inputsSchema(inputs, read.record, locale), ...(ui && inputs.length > 0 && { ui: { inputs } }) }
 }
 

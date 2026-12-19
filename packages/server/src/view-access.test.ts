@@ -106,6 +106,17 @@ describe('pruneView', () => {
     expect(actions(without({ repairs: ['status'] }))).toEqual([])
   })
 
+  it('keeps a create action for a caller who may create the record with every field it sets, from fields they can read', () => {
+    const repairsView = view<typeof repairs>('repairs')
+      .actions((a) => [a.create('claim', { label: 'Claim', resource: 'customer_repairs', values: { repairId: '{{id}}', customerId: '{{customerId}}' } })])
+      .toModel()
+    const actions = (models: Record<string, ResourceModel>, creatable: Record<string, string[]>) => pruneView(repairsView, models.repairs!, models, new Set(), new Set(), new Set(), creatable).actions
+    expect(actions(all, { customer_repairs: ['customerId', 'repairId'] })).toEqual(repairsView.actions)
+    expect(actions(all, { customer_repairs: ['repairId'] })).toEqual([])
+    expect(actions(all, {})).toEqual([])
+    expect(actions(without({ repairs: ['customerId'] }), { customer_repairs: ['customerId', 'repairId'] })).toEqual([])
+  })
+
   it("keeps an action's condition, and leaves the action out when the caller cannot read a field it reads", () => {
     const repairsView = view<typeof repairs>('repairs')
       .actions((a) => [a.update('ready', { label: 'Ready', when: "status = 'booked' AND urgent", otherwise: 'disable', reason: 'Not booked', variant: 'danger', set: { status: 'ready' } })])
