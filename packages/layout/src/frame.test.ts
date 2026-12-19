@@ -39,6 +39,12 @@ describe('frame', () => {
     expect(isFrameNode(node) && frameOwnProps(node)).toEqual({ title: 'Open' })
   })
 
+  it('allows the whole screen only when it says so', () => {
+    expect(frame('Console', { bundle: './console.tsx', needs: 'record', fullscreen: true })({}).frame).toEqual({ needs: 'record', fullscreen: true, height: { min: 240 }, phone: 'frame' })
+    expect(frame('Console', { bundle: './console.tsx', fullscreen: false })({}).frame).not.toHaveProperty('fullscreen')
+    expect(() => frame('Console', { bundle: './console.tsx', fullscreen: 'yes' as never })).toThrow("frame('Console') fullscreen is true or false")
+  })
+
   it('draws its fallback on phones by default when it edits a field', () => {
     expect(frame('Editor', { bundle: './editor.tsx', needs: 'form' })({}).frame).toEqual({ needs: 'form', height: { min: 240 }, phone: 'fallback' })
   })

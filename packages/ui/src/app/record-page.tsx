@@ -20,6 +20,7 @@ import { ErrorBanner } from './error-banner'
 import { CustomSection } from './custom-section'
 import { ConversationPage } from './conversation-page/conversation-page'
 import { FullAreaRecord } from './full-area-record'
+import { FrameRecordPage } from './frames/frame-record-page'
 import { RecordFocusPage } from './focus/record-focus-page'
 import { openedAddress } from './opened-address'
 import { RecordOpens } from './record-opens'
@@ -128,6 +129,7 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   if (record.isPlaceholderData) return <RecordSkeleton />
   const { record: fields, etag, permissions } = record.data
   if ('conversation' in page) return <ConversationPage key={recordKey} page={page.conversation} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
+  if ('frame' in page) return <FrameRecordPage key={recordKey} page={page} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
   if ('surface' in page || page.focus) return <RecordFocusPage model={model} recordKey={recordKey} stored={record.data} page={page} standard={standard} />
   return <FullAreaRecord component={page.component} scope={{ model, record: fields, key: recordKey, etag, permissions }} standard={standard} />
 }
