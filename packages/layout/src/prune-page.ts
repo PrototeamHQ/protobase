@@ -20,6 +20,8 @@ import type { PageModel } from './page'
 import { columnName, type TableColumn } from './table-columns'
 import { treeFieldNames } from './table-tree'
 import { pruneDiffNotes } from './diff-notes'
+import { isFrameNode } from './frame-node'
+import { pruneFrame } from './prune-frame'
 import { treeScope } from './form-inputs'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
@@ -83,6 +85,7 @@ const pruneCustom = (node: LayoutNode, scope: Scope, { models }: CallerAccess): 
 }
 
 const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: ReadonlySet<string>, chosen: ReadonlySet<string>): LayoutNode | null => {
+  if (isFrameNode(node)) return pruneFrame(node, access.models) && pruneCustom(node, scope, access)
   if (node.custom) return pruneCustom(node, scope, access)
   const { models } = access
   const own = text(node.props.resource)

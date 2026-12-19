@@ -1,3 +1,6 @@
+import type { FrameRead } from './frame-reads'
+import type { FrameSpec } from './frame-spec'
+
 /** A static value a layout prop may hold: what survives `JSON.stringify` unchanged, plus elements (also plain data). */
 export type LayoutValue = string | number | boolean | null | LayoutValue[] | { [key: string]: LayoutValue }
 
@@ -30,6 +33,8 @@ export type LayoutNode = {
   fallback?: LayoutChild[]
   /** Which of a custom component's props name what it reads, as its `component()` declares, so the page's plan reads it. */
   reads?: ComponentReads
+  /** Set on frame elements (`frame()`): the app's bundle drawn in a sandboxed frame, and what the host lets it do. */
+  frame?: FrameSpec
 }
 
 export type LayoutChild = LayoutNode | string
@@ -38,7 +43,14 @@ export type LayoutChild = LayoutNode | string
 export type LayoutChildren = LayoutChild | number | boolean | null | undefined | LayoutChildren[]
 
 /** A block as JSX sees it: called by the runtime with its props, it describes one element. */
-export type Block<P> = ((props: P) => LayoutNode) & { readonly blockName: string; readonly custom: boolean; readonly fallback?: LayoutChild[]; readonly reads?: ComponentReads }
+export type Block<P> = ((props: P) => LayoutNode) & {
+  readonly blockName: string
+  readonly custom: boolean
+  readonly fallback?: LayoutChild[]
+  readonly reads?: ComponentReads
+  readonly frame?: FrameSpec
+  readonly frameReads?: Record<string, FrameRead>
+}
 
 export const isLayoutNode = (value: unknown): value is LayoutNode =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && typeof (value as LayoutNode).type === 'string' && Array.isArray((value as LayoutNode).children)

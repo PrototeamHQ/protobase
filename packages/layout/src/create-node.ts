@@ -1,6 +1,7 @@
 import { isLayoutNode, type Block, type ComponentReads, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import { Condition, Now, fieldRecorder, inScope, isRecorded, keepScope, markScope, placeholder, recorder } from './typed/record'
 import { namespacedKey } from './text-namespaces'
+import { withFrame } from './frame-node'
 
 const advice = 'Layouts are static data, sent to the browser as JSON: use <Action name="..."> for behaviour, or register a custom component for React code.'
 
@@ -138,6 +139,7 @@ export const createNode = (type: unknown, props: Record<string, unknown>): Layou
   if (type.fallback) node.fallback = type.fallback
   if (ownFallback && fallback !== undefined) node.fallback = normalizeChildren(fallback, `<${name} fallback>`)
   if (type.reads) node.reads = type.reads
+  if (type.frame) withFrame(node, type.frame, type.frameReads)
   return node
 }
 
