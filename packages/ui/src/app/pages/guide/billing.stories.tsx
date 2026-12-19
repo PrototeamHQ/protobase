@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession } from '@protobase/client'
-import type { PageDefinition } from '@protobase/layout'
+import { createStaticSession, type Client, type MetaFrame } from '@protobase/client'
+import { Field, Page, Progress, RecordCard, frame, page, type LayoutNode, type PageDefinition } from '@protobase/layout'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
 import { billingAfterWrite, billingResources, billingRows, billingViews } from './billing-domain'
@@ -18,11 +18,20 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'ada@northwind.example', name: 'Ada Northwind', role: 'admin' })
 
-const GuideApp = ({ step }: { step: PageDefinition }) => {
-  const [api] = useState(() => fakeApi({ resources: billingResources, views: billingViews, pages: [step.toModel()], rows: billingRows, afterWrite: billingAfterWrite }))
+// `frames` are the frame pages `/meta` names, as the app's build made them.
+const GuideApp = ({ step, frames }: { step: PageDefinition; frames?: Record<string, MetaFrame> }) => {
+  const [client] = useState(() => {
+    const { client: base } = fakeApi({ resources: billingResources, views: billingViews, pages: [step.toModel()], rows: billingRows, afterWrite: billingAfterWrite })
+    if (!frames) return base
+    const meta: Client['meta'] = async (...args) => {
+      const answer = await base.meta(...args)
+      return answer.status === 'modified' ? { ...answer, meta: { ...answer.meta, frames } } : answer
+    }
+    return { ...base, meta }
+  })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/billing" workspace="Northwind Labs" />
+      <App client={client} auth={session} initialUrl="/billing" workspace="Northwind Labs" />
     </div>
   )
 }
@@ -131,3 +140,63 @@ export const Step4Checks: StoryObj = {
     expect(latest.getByRole('link', { name: 'Download PDF' })).toHaveAttribute('href', 'https://billing.example.com/invoices/INV-2026-010.pdf')
     expect(canvas.getByRole('link', { name: 'billing@example.com' })).toHaveAttribute('href', 'mailto:billing@example.com')
   }}
+
+/** A chart drawn by the app's own bundle, whose page the build did not make: the seats as a bar instead. */
+const SeatChart = frame('SeatChart', { bundle: './seat-chart/main.tsx', fallback: Progress({ label: 'Seats', value: 'seats_used', max: 'plan.seats' }) })
+/** A decoration of the app's own bundle, which draws nothing in its place. */
+const Confetti = frame('Confetti', { bundle: './confetti/main.tsx', fallback: [] })
+/** A countdown whose page fails to load: the renewal date instead. */
+const RenewalCountdown = frame('RenewalCountdown', { bundle: './renewal-countdown/main.tsx', fallback: Field({ source: 'renews_at', label: 'Renews' }) })
+
+// An element this version of the app does not know, as a newer server or a source may send one: what it says to draw
+// instead, an empty fallback, or none at all
+const unknown = (type: string, fallback?: LayoutNode['fallback']): LayoutNode => ({ type, props: {}, children: [], custom: true, ...(fallback && { fallback }) })
+
+const withFallbacks = (extra: LayoutNode[]): PageDefinition => {
+  const model = page(
+    'billing',
+    Page({
+      title: 'Billing',
+      children: RecordCard({ title: 'Your plan', resource: 'subscriptions', filter: "status = 'active'", children: [Field({ source: 'plan.name', label: 'Plan' }), SeatChart({}), Confetti({}), RenewalCountdown({})] }),
+    }),
+  ).toModel()
+  const card = model.tree.children[0] as LayoutNode
+  card.children.push(...extra)
+  return { kind: 'page', name: 'billing', toModel: () => structuredClone(model) }
+}
+
+const fallbackPage = withFallbacks([unknown('SeatHistory', [Field({ source: 'seats_used', label: 'Seats in use' })]), unknown('Sparkles', [])])
+// The countdown's page is named, but not there: it answers 404, or a page of other content than its hash names
+const builtFrames = { RenewalCountdown: { src: '/frames/renewal-countdown.html', sha256: '0'.repeat(64) } }
+
+export const Fallbacks: StoryObj = {
+  name: 'Elements that fall back',
+  tags: ['play'],
+  render: () => <GuideApp step={fallbackPage} frames={builtFrames} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const plan = await region(canvas, 'Your plan')
+    expect(await plan.findByText('Team')).toBeVisible()
+    // A frame whose page is missing draws its fallback, one with an empty fallback nothing, and one whose page fails its fallback too
+    expect(await plan.findByRole('progressbar', { name: 'Seats' })).toHaveAttribute('aria-valuemax', '10')
+    expect(await plan.findByText('Renews')).toBeVisible()
+    expect(canvasElement.querySelector('[data-frame="Confetti"]')?.textContent).toBe('')
+    expect(canvasElement.querySelector('iframe')).toBeNull()
+    // An element the app does not know draws its fallback, and one with an empty fallback nothing
+    expect(plan.getByText('Seats in use')).toBeVisible()
+    // Nothing warns of them
+    expect(canvas.queryByRole('alert')).toBeNull()
+  },
+}
+
+export const MissingComponent: StoryObj = {
+  name: 'An element the app does not know, without a fallback',
+  tags: ['play'],
+  render: () => <GuideApp step={withFallbacks([unknown('SeatHistory')])} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const plan = await region(canvas, 'Your plan')
+    expect(await plan.findByText('Team')).toBeVisible()
+    expect(await plan.findByRole('alert')).toHaveTextContent('SeatHistory is not a block this version of the app knows.')
+  },
+}
