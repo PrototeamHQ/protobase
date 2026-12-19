@@ -23,6 +23,11 @@ export type KeyOf<K> = K extends readonly Ref[]
 export type Issue<F> = {
   /** The field it is about. */
   field: keyof RecordOf<F> & string
+  /**
+   * Where inside a JSON field's value it is, as keys and indexes, such as `['name']` for `inputs.name`: an action whose
+   * dialog filled that key from an input shows the message under that input.
+   */
+  path?: readonly (string | number)[]
   /** What is wrong, for the user. */
   message: string
 }

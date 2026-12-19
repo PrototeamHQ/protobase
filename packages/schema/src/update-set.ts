@@ -37,3 +37,9 @@ export const updateValues = (set: Record<string, unknown>, values: Record<string
       return Object.hasOwn(values, input) ? [[field, values[input]]] : []
     }),
   )
+
+/** The input whose answer an update's `set` writes into `field`, a value that is exactly `{{input}}`; undefined for any other. */
+export const updateSetInput = (set: Record<string, unknown>, field: string) => {
+  const value = Object.hasOwn(set, field) ? set[field] : undefined
+  return typeof value === 'string' && !isNowValue(value) ? hrefField(value) : undefined
+}

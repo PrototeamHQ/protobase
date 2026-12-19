@@ -13,7 +13,7 @@ const builtInCodes = ['required', 'invalid-value', 'read-only', 'unknown-field',
  */
 export const checkReason = (error: unknown, resources: readonly ResourceModel[], record: Record<string, unknown>, locale: string) => {
   if (!isApiError(error) || error.slug !== 'invalid-record') return undefined
-  const code = error.errors.find((entry) => entry.field === '_record' && entry.code !== undefined && !builtInCodes.includes(entry.code))?.code
+  const code = error.errors.find((entry) => entry.code !== undefined && !builtInCodes.includes(entry.code))?.code
   if (code === undefined) return undefined
   const label = resources.find((model) => Object.hasOwn(model.checks ?? {}, code))?.checks?.[code]?.label
   if (label === undefined) return text('checkRefused')

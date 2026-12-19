@@ -862,6 +862,10 @@ export type CheckModel = {
    * the app has it, never from the database's error. Translated as `resources.<resource>.checks.<name>.label`.
    */
   label: string
+  /** The field it is about, which the error names instead of the whole record (`_record`); a field of the resource. */
+  field?: string
+  /** With `field`, where inside its JSON value, as keys and indexes, such as `['name']`. */
+  path?: (string | number)[]
 }
 
 /** A view's list page (`.list(...)`). */

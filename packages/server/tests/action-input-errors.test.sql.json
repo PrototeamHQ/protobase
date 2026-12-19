@@ -1,0 +1,45 @@
+{
+  "(hooks)": {
+    "(hooks)#0": [
+      {"sql":"create table pools (id integer primary key, name text not null, note text);\n    create table operations (id integer generated always as identity primary key, kind text not null, label text not null constraint operations_label_short check (length(label) <= 12), inputs jsonb not null);\n    insert into pools values (1, 'fast', null)","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]}
+    ]
+  },
+  "an action's refused write > names the input that filled each key of a JSON field a rule refused": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"note\" as \"note\" from \"pools\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["note",25]],"rows":[["1","fast",null]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "an action's refused write > names the input that filled the field a declared database check is about": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"note\" as \"note\" from \"pools\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["note",25]],"rows":[["1","fast",null]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"ann\",\"roles\":[\"operator\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"operations\" (\"kind\", \"label\", \"inputs\") values ($1, $2, $3) returning *) select \"id\" as \"id\", \"kind\" as \"kind\", \"label\" as \"label\", \"inputs\" as \"inputs\" from written as t","params":["pool.create_disk","A label far too long","{\"pool_id\":1,\"name\":\"root.qcow2\",\"capacity_gib\":20}"],"error":{"message":"new row for relation \"operations\" violates check constraint \"operations_label_short\"","severity":"ERROR","code":"23514","detail":"Failing row contains (1, pool.create_disk, A label far too long, {\"name\": \"root.qcow2\", \"pool_id\": 1, \"capacity_gib\": 20}).","schema":"public","table":"operations","constraint":"operations_label_short"}},
+      {"sql":"commit","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"note\" as \"note\" from \"pools\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["note",25]],"rows":[["1","fast",null]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"ann\",\"roles\":[\"operator\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (insert into \"operations\" (\"kind\", \"label\", \"inputs\") values ($1, $2, $3) returning *) select \"id\" as \"id\", \"kind\" as \"kind\", \"label\" as \"label\", \"inputs\" as \"inputs\" from written as t","params":["pool.create_disk","Root","{\"pool_id\":1,\"name\":\"root.qcow2\",\"capacity_gib\":20}"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["kind",25],["label",25],["inputs",3802]],"rows":[["2","pool.create_disk","Root","{\"name\": \"root.qcow2\", \"pool_id\": 1, \"capacity_gib\": 20}"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "an action's refused write > names the input an update action's set wrote into the field a field check refused": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"note\" as \"note\" from \"pools\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["note",25]],"rows":[["1","fast",null]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  }
+}
