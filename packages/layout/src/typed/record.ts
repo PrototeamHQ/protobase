@@ -82,6 +82,14 @@ const checkDuration = (duration: string) => {
 /** The time a filter is read, which `plus` and `minus` move: `f.next_run_at.lt(now().plus('7d'))`. */
 export const now = () => new Now()
 
+/** A key the session gives of the person reading, written `@user.id`, which a field compares with: `f.assignee_id.eq(user.id)`. */
+export class ReaderValue {
+  constructor(readonly name: 'id' | 'organization_id') {}
+  toString() {
+    return `@user.${this.name}`
+  }
+}
+
 /** A condition: a filter of a block's records, or the `when` of a `Show`, written as AIP-160 text. */
 export class Condition {
   /** @internal */
@@ -186,7 +194,7 @@ export const resolveScopes = <T extends Node, S>(tree: T, start: S, step: ScopeS
 // literal, and a time relative to now as written
 const valueText = (value: unknown): string => {
   if (isRecorded(value)) return placeholder(value)
-  if (value instanceof Now) return value.toString()
+  if (value instanceof Now || value instanceof ReaderValue) return value.toString()
   if (value instanceof Date) return JSON.stringify(value.toISOString())
   if (typeof value === 'string') return JSON.stringify(value)
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
@@ -210,6 +218,19 @@ const comparisons = (name: string) => ({
 })
 
 const comparisonNames = new Set(Object.keys(comparisons('')))
+
+/**
+ * What the session says of the person reading, filled in on the server: `f.assignee_id.eq(user.id)` writes
+ * `assignee_id = @user.id`, `user.roles.contains('admin')` writes `@user.roles:"admin"`.
+ */
+export const user = {
+  /** Their key; a visitor has none. */
+  id: new ReaderValue('id'),
+  /** The organization they work in. */
+  organization_id: new ReaderValue('organization_id'),
+  /** Their roles, which a condition asks whether they hold one. */
+  roles: { contains: (role: string) => term(`@user.roles:${JSON.stringify(role)}`) },
+}
 
 /**
  * A recorder of the values in scope: each property read is a path, `data.plan.name`, which is its `{{plan.name}}`

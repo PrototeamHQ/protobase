@@ -4,6 +4,7 @@ import { relatedErrors, relatedTarget, splitRelated } from '@protobase/schema/in
 import { filterProblem } from './filter-input'
 import { HttpProblem } from './problem'
 import { readScope } from './read-scope'
+import { readerOf } from './reader-values'
 import { keyItemType, termPage } from './related-term-page'
 import { ownScope, requestAccess, type RequestAccess } from './request-access'
 
@@ -63,7 +64,7 @@ const relatedRead = async (access: RequestAccess, model: ResourceModel, term: Re
 const checkedTerms = async (access: RequestAccess, model: ResourceModel, ast: FilterExpr | undefined) => {
   if (!ast) return { filter: undefined, parents: [] }
   const { terms, rest } = splitRelated(ast)
-  const checked = rest && checkFilter(model, rest)
+  const checked = rest && checkFilter(model, rest, { reader: readerOf(access.session) })
   if (checked && !checked.ok) throw filterProblem('filter', checked.errors)
   const parents: ParentRead[] = []
   for (const term of terms) parents.push(await relatedRead(access, model, term))
@@ -76,6 +77,7 @@ const checkedTerms = async (access: RequestAccess, model: ResourceModel, ast: Fi
  * steps: list the resource with the subfilter, then filter on the keys. It reads the session's own organization, so a
  * list across organizations falls back to that one too. `within` is what the server narrows the read by, such as the
  * record a list stands under, read the same way but kept apart from the caller's own limits and from what a facet drops.
+ * Each `@user.<name>` in either is filled in from the session.
  */
 export const readFilter = async (access: RequestAccess, model: ResourceModel, full: ResourceModel, source?: string, maxLength?: number, within?: FilterExpr) => {
   const parsed = source?.trim() ? parseFilter(source, maxLength ? { maxLength } : {}) : undefined

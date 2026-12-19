@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { Page, Show } from './blocks'
+import { conditionFindings, conditionProblems } from './check-condition'
+import { evaluateCondition, parseCondition, type Condition } from './condition'
+import { readerConditionValues } from './condition-reader'
+import { Text } from './elements'
+import type { PageModel } from './page'
+import { prunePage, type CallerAccess } from './prune-page'
+import { readerOnlyHolds } from './reader-show'
+import { field, model } from './testing/models'
+import { renderText } from './text/render-text'
+import { not, user } from './typed/record'
+
+const parsed = (source: string): Condition => {
+  const result = parseCondition(source)
+  if (!result.ok) throw new Error(result.message)
+  return result
+}
+
+const staff = { id: 'u-1', roles: ['staff'], organization_id: 4 }
+const visitor = { roles: ['anonymous'] }
+
+const holds = (source: string, reader: typeof staff | typeof visitor, record: Record<string, unknown> = {}) =>
+  evaluateCondition(parsed(source), { ...record, ...readerConditionValues(reader) })
+
+describe('@user in a condition', () => {
+  it('names what the session says of the reader', () => {
+    expect(parsed('@user.roles:"staff" AND assignee_id = @user.id').paths).toEqual(['@user.roles', 'assignee_id', '@user.id'])
+  })
+
+  it('asks whether the roles hold one', () => {
+    expect(holds('@user.roles:"staff"', staff)).toBe(true)
+    expect(holds('@user.roles:"admin"', staff)).toBe(false)
+    expect(holds('NOT @user.roles:"staff"', visitor)).toBe(true)
+    expect(holds('in(@user.roles, "admin", "staff")', staff)).toBe(true)
+  })
+
+  it('compares a field with the reader key or organization, on either side', () => {
+    expect(holds('assignee_id = @user.id', staff, { assignee_id: 'u-1' })).toBe(true)
+    expect(holds('assignee_id = @user.id', staff, { assignee_id: 'u-2' })).toBe(false)
+    expect(holds('@user.id = "u-1"', staff)).toBe(true)
+    expect(holds('organization_id = @user.organization_id', staff, { organization_id: 4 })).toBe(true)
+  })
+
+  it('holds a comparison with a value the session does not give for nobody, as a missing field', () => {
+    expect(holds('assignee_id = @user.id', visitor, { assignee_id: 'u-1' })).toBe(false)
+    expect(holds('assignee_id != @user.id', visitor, { assignee_id: 'u-1' })).toBe(false)
+    expect(holds('@user.organization_id = 4', visitor)).toBe(false)
+  })
+
+  it('refuses a name the session does not give, and the roles where a value stands', () => {
+    expect(parseCondition('@user.email = "a"')).toMatchObject({ ok: false, message: expect.stringContaining('@user.email is nothing the session says') })
+    expect(parseCondition('role = @user.roles')).toMatchObject({ ok: false, message: expect.stringContaining('@user.roles cannot stand there') })
+    expect(parseCondition('in(role, @user.roles)')).toMatchObject({ ok: false, message: expect.stringContaining('@user.roles cannot stand there') })
+  })
+
+  it('is no field the record must have, inside a record or outside one', () => {
+    const tasks = model('tasks', [field('assignee_id', 'text')])
+    expect(conditionProblems('assignee_id = @user.id', 'tasks', { tasks })).toEqual([])
+    expect(conditionProblems('@user.roles:"staff"', undefined, { tasks })).toEqual([])
+    expect(conditionFindings('@user.roles:"staff"', { models: { tasks }, scope: { stack: [] }, params: new Set() }).problems).toEqual([])
+  })
+})
+
+describe('readerOnlyHolds', () => {
+  it('decides a condition that reads only the reader', () => {
+    expect(readerOnlyHolds('@user.roles:"staff"', staff)).toBe(true)
+    expect(readerOnlyHolds('@user.roles:"admin" OR @user.id = "u-1"', staff)).toBe(true)
+    expect(readerOnlyHolds('@user.roles:"admin"', staff)).toBe(false)
+  })
+
+  it('leaves to the page a condition that reads a record, a count or the time, and any without a reader', () => {
+    expect(readerOnlyHolds('assignee_id = @user.id', staff)).toBeUndefined()
+    expect(readerOnlyHolds('@user.roles:"admin" AND tasks.count > 0', staff)).toBeUndefined()
+    expect(readerOnlyHolds('@user.roles:"admin" AND now() > "2020-01-01T00:00:00Z"', staff)).toBeUndefined()
+    expect(readerOnlyHolds('@user.roles:"admin"', undefined)).toBeUndefined()
+  })
+})
+
+describe('a Show on the reader in /meta', () => {
+  const page = (show: ReturnType<typeof Show>): PageModel => ({ name: 'p', title: 'p', tree: Page({ title: 'p', children: show }) })
+  const access = (reader: CallerAccess['reader']): CallerAccess => ({ models: {}, permissions: {}, actions: () => new Set(), reader })
+  const shows = (result: PageModel | undefined) => (result?.tree.children ?? []).length
+
+  it('is left out for a reader it fails for, so staff-only parts never reach anyone else', () => {
+    const staffOnly = page(Show({ when: '@user.roles:"staff"', children: Text({ children: 'Staff tools' }) }))
+    expect(shows(prunePage(staffOnly, [], access(staff)))).toBe(1)
+    expect(shows(prunePage(staffOnly, [], access(visitor)))).toBe(0)
+  })
+
+  it('is kept with a fallback, which the page draws', () => {
+    const withFallback = page(Show({ when: '@user.roles:"staff"', fallback: 'Ask a member of staff', children: Text({ children: 'Staff tools' }) }))
+    expect(shows(prunePage(withFallback, [], access(visitor)))).toBe(1)
+  })
+})
+
+describe('the text form of a Show on the reader', () => {
+  const show = Show({ when: '@user.roles:"staff"', fallback: 'Not for you', children: Text({ children: 'Staff tools' }) })
+
+  it('reads the branch the reader gets', () => {
+    expect(renderText(show, { reader: staff })).toBe('Staff tools')
+    expect(renderText(show, { reader: visitor })).toBe('Not for you')
+  })
+
+  it('reads as holding without a reader, as nothing says whether it holds', () => {
+    expect(renderText(show)).toBe('Staff tools')
+  })
+})
+
+describe('the builder', () => {
+  it('writes @user as a value and asks the roles', () => {
+    expect(String(user.id)).toBe('@user.id')
+    expect(user.roles.contains('staff').text).toBe('@user.roles:"staff"')
+    expect(not(user.roles.contains('staff')).text).toBe('NOT @user.roles:"staff"')
+  })
+})

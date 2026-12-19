@@ -47,6 +47,7 @@ export const useMeta = (): UseQueryResult<MetaData> => {
         dialogs: result.meta.dialogs ?? [],
         ...(result.meta.account && { account: result.meta.account }),
         permissions: result.meta.permissions ?? {},
+        ...(result.meta.reader && { reader: result.meta.reader }),
         ...(result.meta.userMenu && { userMenu: result.meta.userMenu }),
         ...(result.meta.signIn && { signIn: Object.fromEntries(result.meta.signIn.map((entry) => [entry.resource, entry])) }),
         ...(result.meta.bottomBar && { bottomBar: result.meta.bottomBar }),

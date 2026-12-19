@@ -7,7 +7,7 @@ export const filterErrors = (model: ResourceModel, source: string | undefined) =
   if (source === undefined) return []
   const parsed = parseFilter(source)
   if (!parsed.ok) return parsed.errors.map((error) => error.message)
-  const checked = parsed.ast ? checkFilter(model, parsed.ast) : undefined
+  const checked = parsed.ast ? checkFilter(model, parsed.ast, { reader: 'sample' }) : undefined
   return checked && !checked.ok ? checked.errors.map((error) => error.message) : []
 }
 

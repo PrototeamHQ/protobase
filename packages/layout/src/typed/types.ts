@@ -1,5 +1,5 @@
 import type { InferRecord, ResourceBuilder } from '@protobase/schema'
-import type { Condition, Now } from './record'
+import type { Condition, Now, ReaderValue } from './record'
 
 /**
  * What the app's own types fill in, through the `.protobase/register.d.ts` that `protobase types` and `protobase dev`
@@ -34,8 +34,8 @@ export type FieldName<R extends string> = keyof RecordOf<R> & string
 /** A sort entry: a field, ascending, or a field and `asc` or `desc`. */
 export type Sort<R extends string> = FieldName<R> | `${FieldName<R>} asc` | `${FieldName<R>} desc`
 
-/** What a value can be compared with: one like it, a recorded path or, for times, `now()`. */
-type Comparable<T> = T | Recorded<T> | (T extends string | Date ? Now : never)
+/** What a value can be compared with: one like it, a recorded path, for times `now()`, and for keys what the session says of the reader, `user.id`. */
+type Comparable<T> = T | Recorded<T> | (T extends string | Date ? Now : never) | (T extends string | number ? ReaderValue : never)
 
 /** A value in a condition, which compares with others: `f.status.eq('done')`, `data.total.gt(100)`. */
 export type Operand<T> = {
