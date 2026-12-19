@@ -52,7 +52,7 @@
     "noSuchDialog": "{name} is no dialog of this action",
     "answerDefault": "Answer {label}: its default comes from the record or a read",
     "refusedAnswers": "Some answers are refused",
-    "goRefused": "The flow would go to a place that is no https: URL or path of the app, so it does not go",
+    "goRefused": "The flow would go to a place that is no https: or mailto: URL or path of the app, so it does not go",
     "choices": "Choices: {choices}.",
     "choicesLater": "Its choices come from a read of the answers before it; run_action checks the answer against them.",
     "readDefault": "Its default, {value}, comes from the record or a read: pass it, or another value.",

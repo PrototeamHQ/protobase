@@ -91,7 +91,7 @@ export const OpenOrder: StoryObj = {
   },
 }
 
-/** A place that is no https: URL nor a path of the app is refused, and nothing opens. */
+/** A place that is no https: or mailto: URL nor a path of the app is refused, and nothing opens. */
 export const OpenScript: StoryObj = {
   render: () => <GoApp />,
   name: 'Open script (refused)',
@@ -99,7 +99,7 @@ export const OpenScript: StoryObj = {
   play: async ({ canvasElement }) => {
     const opened = spyOn(window, 'open').mockImplementation(() => null)
     await press(canvasElement, 'Open script')
-    await waitFor(() => expect(within(document.body).getByText('It would go to a place that is no https: address or page of the app, so it did not go.')).toBeVisible())
+    await waitFor(() => expect(within(document.body).getByText('It would go to a place that is no https: or mailto: address or page of the app, so it did not go.')).toBeVisible())
     expect(opened).not.toHaveBeenCalled()
     expect(within(canvasElement).getByRole('heading', { name: 'INV-1107', level: 1 })).toBeVisible()
     opened.mockRestore()
