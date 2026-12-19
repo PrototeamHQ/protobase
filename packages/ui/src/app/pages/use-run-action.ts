@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ApiError } from '@protobase/client'
 import type { ActionModel, AppAddress } from '@protobase/schema'
 import { actionApplies, actionFor, scopeValue } from '@protobase/layout'
-import { fillAddress, flowBody, linkTarget, updateValues } from '@protobase/schema/internal'
+import { fillAddress, flowBody, linkTarget } from '@protobase/schema/internal'
 import { useClient, useResourceClient } from '../../data/api-provider'
 import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
@@ -118,7 +118,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
       else openLink(linkTarget(run.href, on?.record))
       return
     }
-    if (run?.kind === 'update') await client.update(resource, on!.key, updateValues(run.values as Record<string, unknown>, values ?? {}), on!.etag ?? '*')
+    if (run?.kind === 'update') await client.updateFrom(resource, on!.key, action.name, values ?? {}, on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
     else if (run?.kind === 'create') {
       const created = await client.createFrom(resource, on!.key, action.name, values)

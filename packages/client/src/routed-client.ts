@@ -21,6 +21,7 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     undelete: (resource, key) => to(resource).undelete(resource, key),
     generate: (resource, key, action) => to(resource).generate(resource, key, action),
     createFrom: (resource, key, action, inputs) => to(resource).createFrom(resource, key, action, inputs),
+    updateFrom: (resource, key, action, inputs, etag) => to(resource).updateFrom(resource, key, action, inputs, etag),
     reveal: (resource, key, field) => to(resource).reveal(resource, key, field),
     history: (resource, key, options) => to(resource).history(resource, key, options),
     comments: (resource, key, options) => to(resource).comments(resource, key, options),

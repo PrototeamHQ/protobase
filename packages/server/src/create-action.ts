@@ -6,21 +6,8 @@ import { badRequest, forbidden, HttpProblem, notFound } from './problem'
 import { readRecord } from './read-service'
 import type { Entry } from './registry'
 import type { Session } from './types'
+import type { ActionBody } from './action-body'
 import { runWrite } from './write-pipeline'
-
-/** What `POST /{resource}/{key}:create` takes: the create action's name, and the answers to its inputs by name. */
-export type CreateActionBody = { action: string; inputs: Record<string, unknown> }
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** The action's name and its answers, as the body sends them. */
-export const createActionBody = (body: unknown): CreateActionBody => {
-  const action = isObject(body) ? body.action : undefined
-  if (typeof action !== 'string' || action === '') throw badRequest('invalid-action', 'Send the name of the create action, as { "action": "<name>", "inputs": { ... } }')
-  const inputs = isObject(body) ? (body.inputs ?? {}) : {}
-  if (!isObject(inputs)) throw badRequest('invalid-inputs', 'Send the answers to the action\'s inputs as an object, by input name')
-  return { action, inputs }
-}
 
 // The caller's view of the resource's create action of that name: per-role views decide who has which
 const createAction = (deps: Deps, entry: Entry, session: Session, name: string) => {
@@ -36,7 +23,7 @@ const createAction = (deps: Deps, entry: Entry, session: Session, name: string) 
  * Only a caller whose view has the action, who may read the fields its values name and on whose record its `when` holds,
  * runs it. Resolves to the resource it created in and the record it wrote.
  */
-export const runCreateAction = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], body: CreateActionBody) => {
+export const runCreateAction = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], body: ActionBody) => {
   const { action, run } = createAction(deps, entry, session, body.action)
   const target = deps.registry.find(run.resource)
   // Startup refuses a create action of a resource the app does not have
