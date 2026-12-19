@@ -37,14 +37,20 @@ const ScopeStackContext = createContext<readonly ScopeFrame[]>([])
 /**
  * Puts `value` around its children, on top of the records already around them, and ends the list around them, as the
  * layout's scope does: a `RecordRepeater` or an `Action` inside works on the record, not on that list. An item is no
- * record a form or action can work on, so inside one `useLayoutRecord` gives none.
+ * record a form or action can work on, so inside one `useLayoutRecord` gives none, or with `keepsRecord` the record
+ * around it, as inside a function read's answer, whose actions work on the page's record.
  */
-export const RecordScope = ({ value, row, children }: { value: LayoutRecord | ItemFrame; row?: ScopeFrame['row']; children: ReactNode }) => {
+export const RecordScope = ({ value, row, keepsRecord = false, children }: { value: LayoutRecord | ItemFrame; row?: ScopeFrame['row']; keepsRecord?: boolean; children: ReactNode }) => {
   const below = useContext(ScopeStackContext)
+  const around = useContext(RecordScopeContext)
   const index = row?.index
   const count = row?.count
   const stack = useMemo(() => [...below, index === undefined || count === undefined ? value : { ...value, row: { index, count } }], [below, value, index, count])
-  return <ScopeStack stack={stack}>{children}</ScopeStack>
+  return (
+    <ScopeStack stack={stack} {...(keepsRecord && { record: around })}>
+      {children}
+    </ScopeStack>
+  )
 }
 
 /** Puts the record page's own record around a block tree: `@root`, and the record its bare names reach last. */
@@ -53,11 +59,12 @@ export const RootRecordScope = ({ value, children }: { value: LayoutRecord; chil
   return <ScopeStack stack={stack}>{children}</ScopeStack>
 }
 
-const ScopeStack = ({ stack, children }: { stack: readonly ScopeFrame[]; children: ReactNode }) => {
+// The record forms and actions work on: the top of the stack, unless it is an item, which takes `record` when given
+const ScopeStack = ({ stack, record, children }: { stack: readonly ScopeFrame[]; record?: LayoutRecord | undefined; children: ReactNode }) => {
   const value = stack.at(-1)!
   return (
     <ScopeStackContext.Provider value={stack}>
-      <RecordScopeContext.Provider value={isItem(value) ? undefined : value}>
+      <RecordScopeContext.Provider value={isItem(value) ? record : value}>
         <LayoutListScope value={undefined}>{children}</LayoutListScope>
       </RecordScopeContext.Provider>
     </ScopeStackContext.Provider>

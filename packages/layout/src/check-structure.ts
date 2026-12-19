@@ -236,7 +236,9 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
     // A create page reads functions as a dialog does, and asks for its record's fields rather than for inputs
     const inForm = scope.form?.page === true
-    if (!dialog && !inForm && dialogOnlyTypes.has(node.type) && !(create && node.type === 'FunctionData')) report(`<${node.type}> sits only in a dialog or a page's <Form>: write it in a dialog('<name>', <Dialog>...</Dialog>) or a <Form>`)
+    // A function read draws anywhere, read once for its block: never once per row of a list around it
+    if (!dialog && !inForm && dialogOnlyTypes.has(node.type) && node.type !== 'FunctionData') report(`<${node.type}> sits only in a dialog or a page's <Form>: write it in a dialog('<name>', <Dialog>...</Dialog>) or a <Form>`)
+    if (node.type === 'FunctionData' && scope.stack.some((frame) => frame.repeated)) report('<FunctionData> reads its function once for the block, so it sits in no row of a CardRow, a RecordRepeater or a graph\'s nodes; put it around them')
     if (node.type === 'Form' && (dialog || create || inForm)) report('<Form> sits on a page, not in a dialog, a create page or another <Form>')
     if (node.type === 'Answered' && !inForm) report('<Answered> sits only in a page\'s <Form>, as what it shows once sent')
     if (node.type === 'CreatePage' && node !== tree) report("<CreatePage> is only allowed as the root of a view's createPage(...)")
