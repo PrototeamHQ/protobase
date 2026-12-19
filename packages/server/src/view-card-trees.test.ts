@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Card, Column, Field, type LayoutNode } from '@protobase/layout'
+import { Card, Column, Field, defaultCardTree, type LayoutNode } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
-import { checkCardTrees, withCardTrees } from './view-card-trees'
+import { checkCardTrees, withCardTrees, withDefaultCardTrees } from './view-card-trees'
 
 const tickets = resource('tickets')
   .table('tickets')
@@ -44,5 +44,26 @@ describe('withCardTrees', () => {
     const pruned = withCardTrees(ticketsView(Field({ source: 'status' })), access(['status']))
     expect(trees(pruned)).toEqual([false, false, false])
     expect(pruned.list?.displays?.[0]).toEqual({ kind: 'cards', name: 'cards', title: 'title' })
+  })
+})
+
+describe('withDefaultCardTrees', () => {
+  it("gives each cards and board display without a tree of its own the default tree of its slots, the view's title its title", () => {
+    const plain = view<typeof tickets>('tickets')
+      .title((r) => r.title)
+      .list((r, d) => ({ columns: [r.title], displays: [d.cards({ badge: r.status }), d.board({ by: r.status, subtitle: r.title })] }))
+      .toModel(models.tickets)
+    const [cards, board] = withDefaultCardTrees([plain], models)[0]!.list!.displays!
+    expect(cards).toMatchObject({ cardTree: defaultCardTree({ title: 'title', badge: 'status' }) })
+    expect(board).toMatchObject({ cardTree: defaultCardTree({ title: 'title', subtitle: 'title' }) })
+    expect(() => checkCardTrees(withDefaultCardTrees([plain], models), input)).not.toThrow()
+  })
+
+  it('keeps a tree of its own, and gives a card component none', () => {
+    const own = Field({ source: 'title' })
+    expect(withDefaultCardTrees([ticketsView(own)], models)[0]!.list!.displays!.map((display) => 'cardTree' in display && display.cardTree)).toEqual([own, own])
+    const Drawn = Object.assign(() => null, { blockName: 'TicketCard', custom: true })
+    const component = view<typeof tickets>('tickets').list((r, d) => ({ columns: [r.title], displays: [d.cards({}, { card: Drawn })] })).toModel(models.tickets)
+    expect(withDefaultCardTrees([component], models)[0]!.list!.displays![0]).not.toHaveProperty('cardTree')
   })
 })

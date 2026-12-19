@@ -5,6 +5,7 @@ import { blockSpecs } from '../block-specs'
 import { Details, Summary } from '../details'
 import { Diff } from '../diff'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
+import { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, CardMeta, CardPicture, CardSubtitle, CardTitle } from '../card-blocks'
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
 import { Errors, FunctionData, Input, Segmented, Select } from '../form-inputs'
@@ -85,10 +86,21 @@ const samples: Record<string, LayoutNode> = {
   Select: Select({ name: 'from', label: 'From', choices: [{ id: 'a', name: 'A' }], defaultValue: 'a' }),
   Segmented: Segmented({ name: 'signature', label: 'Signature', choices: '{{choices}}' }),
   Errors: Errors({}),
+  CardTitle: CardTitle({ source: 'title', badge: 'state' }),
+  CardSubtitle: CardSubtitle({ source: 'title' }),
+  CardAmount: CardAmount({ sources: ['hours'] }),
+  CardCode: CardCode({ source: 'patch' }),
+  CardMeta: CardMeta({ sources: ['due_on'] }),
+  CardFlags: CardFlags({ sources: ['done'] }),
+  CardFooter: CardFooter({ sources: ['state', 'hours'] }),
+  CardPicture: CardPicture({}),
+  CardFavorite: CardFavorite({}),
+  CardDots: CardDots({}),
 }
 
-// Errors are those a form collects as someone answers it, which a text has none of
-const drawn = Object.entries(samples).filter(([type]) => type !== 'Errors')
+// Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
+// and dots have no text either
+const drawn = Object.entries(samples).filter(([type]) => !['Errors', 'CardPicture', 'CardFavorite', 'CardDots'].includes(type))
 
 // The record field components and an ArrayField read, which the text has where the tree sits in one
 const record = { title: 'Fix the brakes', hours: 3, due_on: '2026-02-15', done: true, website: 'https://example.com', state: 'open', labels: ['urgent'], patch: '@@ -1 +1 @@\n-open\n+done' }

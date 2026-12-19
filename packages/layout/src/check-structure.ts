@@ -1,5 +1,6 @@
 import { appHrefError, parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
 import { blockSpecs, propProblems } from './block-specs'
+import { cardBlockFields, cardBlockTypes } from './card-blocks'
 import { parseCondition } from './condition'
 import { sampleSlots } from './filter-slots'
 import type { LayoutChild, LayoutNode } from './node'
@@ -21,7 +22,7 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
   if (innermost(scope) || scope.root !== undefined) return []
   const { props } = node
   const outside = 'needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator'
-  if (inlineFieldTypes.has(node.type)) return [outside]
+  if (inlineFieldTypes.has(node.type) || cardBlockFields(node).length > 0) return [outside]
   switch (node.type) {
     case 'Field':
     case 'Diff':
@@ -173,9 +174,9 @@ const conditionProblems = (node: LayoutNode): string[] => {
  * kind, elements that show a record's fields sit inside one, tabs are placed as their address needs, and conditions
  * parse. Returns the problems, each with where it is. With `scope.root`, it is a record page's tree (`l.blocks`), whose
  * root is any element but a `Page`, inside the page's own record, and which sets no address of its own. With `dialog`,
- * it is a dialog's tree, which takes the dialog's own blocks too.
+ * it is a dialog's tree, which takes the dialog's own blocks too; with `card`, a card's tree, which takes the card's.
  */
-export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false }: { dialog?: boolean } = {}): string[] => {
+export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, card = false }: { dialog?: boolean; card?: boolean } = {}): string[] => {
   const problems: string[] = []
   const record = scope.root !== undefined
   const mail = !tree.custom && tree.type === 'Email'
@@ -190,6 +191,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
     if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
+    if (!card && cardBlockTypes.has(node.type)) report(`<${node.type}> draws only in a card's tree: d.cards(fields, { card: <tree> })`)
     blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
   return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]

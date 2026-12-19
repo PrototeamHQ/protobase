@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
+import { cardBlockFields, cardBlockTypes } from './card-blocks'
 import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { conditionPaths } from './plan-fields'
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
@@ -20,14 +21,14 @@ const fieldProps = (node: LayoutNode): string[] => {
   if (node.type === 'Field') return typeof node.props.source === 'string' ? [node.props.source] : []
   if (inlineFieldTypes.has(node.type)) return inlineFieldPaths(node)
   if (node.type === 'Progress') return [node.props.value, node.props.max].filter((value): value is string => typeof value === 'string')
-  return []
+  return cardBlockFields(node)
 }
 
 const fieldPropNames: Record<string, readonly string[]> = { Field: ['source'], Progress: ['value', 'max'] }
 
 /** The paths an element reads, each as written: its fields, its condition's and its texts' placeholders. */
 export const ownTreePaths = (node: LayoutNode, isField: (name: string) => boolean) => {
-  const named = inlineFieldTypes.has(node.type) ? ['source', 'to'] : (fieldPropNames[node.type] ?? [])
+  const named = inlineFieldTypes.has(node.type) ? ['source', 'to'] : cardBlockTypes.has(node.type) ? ['source', 'sources'] : (fieldPropNames[node.type] ?? [])
   const { when, ...rest } = node.props
   const condition = typeof when === 'string' ? conditionPaths(when, isField) : undefined
   const texts = Object.entries(rest).flatMap(([name, value]) => (named.includes(name) ? [] : strings(value)))

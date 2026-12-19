@@ -1,26 +1,29 @@
 import { useMemo } from 'react'
 import type { LayoutNode } from '@protobase/layout'
-import type { ResourceModel } from '@protobase/schema'
-import { cn } from '../../lib/cn'
 import { RootRecordScope } from '../pages/record-scope'
-import { RenderNode } from '../pages/render-node'
-import type { ListDisplayRow } from './list-displays'
+import { RenderChildren, RenderNode } from '../pages/render-node'
+import { CardScope, type CardContextValue } from './card-blocks/card-context'
 
-type Props = { tree: LayoutNode; model: ResourceModel; row: ListDisplayRow; className?: string | undefined }
+type Props = { tree: LayoutNode; card: CardContextValue }
+
+/** Whether a card's tree is a `Column`, which stands for the card itself: its children draw in the card, its classes on it. */
+export const isCardColumn = (tree: LayoutNode) => !tree.custom && tree.type === 'Column'
+
+/** The classes a card's tree puts on the card: its root `Column`'s. */
+export const cardColumnClasses = (tree: LayoutNode) => (isCardColumn(tree) && typeof tree.props.className === 'string' ? tree.props.className : undefined)
 
 /**
  * A card's tree (`cardTree`) drawn for one record of the list, in that record: `@root`, which its bare names read, its
- * relations named as the list's read named them. It reads nothing of its own: the list's read selected the fields it
- * reads. It sits over the card's link, which a press anywhere else on the card still follows; only its own links and
- * buttons take a press.
+ * relations named as the list's read named them, and the card, which its card blocks draw in. It reads nothing of its
+ * own: the list's read selected the fields it reads. A root `Column` is the card itself, so its children draw in the
+ * card, one under the other; any other root draws in the card as its one child.
  */
-export const CardTreeContent = ({ tree, model, row, className }: Props) => {
+export const CardTreeContent = ({ tree, card }: Props) => {
+  const { model, row } = card
   const scope = useMemo(() => ({ model, record: row.record, key: row.key, labels: row.labels }), [model, row.record, row.key, row.labels])
   return (
-    <div className={cn('pointer-events-none relative z-[1] min-w-0 [&_a]:pointer-events-auto [&_button]:pointer-events-auto', className)}>
-      <RootRecordScope value={scope}>
-        <RenderNode node={tree} />
-      </RootRecordScope>
-    </div>
+    <CardScope value={card}>
+      <RootRecordScope value={scope}>{isCardColumn(tree) ? <RenderChildren node={tree} /> : <RenderNode node={tree} />}</RootRecordScope>
+    </CardScope>
   )
 }

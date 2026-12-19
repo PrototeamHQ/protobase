@@ -403,17 +403,17 @@ Display names are checked when the config loads: unique, not `table`, and `defau
 
 ### Card trees
 
-`card` takes a tree of layout blocks, written in JSX, that draws each card's content in place of the built-in card's: on the list's cards, on a board with `d.board(fields, { card })`, in the card a map's marker opens, in a row of cards and in a dot's card. The tree is drawn once per record with that record as `@root`, so its bare names, `{{path}}`s and conditions read the record's values:
+Every card is a tree of layout blocks, drawn once per record with that record as `@root`, so its bare names, `{{path}}`s and conditions read the record's values: on the list's cards, on a board, in the card a map's marker opens, in a row of cards, in a dot's card and in the list a phone shows. Without `card`, it is the **default card tree** of the display's slots, the built-in card, made of the [card blocks](/reference/blocks/#card-blocks): the server makes it once as it starts and serves it in `/api/meta` on the display. `card` takes a tree of one's own instead, on `d.cards(fields, { card })` or `d.board(fields, { card })`, which may reuse the card blocks and move them around, such as the title line, the picture with its photos, the favourite heart and the dots:
 
 ```tsx
 /** @jsxImportSource @protobase/layout */
-d.cards({ title: r.title }, {
+d.cards({ title: r.title, image: r.photo }, {
+  favorite: { resource: 'saved_tickets', field: 'ticket_id' },
   card: (
-    <Column className="gap-1.5">
-      <Row className="items-start justify-between gap-2">
-        <Text className="font-medium">{'{{title}}'}</Text>
-        <ChipField source="state" />
-      </Row>
+    <Column>
+      <CardPicture />
+      <CardTitle source="title" badge="state" />
+      <CardFavorite />
       <Field source="team_id" label={false} />
       <Show when="state = 'open' AND NOT isNull(due_on)">
         <Text className="text-xs text-muted-foreground">Due <DateField source="due_on" /></Text>
@@ -424,9 +424,9 @@ d.cards({ title: r.title }, {
 })
 ```
 
-A card's tree reads nothing of its own: the fields it reads, those of its conditions and of the conditions of the actions it places included, load with the list's one read, and a relation shows the name that read gives it. So it holds only `Field`, the field components (`TextField`, `NumberField`, `DateField`, `DateRangeField`, `BooleanField`, `UrlField`, `ChipField`), `Row`, `Column`, `Box`, `Text`, `Show`, `Switch`, `Match`, `Progress`, `Image` with `src`, `Link` and `Action` on the card's record, and reads only the record's own fields, its relations and its [lookups](/reference/data-config/#lookups). The server refuses to start on another block, a custom component, a path through a relation such as `team_id.name` (a lookup field reads it with the list), a `<resource>.count`, an `<Image function>` or an action of another resource, as it does on a field the resource does not have.
+A root `Column` stands for the card itself: its children draw in the card one under the other, and its classes go on the card. A card's tree reads nothing of its own: the fields it reads, those of its conditions and of the conditions of the actions it places included, load with the list's one read, and a relation shows the name that read gives it. So it holds only the card blocks, `Field`, the field components (`TextField`, `NumberField`, `DateField`, `DateRangeField`, `BooleanField`, `UrlField`, `ChipField`), `Row`, `Column`, `Box`, `Text`, `Show`, `Switch`, `Match`, `Progress`, `Image` with `src`, `Link` and `Action` on the card's record, and reads only the record's own fields, its relations and its [lookups](/reference/data-config/#lookups). The server refuses to start on another block, a custom component, a path through a relation such as `team_id.name` (a lookup field reads it with the list), a `<resource>.count`, an `<Image function>` or an action of another resource, as it does on a field the resource does not have.
 
-The whole card stays one link to its record, named by its title for screen readers; the tree's own links and buttons sit over it and take a press, so `<Action>` runs the view's action on the card's record and a relation's `Field` opens the record it points at. In `/api/meta`, each caller gets the tree without what they cannot read, and without a `Row`, `Column`, `Box`, `Match`, `Show` or `Switch` left empty; a card left with nothing shows as the built-in one. `cardText(tree, record)` from `@protobase/layout` gives one record's card as Markdown, for clients that draw no blocks. <gap>A card tree cannot show the built-in card's picture, photos or dots because blocks for them are not implemented.</gap> The `favorite` heart stays in its corner.
+The whole card stays one link to its record: its `CardTitle`, stretched over the card, or without one a link named by the display's title for screen readers. The tree's own links and buttons take a press, so `<Action>` runs the view's action on the card's record and a relation's `Field` opens the record it points at. In `/api/meta`, each caller gets the tree without what they cannot read, a card block's `sources` narrowed to those they can, and without a `Row`, `Column`, `Box`, `Match`, `Show` or `Switch` left empty; a card left with nothing shows as the default one. `/api/meta` only prunes the trees: it builds none. `defaultCardTree(slots)` from `@protobase/layout` gives the default tree of a display's slots, to start one's own from, and `cardText(tree, record)` one record's card as Markdown, for clients that draw no blocks.
 
 <StoryFrame id="list-page-card-tree--card-tree" title="Tickets as cards drawn from blocks" height={360} />
 

@@ -1,11 +1,13 @@
 import type { ResourceModel } from '@protobase/schema'
 import { parseTemplatePath } from '@protobase/schema/internal'
-import type { Findings, PageCheckInput } from './check-page'
+import { cardBlockTypes } from './card-blocks'
+import { treeFindings, type Findings, type PageCheckInput } from './check-page'
+import { structureProblems } from './check-structure'
 import { inlineFieldTypes } from './inline-fields'
 import type { LayoutNode } from './node'
 import { ownName, ownTreeCounts, ownTreeFields, ownTreePaths, withoutEmpty } from './own-record-tree'
 import type { CallerAccess } from './prune-page'
-import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
+import { pruneRecordBlocks } from './record-blocks'
 import { renderText } from './text/render-text'
 import type { TextOptions } from './text/text-form'
 import { walkTree } from './walk'
@@ -16,7 +18,7 @@ import { walkTree } from './walk'
 // lookups, which that one read selects: nothing it draws reads anything of its own.
 
 /** The blocks a card's tree may hold. */
-export const cardBlocks: ReadonlySet<string> = new Set(['Field', ...inlineFieldTypes, 'Row', 'Column', 'Box', 'Text', 'Show', 'Switch', 'Match', 'Progress', 'Image', 'Link', 'Action'])
+export const cardBlocks: ReadonlySet<string> = new Set(['Field', ...inlineFieldTypes, 'Row', 'Column', 'Box', 'Text', 'Show', 'Switch', 'Match', 'Progress', 'Image', 'Link', 'Action', ...cardBlockTypes])
 
 const blockList = [...cardBlocks].map((name) => `<${name}>`).join(', ')
 
@@ -50,7 +52,10 @@ export const cardTreeFindings = (tree: LayoutNode, resource: string, input: Page
   if (!model) return { problems: [`"${resource}" is not a resource`], warnings: [] }
   const own = cardProblems(tree, model)
   if (own.length > 0) return { problems: own, warnings: [] }
-  return recordBlocksFindings(tree, resource, input)
+  // Checked as a record page's tree is, inside the card's record, with the card's own blocks too
+  const structure = structureProblems(tree, { stack: [], root: resource }, { card: true })
+  if (structure.length > 0) return { problems: structure, warnings: [] }
+  return treeFindings(tree, { ...input, root: resource })
 }
 
 /** The fields of `model` a card's tree reads, which the list's read selects for it. */

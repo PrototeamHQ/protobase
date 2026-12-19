@@ -814,6 +814,35 @@ The first `Match` whose `when` holds, else the `Switch`'s `fallback`, as SolidJS
 </Switch>
 ```
 
+## Cards
+
+### Card blocks
+
+The blocks a [card's tree](/reference/ui-config/#card-trees) draws the built-in card with, each in the card around it and only there: the server refuses them anywhere else. They read the card's record as the list's one read gave it, and the display's `image`, `photos`, `favorite` and `dots`. The default card tree is a `Column` of them, in this order, each only when the display names its slot.
+
+| Block | |
+| --- | --- |
+| `CardPicture` | The display's `image` across the card's top, stepping through its `photos` by swipe or arrows; nothing when the display names neither. |
+| `CardTitle source badge?` | The title line: `source` on one line, the card's one link to its record, and `badge`, a field drawn as a badge in its value labels and colours, at the line's end. |
+| `CardFavorite` | The display's `favorite` heart in the card's top right corner; the title line leaves it room. |
+| `CardSubtitle source` | The line under the title: rendered Markdown or a text's first three lines, or one line. |
+| `CardAmount sources` | The first of `sources` with a value, in bold, its suffix such as ` /month` not. |
+| `CardCode source` | The value in full as monospaced text that wraps, such as a shell command; nothing when it is empty. |
+| `CardMeta sources` | The fields with a value, small, each after its view's icon, as a badge when its format is `badge`, at the card's foot. |
+| `CardFlags sources` | The labels of the boolean fields that are true, as small badges. |
+| `CardFooter sources` | The fields with a value on one line, joined by bullets. |
+| `CardDots` | A line of dots for each related column the display's `dots` names, with their hover cards. |
+
+```tsx
+<Column>
+  <CardPicture />
+  <CardTitle source="address" badge="status" />
+  <CardFavorite />
+  <CardAmount sources={['price', 'rent']} />
+  <CardMeta sources={['bedrooms', 'listed_on']} />
+</Column>
+```
+
 ## Accounts
 
 ### Users

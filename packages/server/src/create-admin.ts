@@ -129,7 +129,7 @@ import { checkLiveReads } from './check-live-reads'
 import { checkPositionAfter } from './check-position-after'
 import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
-import { checkCardTrees } from './view-card-trees'
+import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
@@ -339,7 +339,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const registry = buildRegistry(resources)
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
   const documentModels = documents.map((entry) => entry.toModel())
-  const viewModels = withOpenLinks(views.map((view) => view.toModel()), Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), documentModels)
+  const registryModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model]))
+  const viewModels = withDefaultCardTrees(withOpenLinks(views.map((view) => view.toModel()), registryModels, documentModels), registryModels)
   const userMenuModel = userMenu?.toUserMenuModel()
   // The page named `account` is the signed-in person's own, at `/-/account` rather than beside the others; the standard
   // one when the app has none.

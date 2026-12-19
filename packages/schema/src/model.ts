@@ -526,9 +526,10 @@ export type ListDisplayModel =
       /** The component that draws each card's content instead of the built-in card. */
       card?: string
       /**
-       * The tree of layout blocks that draws each card's content instead of the built-in card, once per record with that
-       * record as `@root`. It reads only the record's own fields, its relations' names and its lookups, which the list's
-       * read selects. See [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees).
+       * The tree of layout blocks that draws each card's content, once per record with that record as `@root`: the
+       * view's own, or the default tree of the slots, which the server makes as it starts. It reads only the record's own
+       * fields, its relations' names and its lookups, which the list's read selects. See
+       * [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees).
        */
       cardTree?: BlockElementModel
       /** Where the card's further photos come from. */
