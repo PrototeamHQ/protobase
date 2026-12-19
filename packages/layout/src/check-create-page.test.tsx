@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ViewModel } from '@protobase/schema'
 import { createPageFindings, createPageProblems, servedCreatePage } from './check-create-page'
-import { Connect, CreatePage, FieldInput, FileInput, Section, Step, Steps } from './create-page'
+import { Connect, CreateCount, Created, CreatePage, FieldInput, FileInput, Section, Step, Steps } from './create-page'
 import { defaultCreatePage } from './default-create-page'
 import { Show } from './blocks'
 import { Text } from './elements'
@@ -133,6 +133,48 @@ describe('createPageFindings', () => {
       </CreatePage>
     )
     expect(createPageFindings(form, view, input).problems).toEqual([`<CreatePage> › <Connect name="host">: "host" is a field of machines; name the connection apart from the fields, as its mark goes into the address beside theirs`])
+  })
+
+  it('makes several machines at once, numbering the names, and shows the password once they are made', () => {
+    const form = (
+      <CreatePage>
+        <FieldInput source="name" />
+        <FieldInput source="password" />
+        <CreateCount name="count" label="How many" max={20} numbered={['name']} />
+        <Show when="@form.count > 1">
+          <Text>Each name ends in its number</Text>
+        </Show>
+        <Created title="Created">
+          <Text>{'Sign in with {{@form.password}}'}</Text>
+        </Created>
+      </CreatePage>
+    )
+    expect(createPageProblems(form)).toEqual([])
+    expect(createPageFindings(form, view, input).problems).toEqual([])
+  })
+
+  it('refuses a count named as a field, out of range or numbering what it may not, and a Created that is not the form’s own part', () => {
+    const counted = (count: ReturnType<typeof CreateCount>) => (
+      <CreatePage>
+        <FieldInput source="name" />
+        <FieldInput source="vcpus" />
+        {count}
+      </CreatePage>
+    )
+    expect(createPageFindings(counted(<CreateCount name="host" label="How many" max={5} />), view, input).problems).toEqual([`<CreatePage> › <CreateCount name="host">: "host" is a field of machines; name how many apart from the fields`])
+    expect(createPageFindings(counted(<CreateCount name="count" label="How many" max={500} />), view, input).problems).toEqual([`<CreatePage> › <CreateCount name="count">: max is from 2 to 100, the most one form makes at once`])
+    expect(createPageFindings(counted(<CreateCount name="count" label="How many" max={5} numbered={['host', 'vcpus']} />), view, input).problems).toEqual([
+      `<CreatePage> › <CreateCount name="count">: numbered names "host", which no <FieldInput> asks for`,
+      `<CreatePage> › <CreateCount name="count">: numbered names "vcpus", which is no text field to end in a number`,
+    ])
+    const nested = (
+      <CreatePage>
+        <Section title="Done">
+          <Created />
+        </Section>
+      </CreatePage>
+    )
+    expect(createPageProblems(nested)).toEqual([`<CreatePage> › <Section> › <Created>: <Created> sits directly in <CreatePage>, as the page it shows once the records are made`])
   })
 
   it('reads a function’s answer as @data, in the FunctionData and the file it names', () => {
