@@ -21,9 +21,9 @@ const iconRoom = 24
 const checkWidth = 16
 
 /** Values cut short would read wrong, so their columns take their measured width whole. */
-const wholeKinds = new Set<ColumnKind>(['status', 'money', 'number', 'signed', 'percent', 'date', 'datetime', 'boolean'])
+const wholeKinds = new Set<ColumnKind>(['status', 'money', 'number', 'signed', 'percent', 'bytes', 'date', 'datetime', 'boolean'])
 
-const numericKinds = new Set<ColumnKind>(['money', 'number', 'signed', 'percent', 'date', 'datetime'])
+const numericKinds = new Set<ColumnKind>(['money', 'number', 'signed', 'percent', 'bytes', 'date', 'datetime'])
 
 const minWeight = 80
 const maxWeight = 400

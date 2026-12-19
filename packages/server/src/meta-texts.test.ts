@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { localeTranslations, translations } from '@protobase/layout'
-import { f, resource } from '@protobase/schema'
-import { namespaceTexts, translatedResource } from './meta-texts'
+import { f, resource, view } from '@protobase/schema'
+import { namespaceTexts, translatedResource, translatedView } from './meta-texts'
 
 const tasks = resource('tasks')
   .table('tasks')
@@ -23,6 +23,17 @@ describe('translatedResource', () => {
   it('leaves a resource without checks as it is', () => {
     const plain = { ...tasks, checks: undefined }
     expect(translatedResource(plain, texts, 'nl')).toBe(plain)
+  })
+})
+
+describe('translatedView', () => {
+  it("gives an icon format's label in the reader's language, and leaves one the translations lack as written", () => {
+    const shaped = resource('tasks').table('tasks').fields({ id: f.integer(), unshaped: f.boolean(), waiting: f.boolean() }).primaryKey((r) => r.id)
+    const shown = view<typeof shaped>('tasks')
+      .fields((r) => ({ unshaped: r.unshaped.format('icon', { icon: 'circle-help', label: 'Not shaped yet' }), waiting: r.waiting.format('icon', { icon: 'bell', label: 'Waiting' }) }))
+      .toModel()
+    const dutch = translations({ nl: { resources: { tasks: { fields: { unshaped: { iconLabel: 'Nog niet gevormd' } } } } } })
+    expect(translatedView(shown, dutch, 'nl').fields).toMatchObject({ unshaped: { iconLabel: 'Nog niet gevormd' }, waiting: { iconLabel: 'Waiting' } })
   })
 })
 

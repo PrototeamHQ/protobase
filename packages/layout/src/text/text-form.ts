@@ -4,9 +4,9 @@ import type { ReaderTexts } from '../translations'
 import { blocks } from './markdown'
 import type { ScreenText } from './screen-text'
 import type { TableText } from './table-text'
+import type { TextFieldLabels } from './field-labels'
 
-/** How a field of the record around a tree reads: its label, and the labels of its enum values. */
-export type TextFieldLabels = { label?: string; valueLabels?: Record<string, string> }
+export type { TextFieldLabels }
 
 export type TextOptions = {
   /** Text forms by block type, over the built-in ones: a custom component's, or a built-in block's used, wrapped or replaced. */

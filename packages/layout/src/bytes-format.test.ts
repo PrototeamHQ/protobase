@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { bytesText, exactBytesText } from './bytes-format'
+
+describe('bytesText', () => {
+  it('writes a count in the largest binary unit it fills, one decimal below ten of it', () => {
+    expect(bytesText('1610612736', 'en')).toBe('1.5 GiB')
+    expect(bytesText(10 * 1024 ** 2, 'en')).toBe('10 MiB')
+    expect(bytesText(1536, 'nl')).toBe('1,5 KiB')
+  })
+
+  it('writes a count below a KiB in words', () => {
+    expect(bytesText(512, 'en')).toBe('512 bytes')
+    expect(bytesText('1', 'en')).toBe('1 byte')
+  })
+
+  it('keeps the sign of a negative count, and writes a value that is no whole number as it is', () => {
+    expect(bytesText(-2048, 'en')).toBe('-2 KiB')
+    expect(bytesText('soon', 'en')).toBe('soon')
+    expect(bytesText(1.5, 'en')).toBe('1.5')
+  })
+})
+
+describe('exactBytesText', () => {
+  it('gives the exact count of a bigint, beyond what a number holds', () => {
+    expect(exactBytesText('9007199254740993', 'en')).toBe('9,007,199,254,740,993 bytes')
+    expect(exactBytesText('x', 'en')).toBeUndefined()
+  })
+})

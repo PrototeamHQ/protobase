@@ -1,6 +1,7 @@
-import type { AppAddress } from '@protobase/schema'
+import type { AppAddress, FieldFormat } from '@protobase/schema'
 import { blocks, escapeMarkdown, heading, image, labelled, link, strong, valueText } from './markdown'
 import { addressHref, recordValue } from './record-value'
+import { fieldValueText } from './field-value-text'
 import type { TextContext, TextForm, TextOptions } from './text-form'
 
 // Text forms of the blocks that show one thing: a line of text, a link, a value, a button.
@@ -9,20 +10,24 @@ const textOf = (value: unknown) => (typeof value === 'string' ? escapeMarkdown(v
 
 const headingLevels: Record<string, number> = { h1: 1, h2: 2, h3: 3, h4: 4 }
 
-// A field of the record around it, under its label; only its label when the text has no record
-const fieldText = (name: string, label: string, options: TextOptions) => {
+// A field of the record around it, under its label, as its view's format shows it unless `format` says otherwise; only
+// its label when the text has no record
+const fieldText = (name: string, label: string, options: TextOptions, format?: FieldFormat) => {
   if (!options.record) return strong(label)
   const value = recordValue(options.record, name)
   if (value === undefined) return ''
-  return labelled(label, valueText(value, options.fields?.[name]?.valueLabels))
+  const labels = { ...options.fields?.[name], ...(format && { format }) }
+  // An icon shows only while true, so a field that is not reads as nothing, its label too
+  if (labels.format === 'icon' && value !== true) return ''
+  return labelled(label, fieldValueText(value, labels, options.locale))
 }
 
 const fieldLabel = (name: string, options: TextOptions) => escapeMarkdown(options.fields?.[name]?.label ?? name)
 
 const Field: TextForm = ({ node, options }) => {
-  const { source: name, label } = node.props as { source: string; label?: string | false }
-  if (label === false) return options.record ? fieldText(name, '', options) : ''
-  return fieldText(name, typeof label === 'string' ? escapeMarkdown(label) : fieldLabel(name, options), options)
+  const { source: name, label, format } = node.props as { source: string; label?: string | false; format?: FieldFormat }
+  if (label === false) return options.record ? fieldText(name, '', options, format) : ''
+  return fieldText(name, typeof label === 'string' ? escapeMarkdown(label) : fieldLabel(name, options), options, format)
 }
 
 const statValue = ({ node, options }: TextContext) => {

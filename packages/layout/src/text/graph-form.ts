@@ -1,12 +1,13 @@
 import { graphShape, type GraphFields } from '../graph-shape'
 import { planReadId } from '../read-plan'
-import { blocks, escapeMarkdown, list, strong, valueText } from './markdown'
+import { blocks, escapeMarkdown, list, strong } from './markdown'
+import { fieldValueText } from './field-value-text'
 import type { TextFieldLabels, TextForm } from './text-form'
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
-// A value as Markdown, as its field's value labels say it, or as it is stored
-const valueOf = (labels: TextFieldLabels | undefined, value: unknown) => valueText(value, labels?.valueLabels)
+// A value as Markdown, as its field's value labels and format say it, or as it is stored
+const valueOf = (labels: TextFieldLabels | undefined, value: unknown) => fieldValueText(value, labels)
 
 /**
  * A `Graph`'s text form: each group with its nodes and their status, the nodes in no group, then each edge as

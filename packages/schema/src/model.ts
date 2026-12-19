@@ -406,11 +406,25 @@ export type AppAddress =
 
 /**
  * How a value is shown: `badge` as a coloured badge, `code` in monospace (a list's identifier column), `percent` with a
- * % sign, `signed` as a number with its sign, green above zero and red below; a text field's
+ * % sign, `signed` as a number with its sign, green above zero and red below, `bytes` a whole number of bytes in the
+ * largest binary unit it fills, such as `1.5 GiB`, the exact count on hover; a boolean's `icon` as its view's `icon`
+ * while true, named by its `iconLabel`, and as nothing while false; a text field's
  * `email`, `phone` and `url` as a link that writes, calls or opens it, edited with the keyboard for it. `relative`,
  * `absolute` and `compact` are carried in `/meta` for apps that render their own lists.
  */
-export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'badge' | 'code' | 'email' | 'phone' | 'url'
+export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url'
+
+/**
+ * The records a relation's picker offers in forms: those `filter` matches, an AIP-160 filter over the resource it points
+ * at whose `{{@form.<field>}}` slots read the form's values, in `orderBy`'s order. See
+ * [Relation choices](docs/website/src/content/docs/reference/ui-config.mdx#relation-choices).
+ */
+export type RelationChoicesModel = {
+  /** Which records the picker offers, such as `host_id = {{@form.host_id}}`; it offers none while a value it reads is empty. */
+  filter?: string
+  /** The order it offers them in, such as `is_default desc, name`; the picker's own when omitted. */
+  orderBy?: string
+}
 
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
 export type FieldViewModel = {
@@ -428,6 +442,10 @@ export type FieldViewModel = {
   confirm?: string
   /** How the value is shown. */
   format?: FieldFormat
+  /** What the `icon` format's icon says, as its hover text and to a screen reader, such as `Not shaped yet`. */
+  iconLabel?: string
+  /** The records a relation's picker offers in forms; every record the reader may see when omitted. */
+  choices?: RelationChoicesModel
   /**
    * The text a `url` field's link shows instead of the address: fixed, such as `Error report`, or with `{{field}}`
    * placeholders filled from the record, such as `{{title}}`; the address shows when it comes out empty.

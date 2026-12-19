@@ -141,6 +141,7 @@ export {
   type TextFormat,
   type UrlFieldProps,
 } from './inline-fields'
+export { bytesText, exactBytesText } from './bytes-format'
 export { codeText } from './code-format'
 export { dateRangeText, defaultRangeSeparator } from './date-range-format'
 export { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText, type DateTextInput } from './field-format'
