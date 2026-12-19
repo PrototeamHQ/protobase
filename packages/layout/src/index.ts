@@ -172,7 +172,7 @@ export { threadItemNodes, threadLines, threadMarkdown, type ThreadTextItem, type
 export { pruneToolCalls, toolCallsProblems, toolCallStates, type ToolCallSource, type ToolCallState } from './check-tool-calls'
 export { checkPages, pageFindings, treeFindings, type Findings, type PageCheckInput } from './check-page'
 export { fillComponentReads, fillProps, scopeLookup, scopeValue, type ValueFrame, type ValueScope } from './scope-values'
-export { conditionProblems, conditionReadable, isFormPath } from './check-condition'
+export { bareFieldProblem, conditionProblems, conditionReadable, isFormPath } from './check-condition'
 export { prunePage, pruneTree, type CallerAccess } from './prune-page'
 export { readerOnlyHolds } from './reader-show'
 export { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
