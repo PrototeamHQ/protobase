@@ -70,6 +70,17 @@ describe('frame', () => {
     expect(plan.outside).toEqual([])
   })
 
+  it('plans a read of every page, which takes no limit and cannot sit inside the records of another', () => {
+    const Every = frame('Every', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', filter: "status = 'open'", all: true } } })
+    expect(Every({}).props).toEqual({ invoices: 'invoices', 'invoices.filter': "status = 'open'", 'invoices.all': true })
+    expect(compileReadPlan(Page({ title: 'All', children: Every({}) }), { models }).plan.reads).toEqual([{ block: '/children/0', part: 'invoices', kind: 'list', resource: 'invoices', filter: 'status = "open"', pageSize: 500, all: true, etag: false }])
+    expect(() => frame('Both', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', all: true, limit: 10 } } })).toThrow('read "invoices" reads every record with all, so it takes no limit')
+    expect(() => frame('Odd', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', all: 'yes' as never } } })).toThrow('read "invoices" all is true or false')
+    const Nested = frame('Nested', { bundle: './a.tsx', needs: 'record', reads: { plans: { resource: 'plans', filter: 'id = {{plan}}', all: true } } })
+    const { problems } = compileReadPlan(Page({ title: 'x', children: RecordCard({ resource: 'subscriptions', children: Nested({}) }) }), { models })
+    expect(problems).toEqual(['<Nested>: its read "plans" reads every page, which a read inside the records of another cannot'])
+  })
+
   it('checks its actions and its place in the tree', () => {
     expect(pageProblems(page(Page({ title: 'Spend', children: SpendMap({ title: 'Open' }) })), input)).toEqual([])
     const Unknown = frame('Unknown', { bundle: './a.tsx', actions: ['archive'] })
