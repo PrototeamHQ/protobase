@@ -56,6 +56,21 @@ describe('handleFrameRequest', () => {
     ])
   })
 
+  it('reads a sibling of the file it opened, and none where it opened no file', async () => {
+    const sent: HostSend[] = []
+    const content = new Blob(['# Report'])
+    const file = vi.fn(async (name: string) => (name === 'report.md' ? content : Promise.reject(new Error('no sibling'))))
+    handleFrameRequest({ kind: 'file.read', id: 'r1', name: 'report.md' }, spec, handlers({ file }), (message) => sent.push(message))
+    handleFrameRequest({ kind: 'file.read', id: 'r2', name: 'secret.txt' }, spec, handlers({ file }), (message) => sent.push(message))
+    handleFrameRequest({ kind: 'file.read', id: 'r3', name: 'report.md' }, spec, handlers(), (message) => sent.push(message))
+    await settled()
+    expect(sent).toEqual([
+      { kind: 'file.done', id: 'r3', ok: false, problem: 'The frame opened no file, so it has no siblings' },
+      { kind: 'file.done', id: 'r1', ok: true, content },
+      { kind: 'file.done', id: 'r2', ok: false, problem: 'secret.txt could not be read' },
+    ])
+  })
+
   it('tells the frame a destination the app cannot follow', () => {
     const sent: HostSend[] = []
     handleFrameRequest({ kind: 'navigate', newTab: false, href: 'javascript:alert(1)' }, spec, handlers({ navigate: () => false }), (message) => sent.push(message))
