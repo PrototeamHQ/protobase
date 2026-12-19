@@ -113,7 +113,7 @@ export type AssistantWidgetPart = {
   type: 'widget'
   /** The part's id, unique in its message; a part with the same id replaces it. */
   id: string
-  /** A component in the app's `components` (its protobase.ui.tsx and the UI configs it extends), PascalCase. */
+  /** The name of what the part shows, PascalCase. The admin app draws no app components, so it shows the part's `fallback`. */
   name: string
   /** JSON the component gets as props: ids and settings, not the state it shows. At most 2 KB. */
   props: Record<string, unknown>

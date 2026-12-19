@@ -17,9 +17,8 @@ export type FileViewerProps = {
 }
 
 /**
- * A viewer a plugin registers for a media type in `definePlugin({ fileViewers: { 'application/vnd.example.report+json':
- * { component } } })`: a file field's link to a file of that type opens `component` on the record's address
- * (`?file=<field>`), in place of a download. It reads the file itself, such as with `useFileText(file)`; when it
+ * A viewer the admin app has for a media type, such as PDF or an image: a file field's link to a file of that type
+ * opens `component` on the record's address (`?file=<field>`), in place of a download. It reads the file itself, such as with `useFileText(file)`; when it
  * throws, the page offers the download instead.
  */
 export type FileViewer = {
