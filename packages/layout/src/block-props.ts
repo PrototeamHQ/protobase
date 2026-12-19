@@ -340,7 +340,19 @@ export type ImageProps = (
   /** Every how many seconds the client asks for it again; once when omitted. Regaining window focus never asks again. */
   refresh?: number
 }
-export type ActionProps = { name: string; resource?: string; label?: string; variant?: ButtonVariant }
+export type ActionProps = {
+  name: string
+  resource?: string
+  label?: string
+  variant?: ButtonVariant
+  /** In a list, whether its label counts the records it applies to, as "Approve (3)"; it does unless `false`. */
+  count?: boolean
+  /**
+   * The title of the dialog it opens, its `{{…}}` filled from the record around it, such as the line a list of records
+   * sits on; the action's label by default.
+   */
+  title?: string
+}
 /**
  * Its children while `when` holds, else `fallback`, as SolidJS's `<Show when fallback>`; `when` is an AIP-160 condition
  * on the records around it, such as `status = 'done'`.

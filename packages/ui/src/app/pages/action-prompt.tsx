@@ -20,6 +20,8 @@ export const asksFirst = (action: ActionModel) => Boolean(action.confirm || acti
 type ActionPromptProps = {
   action: ActionModel
   label: string
+  /** The dialog's title, the label (asked as a question when it only confirms) by default. */
+  title?: string
   danger?: boolean
   /** The records it runs on, whose fields a checklist may take its boxes from. */
   records?: Array<Record<string, unknown>>
@@ -41,7 +43,7 @@ type ActionPromptProps = {
 }
 
 /** The dialog an action that asks first opens: a flow's dialogs, its inputs, or else its question. */
-export const ActionPrompt = ({ action, label, danger, records, names, scope, led, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
+export const ActionPrompt = ({ action, label, title, danger, records, names, scope, led, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
   const { inputs } = action
   if (opensDialog(action) && onFlow)
     return (
@@ -49,6 +51,6 @@ export const ActionPrompt = ({ action, label, danger, records, names, scope, led
         <FlowDialog action={action} label={label} danger={danger} scope={scope} {...(led && { led })} onCancel={onCancel} onCalls={onFlow} onDone={onDone ?? onCancel} />
       </Suspense>
     )
-  if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} danger={danger} records={records} names={names} onCancel={onCancel} onSubmit={onSubmit} />
-  return <ConfirmAction action={action} label={label} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
+  if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} {...(title !== undefined && { title })} danger={danger} records={records} names={names} onCancel={onCancel} onSubmit={onSubmit} />
+  return <ConfirmAction action={action} label={label} {...(title !== undefined && { title })} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
 }

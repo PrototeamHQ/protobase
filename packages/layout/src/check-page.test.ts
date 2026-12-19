@@ -130,6 +130,12 @@ describe('pageProblems', () => {
     ])
   })
 
+  it("takes an Action in a list without its count and with a title read from the record the list sits on", () => {
+    const list = (...children: LayoutNode[]) => RecordCard({ resource: 'subscriptions', recordKey: '1', children: RelatedList({ reference: 'paymentMethods', target: 'id', children }) })
+    expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'makeDefault', count: false, title: 'Default for {{status}}' })) })), input)).toEqual([])
+    expect(pageProblems(model(Page({ title: 'x', children: list(Action({ name: 'makeDefault', title: 'Default for {{nope}}' })) })), input)).not.toEqual([])
+  })
+
   it('checks what conditions count and read', () => {
     const tree = Page({
       title: 'x',

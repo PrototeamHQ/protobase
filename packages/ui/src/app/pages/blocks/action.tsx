@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import type { ActionProps } from '@protobase/layout'
+import { scopeValue, type ActionProps } from '@protobase/layout'
+import { fillText, valueText } from '@protobase/schema/internal'
+import { useValueScope } from '../../dialogs/form-scope'
 import type { ActionModel } from '@protobase/schema'
 import { Button, buttonClass } from '../../../primitives/button'
 import { menuItemClass } from '../../../primitives/menu-item'
@@ -22,11 +24,13 @@ import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
  * record. It is drawn as the action's `variant` unless the block names its own. `about` names the record in the
  * button's accessible name after its label, as "Mark clear: <title>", where the same button repeats for several records.
  * A link action that can be followed is a real link looking as the button does, which the browser can preview, copy or
- * open in a new tab; a disabled one stays a disabled button with its reason. `onRun` hears the label it shows once the
+ * open in a new tab; a disabled one stays a disabled button with its reason. Its dialog's title is `title`, its slots
+ * filled from the record around it, when it names one. `onRun` hears the label it shows once the
  * action succeeded.
  */
-export const ActionButton = ({ name, resource, label, variant, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
+export const ActionButton = ({ name, resource, label, variant, title, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
+  const values = useValueScope()
   const menu = useMenuItems()
   const app = useAppAddress()
   const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => onRun?.(label ?? ran.label))
@@ -79,6 +83,7 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
           <ActionPrompt
             action={asking}
             label={text}
+            {...(title !== undefined && { title: fillText(title, (path) => valueText(scopeValue(values, path))) })}
             danger={shown === 'danger'}
             records={action.record ? [action.record] : []}
             {...(scope && { scope })}

@@ -58,6 +58,8 @@ const InputEditor = ({ input, held, invalid, onChange, boxes }: InputEditorProps
 type ActionInputsDialogProps = {
   action: ActionModel & { inputs: ActionInputModel[] }
   label: string
+  /** The dialog's title; the label by default. */
+  title?: string
   danger?: boolean
   /** The records it runs on, whose `from` fields hold a checklist's boxes. */
   records?: Array<Record<string, unknown>>
@@ -69,7 +71,7 @@ type ActionInputsDialogProps = {
 }
 
 /** The dialog an action with inputs opens: the inputs that show, edited as on the create form, and the action's button. */
-export const ActionInputsDialog = ({ action, label, danger, records = [], names = [], onCancel, onSubmit }: ActionInputsDialogProps) => {
+export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], onCancel, onSubmit }: ActionInputsDialogProps) => {
   const [draft, setDraft] = useState<Draft>(() => startingAnswers(action.inputs))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<unknown>()
@@ -101,7 +103,7 @@ export const ActionInputsDialog = ({ action, label, danger, records = [], names 
 
   return (
     <ResponsiveDialog
-      title={label}
+      title={title}
       description={action.confirm}
       open
       onClose={onCancel}
