@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: Every protobase command, from scaffold, doctor, dev, build, build-plugin, build-serve and serve to users, organizations, token and skill.
+description: Every protobase command, from scaffold, doctor, dev, build, build-serve and serve to users, organizations, token and skill.
 ---
 
 The `protobase` command comes with `@protobase/cli`. Install it globally, or in a project next to the packages its config imports:
@@ -135,15 +135,13 @@ Imports `config/index.ts` and the views of `config/*/ui.ts`, as the config modul
   ```
 - warning: enum values differ
 
-Doctor also lists, as a note it does not count, each custom component of a page that declares no [reads](/reference/custom-components/#reads), since it reads outside the page's plan.
-
 When the config has no errors, doctor then builds the app from `protobase.config.ts` and its own `config` folder, whatever `--config` names, as [`serve`](#serve) does and runs the server's startup checks of the database, and stops with the server's own message at the first one that fails: an auth store behind this version, a resource over a table of the auth store, [events](/reference/events/), [history](/reference/history/) or live updates without their triggers, a missing [comments](/reference/comments/#the-table) table, [rollup and formula fields](/reference/data-config/#rollups-and-formulas) without their columns or triggers, and a jobs, webhooks, workflows, notifications, status or user tables schema that is missing or behind. A change that passes doctor so starts. Sign-in is built only to read its store, so doctor needs neither `PROTOBASE_URL` nor `PROTOBASE_SECRET`. The one startup check doctor leaves out is the [model key](/reference/ai/#the-model) of AI fields and actions, which belongs to the environment the app runs in.
 
 Without a connection string, `--env` or `DATABASE_URL`, doctor stops and names `--without-database`. With that flag it connects to nothing and checks what the project alone tells:
 
 | Check | Without a database | With one |
 | --- | --- | --- |
-| Relations to a resource the config does not declare, sorts by a field that is not `.sortable()`, page components without reads | yes | yes |
+| Relations to a resource the config does not declare, sorts by a field that is not `.sortable()` | yes | yes |
 | The triggers, `capture()`, outbox and history table of resources with events, history or live updates | from `db/migrations/*.sql`, for each resource whose table a migration creates | from the record of migrations |
 | The sign-in store `protobase.snapshot.json` records against the config's, as [`migration check`](#migration) compares them | yes | from the store itself |
 | The server's build of the app, such as an owner field that must hold sign-in's user ids | yes | yes |
@@ -193,7 +191,7 @@ protobase dev --android [--target <id>] [dev's other options]   # also run the A
 
 One port, two processes: Vite serves the admin app from `@protobase/ui`'s `src/app/` (`dist/app/` when installed; `index.html` and `main.tsx`, or `main.js`; the command fails with a clear message when they are missing) and hands `/api`, supabase-js's `/api/sb` included, to the Hono app from `createAdmin`, which runs in a process of its own; the CLI's process never loads `@protobase/server`. Open `http://localhost:<port>`; the API reference is at `/api/docs`.
 
-- **Server package:** in a locked project, whose `package.json` lists the `@protobase` packages in `dependencies`, the API's process loads `@protobase/server` from the project's `node_modules`; one that is not installed fails as with any missing package. A bundled project, which lists them in `devDependencies`, lists none or has no `package.json`, gets the CLI's own copies of every package the serve runtime supplies, the `@protobase` packages, `kysely`, `pg`, `react` and the rest of [the list](#the-config-module), for its files too, whatever it installed; its page code's imports of the `@protobase` packages, React and React DOM get the admin app's own copies.
+- **Server package:** in a locked project, whose `package.json` lists the `@protobase` packages in `dependencies`, the API's process loads `@protobase/server` from the project's `node_modules`; one that is not installed fails as with any missing package. A bundled project, which lists them in `devDependencies`, lists none or has no `package.json`, gets the CLI's own copies of every package the serve runtime supplies, the `@protobase` packages, `kysely`, `pg`, `react` and the rest of [the list](#the-config-module), for its files too, whatever it installed.
 
 - **Secret:** a `PROTOBASE_SECRET` still set to the placeholder of `.env.example` (`change-me-...`) prints a warning once the server is ready, as `serve` does at start: anyone who knows it can sign session cookies.
 - **Database:** the URL comes from the variable named by `--env`, read from the environment or the nearest `.env` at or above the project. Without a `DATABASE_URL`, dev runs [the project's own PostgreSQL](#the-projects-own-postgresql) and gives the app its URL, as `DATABASE_URL` too; the startup message's `database` line says where its data lives and on which port, and dev stops it when it stops. A variable named by `--env` must be set. The connection is checked before anything starts; if it fails, the command names host, port and reason (and, when nothing listens there, points to its `db:up` script when it has one). The API connects with Kysely over the `pg` the config gets: the project's own when it is locked, the CLI's when bundled.
@@ -204,9 +202,9 @@ One port, two processes: Vite serves the admin app from `@protobase/ui`'s `src/a
 - **Realtime relay:** for an app the relay serves, with [`realtime.relay`](/reference/realtime-relay/) and no `url` or with a live resource, it runs the relay for the app and its changes service beside it, Protobase Realtime and protobase-changes downloaded from their releases on first use, their sha256 checked and cached in the user's cache folder (`PROTOBASE_REALTIME_BINARY` and `PROTOBASE_CHANGES_BINARY` run builds of your own), on the database when it has logical replication, gives the app the relay's address and keys, and stops both with the dev server (see [Local development](/reference/realtime-relay/#local-development)).
 - **Tunnels and other hosts:** Vite only answers `localhost` by default. `--allowed-hosts .trycloudflare.com,app.example.com` adds Host headers (a leading dot matches all subdomains). The API's WebSockets, such as an [API function](/guides/api-functions/#websockets)'s, pass the same check: an upgrade with another Host header is refused with `403`. Hot reload needs no extra setting: the Vite client takes protocol, host and port from the page, so behind an HTTPS tunnel it connects over `wss` on 443 as long as the tunnel forwards WebSockets.
 - **Project discovery**, by convention: `config/index.ts` exports the resources (and views), and every `config/*/ui.ts` export that is not already exported by the index is added as a view. Each `functions/<name>.ts` (or `functions/<name>/index.ts`) is an [API function](/guides/api-functions/) at `/api/functions/<name>`. `protobase.config.ts` (or `protobase.config.json`) in the project root describes the rest as data, and the jobs, hooks and other code it names are found by their paths; see [protobase.config.ts](/reference/config/). Without it, the app runs on the defaults.
-- **Project UI:** the app imports `protobase.ui.tsx` from the project root, with hot reload, when it exists (see [Custom components](/reference/custom-components/)): the same contract as the plugin `protobase build` makes of it, built into the dev page instead. Layout files are checked as they load, as `protobase build` checks them.
+- **Layouts:** layout files are checked as they load, as `protobase build` checks them.
 - **Theme:** the page links `/protobase.theme.css`, which the dev server answers from the project's [theme](/reference/theme/), checked as the build checks it, on every request, so an edit shows on the next reload. It links `/protobase.favicon.svg` too, the project's [favicon](/reference/theme/#logo-and-favicon) or a neutral mark, and `/protobase.apple-touch-icon.png`, which it answers with the PNG [icons](/reference/app-identity/#the-icons) the project has.
-- **Extensions:** `--extend <dir>` merges an extension in, its UI built into the dev page beside the project's, to try one out; its files reload like the project's.
+- **Extensions:** `--extend <dir>` merges an extension's config in, to try one out; its files reload like the project's.
 - **Hot reload:** server code, data configs, `ui.ts` views, layouts and the config are loaded through Vite's SSR module graph, and the config is read again with each rebuild. A change inside the project (or, in this repository, in `packages/server`, `packages/query`, `packages/schema`) rebuilds the API on the next request without a restart; `/meta` and `X-Meta-Version` change, so open tabs refetch. The database pool survives reloads. Newly added `ui.ts` files appear after the next change inside the project.
 
 ### The project's own PostgreSQL
@@ -223,7 +221,7 @@ Without a `DATABASE_URL` in the environment or `.env`, `protobase dev` runs a Po
 
 Sign-in with a passkey or an outside provider, such as Google, belongs to the instance's own address and does not return to the dev server; sign in with an emailed code or a password. Safari keeps no cookie of an `https` instance on `http://localhost`; use Chrome or Firefox.
 
-`--api <url>` serves the admin app with the project's UI, theme, icons and `--extend` folders, hot reloaded as above, and hands every request the API process would answer (`/api`, `/.well-known/webauthn`, the OAuth discovery documents and `/protobase.sw.js`), its WebSockets included, to the Protobase app already running at `<url>`, such as `https://staging.example.com` or another `protobase dev`. Nothing reads a database or the project's config: no `DATABASE_URL`, no `PROTOBASE_SECRET`, no migration checks and no jobs, and resources, roles and data are the instance's. Change the UI here and the server code where the instance runs.
+`--api <url>` serves the admin app with the project's theme and icons, hot reloaded as above, and hands every request the API process would answer (`/api`, `/.well-known/webauthn`, the OAuth discovery documents and `/protobase.sw.js`), its WebSockets included, to the Protobase app already running at `<url>`, such as `https://staging.example.com` or another `protobase dev`. Nothing reads a database or the project's config: no `DATABASE_URL`, no `PROTOBASE_SECRET`, no migration checks and no jobs, and resources, roles and data are the instance's. Change the theme and icons here, and the config, its views and trees included, where the instance runs.
 
 - **Checked at start:** the instance must answer `/api/meta` with an `X-Meta-Version` header, as every Protobase app does; otherwise the command names the URL and what came back. `<url>` is an origin, without a path.
 - **Sign-in:** sign in as a user of the instance. Requests from the dev server's own pages reach it with its own Host, Origin and Referer, so its origin checks pass; a request from any other site keeps its own origin, which the instance refuses. Its cookies come back without their `Domain`, for `localhost` to keep, and a redirect to its own address becomes a path on the dev server.
@@ -248,8 +246,6 @@ dist/
   public/
     index.html, assets/     the admin app: the shell, the same for every project
     protobase.sw.js         the shell's service worker (see Installable app)
-    plugins/app/            the project's protobase.ui.tsx, built as a plugin
-    plugins/<extension>/    each --extend folder's protobase.ui.tsx, built as a plugin
     protobase.theme.css     the project's theme, checked and minified; empty without one
     protobase.favicon.svg   the project's favicon; a neutral mark without one
     protobase.*.png         the project's PNG icons, the ones it has (see App identity)
@@ -257,7 +253,7 @@ dist/
   protobase.bundle.json     the manifest
 ```
 
-The output folder is not emptied; `public/`, `migrations/` and `node_modules/` are replaced on every build. `migrations/` and `node_modules/` are deleted only when the previous build's manifest names them, so a build into a folder with a project's own `node_modules` fails instead. Of the project's server code only the config folder runs at build time, `config/index.ts` and `config/*/ui.ts` with what they import; the build reads `protobase.config.ts` (with `command: 'build'`) but builds nothing it describes, so it needs no secrets and no database. It is loaded once in Node to check each view against its resource: a filter widget or the chart on a field that is not `.filterable()`, a list sorted by one that is not `.sortable()`, or a list search on a field outside the resource's `.search(...)` fails the build, naming the view and the field, since the API would refuse it once a page asked. Whether an index serves those reads needs the database, which [`doctor`](#doctor) checks. Its browser code is loaded once in Node too: to check its component names (see [The UI](#the-ui)) and to read the field types each plugin registers.
+The output folder is not emptied; `public/`, `migrations/` and `node_modules/` are replaced on every build. `migrations/` and `node_modules/` are deleted only when the previous build's manifest names them, so a build into a folder with a project's own `node_modules` fails instead. Of the project's server code only the config folder runs at build time, `config/index.ts` and `config/*/ui.ts` with what they import; the build reads `protobase.config.ts` (with `command: 'build'`) but builds nothing it describes, so it needs no secrets and no database. It is loaded once in Node to check each view against its resource: a filter widget or the chart on a field that is not `.filterable()`, a list sorted by one that is not `.sortable()`, or a list search on a field outside the resource's `.search(...)` fails the build, naming the view and the field, since the API would refuse it once a page asked. Whether an index serves those reads needs the database, which [`doctor`](#doctor) checks.
 
 A token the [theme](/reference/theme/) sets that the app does not read prints a `warning:` line, a likely typo; the build still succeeds.
 
@@ -277,7 +273,7 @@ With a `mobile` section and `PROTOBASE_MOBILE_SIGNING_KEY` in its environment, `
 
 An Android or iOS app built with `mobile.publicKey` updates itself from the origin it calls, and never shows that it does. Launch waits on nothing: the app starts on the release it set next earlier, or its own files. The shell has the updater fetch `release.json` in the background each time the app comes back to the foreground and, while someone is signed in, once the app has drawn, every 15 minutes while it is in view and when the server's Protobase version changes under an open page. When it names a release the app does not hold, the updater downloads every file of it, and the app runs it at the next cold start. The session stays in the device's cookie store, so the user stays signed in across the switch.
 
-- The splash screen stays up from launch until the app draws past its loading screens, the sign-in check, `/meta` and the plugins, so someone signed in sees the page from the start cache as it goes. It covers each reload into a release the same way.
+- The splash screen stays up from launch until the app draws past its loading screens, the sign-in check and `/meta`, so someone signed in sees the page from the start cache as it goes. It covers each reload into a release the same way.
 - Right after someone signs in on the app, before it opens, the app takes the origin's release and reloads into it, on the same page. Past 20 seconds it opens on the files it runs, and the download goes on for a later start or return.
 - Coming back to the foreground after 5 minutes or more away, the app reloads into a release it downloaded, then returns to the page and scroll position it showed. It does not while a guard holds unsaved changes on the page, or when it was away for less. The app shows no prompt that it was updated: a reload would only start the files it runs again, so it checks for the origin's release instead. A push tapped while the app reloads opens its page once the release has drawn.
 
@@ -296,15 +292,15 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
 
 `--strict` fails the build on what it otherwise warns of in the config folder's layouts: a bare name that more than one record around it has, which reads the nearest (see [Paths and scopes](/reference/layouts/#paths-and-scopes)).
 
-`--source-maps` writes a source map beside each script of the shell and the plugins, `assets/<name>-<hash>.js.map`, for an error tracker to read the browser's stack frames with. Each script ends with a `//# debugId=<uuid>` comment, and its map carries the same `debugId`; the scripts name no map, but a host serves the maps with the rest of `public/` unless it moves them out. The shell's maps come prebuilt in `@protobase/ui`'s `dist/shell-source-maps/`. Without the option the bundle has no maps. [`build-plugin --source-maps`](#build-plugin) does the same for a plugin built on its own.
+`--source-maps` writes a source map beside each script of the shell, `assets/<name>-<hash>.js.map`, for an error tracker to read the browser's stack frames with. Each script ends with a `//# debugId=<uuid>` comment, and its map carries the same `debugId`; the scripts name no map, but a host serves the maps with the rest of `public/` unless it moves them out. The shell's maps come prebuilt in `@protobase/ui`'s `dist/shell-source-maps/`. Without the option the bundle has no maps.
 
 ### Extensions
 
-`--extend <dir>` (repeatable) adds an extension to the bundle without touching the project's files: a folder with a `protobase.config.ts`, a `protobase.ui.tsx` or both. Its config and the code its paths find go into the config module beside the project's, merged before the project's own when the bundle is served, in the order given (see [Extensions](/reference/config/#extensions)). Its `protobase.ui.tsx` becomes one more [plugin](/reference/plugins/) of the bundle, in `public/plugins/<name>/`, named by its `package.json`'s `name`, else its folder's. A host adds its own widgets, dock assistant tools (`assistant/tools.ts`) and MCP tools (`mcp/tools.ts`) to every app it builds this way; to add React code to apps without building them, serve a plugin instead.
+`--extend <dir>` (repeatable) adds an extension to the bundle without touching the project's files: a folder with a `protobase.config.ts`. Its config and the code its paths find go into the config module beside the project's, merged before the project's own when the bundle is served, in the order given (see [Extensions](/reference/config/#extensions)). A host adds its own widgets, dock assistant tools (`assistant/tools.ts`) and MCP tools (`mcp/tools.ts`) to every app it builds this way.
 
-- The extension's imports of `@protobase/*` resolve from the project, so it runs on the app's own versions; `react`, `react-dom` and `@protobase/ui` are the app's at runtime, as for every plugin. Everything else it imports resolves from its own folder and is built into its plugin, with a stylesheet of the classes its files use.
-- A component, action handler or field type that the extension and the project both define fails the build, naming both. To find them, the build loads the merged UI configs once in Node: only browser code, which needs no secrets. Its server code does not run at build time, so an assistant or MCP tool both define fails when the bundle is served, naming both.
-- An error names an extension by its folder. Two extensions whose plugins would have one name fail the build.
+- The extension's imports of `@protobase/*` resolve from the project, so it runs on the app's own versions. Everything else it imports resolves from its own folder and is built into the config module.
+- Its server code does not run at build time, so an assistant or MCP tool the extension and the project both define fails when the bundle is served, naming both.
+- An error names an extension by its folder.
 
 ### The manifest
 
@@ -319,10 +315,7 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
   "spa": "index.html",
   "api": ["/api", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource", "/.well-known/openid-configuration"],
   "theme": "protobase.theme.css",
-  "plugins": [
-    { "name": "app", "path": "plugins/app/plugin.json", "api": 1, "fields": { "steps": ["enum"] } }
-  ],
-  "shell": { "protobase": "0.12.0", "pluginApi": 1, "paths": ["/index.html", "/assets", "/protobase.sw.js"] },
+  "shell": { "protobase": "0.12.0", "paths": ["/index.html", "/assets", "/protobase.sw.js"] },
   "native": { "@capacitor/core": "8.5.3", "@capacitor/ios": "8.5.3" },
   "mobile": { "appId": "com.example.shop", "plugins": { "@capacitor/camera": "^8.0.1" }, "push": true },
   "nodeModules": "node_modules",
@@ -341,9 +334,8 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
 ```
 
 - `protobase` is the Protobase version of the copies the build used: the building CLI's own in a bundled project, and in a locked one the `@protobase` packages its lockfile installed, whichever CLI built the bundle. A host serves the bundle on the runtime of that version (see [Versioning](/reference/versioning/#bundles-and-runtimes)). A bundled project needs nothing installed; a locked one fails without its `@protobase` packages installed.
-- `server`, `public`, `nodeModules` and `migrations` are relative to the bundle folder; `spa`, `theme` and each plugin's `path` to `public`.
-- `plugins` are the bundle's own plugins, in the order the app merges them: the extensions', then the project's (`app`). Each names its `plugin.json`, the plugin API it is built for, the Protobase versions it is limited to only when its `package.json` names some, and the [field types](/reference/plugins/#field-types) it registers with the storage types each shows, which the serve runtime checks the views against at startup. `/api/meta` names them to everyone, before any other plugin.
-- `shell` is the admin app `public/` holds a copy of: its Protobase version and plugin API, and its files as URL paths. A host with a shell of its own may serve its own for those paths instead (see [The UI](#the-ui)), so the app gets that release's fixes without a rebuild.
+- `server`, `public`, `nodeModules` and `migrations` are relative to the bundle folder; `spa` and `theme` to `public`.
+- `shell` is the admin app `public/` holds a copy of: its Protobase version and its files as URL paths. A host with a shell of its own may serve its own for those paths instead (see [The UI](#the-ui)), so the app gets that release's fixes without a rebuild.
 - `native` is the native code, name to version, that `shell` runs on in the [mobile app](/guides/mobile-app/): the native packages `@protobase/mobile` pins, and `@protobase/mobile` itself at its native contract, such as `native-1`, which Protobase raises when its own native code changes. The fingerprint of the bundle's [mobile release](#mobile-releases) names them.
 - `mobile` is present only when the project's config has a `mobile` section, so a host learns that the app has a mobile build without running the config: the section's `appId`, which the statement of a signed mobile release binds, its `plugins`, name to the spec it gives, `{}` when it gives none, and `push`, whether the config has [`notifications()`](/reference/notifications/), with which the binaries compile native push in; the fingerprint of the mobile release names both besides `native`. A bundle built before it names no `appId`, and one built before `push` none, which counts as `false`. The build checks the section as `protobase ios` and `protobase android` do.
 - `theme` is the project's [theme](/reference/theme/), which the app links at `/protobase.theme.css`. It is always there, empty when the project has none.
@@ -354,17 +346,12 @@ An Android or iOS app built with `mobile.publicKey` updates itself from the orig
 - `access` is the SHA-256 of the config module, which holds every access rule: the runtime's `migrate` ends the live tokens given under the config before when it differs from the one the database holds (see [When the access rules change](/reference/live/#when-the-access-rules-change)). A bundle built before it names none, and its `migrate` ends them every time.
 - `api` lists the path prefixes the server answers. A path is under a prefix when it equals it or continues it with `/` (`/api` covers `/api/meta` and `/api/v1:batchWrite`, not `/apiary`). It is always `/api` and the two OAuth discovery documents [MCP clients](/reference/auth/#oauth-for-mcp-clients) read, which answer 404 without MCP: a bundle assumes the API lives under `/api`, with the resources at the default `apiPath` `/api/v1`, `/api/meta`, the docs, the API functions and the built-in assistant beside them and Better Auth at `/api/auth`. A bundle built before them sends them to the UI: rebuild it. The serve runtime refuses a config that sets another `apiPath`.
 - Every other path is the UI's. A `GET` or `HEAD` for a file in `public` gets that file; a folder gets its `index.html`. Otherwise a request whose `Accept` header contains `text/html` (a navigation) gets `spa` with status 200, so deep links such as `/orders/42` load the app; anything else gets 404. Other methods get 405.
-- Files under an `assets/` folder, `public/assets/` and each plugin's, are named by their content hash and never change: serve them with `Cache-Control: public, max-age=31536000, immutable`, and everything else, `index.html`, each `plugin.json` and the theme, with `no-cache`.
-- `version` is the format of the manifest, not a Protobase version. A host that does not know it must refuse the bundle. Version 3 replaced version 2 when the project's UI became a plugin beside a prebuilt app, and gained `plugins`, `theme` and `shell`; version 2 replaced version 1 when the config module started to import [every module the runtime supplies](#the-config-module), and gained `nodeModules`. `protobase serve` refuses an older bundle; rebuild it with `protobase build`.
+- Files under `public/assets/` are named by their content hash and never change: serve them with `Cache-Control: public, max-age=31536000, immutable`, and everything else, `index.html` and the theme among them, with `no-cache`.
+- `version` is the format of the manifest, not a Protobase version. A host that does not know it must refuse the bundle. Version 3 replaced version 2 when the admin app became a prebuilt shell, the same for every project, and gained `theme` and `shell` (and a `plugins` list, which bundles no longer carry and the runtime ignores); version 2 replaced version 1 when the config module started to import [every module the runtime supplies](#the-config-module), and gained `nodeModules`. `protobase serve` refuses an older bundle; rebuild it with `protobase build`.
 
 ### The UI
 
-`public/` holds two parts that are built apart.
-
-- **The shell**, `index.html`, `assets/` and `protobase.sw.js`: the admin app, a production build of `@protobase/ui`'s `src/app` with no project code in it, the same for every project on a release. `@protobase/ui`'s package ships it prebuilt in `dist/shell/` and the [protobase image](/guides/deploy/#images) at `/opt/protobase/shell/`; the build copies it. It calls the API on its own origin under `/api`, so the same bundle works under any hostname, and reads everything else at runtime: the resources, views, pages and roles from `/api/meta`, sign-in from `/api/auth`, the project's UI from its plugins and its look from `/protobase.theme.css`, which it links after its own stylesheets, its tab icon from `/protobase.favicon.svg`, and its [web app manifest](/reference/installable-app/) from `/api/manifest.webmanifest`.
-- **The plugins**, `plugins/<name>/`: the project's `protobase.ui.tsx` as the plugin `app`, and each [extension](#extensions)'s, each built as [`build-plugin`](#build-plugin) builds one, against the CLI's own `@protobase/ui` in a bundled project and the one installed in a locked project. `/api/meta` names them, and the shell loads them as it loads any [plugin](/reference/plugins/). A component or field type the config declares but no `protobase.ui.tsx` exports fails the build (see [Components](/reference/custom-components/#components)).
-
-The modules the app shares with plugins, `react`, `react/jsx-runtime`, `react-dom` and `@protobase/ui`, are entries of their own, `/assets/shared-<name>-<hash>.js`, each exporting every name of its module. `index.html` maps the four names to them with an import map, ahead of every script, so a plugin's imports of them run on the app's copies.
+The shell, `index.html`, `assets/` and `protobase.sw.js` in `public/`, is the admin app: a production build of `@protobase/ui`'s `src/app` with no project code in it, the same for every project on a release. `@protobase/ui`'s package ships it prebuilt in `dist/shell/` and the [protobase image](/guides/deploy/#images) at `/opt/protobase/shell/`; the build copies it. It calls the API on its own origin under `/api`, so the same bundle works under any hostname, and reads everything else at runtime: the resources, views, pages, trees and roles from `/api/meta`, sign-in from `/api/auth`, its look from `/protobase.theme.css`, which it links after its own stylesheets, its tab icon from `/protobase.favicon.svg`, and its [web app manifest](/reference/installable-app/) from `/api/manifest.webmanifest`. An app ships no client code of its own: what it draws beyond the built-in screens is declared in its config (see [App pieces](/reference/custom-components/)).
 
 ### The config module
 
@@ -445,7 +432,7 @@ protobase types   # writes .protobase/tsconfig.json and register.d.ts; dev, buil
 
 Writes `.protobase/tsconfig.json`, which the project's `tsconfig.json` extends (`"extends": "./.protobase/tsconfig.json"`). In a bundled project its `paths` point each `@protobase` package and each package the serve runtime supplies, by name and by each of its exports (`@protobase/layout/jsx-runtime`, `kysely`, `zod`, ...), at the declarations of the CLI that builds the app, so the editor and `tsc` see the version that runs with nothing installed. There is no catch-all, so a package the project imports and lacks still fails as missing. React carries no types of its own, so the project keeps `@types/react`, as it keeps `@types/node`. A locked project's installed packages type themselves, so its file holds no `paths`. A `paths` of the project's own `tsconfig.json` replaces the generated one, as `extends` does with any option.
 
-With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/register.d.ts`, which registers that module's type and the keys of each [namespace](/reference/languages/#namespaces) of `locales/` with `@protobase/layout`, so [typed layouts](/reference/layouts/#typed-layouts), `<Trans>` and `useTranslation` check the app's resource names, fields and text keys, and the generated `tsconfig.json` includes it beside the project's own files (`"include": ["../**/*", "register.d.ts"]`). A project `tsconfig.json` with an `include` of its own replaces that one, so it lists `.protobase/register.d.ts` there too. With `locales/`, the generated `tsconfig.json` sets `resolveJsonModule`, since a namespace's keys are its JSON file's.
+With a `config/index.ts` or a `locales/` folder, it also writes `.protobase/register.d.ts`, which registers that module's type and the keys of each [namespace](/reference/languages/#namespaces) of `locales/` with `@protobase/layout`, so [typed layouts](/reference/layouts/#typed-layouts) and `<Trans>` check the app's resource names, fields and text keys, and the generated `tsconfig.json` includes it beside the project's own files (`"include": ["../**/*", "register.d.ts"]`). A project `tsconfig.json` with an `include` of its own replaces that one, so it lists `.protobase/register.d.ts` there too. With `locales/`, the generated `tsconfig.json` sets `resolveJsonModule`, since a namespace's keys are its JSON file's.
 
 `.protobase/` ignores itself in git: the paths are this machine's. Write the file again after installing another CLI; `dev` and `build` do it on every run.
 
@@ -458,29 +445,6 @@ protobase run <file> [args...]   # e.g. "db:seed": "protobase run seed/cli.ts"
 ```
 
 Runs one of the project's scripts, such as a seed or a migration, under Bun in a process of its own, in the current directory, with the arguments after the file, options included, passed to the script and its exit code passed back. In a bundled project the script's imports of the `@protobase` packages and of every package the serve runtime supplies (`kysely`, `pg`, `postgres`, `zod`, ...) get the CLI's own copies, as a bundle gets the runtime's, with nothing installed: a preload registers them as Bun's virtual modules. A locked project's script imports its installed packages. Bun never installs a missing package for it (`--no-install`), so a script that imports a package the project lacks fails as missing. It needs `bun` on `PATH`.
-
-## `build-plugin`
-
-```sh
-protobase build-plugin [dir] [--out <dir>] [--name <name>] [--source-maps]
-```
-
-Builds the [plugin](/reference/plugins/) in `dir` (default: the current folder), whose entry is its `protobase.ui.tsx`, into `--out` (default: `dir/dist`):
-
-```
-dist/
-  plugin.json                 what the app reads first
-  assets/index-<hash>.js      the plugin's module, and its chunks beside it
-  assets/styles-<hash>.css    the utilities its files use
-```
-
-- The output folder is emptied first, so it must not be the plugin's folder or hold it.
-- The module is `protobase.ui.tsx` with everything it imports bundled, except the four modules the app shares (`react`, `react/jsx-runtime`, `react-dom`, `@protobase/ui`), which stay imports by those names. Any other module of those packages, such as `react-dom/client`, fails the build. React's production build and JSX runtime are used, whatever `NODE_ENV` says, and every export of `protobase.ui.tsx` is kept.
-- The stylesheet is Tailwind's utilities for the classes in the plugin's folder: no reset, no theme values. Each utility reads the theme of the app that loads it, with Tailwind's default as the fallback (`text-sm` is `font-size: var(--text-sm, 0.875rem)`).
-- `plugin.json` names the plugin (`--name`, else its `package.json`'s `name`, else its folder's), its own `version`, the plugin API it is built for (`api`), what it uses (`imports` and `extensionPoints`), the Protobase versions its `package.json` names in `engines.protobase`, if any (`protobase`), the module (`entry`) and stylesheet (`css`), relative to it, and the [field types](/reference/plugins/#field-types) it registers (`fields`), each with the storage types it shows. `api` and the extension points come from the `@protobase/ui` installed for the plugin, else for the project it extends, else the CLI's own (see [Plugins](/reference/plugins/#versions)).
-- `--source-maps` ends each script with a `//# debugId=<uuid>` comment, naming no map, and writes its source map, `<script>.js.map` carrying the same `debugId`, beside it, for an error tracker to read the browser's stack frames with.
-
-To read its field types, the build loads the plugin's module once in Node, with everything bundled; nothing is rendered, but code at the top level of its modules runs, so keep browser-only work (`window`, `document`) inside components and handlers. The app loads it from wherever `plugin.json` is served, listed in `PROTOBASE_PLUGINS` or the config's `plugins` (see [loading](/reference/plugins/#loading)).
 
 ## `build-serve`
 
@@ -527,7 +491,7 @@ protobase serve <bundle>                                           # the whole b
 
 Serves the API of a bundle from `protobase build` and owns the process around it. Given the bundle folder, `protobase serve` also serves its UI by [the manifest's rules](#the-manifest), so a bundle can be checked locally exactly as the host will serve it.
 
-**Its own shell.** Given the bundle folder, `protobase serve` serves the manifest's `shell.paths`, the root and navigations from a shell of its own when it has one: the folder `PROTOBASE_SHELL` names, else the prebuilt shell of the installed `@protobase/ui` (none when the CLI runs from this repository's sources). Without one it serves the bundle's copy. Its startup output says which (`app      the app of Protobase 0.12.3 from ...`). The plugins, the theme and the API always come from the bundle.
+**Its own shell.** Given the bundle folder, `protobase serve` serves the manifest's `shell.paths`, the root and navigations from a shell of its own when it has one: the folder `PROTOBASE_SHELL` names, else the prebuilt shell of the installed `@protobase/ui` (none when the CLI runs from this repository's sources). Without one it serves the bundle's copy. Its startup output says which (`app      the app of Protobase 0.12.3 from ...`). The theme, the icons and the API always come from the bundle.
 
 | Variable | |
 | --- | --- |
@@ -546,7 +510,6 @@ Serves the API of a bundle from `protobase build` and owns the process around it
 | `PROTOBASE_PREVIOUS_SECRETS` | the app's secrets before `PROTOBASE_SECRET`, newest first, comma separated, which still decrypt what they encrypted, unless the config sets [`previousSecrets`](/reference/config/app/#previoussecrets) |
 | `PROTOBASE_TRUSTED_ORIGINS` | extra origins that may call the auth endpoints, comma separated, unless the config sets [`auth.trustedOrigins`](/reference/config/sign-in/#authtrustedorigins) |
 | `PROTOBASE_PUBLISHABLE_KEY`, `PROTOBASE_SECRET_KEY` | the app's [API keys](/reference/config/api/#apikeys), unless the config sets `apiKeys` |
-| `PROTOBASE_PLUGINS`, `PROTOBASE_PLUGINS_BEFORE_SIGN_IN` | [plugins](/reference/plugins/#loading) a hosting platform adds to the app, their `plugin.json` URLs comma separated; the second also load before sign-in |
 | `PROTOBASE_FORMS_SECRET` | the secret [public forms](/reference/forms/#bot-check) sign their bot checks with, over the app's secret |
 | `PROTOBASE_VAPID_PUBLIC_KEY`, `PROTOBASE_VAPID_PRIVATE_KEY`, `PROTOBASE_VAPID_SUBJECT` | the key pair and contact of [Web Push](/reference/notifications/#web-push), from [`notifications vapid-keys`](#notifications-vapid-keys) |
 | `PROTOBASE_ASSISTANT_URL`, `PROTOBASE_ASSISTANT_API_KEY`, `PROTOBASE_ASSISTANT_MODEL`, `PROTOBASE_ASSISTANT_BASE_URL` | the [assistant](/reference/assistant/#which-backend): a backend elsewhere, or the built-in one on OpenRouter or another OpenAI-compatible endpoint; without them there is none |
@@ -576,7 +539,6 @@ The relay's variables were named `PROTOBASE_REALTIME_URL`, `PROTOBASE_REALTIME_A
 The app's address and secret are `PROTOBASE_URL` and `PROTOBASE_SECRET` unless its config sets `url` and `secret` (see [App options](/reference/config/app/)); its other settings are the project's own variables, read by its config, which the runtime reads again at start with the host's environment. `protobase serve` also loads the nearest `.env`, like `dev`; the runtime takes the environment as it is.
 
 - **Routes:** `createAdmin` (`/api/v1`, `/api/meta`, `/api/functions/*`, `/api/auth/*`, ...) and `GET /health`, which answers `{"status":"ok"}` without a token and without touching the database. The runtime never serves the UI; `protobase serve <bundle>` serves `public/` for every path outside the manifest's `api` and `/.well-known/webauthn`, after `/health`, with `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so no other site frames its pages.
-- **Plugins:** the runtime reads the manifest's `plugins`: `/api/meta` names them, and a view that shows a field with one of their [field types](/reference/plugins/#field-types) that does not show the field's storage type stops startup, naming the view, the field and what the field type shows.
 - **Manifest:** a config module needs its `protobase.bundle.json` beside it. The runtime checks no version: the host picks the runtime from the manifest's `protobase` (see [Versioning](/reference/versioning/#bundles-and-runtimes)).
 - **Startup:** a config module that `protobase build` did not write, a config with an `apiPath` other than `/api/v1`, or one with sign-in on and no secret or URL, stops startup with a one-line error, and the runtime with the [exit code](#exit-codes) of a failure the app must fix, as does a missing `DATABASE_URL`, an auth store that has not applied every migration of this version, or has a newer one (see [`migrate`](#migrate)), a resource over a table of the auth store, a resource whose [events](/reference/events/) or [history](/reference/history/) lack their triggers or have out-of-date ones, or a missing history or [comments](/reference/comments/#the-table) table, a [rollup or formula field](/reference/data-config/#rollups-and-formulas) whose column or trigger is missing or out of date, a jobs schema that is missing or behind for a config with [jobs](/reference/jobs/#the-jobs-schema) (see [`migration`](#migration)), an [AI field or action](/reference/ai/#the-model) without a model key, [encrypted fields](/reference/data-config/#encrypted-fields) without a key, or another resource over their column, while a taken port or a missing `DATABASE_URL` is the host's; `PROTOBASE_STARTUP_CHECKS=false` skips the checks of those schemas and the key. `protobase serve listening on port <port>` means it is ready.
 - **Jobs:** with [jobs](/reference/jobs/) in the config it runs them beside the API, unless `PROTOBASE_JOBS=false`, and with `PROTOBASE_JOBS_DRAIN_TOKEN` it answers `POST /api/jobs/drain` for the operator.
@@ -822,7 +784,7 @@ protobase ios build --app-version <x.y.z> --build-number <n> [--api <url>] [--ou
 protobase android build --app-version <x.y.z> --build-number <n> [--api <url>] [--out mobile-release] [--extend <dir>]
 ```
 
-Builds the project in the current directory as an iOS or Android app with Capacitor, from the `mobile` section of its `protobase.config.ts`; without one it stops and says what to add. `--extend <dir>` (repeatable) merges an [extension](/reference/config/#extensions)'s `protobase.config.ts` and `protobase.ui.tsx` before the project's, as `build` does. See [A mobile app](/guides/mobile-app/).
+Builds the project in the current directory as an iOS or Android app with Capacitor, from the `mobile` section of its `protobase.config.ts`; without one it stops and says what to add. `--extend <dir>` (repeatable) merges an [extension](/reference/config/#extensions)'s `protobase.config.ts` before the project's, as `build` does. See [A mobile app](/guides/mobile-app/).
 
 - It installs `@protobase/mobile`, of the CLI's version, which pins Capacitor and its plugins, with the section's `plugins` into `.protobase/mobile/` with npm, when that changed, and on every run for a package from a local folder, given as `file:` or a path such as `../my-plugin`, which npm copies. When such a folder's dependencies are not the versions installed, it removes the workspace's `node_modules` and `package-lock.json` so npm resolves them again, and stops when a pin is still not met, as when two packages pin one dependency at different versions. It builds the app's files as [`build`](#build) does and keeps only `public/`, as built; writes `capacitor.config.json`, which names the API origin the app adds to its page, compiling in only the section's plugins; and generates the platform's native project again, replacing the last one.
 - `--api` is the server the app calls, the app's `url` by default: an http or https origin, plain http only to `localhost`, `127.0.0.1` and, on iOS, `[::1]`, or on Android `10.0.2.2`. An Android app calling `localhost` gets the port forwarded.

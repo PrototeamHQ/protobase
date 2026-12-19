@@ -59,11 +59,8 @@ describe('withDefaultCardTrees', () => {
     expect(() => checkCardTrees(withDefaultCardTrees([plain], models), input)).not.toThrow()
   })
 
-  it('keeps a tree of its own, and gives a card component none', () => {
+  it('keeps a tree of its own', () => {
     const own = Field({ source: 'title' })
     expect(withDefaultCardTrees([ticketsView(own)], models)[0]!.list!.displays!.map((display) => 'cardTree' in display && display.cardTree)).toEqual([own, own])
-    const Drawn = Object.assign(() => null, { blockName: 'TicketCard', custom: true })
-    const component = view<typeof tickets>('tickets').list((r, d) => ({ columns: [r.title], displays: [d.cards({}, { card: Drawn })] })).toModel(models.tickets)
-    expect(withDefaultCardTrees([component], models)[0]!.list!.displays![0]).not.toHaveProperty('cardTree')
   })
 })

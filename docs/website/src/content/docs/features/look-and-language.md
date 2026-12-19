@@ -12,7 +12,6 @@ description: The app's colours, name, icon, language and installation.
 - [English and Dutch](/reference/languages/): The built-in screens come in English and Dutch, with numbers and dates written to match.
 - [The app's own texts](/reference/languages/#your-own-texts): Pages and labels come in each language the app has translations for in `locales/<lng>/<ns>.json`, ICU messages shown with `<Trans>`, in the reader's language, and the server refuses to start on a missing text.
 - [Text namespaces](/reference/languages/#namespaces): The app's texts split into one file per namespace, read as `invoices:send.title` or `<Trans ns="invoices">`, with each namespace's keys type-checked; keys without a namespace keep working.
-- [Texts in your own components](/reference/custom-components/#texts): `useTranslation(ns)` gives a custom component the app's texts of one namespace in the user's language.
 - [Installable app](/reference/installable-app/): The admin installs as an app on phones and computers, and says when the server cannot be reached.
 - [Start from the last pages seen](/reference/installable-app/#starting-from-the-last-pages-seen): Someone signed in opens the app on what it showed last time, muted with a spinner by the title until it is refreshed in the background.
 

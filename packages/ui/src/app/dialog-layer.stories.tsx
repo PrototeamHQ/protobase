@@ -4,7 +4,6 @@ import { expect, userEvent, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
 import { f, l, resource, view } from '@protobase/schema'
 import { App } from './app'
-import type { ActionInputProps } from './pages/action-inputs/action-inputs-dialog'
 import { fakeApi } from './testing/fake-api'
 
 const meta = { title: 'Record page/Action dialog over a related table', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -13,7 +12,7 @@ export default meta
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
 // An invoice whose page lists its lines below its fields, with enough lines that the table's sticky header crosses the
-// dialog's buttons once the page is scrolled down, and a Send action that asks first and takes a custom input.
+// dialog's buttons once the page is scrolled down, and a Send action that asks first and takes a message.
 
 const invoices = resource('invoices')
   .table('invoices')
@@ -29,15 +28,13 @@ const invoicesView = view<typeof invoices>('invoices').icon('file-text')
   .title((r) => r.number)
   .names({ singular: 'Invoice', plural: 'Invoices' })
   .fields((r) => ({ number: r.number.format('code'), state: r.state.valueColors({ sent: 'blue' }) }))
-  .actions((a) => [a.update('send', { label: 'Send', confirm: 'The client gets the invoice by email.', inputs: (i) => [i.custom('message', { label: 'Message', component: 'MessageInput', optional: true })], set: { state: 'sent' } })])
+  .actions((a) => [a.update('send', { label: 'Send', confirm: 'The client gets the invoice by email.', inputs: (i) => [i.text('message', { label: 'Message', multiline: true, optional: true })], set: { state: 'sent' } })])
   .layout((r) => [l.section('Invoice', [r.number, r.client, r.state]), l.related('Lines', { resource: 'invoice_lines', field: 'invoice_id', columns: ['product', 'description'], limit: 50 })])
 
 const linesView = view<typeof lines>('invoice_lines')
   .title((r) => r.product)
   .names({ singular: 'Line', plural: 'Lines' })
   .list((r) => ({ columns: [r.product, r.description] }))
-
-const MessageInput = ({ value, onChange }: ActionInputProps<string>) => <textarea aria-label="Message" value={value ?? ''} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border p-2" />
 
 const rows = () => ({
   invoices: [{ id: 1, number: '2026-014', client: 'Acme', state: 'draft' }],
@@ -48,7 +45,7 @@ const Invoice = () => {
   const [api] = useState(() =>
     fakeApi({ resources: [invoices.toModel(), lines.toModel()], views: [invoicesView.toModel(invoices.toModel()), linesView.toModel(lines.toModel())], rows: rows() }),
   )
-  return <App client={api.client} auth={session} initialUrl="/invoices/1" ui={{ components: { MessageInput } }} />
+  return <App client={api.client} auth={session} initialUrl="/invoices/1" />
 }
 
 // Whether a mouse press at the centre of the button lands on it, rather than on something painted above it.

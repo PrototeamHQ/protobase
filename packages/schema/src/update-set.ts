@@ -11,7 +11,7 @@ export const updateSetErrors = (set: Record<string, unknown>, inputs: ActionInpu
     if (input === undefined) return []
     const entry = inputs.find((candidate) => candidate.name === input)
     if (!entry) return [`set "${field}" names input "${input}", which it does not ask for`]
-    return entry.kind === 'secret' ? [`set "${field}" names secret input "${input}", which an update never writes; take it in an action's handler`] : []
+    return entry.kind === 'secret' ? [`set "${field}" names secret input "${input}", which an update never writes; ask for it in a flow's dialog, whose button's calls take it`] : []
   })
 
 /**

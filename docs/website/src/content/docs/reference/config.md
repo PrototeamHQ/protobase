@@ -28,7 +28,7 @@ Each key is described with its type and default in the option pages:
 | [App options](/reference/config/app/) | `name`, `url`, `secret`, `previousSecrets`, `locale`, `timezone`, `themeColor`, `backgroundColor`, `mobile`, `resources` |
 | [Sign-in options](/reference/config/sign-in/) | `auth`, `authenticate`, `signingKeyDays`, `signingKeyGraceDays` |
 | [API options](/reference/config/api/) | `apiPath`, `apiKeys`, `supabaseApi`, `cors`, `defaultAccess`, `rowPermissions`, `statementTimeoutMs`, `maxBatchOperations`, `scanGuard`, `errorReporting`, `writeHooks`, `mcpEndpoint`, `remoteResources`, `runtimeUpdates`, `realtime`, `calls`, `userTables` |
-| [Admin app options](/reference/config/admin-app/) | `assistant`, `maps`, `plugins` |
+| [Admin app options](/reference/config/admin-app/) | `assistant`, `maps` |
 | [Jobs and events options](/reference/config/jobs-and-events/) | `jobs`, `events`, `history`, `webhooks`, `workflows`, `notifications`, `status`, `unsubscribe`, `mailFeedback` |
 | [Files options](/reference/config/files/) | `files` |
 
@@ -149,14 +149,6 @@ The other files belong to an option, and are described with it:
 
 `protobase dev --extend <dir>` and `protobase build --extend <dir>` merge an extension's folder into the app, before the project, and so do `protobase migration`, `protobase ios` and `protobase android` with the same option. The extension's folder has a config and code of its own, found by the same paths in that folder; its config is a `protobase.config.ts`, since an extension's `protobase.config.json` is not read.
 
-```tsx
-// protobase.ui.tsx
-import { defineUi } from '@protobase/ui'
-import * as tasksUi from 'some-extension/protobase.ui'
-
-export default defineUi({ extends: [tasksUi] })
-```
-
 | What | How it merges | The same name twice |
 | --- | --- | --- |
 | resources, views and pages of `config/` | all kept | an error naming both folders |
@@ -172,8 +164,5 @@ export default defineUi({ extends: [tasksUi] })
 | `config/roles.ts`, `auth/authenticate.ts`, `audit/queue.ts`, `hooks/error.ts`, `webhooks/owner-roles.ts`, `workflows/saved-by-roles.ts`, `notifications/*.ts` | the app's own; otherwise the last extension's | |
 | `auth/hooks.ts`, `auth/mailer.ts` | those of the last folder whose config sets `auth`; otherwise the app's | |
 | every other key (`auth`, `authenticate`, `assistant`, ...) | the app's own; otherwise the last config that sets it | |
-| UI components (exported by name or in `components`), `actions` | all kept | an error naming the name and both configs |
-| UI `shell.actions`, `shell.rightPanel` | all drawn, the extended configs' first | |
-| UI `shell.logo` | the app's own; otherwise the last config that sets it | |
 
-Errors name an extension by its folder. Nothing is namespaced, so a collision is always an error, never a silent override. Names starting with `Protobase` (components) and `protobase_` (tools) belong to Protobase's own extensions, such as `ProtobaseCloudTask` and `protobase_cloud_create_proposal`; give yours other names.
+Errors name an extension by its folder. Nothing is namespaced, so a collision is always an error, never a silent override. Names starting with `protobase_` (tools) belong to Protobase's own extensions, such as `protobase_cloud_create_proposal`; give yours other names.

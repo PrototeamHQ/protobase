@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Image, Link, Progress, Show, Switch, Match } from './blocks'
 import { cardText, cardTreeFields, cardTreeFindings, pruneCardTree } from './card-tree'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { Box, Column, Row, Text } from './elements'
 import { ChipField, DateRangeField } from './inline-fields'
 import { field, model } from './testing/models'

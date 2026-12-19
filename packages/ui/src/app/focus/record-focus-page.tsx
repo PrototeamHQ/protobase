@@ -18,8 +18,6 @@ import { fieldMessage } from '../field-errors'
 import { FieldEditor } from '../field-editor'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { CustomBoundary } from '../pages/custom-boundary'
-import { useProjectUi } from '../pages/project-ui'
-import { RecordScope } from '../pages/record-scope'
 import { useRecordActions } from '../pages/record-actions'
 import { can, fieldAccess } from '../permissions'
 import { useNavigationGuard } from '../router'
@@ -204,10 +202,8 @@ const RecordFocus = ({ model, recordKey, stored, page }: Omit<RecordFocusPagePro
         )}
         {surfaceField ? (
           <FieldSurface model={model} name={surfaceField} stored={stored} editor={editor} readOnly={readOnly} />
-        ) : 'tree' in page ? (
-          <FocusTreeSurface tree={page.tree as LayoutNode} plan={page.reads as ReadPlan | undefined} scope={{ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }} />
         ) : (
-          <ComponentSurface name={(page as { component: string }).component} model={model} stored={stored} recordKey={recordKey} />
+          'tree' in page && <FocusTreeSurface tree={page.tree as LayoutNode} plan={page.reads as ReadPlan | undefined} scope={{ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }} />
         )}
         {remove.dialogs}
         {prompt}
@@ -230,18 +226,6 @@ const FieldSurface = ({ model, name, stored, editor, readOnly }: { model: Resour
   )
 }
 
-const ComponentSurface = ({ name, model, stored, recordKey }: { name: string; model: ResourceModel; stored: LiveRecord; recordKey: string }) => {
-  const Component = useProjectUi().components?.[name]
-  if (!Component) throw new Error(`No component is registered as ${name}`)
-  return (
-    <div className="absolute inset-0">
-      <RecordScope value={{ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }}>
-        <Component />
-      </RecordScope>
-    </div>
-  )
-}
-
 // What the page is named: a focus tree's own label, its `{{field}}`s filled from the record, else the record's title
 const pageLabel = (page: RecordFocusPageProps['page'], record: Record<string, unknown>, title: string) => {
   const label = 'tree' in page ? page.tree.props.label : undefined
@@ -250,12 +234,12 @@ const pageLabel = (page: RecordFocusPageProps['page'], record: Record<string, un
 
 /**
  * A record's page as a focus page, as `.record(...)` asks: the bar's state, Save and actions, the notices of a save, and
- * the surface, one field, a tree of blocks or the app's component, with the record's standard form a link away. The
+ * the surface, one field or a tree of blocks, with the record's standard form a link away. The
  * form shows instead when the surface throws.
  */
 export const RecordFocusPage = ({ model, recordKey, stored, page, standard }: RecordFocusPageProps) => {
   const title = useRecordTitle()(model, useAdminMeta().views[model.name], stored.record, recordKey)
-  const boundary = 'surface' in page ? page.surface : 'tree' in page ? 'FocusPage' : page.component
+  const boundary = 'surface' in page ? page.surface : 'FocusPage'
   return (
     <CustomBoundary name={boundary} fallback={standard} resetKey={model}>
       <FocusPage label={pageLabel(page, stored.record, title)}>

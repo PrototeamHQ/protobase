@@ -40,7 +40,6 @@ const exampleDatabase = (example) => ({ from: [`tests/examples/${example}/**`], 
 
 export const edges = [
   // The plugin build's test builds a plugin that extends the file viewer plugins, which it names only in that plugin's code.
-  { from: ['packages/cli/tests/build/build-plugin.integration.test.ts'], loads: ['packages/image-viewer/src/index.ts', 'packages/pdf-viewer/src/index.ts'] },
   // The config bundle's test loads @protobase/documents from disk, which it names only in the project it writes.
   { from: ['packages/cli/src/build/config-bundle.test.ts'], loads: ['packages/documents/src/pdf.ts'] },
   // The test of when React PDF's renderer loads imports the package's entries in a Bun process of its own.
@@ -117,7 +116,6 @@ export const edges = [
   // The other schema modules' steps are compared with what their migrations wrote before they had them.
   { from: ['packages/server/src/schema-modules/written-before-steps.test.ts'], reads: ['packages/server/src/**/written-before-steps.sql'] },
   // The check that @protobase/ui's stable entry exports its building blocks reads every module of its source.
-  { from: ['scripts/ui-exports/building-blocks.test.ts'], reads: ['packages/ui/src/**'] },
   // The examples' tests run on a clone of a template database, migrated and seeded from the example.
   exampleDatabase('erp'),
   exampleDatabase('real-estate'),

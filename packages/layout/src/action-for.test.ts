@@ -33,7 +33,7 @@ describe('actionFor', () => {
   })
 
   it("leaves out an action on a record its condition does not hold for, unless it disables there instead", () => {
-    const reboot: ActionModel = { name: 'reboot', label: 'Reboot', bulk: false, when: "status = 'running'" }
+    const reboot: ActionModel = { name: 'reboot', label: 'Reboot', bulk: false, when: "status = 'running'", run: { kind: 'delete' } }
     expect(actionFor(reboot, { status: 'running' })).toBe(reboot)
     expect(actionFor(reboot, { status: 'stopped' })).toBeUndefined()
     const disabled: ActionModel = { ...reboot, otherwise: 'disable', reason: 'The VM is not running' }

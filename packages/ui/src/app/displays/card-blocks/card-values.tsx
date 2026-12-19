@@ -11,7 +11,7 @@ import { isMarkdown } from '../../../markdown/markdown-hint'
 import { shownWidget } from '../../field-types/shown-widget'
 import { WidgetPart } from '../../field-types/widget-part'
 import { useAdminMeta } from '../../meta-gate'
-import { useProjectUi } from '../../pages/project-ui'
+import { builtInFields } from '../../field-types/built-in-fields'
 import { RelationTitleText } from '../../titles/relation-title-text'
 import type { ListDisplayRow } from '../list-displays'
 
@@ -22,7 +22,7 @@ import type { ListDisplayRow } from '../list-displays'
  */
 export const useCardValues = (model: ResourceModel, view: ViewModel | undefined, row: ListDisplayRow) => {
   const { resources, views } = useAdminMeta()
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const text = (name: string): ReactNode => {
     const field = model.fields[name]
     if (!field) return ''

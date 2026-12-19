@@ -52,15 +52,9 @@ export const inputs = {
    */
   checklist: (name: string, o: { label: string; help?: string; when?: string } & ({ items: string[] } | { from: string })) =>
     input(name, 'checklist', o, { ...('items' in o && { items: [...o.items] }), ...('from' in o && { from: o.from }) }),
-  /**
-   * What a project component edits, registered in `defineUi({ components })` under `component`: it gets the answer as
-   * `value`, `onChange`, whether the answer is refused (`invalid`) and `props`.
-   */
-  custom: (name: string, o: InputOptions<JsonValue> & { component: string; props?: Record<string, JsonValue> }) =>
-    input(name, 'custom', o, { component: o.component, ...(o.props !== undefined && { props: o.props }) }),
 }
 
-const filterTypes: Record<ActionInputKind, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', choice: 'text', secret: 'text', checklist: 'json', custom: 'json' }
+const filterTypes: Record<ActionInputKind, FieldType> = { text: 'text', integer: 'integer', decimal: 'decimal', boolean: 'boolean', date: 'date', choice: 'text', secret: 'text', checklist: 'json' }
 
 const inputField = (entry: ActionInputModel): FieldModel => ({
   name: entry.name,
@@ -68,7 +62,7 @@ const inputField = (entry: ActionInputModel): FieldModel => ({
   type: entry.options ? 'enum' : filterTypes[entry.kind],
   nullable: true,
   readOnly: false,
-  filterable: entry.kind !== 'custom' && entry.kind !== 'checklist' && entry.kind !== 'secret',
+  filterable: entry.kind !== 'checklist' && entry.kind !== 'secret',
   sortable: false,
   aliases: [],
   ...(entry.options && { enumValues: entry.options.map((option) => option.value) }),

@@ -1,6 +1,6 @@
 ---
 title: Admin app options
-description: The config keys of what the admin app draws besides the resources, the assistant, the maps and the plugins, with their types, defaults and environment variables, and the file of the assistant's own tools.
+description: The config keys of what the admin app draws besides the resources, the assistant and the maps, with their types, defaults and environment variables, and the file of the assistant's own tools.
 ---
 
 The keys of what the admin app draws besides the resources, at the top level of [`protobase.config.ts`](/reference/config/). The app's language is [`locale`](/reference/config/app/#locale).
@@ -43,19 +43,5 @@ export default defineConfig({
     style: 'https://tiles.example.com/style.json',
     layers: [{ id: 'aerial', label: 'Aerial', tiles: 'https://tiles.example.com/aerial/{z}/{x}/{y}.jpg', attribution: '© Example' }],
   },
-})
-```
-
-## plugins
-
-- **Type:** `{ url: string; settings?: Record<string, JsonValue>; roles?: string[]; beforeSignIn?: boolean }[] | false`
-- **Default:** none, and those the environment variables list
-- **Environment variables:** `PROTOBASE_PLUGINS` and `PROTOBASE_PLUGINS_BEFORE_SIGN_IN`, plugin.json URLs separated by commas, loaded after the config's
-
-The plugins the admin app loads at runtime. `url` names a plugin's `plugin.json`, on another origin or this one (`/plugins/...`); the plugin reads `settings` with `usePlugin()`; with `roles`, only callers holding one of them load it; with `beforeSignIn`, the app loads it before anyone signs in, which cannot go with `roles`. `false` turns off all but the plugins the app's own bundle carries. See [Loading](/reference/plugins/#loading).
-
-```ts
-export default defineConfig({
-  plugins: [{ url: 'https://plugins.example.com/maps/plugin.json', settings: { zoom: 12 }, roles: ['admin'] }],
 })
 ```

@@ -7,7 +7,7 @@ import { embeddedColumns } from '../embedded-list/embedded-columns'
 import { loadedFields } from '../displays/list-displays'
 import { ErrorBanner } from '../error-banner'
 import { useAdminMeta } from '../meta-gate'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { useAppAddress } from '../use-app-address'
 import { useHandOrder } from './use-hand-order'
 import { text } from './messages'
@@ -33,7 +33,7 @@ type Props = {
  */
 export const HandSortedList = ({ model, view, field, filter, columns, sort }: Props) => {
   const { resources, views } = useAdminMeta()
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const { go, href } = useAppAddress()
   // The order is the field's, so the headers sort only when they leave it for another
   const sorts = sort !== undefined

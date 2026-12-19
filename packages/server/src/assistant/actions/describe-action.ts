@@ -39,7 +39,6 @@ const flowDetail = async (target: ActionTarget, ui: boolean, locale: Locale) => 
 const kindDetail = (target: ActionTarget, ui: boolean, locale: Locale) => {
   const { action, read } = target
   const { run } = action
-  if (!run) return { runs: 'browser' }
   if (run.kind === 'link') return { link: linkOf(action, read.record) }
   if (run.kind === 'flow') return flowDetail(target, ui, locale)
   if (run.kind === 'ai') return { writes: run.writes, input_schema: noInputs }

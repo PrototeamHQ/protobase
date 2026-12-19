@@ -2,11 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession, type Client } from '@protobase/client'
-import type { ShellLogoProps } from '../app-shell'
 import { navOpenStorageKey } from '../app-shell/nav-open-storage'
-import { useRecord } from '../data/use-record'
-import { Button } from '../primitives/button'
-import { SidePanel } from '../side-panel'
 import { App } from './app'
 import { fakeAssistant } from './testing/fake-assistant'
 import { fakeClient } from './testing/fake-client'
@@ -201,11 +197,6 @@ const shippingClient = () => {
   return { client, ship: () => (shipped = true) }
 }
 
-const CheckFirstOrder = () => {
-  const { refetch } = useRecord('orders', 'o1')
-  return <Button size="sm" onClick={() => void refetch()}>Check SO-1</Button>
-}
-
 /** A record read anew with another status than its sidebar row refreshes that group, without a write or window focus. */
 export const RecentFollowsRecordReads: StoryObj = {
   tags: ['play'],
@@ -214,7 +205,7 @@ export const RecentFollowsRecordReads: StoryObj = {
     return (
       <div className="h-screen">
         <button type="button" className="sr-only" onClick={server.ship}>Ship SO-1</button>
-        <App client={server.client} auth={session} initialUrl="/orders" ui={{ shell: { actions: CheckFirstOrder } }} />
+        <App client={server.client} auth={session} initialUrl="/orders" />
       </div>
     )
   },
@@ -223,52 +214,9 @@ export const RecentFollowsRecordReads: StoryObj = {
     const list = await canvas.findByRole('list', { name: 'Recent orders' })
     await within(list).findByRole('link', { name: 'SO-1, Draft' })
     await userEvent.click(canvas.getByRole('button', { name: 'Ship SO-1' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Check SO-1' }))
+    // Opening the record reads it anew, which its sidebar row follows
+    await userEvent.click(within(list).getByRole('link', { name: 'SO-1, Draft' }))
     await within(list).findByRole('link', { name: 'SO-1, Shipped' })
-  },
-}
-
-/** The project's `shell` slots from `protobase.ui.tsx`: a top-bar action, and a side panel as the right panel. */
-export const ProjectShellSlots: StoryObj = {
-  tags: ['play'],
-  render: () => (
-    <div className="h-screen">
-      <App
-        client={fakeClient({ permissions: allowed })}
-        auth={session}
-        initialUrl="/orders"
-        ui={{ shell: { actions: () => <Button size="sm">Notes</Button>, rightPanel: () => <SidePanel title="Notes"><p className="p-4">Pinned notes for this team.</p></SidePanel> } }}
-      />
-    </div>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await canvas.findByRole('button', { name: 'Notes' })
-    within(canvas.getByRole('complementary', { name: 'Notes' })).getByText('Pinned notes for this team.')
-    expect(canvas.queryByRole('button', { name: 'Assistant' })).toBeNull()
-  },
-}
-
-// A project's own logo: its initials alone in a compact sidebar, its name beside them otherwise.
-const RijnlandLogo = ({ compact }: ShellLogoProps) => (
-  <div className="flex items-center gap-2.5">
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-[0.6875rem] font-bold text-primary-foreground">RI</span>
-    {!compact && <span className="font-semibold">Rijnland Industrial</span>}
-  </div>
-)
-
-/** The project's `shell.logo` from `protobase.ui.tsx`, at the top of the sidebar in place of Protobase's. */
-export const ProjectLogo: StoryObj = {
-  tags: ['play'],
-  render: () => (
-    <div className="h-screen">
-      <App client={fakeClient({ permissions: allowed })} auth={session} initialUrl="/orders" ui={{ shell: { logo: RijnlandLogo } }} />
-    </div>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await canvas.findByText('Rijnland Industrial')
-    expect(canvas.queryByRole('img', { name: 'Protobase' })).toBeNull()
   },
 }
 

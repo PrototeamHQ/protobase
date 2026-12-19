@@ -50,7 +50,6 @@ export const withRecordBlocks = (view: ViewModel, access: CallerAccess): ViewMod
         const kept = items<TabItemModel>(item.items)
         return kept.length > 0 ? [{ ...item, items: kept }] : []
       }
-      if (item.kind === 'custom' && item.fallback) return [{ ...item, fallback: items(item.fallback) }]
       return [item]
     })
   const withLayout = layoutItems(view.layout).some((item) => item.kind === 'blocks') ? { ...view, layout: items(view.layout) } : view

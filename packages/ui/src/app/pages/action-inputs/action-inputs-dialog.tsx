@@ -1,5 +1,5 @@
-import { useId, useState, type ComponentType } from 'react'
-import type { ActionInputModel, ActionModel, JsonValue } from '@protobase/schema'
+import { useId, useState } from 'react'
+import type { ActionInputModel, ActionModel } from '@protobase/schema'
 import { Button } from '../../../primitives/button'
 import { ResponsiveDialog } from '../../../primitives/responsive-dialog'
 import { Field } from '../../../record-view'
@@ -8,7 +8,6 @@ import { ErrorBanner } from '../../error-banner'
 import { FieldEditor } from '../../field-editor'
 import { useAdminMeta } from '../../meta-gate'
 import { useActionMailbox } from '../../../mailbox/use-action-mailbox'
-import { useProjectUi } from '../project-ui'
 import { checklistBoxes } from './checklist-boxes'
 import { ChecklistInput } from './checklist-input'
 import { SecretInput } from './secret-input'
@@ -17,27 +16,10 @@ import { answeredValues, inputField, inputHints, refusedAnswers, startingAnswers
 import { inputErrors } from './input-errors'
 import { text } from '../messages'
 
-/** What a custom input's component gets, as a field type's editor does: the answer, a way to set it, whether it is refused, and `props`. */
-export type ActionInputProps<V = unknown, P = Record<string, JsonValue>> = {
-  /** The input, as the action declares it. */
-  input: ActionInputModel
-  value: V | null
-  onChange: (value: V | null) => void
-  invalid: boolean
-  /** What the input gives in `props`; `{}` without. */
-  props: P
-}
-
 type InputEditorProps = { input: ActionInputModel; held: unknown; invalid: boolean; onChange: (value: unknown) => void; boxes: string[] }
 
 const InputEditor = ({ input, held, invalid, onChange, boxes }: InputEditorProps) => {
   const { resources, views } = useAdminMeta()
-  const { components } = useProjectUi()
-  if (input.kind === 'custom') {
-    const Custom = components?.[input.component ?? ''] as ComponentType<ActionInputProps> | undefined
-    if (!Custom) throw new Error(`Input "${input.name}": the app has no component "${input.component}"`)
-    return <Custom input={input} value={held ?? null} onChange={onChange} invalid={invalid} props={input.props ?? {}} />
-  }
   if (input.kind === 'checklist') return <ChecklistInput label={input.label} boxes={boxes} ticked={Array.isArray(held) ? (held as string[]) : []} onChange={onChange} />
   if (input.kind === 'secret') return <SecretInput name={input.name} value={typeof held === 'string' ? held : ''} invalid={invalid} onChange={onChange} />
   const target = input.resource === undefined ? undefined : resources[input.resource]

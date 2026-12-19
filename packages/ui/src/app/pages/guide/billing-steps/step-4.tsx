@@ -1,8 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { Action, Card, CardRow, Field, Grid, Link, ModalForm, Page, Progress, RecordCard, Show, Stat, Table, component, page } from '@protobase/layout'
-
-/** Seats in use over the last months; the app registers the React component under this name. */
-export const SeatHistory = component<{ months: number }>('SeatHistory')
+import { Action, Card, CardRow, Field, Grid, Link, ModalForm, Page, Progress, RecordCard, Show, Stat, Table, page } from '@protobase/layout'
 
 export const billing = page(
   'billing',
@@ -21,7 +18,6 @@ export const billing = page(
           <Field source="renews_at" />
         </Grid>
         <Progress label="Seats" value="seats_used" max="plan.seats" />
-        <SeatHistory months={6} />
       </RecordCard>
       <RecordCard
         title="Billing details"

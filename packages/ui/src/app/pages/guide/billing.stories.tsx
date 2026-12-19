@@ -5,14 +5,11 @@ import { createStaticSession } from '@protobase/client'
 import type { PageDefinition } from '@protobase/layout'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
-import { defineUi, type ActionContext } from '../project-ui'
-import { useLayoutRecord } from '../record-scope'
 import { billingAfterWrite, billingResources, billingRows, billingViews } from './billing-domain'
 import { billing as step1 } from './billing-steps/step-1'
 import { billing as step2 } from './billing-steps/step-2'
 import { billing as step3 } from './billing-steps/step-3'
 import { billing as step4 } from './billing-steps/step-4'
-import { billing as withFallbacks } from './billing-steps/fallbacks'
 
 // The "A billing page" guide on docs.protobase.net embeds these, one per step.
 
@@ -21,40 +18,11 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'ada@northwind.example', name: 'Ada Northwind', role: 'admin' })
 
-/** The custom component behind `<SeatHistory>`: React code in the app, with the record around it. */
-const SeatHistory = ({ months }: { months: number }) => {
-  const scope = useLayoutRecord()
-  const used = Number(scope?.record.seats_used ?? 0)
-  const history = Array.from({ length: months }, (_, index) => Math.max(1, used - (months - 1 - index)))
-  return (
-    <figure aria-label="Seat history">
-      <div className="flex h-12 items-end gap-1">
-        {history.map((seats, index) => (
-          <div key={index} className="flex-1 rounded-t-sm bg-primary/60" style={{ height: `${(seats / used) * 100}%` }} title={`${seats} seats`} />
-        ))}
-      </div>
-      <figcaption className="mt-1 text-xs text-muted-foreground">Seats in use, last {months} months</figcaption>
-    </figure>
-  )
-}
-
-/** The handler behind the `download` action, which has no built-in behaviour. */
-const download = ({ record }: ActionContext) => {
-  document.title = `Downloading ${String(record?.number)}`
-}
-
-/** A component that throws while drawing, in place of which its fallback shows. */
-const RenewalCountdown = () => {
-  throw new Error('The countdown broke')
-}
-
-const ui = defineUi({ components: { SeatHistory, RenewalCountdown }, actions: { download } })
-
-const GuideApp = ({ step, withUi = true }: { step: PageDefinition; withUi?: boolean }) => {
+const GuideApp = ({ step }: { step: PageDefinition }) => {
   const [api] = useState(() => fakeApi({ resources: billingResources, views: billingViews, pages: [step.toModel()], rows: billingRows, afterWrite: billingAfterWrite }))
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/billing" workspace="Northwind Labs" ui={withUi ? ui : undefined} />
+      <App client={api.client} auth={session} initialUrl="/billing" workspace="Northwind Labs" />
     </div>
   )
 }
@@ -77,7 +45,8 @@ export const Step1Checks: StoryObj = {
     expect(await plan.findByText('€72.00')).toBeVisible()
     expect(await plan.findByRole('progressbar', { name: 'Seats' })).toHaveAttribute('aria-valuemax', '10')
     expect(plan.getByText('9 / 10')).toBeVisible()
-    expect(plan.getByRole('button', { name: 'Upgrade' })).toBeEnabled()
+    // A link that writes to sales, its subject filled from the subscription
+    expect(plan.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('href', 'mailto:sales@example.com?subject=Upgrade%20from%20plan%202')
     await userEvent.click(plan.getByRole('button', { name: 'Cancel plan' }))
     const confirm = await within(document.body).findByRole('dialog', { name: 'Cancel plan?' })
     expect(within(confirm).getByText('Your plan stays active until the end of the period.')).toBeVisible()
@@ -151,7 +120,6 @@ export const Step4Checks: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByRole('figure', { name: 'Seat history' })).toBeVisible()
     const invoices = await region(canvas, 'Invoices')
     // The newest five of eight, and a link to them all instead of pages
     await waitFor(() => expect(invoices.getAllByRole('row')).toHaveLength(6))
@@ -159,37 +127,7 @@ export const Step4Checks: StoryObj = {
     expect(invoices.getByRole('link', { name: /^View all/ }).getAttribute('href')).toMatch(/^\/invoices\b/)
     const latest = await region(canvas, 'Latest invoice')
     expect(await latest.findByText('INV-2026-010')).toBeVisible()
-    await userEvent.click(latest.getByRole('button', { name: 'Download PDF' }))
-    await waitFor(() => expect(document.title).toBe('Downloading INV-2026-010'))
+    // The PDF is a link that leaves the app, its address filled from the invoice
+    expect(latest.getByRole('link', { name: 'Download PDF' })).toHaveAttribute('href', 'https://billing.example.com/invoices/INV-2026-010.pdf')
     expect(canvas.getByRole('link', { name: 'billing@example.com' })).toHaveAttribute('href', 'mailto:billing@example.com')
   }}
-
-export const MissingComponent: StoryObj = {
-  name: 'A custom component the app did not register',
-  tags: ['play'],
-  render: () => <GuideApp step={step4} withUi={false} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    // The page shows once its parts have their data
-    const missing = await canvas.findByText('No component is registered as SeatHistory. Export it from protobase.ui.tsx, or load the plugin that provides it.')
-    await waitFor(() => expect(missing).toBeVisible())
-    const latest = await region(canvas, 'Latest invoice')
-    expect(await latest.findByRole('button', { name: 'Download PDF' })).toBeDisabled()
-  },
-}
-
-export const Fallbacks: StoryObj = {
-  name: 'Custom components that fall back',
-  tags: ['play'],
-  render: () => <GuideApp step={withFallbacks} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const plan = await region(canvas, 'Your plan')
-    expect(await plan.findByText('Team')).toBeVisible()
-    // A missing component draws its fallback, an empty fallback nothing, and one that throws its fallback too
-    expect(await plan.findByRole('progressbar', { name: 'Seats' })).toHaveAttribute('aria-valuemax', '10')
-    expect(plan.getByText('Renews')).toBeVisible()
-    // The warnings show only in development
-    expect(canvas.queryByRole('alert')).toBeNull()
-  },
-}

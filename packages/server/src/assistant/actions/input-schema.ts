@@ -33,8 +33,6 @@ const typed = (input: ActionInputModel, record: Record<string, unknown>): Record
       const boxes = checklistBoxes(input, record)
       return { type: 'array', items: { type: 'string', enum: boxes }, minItems: boxes.length, uniqueItems: true }
     }
-    case 'custom':
-      return {}
     default:
       return { type: 'string', ...(input.max !== undefined && { maxLength: input.max }) }
   }

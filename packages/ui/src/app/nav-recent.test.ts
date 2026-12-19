@@ -6,7 +6,7 @@ import { recordTitleOf } from './titles/record-title-of'
 
 const model = { name: 'services', table: { name: 'services' }, primaryKey: ['id'], fields: { id: { name: 'id', type: 'text' }, name: { name: 'name', type: 'text' }, state: { name: 'state', type: 'enum' } } } as unknown as ResourceModel
 const view = { resource: 'services', title: 'name', list: { columns: ['name'], sort: [['name', 'asc']] }, fields: {}, filters: [], layout: [], actions: [] } as unknown as ViewModel
-const stored = recordTitleOf({}, { user: undefined, member: () => undefined })
+const stored = recordTitleOf
 const recent: NavRecentModel = { status: 'state', tones: { running: 'success', failed: 'danger', deploying: 'warning' }, pulse: ['deploying'] }
 
 describe('recentRequest', () => {
@@ -19,7 +19,7 @@ describe('recentRequest', () => {
   })
 
   it('asks for the fields a derived title reads', () => {
-    const derived = { ...view, titleFrom: { rule: 'members', fields: ['state'] } } as ViewModel
+    const derived = { ...view, titleFrom: { reader: 'state', fields: ['state'] } } as ViewModel
     expect(recentRequest(model, derived, { limit: 5 }).fields).toEqual(['id', 'name', 'state'])
   })
 
@@ -54,9 +54,8 @@ describe('recentRecords', () => {
   })
 
   it("titles each record for the reader by the view's derived title", () => {
-    const derived = { ...view, titleFrom: { rule: 'owner', fields: ['name'] } } as ViewModel
-    const titleOf = recordTitleOf({ owner: (row, reader) => `${row.name} for ${reader.user?.name}` }, { user: { id: 'u-maya', name: 'Maya' } as never, member: () => undefined })
-    expect(recentRecords(model, derived, { orderBy: 'name asc' }, rows, '/admin', undefined, titleOf).map((record) => record.label)).toEqual(['api for Maya', 'worker for Maya', 'null for Maya'])
+    const derived = { ...view, titleFrom: { reader: 'name', fields: ['name'] } } as ViewModel
+    expect(recentRecords(model, derived, { orderBy: 'name asc' }, rows, '/admin', undefined, recordTitleOf).map((record) => record.label)).toEqual(['api', 'worker', 's/3'])
   })
 
   it('leaves the status out in a group without a status field', () => {
@@ -85,13 +84,6 @@ describe('recentRowDiffers', () => {
 })
 
 describe('recentMarks', () => {
-  const unread = (resource: string) => (resource === 'services' ? { s1: { strong: true, count: 2 } } : undefined)
-
-  it("calls the project UI's hook the group names with the group's resource", () => {
-    const useMarks = recentMarks('services', { marks: 'unread' }, { unread })
-    expect(useMarks?.([])).toEqual({ s1: { strong: true, count: 2 } })
-  })
-
   it('marks each record by the fields the group names, as the list read returned them', () => {
     const marked: NavRecentModel = { marks: { strong: 'is_unread', count: 'mentions', label: 'mark_label', person: 'other_id' } }
     const rows = [
@@ -100,14 +92,11 @@ describe('recentMarks', () => {
     ]
     expect(recentRequest(model, view, marked).fields).toEqual(['id', 'name', 'is_unread', 'mentions', 'mark_label', 'other_id'])
     const records = recentRecords(model, view, marked, rows, '/admin', undefined, stored)
-    expect(recentMarks('services', marked, undefined)?.(records)).toEqual({ s1: { strong: true, count: 3, label: '3 mentions', person: 'u-sam' }, s2: { count: 0 } })
+    expect(recentMarks(marked)?.(records)).toEqual({ s1: { strong: true, count: 3, label: '3 mentions', person: 'u-sam' }, s2: { count: 0 } })
   })
 
-  it('marks nothing for a group without marks, or one naming a hook no UI config registers', () => {
-    expect(recentMarks('services', {}, { unread })).toBeUndefined()
-    expect(recentMarks('services', { marks: 'starred' }, { unread })).toBeUndefined()
-    expect(recentMarks('services', { marks: 'unread' }, undefined)).toBeUndefined()
-    expect(recentMarks('services', { marks: 'toString' }, {})).toBeUndefined()
+  it('marks nothing for a group without marks', () => {
+    expect(recentMarks({})).toBeUndefined()
   })
 })
 

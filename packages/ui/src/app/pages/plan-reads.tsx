@@ -8,7 +8,7 @@ import { useAdminMeta } from '../meta-gate'
 import { usePageParamValues } from './page-params'
 import { planQueries } from './plan-queries'
 import type { Planned } from './planned'
-import { useProjectUi } from './project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { samePlanned } from './same-planned'
 import { batchedPlanned, useBatched } from './batched-reads'
 import { rootRecordOf, useScopeStack, valueScopeOf } from './record-scope'
@@ -26,7 +26,7 @@ export const PlanReadsProvider = ({ tree, plan, children }: { tree: LayoutNode; 
   const client = useClient()
   const queryClient = useQueryClient()
   const { resources, views } = useAdminMeta()
-  const fieldTypes = useProjectUi().fields
+  const fieldTypes = builtInFields
   const xs = useIsXs()
   const params = usePageParamValues()
   // On a record page, the page's own record fills the `{{@root.…}}` slots

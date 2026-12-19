@@ -1,5 +1,4 @@
 import { lazy, Suspense, type ComponentType } from 'react'
-import type { ProjectUi } from '../pages/project-ui'
 import { viewerFor, type FileViewer, type FileViewerProps } from './file-viewer'
 import { imageTypes } from './image/image-types'
 import { PageSkeleton } from './page-skeleton'
@@ -29,5 +28,5 @@ export const builtInViewers: Readonly<Record<string, FileViewer>> = {
   ...Object.fromEntries(imageTypes.map((type) => [type, image])),
 }
 
-/** The viewer for a file's media type: the one the app or a plugin registers, else Protobase's own, if any. */
-export const fileViewerFor = (ui: ProjectUi, type: string) => viewerFor(ui.fileViewers, type) ?? viewerFor(builtInViewers, type)
+/** Protobase's viewer for a file's media type, if it has one. */
+export const fileViewerFor = (type: string) => viewerFor(builtInViewers, type)

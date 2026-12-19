@@ -11,12 +11,11 @@ const repairs = resource('repairs')
   .fields({ id: f.integer(), number: f.text().sortable(), customerId: f.relation('customers'), status: f.enum(['booked', 'ready']), bookedOn: f.date().sortable() })
   .primaryKey((r) => r.id)
 const model = repairs.toModel()
-const Board = Object.assign((props: { by: string }) => props, { blockName: 'Board', custom: true })
 const boardView = view<typeof repairs>('repairs')
   .title((r) => r.number)
   .list((r, d) => ({
     columns: [r.number, r.status],
-    displays: [d.cards({ subtitle: r.customerId, badge: r.status, meta: [r.bookedOn] }), d.custom(Board, { name: 'board', label: 'Workshop board', icon: 'kanban', fields: [r.number, r.customerId], props: { by: r.status } })],
+    displays: [d.cards({ subtitle: r.customerId, badge: r.status, meta: [r.bookedOn] }), d.board({ by: r.status, title: r.number, subtitle: r.customerId }, { name: 'board', label: 'Workshop board', icon: 'kanban' })],
     default: 'board',
   }))
   .toModel()
@@ -44,7 +43,7 @@ describe('defaultDisplay', () => {
     expect(defaultDisplay(tableDefault, true)).toBe('table')
   })
 
-  it('opens the first cards display below sm when nothing is set, never a custom display', () => {
+  it('opens the first cards display below sm when nothing is set, never another display', () => {
     const cardsUnset = view<typeof repairs>('repairs')
       .list((r, d) => ({ columns: [r.number], displays: [d.cards({}), d.cards({ meta: [r.bookedOn] }, { name: 'compact' })] }))
       .toModel()
@@ -54,10 +53,10 @@ describe('defaultDisplay', () => {
       .list((r, d) => ({ columns: [r.number], displays: [d.cards({}), d.cards({ meta: [r.bookedOn] }, { name: 'compact' })], default: 'compact' }))
       .toModel()
     expect(defaultDisplay(twoCards, true)).toBe('compact')
-    const customOnly = view<typeof repairs>('repairs')
-      .list((r, d) => ({ columns: [r.number], displays: [d.custom(Board, { name: 'board', label: 'Board', fields: [r.number], props: { by: r.status } })] }))
+    const boardOnly = view<typeof repairs>('repairs')
+      .list((r, d) => ({ columns: [r.number], displays: [d.board({ by: r.status })] }))
       .toModel()
-    expect(defaultDisplay(customOnly, true)).toBe('table')
+    expect(defaultDisplay(boardOnly, true)).toBe('table')
     expect(defaultDisplay(undefined, true)).toBe('table')
   })
 
@@ -173,7 +172,7 @@ describe('loadedFields and sortFields', () => {
     const steps = resource('steps').table('steps').fields({ id: f.integer(), title: f.text(), checklist: f.json() }).primaryKey((r) => r.id)
     const signed = view<typeof steps>('steps')
       .list((r) => ({ columns: [r.title] }))
-      .actions((a) => [a.action('approve', { label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'checklist' })] })])
+      .actions((a) => [a.create('approve', { resource: 'notes', values: {}, label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'checklist' })] })])
       .toModel(steps.toModel())
     expect(loadedFields(steps.toModel(), signed, ['title'])).toEqual(['title', 'checklist'])
   })

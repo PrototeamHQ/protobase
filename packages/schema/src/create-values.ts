@@ -16,7 +16,7 @@ export const createValueErrors = (values: Record<string, unknown>, inputs: reado
     if (parsed?.kind !== 'data' || parsed.variable !== 'form' || parsed.names.length !== 1) return [`"{{${path}}}" is neither a field of the record nor @form.<input>`]
     const input = inputs.find((candidate) => candidate.name === parsed.names[0])
     if (!input) return [`"{{${path}}}" names input "${parsed.names[0]}", which it does not ask for`]
-    return input.kind === 'secret' ? [`"{{${path}}}" names secret input "${input.name}", which a create never writes; take it in a flow's call`] : []
+    return input.kind === 'secret' ? [`"{{${path}}}" names secret input "${input.name}", which a create never writes; ask for it in a flow's dialog, whose button's calls take it`] : []
   })
 
 /** The fields of the record a create's `values` read, each once. */

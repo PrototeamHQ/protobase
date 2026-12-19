@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Grid, Link, Page, Progress, RecordCard, Show, Stat } from '../blocks'
-import { component } from '../component'
+import { customElement as component } from '../testing/custom-element'
 import { Box, Column, Row, Text } from '../elements'
 import { RecordRepeater, RelatedList } from '../list-blocks'
 import { blocks } from './markdown'

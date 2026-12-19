@@ -24,13 +24,6 @@ const overview = page(
     children: [jsx(Stat, { label: 'All notes', resource: 'notes' }), jsx(Card, { title: 'About', children: 'Notes the team keeps.' }), jsx(Table, { resource: 'notes', columns: ['title'] })],
   }),
 )
-// A plugin of the app's bundle, which `/meta` names to everyone: the app loads it before it draws
-const pluginApi = (JSON.parse(await readFile(path.join(import.meta.dirname, '../../packages/ui/package.json'), 'utf8')) as { protobase: { pluginApi: number } }).protobase.pluginApi
-const pluginFiles: Record<string, { body: string; type: string }> = {
-  '/plugins/frame/plugin.json': { body: JSON.stringify({ name: 'frame', api: pluginApi, imports: {}, extensionPoints: [], entry: './index.js' }), type: 'application/json' },
-  '/plugins/frame/index.js': { body: 'export default {}', type: 'text/javascript' },
-}
-
 /** What stands in for content in the frozen first frame: placeholders, spinners but the top bar's refresh mark, hidden content and busy regions. */
 const standIns = () =>
   [...document.querySelectorAll('#root [data-placeholder], #root .animate-spin, #root .invisible, #root [aria-busy="true"]')]
@@ -65,13 +58,11 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('a page in one frame fro
       insert into notes (title, body) select 'Note ' || n, 'Body of note ' || n from generate_series(1, 60) n`)
     const auth = createAuth({ database: { dialect: store.dialect, type: 'postgres' }, baseURL: origin, secret: 'frame-secret-frame-secret-frame-secret-1', mailer: false })
     await createUser(auth, { email, password })
-    const app = createAdmin({ resources: [notes], views: [notesView], pages: [overview], bundlePlugins: ['/plugins/frame/plugin.json'], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
+    const app = createAdmin({ resources: [notes], views: [notesView], pages: [overview], db: store.db, auth, authenticate: betterAuthAuthenticator({ auth }) })
     server.use(async (request) => {
       const { pathname } = new URL(request.url)
       if (pathname.startsWith('/api/')) return app.fetch(request)
       if (pathname === '/protobase.theme.css') return new Response('', { headers: { 'content-type': 'text/css' } })
-      const plugin = pluginFiles[pathname]
-      if (plugin) return new Response(plugin.body, { headers: { 'content-type': plugin.type } })
       if (!shellPaths.some((shellPath) => pathname === shellPath || pathname.startsWith(`${shellPath}/`))) return new Response(index, { headers: { 'content-type': 'text/html' } })
       const body = await readFile(path.join(shellDir, pathname)).catch(() => undefined)
       if (!body) return new Response('Not found', { status: 404 })

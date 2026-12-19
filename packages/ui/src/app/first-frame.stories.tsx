@@ -3,13 +3,9 @@ import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession, type Client, type CurrentOrganization, type OrganizationMember } from '@protobase/client'
-import { cachedPlugins } from '../data/start-cache/cached-plugins'
 import { loadStartCache, type StartCache } from '../data/start-cache/start-cache'
 import type { StartCacheStore } from '../data/start-cache/start-cache-store'
-import type { PluginLoader } from '../plugins/load-plugin'
-import { pluginApi, protobaseVersion } from '../plugins/plugin-api'
-import { createPluginSource, preloadPlugins, type PluginSource } from '../plugins/plugin-source'
-import { definePlugin } from './pages/project-ui'
+import { protobaseVersion } from '../version'
 import { App } from './app'
 import { showFirstFrame } from './first-frame'
 import { overview } from './pages/guide/sales-steps/step-4'
@@ -36,18 +32,10 @@ const memoryStore = (): StartCacheStore => {
 // The start cache saves a second after the queries settle
 const warmMs = 2500
 
-// A plugin served as its plugin.json and module would be, which `/meta` names
-const pluginFiles: Record<string, unknown> = { 'https://cdn.example.com/frame/plugin.json': { name: 'frame', api: pluginApi, imports: {}, extensionPoints: [], entry: 'index.js' } }
-const pluginLoader: PluginLoader = {
-  readJson: async (url) => (url in pluginFiles ? { json: pluginFiles[url] } : { status: 404 }),
-  addStylesheet: () => undefined,
-  importModule: async () => ({ default: definePlugin({ name: 'frame' }) }),
-}
-
-const app = (client: Client, path: string, startCache: StartCache, pluginSource: PluginSource, auth: AuthSession = session) => (
+const app = (client: Client, path: string, startCache: StartCache, auth: AuthSession = session) => (
   <StrictMode>
     <div className="h-screen">
-      <App client={client} auth={auth} initialUrl={path} workspace="Veldhuis Supply" startCache={startCache} pluginSource={pluginSource} />
+      <App client={client} auth={auth} initialUrl={path} workspace="Veldhuis Supply" startCache={startCache} />
     </div>
   </StrictMode>
 )
@@ -55,7 +43,7 @@ const app = (client: Client, path: string, startCache: StartCache, pluginSource:
 /**
  * The page at `path` as the app's first frame draws it from a warm start cache: the app runs once, out of sight, so the
  * cache keeps what it showed, as a visit before; then it starts again from that cache, as the shell's entry does, with
- * the plugins the cache names loaded first, and its first render, one synchronous commit, is kept and the app unmounted
+ * and its first render, one synchronous commit, is kept and the app unmounted
  * (`showFirstFrame`, as the shell does for the one-frame test). What shows is only what that commit drew.
  */
 const FirstFrame = ({ client, path, auth }: { client: Client; path: string; auth?: AuthSession }) => {
@@ -68,15 +56,13 @@ const FirstFrame = ({ client, path, auth }: { client: Client; path: string; auth
     document.body.append(warm)
     void (async () => {
       const first = createRoot(warm)
-      first.render(app(client, path, await loadStartCache(store, protobaseVersion), createPluginSource(pluginLoader), auth))
+      first.render(app(client, path, await loadStartCache(store, protobaseVersion), auth))
       await new Promise((resolve) => setTimeout(resolve, warmMs))
       first.unmount()
       warm.remove()
       const startCache = await loadStartCache(store, protobaseVersion)
-      const plugins = createPluginSource(pluginLoader)
-      await preloadPlugins(plugins, cachedPlugins(startCache), 10_000)
       if (done || !frame.current) return
-      showFirstFrame(frame.current, app(client, path, startCache, plugins, auth))
+      showFirstFrame(frame.current, app(client, path, startCache, auth))
     })()
     return () => {
       done = true
@@ -98,7 +84,6 @@ const frozen = async (canvasElement: HTMLElement) => {
 }
 
 const rentals = () => fakeApi({ resources: rentalResources, views: rentalViews, rows: rentalRows }).client
-const rentalsWithPlugin = () => fakeApi({ resources: rentalResources, views: rentalViews, rows: rentalRows, plugins: [{ url: 'https://cdn.example.com/frame/plugin.json' }] }).client
 const sales = () => fakeApi({ resources: salesResources, views: salesViews, pages: [overview.toModel()], rows: salesRows }).client
 
 /** A list's first frame is the list with its rows, every one the view holds. */
@@ -117,13 +102,6 @@ export const ListOnPhone: StoryObj = {
   tags: ['play', 'phone'],
   parameters: { viewport: { options: { phone } } },
   globals: { viewport: { value: 'phone' } },
-}
-
-/** With a plugin, the first frame is the list too: the plugin loaded before the app drew, so no gate waits for it. */
-export const ListWithPlugin: StoryObj = {
-  tags: ['play'],
-  render: () => <FirstFrame client={rentalsWithPlugin()} path="/tenants" />,
-  play: List.play,
 }
 
 /** A record's first frame is the record, its fields filled. */

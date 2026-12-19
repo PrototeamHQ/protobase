@@ -3,7 +3,7 @@ import { Condition, Now, fieldRecorder, inScope, isRecorded, keepScope, markScop
 import { namespacedKey } from './text-namespaces'
 import { withFrame } from './frame-node'
 
-const advice = 'Layouts are static data, sent to the browser as JSON: use <Action name="..."> for behaviour, or register a custom component for React code.'
+const advice = 'Layouts are static data, sent to the browser as JSON: use <Action name="..."> for behaviour, a named tree() for a piece of your own, or a frame() element for a visual no block draws.'
 
 const describe = (value: unknown) => {
   if (typeof value === 'function') return 'a function'
@@ -126,7 +126,7 @@ const treeUse = (tree: NamedTreeModel, props: Record<string, unknown>): LayoutNo
 /** The element for `<type {...props} />`: checks that every prop and child is static and returns plain data. */
 export const createNode = (type: unknown, props: Record<string, unknown>): LayoutNode => {
   if (isBlock(type) && type.tree) return treeUse(type.tree, props)
-  if (typeof type === 'string') throw new Error(`<${type}> is an HTML element, not a layout block: use the blocks from @protobase/layout or a custom component`)
+  if (typeof type === 'string') throw new Error(`<${type}> is an HTML element, not a layout block: use the blocks from @protobase/layout, a named tree() or a frame() element`)
   if (!isBlock(type)) {
     throw new Error(`<${typeof type === 'function' && type.name ? type.name : 'unknown'}> is not a layout block. Components in a layout are declared with component('Name') and implemented in the app; ${advice}`)
   }

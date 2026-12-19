@@ -137,6 +137,7 @@ import { checkPositionAfter } from './check-position-after'
 import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
 import { checkDragFunctions } from './view-drag-functions'
+import { checkTreeClasses, configTrees } from './check-tree-classes'
 import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
 import { checkListPages, withDefaultListPages } from './view-list-pages'
 import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
@@ -193,7 +194,6 @@ import { readRunsOnNote } from './runs-on-note'
 import { recordRoutes } from './routes/record'
 import { runtimeUrl } from './runtime/runtime-settings'
 import { firstAdminUrl } from './better-auth/first-admin-url'
-import { pluginOptions, pluginsBeforeSignIn } from './plugins/plugin-settings'
 import { applyServerPlugins } from './plugins/server/apply-server-plugins'
 import { withPluginReaders } from './plugins/server/plugin-readers'
 import type { EnabledServerPlugin } from './plugins/server/server-plugin'
@@ -299,18 +299,6 @@ export type CreateAdminInput = {
    */
   icons?: AppIcons
   /**
-   * The plugins the app's bundle carries, as `protobase build` writes them: its protobase.ui.tsx and its extensions'
-   * UI configs, each a plugin.json path on the app's origin. `/meta` names them to everyone, before any other plugin,
-   * and `options.plugins: false` leaves them on: they are the app's own UI.
-   */
-  bundlePlugins?: string[]
-  /**
-   * The field types the app's plugins register, by name, with the storage types each shows, as `protobase build` reads
-   * them from the bundle's plugins: a view showing a field with one of them that does not show its storage type stops
-   * startup. A field type not listed here, such as a remote plugin's, is not checked.
-   */
-  fieldTypes?: Record<string, string[]>
-  /**
    * The pages of the app's frame elements, by name, as `protobase build` writes them: each one's path on the app's
    * origin and SHA-256, which `/meta` names to the callers whose pages draw the frame. Without it, as in development,
    * each frame's page is the one `protobase dev` serves.
@@ -359,7 +347,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -411,7 +399,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))
   checkLookups(registry)
-  checkViews(registry, viewModels, pageModels.map((entry) => entry.name), fieldTypes)
+  checkViews(registry, viewModels, pageModels.map((entry) => entry.name))
   checkRoleLimits(registry, options.roles?.limits ?? [])
   checkBuckets(registry, options.roles?.definitions)
   checkOwnerFields(registry, authenticate.userIdType, auth)
@@ -436,6 +424,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkNavRows(viewModels, pageCheck)
   checkDragFunctions(viewModels, new Set(Object.keys(apiFunctions)))
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, pageCheck)
+  checkTreeClasses(configTrees({ pages: [...pageModels, accountModel], dialogs: dialogModels, views: viewModels, shell: shellModel }))
   for (const warning of checkAppShell(shellModel, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions: new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : []))) })) console.warn(warning)
   checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
   checkCardTrees(viewModels, pageCheck)
@@ -472,7 +461,6 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const pushKey = webPushKey(senders)
   const locale = localeSetting(options.locale)
   configureTemplates({ ...(locale && { locale }) })
-  const plugins = pluginOptions(options.plugins, globalThis.process?.env ?? {}, bundlePlugins)
   const sources = sourceOptions(options.sources, globalThis.process?.env ?? {})
   checkSourceNames(sources, { resources: registry.entries.map((entry) => entry.name), pages: pageModels.map((entry) => entry.name) })
   const apiKeys = apiKeySettings(options.apiKeys, globalThis.process?.env ?? {})
@@ -534,7 +522,6 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(locale && { locale }),
     ...(translations && { translations }),
     templates,
-    plugins,
     sources,
     ...(files && { files }),
     ...(encryption && { encryption }),
@@ -618,7 +605,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     if (!supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
   }
   if (auth) {
-    app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), plugins: pluginsBeforeSignIn(plugins), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
+    app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
     if (auth.organizations) app.route(authBasePath, organizationRoutes({ auth, audit: deps.audit, registry, db, mobile: Boolean(mobile) }))
     if (auth.mcp || auth.openIdProvider) mcpDiscovery(app, auth)
     // With organizations, each request's sign-in queries keep to the organization it works in.

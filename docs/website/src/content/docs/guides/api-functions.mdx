@@ -258,7 +258,7 @@ export default defineFunction((_request, { session }) => {
 
 <Code code={notifyCustomer} lang="ts" title="functions/notify-customer.ts" />
 
-`requireEnv(name)` returns an environment variable, or throws when it is not set. The call then fails as a `500` that the app reports, and the request goes nowhere. `protobase dev` and `protobase serve` read the nearest `.env` file. In production the serve runtime takes the host's environment as it is, so set the secret where the host keeps its settings. Keep secrets in functions, never in `protobase.ui.tsx`, which runs in the browser.
+`requireEnv(name)` returns an environment variable, or throws when it is not set. The call then fails as a `500` that the app reports, and the request goes nowhere. `protobase dev` and `protobase serve` read the nearest `.env` file. In production the serve runtime takes the host's environment as it is, so set the secret where the host keeps its settings. Keep secrets in functions and the server's environment, never in a `VITE_` variable or anything the browser gets.
 
 ## In the API reference
 
@@ -270,22 +270,17 @@ The details come from the schema library's [Standard JSON Schema](https://standa
 
 ## Calling a function
 
-From the admin UI, an [action handler](/reference/custom-components/#action-handlers) gets a `client` that carries the user's token. `client.invoke` calls a function the way `supabase.functions.invoke` does:
+From the admin UI, a button calls a function with a [flow](/reference/dialogs/#flows): its `call` step posts `body` to the function with the user's token, `{{field}}` filled from the record, and a `go` step after it can open what the function answered:
 
-```tsx
-// protobase.ui.tsx
-import { defineUi } from '@protobase/ui'
-
-export default defineUi({
-  actions: {
-    readyForPickup: async ({ client, record }) => {
-      await client.invoke('ready-for-pickup', { body: { repairId: record?.id } })
-    },
-  },
-})
+```ts
+view<typeof repairs>('repairs').actions((a) => [
+  a.flow('ready', { label: 'Ready for pickup', steps: [{ call: 'ready-for-pickup', body: { repairId: '{{id}}' } }] }),
+])
 ```
 
-`invoke(name, { method?, body?, path?, query?, headers?, cache? })` sends a `GET`, or a `POST` with a JSON `body`; `cache` is the browser's fetch cache mode other than `only-if-cached`, such as `no-store` for an answer only its caller may see. It resolves to the parsed JSON, to text for a `text/*` answer or one without a content type, to a `Blob` of any other type, or to `undefined` for a `204`. A function sends a file, such as a PDF, as a plain `Response` with its type and name: `new Response(bytes, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="invoice.pdf"' } })`, and `invoke` gives the caller that `Blob`, with its `type`. A problem rejects with an `ApiError`, as any call of the client does. Outside the admin, `createClient` from `@protobase/client` gives the same `invoke`, or you can call the URL with `fetch` and an `Authorization: Bearer` header.
+A dialog's [`FunctionData`](/reference/dialogs/#function-reads) reads a function's answer before it asks anything, and a [frame element](/reference/frames/) may ask the app for a ticket from one.
+
+From code of your own, `createClient` from `@protobase/client` gives `invoke`, which calls a function the way `supabase.functions.invoke` does, with the user's token. `invoke(name, { method?, body?, path?, query?, headers?, cache? })` sends a `GET`, or a `POST` with a JSON `body`; `cache` is the browser's fetch cache mode other than `only-if-cached`, such as `no-store` for an answer only its caller may see. It resolves to the parsed JSON, to text for a `text/*` answer or one without a content type, to a `Blob` of any other type, or to `undefined` for a `204`. A function sends a file, such as a PDF, as a plain `Response` with its type and name: `new Response(bytes, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="invoice.pdf"' } })`, and `invoke` gives the caller that `Blob`, with its `type`. A problem rejects with an `ApiError`, as any call of the client does. You can also call the URL with `fetch` and an `Authorization: Bearer` header.
 
 ## Hono apps
 

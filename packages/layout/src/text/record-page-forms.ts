@@ -33,7 +33,6 @@ const itemText = (item: LayoutItemModel, screen: RecordScreenText, options: Text
       return screen.comments ? blocks([heading(level, title), screen.comments.length > 0 ? list(screen.comments) : 'No comments yet.']) : ''
     case 'sidebar':
       return ''
-    case 'custom':
     case 'map':
       return item.sidebar ? '' : heading(level, title)
     default:

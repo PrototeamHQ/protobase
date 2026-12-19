@@ -316,23 +316,6 @@
         }
       ]
     },
-    "plugins": {
-      "description": "The plugins the admin app loads (see `PluginOption`), before the ones the platform lists in `PROTOBASE_PLUGINS`\nand, for those that load before sign-in, `PROTOBASE_PLUGINS_BEFORE_SIGN_IN`; `false` turns all of them off.",
-      "anyOf": [
-        {
-          "const": false
-        },
-        {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PluginOption"
-          }
-        },
-        {
-          "$ref": "#/definitions/EnvValue"
-        }
-      ]
-    },
     "apiPath": {
       "description": "The path of the REST API; default `/api/v1` (`AdminOptions['basePath']`).",
       "anyOf": [
@@ -1327,78 +1310,6 @@
         "label",
         "tiles",
         "attribution"
-      ],
-      "additionalProperties": false
-    },
-    "PluginOption": {
-      "type": "object",
-      "properties": {
-        "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "$ref": "#/definitions/EnvValue"
-            }
-          ]
-        },
-        "settings": {
-          "type": "object",
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "array",
-                "items": {}
-              },
-              {
-                "type": "object",
-                "additionalProperties": {}
-              },
-              {
-                "$ref": "#/definitions/EnvValue"
-              }
-            ]
-          }
-        },
-        "roles": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "$ref": "#/definitions/EnvValue"
-                  }
-                ]
-              }
-            },
-            {
-              "$ref": "#/definitions/EnvValue"
-            }
-          ]
-        },
-        "beforeSignIn": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "url"
       ],
       "additionalProperties": false
     },
