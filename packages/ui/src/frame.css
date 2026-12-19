@@ -1,0 +1,13 @@
+/*
+ * A frame element's stylesheet for the app's components (`@protobase/ui/frame`): Tailwind's reset and the utilities of
+ * those components and the frame's own files, drawn with the app's theme and tokens, which the frame gets from the app
+ * and `connect` sets on its page. It stays in the frame's sandboxed page.
+ */
+@import "tailwindcss";
+@import "./theme.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./press.css";
+@source "./primitives";
+/* Its source here, its built module in the published package */
+@source "./record-view/field.{tsx,js}";
