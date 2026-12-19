@@ -1,11 +1,14 @@
+import { lazy, Suspense } from 'react'
 import type { ActionModel } from '@protobase/schema'
 import { Button, buttonClass } from '../../primitives/button'
 import { RouteLink } from '../../primitives/route-link'
-import { FlowDialog } from '../dialogs/flow-dialog'
 import { actionLink } from '../pages/action-link'
 import { useStackConditions } from '../pages/use-conditions'
 import { useAppAddress } from '../use-app-address'
 import { useShellFlow } from './use-shell-action'
+
+// Loaded with its first dialog, as a record's actions load it
+const FlowDialog = lazy(() => import('../dialogs/flow-dialog').then((module) => ({ default: module.FlowDialog })))
 
 type LinkAction = ActionModel & { run: Extract<ActionModel['run'], { kind: 'link' }> }
 
@@ -27,7 +30,11 @@ const ShellFlow = ({ action }: { action: ActionModel }) => {
         {action.label}
       </Button>
       {/* Its dialogs open on no record: they read their own inputs and reads, and what the calls before them answered */}
-      {flow.dialog && <FlowDialog action={action} label={action.label} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />}
+      {flow.dialog && (
+        <Suspense>
+          <FlowDialog action={action} label={action.label} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />
+        </Suspense>
+      )}
     </>
   )
 }
