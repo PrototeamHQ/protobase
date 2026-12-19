@@ -136,6 +136,7 @@ import { checkLiveReads } from './check-live-reads'
 import { checkPositionAfter } from './check-position-after'
 import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
+import { checkDragFunctions } from './view-drag-functions'
 import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
 import { checkListPages, withDefaultListPages } from './view-list-pages'
 import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
@@ -433,6 +434,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)
+  checkDragFunctions(viewModels, new Set(Object.keys(apiFunctions)))
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, pageCheck)
   for (const warning of checkAppShell(shellModel, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions: new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : []))) })) console.warn(warning)
   checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))

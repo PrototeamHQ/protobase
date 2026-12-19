@@ -1,6 +1,6 @@
 import { cardGridErrors, type CardGridModel } from './card-grid'
 import { fieldRefsIn, markFieldRefs } from './field-ref'
-import type { BlockElementModel, BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
+import type { BlockElementModel, BoardCallsModel, BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
 import type { Ref } from './refs'
 import type { ListColumn } from './view-columns'
 
@@ -125,8 +125,8 @@ export const displays = {
    * card of `d.cards` does, and opens the record. With the list's `drag: { board: true }`, dragging a card to another
    * column, or picking it up with Space and moving it with the arrow keys, saves the record with `by` set to that
    * column's value, as one update with its ETag, so the resource's access rules and `validate` decide, and a refusal
-   * puts the card back and says why; with `drag: { board: 'name' }` only between the columns the UI config's board drop
-   * of that name lists, each running its own write; with `drag: { rank: true }` a card moves within its column too. `by` must be
+   * puts the card back and says why; with `drag: { board: { calls } }` only between the columns it names, each drop
+   * calling that column's API function; with `drag: { rank: true }` a card moves within its column too. `by` must be
    * a filterable enum field. With `card`, a tree of layout blocks draws each card's content, as it does for `d.cards`.
    * Named `board` unless `name` says otherwise. See
    * [Boards](docs/website/src/content/docs/reference/ui-config.mdx#boards).
@@ -251,7 +251,17 @@ export const boardErrors = (display: Extract<ListDisplayModel, { kind: 'board' }
   if (!field) return []
   if (field.type !== 'enum') return [`"${display.by}" on ${model.name} is ${field.type}, not an enum, whose values are the board's columns`]
   if (!field.filterable) return [`"${display.by}" on ${model.name} is not filterable, and each column of the board filters by its value`]
-  return typeof drag === 'object' ? boardDragErrors(display.by, field.enumValues ?? [], drag, model) : []
+  if (typeof drag !== 'object') return []
+  if ('calls' in drag) return boardCallErrors(display.by, field.enumValues ?? [], drag)
+  return boardDragErrors(display.by, field.enumValues ?? [], drag, model)
+}
+
+// What keeps a `drag.board` of `calls` from moving the cards of a board by `by`, whose columns are `values`: a column it
+// names that `by` has no value for. The server checks that the functions exist.
+const boardCallErrors = (by: string, values: string[], { calls }: BoardCallsModel): string[] => {
+  const columns = Object.keys(calls)
+  if (columns.length === 0) return ['drag.board calls a function for no column: name at least one']
+  return columns.filter((value) => !values.includes(value)).map((value) => `drag.board calls a function for column "${value}", which is no value of "${by}"`)
 }
 
 // What keeps a `drag.board` of `set` and `columns` from moving the cards of a board by `by`, whose columns are `values`

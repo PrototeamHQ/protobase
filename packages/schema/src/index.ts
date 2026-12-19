@@ -30,6 +30,7 @@ export type {
   BadgeShape,
   ListModel,
   ListDragModel,
+  BoardCallsModel,
   BoardDragModel,
   CheckModel,
   PositionAfterModel,

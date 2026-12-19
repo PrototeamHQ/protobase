@@ -16,7 +16,7 @@ description: Show a list as cards, a map, a board, a calendar or a timeline, and
 - [Maps](/reference/ui-config/#maps): Records on a map with clustered counts, and a pin on the record page. Rough locations show as an area, and extra layers such as aerial photos can be switched on.
 - [Phone layout](/reference/ui-config/#list-displays): On phones a list opens as cards or as one row per record, with filters and sort in a sheet.
 - [Reordering by hand](/reference/ui-config/#reordering-by-hand): Records with their own order are reordered by dragging, by touch or by keyboard. Each drop saves at once, even when someone else changed the list elsewhere, and Undo puts it back; when the list changed where it was dropped, it reloads by itself.
-- [Drop rules](/reference/ui-config/#drop-rules): Rules for where a dragged record may land, such as never above a task it waits for.
+- [Drop rules](/reference/ui-config/#drop-rules): An API function says where a dragged record may land, such as never above a task it waits for.
 - [Ranked after dependencies](/reference/ui-config/#ranked-after-what-they-depend-on): Ranked records stay below the records they depend on while those are pending.
-- [Board drops](/reference/ui-config/#board-drops): Dropping a card on a board column can run your own write, such as creating an approval.
+- [Board drops](/reference/ui-config/#board-drops): Dropping a card on a board column can call an API function, such as one that creates an approval.
 - [Moving cards by another field](/reference/ui-config/#moving-cards-by-another-field): A board by a status the database computes can still take cards in the columns you name, saving another field the status follows, with a declared check's label when the database refuses.
