@@ -61,4 +61,10 @@ describe('create actions', () => {
     expect(() => a.create('x', { label: 'X', resource: '', values: {} })).toThrow('Action "x": it names no resource')
     expect(() => a.create('x', { label: 'X', resource: 'operations', values: { note: '{{@form.note}}' } })).toThrow('Action "x": "{{@form.note}}" names input "note", which it does not ask for')
   })
+
+  it('goes to the record it made with open, which does not run in bulk', () => {
+    expect(a.create('refresh', { label: 'Refresh', resource: 'operations', values: { kind: 'host.refresh' }, open: true }).run).toEqual({ kind: 'create', resource: 'operations', values: { kind: 'host.refresh' }, open: true })
+    expect(a.create('refresh', { label: 'Refresh', resource: 'operations', values: {}, open: false }).run).toEqual({ kind: 'create', resource: 'operations', values: {} })
+    expect(() => a.create('x', { label: 'X', resource: 'operations', values: {}, open: true, bulk: true })).toThrow('Action "x": "open" goes to the one record it made, so it does not run in bulk')
+  })
 })

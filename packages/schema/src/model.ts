@@ -1533,6 +1533,8 @@ export type ActionRun =
       resource: string
       /** The fields it is made with, by name: literals, `{{field}}` of the record, and `{{@form.<input>}}` answers. */
       values: Record<string, unknown>
+      /** Goes to the record it made, once made, instead of staying on this one. */
+      open?: boolean
     }
   | {
       /** Deletes the record, soft deleting when the resource does. */
