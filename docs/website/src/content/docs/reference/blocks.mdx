@@ -479,6 +479,25 @@ export default defineFunction({ roles: ['admin', 'support'] }, async (request, {
 
 The function reads records as the caller, so the picture shows only what they may see. A reader the function's `roles` or `capability` leave out gets the page without the block. So does a visitor without a token, unless the function is public, since only a public function takes a call without one. A client that draws no images, such as one that shows text only, shows `alt` in its place, or nothing without it; the admin app does the same when the function refuses, answers no image or one the browser cannot draw, also when a later request fails after an earlier one drew a picture. <gap>An Image cannot ask for a sharper picture on high-density screens because a scale in its query is not implemented.</gap>
 
+### Call
+
+The [call](/reference/calls/) of the record around it, with no component of the app's own: **Start call** while there is none, and "Call in progress · 2 · Join" while one goes on, live, as a [record's call mark](/reference/calls/#a-records-call) shows it. Start call and Join are links to the record's address that joins its call, `/{resource}/{key}?call=join`, and on that address the block shows the [call view](/reference/calls/#the-call-view) under the mark: the check of the microphone and camera, then the call. It needs a record around it, such as a record page's own.
+
+| Prop | |
+| --- | --- |
+| `function` | The API function whose socket admits the member, as in `functions/<function>.ts`; the server stops at startup when the app has no such function. Required. |
+| `query` | The socket's query parameters, their `{{path}}` slots filled from the record around it, such as `{ meeting: '{{id}}' }`. |
+| `names` | Names by the member the function admits them as, such as `{ caller: 'Caller' }`. |
+| `others` | The name of any other member. The signed-in person reads as their own name; without `others`, another member reads as the member itself, such as a user id. |
+
+```tsx
+<Show when="status != 'ended'">
+  <Call function="phone-call" query={{ phone_call: '{{id}}' }} names={{ caller: 'Caller' }} others="Staff member" />
+</Show>
+```
+
+A reader who may not call the function gets the page without the block. The call view fits a phone's width as a desktop's, its people stacked under a shared screen on a phone. In the [text form](/reference/layouts/#text-form) it reads as **Call** alone: a text cannot join a call, nor follow whether one goes on.
+
 ### Chart
 
 Counts, sums or averages of the records that match `filter`, per value of a field or per hour, day, week, month or year of a date field, in a card. It reads [`:aggregate`](/reference/api/#routes), so only what the user may see is counted, and the grouped field needs an index ([scan guard](/reference/api/#safety)).

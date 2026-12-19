@@ -174,8 +174,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A fixed picture is anyone's; a function's only for who may call it.
     case 'Image':
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
-    // A function read only for who may call it, with what draws its answer
+    // A function read only for who may call it, with what draws its answer, and a call only for who may join it
     case 'FunctionData':
+    case 'Call':
       return access.functions?.(String(node.props.function)) ? node : null
     case 'Link':
       return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
