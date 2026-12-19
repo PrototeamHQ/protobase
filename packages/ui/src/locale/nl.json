@@ -825,7 +825,10 @@
     "connectNoUrl": "De functie {function} gaf geen https:-adres om mee te verbinden.",
     "notConnected": "Niet verbonden",
     "connectedClosing": "Verbonden. Dit venster sluit nu.",
-    "defaultsNotRead": "Standaardwaarden niet gelezen"
+    "defaultsNotRead": "Standaardwaarden niet gelezen",
+    "created": "{count, plural, one {{noun} aangemaakt} other {# {collection} aangemaakt}}",
+    "open": "{title} openen",
+    "createdLinks": "Aangemaakt"
   },
   "app/delete": {
     "confirmTitle": "{title} verwijderen?",

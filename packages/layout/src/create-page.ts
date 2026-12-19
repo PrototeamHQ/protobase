@@ -49,7 +49,23 @@ export type FileInputProps = { name: string; function: string; label: Shown; hel
  */
 export type ConnectProps = { name: string; function: string; label: Shown; help?: Shown; query?: Query; children?: LayoutChildren }
 
+/**
+ * How many records the form makes at once, from 1 to `max`, the same answers each, in one transaction: `@form.<name>`
+ * reads the number, which is 1 while the input is hidden. With more than one, each text field `numbered` names ends in
+ * the record's number, `web-1`, `web-2`.
+ */
+export type CreateCountProps = { name: string; label: Shown; max: number; numbered?: string[]; help?: Shown }
+
+/**
+ * What the page shows once its records are made, in place of the form, instead of opening them: its children, in a
+ * record of the answers the form sent with what the server answered, so a password typed or made up for the person
+ * shows this one time, and a link to each record made. Leaving the page forgets it.
+ */
+export type CreatedProps = { title?: Shown; children?: LayoutChildren }
+
 export const CreatePage = defineBlock<CreatePageProps & Styled>('CreatePage', false)
+export const CreateCount = defineBlock<CreateCountProps & Styled>('CreateCount', false)
+export const Created = defineBlock<CreatedProps & Styled>('Created', false)
 export const FieldInput = defineBlock<FieldInputProps & Styled>('FieldInput', false)
 export const Section = defineBlock<SectionProps & Styled>('Section', false)
 export const Steps = defineBlock<StepsProps & Styled>('Steps', false)
@@ -57,8 +73,8 @@ export const Step = defineBlock<StepProps & Styled>('Step', false)
 export const FileInput = defineBlock<FileInputProps & Styled>('FileInput', false)
 export const Connect = defineBlock<ConnectProps & Styled>('Connect', false)
 
-/** The blocks only a create page takes: its root, its steps, and the inputs that fill it from elsewhere. */
-export const createPageOnlyTypes: ReadonlySet<string> = new Set(['CreatePage', 'Steps', 'Step', 'FileInput', 'Connect'])
+/** The blocks only a create page takes: its root, its steps, the inputs that fill it from elsewhere, how many it makes and what it shows once made. */
+export const createPageOnlyTypes: ReadonlySet<string> = new Set(['CreatePage', 'Steps', 'Step', 'FileInput', 'Connect', 'CreateCount', 'Created'])
 
 /** The blocks whose answer `@data.<name>` reads in a create page. */
 export const createPageDataTypes: ReadonlySet<string> = new Set(['FileInput', 'Connect', 'FunctionData'])

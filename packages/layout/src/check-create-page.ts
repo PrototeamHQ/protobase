@@ -13,6 +13,9 @@ import { label, mapTree, walkTree } from './walk'
 // starts, and served to each caller in `/meta` with what they may create: an empty `<CreatePage />`, or a view without a
 // tree of its own, gets the default form of the caller's own fields.
 
+// The most records one form makes at once, well within the writes one batch takes by default
+const mostAtOnce = 100
+
 const twice = (names: string[]) => [...new Set(names.filter((name, index) => names.indexOf(name) !== index))]
 
 /**
@@ -21,12 +24,40 @@ const twice = (names: string[]) => [...new Set(names.filter((name, index) => nam
  */
 export const createPageProblems = (tree: LayoutNode): string[] => {
   if (!isCreatePageTree(tree)) return [`the root element is <${tree.type}>, it must be <CreatePage>`]
-  const { inputs, data } = createFormNames(tree)
+  const { inputs, data, counts } = createFormNames(tree)
   return [
     ...structureProblems(tree, treeScope(tree), { create: true }),
     ...twice(inputs).map((name) => `two <FieldInput>s ask for "${name}"; @form.${name} reads one`),
     ...twice(data).map((name) => `two inputs or reads are named "${name}"; @data.${name} reads one`),
+    ...(counts.length > 1 ? ['a form holds one <CreateCount>, which says how many records it makes'] : []),
+    ...counts.filter((name) => inputs.includes(name)).map((name) => `<CreateCount name="${name}"> takes the name of a <FieldInput>'s field; @form.${name} reads one`),
+    ...createdProblems(tree),
   ]
+}
+
+// What the page shows once its records are made is one part of the form, directly in its root, which it replaces
+const createdProblems = (tree: LayoutNode) => {
+  const problems: string[] = []
+  let found = 0
+  walkTree(tree, (node, { path }) => {
+    if (node.custom || node.type !== 'Created') return
+    found += 1
+    if (!tree.children.includes(node)) problems.push(`${path}: <Created> sits directly in <CreatePage>, as the page it shows once the records are made`)
+  }, { path: label(tree), scope: treeScope(tree) })
+  return found > 1 ? [...problems, 'a form holds one <Created>, which shows once the records are made'] : problems
+}
+
+// How many records a form makes, and which fields carry their number, as its resource takes them
+const countProblems = (node: LayoutNode, path: string, model: ResourceModel, asked: readonly string[], most: number) => {
+  const { name, max, numbered = [] } = node.props as { name: string; max: number; numbered?: string[] }
+  const problems: string[] = []
+  if (Object.hasOwn(model.fields, name)) problems.push(`${path}: "${name}" is a field of ${model.name}; name how many apart from the fields`)
+  if (max < 2 || max > most) problems.push(`${path}: max is from 2 to ${most}, the most one form makes at once`)
+  for (const field of numbered) {
+    if (!asked.includes(field)) problems.push(`${path}: numbered names "${field}", which no <FieldInput> asks for`)
+    else if (model.fields[field]?.type !== 'text') problems.push(`${path}: numbered names "${field}", which is no text field to end in a number`)
+  }
+  return problems
 }
 
 /**
@@ -37,7 +68,9 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
   const model = input.models[view.resource]
   if (!model) return { problems: [`unknown resource "${view.resource}"`], warnings: [] }
   const problems: string[] = []
+  const asked = createFormNames(tree).inputs
   walkTree(tree, (node, { path }) => {
+    if (!node.custom && node.type === 'CreateCount') problems.push(...countProblems(node, path, model, asked, mostAtOnce))
     // A connection's mark goes into the address beside the fields' values, so it cannot share a field's name
     if (!node.custom && node.type === 'Connect' && Object.hasOwn(model.fields, String(node.props.name))) problems.push(`${path}: "${node.props.name}" is a field of ${model.name}; name the connection apart from the fields, as its mark goes into the address beside theirs`)
     if (node.custom || node.type !== 'FieldInput') return

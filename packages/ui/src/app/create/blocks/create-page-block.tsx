@@ -17,7 +17,7 @@ export const CreatePageBlock = ({ node, children }: BlockProps) => {
   const session = useCreateSession()
   if (!session) return <Problem>{text('outsideCreate', { type: 'CreatePage' })}</Problem>
   const { title, submit } = propsOf<CreatePageProps>(node)
-  const { resource: _resource, values: _values, defaultsFailure, ...frame } = session
+  const { resource: _resource, values: _values, defaultsFailure, count: _count, ...frame } = session
   return (
     <CreateFormFrame {...frame} {...(shown(title) !== undefined && { title: shown(title) })} {...(shown(submit) !== undefined && { submit: shown(submit) })}>
       {defaultsFailure !== undefined && (
