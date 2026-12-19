@@ -12,6 +12,7 @@ import { FocusPanelBlock } from './blocks/focus/focus-panel'
 import { FocusSlotBlock } from './blocks/focus/focus-slot'
 import { InPlaceFormBlock } from './blocks/in-place-form'
 import { SearchPickerBlock } from './blocks/search-picker'
+import { ShownFileBlock } from './blocks/shown-file/shown-file'
 import { BannerBlock } from './blocks/banner'
 import { CodeBlockBlock, CopyButtonBlock } from './blocks/copy-blocks'
 import { MenuBlock } from './blocks/menu'
@@ -104,6 +105,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   FocusNotice: FocusNoticeBlock,
   FocusPanel: FocusPanelBlock,
   SearchPicker: SearchPickerBlock,
+  ShownFile: ShownFileBlock,
   InPlaceForm: InPlaceFormBlock,
   Call: CallBlock,
   CodeBlock: CodeBlockBlock,

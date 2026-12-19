@@ -13,6 +13,7 @@ import { ActionPrompt, asksFirst } from '../action-prompt'
 import type { FlowAnswers } from '../../dialogs/flow-steps'
 import { useLayoutList } from '../layout-list'
 import { useLayoutRecord } from '../record-scope'
+import { useActionRan } from '../action-ran'
 import { useRunAction } from '../use-run-action'
 import { propsOf, type BlockProps } from './block-props'
 import { ListActionButton } from './list-action'
@@ -31,9 +32,13 @@ import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
 export const ActionButton = ({ name, resource, label, variant, title, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   const values = useValueScope()
+  const heard = useActionRan()
   const menu = useMenuItems()
   const app = useAppAddress()
-  const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => onRun?.(label ?? ran.label))
+  const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => {
+    heard?.(ran, resource === undefined || resource === scope?.model.name ? scope : undefined)
+    onRun?.(label ?? ran.label)
+  })
   // The action it asks for, kept while its dialog is open: a flow's own leading call may hide its button
   const [asking, setAsking] = useState<ActionModel>()
   // What a flow's calls before its dialog answered, which its later steps read

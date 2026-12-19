@@ -62,10 +62,16 @@ export const FileViewerPage = ({ model, record, viewed, back }: FileViewerPagePr
         </h1>
         <DownloadLink file={file} />
       </div>
-      <div className="flex-1">{viewer ? <ViewerWithSiblings model={model} record={record} file={file} viewer={viewer} /> : <NoPreview file={file} />}</div>
+      <div className="flex-1">
+        <ViewedFileBody model={model} record={record} viewed={viewed} />
+      </div>
     </div>
   )
 }
+
+/** A record's file in the viewer for its media type, with its siblings once read; its download where it has none or the viewer throws. */
+export const ViewedFileBody = ({ model, record, viewed }: { model: ResourceModel; record: Record<string, unknown>; viewed: ViewedField }) =>
+  viewed.viewer ? <ViewerWithSiblings model={model} record={record} file={viewed.file} viewer={viewed.viewer} /> : <NoPreview file={viewed.file} />
 
 const ViewerWithSiblings = ({ model, record, file, viewer }: { model: ResourceModel; record: Record<string, unknown>; file: ViewedFile; viewer: FileViewer }) => {
   const { siblings, ready } = useSiblingFiles(model, record, file)
