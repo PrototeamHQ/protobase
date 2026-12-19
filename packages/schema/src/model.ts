@@ -884,14 +884,16 @@ export type ListDragModel = {
   rank?: boolean
   /**
    * Moving a board's card to another column: `true` saves its record with that column's value; a `BoardDragModel` saves
-   * that value in another field, or lets only some columns take a card; the name of a board drop in the UI config's
-   * `boardDrops` lets cards move only between the columns it names, each drop running its write. The last two work when
-   * the board's field is read-only, such as one the database computes.
+   * that value in another field, or lets only some columns take a card; a `BoardCallsModel` lets cards move only between
+   * the columns it names, each drop calling its API function. The last two work when the board's field is read-only,
+   * such as one the database computes.
    */
-  board?: boolean | string | BoardDragModel
+  board?: boolean | BoardDragModel | BoardCallsModel
   /**
-   * Where the table's rows may land when re-ranked: the name of a drop rule in the UI config's `dropRules`. A drop where
-   * it refuses lands in the first place below that it allows, with a warning saying why.
+   * Where the table's rows may land when re-ranked: the name of an API function, which a drop calls with the record's
+   * key, the keys of the list in its order and the place it was dropped at, and which answers the place it may land at,
+   * with why when that is another. See
+   * [Drop rules](docs/website/src/content/docs/reference/ui-config.mdx#drop-rules).
    */
   rule?: string
 }
@@ -908,6 +910,15 @@ export type BoardDragModel = {
   /** The values of the columns a card moves from and to; every column when omitted. A card in another column stays in it. */
   columns?: string[]
 }
+
+/**
+ * Which columns of a board take a card and what a drop there does, as `drag: { board: { calls } }`: by each column's
+ * value, the API function a drop on it calls with the record's key and the column's value, such as one that creates a
+ * record of a related resource when `by` is computed from them, and the one its **Undo** calls. The record is then read
+ * again and the card lands in the column its `by` value now puts it in. See
+ * [Board drops](docs/website/src/content/docs/reference/ui-config.mdx#board-drops).
+ */
+export type BoardCallsModel = { calls: Record<string, { call: string; undo?: string }> }
 
 /**
  * A list column of the records of another resource that point at each row, directly or through a join resource, as a

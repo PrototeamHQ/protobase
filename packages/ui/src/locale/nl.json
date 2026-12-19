@@ -899,7 +899,6 @@
     "noValue": "Geen <lower>{label}</lower>",
     "somethingWrong": "Er ging iets mis",
     "showMore": "Meer tonen",
-    "noDrop": "Er is geen bordactie geregistreerd als {drop}. Geef die in boardDrops in protobase.ui.tsx, of laad de plug-in die haar levert.",
     "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "pickedUp": "{title} opgepakt.",
     "isOver": "{title} is boven {over}.",
@@ -1525,8 +1524,7 @@
     "notMoved": "Op zijn plaats gelaten",
     "notSaved": "{title} is niet verplaatst",
     "orderChangedThere": "De volgorde is veranderd waar je hem neerzette. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde: verplaats hem opnieuw als je hem daar nog wilt hebben.",
-    "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde.",
-    "noRule": "Er is geen sleepregel geregistreerd als {rule}. Geef die in dropRules in protobase.ui.tsx, of laad de plug-in die haar levert."
+    "orderChangedSince": "De volgorde is intussen veranderd. {place, select, board {Het bord} other {De lijst}} toont nu de huidige volgorde."
   },
   "app/history": {
     "create": "maakte dit",
