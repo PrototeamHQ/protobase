@@ -133,6 +133,7 @@ import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
 import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
 import { checkListPages, withDefaultListPages } from './view-list-pages'
+import { withDefaultRecordPages } from './view-record-pages'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
@@ -368,7 +369,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     dialogOpeners(declaredViews),
   )
   const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: expandedViews, documents: documentModels } = expanded
-  const viewModels = withDefaultListPages(withDefaultCardTrees(expandedViews, registryModels))
+  const viewModels = withDefaultRecordPages(withDefaultListPages(withDefaultCardTrees(expandedViews, registryModels)))
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))

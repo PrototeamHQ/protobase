@@ -863,6 +863,26 @@ The blocks a [list page](/reference/ui-config/#the-list-page) is drawn with. Eac
 | `ListTable` | The list's table, whichever display the address picks. |
 | `ListCards` | The view's first cards display, whichever display the address picks; nothing when the view has none. |
 
+## Record pages
+
+### Record page blocks
+
+The blocks a [record page](/reference/ui-config/#the-record-page-as-a-tree) is drawn with. Each draws only inside a `RecordPage`, from the record, its form and the view's config, and adapts itself to a phone; the server refuses them anywhere else.
+
+| Block | |
+| --- | --- |
+| `RecordPage` | The root: the record and its form, its children one under another in the page's width (see [Page width](/reference/ui-config/#page-width)), and on a phone the bar with the form's Save and Cancel. With no children it draws the default page. |
+| `RecordTitle` | The record's title and its [title badge](/reference/ui-config/#read-only-values-and-a-title-badge). |
+| `RecordNotices` | What the form says about itself: a save that failed, the record's lines that someone else changed, and changes kept from before. |
+| `RecordColumns` | The main column and the sidebar beside it on a wider screen, one under the other on a phone. |
+| `RecordMain` | The main column: the view's record items, `.layout(...)`, with its tabs; the record's fields in one section when the view has none. |
+| `RecordSidebar` | The column beside the main one, which stays in view while the page scrolls. |
+| `SaveControls` | Save and Cancel while the form shows, on a wider screen. |
+| `RecordActions` | The record's actions the caller may use: Edit, Delete and the view's own, a menu on a phone. |
+| `RecordSummary` | The Summary card of the `l.sidebar` items' fields, with the sidebar's maps and components in their places. |
+| `Timestamps` | When the record was created and last changed, but for what the Summary shows already. |
+| `IncomingRecords` | How many records of each resource point at this one, each linking to them. |
+
 ## Accounts
 
 ### Users

@@ -682,6 +682,29 @@ Without a layout the record page shows one section with every field the user may
 
 A record opened from a list, by its row or its card, shows the fields the list loaded at once, with placeholders for the others, and takes input once the whole record has loaded; actions, custom components, maps and galleries wait for it. What the page shows is read again whenever the browser tab or window regains focus, as are the lists, unless the record has unsaved changes, which keep the version they were made to.
 
+### The record page as a tree
+
+The standard record page is a tree of the [record page blocks](/reference/blocks/#record-page-blocks) under a `RecordPage` root, which holds the record, its form while it is edited and the actions on it. Each block draws its part from that state and from the view's config, so `RecordMain` draws the view's `.layout(...)` and `RecordActions` the actions the caller may use. The default page is the title, the form's notices, then the main column beside the sidebar:
+
+```tsx
+<RecordPage>
+  <RecordTitle />
+  <RecordNotices />
+  <RecordColumns>
+    <RecordMain />
+    <RecordSidebar>
+      <SaveControls />
+      <RecordActions />
+      <RecordSummary />
+      <Timestamps />
+      <IncomingRecords />
+    </RecordSidebar>
+  </RecordColumns>
+</RecordPage>
+```
+
+The server makes it once as it starts and serves it in `/api/meta` as the view's `recordPage`, so every client draws the record page from it. `defaultRecordPage()` from `@protobase/layout` gives it.
+
 ### Page width
 
 The record page sits in a centred column about 1100px wide. `.recordWidth('full')` makes it fill the content pane beside the sidebar instead, with the sidebar cards still on the right, for a record with wide sections or related tables, and makes its create form as wide; `'column'` is the default. On a phone both look the same.

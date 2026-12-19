@@ -351,6 +351,8 @@ const viewShape = (
     forms: s.map<FormModel[]>(() => undefined),
     // Its blocks name no field: each draws the pruned view's own config
     listPage: s.data,
+    // Its blocks name no field either; its main column draws the pruned layout
+    recordPage: s.data,
     lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted), filters: s.list(widgetShape), chart })),
   })
 }

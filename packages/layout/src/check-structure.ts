@@ -2,6 +2,7 @@ import { appHrefError, parseTemplatePath, templatePlaceholders } from '@protobas
 import { blockSpecs, propProblems } from './block-specs'
 import { cardBlockFields, cardBlockTypes } from './card-blocks'
 import { listPageBlockTypes } from './list-page-blocks'
+import { recordPageBlockTypes } from './record-page-blocks'
 import { parseCondition } from './condition'
 import { sampleSlots } from './filter-slots'
 import type { LayoutChild, LayoutNode } from './node'
@@ -196,6 +197,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
     if (!card && cardBlockTypes.has(node.type)) report(`<${node.type}> draws only in a card's tree: d.cards(fields, { card: <tree> })`)
     if (listPageBlockTypes.has(node.type)) report(`<${node.type}> draws only in a list page's tree`)
+    if (recordPageBlockTypes.has(node.type)) report(`<${node.type}> draws only in a record page's tree`)
     blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
   return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]

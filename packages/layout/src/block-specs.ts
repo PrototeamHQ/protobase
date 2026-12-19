@@ -192,6 +192,18 @@ const specs: Record<string, BlockSpec> = {
   ListDisplay: { children: false, props: {} },
   ListTable: { children: false, props: {} },
   ListCards: { children: false, props: {} },
+  // A record page's own: its root, which holds the record and its form, and the parts of the page that draw from it
+  RecordPage: { children: true, props: {} },
+  RecordTitle: { children: false, props: {} },
+  RecordNotices: { children: false, props: {} },
+  RecordColumns: { children: true, props: {} },
+  RecordMain: { children: true, props: {} },
+  RecordSidebar: { children: true, props: {} },
+  SaveControls: { children: false, props: {} },
+  RecordActions: { children: false, props: {} },
+  RecordSummary: { children: false, props: {} },
+  Timestamps: { children: false, props: {} },
+  IncomingRecords: { children: false, props: {} },
   // An email's own: its root, which the template gives, a button that opens a full address, and a rule
   Email: { children: true, props: {} },
   Button: { children: true, props: { href: required('text') } },

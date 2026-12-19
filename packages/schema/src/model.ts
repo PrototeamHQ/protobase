@@ -1897,6 +1897,11 @@ export type ViewModel = {
    * the default page (`defaultListPage`) for a view without one, so each client draws `/<resource>` from /meta.
    */
   listPage?: BlockElementModel
+  /**
+   * The tree of layout blocks its standard record page draws: a `RecordPage` root and the record page's blocks inside
+   * it. The server serves the default page (`defaultRecordPage`) for a view without one.
+   */
+  recordPage?: BlockElementModel
 }
 
 /**
