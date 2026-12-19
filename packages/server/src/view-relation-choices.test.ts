@@ -6,7 +6,7 @@ import type { Registry } from './registry'
 const hosts = resource('hosts').table('hosts').fields({ id: f.integer(), name: f.text() }).primaryKey((r) => r.id)
 const networks = resource('networks')
   .table('networks')
-  .fields({ id: f.integer(), host_id: f.relation('hosts').filterable(), for_vms: f.boolean().filterable(), is_default: f.boolean().sortable(), note: f.text() })
+  .fields({ id: f.integer(), host_id: f.relation('hosts').filterable(), for_vms: f.boolean().filterable(), is_default: f.boolean().sortable(), note: f.text(), secret: f.text().sensitive() })
   .primaryKey((r) => r.id)
 const vms = resource('vms').table('vms').fields({ id: f.integer(), host_id: f.relation('hosts'), network_id: f.relation('networks'), name: f.text() }).primaryKey((r) => r.id)
 
@@ -34,5 +34,11 @@ describe('relation choices', () => {
       'choices of "network_id": "{{host_id}}" is no form value; choices read the form as {{@form.<field>}}',
     )
     expect(() => checkViews(registry, [chosen((r) => ({ network_id: r.network_id.choices({ filter: 'host_id = {{@form.rack_id}}' }) }))])).toThrow('choices of "network_id": "{{@form.rack_id}}" names no field of vms')
+  })
+
+  it('takes a detail line of fields the target has, and none it keeps sensitive', () => {
+    expect(() => checkViews(registry, [chosen((r) => ({ network_id: r.network_id.choices({ detail: ['is_default', 'note'] }) }))])).not.toThrow()
+    expect(() => checkViews(registry, [chosen((r) => ({ network_id: r.network_id.choices({ detail: ['bridge'] }) }))])).toThrow('choices of "network_id": detail names field "bridge", which networks does not have')
+    expect(() => checkViews(registry, [chosen((r) => ({ network_id: r.network_id.choices({ detail: ['secret'] }) }))])).toThrow('choices of "network_id": detail names sensitive field "secret", which a list never carries')
   })
 })
