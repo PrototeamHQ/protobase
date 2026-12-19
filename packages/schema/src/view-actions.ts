@@ -9,10 +9,12 @@ import type { ActionInputModel, ActionModel, AppAddress, FlowStep } from './mode
 /**
  * A button's label, icon and question, and the records it applies to: `when`, an AIP-160 condition over the record's own
  * fields such as `status = 'running'`, leaves the button out on a record it does not hold for, or with
- * `otherwise: 'disable'` shows it disabled with `reason`. `variant: 'danger'` draws it in red.
+ * `otherwise: 'disable'` shows it disabled with `reason`. `confirmWhen`, a condition of the same kind, asks `confirm`
+ * only on a record where it holds, such as the approval that decides what it belongs to. `variant: 'danger'` draws it
+ * in red.
  * @inline
  */
-type ActionOptions = { label: string; icon?: string; confirm?: string; when?: string; otherwise?: 'hide' | 'disable'; reason?: string; variant?: 'danger' }
+type ActionOptions = { label: string; icon?: string; confirm?: string; confirmWhen?: string; when?: string; otherwise?: 'hide' | 'disable'; reason?: string; variant?: 'danger' }
 
 /** What is wrong with an action's `when`, `otherwise` and `reason`: a fallback needs a condition, and a disabled button says why. */
 export const actionConditionError = (o: Pick<ActionOptions, 'when' | 'otherwise' | 'reason'>) => {
@@ -23,7 +25,7 @@ export const actionConditionError = (o: Pick<ActionOptions, 'when' | 'otherwise'
 }
 
 const named = (name: string, o: ActionOptions & { bulk?: boolean }): Omit<ActionModel, 'run'> => {
-  const error = actionConditionError(o)
+  const error = actionConditionError(o) ?? (o.confirmWhen !== undefined && o.confirm === undefined ? '"confirmWhen" needs the "confirm" it asks' : undefined)
   if (error) throw new Error(`Action "${name}": ${error}`)
   return {
     name,
@@ -31,6 +33,7 @@ const named = (name: string, o: ActionOptions & { bulk?: boolean }): Omit<Action
     bulk: o.bulk ?? false,
     ...(o.icon !== undefined && { icon: o.icon }),
     ...(o.confirm !== undefined && { confirm: o.confirm }),
+    ...(o.confirmWhen !== undefined && { confirmWhen: o.confirmWhen }),
     ...(o.when !== undefined && { when: o.when }),
     ...(o.otherwise === 'disable' && { otherwise: o.otherwise, reason: o.reason }),
     ...(o.variant !== undefined && { variant: o.variant }),
@@ -90,13 +93,18 @@ export const actions = {
    * type, and is left out when it has none:
    * `a.create('start', { label: 'Start', resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', host_id: '{{host_id}}' } })`.
    * It shows only to someone who may create such a record with every field it sets.
+   * With `open: true`, the person goes to the record it made, once made, such as the operation that carries the request out.
    * With `bulk`, the list offers it for the selected rows too, asks its inputs once, and creates one record for each it applies to.
    */
-  create: (name: string, o: ActionOptions & InputsOption & { resource: string; values: Record<string, unknown>; bulk?: boolean }): ActionModel => {
+  create: (name: string, o: ActionOptions & InputsOption & { resource: string; values: Record<string, unknown>; open?: boolean; bulk?: boolean }): ActionModel => {
     const built = builtInputs(name, o.inputs)
-    const errors = [...(o.resource === '' ? ['it names no resource'] : []), ...createValueErrors(o.values, built.inputs)]
+    const errors = [
+      ...(o.resource === '' ? ['it names no resource'] : []),
+      ...createValueErrors(o.values, built.inputs),
+      ...(o.open && o.bulk ? ['"open" goes to the one record it made, so it does not run in bulk'] : []),
+    ]
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
-    return { ...named(name, o), ...built, run: { kind: 'create', resource: o.resource, values: structuredClone(o.values) } }
+    return { ...named(name, o), ...built, run: { kind: 'create', resource: o.resource, values: structuredClone(o.values), ...(o.open && { open: true }) } }
   },
   /**
    * Opens the record's `document` (`document()` in the config), such as an invoice's PDF, in the viewer the app has for

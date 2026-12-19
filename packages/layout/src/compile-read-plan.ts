@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { isScopeField } from './check-condition'
+import { shownFileFields } from './shown-file'
 import { isLayoutNode, type LayoutChild, type LayoutNode, type LayoutValue } from './node'
 import { blockDrafts, type BlockDrafts } from './plan-block'
 import { finalRead, reads, type Draft, type PlanContext, type Rows } from './plan-draft'
@@ -29,7 +30,7 @@ const elementsOf = (value: LayoutValue): LayoutNode[] => {
 
 // The read holding the record an element pushes: its own, the row its `select` chose, or one of the list around it
 const pushedRead = (node: LayoutNode, made: BlockDrafts, scope: Scope, list: Draft | undefined) => {
-  if (node.type === 'RecordRepeater') return scope.list?.items ? undefined : list
+  if (node.type === 'RecordRepeater' || node.type === 'ShownFile') return scope.list?.items ? undefined : list
   return made.chosen ?? made.own
 }
 
@@ -88,6 +89,8 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: Re
     readScopeFields(node, scope, rows, context)
     countsOf(node, scope, pointer)
     drawList(node, list)
+    // A shown file reads its file, name, detail and what `next` compares from the list's records
+    if (list?.fields) for (const name of shownFileFields(node)) list.fields.add(name)
     drawNotes(node, list)
     const nearest = rows.at(-1)
     // An Action in a list runs on each of its records, so the list's read asks for their ETags

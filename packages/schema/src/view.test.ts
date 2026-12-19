@@ -454,6 +454,13 @@ describe('view builder', () => {
     expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ orderBy: '' }) }))).toThrow(`Field "title": choices() needs an orderBy that is not empty`)
   })
 
+  it("carries the fields of a relation's choices' detail line, and refuses one that names none", () => {
+    const detailed = view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: ['kind', 'bridge'] }) })).toModel()
+    expect(detailed.fields).toEqual({ title: { choices: { detail: ['kind', 'bridge'] } } })
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: [] }) }))).toThrow('Field "title": choices() needs detail to name at least one field, each by name')
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ detail: [' '] }) }))).toThrow('Field "title": choices() needs detail to name at least one field, each by name')
+  })
+
   it('carries markdown as a field hint', () => {
     const hinted = view<typeof article>('article').fields((r) => ({ title: r.title.markdown() })).toModel()
     expect(hinted.fields).toEqual({ title: { markdown: true } })

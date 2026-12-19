@@ -27,6 +27,8 @@ type ActionPromptProps = {
   records?: Array<Record<string, unknown>>
   /** Their titles, which a dialog for several names. */
   names?: string[]
+  /** What its inputs' drafts are kept under, such as the action and its record. */
+  draftKey?: string
   /** The record a flow's dialogs open on. */
   scope?: LayoutRecord
   /** What a flow's calls before its first dialog answered. */
@@ -43,7 +45,7 @@ type ActionPromptProps = {
 }
 
 /** The dialog an action that asks first opens: a flow's dialogs, its inputs, or else its question. */
-export const ActionPrompt = ({ action, label, title, danger, records, names, scope, led, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
+export const ActionPrompt = ({ action, label, title, danger, records, names, draftKey, scope, led, onCancel, onConfirm, onSubmit, onFlow, onDone }: ActionPromptProps) => {
   const { inputs } = action
   if (opensDialog(action) && onFlow)
     return (
@@ -51,6 +53,6 @@ export const ActionPrompt = ({ action, label, title, danger, records, names, sco
         <FlowDialog action={action} label={label} danger={danger} scope={scope} {...(led && { led })} onCancel={onCancel} onCalls={onFlow} onDone={onDone ?? onCancel} />
       </Suspense>
     )
-  if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} {...(title !== undefined && { title })} danger={danger} records={records} names={names} onCancel={onCancel} onSubmit={onSubmit} />
+  if (inputs?.length) return <ActionInputsDialog action={{ ...action, inputs }} label={label} {...(title !== undefined && { title })} danger={danger} records={records} names={names} {...(draftKey !== undefined && { draftKey })} onCancel={onCancel} onSubmit={onSubmit} />
   return <ConfirmAction action={action} label={label} {...(title !== undefined && { title })} danger={danger} onCancel={onCancel} onConfirm={onConfirm} />
 }

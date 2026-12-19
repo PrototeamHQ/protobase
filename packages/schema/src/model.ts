@@ -370,6 +370,8 @@ export type AppAddress =
       run?: string
       /** The panel a focus page opens with, by a name its surface knows (`?panel=`). */
       panel?: string
+      /** The related record whose file a focus page's surface shows, by its key (`?item=`). */
+      item?: string
       /** The message whose thread a conversation page opens beside it, by its key (`?thread=`). */
       thread?: string
       /**
@@ -424,6 +426,12 @@ export type RelationChoicesModel = {
   filter?: string
   /** The order it offers them in, such as `is_default desc, name`; the picker's own when omitted. */
   orderBy?: string
+  /**
+   * Fields of the records it offers, shown in a line under each one's name, as those records' view shows them and
+   * joined by ` · `, such as `['kind', 'bridge', 'address']`: an empty value is left out, and a true/false field shows its
+   * label while it is true.
+   */
+  detail?: string[]
 }
 
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
@@ -493,6 +501,8 @@ export type FieldViewModel = {
    * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
    */
   frame?: BlockElementModel
+  /** The media types a file field's frame opens; files of others open in the viewer for their type. Every type without it. */
+  frameTypes?: string[]
 }
 
 /**
@@ -1507,6 +1517,8 @@ export type ActionRun =
       resource: string
       /** The fields it is made with, by name: literals, `{{field}}` of the record, and `{{@form.<input>}}` answers. */
       values: Record<string, unknown>
+      /** Goes to the record it made, once made, instead of staying on this one. */
+      open?: boolean
     }
   | {
       /** Deletes the record, soft deleting when the resource does. */
@@ -1595,6 +1607,8 @@ export type ActionModel = {
   icon?: string
   /** The question the button asks before it runs the action. */
   confirm?: string
+  /** An AIP-160 condition over the record: the button asks `confirm` only on a record where it holds. */
+  confirmWhen?: string
   /** Whether the action is offered for the rows selected in the list, running on each it applies to (`bulk`). */
   bulk: boolean
   /**
@@ -1657,8 +1671,13 @@ export type ActionInputModel = {
   resource?: string
   /** A checklist's boxes, the same for every record. */
   items?: string[]
-  /** The JSON field of the record that holds a checklist's boxes, as a list of texts, so each record brings its own. */
+  /**
+   * The JSON field of the record that holds a checklist's boxes, as a list of texts, so each record brings its own; for a
+   * text, the field of the record whose value it starts with, such as the note saved last time.
+   */
   from?: string
+  /** A text's draft, kept for the browser tab while the dialog is closed and opened again on the record, until the action ran. */
+  draft?: true
 }
 
 /** The colour of a status dot in the sidebar. */

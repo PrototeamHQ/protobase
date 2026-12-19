@@ -63,6 +63,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
       label={asking.label}
       danger={isDanger(asking)}
       records={[stored.record]}
+      draftKey={`${model.name}:${JSON.stringify(recordKey)}:${asking.name}`}
       scope={scope}
       {...(led && { led })}
       onCancel={() => setAsking(undefined)}

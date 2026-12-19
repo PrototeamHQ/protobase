@@ -29,6 +29,7 @@ const vmsView = view<typeof vms>('vms')
   .layout((r) => [l.section('VM', [r.name, r.status]), l.related('Operations', { resource: 'operations', field: 'vm_id', columns: ['kind', 'note'] })])
   .actions((a) => [
     a.create('start', { label: 'Start', icon: 'play', when: "status = 'stopped'", resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', host_id: '{{host_id}}' }, bulk: true }),
+    a.create('restart', { label: 'Restart', icon: 'restart', when: "status = 'running'", resource: 'operations', values: { kind: 'vm.restart', vm_id: '{{id}}', host_id: '{{host_id}}' }, open: true }),
     a.create('note', { label: 'Add note', resource: 'operations', inputs: (i) => [i.text('note', { label: 'Note' })], values: { kind: 'vm.note', vm_id: '{{id}}', host_id: '{{host_id}}', note: '{{@form.note}}' } }),
   ])
 
@@ -82,6 +83,19 @@ export const AsksItsInputs: StoryObj = {
     expect(await canvas.findByText('Add note: done')).toBeInTheDocument()
     const list = await related(canvasElement)
     await waitFor(() => expect(list.getByText('Disk swapped')).toBeInTheDocument())
+  },
+}
+
+export const OpensWhatItMade: StoryObj = {
+  tags: ['play'],
+  render: () => <Vms url="/vms/1" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Restart' }))
+    expect(await canvas.findByText('Restart: done')).toBeInTheDocument()
+    // The operation's own page opens, which has no operations list of its own
+    expect(await canvas.findByRole('heading', { name: 'vm.restart' })).toBeInTheDocument()
+    expect(canvas.queryByRole('heading', { name: 'Operations' })).toBeNull()
   },
 }
 

@@ -16,6 +16,7 @@ import { relatedColumnErrors } from './view-related-column'
 import { editableErrors } from './view-editable'
 import { actionWhenErrors, actionWhenFields } from './view-action-when'
 import { createActionErrors } from './view-create-action'
+import { updateNowErrors } from './view-update-now'
 import { iconFormatErrors } from './view-icon-format'
 import { relationChoicesErrors } from './view-relation-choices'
 
@@ -44,7 +45,7 @@ const sensitiveErrors = (view: ViewModel, model: ResourceModel) => {
     ['a map', layoutItems(view.layout).flatMap((item) => (item.kind === 'map' ? [item.latitude, item.longitude] : []))],
     ['a gallery', layoutItems(view.layout).flatMap((item) => (item.kind === 'gallery' && item.image !== undefined ? [item.image] : []))],
     ['the recent records', view.nav?.recent?.status === undefined ? [] : [view.nav.recent.status]],
-    ['an action', view.actions.flatMap((action) => [...actionFields(action.run), ...actionWhenFields(action.when), ...(action.inputs ?? []).flatMap((input) => input.from ?? [])])],
+    ['an action', view.actions.flatMap((action) => [...actionFields(action.run), ...actionWhenFields(action.when), ...actionWhenFields(action.confirmWhen), ...(action.inputs ?? []).flatMap((input) => input.from ?? [])])],
   ]
   return uses.flatMap(([place, names]) => [...new Set(names.filter(sensitive))].map((name) => `sensitive field "${name}" cannot be in ${place}`))
 }
@@ -158,6 +159,7 @@ const aiActionErrors = (view: ViewModel, model: ResourceModel) =>
 const checklistFromError = (input: ActionInputModel, model: ResourceModel) => {
   if (input.from === undefined) return []
   const field = model.fields[input.from]
+  if (input.kind === 'text') return field ? [] : [`input "${input.name}" starts from field "${input.from}", which ${model.name} does not have`]
   if (!field) return [`input "${input.name}" takes its boxes from field "${input.from}", which ${model.name} does not have`]
   return field.type === 'json' ? [] : [`input "${input.name}" takes its boxes from field "${input.from}", which is no JSON field`]
 }
@@ -306,7 +308,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

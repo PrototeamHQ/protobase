@@ -40,7 +40,7 @@ export const repairsView = view<typeof repairs>('repairs')
 | `.fields((r) => ({ name: r.name.label(...) }))` | Hints per field, below. Calls add up. |
 | `.help(text)` | A line under the list's title. |
 | `.nav({ group, order, hidden, recent, tenant })` | Where the resource sits in the sidebar, its [recent-record group](/reference/sidebar/#recent-records), and with `tenant: 'current'` that it opens on [the current organization](/reference/sidebar/#the-current-organization). |
-| `.choices({ filter?, orderBy? })` | The records a relation's picker offers in forms: those an AIP-160 `filter` over the resource it points at matches, in `orderBy`'s order, its `{{@form.<field>}}` slots reading the form. See [Relation choices](#relation-choices). |
+| `.choices({ filter?, orderBy?, detail? })` | The records a relation's picker offers in forms: those an AIP-160 `filter` over the resource it points at matches, in `orderBy`'s order, its `{{@form.<field>}}` slots reading the form, with a line of their `detail` fields under each. See [Relation choices](#relation-choices). |
 | `.icon(name)` | The resource's icon in the sidebar, bottom bar and user menu; a table icon without one. See [Sidebar icons](/reference/sidebar/#sidebar-icons). |
 | `.listOf((r) => r.listing_id)` | The list page shows the records this relation points at instead of the resource's own rows, such as the listings among a member's favorites. See [Favorites](#favorites). |
 | `.signIn({ title, description, benefits?, icon?, signUp? })` | What a visitor who is not signed in is told about the resource, in place of its list and by a card's favorite button. See [Sign-in prompts](#sign-in-prompts). |
@@ -125,6 +125,14 @@ view<typeof vms>('vms').fields((r) => ({
 ```
 
 A `{{@form.<field>}}` slot reads the value the form holds for a field of the record being edited or created, as it is typed or picked, so the choices follow it: change the host and the picker offers that host's networks. While a value it reads is empty, the picker offers none. It narrows the picker on the record page, on the create form, in a page's `ModalForm` and in [record lines](#record-lines), where a slot reads the line's own fields. The filter and the order read only filterable and sortable fields, so they are always served by an index, and a slot names a field of the resource; the server checks both when it starts. The choices narrow what the picker offers, not what the API takes: a write of another record the writer may see is accepted, so a rule the data must keep belongs in a [check](/reference/data-config/#checks-the-database-makes) or a hook.
+
+`detail` names fields of the records offered that show in a smaller line under each one's name, so the person can tell similar records apart before picking, such as a network's kind, bridge and address and whether it is the default. Each shows as that resource's view shows it, an enum value by its label, a size by its `bytes` format, joined by ` · `; an empty value is left out, and a true/false field shows its label while it is true. The person picks by name: the box shows the name alone afterwards. The detail fields are read with the choices, in the same list request, and the server checks that the resource has them and keeps none of them sensitive; a field the reader may not read is left out of their line.
+
+```ts
+network_id: r.network_id.choices({ filter: 'host_id = {{@form.host_id}} AND for_vms = true', orderBy: 'is_default desc, name', detail: ['is_default', 'kind', 'bridge', 'address'] }),
+```
+
+<StoryFrame id="create-relation-picker--choices-show-a-detail-line" title="Each network shows its kind and bridge under its name" height={320} />
 
 ### JSON fields and link text
 
@@ -504,7 +512,7 @@ The whole card stays one link to its record: its `CardTitle`, stretched over the
 
 Each column reads its own records through the list API, with the list's filter, search and order and its value added, such as `(search("brompton")) AND status = "ready"`, page by page with **Show more** at its bottom. A filter on `by` itself leaves the other columns empty. The sort menu orders the cards in every column, unless the resource has a position. In an embedded list each column shows its first records, up to the list's limit, and **View all** opens the whole board.
 
-With the list's `drag: { board: true }` (see [Dragging in the list](#dragging-in-the-list)), a card moves to another column by dragging it, by a long press and drag on a touch screen, or from the keyboard: Space on a card picks it up, the left and right arrow keys move it between columns, Space or Enter drops it and Escape puts it back; a screen reader is told each step. A move is one update of the record, `by` set to the column's value with the ETag the card was listed with, the same request a named [`a.update`](/reference/layouts/#named-actions) sends. So the resource's [access rules](/reference/access/) and `validate` decide: the card shows in its new column at once, a refused move puts it back with the server's reason, such as `validate`'s message, and a record changed by someone else since it was listed is refused too, as a stale ETag is. Every list of the resource reloads afterwards. A user who may not update the resource, or the `by` field, or a record its [row filters](/reference/access/#restricted-model-and-row-filters) keep them from updating, can open its card but not move it.
+With the list's `drag: { board: true }` (see [Dragging in the list](#dragging-in-the-list)), a card moves to another column by dragging it, by a long press and drag on a touch screen, or from the keyboard: Space on a card picks it up, the left and right arrow keys move it between columns, Space or Enter drops it and Escape puts it back; a screen reader is told each step. A move is one update of the record, `by` set to the column's value with the ETag the card was listed with, the same update a named [`a.update`](/reference/layouts/#named-actions) writes. So the resource's [access rules](/reference/access/) and `validate` decide: the card shows in its new column at once, a refused move puts it back with the server's reason, such as `validate`'s message, and a record changed by someone else since it was listed is refused too, as a stale ETag is. Every list of the resource reloads afterwards. A user who may not update the resource, or the `by` field, or a record its [row filters](/reference/access/#restricted-model-and-row-filters) keep them from updating, can open its card but not move it.
 
 A resource with a [`.position(...)`](/reference/data-config/#resource) and no `within` has its board's columns in that order instead of the list's, so the board has no sort menu:
 
@@ -1527,9 +1535,15 @@ An `a.update` writes the answers with no code: a `set` value that is exactly `'{
 a.update('answer', { label: 'Answer', inputs: (i) => [i.text('answer', { label: 'Answer', multiline: true })], set: { answer: '{{answer}}' } })
 ```
 
+The server runs an update action, as the person who clicks: `POST /{resource}/{key}:update` with `{ "action": "answer", "inputs": { ... } }` and the record's ETag as `If-Match` checks the action's `when` on the record (a `409` when it does not hold) and writes `set` through the resource's usual update, so its [access rules](/reference/access/), checks and hooks decide. A `set` value that is exactly `'{{@now}}'` writes the moment the server runs it, by the server's clock and not the browser's, such as when a host went into maintenance; only a timestamp field takes it, and the config stops loading when another field does:
+
+```ts
+a.update('maintenance', { label: 'Maintenance', when: 'NOT maintenance_since:*', set: { maintenance_since: '{{@now}}' } })
+```
+
 | Input | Asks for |
 | --- | --- |
-| `i.text(name, o)` | A line of text, or several with `multiline: true`; `max` is the most characters it may have. |
+| `i.text(name, o)` | A line of text, or several with `multiline: true`; `max` is the most characters it may have. `from` names the field of the record it starts with, such as the note saved last time, and `draft: true` keeps what is typed, for the browser tab, while the dialog is closed and opened again on the record, until the action ran. |
 | `i.integer(name, o)` | A whole number, sent as a number. |
 | `i.decimal(name, o)` | A number with decimals, sent as text, as the API gives decimals, so no digit is lost. |
 | `i.boolean(name, o)` | A switch, `true` or `false`, so it is never required. |
@@ -1566,6 +1580,14 @@ In `/api/meta`, a user who cannot read the resource of a choice does not get the
 The server runs it, as the person who clicks: `POST /{resource}/{key}:create` with `{ "action": "start", "inputs": { ... } }` reads the record as they may read it, checks the action's `when` on it (a `409` when it does not hold), fills the values and creates the record through the other resource's usual create, so its [access rules](/reference/access/), checks and hooks decide, and answers `201` with the record it made. The button shows only to someone who may create such a record with every field it sets and read every field its values name; the others never get it in `/api/meta`. After it ran, the page reloads the created resource too, such as an `l.related` table of the record's operations. It runs from the action rail, the row menu, a selection with `bulk`, an [`<Action>`](/reference/layouts/#named-actions) button and the assistant's `run_action`. A `{{field}}` the resource does not have, a field the other resource does not have or that is `readOnly()`, an `{{@form.<input>}}` it does not ask for and a secret input stop the config from loading.
 
 <StoryFrame id="actions-create--asks-its-inputs" title="Add note asks for its note, then the record's operations list it" height={600} />
+
+With `open: true` the person goes to the record it made, once it is made and the toast says so, such as the operation that carries a request out, where its progress shows. It goes to one record, so a create action with `open` does not also take `bulk`:
+
+```ts
+a.create('refresh', { label: 'Refresh inventory', resource: 'operations', values: { kind: 'host.refresh', host_id: '{{id}}' }, open: true })
+```
+
+<StoryFrame id="actions-create--opens-what-it-made" title="Refresh opens the operation it made" height={600} />
 
 ### Actions that send from someone's mailbox
 

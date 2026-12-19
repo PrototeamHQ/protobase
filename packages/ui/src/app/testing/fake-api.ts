@@ -1,7 +1,7 @@
 import { ApiError, type Client, type Meta as ClientMeta, type HistoryChange, type MentionableUser, type RecordComment, type MapLayerModel, type PublicForm, type ResourcePermissions, type SourceRef, type StoredFile, type UploadOptions, type UploadResult, type RunnerRegistration, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTypeList } from '@protobase/client'
 import { evaluateCondition, parseCondition, scopeValue, type DialogModel, type PageModel } from '@protobase/layout'
 import { checkFilter, evaluateFilter, parseFilter, printFilter, type BottomBarModel, type CardPhotosModel, type RelatedFilter, type ResourceModel, type SignInViewModel, type ViewModel } from '@protobase/schema'
-import { cardPhotoLimit, encodeKey, flowBody, matchesSearch, movePlan, splitRelated, workflowTraceRevision } from '@protobase/schema/internal'
+import { cardPhotoLimit, encodeKey, flowBody, matchesSearch, movePlan, splitRelated, updateValues, workflowTraceRevision } from '@protobase/schema/internal'
 import { fakeForms } from './fake-forms'
 import type { FakeRelay } from './fake-relay'
 import { exampleWorkflowTypes } from '../../../../../test-support/workflow-types'
@@ -389,6 +389,12 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       const run = views.find((view) => view.resource === resource)?.actions.find((entry) => entry.name === action)?.run
       if (run?.kind !== 'create') throw new ApiError({ type: 'urn:protobase:problem:not-found', title: 'Not Found', status: 404, detail: 'There is no such create action' })
       return client.create(run.resource, flowBody(run.values, (path) => scopeValue({ stack: [], root: find(resource, key), form: inputs }, path)))
+    },
+    // As the server runs it: the view's update action, its set filled from the answers and the fake's clock
+    updateFrom: async (resource: string, key: string, action: string, inputs: Row) => {
+      const run = views.find((view) => view.resource === resource)?.actions.find((entry) => entry.name === action)?.run
+      if (run?.kind !== 'update') throw new ApiError({ type: 'urn:protobase:problem:not-found', title: 'Not Found', status: 404, detail: 'There is no such update action' })
+      return client.update(resource, key, updateValues(run.values, inputs, new Date()))
     },
     batchWrite: async (ops: BatchOp[]) => {
       const results = []

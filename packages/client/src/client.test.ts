@@ -267,6 +267,16 @@ describe('createFrom', () => {
   })
 })
 
+describe('updateFrom', () => {
+  it("posts the update action's name and answers to the record's :update method with the ETag the caller saw", async () => {
+    const { calls, fetch } = fakeFetch(() => json({ id: 12, status: 'paused', etag: '"v2"' }, { headers: { etag: '"v2"' } }))
+    const written = await createClient({ fetch }).updateFrom('hosts', 12, 'pause', { reason: 'Disk swap' }, '"v1"')
+    expect([calls[0]!.url, calls[0]!.init.method, JSON.parse(String(calls[0]!.init.body))]).toEqual(['/api/v1/hosts/12:update', 'POST', { action: 'pause', inputs: { reason: 'Disk swap' } }])
+    expect(new Headers(calls[0]!.init.headers).get('if-match')).toBe('"v1"')
+    expect(written).toMatchObject({ record: { id: 12, status: 'paused' }, etag: '"v2"' })
+  })
+})
+
 describe('comments', () => {
   const wire = { id: '3', created_at: '2026-10-18T09:00:00.000Z', body: 'Hi @Bo', author: { id: 'ann', name: 'Ann' }, mentions: [{ id: 'bo' }] }
 

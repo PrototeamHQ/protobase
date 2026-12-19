@@ -28,6 +28,11 @@ describe('action conditions and variants', () => {
     expect(a.flow('archive', { label: 'Archive', mailbox: false, steps: [{ call: 'archive' }] })).toEqual({ name: 'archive', label: 'Archive', bulk: false, run: { kind: 'flow', steps: [{ call: 'archive' }] } })
   })
 
+  it('keeps where its question is asked, which needs the question', () => {
+    expect(a.update('approve', { label: 'Approve', confirm: 'Start it?', confirmWhen: 'starts', set: { verdict: 'approved' } })).toMatchObject({ confirm: 'Start it?', confirmWhen: 'starts' })
+    expect(() => a.update('approve', { label: 'Approve', confirmWhen: 'starts', set: { verdict: 'approved' } })).toThrow('Action "approve": "confirmWhen" needs the "confirm" it asks')
+  })
+
   it('leaves out an explicit hide, the default', () => {
     expect(a.remove('drop', { label: 'Drop', when: "status = 'stopped'", otherwise: 'hide' })).toEqual({ name: 'drop', label: 'Drop', bulk: false, when: "status = 'stopped'", run: { kind: 'delete' } })
   })
@@ -61,5 +66,11 @@ describe('create actions', () => {
   it('refuses a create with no resource or a value from an input it does not ask for', () => {
     expect(() => a.create('x', { label: 'X', resource: '', values: {} })).toThrow('Action "x": it names no resource')
     expect(() => a.create('x', { label: 'X', resource: 'operations', values: { note: '{{@form.note}}' } })).toThrow('Action "x": "{{@form.note}}" names input "note", which it does not ask for')
+  })
+
+  it('goes to the record it made with open, which does not run in bulk', () => {
+    expect(a.create('refresh', { label: 'Refresh', resource: 'operations', values: { kind: 'host.refresh' }, open: true }).run).toEqual({ kind: 'create', resource: 'operations', values: { kind: 'host.refresh' }, open: true })
+    expect(a.create('refresh', { label: 'Refresh', resource: 'operations', values: {}, open: false }).run).toEqual({ kind: 'create', resource: 'operations', values: {} })
+    expect(() => a.create('x', { label: 'X', resource: 'operations', values: {}, open: true, bulk: true })).toThrow('Action "x": "open" goes to the one record it made, so it does not run in bulk')
   })
 })

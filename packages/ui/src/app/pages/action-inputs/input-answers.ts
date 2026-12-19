@@ -22,12 +22,16 @@ export const inputHints = (input: ActionInputModel): FieldViewModel => ({
   ...(input.options && { valueLabels: Object.fromEntries(input.options.map((option) => [option.value, option.label])) }),
 })
 
-/** What each input holds when the dialog opens: its default, as its editor holds it. */
-export const startingAnswers = (inputs: ActionInputModel[]): Draft =>
+/**
+ * What each input holds when the dialog opens: its default, as its editor holds it, or for a text with `from` the value
+ * of that field of the one record it opens on.
+ */
+export const startingAnswers = (inputs: ActionInputModel[], records: ReadonlyArray<Record<string, unknown>> = []): Draft =>
   Object.fromEntries(
     inputs.map((input) => {
       if (input.kind === 'checklist') return [input.name, []]
       if (input.kind === 'boolean') return [input.name, Boolean(input.default)]
+      if (input.kind === 'text' && input.from !== undefined) return [input.name, toDraft(records.length === 1 ? records[0]![input.from] : null)]
       return [input.name, toDraft(input.default)]
     }),
   )
