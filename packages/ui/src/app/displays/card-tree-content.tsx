@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { LayoutNode } from '@protobase/layout'
 import { RootRecordScope } from '../pages/record-scope'
-import { RenderChildren, RenderNode } from '../pages/render-node'
+import { useTreeRenderer } from '../pages/tree-renderer'
 import { CardScope, type CardContextValue } from './card-blocks/card-context'
 import { BatchedReads } from '../pages/batched-reads'
 
@@ -22,6 +22,7 @@ export const cardColumnClasses = (tree: LayoutNode) => (isCardColumn(tree) && ty
  */
 export const CardTreeContent = ({ tree, card }: Props) => {
   const { model, row } = card
+  const { node: RenderNode, children: RenderChildren } = useTreeRenderer()
   const scope = useMemo(() => ({ model, record: row.record, key: row.key, labels: row.labels }), [model, row.record, row.key, row.labels])
   // A card whose page read none for it draws no lists or counts: they never read by themselves
   const batched = useMemo(() => ({ reads: row.batched ?? {}, blocks: new Set<string>(), only: true }), [row.batched])

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ComponentType } from 'react'
+import { Fragment, useMemo, type ComponentType, type ReactNode } from 'react'
 import { fillProps, formatMessage, inlineFieldTypes, isInlineChild, isLayoutNode, pointerOf, scopeValue, type LayoutChild, type LayoutNode, type LayoutValue, type ReaderTexts } from '@protobase/layout'
 import { fillText, unmarkFieldRefs, valueText } from '@protobase/schema/internal'
 import { ActionBlock } from './blocks/action'
@@ -62,6 +62,7 @@ import { text } from './messages'
 import { useAppTexts, withPropTexts } from './app-texts'
 import { DialogBlock } from '../dialogs/dialog-block'
 import { ErrorsBlock } from '../dialogs/errors-block'
+import { TreeRendererScope, useHasTreeRenderer, type TreeRenderer } from './tree-renderer'
 import { useFormScope } from '../dialogs/flow-form'
 import { FunctionDataBlock } from '../dialogs/function-data-block'
 import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
@@ -155,7 +156,7 @@ const FilledText = ({ text }: { text: string }) => {
 const textChild = (text: string, key: number) => (text.includes('{{') ? <FilledText key={key} text={text} /> : <Fragment key={key}>{text}</Fragment>)
 
 /** Text and links as they run in one line. */
-const renderInline = (run: Placed[]) => run.map(({ child, at }, position) => (typeof child === 'string' ? textChild(child, position) : <RenderNode key={position} node={child} at={at} />))
+const renderInline = (run: Placed[]) => run.map(({ child, at }, position) => (typeof child === 'string' ? textChild(child, position) : <DrawNode key={position} node={child} at={at} />))
 
 /** Text, links and field components run together as one paragraph, like a sentence with a link in it; other elements stand alone. */
 const renderChildren = (children: Placed[]) => {
@@ -167,7 +168,7 @@ const renderChildren = (children: Placed[]) => {
   }
   return runs.map((run, index) => {
     const [first] = run
-    if (!isInlineChild(first!.child)) return <RenderNode key={index} node={first!.child as LayoutNode} at={first!.at} />
+    if (!isInlineChild(first!.child)) return <DrawNode key={index} node={first!.child as LayoutNode} at={first!.at} />
     return (
       <p key={index} className="leading-6">
         {renderInline(run)}
@@ -200,12 +201,8 @@ const transChildren = (node: LayoutNode, texts: ReaderTexts | undefined): Layout
 /** An element's children drawn where it stands, without the element itself, as a card draws its tree's root `Column`. */
 export const RenderChildren = ({ node, at }: { node: LayoutNode; at?: string }) => <>{renderChildren(placed(node.children, at, 'children'))}</>
 
-/**
- * One element of a composed page: a built-in block, or the project's component registered under its name. A block's
- * `{{path}}`s are filled from the records around it and the page's parameters before it draws. `at` is its place in
- * the page's tree, by which a block finds its planned read.
- */
-export const RenderNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
+// One element as RenderNode draws it, inside the tree renderer RenderNode gives
+const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
   const { components } = useProjectUi()
   const stack = useScopeStack()
   const params = usePageParamValues()
@@ -247,5 +244,19 @@ export const RenderNode = ({ node: written, at }: { node: LayoutNode; at?: strin
       {classed}
     </CustomBoundary>
   )
+}
 
+const treeRenderer: TreeRenderer = { node: DrawNode, children: RenderChildren }
+
+/** Gives what it holds the tree renderer, so the trees it draws, such as cards', draw. */
+export const TreeRendering = ({ children }: { children: ReactNode }) => <TreeRendererScope value={treeRenderer}>{children}</TreeRendererScope>
+
+/**
+ * One element of a composed page: a built-in block, or the project's component registered under its name. A block's
+ * `{{path}}`s are filled from the records around it and the page's parameters before it draws. `at` is its place in
+ * the page's tree, by which a block finds its planned read.
+ */
+export const RenderNode = (props: { node: LayoutNode; at?: string }) => {
+  const drawn = <DrawNode {...props} />
+  return useHasTreeRenderer() ? drawn : <TreeRendering>{drawn}</TreeRendering>
 }
