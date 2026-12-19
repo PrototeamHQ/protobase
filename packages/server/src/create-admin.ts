@@ -166,6 +166,7 @@ import { acceptedTags, requestLocale } from './locale/request-locale'
 import { mapSettings } from './maps/map-settings'
 import { createMeta } from './meta'
 import type { MetaFrame } from './meta-frames'
+import { checkFrames } from './view-frames'
 import { buildRegistry } from './registry'
 import type { ResourceSource } from './resource-source'
 import { batchRoute } from './routes/batch'
@@ -387,6 +388,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)
+  checkFrames({ views: viewModels, pages: [...pageModels, accountModel], dialogs: dialogModels }, pageCheck)
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
     [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],

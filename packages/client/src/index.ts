@@ -58,6 +58,7 @@ export type {
   MapResult,
   MapLayerModel,
   Meta,
+  MetaFrame,
   ResourcePermissions,
   DeleteBlockers,
   AppTexts,

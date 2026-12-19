@@ -89,6 +89,7 @@ import { LiveUpdateCheck } from './live-update/live-update-check'
 import { LiveUpdateResume } from './live-update/live-update-resume'
 import { useStatusMenu } from '../status/use-status-menu'
 import { useStatuses } from '../status/use-statuses'
+import { ShellFrames } from './frames/shell-frames'
 
 export type AppProps = {
   /** Where `/api/v1` lives. Defaults to the current origin. */
@@ -424,7 +425,9 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
               <PresenceProvider>
                 <RelayProvider>
                   <RecordTitles>
-                    <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                    <ShellFrames>
+                      <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                    </ShellFrames>
                   </RecordTitles>
                 </RelayProvider>
               </PresenceProvider>

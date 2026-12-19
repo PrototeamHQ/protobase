@@ -1,6 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { recordKey } from '../../live/model-helpers'
 import { useProjectUi } from '../pages/project-ui'
+import { useAdminMeta } from '../meta-gate'
 import { AppLink } from '../use-app-address'
 import { viewedField } from './file-viewer-page'
 
@@ -21,7 +22,8 @@ type FileLinkProps = {
  */
 export const FileLink = ({ field, model, record, name, url, className }: FileLinkProps) => {
   const ui = useProjectUi()
-  const viewed = field && model && record && model.primaryKey.every((part) => record[part] != null) ? viewedField(ui, model, record, field) : undefined
+  const { views } = useAdminMeta()
+  const viewed = field && model && record && model.primaryKey.every((part) => record[part] != null) ? viewedField(ui, model, record, field, views[model.name]?.fields[field]) : undefined
   if (viewed?.viewer && model && record) {
     return (
       <AppLink to={{ kind: 'record', resource: model.name, key: recordKey(model, record), file: viewed.field }} className={className}>

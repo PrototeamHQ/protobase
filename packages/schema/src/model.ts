@@ -454,6 +454,12 @@ export type FieldViewModel = {
    * without it.
    */
   widget?: FieldWidgetModel
+  /**
+   * A frame element (`frame()` of `@protobase/layout`) that edits the field on forms, declared with `needs: 'form'`, or
+   * that opens a file field's file, declared with `needs: 'file'`. See
+   * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
+   */
+  frame?: BlockElementModel
 }
 
 /**
@@ -487,7 +493,7 @@ export type FieldWidgetModel = {
 /**
  * A way to show a list besides its table: a card per record, its content the built-in one or a component's (`card`),
  * a map of the records at their `latitude` and `longitude`, each opening the card of the cards display named `cards`
- * (`map`), or a project component (`custom`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
+ * (`map`), or a project component (`custom`) or frame element (`frame`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
  * a value, `footer` its fields with a value joined by bullets, and `flags` boolean fields shown as small badges of their
  * labels when true. `name` is what the address names (`?display=cards`); `label` and `icon` are its switch's. See
  * [List displays](docs/website/src/content/docs/reference/ui-config.mdx#list-displays).
@@ -624,6 +630,20 @@ export type ListDisplayModel =
       fields: string[]
       /** The plain data the component gets, with field references where it takes a field. */
       props?: Record<string, JsonValue>
+    }
+  | {
+      /** The rows drawn by a frame element of the list (`frame()` of `@protobase/layout` with `needs: 'list'`). */
+      kind: 'frame'
+      /** What the address names (`?display=map`). */
+      name: string
+      /** The display's name in the switch. */
+      label: string
+      /** The display's icon in the switch. */
+      icon?: string
+      /** The frame's element, with its props. */
+      frame: BlockElementModel
+      /** The fields it shows, loaded with the names of the records relations point at. */
+      fields: string[]
     }
 
 /**
@@ -1244,6 +1264,8 @@ export type BlockElementModel = {
   fallback?: Array<BlockElementModel | string>
   /** Which of a component's props name what it reads. */
   reads?: unknown
+  /** A frame element's spec, as `frame()` of `@protobase/layout` declares it. */
+  frame?: unknown
 }
 
 /**

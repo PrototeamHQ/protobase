@@ -1,4 +1,4 @@
-import type { AppTexts, DeleteBlockers, MapLayerModel, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
+import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
 import type { BottomBarModel, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
@@ -68,6 +68,8 @@ export type MetaData = {
   replica?: ReplicaState
   /** The other APIs the app draws resources from for the user, and how far their `/meta` has loaded (see `withSources`). */
   sources?: SourceStatus[]
+  /** The pages of the frame elements the user's pages and views draw, by name (see `FrameElement`). */
+  frames?: Record<string, MetaFrame>
 }
 
 /**

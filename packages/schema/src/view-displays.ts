@@ -1,5 +1,5 @@
 import { fieldRefsIn, markFieldRefs } from './field-ref'
-import type { BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
+import type { BlockElementModel, BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
 import type { Ref } from './refs'
 import type { ListColumn } from './view-columns'
 
@@ -169,6 +169,16 @@ export const displays = {
     fields: o.fields.map((ref) => ref.name),
     ...(o.props && { props: markFieldRefs(o.props) as Record<string, JsonValue> }),
   }),
+  /**
+   * The list drawn by a frame element, declared with `frame()` of `@protobase/layout` with `needs: 'list'`: its bundle
+   * gets the rows the list page loads, of `fields`, with the list's filter, search and order, and runs the view's
+   * actions on them. See [Frame elements](docs/website/src/content/docs/reference/frames.md#a-list-display).
+   */
+  frame: (element: BlockElementModel, o: Naming & { name: string; label: string; fields: Ref[] }): ListDisplayModel => {
+    const needs = typeof element?.frame === 'object' && element.frame !== null ? (element.frame as { needs?: unknown }).needs : undefined
+    if (needs !== 'list') throw new Error(`d.frame takes an element of a frame declared with needs: 'list', such as <TaskMap />`)
+    return { kind: 'frame', name: o.name, label: o.label, ...naming({ icon: o.icon }), frame: structuredClone(element), fields: o.fields.map((ref) => ref.name) }
+  },
 }
 
 const displayName = /^[a-z][a-zA-Z0-9-]*$/
@@ -251,6 +261,7 @@ export const datesErrors = (display: Extract<ListDisplayModel, { kind: 'calendar
 export const displayFields = (display: ListDisplayModel): string[] => {
   if (display.kind === 'map') return [display.latitude, display.longitude, display.approximate, display.exact, display.radius, display.area].filter((name): name is string => name !== undefined)
   if (display.kind === 'custom') return [...display.fields, ...fieldRefsIn(display.props)]
+  if (display.kind === 'frame') return display.fields
   if (display.kind === 'board') return [display.by, display.title, display.subtitle, display.badge, ...(display.meta ?? [])].filter((name): name is string => name !== undefined)
   if (display.kind === 'calendar') return [display.start, display.end, display.title].filter((name): name is string => name !== undefined)
   if (display.kind === 'timeline') return [display.start, display.end, display.group, display.title].filter((name): name is string => name !== undefined)

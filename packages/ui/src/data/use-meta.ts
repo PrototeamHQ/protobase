@@ -62,6 +62,7 @@ export const useMeta = (): UseQueryResult<MetaData> => {
         ...(result.meta.texts && { texts: result.meta.texts }),
         ...(result.meta.files && { files: result.meta.files }),
         ...(result.meta.documents && { documents: result.meta.documents }),
+        ...(result.meta.frames && { frames: result.meta.frames }),
         ...(result.meta.deleteBlockers && { deleteBlockers: result.meta.deleteBlockers }),
         ...(result.meta.maxBatchOperations !== undefined && { maxBatchOperations: result.meta.maxBatchOperations }),
         ...(result.meta.plugins && { plugins: result.meta.plugins }),

@@ -140,6 +140,8 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             { kind: s.data, name: s.data, label: s.data, icon: s.data, component: s.data, fields: s.list(s.field), props: s.refs },
             { requires: ['props'] },
           ),
+          // The caller gets the rows of the fields they may read, as a custom display does
+          frame: s.object<Of<ListDisplayModel, 'frame'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, frame: s.data, fields: s.list(s.field) }),
         }),
       ),
       filter: s.data,
