@@ -730,7 +730,9 @@
     "codeSent": "We hebben je een code gemaild. Hij werkt {minutes} minuten.",
     "emailedCode": "Code uit de e-mail",
     "emailNewCode": "Mail een nieuwe code",
-    "nothingToConfirmWith": "Voeg eerst een passkey of een authenticator-app toe op je accountpagina."
+    "nothingToConfirmWith": "Voeg eerst een passkey of een authenticator-app toe op je accountpagina.",
+    "confirmWhyFollowing": "Wat volgt vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
+    "confirmedFor": "Je hebt bevestigd dat jij het bent: wat volgt werkt tot {minutes} minuten daarna."
   },
   "app/conversation": {
     "couldNotLoad": "Kon de berichten niet laden",
