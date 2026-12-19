@@ -1491,7 +1491,10 @@
     "backToRecord": "Back to the record",
     "couldNotShow": "{name} could not be shown here. Download it to open it.",
     "noPreview": "There is no preview for {name} here.",
-    "loading": "Loading {name}"
+    "loading": "Loading {name}",
+    "pdfPage": "Page {number} of {count}",
+    "actualSize": "Actual size",
+    "imageDimensions": "{width} × {height} pixels"
   },
   "app/gallery": {
     "couldNotLoad": "Could not load the photos",

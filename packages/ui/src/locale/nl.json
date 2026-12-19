@@ -1491,7 +1491,10 @@
     "backToRecord": "Terug naar het record",
     "couldNotShow": "{name} kan hier niet worden getoond. Download het om het te openen.",
     "noPreview": "Er is hier geen voorbeeld van {name}.",
-    "loading": "{name} wordt geladen"
+    "loading": "{name} wordt geladen",
+    "pdfPage": "Pagina {number} van {count}",
+    "actualSize": "Ware grootte",
+    "imageDimensions": "{width} × {height} pixels"
   },
   "app/gallery": {
     "couldNotLoad": "Kon de foto’s niet laden",

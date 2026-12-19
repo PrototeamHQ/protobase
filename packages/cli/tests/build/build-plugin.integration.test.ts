@@ -118,7 +118,7 @@ export default definePlugin({ fields: { rating: { of: ['integer'], display: Star
     expect(manifest.fields).toEqual({ rating: ['integer'] })
   }, buildTimeout)
 
-  it("splits the file viewer plugins an app extends into chunks of their own, loaded only when a file opens", async () => {
+  it('builds an app that still extends the file viewer plugins, which bring no viewer of their own now', async () => {
     const app = `import { definePlugin } from '@protobase/ui'
 import imageViewer from '@protobase/image-viewer'
 import pdfViewer from '@protobase/pdf-viewer'
@@ -128,19 +128,11 @@ export default definePlugin({ extends: [imageViewer, pdfViewer] })
     const outDir = path.join(pluginDir, 'dist')
     const manifest = await buildPlugin({ pluginDir, outDir })
     const assets = await readdir(path.join(outDir, 'assets'))
-    const read = (file: string) => readFile(path.join(outDir, 'assets', file), 'utf8')
-    const entry = await read(path.basename(manifest.entry))
-    // pdf.js and the viewers' code sit in chunks the entry imports only with import(), and pdf.js's worker in a file of
-    // its own, which the PDF chunk names.
-    expect(entry).not.toContain('GlobalWorkerOptions')
-    expect(entry).toMatch(/import\(\s*["'`]\.\/image-view-[\w-]+\.js["'`]\s*\)/)
-    expect(entry).toMatch(/import\(\s*["'`]\.\/pdf-view-[\w-]+\.js["'`]\s*\)/)
-    const worker = assets.find((file) => /^pdf\.worker\.min-[\w-]+\.mjs$/.test(file))
-    expect(worker).toBeDefined()
-    const chunks = await Promise.all(assets.filter((file) => file.endsWith('.js')).map(read))
-    expect(chunks.some((code) => code.includes('GlobalWorkerOptions') && code.includes(worker!))).toBe(true)
-    // pdf.js's image decoders, which it asks for by name, are files of the build too.
-    expect(assets.some((file) => /^openjpeg-[\w-]+\.wasm$/.test(file))).toBe(true)
+    const chunks = await Promise.all(assets.filter((file) => file.endsWith('.js')).map((file) => readFile(path.join(outDir, 'assets', file), 'utf8')))
+    // The admin app opens PDF files and images itself, so the plugin carries none of pdf.js
+    expect(chunks.some((code) => code.includes('GlobalWorkerOptions'))).toBe(false)
+    expect(assets.some((file) => file.endsWith('.wasm') || file.startsWith('pdf.worker'))).toBe(false)
+    expect(manifest.extensionPoints).toEqual([])
   }, buildTimeout)
 
   it('is named after its folder without a package.json, or by the name given', async () => {

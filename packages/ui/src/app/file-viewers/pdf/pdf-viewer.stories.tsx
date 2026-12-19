@@ -3,13 +3,11 @@ import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type ResourcePermissions } from '@protobase/client'
 import { f, resource, view } from '@protobase/schema'
-import { defineUi } from '@protobase/ui'
-import { App } from '@protobase/ui/unstable/app/app'
-import { fakeApi } from '@protobase/ui/unstable/app/testing/fake-api'
-import pdfViewer from './index'
-import { jpxPdf, samplePdf } from './testing/sample-pdf'
+import { App } from '../../app'
+import { fakeApi } from '../../testing/fake-api'
+import { jpxPdf, samplePdf } from '../../testing/sample-pdf'
 
-const meta = { title: 'Plugins/PDF viewer', parameters: { layout: 'fullscreen' } } satisfies Meta
+const meta = { title: 'Record page/PDF viewer', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
@@ -33,13 +31,12 @@ const rows = {
 
 const permissions: Record<string, ResourcePermissions> = { attachments: { read: true, create: true, update: true, delete: false, conditional: [] } }
 
-// The app attaches the plugin as an app's protobase.ui.tsx does.
+// The admin app opens the file with its own viewer, which no app attaches.
 const Files = ({ path }: { path: string }) => {
   const [api] = useState(() => fakeApi({ resources: [attachments.toModel()], views: [attachmentsView.toModel()], rows, permissions }))
-  const ui = defineUi({ extends: [pdfViewer] })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl={path} ui={ui} />
+      <App client={api.client} auth={session} initialUrl={path} />
     </div>
   )
 }

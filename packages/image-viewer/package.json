@@ -1,7 +1,7 @@
 {
   "name": "@protobase/image-viewer",
   "version": "0.14.2",
-  "description": "A file viewer plugin that opens stored images in the admin app, loaded only when one opens.",
+  "description": "The image viewer plugin apps attached before the admin app opened stored images itself; it registers no viewer now.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

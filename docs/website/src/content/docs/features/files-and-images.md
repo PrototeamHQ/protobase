@@ -13,7 +13,7 @@ description: Uploaded files and images, where they are kept and how they are ser
 - [Your own types](/reference/files/#your-own-types): An app names its own media types and their extensions, and files with them are stored and served as those types.
 - [File viewers](/reference/files/#viewers): A plugin registers a viewer for a media type, and a file of that type opens in it in the app instead of downloading.
 - [HTML file viewer](/reference/files/#html-files): Uploaded HTML files open in place in a sandboxed frame, with their images, videos and links resolved to the files stored beside them on the same record.
-- [Image and PDF viewers](/reference/files/#image-and-pdf-viewers): Two plugins an app can attach open stored images and PDFs in the app, loaded only when such a file opens.
+- [Image, PDF and Markdown viewers](/reference/files/#image-pdf-and-markdown-viewers): Stored images, PDF files and Markdown files open in the app with Protobase's own viewers, loaded only when such a file opens.
 - [Signed downloads](/reference/files/#downloads): Private files open through short-lived links that stop working once the record no longer holds the file.
 - [Type and size fields](/reference/files/#type-and-size-fields): Each file's media type and size are kept in columns of their own, for lists and aggregate queries, and serving reads the type from there.
 - [Derived fields](/reference/files/#derived-fields): Width, height, size and type of each upload are written to other fields.

@@ -1,14 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RenderingCancelledException, type PDFDocumentProxy } from 'pdfjs-dist'
 import { pageSize } from './page-size'
-import { text } from './texts'
+import { text } from '../messages'
 import { useNearScreen } from './use-near-screen'
 
 // A page's shape until pdf.js has read it: A4, the most common one.
 const a4Ratio = 297 / 210
-
-// Inline styles, as this package's own utility classes are not built into the app (see pdf-view.tsx).
-const sheet: CSSProperties = { display: 'block', background: 'white', boxShadow: '0 1px 3px rgb(0 0 0 / 0.2)' }
 
 type PdfPageProps = { document: PDFDocumentProxy; number: number; width: number }
 
@@ -52,5 +49,5 @@ export const PdfPage = ({ document, number, width }: PdfPageProps) => {
     }
   }, [document, number, width, near])
   if (error) throw error
-  return <canvas ref={canvas} role="img" aria-label={text().page(number, document.numPages)} style={{ ...sheet, width, height }} />
+  return <canvas ref={canvas} role="img" aria-label={text('pdfPage', { number, count: document.numPages })} className="block bg-white shadow-sm" style={{ width, height }} />
 }

@@ -71,6 +71,7 @@
     "maplibre-gl": "^6.14.0",
     "marked": "^18.1.1",
     "papaparse": "^5.7.0",
+    "pdfjs-dist": "^6.5.438",
     "pmtiles": "^4.5.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
