@@ -22,7 +22,24 @@ const problems = (body: Record<string, unknown>) => {
   return flowStepProblems(steps, invoices, [{ ...send, resource: 'invoices' }], () => true)
 }
 
+const key = dialog(
+  'set_key',
+  <Dialog title="Set the key">
+    <Input name="label" label="Name" />
+    <Input name="value" type="secret" label="Value" />
+  </Dialog>,
+).toModel()
+
 describe('flowStepProblems', () => {
+  it("gives a secret input's value to its own dialog's calls only, never a later step or a go step", () => {
+    const dialogs = [{ ...send, resource: 'invoices' }, { ...key, resource: 'invoices' }]
+    const steps = (after: FlowStep[]): FlowStep[] => [{ dialog: 'set_key' }, { call: 'set-key', body: { value: '{{@form.value}}', label: '{{@form.label}}' } }, ...after]
+    expect(flowStepProblems(steps([{ go: '/done?label={{@form.label}}' }]), invoices, dialogs, () => true)).toEqual([])
+    expect(flowStepProblems(steps([{ go: '/done?v={{@form.value}}' }]), invoices, dialogs, () => true)).toEqual(['step 3: "{{@form.value}}" reads the secret input "value", whose value only the calls of its own dialog\'s button get'])
+    expect(flowStepProblems(steps([{ dialog: 'send_invoice' }, { call: 'log', body: { v: '{{@form.value}}' } }]), invoices, dialogs, () => true)).toEqual(['step 4: "{{@form.value}}" reads the secret input "value", whose value only the calls of its own dialog\'s button get'])
+  })
+
+
   it('takes an input, a read and its keys, and a field of the record', () => {
     expect(problems({ id: '{{id}}', to: '{{@form.to}}', number: '{{@data.preview.number}}' })).toEqual([])
   })

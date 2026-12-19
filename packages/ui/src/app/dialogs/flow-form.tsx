@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { formInputTypes, walkTree, type LayoutNode } from '@protobase/layout'
+import { formInputTypes, secretInputNames, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 import { useRecordForm } from '../create/record-form'
@@ -13,6 +13,8 @@ type Registered = InputRule & { fallback: unknown; drawn: boolean }
 type FlowForm = {
   /** Each drawn input's value: what was chosen in it, else its default. */
   values: Readonly<Record<string, unknown>>
+  /** The values `@form` reads where a block draws: all but the secret inputs', which only the button's calls get. */
+  shown: Readonly<Record<string, unknown>>
   /** Each function read's answer, by its name. */
   data: Readonly<Record<string, unknown>>
   /** The errors under each drawn input, and those no drawn input claims. */
@@ -40,6 +42,10 @@ const treeInputs = (tree: LayoutNode) => {
   })
   return inputs
 }
+
+/** `values` without those of the inputs named in `secrets`. */
+export const withoutSecrets = (values: Readonly<Record<string, unknown>>, secrets: ReadonlySet<string>) =>
+  secrets.size === 0 ? values : Object.fromEntries(Object.entries(values).filter(([name]) => !secrets.has(name)))
 
 const FlowFormContext = createContext<FlowForm | undefined>(undefined)
 
@@ -71,6 +77,8 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
+  const secrets = useMemo(() => new Set(secretInputNames(tree)), [tree])
+  const shown = useMemo(() => withoutSecrets(values, secrets), [values, secrets])
   const drawn = new Map([...inputs].filter(([, input]) => input.drawn))
   const all = openErrors(sources, new Set(drawn.keys()))
   const errors = placedErrors(all, new Set(drawn.keys()))
@@ -104,7 +112,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
     })
   }, [])
 
-  const form: FlowForm = { values, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed, reading }
+  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     data,
@@ -139,12 +147,12 @@ export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => 
 }
 
 /**
- * The form's values and reads' answers, which `@form` and `@data` read where a block draws: a dialog's, else those of
- * the record a create page makes or a record page edits; none outside a form.
+ * The form's values and reads' answers, which `@form` and `@data` read where a block draws: a dialog's, but its secret
+ * inputs', else those of the record a create page makes or a record page edits; none outside a form.
  */
 export const useFormScope = () => {
   const flow = useFlowForm()
   const record = useRecordForm()
-  const form = flow ?? record
+  const form = flow ? { values: flow.shown, data: flow.data } : record
   return useMemo(() => (form ? { form: form.values, data: form.data } : {}), [form?.values, form?.data])
 }

@@ -1,12 +1,12 @@
 import type { FlowStep, ResourceModel } from '@protobase/schema'
 import { parseTemplatePath, stepPaths } from '@protobase/schema/internal'
 import type { DialogModel } from './dialog'
-import { formNames } from './form-inputs'
+import { formNames, secretInputNames } from './form-inputs'
 
 // A call's body, and where a go step sends, read what the record, the dialogs before it, their function reads and the
 // named calls before it hold.
 
-const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<string>, data: ReadonlySet<string>) => {
+const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<string>, data: ReadonlySet<string>, spent: ReadonlySet<string>) => {
   const parsed = parseTemplatePath(path)
   if (!parsed) return `"{{${path}}}" holds no path`
   if (parsed.kind === 'context') {
@@ -17,6 +17,7 @@ const pathError = (path: string, model: ResourceModel, inputs: ReadonlySet<strin
   const [name] = parsed.names
   if (parsed.variable === 'root') return name === undefined || Object.hasOwn(model.fields, name) ? undefined : `"{{${path}}}": "${name}" is no field of ${model.name}`
   if (parsed.variable === 'form') {
+    if (name !== undefined && spent.has(name)) return `"{{${path}}}" reads the secret input "${name}", whose value only the calls of its own dialog's button get`
     if (name === undefined || !inputs.has(name)) return `"{{${path}}}" names no input of the dialogs before it`
     return parsed.names.length > 1 ? `"{{${path}}}" reads into the input "${name}", whose value is no record` : undefined
   }
@@ -33,6 +34,9 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
   const inputs = new Set<string>()
   const data = new Set<string>()
   const reads = new Set<string>()
+  // The secret inputs of the last dialog, which its button's calls read, and those of the dialogs before, which nothing reads
+  let secrets: string[] = []
+  const spent = new Set<string>()
   for (const step of steps) {
     const found = 'dialog' in step ? dialogs.find((dialog) => dialog.name === step.dialog) : undefined
     for (const name of found ? formNames(found.tree).data : []) reads.add(name)
@@ -43,11 +47,14 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
       const found = dialogs.find((dialog) => dialog.name === step.dialog)
       if (!found) return [`${at}: no dialog "${step.dialog}"; export dialog('${step.dialog}', <Dialog>...</Dialog>) from config/index.ts`]
       const names = formNames(found.tree)
+      for (const name of secrets) spent.add(name)
+      secrets = secretInputNames(found.tree)
       for (const name of names.inputs) inputs.add(name)
       for (const name of names.data) data.add(name)
       return []
     }
-    const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data) ?? []).map((error) => `${at}: ${error}`)
+    if ('go' in step) for (const name of secrets) spent.add(name)
+    const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data, spent) ?? []).map((error) => `${at}: ${error}`)
     if ('go' in step) return slots
     const missing = called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
     const clash = step.name !== undefined && reads.has(step.name) ? [`${at}: the call is named "${step.name}", as a <FunctionData> of the flow's dialogs is; name it otherwise`] : []
