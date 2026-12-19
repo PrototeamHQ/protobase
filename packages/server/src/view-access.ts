@@ -110,6 +110,8 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             // Names related columns, which `tidyList` narrows
             dots: s.data,
             card: s.data,
+            // Pruned for each caller as the rest of their /meta is built (`withCardTrees`)
+            cardTree: s.data,
             photos: s.map<CardPhotosModel>((photos) => (cardPhotosErrors(photos, resource, models).length === 0 ? photos : undefined)),
             favorite: s.map<CardFavoriteModel>((favorite) => (prompted.has(favorite.resource) || cardFavoriteErrors(favorite, resource, models).length === 0 ? favorite : undefined)),
           }),
@@ -131,7 +133,7 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             { requires: ['latitude', 'longitude'] },
           ),
           board: s.object<Of<ListDisplayModel, 'board'>>(
-            { kind: s.data, name: s.data, label: s.data, icon: s.data, by: s.field, title: s.field, subtitle: s.field, badge: s.field, meta: s.list(s.field) },
+            { kind: s.data, name: s.data, label: s.data, icon: s.data, by: s.field, title: s.field, subtitle: s.field, badge: s.field, meta: s.list(s.field), cardTree: s.data },
             { requires: ['by'] },
           ),
           calendar: s.object<Of<ListDisplayModel, 'calendar'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, start: s.field, end: s.field, title: s.field }, { requires: ['start'] }),

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { f, resource, view, type FieldModel, type ListDisplayModel } from '@protobase/schema'
 import { amountParts, defaultDisplay, displayChoices, displayRow, filledAmount, filledCode, filledMeta, listDefaultDisplay, listDisplayChoices, loadedFields, mapCards, phoneRows, rawCode, shownDisplay, shownFields, shownListDisplay, sortFields } from './list-displays'
 import { CodeBlock } from '../../primitives/code-block'
+import { Action, Column, Field, Show, Text } from '@protobase/layout'
 
 const repairs = resource('repairs')
   .table('repairs')
@@ -150,6 +151,22 @@ describe('loadedFields and sortFields', () => {
     const runners = resource('runners').table('runners').fields({ id: f.integer(), name: f.text(), command: f.text() }).primaryKey((r) => r.id)
     const cards = view<typeof runners>('runners').list((r, d) => ({ columns: [r.name], displays: [d.cards({ title: r.name, code: r.command })] })).toModel(runners.toModel())
     expect(loadedFields(runners.toModel(), cards, ['name'])).toEqual(['name', 'command'])
+  })
+
+  it("loads what a card's tree reads with the rest of the list, on cards, a board and the card a map shows, the fields of its actions' conditions too", () => {
+    const tickets = resource('tickets')
+      .table('tickets')
+      .fields({ id: f.integer(), title: f.text(), state: f.enum(['open', 'done']).filterable(), lat: f.decimal({ precision: 8, scale: 6 }).filterable(), lng: f.decimal({ precision: 9, scale: 6 }).filterable(), due: f.date(), notes: f.text(), closable: f.boolean() })
+      .primaryKey((r) => r.id)
+    const card = Column({ children: [Field({ source: 'notes', label: false }), Show({ when: 'NOT isNull(due)', children: Text({ children: 'Due {{due}}' }) }), Action({ name: 'close' })] })
+    const cards = view<typeof tickets>('tickets')
+      .list((r, d) => ({ columns: [r.title], displays: [d.cards({ title: r.title }, { card }), d.board({ by: r.state }, { card }), d.map({ latitude: r.lat, longitude: r.lng })] }))
+      .actions((a) => [a.update('close', { label: 'Close', when: 'closable = true', set: { state: 'done' } })])
+      .toModel(tickets.toModel())
+    const [shown, board, map] = cards.list!.displays!
+    expect(shownFields(tickets.toModel(), cards, shown!)).toEqual(['title', 'notes', 'due', 'closable'])
+    expect(shownFields(tickets.toModel(), cards, board!)).toEqual(['state', 'title', 'notes', 'due', 'closable'])
+    expect(shownFields(tickets.toModel(), cards, map!)).toEqual(['lat', 'lng', 'title', 'notes', 'due', 'closable'])
   })
 
   it("loads the field a checklist action reads its boxes from, though no column shows it", () => {

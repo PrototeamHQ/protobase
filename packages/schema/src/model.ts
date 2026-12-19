@@ -485,7 +485,8 @@ export type FieldWidgetModel = {
 }
 
 /**
- * A way to show a list besides its table: a card per record, its content the built-in one or a component's (`card`),
+ * A way to show a list besides its table: a card per record, its content the built-in one, a component's (`card`) or a
+ * tree of layout blocks (`cardTree`),
  * a map of the records at their `latitude` and `longitude`, each opening the card of the cards display named `cards`
  * (`map`), or a project component (`custom`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
  * a value, `footer` its fields with a value joined by bullets, and `flags` boolean fields shown as small badges of their
@@ -524,6 +525,12 @@ export type ListDisplayModel =
       dots?: string[]
       /** The component that draws each card's content instead of the built-in card. */
       card?: string
+      /**
+       * The tree of layout blocks that draws each card's content instead of the built-in card, once per record with that
+       * record as `@root`. It reads only the record's own fields, its relations' names and its lookups, which the list's
+       * read selects. See [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees).
+       */
+      cardTree?: BlockElementModel
       /** Where the card's further photos come from. */
       photos?: CardPhotosModel
       /** The button in the card's top right corner that saves the record to the user's own list, such as favorites. */
@@ -574,6 +581,8 @@ export type ListDisplayModel =
       badge?: string
       /** A few small fields, such as dates, each shown when it has a value. */
       meta?: string[]
+      /** The tree of layout blocks that draws each card's content, as a cards display's `cardTree` does. */
+      cardTree?: BlockElementModel
     }
   | {
       /** The records on the days they cover, in a month grid or a week grid, moved to another day by dragging. */

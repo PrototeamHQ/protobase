@@ -36,7 +36,7 @@ export const FieldBlock = ({ node, className }: BlockProps) => {
     ) : value.state === 'plain' ? (
       plainText(value.value)
     ) : (
-      <FieldValue model={value.model} field={value.field} value={value.value} format={format} />
+      <FieldValue model={value.model} field={value.field} value={value.value} format={format} relationLabel={value.label} />
     )
   const lines = value.state === 'plain' && typeof value.value === 'string' && value.value.includes('\n')
   if (label === false) return <div className={className}>{shown}</div>

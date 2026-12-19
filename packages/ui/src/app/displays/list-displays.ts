@@ -1,3 +1,4 @@
+import type { LayoutNode } from '@protobase/layout'
 import type { FieldModel, FieldViewModel, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { encodeKey, tableDisplay, textPlaceholders } from '@protobase/schema/internal'
 import { listColumnNames } from '../../live/columns-from-model'
@@ -7,6 +8,7 @@ import { humanize } from '../../live/naming'
 import { photosKey } from '../../live/row-photos'
 import { filledFields } from '../filled-fields'
 import { boardCard } from './board-columns'
+import { cardTreeReads } from './card-tree-fields'
 import { text } from './messages'
 
 /** A row as a list display gets it: its key, the record as the list API gives it, and names of the records its relations point at. */
@@ -140,14 +142,12 @@ export const mapCards = (view: ViewModel | undefined, display: Extract<ListDispl
 export const shownFields = (model: ResourceModel, view: ViewModel | undefined, display: ListDisplayModel): string[] => {
   if (display.kind === 'custom') return display.fields
   if (display.kind === 'map') return [display.latitude, display.longitude, ...shownFields(model, view, mapCards(view, display))]
-  if (display.kind === 'board') {
-    const card = boardCard(model, view, display)
-    return [display.by, card.title, card.subtitle, card.badge, ...(card.meta ?? [])].filter((name): name is string => name !== undefined)
-  }
+  if (display.kind === 'board') return [display.by, ...shownFields(model, view, boardCard(model, view, display))]
   if (display.kind === 'calendar') return [display.start, display.end, display.title ?? recordTitleField(model, view)].filter((name): name is string => name !== undefined)
   if (display.kind === 'timeline') return [display.start, display.end, display.group, display.title ?? recordTitleField(model, view)].filter((name): name is string => name !== undefined)
   const { image, title, subtitle, amount, badge, code, meta, footer, flags } = cardFields(model, view, display)
-  return [image, title, subtitle, ...amount, badge, code, ...meta, ...footer, ...flags].filter((name): name is string => name !== undefined)
+  const tree = display.cardTree === undefined ? [] : cardTreeReads(display.cardTree as LayoutNode, model, view)
+  return [...[image, title, subtitle, ...amount, badge, code, ...meta, ...footer, ...flags].filter((name): name is string => name !== undefined), ...tree]
 }
 
 // The fields the view's actions read from a row: each checklist's `from` field, which holds the row's own boxes.

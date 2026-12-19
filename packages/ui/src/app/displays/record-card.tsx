@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { LayoutNode } from '@protobase/layout'
 import type { KeyValue, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { displayValue } from '../../live/display-value'
 import { jsonSummary } from '../../live/json-summary'
@@ -22,6 +23,7 @@ import { CardDots, CardDotsRoom } from '../related-dots/card-dots'
 import { cardDotsLines } from '../related-dots/card-dots-lines'
 import { CardCarousel } from './card-carousel'
 import { CardImage } from './card-image'
+import { CardTreeContent } from './card-tree-content'
 import { Markdown } from '../../markdown/markdown'
 import { markdownExcerpt } from '../../markdown/markdown-excerpt'
 import { isMarkdown } from '../../markdown/markdown-hint'
@@ -56,8 +58,9 @@ const MetaValue = ({ icon, children }: { icon: string | undefined; children: Rea
  * A record's card of a cards display, opening its page: its image across the top, swiped or stepped through its photos
  * when the display names them, the title over the subtitle, the badge beside it, the first amount with a value in bold,
  * small meta fields below, those with a value, the labels of its flags that are true, the footer's fields with a
- * value, joined by bullets, and a line of dots for each related column of the list it names; or, with a `card`
- * component, what it draws of the row, the built-in content again when it is missing or throws. With a favorite button, a heart in the top right corner saves the record.
+ * value, joined by bullets, and a line of dots for each related column of the list it names; or, with a `cardTree`,
+ * what that tree draws in the record; or, with a `card` component, what it draws of the row, the built-in content again
+ * when it is missing or throws. With a favorite button, a heart in the top right corner saves the record.
  */
 export const RecordCard = ({ model, view, display, row, swipe = true, mark }: RecordCardProps) => {
   const { image, title, subtitle, amount, badge, code, meta, footer, flags } = cardFields(model, view, display)
@@ -84,6 +87,9 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
   const { fields: fieldTypes, components } = useProjectUi()
   const seedRecord = useSeedRecord(model)
   const Card = display.card === undefined ? undefined : components?.[display.card]
+  const tree = display.cardTree as LayoutNode | undefined
+  // A tree or a component draws the card's content in place of the built-in one
+  const drawn = tree !== undefined || Card !== undefined
   const shownValue = (name: string) => {
     const field = model.fields[name]
     const shown = field && shownWidget(fieldTypes, field, view?.fields[name])
@@ -121,19 +127,20 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
       </>
     )
   }
-  // A card component draws its own content, so only the built-in card steps through photos
-  const photos = Card ? undefined : display.photos
+  // A drawn card has content of its own, so only the built-in card steps through photos
+  const photos = drawn ? undefined : display.photos
   const status = badge === undefined ? undefined : row.record[badge]
   const raised = flags.filter((name) => row.record[name] === true)
   const cover = image === undefined ? undefined : row.record[image]
   const shownAmount = filledAmount(row, amount)
   const shownCode = filledCode(row, code)
   const footing = filledMeta(row, footer)
-  const pictured = image !== undefined || photos !== undefined
+  // A tree draws no picture of the built-in card's
+  const pictured = tree === undefined && (image !== undefined || photos !== undefined)
   // The heart sits over the picture, or beside the title, which leaves it room
   const favorite = display.favorite
-  // A card component draws its own content, so only the built-in card shows the list's dots
-  const dots = Card ? [] : cardDotsLines(view, display, row)
+  // A drawn card has content of its own, so only the built-in card shows the list's dots
+  const dots = drawn ? [] : cardDotsLines(view, display, row)
   // The card's one link is its title, stretched over the whole card, so a screen reader reads the card as one link named
   // by its title and the rest as text
   const link = (className: string, children: ReactNode) => (
@@ -203,7 +210,13 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
           {mark}
         </Badge>
       )}
-      {Card ? (
+      {tree ? (
+        <>
+          {/* A tree's content is not known to hold the title, so the link over the card is named by the title unseen */}
+          {link('absolute inset-0', <span className="sr-only">{shownValue(title)}</span>)}
+          <CardTreeContent tree={tree} model={model} row={row} className={favorite ? 'pr-8' : undefined} />
+        </>
+      ) : Card ? (
         <>
           {/* A drawn card's content is not known to hold the title, so the link over it is named by the title unseen */}
           {link('absolute inset-0', <span className="sr-only">{shownValue(title)}</span>)}

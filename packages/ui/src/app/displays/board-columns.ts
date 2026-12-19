@@ -33,7 +33,7 @@ export const columnFilter = (filter: string, by: string, value: string | null) =
   return filter === '' ? column : `(${filter}) AND ${column}`
 }
 
-/** The built-in card a board draws for each record: that of a cards display of the board's fields. */
+/** The card a board draws for each record: that of a cards display of the board's fields, and its tree when it has one. */
 export const boardCard = (model: ResourceModel, view: ViewModel | undefined, display: BoardDisplayModel): CardsDisplayModel => ({
   kind: 'cards',
   name: display.name,
@@ -41,6 +41,7 @@ export const boardCard = (model: ResourceModel, view: ViewModel | undefined, dis
   ...(display.subtitle !== undefined && { subtitle: display.subtitle }),
   ...(display.badge !== undefined && { badge: display.badge }),
   ...(display.meta && { meta: display.meta }),
+  ...(display.cardTree && { cardTree: display.cardTree }),
 })
 
 /** Why the server refused a move: the reasons it gives per field, such as a `validate` message, else its detail. */

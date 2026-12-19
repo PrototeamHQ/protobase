@@ -4,7 +4,7 @@ import { layout as l } from './layout'
 import type { ListDisplayModel, ViewModel } from './model'
 import { resource } from './resource'
 import { view } from './view'
-import { displayFields, type displays } from './view-displays'
+import { displayFields, displays } from './view-displays'
 
 const article = resource('article')
   .table('articles')
@@ -259,6 +259,18 @@ describe('view builder', () => {
     expect(model.list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'title', meta: ['price'], card: 'ArticleCard' }])
     const Built = Object.assign(() => null, { blockName: 'Card', custom: false })
     expect(() => view<typeof article>('article').list((r, d) => ({ columns: [r.title], displays: [d.cards({}, { card: Built })] }))).toThrow('d.cards card takes a component declared with component(...), not the built-in block Card')
+  })
+
+  it("keeps a card's tree of layout blocks as plain data of its own, on cards and on a board, and refuses one that is no layout element", () => {
+    const tree = { type: 'Field', props: { source: 'title', label: false }, children: [] }
+    const model = view<typeof article>('article')
+      .list((r, d) => ({ columns: [r.title], displays: [d.cards({ title: r.title }, { card: tree })] }))
+      .toModel(article.toModel())
+    expect(model.list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'title', cardTree: tree }])
+    expect(displays.board({ by: { name: 'status' } as never }, { card: tree })).toEqual({ kind: 'board', name: 'board', by: 'status', cardTree: tree })
+    expect(model.list?.displays?.[0]).not.toHaveProperty('card')
+    expect((model.list?.displays?.[0] as { cardTree?: unknown }).cardTree).not.toBe(tree)
+    expect(() => displays.board({ by: { name: 'status' } as never }, { card: 'title' as never })).toThrow('d.board card takes one layout element, such as <Field source="status" />')
   })
 
   it('draws the whole record page with a component of the project or a plugin, given by its name', () => {

@@ -1,0 +1,68 @@
+import type { ResourceModel } from '@protobase/schema'
+import { parseTemplatePath } from '@protobase/schema/internal'
+import type { Findings, PageCheckInput } from './check-page'
+import { inlineFieldTypes } from './inline-fields'
+import type { LayoutNode } from './node'
+import { ownName, ownTreeCounts, ownTreeFields, ownTreePaths, withoutEmpty } from './own-record-tree'
+import type { CallerAccess } from './prune-page'
+import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
+import { renderText } from './text/render-text'
+import type { TextOptions } from './text/text-form'
+import { walkTree } from './walk'
+
+// A card's block tree (`d.cards(fields, { card: <tree> })`, `d.board(fields, { card: <tree> })`) is drawn once per
+// record of the list's own read, with that record as `@root`, wherever the list's card shows: its cards, its board, the
+// card a map marker opens and a row of cards. So it reads only the record's own fields, its relations' names and its
+// lookups, which that one read selects: nothing it draws reads anything of its own.
+
+/** The blocks a card's tree may hold. */
+export const cardBlocks: ReadonlySet<string> = new Set(['Field', ...inlineFieldTypes, 'Row', 'Column', 'Box', 'Text', 'Show', 'Switch', 'Match', 'Progress', 'Image', 'Link', 'Action'])
+
+const blockList = [...cardBlocks].map((name) => `<${name}>`).join(', ')
+
+// Why a path is not one the card's record holds: through a relation, or of no record of the card's
+const pathProblem = (written: string) => {
+  const parsed = parseTemplatePath(written)
+  if (parsed && parsed.kind === 'context' && parsed.up === 0 && parsed.names.length > 1) return `a card reads only its record's own fields, and "${written}" reads through a relation, which takes a read per card; a lookup field reads it with the list`
+  return `a card reads only its record's own fields, and "${written}" is none`
+}
+
+/** What keeps a tree from drawing in a card of `model`'s records: a block that does not fit one, or a read of its own. */
+const cardProblems = (tree: LayoutNode, model: ResourceModel) => {
+  const isField = (name: string) => Object.hasOwn(model.fields, name)
+  const problems: string[] = []
+  walkTree(tree, (node, { path }) => {
+    if (node.custom || !cardBlocks.has(node.type)) {
+      problems.push(`${path}: <${node.type}> does not fit a card, which holds only ${blockList} and text`)
+      return
+    }
+    if (node.type === 'Image' && node.props.function !== undefined) problems.push(`${path}: an <Image function> calls its function once per card; a card's picture takes \`src\``)
+    if (node.type === 'Action' && node.props.resource !== undefined && node.props.resource !== model.name) problems.push(`${path}: a card's action runs on its record, so it names no other resource`)
+    for (const counted of ownTreeCounts(node, isField)) problems.push(`${path}: a card reads only its record's own fields, so it cannot count "${counted}"`)
+    for (const written of ownTreePaths(node, isField)) if (ownName(written) === undefined) problems.push(`${path}: ${pathProblem(written)}`)
+  })
+  return problems
+}
+
+/** What is wrong with a card's tree for the records of `resource`, and the names in it a nearer record shadows. */
+export const cardTreeFindings = (tree: LayoutNode, resource: string, input: PageCheckInput): Findings => {
+  const model = input.models[resource]
+  if (!model) return { problems: [`"${resource}" is not a resource`], warnings: [] }
+  const own = cardProblems(tree, model)
+  if (own.length > 0) return { problems: own, warnings: [] }
+  return recordBlocksFindings(tree, resource, input)
+}
+
+/** The fields of `model` a card's tree reads, which the list's read selects for it. */
+export const cardTreeFields = (tree: LayoutNode, model: ResourceModel): string[] => ownTreeFields(tree, model)
+
+const cardContainers: ReadonlySet<string> = new Set(['Row', 'Column', 'Box', 'Match'])
+
+/** A card's tree as one caller may see it, without containers left empty; `undefined` when nothing of it is left. */
+export const pruneCardTree = (tree: LayoutNode, resource: string, access: CallerAccess): LayoutNode | undefined => {
+  const pruned = pruneRecordBlocks(tree, resource, access)?.tree
+  return pruned && withoutEmpty(pruned, cardContainers)
+}
+
+/** The Markdown text of one record's card, as clients that draw no blocks show it. */
+export const cardText = (tree: LayoutNode, record: Record<string, unknown>, options: Omit<TextOptions, 'record'> = {}): string => renderText(tree, { ...options, record })

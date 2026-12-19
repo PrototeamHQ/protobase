@@ -32,7 +32,7 @@ const plainHeight = 44
  */
 export const ListCards = ({ model, view, display, list, empty }: ListCardsProps) => {
   const plural = view?.names?.plural ?? humanize(model.name)
-  const pictured = display.card === undefined && (display.image !== undefined || display.photos !== undefined)
+  const pictured = display.card === undefined && display.cardTree === undefined && (display.image !== undefined || display.photos !== undefined)
   if (list.isLoading) {
     return <div aria-busy className={`min-h-0 flex-1 overflow-hidden ${grid}`}>{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-24" />)}</div>
   }
