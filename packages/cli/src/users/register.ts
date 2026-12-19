@@ -8,6 +8,13 @@ const out = (text: string) => process.stdout.write(text)
 
 const loadAuth = async () => (await import('./load-auth')).loadProjectAuth(process.cwd())
 
+// The app's database, where the consent records are
+const projectDb = async () => {
+  if (!process.env.DATABASE_URL) throw new Error('No database: set DATABASE_URL')
+  const [{ default: pg }, { openAppDatabase }] = await Promise.all([import('pg'), import('../project/pg-db')])
+  return openAppDatabase(pg, process.env.DATABASE_URL).db
+}
+
 const projectApi = async () => {
   const [{ usersApi }, auth] = await Promise.all([import('./users-api'), loadAuth()])
   return usersApi(auth)
@@ -94,14 +101,16 @@ export const registerUsers = (program: Command) => {
 
   users
     .command('consent')
-    .description("Record a user's consent to analytics as the deployment got it (auth.analytics): given or withdrawn, and where")
+    .description("Record a user's choice on analytics as the deployment got it, in the app's consent records: given or withdrawn, and where")
     .argument('<email>')
     .argument('<state>', 'given or withdrawn')
     .requiredOption('--source <text>', 'where the consent was given or withdrawn, such as "example.com sign-up, cookie banner v3"')
     .option('--at <time>', 'when, as an ISO time (default now)')
     .action(async (email: string, state: string, opts) => {
-      const [{ consentCommand }, { setAnalyticsConsent }, auth] = await Promise.all([import('./consent'), import('@protobase/server'), loadAuth()])
-      await consentCommand((consent) => setAnalyticsConsent(auth, consent), { email, state, source: opts.source, ...(opts.at !== undefined && { at: opts.at }) }, out)
+      const [{ consentCommand }, { recordUserConsent }, auth] = await Promise.all([import('./consent'), import('@protobase/server'), loadAuth()])
+      // After the auth, which loads the project's env file with DATABASE_URL
+      const db = await projectDb()
+      await consentCommand((consent) => recordUserConsent(auth, db, consent), { email, state, source: opts.source, ...(opts.at !== undefined && { at: opts.at }) }, out)
       finish(0)
     })
 

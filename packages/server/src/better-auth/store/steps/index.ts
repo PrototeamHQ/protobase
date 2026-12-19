@@ -1,6 +1,5 @@
 import type { ModuleId } from '../../names/modules'
 import type { StoreNames } from '../store-names'
-import { analyticsConsent } from './analytics-consent/001-analytics-consent'
 import { core } from './auth/001-core'
 import { accountKeys } from './auth/002-account-keys'
 import { userIndexes } from './auth/003-user-indexes'
@@ -43,7 +42,6 @@ export const moduleSteps: Record<ModuleId, Step[]> = {
   personal_access_tokens: [personalAccessTokens],
   mail_senders: [mailSenders, mailSenderNames, senderAddressEvidence, senderVerifications, senderSharing],
   platform_devices: [platformDevices],
-  analytics_consent: [analyticsConsent],
 }
 
 /** The tables a step drops, by internal name, which no module declares any more. */

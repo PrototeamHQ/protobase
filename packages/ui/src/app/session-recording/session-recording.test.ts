@@ -9,6 +9,7 @@ const fakeClient = () => {
     opt_in_capturing: () => void calls.push('opt in'),
     opt_out_capturing: () => void calls.push('opt out'),
     reset: () => void calls.push('reset'),
+    register: (properties: object) => void calls.push(`register ${JSON.stringify(properties)}`),
   }
   let loads = 0
   const load = async () => {
@@ -31,11 +32,11 @@ describe('the session recorder', () => {
   it('loads and sets up the library once, opting in on each start and out on each stop', async () => {
     const fake = fakeClient()
     const recorder = sessionRecorder(fake.load)
-    await recorder.start(project)
+    await recorder.start(project, '7')
     await recorder.stop()
-    await recorder.start(project)
+    await recorder.start(project, '9')
     expect(fake.loads()).toBe(1)
-    expect(fake.calls).toEqual([`init phc_project ${JSON.stringify(recordingOptions(project.host))}`, 'opt in', 'opt out', 'reset', 'opt in'])
+    expect(fake.calls).toEqual([`init phc_project ${JSON.stringify(recordingOptions(project.host))}`, 'register {"consent_record":"7"}', 'opt in', 'opt out', 'reset', 'register {"consent_record":"9"}', 'opt in'])
   })
 })
 

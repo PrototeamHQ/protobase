@@ -1,11 +1,7 @@
 import type { Locale } from '@protobase/schema/internal'
 import type { PluginRef } from './types'
 
-/**
- * The signed-in user: with `auth.analytics` on, also their consent to analytics as the deployment recorded it, `true`
- * once given and `false` once withdrawn; absent or `null` while none is recorded, which is no consent.
- */
-export type AuthUser = { id: string; email: string; name: string; role?: string | null; analyticsConsent?: boolean | null }
+export type AuthUser = { id: string; email: string; name: string; role?: string | null }
 
 /** A way to sign in the server offers: a password, a code emailed to the address, or a passkey. */
 export type SignInMethod = 'password' | 'emailCode' | 'passkey'
