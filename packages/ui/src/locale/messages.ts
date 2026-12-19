@@ -3,28 +3,40 @@ import { IntlMessageFormat } from 'intl-messageformat'
 import { createElement, Fragment, type ReactNode } from 'react'
 import { activeLocale, formatTag, setFallbackLocale } from './active-locale'
 import type en from './en.json'
+import type parts from './parts.en.json'
 
 // The built-in texts, one ICU MessageFormat catalogue per language, keyed by area and then id. Every language has
-// the English one's shape, which the types check.
-export type Catalogue = typeof en
+// the English one's shape, which the types check. The texts of the parts a frame element draws (`@protobase/ui/frame`)
+// sit in a catalogue of their own, parts.<locale>.json, so a frame's bundle holds only those.
+export type Catalogue = typeof en & typeof parts
 export type Namespace = keyof Catalogue
+type PartsCatalogue = typeof parts
+
+const partLoaders: Record<Locale, () => Promise<PartsCatalogue>> = {
+  en: () => import('./parts.en.json', { with: { type: 'json' } }).then((module) => module.default),
+  nl: () => import('./parts.nl.json', { with: { type: 'json' } }).then((module) => module.default),
+}
 
 // Each language's catalogue is a chunk of its own, so the app loads only those of the languages it shows.
 const loaders: Record<Locale, () => Promise<Catalogue>> = {
-  en: () => import('./en.json', { with: { type: 'json' } }).then((module) => module.default),
-  nl: () => import('./nl.json', { with: { type: 'json' } }).then((module) => module.default),
+  en: () => Promise.all([import('./en.json', { with: { type: 'json' } }), partLoaders.en()]).then(([module, partTexts]) => ({ ...module.default, ...partTexts })),
+  nl: () => Promise.all([import('./nl.json', { with: { type: 'json' } }), partLoaders.nl()]).then(([module, partTexts]) => ({ ...module.default, ...partTexts })),
 }
 
-const loaded: Partial<Record<Locale, Catalogue>> = {}
+// Each language's texts by area: every area once its whole catalogue is in, else only those of what has been added.
+const loaded: Partial<Record<Locale, Partial<Catalogue>>> = {}
+const whole = new Set<Locale>()
 const loading = new Map<Locale, Promise<void>>()
+const loadingParts = new Map<Locale, Promise<void>>()
 
 /** Puts a language's catalogue in place, for what has it at hand rather than loading it (`addAllCatalogues`). */
 export const addCatalogue = (locale: Locale, catalogue: Catalogue) => {
   loaded[locale] = catalogue
+  whole.add(locale)
 }
 
 /** Whether a language's texts are loaded, so the screens can be in it. */
-export const textsLoaded = (locale: Locale) => loaded[locale] !== undefined
+export const textsLoaded = (locale: Locale) => whole.has(locale)
 
 /**
  * Loads a language's built-in texts, once; the screens can be in it when it resolves. A load that fails, such as
@@ -47,11 +59,23 @@ export const showTextsIn = async (locale: Locale) => {
   setFallbackLocale(locale)
 }
 
+/**
+ * Loads only the texts of the parts a frame element draws, in a language, and draws them in it: what `@protobase/ui/frame`
+ * gives a frame's page, which awaits it before it renders them. Its bundle holds no other texts.
+ */
+export const showPartTextsIn = async (locale: Locale) => {
+  if (!textsLoaded(locale)) {
+    const pending = loadingParts.get(locale) ?? partLoaders[locale]().then((partTexts) => void (loaded[locale] = { ...loaded[locale], ...partTexts }))
+    loadingParts.set(locale, pending)
+    await pending
+  }
+  setFallbackLocale(locale)
+}
+
 /** A loaded language's catalogue. */
 export const catalogue = (locale: Locale): Catalogue => {
-  const found = loaded[locale]
-  if (!found) throw new Error(`The ${locale} texts are not loaded: await loadTexts('${locale}') first`)
-  return found
+  if (!textsLoaded(locale)) throw new Error(`The ${locale} texts are not loaded: await loadTexts('${locale}') first`)
+  return loaded[locale] as Catalogue
 }
 
 /** A value a text names: a number picks the plural and is written for the active locale. */
@@ -68,7 +92,9 @@ const formatOf = (namespace: Namespace, id: string) => {
   const key = `${locale}\0${namespace}\0${id}`
   const cached = compiled.get(key)
   if (cached) return cached
-  const source = (catalogue(locale)[namespace] as Record<string, string>)[id]
+  const texts = loaded[locale]?.[namespace] as Record<string, string> | undefined
+  if (texts === undefined) throw new Error(`The ${locale} texts are not loaded: await loadTexts('${locale}') first`)
+  const source = texts[id]
   if (source === undefined) throw new Error(`No text ${namespace}.${id} in ${locale}`)
   const format = new IntlMessageFormat(source, formatTag())
   compiled.set(key, format)

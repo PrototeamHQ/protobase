@@ -3,9 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { catalogueShape, unknownValues } from '../../../../test-support/icu-catalogue'
 import { setAppLocale, setFallbackLocale } from './active-locale'
-import en from './en.json' with { type: 'json' }
+import appEn from './en.json' with { type: 'json' }
 import { messages } from './messages'
-import nl from './nl.json' with { type: 'json' }
+import appNl from './nl.json' with { type: 'json' }
+import partsEn from './parts.en.json' with { type: 'json' }
+import partsNl from './parts.nl.json' with { type: 'json' }
+
+const en = { ...appEn, ...partsEn }
+const nl = { ...appNl, ...partsNl }
 
 afterEach(() => {
   setFallbackLocale('en')
