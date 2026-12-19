@@ -1266,6 +1266,8 @@ export type BlockElementModel = {
   reads?: unknown
   /** A frame element's spec, as `frame()` of `@protobase/layout` declares it. */
   frame?: unknown
+  /** The app's named tree (`tree()`) the server expanded this element from, such as `DueBadge`. */
+  from?: string
 }
 
 /**

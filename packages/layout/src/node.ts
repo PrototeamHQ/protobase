@@ -34,6 +34,32 @@ export type LayoutNode = {
   reads?: ComponentReads
   /** Set on frame elements (`frame()`): the app's bundle drawn in a sandboxed frame, and what the host lets it do. */
   frame?: FrameSpec
+  /**
+   * The named tree an element of type `Component` uses, as `tree()` declares it, which the server expands in place as it
+   * starts: never served.
+   */
+  tree?: NamedTreeModel
+  /** The named tree this element was expanded from, such as `DueBadge`, so errors and dev tools name it. */
+  from?: string
+}
+
+/** The context a named tree must sit in: a record's, a list's, a dialog form's, or any place on a page. */
+export type TreeNeeds = 'record' | 'list' | 'form' | 'page'
+
+/** What a named tree's prop holds: text, a number, a boolean, a field's name, an AIP-160 condition, or elements. */
+export type TreePropKind = 'text' | 'number' | 'boolean' | 'field' | 'condition' | 'elements'
+
+/** A named tree as the server expands it: its body reads its props as `@props.<name>`. */
+export type NamedTreeModel = {
+  name: string
+  /** The file that declared it, as far as the stack says, for the error on two trees of one name. */
+  file: string
+  needs: TreeNeeds
+  /** The fields the record around it must have. */
+  fields: string[]
+  /** Each prop's kind, and whether a use may leave it out. */
+  props: Record<string, { kind: TreePropKind; optional: boolean }>
+  body: LayoutChild[]
 }
 
 export type LayoutChild = LayoutNode | string
@@ -49,6 +75,8 @@ export type Block<P> = ((props: P) => LayoutNode) & {
   readonly reads?: ComponentReads
   readonly frame?: FrameSpec
   readonly frameReads?: Record<string, FrameRead>
+  /** Set on a named tree, whose uses are elements of type `Component`. */
+  readonly tree?: NamedTreeModel
 }
 
 export const isLayoutNode = (value: unknown): value is LayoutNode =>
