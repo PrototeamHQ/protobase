@@ -514,7 +514,7 @@ The whole card stays one link to its record: its `CardTitle`, stretched over the
 
 Each column reads its own records through the list API, with the list's filter, search and order and its value added, such as `(search("brompton")) AND status = "ready"`, page by page with **Show more** at its bottom. A filter on `by` itself leaves the other columns empty. The sort menu orders the cards in every column, unless the resource has a position. In an embedded list each column shows its first records, up to the list's limit, and **View all** opens the whole board.
 
-With the list's `drag: { board: true }` (see [Dragging in the list](#dragging-in-the-list)), a card moves to another column by dragging it, by a long press and drag on a touch screen, or from the keyboard: Space on a card picks it up, the left and right arrow keys move it between columns, Space or Enter drops it and Escape puts it back; a screen reader is told each step. A move is one update of the record, `by` set to the column's value with the ETag the card was listed with, the same request a named [`a.update`](/reference/layouts/#named-actions) sends. So the resource's [access rules](/reference/access/) and `validate` decide: the card shows in its new column at once, a refused move puts it back with the server's reason, such as `validate`'s message, and a record changed by someone else since it was listed is refused too, as a stale ETag is. Every list of the resource reloads afterwards. A user who may not update the resource, or the `by` field, or a record its [row filters](/reference/access/#restricted-model-and-row-filters) keep them from updating, can open its card but not move it.
+With the list's `drag: { board: true }` (see [Dragging in the list](#dragging-in-the-list)), a card moves to another column by dragging it, by a long press and drag on a touch screen, or from the keyboard: Space on a card picks it up, the left and right arrow keys move it between columns, Space or Enter drops it and Escape puts it back; a screen reader is told each step. A move is one update of the record, `by` set to the column's value with the ETag the card was listed with, the same update a named [`a.update`](/reference/layouts/#named-actions) writes. So the resource's [access rules](/reference/access/) and `validate` decide: the card shows in its new column at once, a refused move puts it back with the server's reason, such as `validate`'s message, and a record changed by someone else since it was listed is refused too, as a stale ETag is. Every list of the resource reloads afterwards. A user who may not update the resource, or the `by` field, or a record its [row filters](/reference/access/#restricted-model-and-row-filters) keep them from updating, can open its card but not move it.
 
 A resource with a [`.position(...)`](/reference/data-config/#resource) and no `within` has its board's columns in that order instead of the list's, so the board has no sort menu:
 
@@ -1557,6 +1557,12 @@ An `a.update` writes the answers with no code: a `set` value that is exactly `'{
 
 ```ts
 a.update('answer', { label: 'Answer', inputs: (i) => [i.text('answer', { label: 'Answer', multiline: true })], set: { answer: '{{answer}}' } })
+```
+
+The server runs an update action, as the person who clicks: `POST /{resource}/{key}:update` with `{ "action": "answer", "inputs": { ... } }` and the record's ETag as `If-Match` checks the action's `when` on the record (a `409` when it does not hold) and writes `set` through the resource's usual update, so its [access rules](/reference/access/), checks and hooks decide. A `set` value that is exactly `'{{@now}}'` writes the moment the server runs it, by the server's clock and not the browser's, such as when a host went into maintenance; only a timestamp field takes it, and the config stops loading when another field does:
+
+```ts
+a.update('maintenance', { label: 'Maintenance', when: 'NOT maintenance_since:*', set: { maintenance_since: '{{@now}}' } })
 ```
 
 | Input | Asks for |
