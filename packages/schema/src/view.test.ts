@@ -519,6 +519,30 @@ describe('view builder', () => {
     expect(reformatted.fields).toEqual({ title: { format: 'code' } })
   })
 
+  it("carries a boolean's icon format with its icon and label, and refuses one without them", () => {
+    const iconed = view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'circle-help', label: 'Not shaped yet' }) })).toModel()
+    expect(iconed.fields).toEqual({ featured: { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' } })
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { label: 'Featured' }) }))).toThrow(`Field "featured": format('icon') needs the icon to show, such as { icon: 'circle-help' }`)
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'heart', label: ' ' }) }))).toThrow(`Field "featured": format('icon') needs a label that says what the icon means`)
+    expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.format('badge', { icon: 'heart' }) }))).toThrow(`Field "featured": only format('icon') takes an icon and a label`)
+  })
+
+  it("drops an icon format's label on another format, and keeps the icon for the meta row", () => {
+    const reformatted = view<typeof article>('article').fields((r) => ({ featured: r.featured.format('icon', { icon: 'heart', label: 'Featured' }).format('badge') })).toModel()
+    expect(reformatted.fields).toEqual({ featured: { format: 'badge', icon: 'heart' } })
+  })
+
+  it('carries the bytes format', () => {
+    expect(view<typeof article>('article').fields((r) => ({ id: r.id.format('bytes') })).toModel().fields).toEqual({ id: { format: 'bytes' } })
+  })
+
+  it("carries a relation's choices, and refuses an empty filter or order", () => {
+    const chosen = view<typeof article>('article').fields((r) => ({ title: r.title.choices({ filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' }) })).toModel()
+    expect(chosen.fields).toEqual({ title: { choices: { filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' } } })
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ filter: ' ' }) }))).toThrow(`Field "title": choices() needs a filter that is not empty`)
+    expect(() => view<typeof article>('article').fields((r) => ({ title: r.title.choices({ orderBy: '' }) }))).toThrow(`Field "title": choices() needs an orderBy that is not empty`)
+  })
+
   it('carries markdown as a field hint', () => {
     const hinted = view<typeof article>('article').fields((r) => ({ title: r.title.markdown() })).toModel()
     expect(hinted.fields).toEqual({ title: { markdown: true } })

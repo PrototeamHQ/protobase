@@ -2,6 +2,7 @@ import { Paperclip } from 'lucide-react'
 import { Avatar } from '../primitives/avatar'
 import { Badge } from '../primitives/badge'
 import { TrueMark } from '../primitives/true-mark'
+import { IconMark } from '../primitives/icon-mark'
 import { cn } from '../lib/cn'
 import { FileImage } from '../live/file-image'
 import { fileShown, shownImage } from '../live/file-values'
@@ -9,6 +10,8 @@ import { valueColor } from '../live/value-color'
 import type { ColumnSpec, GridRow } from './column-spec'
 import { cellText } from './cell-text'
 import { formatDateTime } from '../format/date'
+import { exactBytesText } from '@protobase/layout'
+import { formatTag } from '../locale/active-locale'
 import { viewerZone, zoneLabel } from '../format/zone'
 import { TruncatedText } from './truncated-text'
 import { ContactLink } from '../live/contact-link'
@@ -37,6 +40,12 @@ export const renderCell = (spec: ColumnSpec, value: unknown, row?: GridRow) => {
       return <span className={cn('tabular-nums', Number(value) < 0 ? 'text-danger-text' : 'text-success-text')}>{text}</span>
     case 'percent':
       return Number(value) === 0 ? muted('—') : <span className="tabular-nums">{text}</span>
+    case 'bytes':
+      return (
+        <span className="tabular-nums" title={exactBytesText(value, formatTag())}>
+          {text}
+        </span>
+      )
     case 'status':
       return (
         <Badge tone={spec.tones?.[String(value)] ?? 'neutral'} color={valueColor(spec.colors, value)} shape={spec.shape}>
@@ -46,6 +55,7 @@ export const renderCell = (spec: ColumnSpec, value: unknown, row?: GridRow) => {
     case 'relation':
       return <TruncatedText text={text} className="font-medium text-primary-text hover:underline" />
     case 'boolean':
+      if (spec.mark) return value ? <IconMark icon={spec.mark.icon} label={spec.mark.label} className="text-muted-foreground" /> : null
       return value ? (
         <TrueMark />
       ) : (

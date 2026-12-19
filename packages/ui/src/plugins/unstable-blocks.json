@@ -5,6 +5,7 @@
     "data/use-live-list#useLiveList": "list queries on the relay are in development; the conversation page and its thread follow their messages with it",
     "data/start-cache/start-cache#useStartCache": "the shell's sign-in and query cache read it; an app gets the start cache from the shell",
     "lib/elk/use-elk#useElk": "starts the ELK worker the built-in Graph and the workflow canvas lay out in, whose worker URL only the app's own build resolves",
+    "primitives/icon-mark#IconMark": "cards, tables and record pages draw it for a boolean's format('icon'); an app declares the format instead",
     "mailbox/mail-sender-select#MailSenderSelect": "the form and read view draw it for an f.mailSender() field; an app declares the field instead",
     "mailbox/mail-sender-select#MailSenderValue": "the form and read view draw it for an f.mailSender() field; an app declares the field instead",
     "mailbox/use-action-mailbox#useActionMailbox": "the framework's action dialogs and toasts use it; an app gets the mailbox offer by marking an action mailbox: true",

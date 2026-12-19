@@ -1,8 +1,10 @@
 import { columnsByPriority, type ColumnTraits, type TableColumn } from '../table-columns'
-import { escapeMarkdown, valueText } from './markdown'
+import { escapeMarkdown } from './markdown'
+import { fieldValueText } from './field-value-text'
+import type { TextFieldLabels } from './field-labels'
 
-/** A column of a table's text form: its field, its header, the labels of its enum values, and what its priority derives from. */
-export type TableTextColumn = ColumnTraits & { name: string; label: string; valueLabels?: Record<string, string> }
+/** A column of a table's text form: its field, its header, the labels of its enum values, its format, and what its priority derives from. */
+export type TableTextColumn = ColumnTraits & Omit<TextFieldLabels, 'label'> & { name: string; label: string }
 
 /** What a table shows, for its text form: its columns in the table's order, its records, and in tree mode how deep each sits. */
 export type TableText = { columns: TableTextColumn[]; rows: Record<string, unknown>[]; depths?: number[] }
@@ -13,7 +15,7 @@ const holdsObjects = (value: unknown) => typeof value === 'object' && value !== 
 // A cell is one line, its pipes escaped so they do not end it
 const cell = (text: string) => text.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')
 
-const cellText = (value: unknown, valueLabels: Record<string, string> | undefined) => cell(holdsObjects(value) ? escapeMarkdown(JSON.stringify(value)) : valueText(value, valueLabels))
+const cellText = (value: unknown, column: TableTextColumn) => cell(holdsObjects(value) ? escapeMarkdown(JSON.stringify(value)) : fieldValueText(value, column))
 
 const row = (cells: string[]) => `| ${cells.join(' | ')} |`
 
@@ -36,6 +38,6 @@ export const tableMarkdown = ({ columns, rows, depths }: TableText, given: Table
   return [
     row(ordered.map((column) => cell(escapeMarkdown(column.label)))),
     row(ordered.map(() => '---')),
-    ...rows.map((record, index) => row(ordered.map((column, at) => (at === 0 ? indented(cellText(record[column.name], column.valueLabels), depths?.[index] ?? 0) : cellText(record[column.name], column.valueLabels))))),
+    ...rows.map((record, index) => row(ordered.map((column, at) => (at === 0 ? indented(cellText(record[column.name], column), depths?.[index] ?? 0) : cellText(record[column.name], column))))),
   ].join('\n')
 }

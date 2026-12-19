@@ -281,7 +281,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
             stored={stored.record[name]}
             relationLabel={chosen.labels[name]}
             relationTo={chosen.addresses[name]}
-            relationPicker={target && { target, view: meta.views[target.name] }}
+            relationPicker={target && { target, view: meta.views[target.name], form: editor.value }}
             locked={locked}
             invalid={Boolean(editor.errors[name])}
             reveal={field.sensitive && !field.writeOnly ? () => client.reveal(model.name, recordKey, name) : undefined}
@@ -413,7 +413,8 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     return [
       <Section key={item.title} title={item.title} help={helpShown(item.helpWhen, view, editing) ? item.help : undefined}>
         {facts ? (
-          <KeyFacts facts={fields.map((name) => ({ label: readRow(name).label, value: readRow(name).value, icon: namedIcon(hint(name)?.icon) }))} />
+          // A boolean the view shows as an icon draws that icon in its value, so not again above it
+          <KeyFacts facts={fields.map((name) => ({ label: readRow(name).label, value: readRow(name).value, icon: hint(name)?.format === 'icon' ? undefined : namedIcon(hint(name)?.icon) }))} />
         ) : shown === 'read' ? (
           <SpecTable rows={fields.map(readRow)} />
         ) : (

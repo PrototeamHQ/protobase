@@ -1,5 +1,5 @@
 import { badgeTones, isBadgeTone, type BadgeTone } from './badge-tones'
-import type { BadgeShape, BlockElementModel, FieldFormat, FieldViewModel, HelpWhen, JsonValue, ShowWhen } from './model'
+import type { BadgeShape, BlockElementModel, FieldFormat, FieldViewModel, HelpWhen, JsonValue, RelationChoicesModel, ShowWhen } from './model'
 
 const hexColor = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 
@@ -57,20 +57,31 @@ export class FieldView<N extends string = string, V = unknown> {
 
   /**
    * How the value shows: `badge` for statuses, `code` in monospace, `percent` with a % sign, `signed` with its sign, green
-   * above zero and red below; for a text field, `email`, `phone` and `url` as a mail, call or open link, edited with an
+   * above zero and red below, `bytes` a whole number of bytes in the largest binary unit it fills, such as `1.5 GiB`, with
+   * the exact count on hover; for a text field, `email`, `phone` and `url` as a mail, call or open link, edited with an
    * email, phone or address keyboard on a mobile screen. `text` gives a `url` link the text it shows instead of the
-   * address, fixed or with `{{field}}` placeholders from the record: `.format('url', { text: '{{title}}' })`.
+   * address, fixed or with `{{field}}` placeholders from the record: `.format('url', { text: '{{title}}' })`. `icon`
+   * shows a boolean as the icon `icon` names while it is true, with `label` as its hover text and for screen readers,
+   * and as nothing while it is false: `.format('icon', { icon: 'circle-help', label: 'Not shaped yet' })`.
    */
-  format(format: FieldFormat, o: { text?: string } = {}) {
-    if (o.text === undefined && format === 'url') return this.with({ format })
-    // Another format drops the link text an earlier format('url') gave, which only a url link shows
-    if (o.text === undefined) {
-      const { linkText: _, ...props } = this.props
-      return new FieldView<N, V>(this.name, { ...props, format })
-    }
+  format(format: FieldFormat, o: { text?: string; icon?: string; label?: string } = {}) {
+    if (format === 'icon') return this.iconFormat(o)
+    if (o.icon !== undefined || o.label !== undefined) throw new Error(`Field "${this.name}": only format('icon') takes an icon and a label`)
+    // Another format drops what an earlier one gave that only it shows: a url's link text, an icon's label
+    const { linkText, iconLabel: _, ...props } = this.props
+    if (o.text === undefined) return new FieldView<N, V>(this.name, { ...props, ...(format === 'url' && linkText !== undefined && { linkText }), format })
     if (format !== 'url') throw new Error(`Field "${this.name}": only format('url') takes a link text`)
     if (o.text.trim() === '') throw new Error(`Field "${this.name}": format('url') needs a link text that is not empty`)
-    return this.with({ format, linkText: o.text })
+    return new FieldView<N, V>(this.name, { ...props, format, linkText: o.text })
+  }
+
+  // A boolean's icon needs the icon and the words it stands for, which its hover and a screen reader give
+  private iconFormat(o: { text?: string; icon?: string; label?: string }) {
+    if (o.text !== undefined) throw new Error(`Field "${this.name}": only format('url') takes a link text`)
+    if (o.icon === undefined || o.icon.trim() === '') throw new Error(`Field "${this.name}": format('icon') needs the icon to show, such as { icon: 'circle-help' }`)
+    if (o.label === undefined || o.label.trim() === '') throw new Error(`Field "${this.name}": format('icon') needs a label that says what the icon means`)
+    const { linkText: _, ...props } = this.props
+    return new FieldView<N, V>(this.name, { ...props, format: 'icon', icon: o.icon, iconLabel: o.label })
   }
 
   /**
@@ -154,6 +165,20 @@ export class FieldView<N extends string = string, V = unknown> {
    */
   icon(icon: string) {
     return this.with({ icon })
+  }
+
+  /**
+   * Narrows the records a relation's picker offers in forms to those `filter` matches, an AIP-160 filter over the resource
+   * the relation points at, in `orderBy`'s order. Its `{{@form.<field>}}` slots read the values the form holds, so a
+   * choice can follow another: `r.network_id.choices({ filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' })`
+   * offers the networks of the host the form names, and none until it names one. It narrows what the picker offers;
+   * the API still takes any record the writer may see. See
+   * [Relation choices](docs/website/src/content/docs/reference/ui-config.mdx#relation-choices).
+   */
+  choices(choices: RelationChoicesModel) {
+    if (choices.filter !== undefined && choices.filter.trim() === '') throw new Error(`Field "${this.name}": choices() needs a filter that is not empty`)
+    if (choices.orderBy !== undefined && choices.orderBy.trim() === '') throw new Error(`Field "${this.name}": choices() needs an orderBy that is not empty`)
+    return this.with({ choices: { ...(choices.filter !== undefined && { filter: choices.filter }), ...(choices.orderBy !== undefined && { orderBy: choices.orderBy }) } })
   }
 
   /**

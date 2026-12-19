@@ -1,0 +1,38 @@
+// A count of bytes as the `bytes` format writes it, shared by the web and the text form so both read the same.
+
+const units = ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
+
+// A whole count of bytes: a bigint comes from the API as a string of digits, which a number could round
+const byteCount = (value: unknown) => {
+  if (typeof value === 'bigint') return value
+  if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value)
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) return BigInt(value)
+  return
+}
+
+const inBytes = (count: bigint, locale: string | undefined) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(count)
+
+/**
+ * A count of bytes in the largest binary unit it fills, such as `1.5 GiB`: one decimal below 10 of the unit, none from
+ * 10 on, and the count in words below 1 KiB, such as `512 bytes`, in `locale`, the runtime's own when omitted. A value
+ * that is no whole number is written as it is.
+ */
+export const bytesText = (value: unknown, locale?: string) => {
+  const count = byteCount(value)
+  if (count === undefined) return String(value)
+  const sign = count < 0n ? -1 : 1
+  let amount = Math.abs(Number(count))
+  let unit = -1
+  while (amount >= 1024 && unit < units.length - 1) {
+    amount /= 1024
+    unit++
+  }
+  if (unit < 0) return inBytes(count, locale)
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: amount < 10 ? 1 : 0 }).format(sign * amount)} ${units[unit]}`
+}
+
+/** The exact count of bytes in words, such as `1,610,612,736 bytes`, which the `bytes` format shows on hover; `undefined` for a value that is no whole number. */
+export const exactBytesText = (value: unknown, locale?: string) => {
+  const count = byteCount(value)
+  return count === undefined ? undefined : inBytes(count, locale)
+}

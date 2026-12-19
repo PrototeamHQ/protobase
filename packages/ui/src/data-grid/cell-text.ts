@@ -1,4 +1,6 @@
 import { enumLabel } from '@protobase/schema'
+import { bytesText } from '@protobase/layout'
+import { formatTag } from '../locale/active-locale'
 import { formatDate, formatDateTime, formatRelativeTime } from '../format/date'
 import { formatInt, formatPercent, formatSigned } from '../format/number'
 import { formatMoney } from '../format/money'
@@ -30,11 +32,15 @@ export const cellText = (spec: ColumnSpec, value: unknown): string | undefined =
       return `${spec.prefix ?? ''}${formatSigned(Number(value))}${spec.suffix ?? ''}`
     case 'percent':
       return Number(value) === 0 ? '—' : formatPercent(Number(value))
+    case 'bytes':
+      return bytesText(value, formatTag())
     case 'status':
       return enumLabel(String(value), spec.labels)
     case 'relation':
       return relationLabel(value)
     case 'boolean':
+      // A column with a mark shows only true values, by their icon
+      if (spec.mark) return value ? undefined : ''
       return value ? undefined : text('no')
     case 'file':
       return fileShown(value)?.name ?? '—'

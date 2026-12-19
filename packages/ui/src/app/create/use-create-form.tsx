@@ -188,7 +188,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
           stored={undefined}
           relationLabel={isChosen(value) ? value.label : undefined}
           placeholder={hasDatabaseDefault(field) ? text('setByDatabase') : numberDefault(field)}
-          relationPicker={target ? { target, view: meta.views[target.name] } : undefined}
+          relationPicker={target ? { target, view: meta.views[target.name], form: (other) => current[other] } : undefined}
           invalid={Boolean(errors[name])}
           resource={model.name}
           onChange={(next) => set(name, next)}

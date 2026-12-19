@@ -1,4 +1,5 @@
 import { enumLabel, type FieldModel, type FieldViewModel } from '@protobase/schema'
+import { bytesText, exactBytesText } from '@protobase/layout'
 import { formatDate, formatDateTime, formatRelativeTime } from '../format/date'
 import { viewerZone, zoneLabel } from '../format/zone'
 import { fileShown } from './file-values'
@@ -10,12 +11,14 @@ const affixed = (text: string, hints: FieldViewModel) => `${hints.prefix ?? ''}$
 
 /**
  * A read-only rendering of a stored value, following the view's prefix, suffix, decimals, format and value label hints; a
- * timestamp on the clock of `zone`, the viewer's unless given.
+ * timestamp on the clock of `zone`, the viewer's unless given. A boolean the view shows as an icon reads as the icon's
+ * label while true, and as empty while false.
  */
 export const displayValue = (field: FieldModel, value: unknown, hints: FieldViewModel = {}, zone = viewerZone(), now = Date.now()) => {
   if (value === null || value === undefined || value === '') return '—'
   switch (field.type) {
     case 'boolean':
+      if (hints.format === 'icon') return value === true ? (hints.iconLabel ?? message('yes')) : '—'
       return value ? message('yes') : message('no')
     case 'file':
       return fileShown(value)?.name ?? '—'
@@ -34,14 +37,19 @@ export const displayValue = (field: FieldModel, value: unknown, hints: FieldView
     }
     case 'integer':
     case 'bigint':
+      if (hints.format === 'bytes') return bytesText(value, formatTag())
       return affixed(String(value), hints)
     default:
       return typeof value === 'object' ? JSON.stringify(value) : String(value)
   }
 }
 
-/** The hover label of a shown value: the time zone a timestamp is shown in, or its exact time when shown relative; nothing for other values. */
+/**
+ * The hover label of a shown value: the time zone a timestamp is shown in, or its exact time when shown relative; the
+ * exact count of a size in bytes; nothing for other values.
+ */
 export const valueTitle = (field: FieldModel, value: unknown, zone = viewerZone(), hints: FieldViewModel = {}) => {
+  if (hints.format === 'bytes' && (field.type === 'integer' || field.type === 'bigint')) return exactBytesText(value, formatTag())
   if (field.type !== 'timestamp' || typeof value !== 'string') return undefined
   const ms = Date.parse(value)
   if (Number.isNaN(ms)) return undefined
