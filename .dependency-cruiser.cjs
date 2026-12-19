@@ -99,7 +99,9 @@ module.exports = {
       comment: 'A package imports another only by its @protobase name, never by a path into its source.',
       severity: 'error',
       from: { path: '^packages/([^/]+)/' },
-      to: { path: '^packages/', pathNot: ['^packages/$1/', mobilePins], dependencyTypes: ['local'] },
+      // A subpath import (`#name` in a package.json's `imports`) can only name a package or a file of its own package, so
+      // one that reaches another package goes through its entry points.
+      to: { path: '^packages/', pathNot: ['^packages/$1/', mobilePins], dependencyTypes: ['local'], dependencyTypesNot: ['aliased-subpath-import'] },
     },
     {
       name: 'declared-dependencies',
