@@ -503,6 +503,13 @@ export type FieldViewModel = {
   frame?: BlockElementModel
   /** The media types a file field's frame opens; files of others open in the viewer for their type. Every type without it. */
   frameTypes?: string[]
+  /**
+   * The relation fields whose records hold a file field's siblings, the files its viewer finds by name, nearest first:
+   * the record's own other files, then those of the records that share its value of the first field, then of the
+   * second, and so on. Without it, those of the records that share each of its relations a list filters by. See
+   * [Sibling files](docs/website/src/content/docs/reference/files.mdx#sibling-files).
+   */
+  siblings?: string[]
 }
 
 /**

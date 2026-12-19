@@ -171,6 +171,16 @@ A plugin, or the app's own `protobase.ui.tsx`, registers a viewer for a media ty
 
 The viewer gets the file and its **siblings**: the record's other files, and the files of the records of the same resource that point at the same records through filterable relations, read in one list call of at most 100 records. For attachments that each point at a task, the siblings of one are the other attachments of that task, so a report can show the images it names by file name.
 
+### Sibling files
+
+`siblings` on the file field's view names where they come from instead, nearest first: the record's own other files, then the files of the records that share its value of each relation in turn, still in one list call. A file a page names is the nearest one of that name, so the files of a go come before those of its task:
+
+```ts
+view<typeof attachments>('attachments').fields((r) => ({ file: r.file.siblings(['go_id', 'task_id']) }))
+```
+
+Each field is a relation of the resource that a list can filter by, which the server checks as it starts. A relation the record leaves empty, or the caller cannot read, adds none. A [frame](/reference/frames/#a-field-or-a-file) that opens the file gets the same siblings.
+
 ### HTML files
 
 Scripts in uploaded HTML files do not run.

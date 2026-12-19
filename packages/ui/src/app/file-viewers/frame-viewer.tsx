@@ -2,10 +2,10 @@ import type { LayoutNode } from '@protobase/layout'
 import { useFrameSlots } from '../frames/frame-slots'
 import type { FileViewer, FileViewerProps } from './file-viewer'
 
-const FrameViewer = ({ node, file }: FileViewerProps & { node: LayoutNode }) => {
+const FrameViewer = ({ node, file, siblings }: FileViewerProps & { node: LayoutNode }) => {
   const Viewer = useFrameSlots()?.fileViewer
   if (!Viewer) throw new Error(`${file.name} opens in a frame, which only the app draws`)
-  return <Viewer node={node} file={file} />
+  return <Viewer node={node} file={file} siblings={siblings} />
 }
 
 const viewers = new WeakMap<LayoutNode, FileViewer>()
