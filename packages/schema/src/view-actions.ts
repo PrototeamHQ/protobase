@@ -101,13 +101,18 @@ export const actions = {
    * type, and is left out when it has none:
    * `a.create('start', { label: 'Start', resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', host_id: '{{host_id}}' } })`.
    * It shows only to someone who may create such a record with every field it sets.
+   * With `open: true`, the person goes to the record it made, once made, such as the operation that carries the request out.
    * With `bulk`, the list offers it for the selected rows too, asks its inputs once, and creates one record for each it applies to.
    */
-  create: (name: string, o: ActionOptions & InputsOption & { resource: string; values: Record<string, unknown>; bulk?: boolean }): ActionModel => {
+  create: (name: string, o: ActionOptions & InputsOption & { resource: string; values: Record<string, unknown>; open?: boolean; bulk?: boolean }): ActionModel => {
     const built = builtInputs(name, o.inputs)
-    const errors = [...(o.resource === '' ? ['it names no resource'] : []), ...createValueErrors(o.values, built.inputs)]
+    const errors = [
+      ...(o.resource === '' ? ['it names no resource'] : []),
+      ...createValueErrors(o.values, built.inputs),
+      ...(o.open && o.bulk ? ['"open" goes to the one record it made, so it does not run in bulk'] : []),
+    ]
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
-    return { ...named(name, o), ...built, run: { kind: 'create', resource: o.resource, values: structuredClone(o.values) } }
+    return { ...named(name, o), ...built, run: { kind: 'create', resource: o.resource, values: structuredClone(o.values), ...(o.open && { open: true }) } }
   },
   /**
    * Opens the record's `document` (`document()` in the config), such as an invoice's PDF, in the viewer the app has for
