@@ -111,8 +111,7 @@ import { passwordConfirmationPath, passwordConfirmationPlugin } from './password
 import { tokenClaims } from './token-claims'
 import { twoFactorAfterFirstFactor } from './two-factor-challenge'
 import { metadataField, userTable, type UserTableOptions } from './user-table'
-import { analyticsSettings, type AnalyticsOptions } from './analytics/analytics-settings'
-import { analyticsConsentFields } from './analytics/consent-fields'
+import { analyticsSettings, consentRecordsSettings, type AnalyticsOptions, type ConsentRecordsOptions } from '../consent/consent-settings'
 import { betterAuthNames } from './names/better-auth-names'
 import { storeNamesPlugin } from './names/names-plugin'
 import { modulesOf } from './names/modules-on'
@@ -345,10 +344,12 @@ export type CreateAuthOptions = {
    */
   senderVerifiers?: readonly SenderAddressVerifier[]
   /**
-   * Records the sessions of people who consented to analytics, in a PostHog project (see `AnalyticsOptions`); each
-   * user's consent is a column of the user table, which a migration adds. Off by default.
+   * Records the sessions of people whose latest consent choice accepts analytics, in a PostHog project (see
+   * `AnalyticsOptions`); `PROTOBASE_POSTHOG_KEY` and its siblings turn it on where this is not set. Off by default.
    */
   analytics?: AnalyticsOptions
+  /** Keeps people's consent choices in the app's own append-only records (see `ConsentRecordsOptions`). */
+  consentRecords?: true | ConsentRecordsOptions
 }
 
 // The session hooks, with a new session ending the one the browser's cookie held (see `endReplacedSession`).
@@ -577,7 +578,7 @@ export const betterAuthOptions = (options: CreateAuthOptions, { origins = [], pa
   const keys = signingKeys(jwtOptions)
   const { secrets, legacySecret } = versionedSecrets(options.secret, options.previousSecrets)
   const trusted = [options.baseURL, ...origins, ...(options.trustedOrigins ?? [])]
-  const userFields = { ...named.fields('user', [emailConfirmedField]), ...(organizations && named.fields('user', [lastOrganizationField])), ...(options.analytics && named.fields('user', [...analyticsConsentFields])), ...metadataField(users) }
+  const userFields = { ...named.fields('user', [emailConfirmedField]), ...(organizations && named.fields('user', [lastOrganizationField])), ...metadataField(users) }
   const accountDeletion = options.accountDeletion !== false
   const deleteUser = accountDeletion ? { deleteUser: selfDeletionOptions({ lockedAccounts, mcp: Boolean(mcp), context, ...(deletion && { deletion }) }) } : {}
   return {
@@ -955,8 +956,15 @@ export const createAuth = (options: CreateAuthOptions, plugins: AuthPlugins = {}
     openIdProvider: Boolean(openId),
     /** Personal access tokens, when on: the prefix every token starts with. */
     personalAccessTokens,
-    /** Session recording for people who consented, when on (`analytics`): the PostHog project and the consent page. */
-    analytics: analyticsSettings(options.analytics),
+    /**
+     * Session recording for people whose latest choice accepts analytics, when on (`analytics` or the platform's
+     * environment): the PostHog project, the consent page and the consent provider.
+     */
+    analytics: analyticsSettings(options.analytics, globalThis.process?.env ?? {}),
+    /** The app's own consent records, when it keeps them (`consentRecordsSettings`). */
+    consentRecords: consentRecordsSettings(options, globalThis.process?.env ?? {}),
+    /** The id of the user of an address, for a consent provider's answers; `undefined` for an address no user has. */
+    userIdOf: async (email: string) => (await (await auth.$context).internalAdapter.findUserByEmail(email.toLowerCase()))?.user.id,
     /** The jobs of the app's verifiers of From addresses: the sweep that checks and expires their verifications. */
     senderVerificationJobs: verifications ? verifications.jobs : [],
     /** The job that delivers the OpenID provider's logout tokens to the origins its sessions got ID tokens for, when it is one. */

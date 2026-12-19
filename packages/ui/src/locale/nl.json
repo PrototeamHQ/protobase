@@ -885,7 +885,9 @@
     "inputDate": "Vul een datum in als JJJJ-MM-DD",
     "inputNotTyped": "Typ precies {text} om verder te gaan.",
     "inputNotAllTicked": "Vink elk vakje aan om verder te gaan.",
-    "searchChoices": "{label} zoeken"
+    "searchChoices": "{label} zoeken",
+    "moreChoices": "Meer",
+    "outsideForm": "{type} staat alleen in een dialoog of in een formulier op een pagina."
   },
   "app/displays": {
     "table": "Tabel",

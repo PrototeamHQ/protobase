@@ -222,8 +222,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   useEffect(() => {
     if (errorReporting) void startErrorReporting(errorReporting)
   }, [errorReporting])
-  // Sessions are recorded for someone signed in as themselves who consented, when the app records them.
-  useSessionRecording(meta.analytics && user && !staff && user.analyticsConsent === true ? meta.analytics.posthog : undefined)
+  // Sessions are recorded for someone signed in as themselves whose latest choice accepts it, when the app records them.
+  useSessionRecording(meta.analytics && user && !staff ? meta.analytics.posthog : undefined)
   // The update button is there when `/meta` names a runtime endpoint, which it does only for the admin role.
   const runtimeUrl = meta.runtime?.url
   const runtimeButton = runtimeUrl && <RuntimeUpdateButton url={runtimeUrl} client={runtime} />
