@@ -1,6 +1,7 @@
 import { defineBlock } from './create-node'
 import type { Styled } from './block-props'
 import type { LayoutChildren, LayoutNode } from './node'
+import { createPageDataTypes } from './create-page'
 import { walkTree, type Scope } from './walk'
 
 // A dialog's form: the inputs it asks for, read as `@form.<name>`; the API functions it reads, each answer the record
@@ -80,12 +81,27 @@ export const formNames = (tree: LayoutNode) => {
 }
 
 /**
- * The scope a tree's root sits in: inside the record of resource `root`, when it has one, and for a dialog the names its
- * inputs and function reads go by.
+ * The names a create page's form goes by: its `FieldInput`s' fields (`@form`), and its function reads', files' and
+ * connections' answers (`@data`), each in the order they sit.
+ */
+export const createFormNames = (tree: LayoutNode) => {
+  const inputs: string[] = []
+  const data: string[] = []
+  walkTree(tree, (node) => {
+    if (node.custom) return
+    if (node.type === 'FieldInput' && typeof node.props.source === 'string') inputs.push(node.props.source)
+    if (createPageDataTypes.has(node.type) && typeof node.props.name === 'string') data.push(node.props.name)
+  })
+  return { inputs, data }
+}
+
+/**
+ * The scope a tree's root sits in: inside the record of resource `root`, when it has one, and for a dialog or a create
+ * page the names its inputs and function reads go by.
  */
 export const treeScope = (tree: LayoutNode, root?: string): Scope => {
   const scope: Scope = { stack: [], ...(root !== undefined && { root }) }
-  if (tree.custom || tree.type !== 'Dialog') return scope
-  const { inputs, data } = formNames(tree)
+  if (tree.custom || (tree.type !== 'Dialog' && tree.type !== 'CreatePage')) return scope
+  const { inputs, data } = tree.type === 'Dialog' ? formNames(tree) : createFormNames(tree)
   return { ...scope, form: { inputs: new Set(inputs), data: new Set(data) } }
 }

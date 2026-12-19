@@ -1,5 +1,6 @@
 import { FileSpreadsheet } from 'lucide-react'
 import { useId } from 'react'
+import { FileInput } from '../../primitives/file-input'
 import { Spinner } from '../../primitives/spinner'
 import { importAccept } from './import-accept'
 import { ImportSelect } from './import-select'
@@ -23,16 +24,14 @@ export const ImportFileStep = ({ file, sheets, sheet, reading, onChoose, onSheet
         <label htmlFor={id} className="font-medium">
           {text('file')}
         </label>
-        <input
+        <FileInput
           id={id}
-          type="file"
           accept={importAccept(globalThis.navigator?.userAgent ?? '')}
           disabled={reading}
           onChange={(event) => {
             const chosen = event.target.files?.[0]
             if (chosen) onChoose(chosen)
           }}
-          className="file:mr-3 file:h-8 file:rounded-md file:border file:border-border-strong file:bg-background file:px-3 file:font-medium file:text-foreground max-sm:file:min-h-11"
         />
         <p className="text-xs text-muted-foreground">{text('fileHint')}</p>
       </div>

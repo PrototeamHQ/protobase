@@ -65,8 +65,8 @@ describe('dialog checks', () => {
     )
     expect(dialogFindings(dialog('x', tree).toModel(), 'invoices', input).problems).toEqual([
       '<Dialog> › <FunctionData name="preview">: query: "idd" is no field of invoices (@root); did you mean id?',
-      '<Dialog> › <FunctionData name="preview">: query: "@form.form": no input of the dialog is named "form"; did you mean from?',
-      '<Dialog> › <FunctionData name="preview">: query: "@data.preveiw.number": no <FunctionData> of the dialog is named "preveiw"; did you mean preview?',
+      '<Dialog> › <FunctionData name="preview">: query: "@form.form": no input of the form is named "form"; did you mean from?',
+      '<Dialog> › <FunctionData name="preview">: query: "@data.preveiw.number": no <FunctionData> or input of the form is named "preveiw"; did you mean preview?',
       '<Dialog> › <FunctionData name="preview">: no function "send-previw"; add functions/send-previw.ts',
     ])
   })

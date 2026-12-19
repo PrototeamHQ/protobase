@@ -46,6 +46,10 @@ describe('appPath', () => {
     expect(appPath({ kind: 'create', resource: 'notes', values: { listing_id: '42', body: 'Big garden', title: '' } })).toBe('/notes/new?listing_id=42&body=Big+garden')
   })
 
+  it("writes a create page's step as a segment after new, apart from its values", () => {
+    expect(appPath({ kind: 'create', resource: 'machines', step: 'network', values: { step: 'not the step' } })).toBe('/machines/new/network?step=not+the+step')
+  })
+
   it('keeps a key with a slash or comma in one segment, and joins composite keys', () => {
     expect(appPath({ kind: 'record', resource: 'files', key: 'a/b' })).toBe('/files/a%2Fb')
     expect(appPath({ kind: 'record', resource: 'leaseTenants', key: [3, 7] })).toBe('/leaseTenants/3%2C7')
@@ -68,12 +72,20 @@ describe('readAppPath', () => {
       { kind: 'record', resource: 'listings', key: '42', edit: true },
       { kind: 'create', resource: 'repairs' },
       { kind: 'create', resource: 'notes', values: { listing_id: '42', body: 'Big garden & a shed' } },
+      { kind: 'create', resource: 'machines', step: 'network', values: { name: 'web1' } },
       { kind: 'page', page: 'overview' },
       { kind: 'page', page: 'overview', tab: 'this-week' },
       { kind: 'page', page: 'overview', params: { window: '30d', task: 'a&b' } },
       { kind: 'page', page: 'overview', tab: 'this-week', params: { window: '7d' } },
     ]
     for (const address of addresses) expect(readAppPath(appPath(address), pages)).toEqual(address)
+  })
+
+  it('reads a third segment only after new, and not on a page', () => {
+    expect(readAppPath('/machines/new/network', pages)).toEqual({ kind: 'create', resource: 'machines', step: 'network' })
+    expect(readAppPath('/machines/42/network', pages)).toBeUndefined()
+    expect(readAppPath('/overview/new/network', pages)).toBeUndefined()
+    expect(readAppPath('/machines/new/network/more', pages)).toBeUndefined()
   })
 
   it('round trips the open groups by title, with and without the form', () => {

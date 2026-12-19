@@ -8,7 +8,7 @@ import { usePauseFocusRefresh } from '../data/focus-refresh'
 import { keys } from '../data/query-keys'
 import { useOpenedRecord, type LiveRecord } from '../data/use-record'
 import { displayValue, valueTitle } from '../live/display-value'
-import { fromDraft, isRequiredOnEdit, toDraft } from '../live/field-values'
+import { fromDraft, isEditable, isRequiredOnEdit, toDraft } from '../live/field-values'
 import { auditField } from '../live/audit-fields'
 import { humanize } from '../live/naming'
 import { useRecordTitle } from './titles/record-titles'
@@ -60,6 +60,7 @@ import { useFocusFirstInvalid } from './use-focus-first-invalid'
 import { useRelatedRecords } from './use-related-records'
 import { IncomingCard } from './incoming-card'
 import { isChosen, keyValue } from './create/create-values'
+import { RecordFormProvider, type FieldShown, type RecordForm } from './create/record-form'
 import { RelatedSection } from './related-section'
 import { relatedValue } from './related-value'
 import { GroupCount } from './group-count'
@@ -246,13 +247,13 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     </ValueBadge>
   )
 
-  const fieldView = (name: string) => {
+  const fieldView = (name: string, own: FieldShown = {}) => {
     const field = model.fields[name]
     const access = fieldAccess(stored.permissions, name)
     if (!field || access === 'hidden') return null
     const conflict = editor.conflicts[name]
     const target = pickTarget(name)
-    const label = hint(name)?.label ?? humanize(name)
+    const label = own.label ?? hint(name)?.label ?? humanize(name)
     const problem = editor.errors[name]
     const locked = shown !== 'form' || access === 'read'
     return (
@@ -262,7 +263,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
         name={name}
         label={label}
         required={shown === 'form' && access !== 'read' && isRequiredOnEdit(field)}
-        help={fieldHelp(hint(name), view, editing)}
+        help={own.help ?? fieldHelp(hint(name), view, editing)}
         error={problem && fieldMessage(field, label, problem)}
         wide={isWideField(fieldTypes, field, hint(name))}
         readOnly={showsValue(field, hint(name), locked, Boolean(target))}
@@ -336,6 +337,21 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     if ((await editor.save()) && leavesForm) go(readAddress, { replace: true })
   }
 
+  // The record's form, which a `FieldInput` in the page's blocks draws a field of: its value, and its editor while the
+  // record is edited. A file's and a site's answers fill only a create page's form, which alone takes those inputs.
+  const notOnRecordPage = () => {
+    throw new Error('A record page takes no FileInput or Connect: only a create page does')
+  }
+  const recordForm: RecordForm = {
+    // The record with what is typed into it: the relations chosen, and each field the form edits as the value it stands for
+    values: { ...drafted, ...Object.fromEntries(Object.values(model.fields).flatMap((field) => (isEditable(field, hint(field.name)) ? [[field.name, fromDraft(field, editor.value(field.name))]] : []))) },
+    data: {},
+    refused: new Set(Object.keys(editor.errors)),
+    input: fieldView,
+    answered: notOnRecordPage,
+    fill: notOnRecordPage,
+  }
+
   // Edit and Delete are actions like the view's own, in the rail; Save leads the sidebar, above them
   const startDelete = canDelete ? () => void remove.start({ key: recordKey, title, etag: stored.etag, snapshot: stored.record }) : undefined
   const formControls = shown === 'form' && (
@@ -401,7 +417,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
         ) : shown === 'read' ? (
           <SpecTable rows={fields.map(readRow)} />
         ) : (
-          <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">{fields.map(fieldView)}</div>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">{fields.map((name) => fieldView(name))}</div>
         )}
       </Section>,
     ]
@@ -487,6 +503,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     ),
     timestamps,
     incoming: !preview && <IncomingCard model={model} recordKey={recordKey} layout={layout} />,
+    form: recordForm,
   }
 }
 
@@ -496,9 +513,11 @@ const LoadedRecord = (props: LoadedRecordProps) => {
   const tree = useMemo(() => (view?.recordPage as LayoutNode | undefined) ?? defaultRecordPage(), [view?.recordPage])
   const state = useRecordPageState(props)
   return (
-    <RecordPageScope value={state}>
-      <RenderNode node={tree} />
-    </RecordPageScope>
+    <RecordFormProvider value={state.form}>
+      <RecordPageScope value={state}>
+        <RenderNode node={tree} />
+      </RecordPageScope>
+    </RecordFormProvider>
   )
 }
 

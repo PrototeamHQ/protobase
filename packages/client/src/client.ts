@@ -75,6 +75,8 @@ export type InvokeOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** Sent as JSON. */
   body?: unknown
+  /** Sent as it is instead of a JSON `body`, such as a file someone picked, with its type and, for a `File`, its name as `Content-Disposition`. */
+  raw?: Blob
   /** Below the function, such as `/42` for `/api/functions/<name>/42`. */
   path?: string
   query?: Record<string, string>
@@ -371,13 +373,16 @@ export const createClient = (options: ClientOptions = {}) => {
    * JSON, text for `text/*` or no content type, a `Blob` of any other type (a PDF, an image), or `undefined` for a 204.
    * A problem rejects as from any other call.
    */
-  const invoke = async <T = unknown>(name: string, { method, body, path = '', query, headers, cache }: InvokeOptions = {}): Promise<T> => {
+  const invoke = async <T = unknown>(name: string, { method, body, raw, path = '', query, headers, cache }: InvokeOptions = {}): Promise<T> => {
+    const fileName = raw && 'name' in raw && typeof raw.name === 'string' ? raw.name : undefined
+    const rawHeaders = raw && { ...(raw.type && { 'content-type': raw.type }), ...(fileName && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}` }) }
     const response = await send({
-      method: method ?? (body === undefined ? 'GET' : 'POST'),
+      method: method ?? (body === undefined && raw === undefined ? 'GET' : 'POST'),
       path: `/functions/${encodeURIComponent(name)}${path}`,
       query: query ? `?${new URLSearchParams(query)}` : '',
       body,
-      headers,
+      ...(raw && { raw }),
+      headers: { ...rawHeaders, ...headers },
       system: true,
       ...(cache && { cache }),
     })

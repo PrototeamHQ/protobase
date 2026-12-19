@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode, type RefObject } from 'react'
 import type { PageWidth } from '@protobase/schema'
+import type { RecordForm } from '../create/record-form'
 
 /**
  * A record page's state, as its root (`RecordPage`) holds it for the blocks of its tree: the parts of the page drawn
@@ -24,6 +25,8 @@ export type RecordPageValue = {
   summary: ReactNode
   timestamps: ReactNode
   incoming: ReactNode
+  /** The record's form, which a `FieldInput` among the page's blocks draws a field of. */
+  form: RecordForm
 }
 
 const RecordPageContext = createContext<RecordPageValue | undefined>(undefined)

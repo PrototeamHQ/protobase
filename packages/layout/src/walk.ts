@@ -21,7 +21,10 @@ export type ListFrame = { resource?: string; items: boolean; block: string }
  */
 export type Scope = { stack: readonly Frame[]; root?: string; list?: ListFrame; form?: FormScope }
 
-/** In a dialog: the names of its inputs, which `@form.<name>` reads, and of its function reads, which `@data.<name>` reads. */
+/**
+ * In a dialog or a create page: the names of its inputs, which `@form.<name>` reads, a create page's being its fields,
+ * and of its function reads, which `@data.<name>` reads.
+ */
 export type FormScope = { inputs: ReadonlySet<string>; data: ReadonlySet<string> }
 
 export const pageScope: Scope = { stack: [] }
@@ -58,6 +61,8 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
     case 'ArrayField':
       return listed(scope, { items: true, block })
     case 'FunctionData':
+    case 'FileInput':
+    case 'Connect':
       return pushed(scope, { repeated: false, item: true, answer: true, block })
     case 'RecordsIterator':
       if (!scope.list) return scope

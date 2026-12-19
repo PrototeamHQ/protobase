@@ -67,6 +67,12 @@ import { ErrorsBlock } from '../dialogs/errors-block'
 import { useFormScope } from '../dialogs/flow-form'
 import { FunctionDataBlock } from '../dialogs/function-data-block'
 import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
+import { ConnectBlock } from '../create/blocks/connect-block'
+import { CreatePageBlock } from '../create/blocks/create-page-block'
+import { FieldInputBlock } from '../create/blocks/field-input-block'
+import { FileInputBlock } from '../create/blocks/file-input-block'
+import { SectionBlock } from '../create/blocks/section-block'
+import { StepBlock, StepsBlock } from '../create/blocks/steps-block'
 
 const blocks: Record<string, ComponentType<BlockProps>> = {
   Page: PageBlock,
@@ -136,10 +142,17 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   ...cardBlocks,
   ...listPageBlocks,
   ...recordPageBlocks,
+  CreatePage: CreatePageBlock,
+  FieldInput: FieldInputBlock,
+  Section: SectionBlock,
+  Steps: StepsBlock,
+  Step: StepBlock,
+  FileInput: FileInputBlock,
+  Connect: ConnectBlock,
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', 'Section', 'Steps', 'FileInput', 'Connect', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }

@@ -1,7 +1,8 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { countedResource, evaluateCondition, isReaderPath, parseCondition, readerConditionValues } from '@protobase/layout'
+import { countedResource, evaluateCondition, isFormPath, isReaderPath, parseCondition, readerConditionValues, scopeValue } from '@protobase/layout'
 import { useClient } from '../../data/api-provider'
+import { useFormScope } from '../dialogs/flow-form'
 import { useAdminMeta } from '../meta-gate'
 import { frameFor, type LayoutRecord, type ScopeFrame } from './record-scope'
 import { countQuery } from './use-layout-data'
@@ -13,7 +14,8 @@ export const useConditions = (whens: string[], scope: LayoutRecord | undefined):
 /**
  * Whether each condition holds for the records around it (`stack`, outermost first): `undefined` while a value it reads
  * loads, `false` when it does not parse. A name reads from the nearest record that has that field, followed through
- * relations; `<resource>.count` counts records; `@user.<name>` reads what `/meta` says of the user. All conditions
+ * relations; `<resource>.count` counts records; `@user.<name>` reads what `/meta` says of the user; `@form.<name>` and
+ * `@data.<name>` what the form around it holds. All conditions
  * share one set of queries, so the hook count never changes with the conditions.
  */
 export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]): Array<boolean | undefined> => {
@@ -21,8 +23,10 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   const client = useClient()
   const key = JSON.stringify(whens)
   const parsed = useMemo(() => (JSON.parse(key) as string[]).map(parseCondition), [key])
+  // A form's `@form.<name>` and `@data.<name>`, a dialog's or the record's a page makes or edits, read what it holds
+  const formScope = useFormScope()
   const isField = (name: string) => stack.some((frame) => ('item' in frame ? typeof frame.item === 'object' && frame.item !== null && Object.hasOwn(frame.item, name) : Object.hasOwn(frame.model.fields, name)))
-  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isReaderPath(path)) : [])))]
+  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path)) : [])))]
   const readerValues = readerConditionValues(reader)
   const counted = new Map(paths.flatMap((path) => {
     const resource = countedResource(path, isField)
@@ -40,7 +44,8 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   return parsed.map((condition) => {
     if (!condition.ok) return false
     const values: Record<string, unknown> = { ...readerValues }
-    for (const path of condition.paths.filter((path) => !isReaderPath(path))) {
+    for (const path of condition.paths.filter(isFormPath)) values[path] = scopeValue({ stack: [], ...formScope }, path)
+    for (const path of condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path))) {
       const resource = counted.get(path)
       if (resource === undefined) {
         const index = fieldPaths.indexOf(path)
