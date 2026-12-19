@@ -224,13 +224,13 @@ Everyone signed in has an account page at `/-/account`, which "Account" in the u
 
 | Tab | Address | Blocks |
 | --- | --- | --- |
-| Profile | `/-/account` | `Profile`, `PersonalMail`, `Connections`, `DeleteAccount` |
+| Profile | `/-/account` | `Profile`, `PersonalMail`, `Connections`, `AnalyticsConsent`, `DeleteAccount` |
 | Sign-in & security | `/-/account/security` | `Password`, `Passkeys`, `TwoFactor`, `ConnectedAccounts` |
 | Devices | `/-/account/devices` | `Devices` |
 | Connected apps | `/-/account/apps` | `ConnectedApps` |
 | Access tokens | `/-/account/tokens` | `PersonalAccessTokens` |
 
-A tab whose blocks all leave themselves out is not offered, such as Connected apps in an app without [MCP](#oauth-for-mcp-clients) and Access tokens in an app without [personal access tokens](/reference/personal-access-tokens/). `DeleteAccount` leaves itself out when the app turns [account deletion](#deleting-the-account) off, `PersonalMail` in an app without [personal mail](/reference/email/#from-someones-own-mailbox), and `Connections` when no workflow plugin declares a [connection](/reference/workflows/#connecting-an-account).
+A tab whose blocks all leave themselves out is not offered, such as Connected apps in an app without [MCP](#oauth-for-mcp-clients) and Access tokens in an app without [personal access tokens](/reference/personal-access-tokens/). `DeleteAccount` leaves itself out when the app turns [account deletion](#deleting-the-account) off, `PersonalMail` in an app without [personal mail](/reference/email/#from-someones-own-mailbox), `Connections` when no workflow plugin declares a [connection](/reference/workflows/#connecting-an-account), and `AnalyticsConsent` without a [consent page](#session-recording).
 
 To change it, export a page named `account` of your own: it replaces the standard one at `/-/account`, and is neither at `/account` nor in the sidebar. `accountTabs` holds the standard tabs by name (`profile`, `security`, `devices`, `apps`, `tokens`), so the page lists the ones it keeps beside its own:
 
@@ -328,6 +328,34 @@ It is Better Auth's own deletion, `POST /api/auth/delete-user` with `{ password 
 - The last active admin cannot delete themselves (`400 LAST_ADMIN`), nor can an account in `PROTOBASE_LOCKED_ACCOUNTS` (`403 ACCOUNT_LOCKED`); nothing is deleted then.
 - A [staff session](#staff-sign-in) cannot delete the account (`STAFF_CANNOT_CHANGE_SIGN_IN`).
 - With `accountDeletion: false` the endpoint answers `404` and the page offers nothing. Better Auth's emailed confirmation link (`/delete-user/callback`) is always off.
+
+## Session recording
+
+`analytics` records the sessions of the people who consented to it in a [PostHog](https://posthog.com) project, in the web app and the mobile app, so you see how they use the app:
+
+```ts
+auth: {
+  analytics: {
+    posthog: { key: 'phc_...', host: 'https://eu.i.posthog.com' },
+    consentUrl: 'https://example.com/privacy/consent',
+  },
+}
+```
+
+`posthog.key` is the project's public token and `posthog.host` where its events go, both from the project's settings. An empty key or an address that is no `http(s)` URL stops the server at startup. `protobase migration` adds each user's consent to the user table, as three columns that stay `null` until something is recorded: `analytics_consent` (given or withdrawn), `analytics_consent_at` and `analytics_consent_source`, where it was given, such as `example.com sign-up, cookie banner v3`.
+
+Protobase never asks for consent: your deployment records it, from its own sign-up or consent banner, an import, or an admin, with `setAnalyticsConsent` from `@protobase/server` or [`protobase users consent`](/reference/cli/#users):
+
+```ts
+await setAnalyticsConsent(auth, { email: 'ann@example.com', given: true, source: 'example.com sign-up, cookie banner v3' })
+```
+
+The session's user carries it as `analyticsConsent`, `analyticsConsentAt` and `analyticsConsentSource`, which nobody can set over the API. `/api/meta` names the project and the consent page to someone signed in.
+
+- The recorder loads, as a part of the app's code of its own, only for someone signed in as themselves whose consent is given, and runs no script from elsewhere. A visitor, [staff](#staff-sign-in) signed in as someone, and a person without consent load nothing.
+- It stops when they sign out, and once a session read finds their consent withdrawn. Each start of the app reads the session again before recording, so a consent withdrawn since the app last ran records nothing.
+- Password inputs and the values of [sensitive fields](/reference/api/#sensitive-fields-and-audit) never go into a recording: a sensitive field shows as a blank box of its size. The PostHog project's own masking settings apply to everything else.
+- With `consentUrl`, the account page's Profile tab has "Manage analytics consent", a link to that page, where people change their mind; your deployment then records the new choice. Without it the account page shows nothing about analytics.
 
 ## Leaked passwords
 

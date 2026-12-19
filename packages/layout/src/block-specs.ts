@@ -169,6 +169,7 @@ const specs: Record<string, BlockSpec> = {
   ConnectedApps: { children: false, props: {} },
   PersonalAccessTokens: { children: false, props: {} },
   DeleteAccount: { children: false, props: {} },
+  AnalyticsConsent: { children: false, props: {} },
   Box: { children: true, props: {} },
   // An email's own: its root, which the template gives, a button that opens a full address, and a rule
   Email: { children: true, props: {} },

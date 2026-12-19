@@ -71,6 +71,7 @@
     "marked": "^18.1.1",
     "papaparse": "^5.7.0",
     "pmtiles": "^4.5.0",
+    "posthog-js": "^1.467.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-map-gl": "^8.1.3",

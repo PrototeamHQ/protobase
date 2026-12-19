@@ -51,6 +51,9 @@ describe('the store over a user view', () => {
       'create index if not exists "users_name_trgm_idx" on "app_auth"."users" using gin ("name" gin_trgm_ops)',
       'alter table "app_auth"."users" add column if not exists "two_factor_enabled" boolean',
       'alter table "app_auth"."users" add column if not exists "last_organization_id" text',
+      'alter table "app_auth"."users" add column if not exists "analytics_consent" boolean',
+      'alter table "app_auth"."users" add column if not exists "analytics_consent_at" timestamptz',
+      'alter table "app_auth"."users" add column if not exists "analytics_consent_source" text',
     ])
     expect(new Set(references(plain))).toEqual(new Set(['references "app_auth"."users" (id)']))
     expect(plain.filter((statement) => userRevocations.test(statement))).toHaveLength(4)

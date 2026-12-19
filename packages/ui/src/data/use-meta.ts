@@ -53,6 +53,7 @@ export const useMeta = (): UseQueryResult<MetaData> => {
         ...(result.meta.assistant && { assistant: result.meta.assistant }),
         ...(result.meta.runtime && { runtime: result.meta.runtime }),
         ...(result.meta.errorReporting && { errorReporting: result.meta.errorReporting }),
+        ...(result.meta.analytics && { analytics: result.meta.analytics }),
         ...(result.meta.maps && { maps: result.meta.maps }),
         ...(result.meta.notifications?.bell && { bell: true }),
         ...(result.meta.status && { status: true }),

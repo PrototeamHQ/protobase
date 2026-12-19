@@ -67,6 +67,7 @@ export const snapshotTemplates = {
       personalAccessTokens: { prefix: 'snapshot_' },
       personalMail: ['gmail'],
       signInDevices: true,
+      analytics: { posthog: { key: 'phc_snapshot', host: 'https://eu.i.posthog.com' } },
       encryptOAuthTokens: true,
       socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } },
     })

@@ -2163,6 +2163,10 @@
           "description": "How a request's token is checked: against the token revocations by default, or in the database (`TokenCheckOptions`).",
           "$ref": "#/definitions/TokenCheckOptions"
         },
+        "analytics": {
+          "description": "Records the sessions of people who consented to analytics, in a PostHog project (see `AnalyticsOptions`); each\nuser's consent is a column of the user table, which a migration adds. Off by default.",
+          "$ref": "#/definitions/AnalyticsOptions"
+        },
         "schema": {
           "description": "The schema of the auth store in the app's database; default `auth`.",
           "anyOf": [
@@ -2570,6 +2574,36 @@
                   ]
                 },
                 "last_organization_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "analytics_consent": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "analytics_consent_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "analytics_consent_source": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -6167,6 +6201,55 @@
           ]
         }
       },
+      "additionalProperties": false
+    },
+    "AnalyticsOptions": {
+      "type": "object",
+      "properties": {
+        "posthog": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            },
+            "host": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/EnvValue"
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "host"
+          ],
+          "additionalProperties": false
+        },
+        "consentUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        }
+      },
+      "required": [
+        "posthog"
+      ],
       "additionalProperties": false
     },
     "AuthenticateSettings": {

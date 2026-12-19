@@ -13,6 +13,7 @@ export {
   Connections,
   ConnectedApps,
   DeleteAccount,
+  AnalyticsConsent,
   Devices,
   Field,
   Graph,
