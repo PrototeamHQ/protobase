@@ -1,4 +1,4 @@
-import type { FlowStep } from '@protobase/schema'
+import type { DialogButton, FlowStep } from '@protobase/schema'
 
 export type CallStep = Extract<FlowStep, { call: string }>
 
@@ -7,8 +7,11 @@ export type GoStep = Extract<FlowStep, { go: unknown }>
 /** What the dialogs of a flow answered so far: their inputs' values and their reads' answers, by name. */
 export type FlowAnswers = { form: Record<string, unknown>; data: Record<string, unknown> }
 
-/** What a flow does at one dialog's button: the calls from the last dialog's button on, up to the next dialog. */
-export type FlowPart = { dialog: string; calls: CallStep[] }
+/**
+ * What a flow does at one dialog's button: the calls from the last dialog's button on, up to the next dialog; and the
+ * buttons beside it, which run calls of their own and leave the dialog open.
+ */
+export type FlowPart = { dialog: string; calls: CallStep[]; buttons: DialogButton[] }
 
 /**
  * A flow cut at its dialogs: the calls before the first dialog, which run as its button is pressed, and each dialog with
@@ -20,7 +23,7 @@ export const flowParts = (steps: readonly FlowStep[]): { lead: CallStep[]; parts
   const parts: FlowPart[] = []
   let go: GoStep | undefined
   for (const step of steps) {
-    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [] })
+    if ('dialog' in step) parts.push({ dialog: step.dialog, calls: [], buttons: step.buttons ?? [] })
     else if ('go' in step) go = step
     else (parts.at(-1)?.calls ?? lead).push(step)
   }

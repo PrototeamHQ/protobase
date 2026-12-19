@@ -17,6 +17,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
 - [Actions in a list, as a step](/reference/layouts/#actions-in-a-list): A list's action can read as its label alone, title its dialog from the record the list sits on, and stay disabled with its reason when no record of the list can take it.
 - [Secrets in dialogs](/reference/dialogs/#secrets): A flow's dialog asks for a secret, such as an API key, masked and never saved, which only the function its button calls gets.
+- [More than one button in a dialog](/reference/dialogs/#more-buttons): A flow's dialog has buttons beside its own, such as "Send test email", which call a function with what was typed, a secret included, and leave the dialog open, so the person tries before saving.
 - [Several lines in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a note of several lines, which the function it calls gets with its line breaks.
 - [Asking only when it decides](/reference/layouts/#named-actions): An action asks its question only on a record where a condition holds, such as the approval that starts what it approves.
 - [Notes that keep their draft](/reference/ui-config/#actions-that-ask-for-input): An action's text starts from a field of its record, such as the note saved last time, and keeps what is typed while its dialog is closed and opened again.

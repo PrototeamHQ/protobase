@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Dialog, dialog } from './dialog'
 import { FunctionData, Input } from './form-inputs'
 import type { FieldModel, FlowStep, ResourceModel } from '@protobase/schema'
-import { flowStepProblems } from './flow-steps'
+import { callableButtons, flowStepProblems } from './flow-steps'
 
 const field = (name: string, type: FieldModel['type']): FieldModel => ({ name, column: name, type, nullable: false, readOnly: false, filterable: true, sortable: true, aliases: [] })
 const invoices: ResourceModel = { name: 'invoices', table: { name: 'invoices' }, primaryKey: ['id'], fields: { id: field('id', 'integer') } }
@@ -31,6 +31,24 @@ const key = dialog(
 ).toModel()
 
 describe('flowStepProblems', () => {
+  it("gives a dialog's buttons its inputs, its secret ones included, and checks their functions and fields", () => {
+    const dialogs = [{ ...key, resource: 'invoices' }]
+    const test = (body: Record<string, unknown>, call = 'test-key'): FlowStep[] => [{ dialog: 'set_key', buttons: [{ label: 'Test', calls: [{ call, body }] }] }, { call: 'set-key', body: { value: '{{@form.value}}' } }]
+    expect(flowStepProblems(test({ id: '{{id}}', value: '{{@form.value}}' }), invoices, dialogs, () => true)).toEqual([])
+    expect(flowStepProblems(test({ value: '{{@form.value}}' }, 'missing'), invoices, dialogs, (name) => name !== 'missing')).toEqual(['step 1: button "Test": no function "missing"; add functions/missing.ts'])
+    expect(flowStepProblems(test({ total: '{{total}}', to: '{{@form.to}}' }), invoices, dialogs, () => true)).toEqual(['step 1: button "Test": "{{total}}": "total" is no field of invoices', 'step 1: button "Test": "{{@form.to}}" names no input of the dialogs before it'])
+    // A later dialog's buttons do not get the secret of the dialog before
+    const later: FlowStep[] = [{ dialog: 'set_key' }, { call: 'set-key', body: { value: '{{@form.value}}' } }, { dialog: 'send_invoice', buttons: [{ label: 'Test', calls: [{ call: 'log', body: { v: '{{@form.value}}' } }] }] }]
+    expect(flowStepProblems(later, invoices, [...dialogs, { ...send, resource: 'invoices' }], () => true)).toEqual(['step 3: button "Test": "{{@form.value}}" reads the secret input "value", whose value only the calls of its own dialog\'s button get'])
+  })
+
+  it('leaves out the buttons whose functions the caller may not call, and keeps the flow', () => {
+    const steps: FlowStep[] = [{ dialog: 'set_key', buttons: [{ label: 'Test', calls: [{ call: 'test-key' }] }, { label: 'Ping', calls: [{ call: 'ping' }] }] }, { call: 'set-key' }]
+    expect(callableButtons(steps, (name) => name !== 'test-key')).toEqual([{ dialog: 'set_key', buttons: [{ label: 'Ping', calls: [{ call: 'ping' }] }] }, { call: 'set-key' }])
+    expect(callableButtons(steps, (name) => name === 'set-key')).toEqual([{ dialog: 'set_key' }, { call: 'set-key' }])
+    expect(callableButtons(steps, () => true)[0]).toBe(steps[0])
+  })
+
   it("gives a secret input's value to its own dialog's calls only, never a later step or a go step", () => {
     const dialogs = [{ ...send, resource: 'invoices' }, { ...key, resource: 'invoices' }]
     const steps = (after: FlowStep[]): FlowStep[] => [{ dialog: 'set_key' }, { call: 'set-key', body: { value: '{{@form.value}}', label: '{{@form.label}}' } }, ...after]

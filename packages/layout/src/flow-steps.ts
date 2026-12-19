@@ -1,5 +1,5 @@
 import type { FlowStep, ResourceModel } from '@protobase/schema'
-import { parseTemplatePath, stepPaths } from '@protobase/schema/internal'
+import { bodyPaths, parseTemplatePath, stepPaths } from '@protobase/schema/internal'
 import type { DialogModel } from './dialog'
 import { formNames, secretInputNames } from './form-inputs'
 
@@ -32,7 +32,18 @@ const pathError = (path: string, model: ResourceModel | undefined, inputs: Reado
 }
 
 /**
- * Why a flow's steps cannot run on a record of `model`, or on no record without one: a dialog that is not in `dialogs`, a function `called` refuses,
+ * The flow's steps with only the buttons of its dialogs whose functions `called` allows: a button the caller may not
+ * use is left out, and the flow keeps its own button.
+ */
+export const callableButtons = (steps: readonly FlowStep[], called: (name: string) => boolean): FlowStep[] =>
+  steps.map((step) => {
+    if (!('dialog' in step) || step.buttons === undefined) return step
+    const buttons = step.buttons.filter((button) => button.calls.every((call) => called(call.call)))
+    return buttons.length === step.buttons.length ? step : { dialog: step.dialog, ...(buttons.length > 0 && { buttons }) }
+  })
+
+/**
+ * Why a flow's steps cannot run on a record of `model`, or on no record without one: a dialog that is not in `dialogs`, a function `called` refuses, its dialogs' buttons' included,
  * a call named as a function read of its dialogs is, or a slot that reads what is not there, the inputs and reads of the
  * dialogs before it and the answers of the named calls before it included.
  */
@@ -57,7 +68,13 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
       secrets = secretInputNames(found.tree)
       for (const name of names.inputs) inputs.add(name)
       for (const name of names.data) data.add(name)
-      return []
+      // Its buttons are its own, as its button is: their calls read its inputs, its secret ones included
+      return (step.buttons ?? []).flatMap((button) =>
+        button.calls.flatMap((call) => [
+          ...(called(call.call) ? [] : [`${at}: button "${button.label}": no function "${call.call}"; add functions/${call.call}.ts`]),
+          ...bodyPaths(call.body).flatMap((path) => pathError(path, model, inputs, data, spent) ?? []).map((error) => `${at}: button "${button.label}": ${error}`),
+        ]),
+      )
     }
     if ('go' in step) for (const name of secrets) spent.add(name)
     const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data, spent) ?? []).map((error) => `${at}: ${error}`)
