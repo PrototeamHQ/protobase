@@ -1,4 +1,5 @@
 import type { DocumentRegistry } from './documents/check-documents'
+import type { ForeignKey } from './blocking-constraints'
 import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
 import type { DialogModel, PageModel } from '@protobase/layout'
@@ -45,6 +46,8 @@ export type Deps = {
   statementTimeoutMs: number
   /** How many operations one batch write takes (`AdminOptions.maxBatchOperations`). */
   maxBatchOperations: number
+  /** The database's foreign keys that refuse a delete, read as the server starts (`CreateAdminInput.foreignKeys`). */
+  foreignKeys?: ForeignKey[]
   guard: ScanGuard
   /** Run after every write, inside its transaction; one that names its resources runs only on theirs (`ScopedHook`). */
   hooks: readonly ScopedHook[]

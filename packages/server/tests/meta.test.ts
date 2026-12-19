@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Kysely } from 'kysely'
 import { defineRoles, f, resource, view } from '@protobase/schema'
-import { companies, organizations } from '../../../test-support/server'
+import { allResources, companies, organizations } from '../../../test-support/server'
 import { as, createFixtureDb, createTestApp, testAuthenticator, type TestApp } from '../../../test-support/server'
 import { createAdmin } from '../src/create-admin'
+import { blockingForeignKeys } from '../src/blocking-constraints'
 import type { ReplicaState } from '../src/replica/replica-state'
 import { memoryDeviceStore } from '../src/notifications/testing/memory-store'
 import { generateVapidKeys } from '../src/notifications/web-push/keys'
@@ -32,9 +33,20 @@ describe('GET /meta', () => {
     expect(body.protobaseVersion).toBe(packageJson.version)
   })
 
-  it('names what can keep a resource\'s records from being deleted, from the foreign keys in the database', async () => {
+  // A database whose catalog of foreign keys cannot be read, so a `/meta` that read it would fail
+  const noCatalog = () => fixture.db.withPlugin({
+    transformQuery: (args) => {
+      if (JSON.stringify(args.node).includes('pg_constraint')) throw new Error('/meta read the foreign keys')
+      return args.node
+    },
+    transformResult: async (args) => args.result,
+  })
+
+  it('names what can keep a resource\'s records from being deleted, from the foreign keys read as the server starts', async () => {
     // companies.organization_id references organizations (id) with no `on delete`, so its rows refuse a delete
-    const body = await (await app.request('/api/meta', { headers: as(1) })).json()
+    const foreignKeys = await blockingForeignKeys(fixture.db)
+    const started = createAdmin({ resources: allResources, db: noCatalog(), authenticate: testAuthenticator, foreignKeys })
+    const body = await (await started.request('/api/meta', { headers: as(1) })).json()
     expect(body.deleteBlockers).toEqual({ organizations: { pointing: [{ resource: 'companies', field: 'organizationId' }] } })
     // With it, how many operations one batch write takes, so a delete knows up front whether its records fit
     expect(body.maxBatchOperations).toBe(1000)
@@ -42,31 +54,18 @@ describe('GET /meta', () => {
 
   it('marks the key unseen when the caller cannot list the records pointing at it', async () => {
     const admins = (ctx: { user: { roles: string[] } }) => ctx.user.roles.includes('admin')
-    const hidden = createAdmin({ resources: [organizations, companies.access({ read: admins, list: admins } as never)], db: fixture.db, authenticate: testAuthenticator })
+    const hidden = createAdmin({ resources: [organizations, companies.access({ read: admins, list: admins } as never)], db: fixture.db, authenticate: testAuthenticator, foreignKeys: await blockingForeignKeys(fixture.db) })
     const body = await (await hidden.request('/api/meta', { headers: as(1, 'viewer') })).json()
     expect(body.deleteBlockers).toEqual({ organizations: { pointing: [], unseen: true } })
   })
 
-  it('serves /meta without the delete guidance while the foreign keys cannot be read, and reads them again on the next', async () => {
-    let failing = true
-    // The catalog query fails before it reaches the database while `failing` holds
-    const db = fixture.db.withPlugin({
-      transformQuery: (args) => {
-        if (failing && JSON.stringify(args.node).includes('pg_constraint')) throw new Error('The catalog cannot be read')
-        return args.node
-      },
-      transformResult: async (args) => args.result,
-    })
-    const report = vi.fn()
-    const flaky = createAdmin({ resources: [organizations, companies], db, authenticate: testAuthenticator, options: { onUnhandledError: report } })
-    const without = await flaky.request('/api/meta', { headers: as(1) })
-    expect(without.status).toBe(200)
-    const body = await without.json()
+  it('reads no foreign keys itself: an admin given none names no delete guidance', async () => {
+    const without = createAdmin({ resources: allResources, db: noCatalog(), authenticate: testAuthenticator })
+    const response = await without.request('/api/meta', { headers: as(1) })
+    expect(response.status).toBe(200)
+    const body = await response.json()
     expect(body).not.toHaveProperty('deleteBlockers')
     expect(body).not.toHaveProperty('maxBatchOperations')
-    expect(report).toHaveBeenCalledWith(new Error('The catalog cannot be read'))
-    failing = false
-    expect((await (await flaky.request('/api/meta', { headers: as(1) })).json()).deleteBlockers).toEqual({ organizations: { pointing: [{ resource: 'companies', field: 'organizationId' }] } })
   })
 
   it('names the app, Protobase unless the platform names it', async () => {

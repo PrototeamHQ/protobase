@@ -2,37 +2,12 @@
   "(repeated)": [
     {"sql":"\n    select c.conname as name, n.nspname as schema, r.relname as table, pg_table_is_visible(r.oid) as visible,\n      (select array_agg(a.attname order by k.i) from unnest(c.conkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.num)::text[] as columns,\n      fn.nspname as referenced_schema, f.relname as referenced_table, pg_table_is_visible(f.oid) as referenced_visible,\n      (select array_agg(a.attname order by k.i) from unnest(c.confkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num)::text[] as referenced_columns\n    from pg_constraint c\n    join pg_class r on r.oid = c.conrelid\n    join pg_namespace n on n.oid = r.relnamespace\n    join pg_class f on f.oid = c.confrelid\n    join pg_namespace fn on fn.oid = f.relnamespace\n    where c.contype = 'f' and c.conparentid = 0 and c.confdeltype in ('a', 'r')\n      and n.nspname not in ('pg_catalog', 'information_schema')\n    order by fn.nspname, f.relname, n.nspname, r.relname, c.conname","result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["schema",19],["table",19],["visible",16],["columns",1009],["referenced_schema",19],["referenced_table",19],["referenced_visible",16],["referenced_columns",1009]],"rows":[["companies_organization_id_fkey","public","companies","t","{organization_id}","public","organizations","t","{id}"]]}}
   ],
-  "GET /meta > returns every resource model with an ETag and X-Meta-Version": {
+  "GET /meta > names what can keep a resource's records from being deleted, from the foreign keys read as the server starts": {
     "(hooks)#0": [
       {"repeated":0}
     ]
   },
   "GET /meta > marks the key unseen when the caller cannot list the records pointing at it": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "GET /meta > serves /meta without the delete guidance while the foreign keys cannot be read, and reads them again on the next": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "GET /meta > names the app, Protobase unless the platform names it": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "GET /meta > names the project's own icon only when it has one": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "GET /meta > names how the replication of a read replica stands, and its change misses the ETag": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "GET /meta > includes the views that were passed in, value labels too, and changes version with them": {
     "(hooks)#0": [
       {"repeated":0}
     ]
@@ -126,8 +101,7 @@
       {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select \"id\" as \"id\" from \"docs_rows\" as t where \"id\" = $1 limit 1","params":["7"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23]],"rows":[["7"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"sql":"\n    select c.conname as name, n.nspname as schema, r.relname as table, pg_table_is_visible(r.oid) as visible,\n      (select array_agg(a.attname order by k.i) from unnest(c.conkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.num)::text[] as columns,\n      fn.nspname as referenced_schema, f.relname as referenced_table, pg_table_is_visible(f.oid) as referenced_visible,\n      (select array_agg(a.attname order by k.i) from unnest(c.confkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num)::text[] as referenced_columns\n    from pg_constraint c\n    join pg_class r on r.oid = c.conrelid\n    join pg_namespace n on n.oid = r.relnamespace\n    join pg_class f on f.oid = c.confrelid\n    join pg_namespace fn on fn.oid = f.relnamespace\n    where c.contype = 'f' and c.conparentid = 0 and c.confdeltype in ('a', 'r')\n      and n.nspname not in ('pg_catalog', 'information_schema')\n    order by fn.nspname, f.relname, n.nspname, r.relname, c.conname","result":{"command":"SELECT","rowCount":0,"columns":[["name",19],["schema",19],["table",19],["visible",16],["columns",1009],["referenced_schema",19],["referenced_table",19],["referenced_visible",16],["referenced_columns",1009]],"rows":[]}}
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   }
 }

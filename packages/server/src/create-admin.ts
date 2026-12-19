@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
 import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type Translations } from '@protobase/layout'
@@ -310,6 +311,12 @@ export type CreateAdminInput = {
    * live token carries it, and without it reads give none.
    */
   liveAccess?: string
+  /**
+   * The database's foreign keys that refuse a delete while rows point at the row (`blockingForeignKeys`), read once as
+   * the server starts, since migrations change them before a version serves. With them, `/meta` names to each caller
+   * what can keep a resource's records from being deleted; without them, it names nothing.
+   */
+  foreignKeys?: ForeignKey[]
 }
 
 // The roles a user can hold, from the auth instance and `defineRoles`; unknown when the app declares neither.
@@ -319,7 +326,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -437,6 +444,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     systemPath,
     statementTimeoutMs: options.statementTimeoutMs ?? defaultStatementTimeoutMs,
     maxBatchOperations: batchLimit(options.maxBatchOperations),
+    ...(foreignKeys && { foreignKeys }),
     guard: createScanGuard(db, options.scanGuard),
     hooks: [...(options.writeHooks ?? []), ...served.hooks, ...(table ? [subscriptionWriteCheck(registry.entries.map((entry) => entry.model))] : []), ...(engine?.hooks ?? []), ...(fill ? [fillHook(() => deps, fill)] : [])],
     writeChecks: [...(table?.checkUrl ? [subscriptionUrlCheck(table.checkUrl)] : []), ...(engine?.writeChecks ?? [])],

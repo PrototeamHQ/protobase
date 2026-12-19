@@ -22,7 +22,6 @@ import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
-import { blockingForeignKeys, type ForeignKey } from './blocking-constraints'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
@@ -132,18 +131,6 @@ const modelsHash = (deps: Deps) => sha256Hex(stableJson(deps.registry.entries.ma
  */
 export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?: CallerMeta['relay']) => {
   const base = modelsHash(deps)
-  // The database's blocking foreign keys, read once on the first `/meta` that may need them: migrations run before a
-  // version serves, so they stay as read while it does. They only guide deletes, so a read that fails is reported and
-  // `/meta` is served without that guidance, and the next one that needs them tries again.
-  let foreignKeys: Promise<ForeignKey[] | undefined> | undefined
-  const blockingKeys = () => {
-    foreignKeys ??= blockingForeignKeys(deps.db).catch((error: unknown) => {
-      foreignKeys = undefined
-      deps.report(error)
-      return undefined
-    })
-    return foreignKeys
-  }
 
   const forCaller = async (session: Session, preferred: readonly string[] = []) => {
     const accesses = await Promise.all(deps.registry.entries.map((entry) => requestAccess(deps, entry, session)))
@@ -192,8 +179,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const replica = deps.replica?.state()
     const documents = callerDocuments(deps, visible.filter(({ resolved }) => resolved.operations.read).map(({ entry }) => entry.name))
     const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
-    const found = deletable.length > 0 ? await blockingKeys() : undefined
-    const blockers = found ? deleteBlockers(found, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
+    // From the foreign keys read as the server started, trimmed to what this caller may delete and list
+    const blockers = deps.foreignKeys && deletable.length > 0 ? deleteBlockers(deps.foreignKeys, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
     const body: CallerMeta = {
       appName,
       protobaseVersion,

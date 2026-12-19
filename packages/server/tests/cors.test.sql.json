@@ -1,12 +1,4 @@
 {
-  "(repeated)": [
-    {"sql":"\n    select c.conname as name, n.nspname as schema, r.relname as table, pg_table_is_visible(r.oid) as visible,\n      (select array_agg(a.attname order by k.i) from unnest(c.conkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.num)::text[] as columns,\n      fn.nspname as referenced_schema, f.relname as referenced_table, pg_table_is_visible(f.oid) as referenced_visible,\n      (select array_agg(a.attname order by k.i) from unnest(c.confkey) with ordinality as k(num, i)\n        join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num)::text[] as referenced_columns\n    from pg_constraint c\n    join pg_class r on r.oid = c.conrelid\n    join pg_namespace n on n.oid = r.relnamespace\n    join pg_class f on f.oid = c.confrelid\n    join pg_namespace fn on fn.oid = f.relnamespace\n    where c.contype = 'f' and c.conparentid = 0 and c.confdeltype in ('a', 'r')\n      and n.nspname not in ('pg_catalog', 'information_schema')\n    order by fn.nspname, f.relname, n.nspname, r.relname, c.conname","result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["schema",19],["table",19],["visible",16],["columns",1009],["referenced_schema",19],["referenced_table",19],["referenced_visible",16],["referenced_columns",1009]],"rows":[["companies_organization_id_fkey","public","companies","t","{organization_id}","public","organizations","t","{id}"]]}}
-  ],
-  "CORS on the API > is off without a setting: no CORS headers, as before": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
   "CORS on the API > allows the origins in PROTOBASE_CORS_ORIGINS on resources, system endpoints, functions and their problems": {
     "(hooks)#0": [
       {"sql":"select relkind from pg_class where oid = to_regclass($1)","params":["\"companies\""],"result":{"command":"SELECT","rowCount":1,"columns":[["relkind",18]],"rows":[["r"]]}},
@@ -79,31 +71,7 @@
         ["51","1","Company 51","open","51.00",null,null,"2026-02-21 00:00:00+00","2026-07-25 00:00:00+00",null,"2026-07-25 00:00:00+00","51"]
       ]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"companies\" as \"t\" where \"t\".\"deleted_at\" is null and \"t\".\"organization_id\" = $1","params":["1"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"companies\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 80.75,\n      \"Plan Rows\": 2970,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Filter\": \"((t.deleted_at IS NULL) AND (t.organization_id = 1))\"\n    }\n  }\n]"]]}},
-      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
-      {"repeated":0}
-    ]
-  },
-  "CORS on the API > takes `cors` over the environment": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "CORS for a mobile app > allows both Capacitor origins, by name and without credentials, besides every other origin source": {
-    "(hooks)#0": [
-      {"repeated":0},
-      {"repeated":0},
-      {"repeated":0}
-    ]
-  },
-  "CORS for a mobile app > gives look-alike origins and `null` no CORS headers": {
-    "(hooks)#0": [
-      {"repeated":0}
-    ]
-  },
-  "CORS for a mobile app > gives the Capacitor origins nothing without a mobile section": {
-    "(hooks)#0": [
-      {"repeated":0},
-      {"repeated":0}
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   }
 }
