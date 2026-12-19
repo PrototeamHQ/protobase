@@ -3,6 +3,7 @@ import * as built from '../blocks'
 import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
 import { Details, Summary } from '../details'
+import { Call } from '../call'
 import { Diff } from '../diff'
 import { FocusActions, FocusNotice, FocusPage, FocusPanel, FocusSlot } from '../focus'
 import { InPlaceForm } from '../in-place-form'
@@ -138,6 +139,7 @@ const samples: Record<string, LayoutNode> = {
   FocusPanel: FocusPanel({ name: 'details', title: 'Details', children: text }),
   SearchPicker: SearchPicker({ resource: 'tasks', label: 'title' }),
   InPlaceForm: InPlaceForm({ resource: 'tasks', submit: 'Add task', fields: ['title'] }),
+  Call: Call({ function: 'meeting', query: { meeting: '{{id}}' } }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button

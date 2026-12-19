@@ -111,6 +111,7 @@ export {
 } from './focus'
 export { SearchPicker, type SearchPickerProps } from './search-picker'
 export { InPlaceForm, type InPlaceFormProps } from './in-place-form'
+export { Call, type CallProps } from './call'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,
