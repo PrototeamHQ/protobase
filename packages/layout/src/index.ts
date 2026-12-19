@@ -50,6 +50,7 @@ export type {
   ActionProps,
   ButtonVariant,
   CardProps,
+  CardRowLayout,
   CardRowProps,
   CardsLayout,
   CardWidth,
