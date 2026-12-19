@@ -1,6 +1,6 @@
 import { Kysely } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { Field, ListDisplay, ListFilters, ListHeader, ListPage, Page, RecordActions, RecordCard, RecordMain, RecordPage, RecordTitle, Section, Show, Text, page, tree } from '@protobase/layout'
+import { Field, ListDisplay, ListFilters, ListHeader, ListPage, Page, RecordActions, RecordCard, RecordMain, RecordPage, RecordSection, RecordTitle, Show, Text, page, tree } from '@protobase/layout'
 import { f, l, resource, view } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
 import { as, testAuthenticator } from '../../../test-support/server'
@@ -85,7 +85,7 @@ describe('named trees', () => {
 
   it("serves a record page's items as the view's layout, and expands its named trees in the record", async () => {
     const Heading = tree('Heading', {}, [RecordTitle({}), RecordActions({})])
-    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Heading({}), RecordMain({ children: [Section({ title: 'Order', fields: ['number', 'margin'] })] })] }))
+    const arranged = view<typeof orders>('orders').recordPage(RecordPage({ children: [Heading({}), RecordMain({ children: [RecordSection({ title: 'Order', fields: ['number', 'margin'] })] })] }))
     const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
     const served = async (roles: string) => (await (await app.request('/api/meta', { headers: as(1, roles) })).json()).views.find((entry: { resource: string }) => entry.resource === 'orders')
     const admin = await served('admin')

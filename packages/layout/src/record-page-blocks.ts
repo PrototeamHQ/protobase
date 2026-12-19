@@ -21,7 +21,7 @@ export const RecordNotices = leaf<Record<string, never>>('RecordNotices')
 /** The main column and the sidebar beside it on a wider screen, one under the other on a phone. */
 export const RecordColumns = defineBlock<RecordFrameProps>('RecordColumns', false)
 /**
- * The main column: the view's record items (`.layout(...)`), each `l.*` item a block of its own, such as `Section` for
+ * The main column: the view's record items (`.layout(...)`), each `l.*` item a block of its own, such as `RecordSection` for
  * `l.section` and `Related` for `l.related`, the record's fields in one section when the view has none. The sidebar
  * items show in the `RecordSidebar`'s summary.
  */

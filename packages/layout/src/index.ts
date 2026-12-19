@@ -153,7 +153,7 @@ export { IncomingRecords, RecordActions, RecordColumns, RecordMain, RecordNotice
 export { defaultRecordPage } from './default-record-page'
 export { recordPageProblems } from './record-page-tree'
 export type { LabelledText, ListScreenText, RecordScreenText, ScreenText } from './text/screen-text'
-export { Comments, Gallery, Group, History, RecordBlocks, RecordChart, RecordComposer, RecordMap, RecordTab, RecordTabs, RecordThread, RecordTrend, Related, Section, SidebarFields } from './record-item-blocks'
+export { Comments, Gallery, Group, History, RecordBlocks, RecordChart, RecordComposer, RecordMap, RecordTab, RecordTabs, RecordThread, RecordTrend, Related, RecordSection, SidebarFields } from './record-item-blocks'
 export { batchCount, batchFilter, batchRows, batchValues, cardListLimit, cardPageSize, countTie, pageBatches, type PageBatch } from './card-batches'
 export { compileReadPlan, type ReadPlanInput } from './compile-read-plan'
 export { elementAt, pointerOf } from './element-at'
