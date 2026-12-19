@@ -9,6 +9,12 @@ describe('sanitizeHtml', () => {
     expect(sanitizeHtml(html)).toBe(html.replace('<table border="0" cellpadding="2"><tr>', '<table border="0" cellpadding="2"><tbody><tr>').replace('</tr></table>', '</tr></tbody></table>'))
   })
 
+  it('keeps sections that open and close, and whether they start open', () => {
+    const html = '<details open=""><summary>Checks</summary><p>All green</p></details><details><summary>Logs</summary>Quiet</details>'
+    expect(sanitizeHtml(html)).toBe(html)
+    expect(sanitizeHtml('<details ontoggle="alert(1)"><summary onclick="alert(1)">Open</summary>x</details>')).toBe('<details><summary>Open</summary>x</details>')
+  })
+
   it('opens a link in a new tab without handing it the page, whatever target it had', () => {
     expect(sanitizeHtml('<a href="https://example.com" title="Site" target="_self" rel="opener">Site</a>')).toBe('<a href="https://example.com" title="Site" target="_blank" rel="noopener noreferrer nofollow">Site</a>')
     expect(sanitizeHtml('<a>No address</a>')).toBe('<a>No address</a>')
@@ -67,6 +73,10 @@ describe('sanitizeMarkdownHtml', () => {
     expect(html).toContain('<td style="color: red">Cell</td>')
     expect(html).toContain('<a href="https://example.com" target="_blank" rel="noopener noreferrer nofollow">Site</a>')
     expect(html).toContain('<img src="https://example.com/a.png" alt="A">')
+  })
+
+  it('keeps the sections that open and close written in markdown', () => {
+    expect(sanitizeMarkdownHtml(markdownHtml('<details>\n<summary>Checks</summary>\n\nAll **green**\n\n</details>'))).toBe('<details>\n<summary>Checks</summary><p>All <strong>green</strong></p>\n</details>')
   })
 
   it('drops scripts, handlers, script addresses and inputs to fill in', () => {
