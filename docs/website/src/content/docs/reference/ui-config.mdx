@@ -723,7 +723,7 @@ The server makes it once as it starts and serves it in `/api/meta` as the view's
 
 | Block | Item |
 | --- | --- |
-| `<Section title fields help? helpWhen? presentation? when? />` | `l.section` |
+| `<RecordSection title fields help? helpWhen? presentation? when? />` | `l.section` |
 | `<SidebarFields fields when? />` | `l.sidebar`, shown in the `RecordSummary` |
 | `<Related title ... />` | `l.related` |
 | `<Group title ...>…</Group>` | `l.group` |
@@ -739,8 +739,8 @@ view<typeof tickets>('tickets').recordPage(
     <RecordColumns>
       <RecordMain>
         <RecordTabs>
-          <RecordTab title="Issue"><Section title="Issue" fields={['title', 'state']} /></RecordTab>
-          <RecordTab title="Notes"><Section title="Notes" fields={['notes']} /></RecordTab>
+          <RecordTab title="Issue"><RecordSection title="Issue" fields={['title', 'state']} /></RecordTab>
+          <RecordTab title="Notes"><RecordSection title="Notes" fields={['notes']} /></RecordTab>
         </RecordTabs>
         <SidebarFields fields={['state']} />
       </RecordMain>

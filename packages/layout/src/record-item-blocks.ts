@@ -3,14 +3,14 @@ import { defineBlock } from './create-node'
 import type { LayoutChildren } from './node'
 
 // The record's items as blocks of a record page's `RecordMain`, each the `l.*` item of its name with the same options,
-// fields named as text: `<Section title="Issue" fields={['title', 'status']} />` is `l.section('Issue', [r.title,
+// fields named as text: `<RecordSection title="Issue" fields={['title', 'status']} />` is `l.section('Issue', [r.title,
 // r.status])`. The view takes them out of the tree as its layout (`view.recordPage`), so they never reach a client.
 
 type Item<M, Omitted extends keyof M = never> = Omit<M, 'kind' | Omitted>
 type Holding = { children?: LayoutChildren }
 
 /** `l.section`: a titled group of fields in the main column. */
-export const Section = defineBlock<Item<SectionModel>>('Section', false)
+export const RecordSection = defineBlock<Item<SectionModel>>('RecordSection', false)
 /** `l.sidebar`: fields of the Summary card beside the main column. */
 export const SidebarFields = defineBlock<{ fields: string[]; when?: SectionModel['when'] }>('SidebarFields', false)
 /** `l.related`: the records of another resource that point at this one. */

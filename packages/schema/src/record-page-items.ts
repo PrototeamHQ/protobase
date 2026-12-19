@@ -3,13 +3,13 @@ import type { BlockElementModel, JsonValue, LayoutItemModel } from './model'
 import { ref } from './refs'
 
 // A view's own record page (`view.recordPage(tree)`) writes the record's items, `l.*`, as blocks inside its
-// `RecordMain`: `<Section title="Issue" fields={['title']} />` is `l.section('Issue', [r.title])`, and the tabs of a
+// `RecordMain`: `<RecordSection title="Issue" fields={['title']} />` is `l.section('Issue', [r.title])`, and the tabs of a
 // `RecordTabs` are `l.tab`s. The view takes them out of the tree as its layout, built by the same `l.*`, so they are
 // checked, pruned per caller and planned as the view's layout always is, and the served tree keeps an empty
 // `RecordMain`, which draws the layout.
 
 /** The record items' blocks, by the `l.*` item each one writes. */
-export const recordItemBlocks = ['Section', 'SidebarFields', 'Related', 'Group', 'RecordTabs', 'RecordTab', 'RecordMap', 'RecordChart', 'RecordTrend', 'Gallery', 'History', 'Comments', 'RecordThread', 'RecordComposer', 'RecordBlocks'] as const
+export const recordItemBlocks = ['RecordSection', 'SidebarFields', 'Related', 'Group', 'RecordTabs', 'RecordTab', 'RecordMap', 'RecordChart', 'RecordTrend', 'Gallery', 'History', 'Comments', 'RecordThread', 'RecordComposer', 'RecordBlocks'] as const
 
 const itemBlocks: ReadonlySet<string> = new Set(recordItemBlocks)
 
@@ -50,7 +50,7 @@ const itemsOf = (node: BlockElementModel, at: string): LayoutItemModel[] => {
   const { props } = node
   const inner = () => elements(node, where).flatMap((child) => itemsOf(child, where))
   switch (node.type) {
-    case 'Section':
+    case 'RecordSection':
       return [l.section(textOf(props, 'title', where), fieldsOf(props, 'fields', where), rest(props, 'title', 'fields'))]
     case 'SidebarFields':
       return [l.sidebar(fieldsOf(props, 'fields', where), rest(props, 'fields'))]
@@ -88,7 +88,7 @@ const itemsOf = (node: BlockElementModel, at: string): LayoutItemModel[] => {
       return [l.blocks(tree, rest(props))]
     }
     default:
-      throw new Error(`${where}: a RecordMain holds the record's items, such as Section, Related and RecordTabs, not <${node.type}>`)
+      throw new Error(`${where}: a RecordMain holds the record's items, such as RecordSection, Related and RecordTabs, not <${node.type}>`)
   }
 }
 
