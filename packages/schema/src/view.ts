@@ -13,6 +13,7 @@ import type {
   SortSpec,
   NamedListModel,
   NavModel,
+  NavMarksModel,
   NavRecentModel,
   ListDisplayModel,
   ListDragModel,
@@ -28,7 +29,7 @@ import { layoutItems } from './layout-items'
 import { isMenuHref } from './menu-href'
 import { viewOfList } from './named-list'
 import { navRecentErrors } from './nav-recent'
-import { membersTitle, recordPageErrors } from './record-page'
+import { membersRule, membersTitle, membersTitleFrom, recordPageErrors } from './record-page'
 import { navStartErrors } from './nav-start'
 import { createRefs, ref, type FieldRefs, type Ref } from './refs'
 import { actions } from './view-actions'
@@ -58,12 +59,15 @@ const searchesOfErrors = (searches: SearchesOfModel, resource: ResourceModel) =>
 }
 
 /**
- * `nav(...)` with `recent.status` limited to the resource's fields, and `recent.pulse` only beside a status.
+ * `nav(...)` with `recent.status` and the fields of `recent.marks` limited to the resource's fields, and `recent.pulse`
+ * only beside a status.
  *
  * @inline
  */
 type NavInput<R extends { readonly $fields: unknown }> = Omit<NavModel, 'recent'> & {
-  recent?: Omit<NavRecentModel, 'status' | 'pulse'> & ({ status: keyof FieldsOf<R> & string; pulse?: string[] } | { status?: never; pulse?: never })
+  recent?: Omit<NavRecentModel, 'status' | 'pulse' | 'marks'> & {
+    marks?: string | { [K in keyof NavMarksModel]?: keyof FieldsOf<R> & string }
+  } & ({ status: keyof FieldsOf<R> & string; pulse?: string[] } | { status?: never; pulse?: never })
 }
 
 /** The `r` of `.fields((r) => ...)`: a field view per field of the resource, to give hints such as `.label()`. */
@@ -109,15 +113,30 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * A title derived per reader in the browser, in place of `title`: `rule` names a function of the project's UI
-   * `titles`, which gets the record with the `fields` picked and the signed-in reader, such as the names of the members
-   * other than the reader. The record's key shows while it returns nothing. Throws when a field does not exist.
+   * A title derived per reader, in place of `title`. Given one field, a reader field of the resource (`.reader()`), the
+   * title is that field's value, which the server works out for each reader. Given a rule, `rule` names a function of
+   * the project's UI `titles`, which gets the record with the `fields` picked and the signed-in reader in the browser;
+   * the built-in `members` rule is the reader field naming the record after the people of the one field picked other
+   * than the reader, which the server adds. The record's key shows while it is empty. Throws when a field does not exist.
+   *
+   * @example
+   * ```ts
+   * .titleFrom((r) => r.display_title)
+   * .titleFrom('members', (r) => [r.member_ids])
+   * ```
    */
-  titleFrom(rule: string, pick: (r: FieldRefs<FieldsOf<R>>) => Ref[]) {
-    const fields = pick(this.refs()).map((ref) => ref.name)
+  titleFrom(pick: (r: FieldRefs<FieldsOf<R>>) => Ref): ViewBuilder<R>
+  titleFrom(rule: string, pick: (r: FieldRefs<FieldsOf<R>>) => Ref[]): ViewBuilder<R>
+  titleFrom(rule: string | ((r: FieldRefs<FieldsOf<R>>) => Ref), pick?: (r: FieldRefs<FieldsOf<R>>) => Ref[]) {
+    if (typeof rule === 'function') {
+      const reader = rule(this.refs()).name
+      return this.next({ titleFrom: { reader, fields: [reader] } })
+    }
+    const fields = pick!(this.refs()).map((ref) => ref.name)
     if (rule === '') throw new Error(`View "${this.state.resource}": titleFrom needs the name of a rule`)
     if (fields.length === 0) throw new Error(`View "${this.state.resource}": titleFrom "${rule}" reads no fields`)
-    return this.next({ titleFrom: { rule, fields } })
+    if (rule === membersRule && fields.length !== 1) throw new Error(`View "${this.state.resource}": titleFrom "${membersRule}" reads one field of user ids`)
+    return this.next({ titleFrom: rule === membersRule ? membersTitleFrom(fields[0]!) : { rule, fields } })
   }
 
   /**
@@ -472,7 +491,9 @@ export class ViewBuilder<R extends {
     if (resource && titleBadge !== undefined && resource.fields[titleBadge]!.type !== 'enum' && this.state.fields[titleBadge]?.format !== 'badge') {
       throw new Error(`View "${this.state.resource}": title badge field "${titleBadge}" is no enum and has no .format('badge'), so it would not fit a badge`)
     }
-    const unknownTitleField = resource ? titleFrom?.fields.find((name) => !Object.hasOwn(resource.fields, name)) : undefined
+    // The built-in members reader field is the server's to add, so only the field of user ids it reads is the resource's
+    const titleReads = titleFrom && 'members' in titleFrom && titleFrom.members !== undefined ? [titleFrom.members] : titleFrom?.fields
+    const unknownTitleField = resource ? titleReads?.find((name) => !Object.hasOwn(resource.fields, name)) : undefined
     if (unknownTitleField !== undefined) throw new Error(`View "${this.state.resource}": titleFrom field "${unknownTitleField}" does not exist on the resource`)
     const missing = resource ? [...(searchResult?.title ?? []), ...(searchResult?.subtitle ? [searchResult.subtitle] : [])].filter((name) => !Object.hasOwn(resource.fields, name)) : []
     if (missing.length > 0) throw new Error(`View "${this.state.resource}": search result field "${missing[0]}" does not exist on the resource`)

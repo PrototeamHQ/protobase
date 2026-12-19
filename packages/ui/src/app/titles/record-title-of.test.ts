@@ -34,6 +34,14 @@ describe('recordTitleOf', () => {
     expect(recordTitleOf({ memberNames }, reader('u-maya'))(model, unreadable, row, 'dm-1')).toBe('dm-1')
   })
 
+  it('titles a record by the reader field the server worked out for the caller, by the key while it is empty or unread', () => {
+    const fromReader = { ...stored, titleFrom: { reader: 'member_ids_names', fields: ['member_ids_names'], members: 'member_ids' } } as ViewModel
+    expect(recordTitleOf({}, reader('u-maya'))(model, fromReader, { ...row, member_ids_names: 'Sam Okafor' }, 'dm-1')).toBe('Sam Okafor')
+    expect(recordTitleOf({}, reader('u-maya'))(model, fromReader, { ...row, member_ids_names: null }, 'dm-1')).toBe('dm-1')
+    expect(recordTitleOf({}, reader('u-maya'))(model, fromReader, row, 'dm-1')).toBe('dm-1')
+    expect(recordTitleOf({}, reader('u-maya'))(model, { ...fromReader, titleFrom: { reader: 'member_ids_names', fields: [], unreadable: true } } as ViewModel, { ...row, member_ids_names: 'Sam Okafor' }, 'dm-1')).toBe('dm-1')
+  })
+
   it('titles a view without a derived title by its stored title, as before', () => {
     expect(recordTitleOf({ memberNames }, reader('u-maya'))(model, stored, row, 'dm-1')).toBe('Stored')
     expect(recordTitleOf({ memberNames }, reader('u-maya'))(model, stored, { ...row, topic: null }, 'dm-1')).toBe('dm-1')

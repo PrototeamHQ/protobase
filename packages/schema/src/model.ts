@@ -78,6 +78,14 @@ export type FieldModel = {
   formula?: string
   /** A lookup field: the linked record's field it shows, which has no column of this table (`.lookup()`). */
   lookup?: Lookup
+  /**
+   * A reader field: worked out on the server for the person reading, once per page of records, from the record's
+   * fields `reads` names, and stored nowhere (`.reader()`).
+   */
+  reader?: {
+    /** The record's own fields it reads. */
+    reads: string[]
+  }
   /** A rollup's or formula's decimal, for the column `protobase migration` adds. */
   decimal?: {
     /** Its number of digits. */
@@ -137,6 +145,11 @@ export type ResourceModel = {
    * A read's model, such as `/meta`'s, has those the caller may read among its `fields` instead.
    */
   lookups?: Record<string, FieldModel>
+  /**
+   * Its reader fields, by field name (`.reader()`): each worked out for the caller as a read returns its records, with no
+   * column. A read's model, such as `/meta`'s, has those the caller may read among its `fields` instead.
+   */
+  readers?: Record<string, FieldModel>
   /** The fields of its key, in order; records are addressed by it. */
   primaryKey: string[]
   /** The field a delete sets instead of removing the row, and lists leave such rows out (`.softDelete()`). */
@@ -1602,6 +1615,21 @@ export type ActionInputModel = {
 /** The colour of a status dot in the sidebar. */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
+/**
+ * The fields a sidebar record's mark is read from, each optional: usually reader fields (`.reader()`), worked out on the
+ * server for the person reading.
+ */
+export type NavMarksModel = {
+  /** A boolean field: the record's title is drawn bold while it holds. */
+  strong?: string
+  /** A number field: a badge with it at the end of the row, none at 0. */
+  count?: string
+  /** A text field added to the record's name for screen readers and its tooltip, such as "3 mentions". */
+  label?: string
+  /** A field with the user id of the one person the record stands for: the row shows their presence and status. */
+  person?: string
+}
+
 /** A collapsible list of a few records under the resource's sidebar entry, each with a status dot. */
 export type NavRecentModel = {
   /** The field whose value picks each record's dot; without it, each record is its title alone, with no dot. */
@@ -1617,10 +1645,11 @@ export type NavRecentModel = {
   /** How many records to show, 1 to 20; 3 when omitted. */
   limit?: number
   /**
-   * Marks each record for the person reading, such as bold with a count of unread messages: the name of a hook in the
-   * project UI's `marks`, which the sidebar calls in the browser. Presentation only: it is no field, filter or sort key.
+   * Marks each record for the person reading, such as bold with a count of unread messages: fields of the record, such
+   * as reader fields the server works out for the reader (`NavMarksModel`), which the sidebar's list read selects; or the
+   * name of a hook in the project UI's `marks`, which the sidebar calls in the browser.
    */
-  marks?: string
+  marks?: string | NavMarksModel
   /**
    * Says "typing…" beside a record while someone else types in it, wherever the reader is in the app: a record of a
    * channel resource of the app's realtime relay, whose conversation page has `typing`.
@@ -1790,18 +1819,33 @@ export type SearchResultModel = {
 }
 
 /**
- * A record's title derived in the browser, for the person reading it: the project UI's `titles[rule]` gets the record's
- * `fields` and the reader, such as the names of a conversation's other members. Presentation only: it is no field,
- * filter or sort key. `unreadable` marks one that reads a field the caller cannot read, which then titles by the key.
+ * A record's title derived for the person reading it, in place of the stored title: a reader field the server works out
+ * (`reader`), or a rule the project UI's `titles` runs in the browser (`rule`), which gets the record's `fields` and the
+ * reader. Presentation only: it is no filter or sort key. `unreadable` marks one that reads a field the caller cannot
+ * read, which then titles by the key.
  */
-export type TitleFromModel = {
-  /** The name of the function under the project UI's `titles`. */
-  rule: string
-  /** The fields the rule reads, which every request that titles a record asks for. */
-  fields: string[]
-  /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
-  unreadable?: true
-}
+export type TitleFromModel =
+  | {
+      /** The name of the function under the project UI's `titles`. */
+      rule: string
+      /** The fields the rule reads, which every request that titles a record asks for. */
+      fields: string[]
+      /** Set in `/meta` for a caller who cannot read one of the fields, which it then leaves out. */
+      unreadable?: true
+    }
+  | {
+      /** The reader field whose value is the title. */
+      reader: string
+      /** The reader field alone, which every request that titles a record asks for. */
+      fields: string[]
+      /**
+       * The field of user ids the built-in reader field names the record after, the members other than the reader, for
+       * a conversation page's `members` or `.titleFrom('members', ...)`; the server adds that reader field itself.
+       */
+      members?: string
+      /** Set in `/meta` for a caller who cannot read the reader field, which it then leaves out. */
+      unreadable?: true
+    }
 
 /**
  * How the admin shows a resource: its names, list, filters, record page and actions, built by `view(...)` and sent to
@@ -1814,7 +1858,7 @@ export type ViewModel = {
   roles?: string[]
   /** Field used as the record's display title in breadcrumbs, relation links and search results. */
   title?: string
-  /** A title the browser derives per reader in place of `title`, by a rule of the project's UI (see `TitleFromModel`). */
+  /** A title derived per reader in place of `title`, from a reader field or a rule of the project's UI (see `TitleFromModel`). */
   titleFrom?: TitleFromModel
   /** A record in the global search: a title of one or more fields joined by spaces, over a subtitle field by default. */
   searchResult?: SearchResultModel

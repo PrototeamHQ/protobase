@@ -1,0 +1,100 @@
+{
+  "(hooks)": {
+    "(hooks)#0": [
+      {"sql":"\n    create table tasks (id integer primary key, title text not null, owner_id text not null);\n    create table favorites (user_id text not null, task_id integer not null references tasks, primary key (user_id, task_id));\n    create table conversations (id integer primary key, member_ids jsonb not null);\n    insert into tasks values (1, 'Plan', 'u1'), (2, 'Build', 'u2'), (3, 'Ship', 'u1');\n    insert into favorites values ('u1', 2), ('u1', 3), ('u2', 1);\n    insert into conversations values (1, '[\"u1\", \"u2\"]');\n  ","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]}
+    ]
+  },
+  "a reader field > is worked out for each caller once per page, and only when the read asks for it": {
+    "(hooks)#0": [
+      {"sql":"select relkind from pg_class where oid = to_regclass($1)","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["relkind",18]],"rows":[["r"]]}},
+      {"sql":"\n    select ic.relname as name, am.amname as method, (i.indpred is not null) as partial, a.attname::text as column,\n      pg_get_indexdef(i.indexrelid, k.ord::int, true) as definition, oc.opcname::text as opclass\n    from pg_index i\n    join pg_class ic on ic.oid = i.indexrelid\n    join pg_am am on am.oid = ic.relam\n    cross join lateral unnest(i.indkey::int2[], i.indclass::oid[]) with ordinality k(attnum, opclass, ord)\n    left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum and k.attnum > 0\n    join pg_opclass oc on oc.oid = k.opclass\n    where i.indrelid = to_regclass($1) and i.indisvalid and i.indisready and k.ord <= i.indnkeyatts\n    order by ic.relname, k.ord\n  ","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["method",19],["partial",16],["column",25],["definition",25],["opclass",25]],"rows":[["tasks_pkey","btree","f","id","id","int4_ops"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"title\" as \"title\", \"t\".\"id\"::text as \"__pb_key0\" from \"tasks\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":3,"columns":[["id",23],["title",25],["__pb_key0",25]],"rows":[
+        ["1","Plan","1"],
+        ["2","Build","2"],
+        ["3","Ship","3"]
+      ]}},
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"tasks\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"tasks\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 18.50,\n      \"Plan Rows\": 850,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2, $3, $4)","params":["u1","1","2","3"],"result":{"command":"SELECT","rowCount":2,"columns":[["task_id",23]],"rows":[
+        ["2"],
+        ["3"]
+      ]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"title\" as \"title\", \"t\".\"id\"::text as \"__pb_key0\" from \"tasks\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":3,"columns":[["id",23],["title",25],["__pb_key0",25]],"rows":[
+        ["1","Plan","1"],
+        ["2","Build","2"],
+        ["3","Ship","3"]
+      ]}},
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"tasks\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"tasks\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 18.50,\n      \"Plan Rows\": 850,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2, $3, $4)","params":["u2","1","2","3"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23]],"rows":[["1"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"title\" as \"title\", \"t\".\"id\"::text as \"__pb_key0\" from \"tasks\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":3,"columns":[["id",23],["title",25],["__pb_key0",25]],"rows":[
+        ["1","Plan","1"],
+        ["2","Build","2"],
+        ["3","Ship","3"]
+      ]}},
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"tasks\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"tasks\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 18.50,\n      \"Plan Rows\": 850,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a reader field > comes with a record read alone and with a write, and leaves the ETag to the stored fields": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"title\" as \"title\", \"t\".\"id\"::text as \"__pb_key0\" from \"tasks\" as \"t\" where \"t\".\"id\" = $1 order by \"t\".\"id\" asc limit $2","params":["2","51"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["title",25],["__pb_key0",25]],"rows":[["2","Build","2"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"tasks\" as \"t\" where \"t\".\"id\" = $1","params":["2"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Index Only Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Scan Direction\": \"Forward\",\n      \"Index Name\": \"tasks_pkey\",\n      \"Relation Name\": \"tasks\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.15,\n      \"Total Cost\": 8.17,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Index Cond\": \"(t.id = 2)\"\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2)","params":["u1","2"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23]],"rows":[["2"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"title\" as \"title\" from \"tasks\" as t where \"id\" = $1 limit 1","params":["2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["title",25]],"rows":[["2","Build"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2)","params":["u1","2"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23]],"rows":[["2"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"title\" as \"title\" from \"tasks\" as t where \"id\" = $1 limit 1","params":["2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["title",25]],"rows":[["2","Build"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2)","params":["u2","2"],"result":{"command":"SELECT","rowCount":0,"columns":[["task_id",23]],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"u1\",\"roles\":[\"member\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
+      {"sql":"select \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\" from \"tasks\" as t where \"id\" = $1 limit 1 for update","params":["2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["2","Build","u2"]]}},
+      {"sql":"update \"tasks\" as t set \"title\" = $1 where \"id\" = $2 returning \"id\" as \"id\", \"title\" as \"title\", \"owner_id\" as \"owner_id\"","params":["Build it","2"],"result":{"command":"UPDATE","rowCount":1,"columns":[["id",23],["title",25],["owner_id",25]],"rows":[["2","Build it","u2"]]}},
+      {"sql":"select task_id from favorites where user_id = $1 and task_id in ($2)","params":["u1","2"],"result":{"command":"SELECT","rowCount":1,"columns":[["task_id",23]],"rows":[["2"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a reader field > is not there for a caller who cannot read a field it reads": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"title\" as \"title\", \"t\".\"owner_id\" as \"owner_id\", \"t\".\"id\"::text as \"__pb_key0\" from \"tasks\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":3,"columns":[["id",23],["title",25],["owner_id",25],["__pb_key0",25]],"rows":[
+        ["1","Plan","u1","1"],
+        ["2","Build it","u2","2"],
+        ["3","Ship","u1","3"]
+      ]}},
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"tasks\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"tasks\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"tasks\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 18.50,\n      \"Plan Rows\": 850,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "a conversation's members title > is the reader field the framework adds, empty in an app without organizations": {
+    "(hooks)#0": [
+      {"sql":"select relkind from pg_class where oid = to_regclass($1)","params":["\"conversations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["relkind",18]],"rows":[["r"]]}},
+      {"sql":"\n    select ic.relname as name, am.amname as method, (i.indpred is not null) as partial, a.attname::text as column,\n      pg_get_indexdef(i.indexrelid, k.ord::int, true) as definition, oc.opcname::text as opclass\n    from pg_index i\n    join pg_class ic on ic.oid = i.indexrelid\n    join pg_am am on am.oid = ic.relam\n    cross join lateral unnest(i.indkey::int2[], i.indclass::oid[]) with ordinality k(attnum, opclass, ord)\n    left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum and k.attnum > 0\n    join pg_opclass oc on oc.oid = k.opclass\n    where i.indrelid = to_regclass($1) and i.indisvalid and i.indisready and k.ord <= i.indnkeyatts\n    order by ic.relname, k.ord\n  ","params":["\"conversations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["method",19],["partial",16],["column",25],["definition",25],["opclass",25]],"rows":[["conversations_pkey","btree","f","id","id","int4_ops"]]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"member_ids\" as \"member_ids\", \"t\".\"id\"::text as \"__pb_key0\" from \"conversations\" as \"t\" order by \"t\".\"id\" asc limit $1","params":["51"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["member_ids",3802],["__pb_key0",25]],"rows":[["1","[\"u1\", \"u2\"]","1"]]}},
+      {"sql":"select reltuples::float8 as reltuples from pg_class where oid = to_regclass($1)","params":["\"conversations\""],"result":{"command":"SELECT","rowCount":1,"columns":[["reltuples",701]],"rows":[["-1"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"conversations\" as \"t\"","result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"conversations\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 22.70,\n      \"Plan Rows\": 1270,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"]\n    }\n  }\n]"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  }
+}

@@ -22,12 +22,12 @@ export type RequestAccess = {
   /** The full model: for access rules, tenant, soft delete and ETag columns. Never for anything the user names. */
   full: ResourceModel
   /**
-   * Readable fields, sensitive ones included, and the lookup fields the caller reads; `readOnly` unless writable. For
+   * Readable fields, sensitive ones included, and the lookup and reader fields the caller reads; `readOnly` unless writable. For
    * writing, `/meta` and revealing only.
    */
   readable: ResourceModel
   /**
-   * Readable fields without the sensitive ones, lookup fields with how the caller reads them: everything a request names
+   * Readable fields without the sensitive ones, lookup fields with how the caller reads them, and reader fields: everything a request names
    * and every response carries. Never sent to the caller, as its lookup fields hold the caller's scope on their linked
    * resources.
    */
@@ -77,9 +77,13 @@ const ownOnly = (resolved: ResolvedAccess, entry: Entry, session: Session): Reso
 }
 
 const withFields = (model: ResourceModel, fields: Record<string, FieldModel>): ResourceModel => {
-  const { lookups: _lookups, ...rest } = model
+  const { lookups: _lookups, readers: _readers, ...rest } = model
   return { ...rest, fields: { ...model.fields, ...fields } }
 }
+
+// The reader fields the caller reads: those whose every field read is among `fields`, the lookup fields they read included.
+const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
+  Object.fromEntries(Object.entries(model.readers ?? {}).filter(([, field]) => field.reader!.reads.every((name) => Object.hasOwn(fields, name))))
 
 /**
  * `form` is the public form a visitor sends, the only way a caller without a token creates. `chain` holds the resources
@@ -92,7 +96,8 @@ export const requestAccess = async (deps: Deps, entry: Entry, session: Session, 
   const allowed = form ? throughForm(all, form) : withoutAnonymousCreate(all, session)
   const resolved = deps.settingsResources.has(entry.name) ? ownOnly(allowed, entry, session) : allowed
   checkOwnerId(entry, session.user, resolved)
-  const restricted = restrictModel(entry.model, resolved)
+  // The reader fields the framework adds have no rule of their own: they are read with the fields they read
+  const restricted = restrictModel(entry.model, { ...resolved, readableFields: [...resolved.readableFields, ...entry.addedReaders] })
   const parentAccess = async (parent: Entry, along: readonly string[]) => {
     const access = await requestAccess(deps, parent, session, undefined, along, { lookups: false })
     return { resolved: access.resolved, full: access.full, scope: ownScope(access) }
@@ -103,8 +108,10 @@ export const requestAccess = async (deps: Deps, entry: Entry, session: Session, 
   }
   const parents = await parentReads(entry, session, chain, parentAccess, deps.registry.find)
   const lookups = options.lookups === false ? { shown: {}, read: {} } : await lookupFields(entry, session, restricted, linkedAccess, deps.registry.find, options.lookups ?? true)
-  const readable = withFields(restricted, lookups.shown)
-  return { entry, session, resolved, full: entry.model, readable, model: withFields(withoutSensitive(restricted), lookups.read), parents, deps }
+  const read = withFields(withoutSensitive(restricted), lookups.read)
+  const readers = readersOf(restricted, read.fields)
+  const readable = withFields(restricted, { ...lookups.shown, ...readers })
+  return { entry, session, resolved, full: entry.model, readable, model: { ...read, fields: { ...read.fields, ...readers } }, parents, deps }
 }
 
 export const hasNoAccess = (resolved: ResolvedAccess) => !Object.values(resolved.operations).some(Boolean)

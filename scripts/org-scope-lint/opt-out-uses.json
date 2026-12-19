@@ -5,6 +5,7 @@
   "packages/server/src/better-auth/organizations/accept-invitation.ts": { "acrossOrganizations": 2 },
   "packages/server/src/better-auth/organizations/add-every-user.ts": { "acrossOrganizations": 1 },
   "packages/server/src/better-auth/organizations/host.ts": { "acrossOrganizations": 1 },
+  "packages/server/src/better-auth/organizations/member-names.ts": { "acrossOrganizations": 1 },
   "packages/server/src/better-auth/organizations/people-endpoint.ts": { "acrossOrganizations": 1 },
   "packages/server/src/better-auth/organizations/session-organization.ts": { "acrossOrganizations": 1 },
   "packages/server/src/better-auth/organizations/store.ts": { "acrossOrganizations": 2 },
