@@ -24,7 +24,7 @@ export type ScopeResolution =
   | { ok: true; kind: 'field'; context: ScopeContext; names: string[]; shadows?: string }
   | { ok: true; kind: 'record'; context: ScopeContext }
   | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'index' | 'first' | 'last'; names: string[] }
-  /** An `ArrayField` item, or a key of one (`names`), which no model describes. */
+  /** A `FieldItems` item, or a key of one (`names`), which no model describes. */
   | { ok: true; kind: 'item'; names: string[] }
   | { ok: false; message: string }
 
@@ -80,7 +80,7 @@ const suggestion = (name: string, names: string[]) => {
   return distance(name, near) <= Math.max(2, Math.floor(name.length / 3)) ? `; did you mean ${near}?` : ''
 }
 
-const outside = 'needs a record around it: put it inside a RecordCard, a CardRow or a RecordsIterator'
+const outside = 'needs a record around it: put it inside a RecordCard, a CardRow or a RecordRepeater'
 
 const dataVariable = (path: { variable: TemplateVariable; names: string[] }, text: string, input: LookupInput): ScopeResolution => {
   const { scope, params, models, mode } = input
@@ -109,7 +109,7 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
     if (name === undefined) return { ok: false, message: `"${text}": @data takes a function read's name, such as @data.preview.number` }
     return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> or input of the form is named "${name}"${suggestion(name, [...scope.form.data])}` }
   }
-  if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordsIterator, and this sits in none` }
+  if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordRepeater, and this sits in none` }
   return { ok: true, kind: 'data', variable: path.variable, names: [] }
 }
 

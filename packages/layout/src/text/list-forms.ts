@@ -26,14 +26,14 @@ const listBlock = (context: TextContext, filter: () => string | undefined) => {
   return childrenText(context)
 }
 
-const ReferenceManyField: TextForm = (context) => listBlock(context, () => referenceManyFilter(String(context.node.props.target), sourceValue(context), context.node.props.filter))
+const RelatedList: TextForm = (context) => listBlock(context, () => referenceManyFilter(String(context.node.props.target), sourceValue(context), context.node.props.filter))
 
 // Its link names no keys: the text does not know the key field of the records it points at
-const ReferenceArrayField: TextForm = (context) => listBlock(context, () => undefined)
+const LinkedRecords: TextForm = (context) => listBlock(context, () => undefined)
 
 // Its children read in the record the caller read for it; without children, the text has only the record's key. A
 // link around it holds one line only
-const ReferenceField: TextForm = (context) => {
+const LinkedRecord: TextForm = (context) => {
   const { node, options, children } = context
   const key = sourceValue(context)
   if (key === undefined || key === null || key === '') return escapeMarkdown(text(node.props.empty) ?? '')
@@ -42,4 +42,4 @@ const ReferenceField: TextForm = (context) => {
   return link(shown, addressHref({ kind: 'record', resource: String(node.props.reference), key: String(key) }, options))
 }
 
-export const listForms: Record<string, TextForm> = { ReferenceManyField, ReferenceArrayField, ReferenceField }
+export const listForms: Record<string, TextForm> = { RelatedList, LinkedRecords, LinkedRecord }

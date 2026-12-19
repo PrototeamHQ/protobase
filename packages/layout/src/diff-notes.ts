@@ -2,7 +2,7 @@ import type { ResourceModel } from '@protobase/schema'
 import type { LayoutNode, LayoutValue } from './node'
 import type { Scope } from './walk'
 
-// A Diff's notes are the records of the list around it, such as a ReferenceManyField of review comments, each drawn
+// A Diff's notes are the records of the list around it, such as a RelatedList of review comments, each drawn
 // under the line of the patch it names: its file's path, its line's number, and on which side of the patch that line is.
 
 /** The fields of the records of the list around a `Diff` that each note reads. */
@@ -41,8 +41,8 @@ export const diffNoteFields = (notes: DiffNotes) => [notes.path, notes.line, ...
 /** Where a `Diff` with notes may sit: in a list of records, whose records are its notes. */
 export const diffNotesPlaceProblems = (node: LayoutNode, scope: Scope): string[] => {
   if (!diffNotesOf(node)) return []
-  if (!scope.list) return ['"notes" are the records of the list around it: put it inside a ReferenceManyField or ReferenceArrayField']
-  return scope.list.items ? ['"notes" are records of a resource, and the items of an ArrayField have none; put it inside a ReferenceManyField or ReferenceArrayField'] : []
+  if (!scope.list) return ['"notes" are the records of the list around it: put it inside a RelatedList or LinkedRecords']
+  return scope.list.items ? ['"notes" are records of a resource, and the items of a FieldItems have none; put it inside a RelatedList or LinkedRecords'] : []
 }
 
 /** What a `Diff`'s notes name that the records of the list around it do not have, or cannot be shown. */

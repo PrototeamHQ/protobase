@@ -22,7 +22,7 @@ export type TextOptions = {
    */
   tables?: (node: LayoutNode, at: string, record: Record<string, unknown> | undefined, around: unknown[] | undefined) => TableText | undefined
   /**
-   * The records a `ReferenceManyField`, `ReferenceArrayField` or `ReferenceField` holds for `record`, the record around
+   * The records a `RelatedList`, `LinkedRecords` or `LinkedRecord` holds for `record`, the record around
    * it, a `RecordCard`'s record, a `CardRow`'s records, or the row a block's `select` chose, which the caller read; such
    * a block reads as a link to its records without them. `at` is the element's place in the tree, as for `tables`.
    */

@@ -235,10 +235,10 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Refresh':
       if (node.props.when !== undefined) condition(String(node.props.when))
       break
-    case 'ReferenceManyField':
-    case 'ReferenceArrayField':
-    case 'ArrayField':
-    case 'ReferenceField':
+    case 'RelatedList':
+    case 'LinkedRecords':
+    case 'FieldItems':
+    case 'LinkedRecord':
       problems.push(...listModelProblems(node, scope, { models, params }))
       break
   }

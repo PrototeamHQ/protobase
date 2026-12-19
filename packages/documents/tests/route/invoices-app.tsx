@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Kysely } from 'kysely'
-import { RecordsIterator, ReferenceManyField, TextField } from '@protobase/layout'
+import { RecordRepeater, RelatedList, TextField } from '@protobase/layout'
 import { f, resource, type AccessContext } from '@protobase/schema'
 import { createAdmin, type DocumentRenderer } from '@protobase/server'
 import { localFiles } from '@protobase/server/internal'
@@ -34,11 +34,11 @@ export const invoicePdf = document(
   <Document resource="invoices" title="Invoice {{number}}" filename="{{number}}.pdf" stored="pdf">
     <Page size="A4">
       <Text>Invoice <TextField source="number" /></Text>
-      <ReferenceManyField reference="invoice_lines" target="invoiceId" sort={['id']}>
-        <RecordsIterator>
+      <RelatedList reference="invoice_lines" target="invoiceId" sort={['id']}>
+        <RecordRepeater>
           <Text><TextField source="description" /></Text>
-        </RecordsIterator>
-      </ReferenceManyField>
+        </RecordRepeater>
+      </RelatedList>
     </Page>
   </Document>,
 )

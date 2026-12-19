@@ -9,12 +9,12 @@ import { usePlanned } from '../plan-reads'
 import { useListPage } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
 import { CardFrame, Quiet } from './card-frame'
-import { RecordsEach } from './records-iterator'
+import { RecordsEach } from './record-repeater'
 import { text } from '../messages'
 
 type LoadedProps = Omit<CardRowProps, 'resource' | 'actions' | 'children'> & { model: ResourceModel; at?: string; actions: ReactNode; children: ReactNode[]; className?: string }
 
-// A list of its records, from the page's planned read or one of its own, drawn as a RecordsIterator draws one, each in a
+// A list of its records, from the page's planned read or one of its own, drawn as a RecordRepeater draws one, each in a
 // small card of the row
 const LoadedCardRow = ({ model, at, filter, sort, limit = 12, title, description, empty, actions, children, className }: LoadedProps) => {
   const planned = usePlanned(at)

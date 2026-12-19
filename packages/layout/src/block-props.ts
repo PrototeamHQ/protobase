@@ -51,8 +51,8 @@ export type RecordCardProps = DataProps & Heading & { recordKey?: string; empty?
 /** A field of the record around it under its label; `source` is its path, as react-admin's fields name it. */
 export type FieldProps = { source: string; label?: string | false; format?: FieldFormat; /** Shown when the value is empty, such as "No message"; without it, a record's empty field shows a dash and a function answer's empty value nothing. */ emptyText?: string }
 /**
- * A table of `resource`'s records; without `resource`, inside a `ReferenceManyField`, `ReferenceArrayField` or
- * `ArrayField`, of that list's records, which it reads nothing of its own for, as react-admin's `DataTable` does.
+ * A table of `resource`'s records; without `resource`, inside a `RelatedList`, `LinkedRecords` or
+ * `FieldItems`, of that list's records, which it reads nothing of its own for, as react-admin's `DataTable` does.
  */
 export type TableProps = Omit<DataProps, 'resource'> &
   Heading & {

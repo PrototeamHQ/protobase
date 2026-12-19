@@ -1,5 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { evaluateCondition, NumberField, parseCondition, RecordsIterator, ReferenceField, ReferenceManyField, scopeValue, Show, TextField, type LayoutNode, type ValueScope } from '@protobase/layout'
+import { evaluateCondition, NumberField, parseCondition, RecordRepeater, LinkedRecord, RelatedList, scopeValue, Show, TextField, type LayoutNode, type ValueScope } from '@protobase/layout'
 import type { DocumentData } from '@protobase/server'
 import { Fragment, type ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -114,11 +114,11 @@ describe('drawDocument', () => {
     const tree = (
       <Document resource="invoices">
         <Page>
-          <ReferenceManyField reference="invoice_lines" target="invoice_id">
-            <RecordsIterator>
+          <RelatedList reference="invoice_lines" target="invoice_id">
+            <RecordRepeater>
               <Text><TextField source="description" /></Text>
-            </RecordsIterator>
-          </ReferenceManyField>
+            </RecordRepeater>
+          </RelatedList>
         </Page>
       </Document>
     )
@@ -134,9 +134,9 @@ describe('drawDocument', () => {
     const tree = (
       <Document resource="invoices">
         <Page>
-          <ReferenceField source="client_id" reference="clients">
+          <LinkedRecord source="client_id" reference="clients">
             <Text><TextField source="name" /></Text>
-          </ReferenceField>
+          </LinkedRecord>
         </Page>
       </Document>
     )

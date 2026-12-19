@@ -3,7 +3,7 @@ import { f, resource } from '@protobase/schema'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Card, CardRow, RecordCard, Show, Table } from '../blocks'
 import { parseCondition, evaluateCondition } from '../condition'
-import { RecordsIterator, ReferenceField, ReferenceManyField } from '../list-blocks'
+import { RecordRepeater, LinkedRecord, RelatedList } from '../list-blocks'
 import { layout, recordLayout } from './layout'
 import { fieldRecorder, not, now } from './record'
 import type { RecordIn, ResourceNameIn } from './types'
@@ -34,15 +34,15 @@ describe('a typed layout', () => {
     const tree = recordLayout('tasks', ({ data }) => (
       <>
         <Table title={`Runs of ${data.title}`} resource="task_runs" filter={(f) => f.task_id.eq(data.id)} />
-        <ReferenceManyField reference="task_runs" target="task_id">
-          <RecordsIterator>
+        <RelatedList reference="task_runs" target="task_id">
+          <RecordRepeater>
             {(run) => (
               <RecordCard resource="task_steps" filter={(f) => f.run_id.eq(run.id)} title={`${run.outcome} of ${data.title}`}>
                 {(step) => <Card title={`${step.name} in ${run.outcome}, ${data.id}`} />}
               </RecordCard>
             )}
-          </RecordsIterator>
-        </ReferenceManyField>
+          </RecordRepeater>
+        </RelatedList>
       </>
     ))
     expect(tree.type).toBe('Fragment')
@@ -103,11 +103,11 @@ describe('the records a recorded path reads from', () => {
     const tree = recordLayout('tasks', ({ data }) => (
       <CardRow resource="task_runs" filter={(f) => f.task_id.eq(data.id)}>
         {(run) => (
-          <ReferenceField source="worker_id" reference="workers">
-            <ReferenceField source="team_id" reference="teams">
+          <LinkedRecord source="worker_id" reference="workers">
+            <LinkedRecord source="team_id" reference="teams">
               {(team) => <Card title={`${team.name}: ${run.outcome} of ${data.title}`} />}
-            </ReferenceField>
-          </ReferenceField>
+            </LinkedRecord>
+          </LinkedRecord>
         )}
       </CardRow>
     ))
@@ -123,9 +123,9 @@ describe('the records a recorded path reads from', () => {
     ))
     expect((tree as any).children[0].props.filter).toBe('in(title, {{title}})')
     const iterated = layout(() => (
-      <ReferenceManyField reference="task_runs" target="task_id">
-        <RecordsIterator>{(run) => run.outcome}</RecordsIterator>
-      </ReferenceManyField>
+      <RelatedList reference="task_runs" target="task_id">
+        <RecordRepeater>{(run) => run.outcome}</RecordRepeater>
+      </RelatedList>
     ))
     expect((iterated as any).children[0].children).toEqual(['{{outcome}}'])
   })

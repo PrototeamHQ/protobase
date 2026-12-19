@@ -10,9 +10,9 @@ const task = { model: { name: 'tasks', fields: {}, primaryKey: ['id'] } as unkno
 
 // Each item's card is titled from it, so the titles show what each item read
 const titles = (source: string, title: string) =>
-  [...renderToStaticMarkup(<RecordScope value={task}><RenderNode node={node('ArrayField', { source }, [node('RecordsIterator', {}, [node('Card', { title })])])} /></RecordScope>).matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((match) => match[1])
+  [...renderToStaticMarkup(<RecordScope value={task}><RenderNode node={node('FieldItems', { source }, [node('RecordRepeater', {}, [node('Card', { title })])])} /></RecordScope>).matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((match) => match[1])
 
-describe('ArrayField and RecordsIterator', () => {
+describe('FieldItems and RecordRepeater', () => {
   it('draw the children once per text item, read as this, with nothing around them', () => {
     expect(titles('labels', '{{@index}}: {{this}}')).toEqual(['0: urgent', '1: small'])
   })

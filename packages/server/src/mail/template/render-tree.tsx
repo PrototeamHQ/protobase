@@ -55,7 +55,7 @@ const drawChildren = (children: readonly LayoutChild[], scope: ValueScope, input
 const drawList = (node: LayoutNode, scope: ValueScope, input: DrawInput): ReactNode => {
   const items = scopeValue(scope, String(node.props.source))
   if (!Array.isArray(items)) return null
-  const iterator = node.children.find((child): child is LayoutNode => typeof child !== 'string' && child.type === 'RecordsIterator')
+  const iterator = node.children.find((child): child is LayoutNode => typeof child !== 'string' && child.type === 'RecordRepeater')
   const each = iterator ? iterator.children : node.children
   return items.map((item, index) => <Fragment key={index}>{drawChildren(each, { ...scope, stack: [...scope.stack, { record: item, row: { index, count: items.length } }] }, input)}</Fragment>)
 }
@@ -106,9 +106,9 @@ export const draw = (written: LayoutNode, scope: ValueScope, input: DrawInput, e
       if (match) return <>{drawChildren(match.children, scope, input)}</>
       return node.props.fallback === undefined ? null : typeof node.props.fallback === 'string' ? node.props.fallback : drawChildren([node.props.fallback].flat() as LayoutChild[], scope, input)
     }
-    case 'ArrayField':
+    case 'FieldItems':
       return drawList(node, scope, input)
-    case 'RecordsIterator':
+    case 'RecordRepeater':
       return <>{children}</>
     case 'Field': {
       const value = valueText(scopeValue(scope, String(node.props.source)))

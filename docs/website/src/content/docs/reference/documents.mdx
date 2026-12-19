@@ -34,7 +34,7 @@ A document is a layout file in `config/` that exports `document(name, tree)` fro
 
 ```tsx title="config/invoices/invoice-pdf.tsx"
 /** @jsxImportSource @protobase/layout */
-import { Column, document, Document, NumberField, Page, PageNumber, RecordsIterator, ReferenceManyField, Row, Show, Text, TextField, Watermark } from '@protobase/documents'
+import { Column, document, Document, NumberField, Page, PageNumber, RecordRepeater, RelatedList, Row, Show, Text, TextField, Watermark } from '@protobase/documents'
 
 const styles = {
   page: { padding: 40, fontSize: 10 },
@@ -51,14 +51,14 @@ export const invoicePdf = document(
   <Document resource="invoices" title="Invoice {{number}}" filename="{{file_name}}" stored="pdf" styles={styles}>
     <Page size="A4" style="page">
       <Text style="heading">Invoice <TextField source="number" /></Text>
-      <ReferenceManyField reference="invoice_lines" target="invoice_id" sort={['position']}>
-        <RecordsIterator>
+      <RelatedList reference="invoice_lines" target="invoice_id" sort={['position']}>
+        <RecordRepeater>
           <Row style="line" wrap={false}>
             <Text style="description"><TextField source="description" /></Text>
             <Text style="amount"><NumberField source="amount" locales="en-US" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
           </Row>
-        </RecordsIterator>
-      </ReferenceManyField>
+        </RecordRepeater>
+      </RelatedList>
       <Show when="status = 'draft'">
         <Watermark style="watermark" textStyle="watermarkText">DRAFT</Watermark>
       </Show>
@@ -105,7 +105,7 @@ Text sits only in a `Text`, and every block but `Document` sits in a `Page`.
 A document reads and shows its data with the blocks a [layout](/reference/layouts/) reads it with, each drawing no element of its own:
 
 - **Values:** `TextField`, `NumberField`, `DateField` and `DateRangeField` in a `Text` write a value as a page writes it, a related record's too, such as `source="client_id.name"`, with their `locales` and Intl `options`, whose `{{path}}` slots are filled from the record, such as `currency: '{{currency}}'`. A `TextField` with `format="country"` writes a country code as its name, and `format="currencySign"` a currency code as its sign. A document is drawn once and kept, so `DateField`'s relative format is refused.
-- **Related records:** `ReferenceField` and `RecordCard` read one record, `ReferenceManyField` with `RecordsIterator` a list. Every list holds all of its records, a list inside another record or list too: a document has no pages to read further, so `perPage` and `limit` do not apply.
+- **Related records:** `LinkedRecord` and `RecordCard` read one record, `RelatedList` with `RecordRepeater` a list. Every list holds all of its records, a list inside another record or list too: a document has no pages to read further, so `perPage` and `limit` do not apply.
 - **Conditions:** `Show` and `Switch` with `Match` draw a part when a [condition](/reference/layouts/#conditions) holds, such as `status = 'draft'`, `client.vip = true` through a relation, or `invoice_lines.count > 0`.
 
 ## Styles

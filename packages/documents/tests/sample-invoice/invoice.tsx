@@ -1,5 +1,5 @@
 /** @jsxImportSource @protobase/layout */
-import { DateField, NumberField, RecordsIterator, ReferenceManyField, Show, TextField } from '@protobase/layout'
+import { DateField, NumberField, RecordRepeater, RelatedList, Show, TextField } from '@protobase/layout'
 import { Box, Column, Document, Page, PageNumber, Row, Text, Watermark } from '../../src/blocks'
 
 // A small invoice that draws every block of a document: a page with its styles, rows and columns of texts with field
@@ -29,14 +29,14 @@ export const sampleInvoice = (
         <Row><Text style="label">Country</Text><Text><TextField source="country" format="country" locales="en" /></Text></Row>
       </Column>
       <Box style="table">
-        <ReferenceManyField reference="invoice_lines" target="invoice_id">
-          <RecordsIterator>
+        <RelatedList reference="invoice_lines" target="invoice_id">
+          <RecordRepeater>
             <Row style="line" wrap={false}>
               <Text style="description"><TextField source="description" /></Text>
               <Text style="amount"><NumberField source="amount" locales="en-IE" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
             </Row>
-          </RecordsIterator>
-        </ReferenceManyField>
+          </RecordRepeater>
+        </RelatedList>
       </Box>
       <Text style="total">Total <NumberField source="total" locales="en-IE" options={{ style: 'currency', currency: '{{currency}}' }} /></Text>
       <Show when="status = 'draft'">

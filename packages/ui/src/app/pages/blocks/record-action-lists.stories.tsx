@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { compileReadPlan, Field, RecordsIterator, ReferenceManyField, type LayoutNode } from '@protobase/layout'
+import { compileReadPlan, Field, RecordRepeater, RelatedList, type LayoutNode } from '@protobase/layout'
 import { f, l, resource, view, type LayoutItemModel, type ViewModel } from '@protobase/schema'
 import { App } from '../../app'
 import type { ProjectUi } from '../project-ui'
@@ -31,7 +31,7 @@ const requestsView = view<typeof requests>('requests')
   .actions((a) => [a.action('approve', { label: 'Approve' })])
   .layout((r) => [
     l.section('Request', [r.title]),
-    l.blocks(ReferenceManyField({ reference: 'decisions', target: 'request_id', empty: 'No decisions yet.', children: RecordsIterator({ children: Field({ source: 'outcome', label: false }) }) })),
+    l.blocks(RelatedList({ reference: 'decisions', target: 'request_id', empty: 'No decisions yet.', children: RecordRepeater({ children: Field({ source: 'outcome', label: false }) }) })),
   ])
 
 const models = { requests: requests.toModel(), decisions: decisions.toModel() }

@@ -9,7 +9,7 @@ import type { Scope } from './walk'
 // beside it. A value of the page's own record that its address does not hold becomes `related()` on that record by
 // its key. Page parameters and the page record's key stay slots, which the address fills before any read.
 
-/** An equality a block implies, such as a `ReferenceManyField`'s `target = {{source}}`. */
+/** An equality a block implies, such as a `RelatedList`'s `target = {{source}}`. */
 export type ImpliedSplit = { field: string; path: string }
 
 /**
@@ -47,7 +47,7 @@ const splitTerm = (field: string, path: string, scope: Scope, rows: Rows, contex
     return { term: where.related(field, resource, column!, keyEquality(root, `@root.${root.primaryKey[0]}`, context)) }
   }
   const parent = rows[at]
-  // The page check refused a slot of an `ArrayField` item in a read
+  // The page check refused a slot of a `FieldItems` item in a read
   if (!parent) throw new Error(`"{{${path}}}" is no stored field of a read`)
   reads(parent, column!)
   return { term: where.related(field, parent.resource, column!, parent.filter, pageOf(parent)), parent, column }

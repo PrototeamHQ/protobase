@@ -23,12 +23,12 @@ const fieldProps = (node: LayoutNode): string[] => {
   if (inlineFieldTypes.has(node.type)) return inlineFieldPaths(node)
   if (node.type === 'Progress') return [node.props.value, node.props.max].filter((value): value is string => typeof value === 'string')
   // A list tied to the record reads the field it is tied by, the record's `id` unless it names another
-  if (node.type === 'ReferenceManyField') return [typeof node.props.source === 'string' ? node.props.source : defaultSource]
-  if (node.type === 'ReferenceArrayField') return typeof node.props.source === 'string' ? [node.props.source] : []
+  if (node.type === 'RelatedList') return [typeof node.props.source === 'string' ? node.props.source : defaultSource]
+  if (node.type === 'LinkedRecords') return typeof node.props.source === 'string' ? [node.props.source] : []
   return cardBlockFields(node)
 }
 
-const fieldPropNames: Record<string, readonly string[]> = { Field: ['source'], Progress: ['value', 'max'], ReferenceManyField: ['source'], ReferenceArrayField: ['source'] }
+const fieldPropNames: Record<string, readonly string[]> = { Field: ['source'], Progress: ['value', 'max'], RelatedList: ['source'], LinkedRecords: ['source'] }
 
 /** The paths an element reads, each as written: its fields, its condition's and its texts' placeholders. */
 export const ownTreePaths = (node: LayoutNode, isField: (name: string) => boolean) => {

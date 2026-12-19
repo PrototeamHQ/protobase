@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { scopeValue, type ReferenceFieldProps } from '@protobase/layout'
+import { scopeValue, type LinkedRecordProps } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
 import { recordTitle } from '@protobase/schema/internal'
 import { Skeleton } from '../../../primitives/skeleton'
@@ -12,7 +12,7 @@ import { plannedRecord, useFirstRecord } from '../use-layout-data'
 import { propsOf, type BlockProps } from './block-props'
 import { text } from '../messages'
 
-type LoadedProps = { model: ResourceModel; at?: string; recordKey: string; link: ReferenceFieldProps['link']; children: ReactNode[]; className?: string }
+type LoadedProps = { model: ResourceModel; at?: string; recordKey: string; link: LinkedRecordProps['link']; children: ReactNode[]; className?: string }
 
 // The record its key names, from the page's planned read or one of its own, its children inside it or its title, linked
 // to its page unless `link` is false
@@ -39,8 +39,8 @@ const LoadedReference = ({ model, at, recordKey, link = 'edit', children, classN
  * The record of `reference` the record's `source` points at, as react-admin's ReferenceField: its children inside that
  * record, or its title, as a link to the record's page; `empty` when the field holds none.
  */
-export const ReferenceFieldBlock = ({ node, at, children, className }: BlockProps) => {
-  const { reference, source, link, empty } = propsOf<ReferenceFieldProps>(node)
+export const LinkedRecordBlock = ({ node, at, children, className }: BlockProps) => {
+  const { reference, source, link, empty } = propsOf<LinkedRecordProps>(node)
   const model = useAdminMeta().resources[reference]
   const value = scopeValue(valueScopeOf(useScopeStack()), source)
   if (!model) return null

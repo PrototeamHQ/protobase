@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CardRow, Field, Match, Page, RecordCard, Show, Switch, Table } from '../blocks'
 import { compileReadPlan } from '../compile-read-plan'
-import { RecordsIterator, ReferenceManyField } from '../list-blocks'
+import { RecordRepeater, RelatedList } from '../list-blocks'
 import type { LayoutNode } from '../node'
 import type { PlanRead } from '../read-plan'
 import type { PlanResult } from '../run-plan'
@@ -9,8 +9,8 @@ import { field, model, nested } from '../testing/models'
 import { pageText } from './page-text'
 
 // Open tasks in a row of cards, each with its claims, and the claims' steps under each claim
-const steps = ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordsIterator({ children: Field({ source: 'name', label: false }) }) })
-const claims = ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordsIterator({ children: [Field({ source: 'status' }), steps] }) })
+const steps = RelatedList({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordRepeater({ children: Field({ source: 'name', label: false }) }) })
+const claims = RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: RecordRepeater({ children: [Field({ source: 'status' }), steps] }) })
 const tasks = CardRow({ resource: 'tasks', title: 'Open tasks', filter: "status = 'open'", limit: 10, children: [Field({ source: 'title' }), claims] })
 
 const rows: Record<string, Record<string, unknown>[]> = {
@@ -115,7 +115,7 @@ describe('pageText', () => {
   })
 
   it('reads a table without resource as the list around it', async () => {
-    const listed = ReferenceManyField({ reference: 'task_claims', target: 'task_id', perPage: 5, children: Table({ columns: ['status'] }) })
+    const listed = RelatedList({ reference: 'task_claims', target: 'task_id', perPage: 5, children: Table({ columns: ['status'] }) })
     const tree = Page({ title: 'Tasks', children: CardRow({ resource: 'tasks', limit: 10, children: listed }) })
     const { plan } = compileReadPlan(tree, { models: nested })
     const text = await pageText(tree, plan, { read: async (planned) => ({ rows: rows[planned.resource]! }) })

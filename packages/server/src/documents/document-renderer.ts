@@ -9,8 +9,8 @@ export type DocumentData = {
   scope: ValueScope
   /**
    * The records the reading block at `pointer` (a JSON Pointer into the tree, as `pointerOf` writes it) draws where
-   * `scope` is: a `ReferenceField`'s or `RecordCard`'s record, or the list of a `ReferenceManyField`, which its
-   * `RecordsIterator` draws each of.
+   * `scope` is: a `LinkedRecord`'s or `RecordCard`'s record, or the list of a `RelatedList`, which its
+   * `RecordRepeater` draws each of.
    */
   rows(pointer: string, scope: ValueScope): Record<string, unknown>[]
   /** The value of a field's `path` where `scope` is; a path through a relation reads the record it points at. */
