@@ -148,6 +148,13 @@ describe('readAppPath', () => {
     expect(readAppPath('/invoices/7?document=', pages)).toEqual({ kind: 'record', resource: 'invoices', key: '7' })
   })
 
+  it('writes the related record a focus page shows as item=<key>, beside its panel', () => {
+    const address: AppAddress = { kind: 'record', resource: 'gos', key: '4', panel: 'details', item: '17' }
+    expect(appPath(address)).toBe('/gos/4?panel=details&item=17')
+    expect(readAppPath('/gos/4?panel=details&item=17', pages)).toEqual(address)
+    expect(readAppPath('/gos/4?item=', pages)).toEqual({ kind: 'record', resource: 'gos', key: '4' })
+  })
+
   it("writes a conversation's open thread as thread=<key>, and reads an empty one as none", () => {
     const address: AppAddress = { kind: 'record', resource: 'channels', key: '1', thread: '12' }
     expect(appPath(address)).toBe('/channels/1?thread=12')
