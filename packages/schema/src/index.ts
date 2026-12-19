@@ -98,6 +98,7 @@ export type {
   ActionModel,
   ActionRun,
   FlowStep,
+  DialogButton,
   ActionInputKind,
   ActionInputModel,
   ViewModel,
