@@ -1,0 +1,67 @@
+import type { Styled } from './block-props'
+import { defineBlock } from './create-node'
+import type { LayoutChildren, LayoutNode } from './node'
+
+// A resource's create form as a tree (`view.createPage(<CreatePage>...</CreatePage>)`): the root holds the form, its
+// `FieldInput`s draw the fields by their field types' own editors and `@form.<field>` reads what they hold. `Steps`
+// split it over the create address, and `FileInput` and `Connect` fill it from a file or another site.
+
+/** A text, or a `<Trans i18nKey="..." />` in the reader's language. */
+type Shown = string | LayoutNode
+
+/** An API function the form reads, with `query` filled where it sits, such as `{ os_type: '{{@form.os_type}}' }`. */
+type Query = Record<string, string | number | boolean | null>
+
+/**
+ * The create form's root, at `/<resource>/new` only: the heading, Create and Cancel, a failure that belongs to no field,
+ * and its children. With no children it draws the default form, the view's sections of the fields a new record takes.
+ * `defaults` names an API function read again whenever `defaultsQuery` changes, whose answer, an object by field,
+ * fills each field nobody has given yet, such as a generated password; a value the address or the person gave stays.
+ */
+export type CreatePageProps = { title?: Shown; submit?: Shown; defaults?: string; defaultsQuery?: Query; children?: LayoutChildren }
+
+/**
+ * One field of the record the form makes or edits, drawn by its field type's own editor, with the view's label and help
+ * unless it gives its own. On a record page's blocks it shows the value, and the editor while the record is edited.
+ */
+export type FieldInputProps = { source: string; label?: Shown; help?: Shown }
+
+/** A titled part of a form, its `FieldInput`s in `columns` (2, the default, beside each other on a wide screen). */
+export type SectionProps = { title: Shown; help?: Shown; columns?: 1 | 2; children?: LayoutChildren }
+
+/** The form in steps, one `Step` shown at a time at its own create address, `/<resource>/new/<step>`, the first at `/new`. */
+export type StepsProps = { children?: LayoutChildren }
+
+/** One step of `Steps`: `name` is its address, `label` what the step list calls it. */
+export type StepProps = { name: string; label: Shown; children?: LayoutChildren }
+
+/**
+ * A file someone picks, sent as it is to the API function `function`; its answer is `@data.<name>`, and its children draw
+ * with it, to preview what the file holds. The answer's `values`, an object by field, fill the form's fields.
+ */
+export type FileInputProps = { name: string; function: string; label: Shown; help?: Shown; accept?: string; children?: LayoutChildren }
+
+/**
+ * Connects another site, such as an app installed on a code host: the API function `function`, read with `query` and the
+ * form's address as `return_to`, answers `{ url }`, an `https:` address opened in a popup, or in the page when the
+ * browser blocks one. The site sends the person back to `return_to`, the form's address with what it adds, whose values
+ * fill the form; `@data.<name>` holds them, and its children draw once it is connected.
+ */
+export type ConnectProps = { name: string; function: string; label: Shown; help?: Shown; query?: Query; children?: LayoutChildren }
+
+export const CreatePage = defineBlock<CreatePageProps & Styled>('CreatePage', false)
+export const FieldInput = defineBlock<FieldInputProps & Styled>('FieldInput', false)
+export const Section = defineBlock<SectionProps & Styled>('Section', false)
+export const Steps = defineBlock<StepsProps & Styled>('Steps', false)
+export const Step = defineBlock<StepProps & Styled>('Step', false)
+export const FileInput = defineBlock<FileInputProps & Styled>('FileInput', false)
+export const Connect = defineBlock<ConnectProps & Styled>('Connect', false)
+
+/** The blocks only a create page takes: its root, its steps, and the inputs that fill it from elsewhere. */
+export const createPageOnlyTypes: ReadonlySet<string> = new Set(['CreatePage', 'Steps', 'Step', 'FileInput', 'Connect'])
+
+/** The blocks whose answer `@data.<name>` reads in a create page. */
+export const createPageDataTypes: ReadonlySet<string> = new Set(['FileInput', 'Connect', 'FunctionData'])
+
+/** Whether `tree` is a create page's root, `CreatePage`. */
+export const isCreatePageTree = (tree: LayoutNode) => !tree.custom && tree.type === 'CreatePage'

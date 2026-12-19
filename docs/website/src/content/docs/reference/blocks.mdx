@@ -814,6 +814,96 @@ The first `Match` whose `when` holds, else the `Switch`'s `fallback`, as SolidJS
 </Switch>
 ```
 
+## Forms
+
+A resource's create form at `/<resource>/new` is a tree of these blocks, which the view names with [`.createPage(tree)`](/reference/ui-config/#create-forms-as-trees). `CreatePage`, `Steps`, `FileInput` and `Connect` sit only there; a `FieldInput` sits there and in a [record page's blocks](/reference/ui-config/#the-record-page); `Section` anywhere.
+
+<StoryFrame id="create-page-as-a-tree--as-a-tree" title="A create form in steps, its hardware's defaults from the server" height={640} />
+
+### CreatePage
+
+The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a failure that belongs to no field, and what it holds. With no children it draws the default form, the view's sections of the fields a new record takes, keeping its own props. Its text form is its title over what it asks.
+
+| Prop | |
+| --- | --- |
+| `title` | The heading. Default "New &lt;singular&gt;". |
+| `submit` | The button that creates. Default "Create &lt;singular&gt;". |
+| `defaults` | An [API function](/guides/api-functions/) the form reads as it opens, whose answer, an object by field, fills each field nobody gave, such as `{ password: 'k3f9-tq8w-zx2p' }`. A value the address or the person gave stays. |
+| `defaultsQuery` | The function's query, read again whenever it changes: `{ os_type: '{{@form.os_type}}' }` gives the OS type's defaults. A slot reads what was given, never what the function answered. |
+
+### FieldInput
+
+One field of the record the form makes, labelled, drawn by its field type's own editor, as the default form draws it: a relation as its picker, an enum as its choices, a file as its upload. `@form.<field>` reads what it holds. On a record page's blocks it shows the field's value, and its editor while the record is edited, saved with the page's **Save**. The server refuses a field a new record cannot take, read-only, the tenant, left off with `.notOnCreate()`, or JSON without a field type, and leaves out of a caller's form a field they may not create, with what reads it. Its text form is its label, with its value where the text has a record.
+
+| Prop | |
+| --- | --- |
+| `source` | The field's name. Required. |
+| `label` | Default: the view's label for the field. |
+| `help` | Default: the view's help for the field. |
+
+### Section
+
+A titled part of a form, its fields beside each other on a wide screen and one under the other on a phone, as the default form's sections are. A section left with no element for a caller is left out. Its text form is its title, its help, and what it holds.
+
+| Prop | |
+| --- | --- |
+| `title` | Required. |
+| `help` | Text under the title. |
+| `columns` | `2` (default), or `1` for one field under the other on every screen. |
+
+### Steps and Step
+
+The form in steps, one `Step` shown at a time at its own address, `/<resource>/new/<step>`, the first at `/new`, the address's values kept on every step. The steps are listed as links on top, which on a phone is a line saying "Step 2 of 3", with **Back** and **Next** links under the step. What is typed stays as the person moves between steps, which leave the page with no question; **Create** sends every step's fields, and a create the server turns down opens the first step that holds a field to put right, marked in the list. A form holds one `Steps`, and a `Step` sits directly in it. Its text form is each step under its label, in order.
+
+| Prop | |
+| --- | --- |
+| `Step name` | The step's address segment: a lowercase letter, then letters, digits and `-`. Required. |
+| `Step label` | What the list calls it. Required. |
+
+```tsx
+<CreatePage>
+  <Steps>
+    <Step name="machine" label="The machine">
+      <FieldInput source="name" />
+      <FieldInput source="os_type" />
+    </Step>
+    <Step name="access" label="Access">
+      <FieldInput source="password" />
+    </Step>
+  </Steps>
+</CreatePage>
+```
+
+### FileInput
+
+A file the person picks, sent as it is to an API function: the file is the request's body, with its type as `Content-Type` and its name in `Content-Disposition`. The function's JSON answer is `@data.<name>`, and the children draw with it as their record, to preview what the file holds; its `values`, an object by field, fill the form as an address's values do. A caller who may not call the function gets no input. Its text form is its label.
+
+| Prop | |
+| --- | --- |
+| `name` | What `@data` reads its answer under. Required. |
+| `function` | The API function that reads the file. Required. |
+| `label` | Required. |
+| `help` | Text under the input. |
+| `accept` | The types the picker offers, as the HTML attribute takes them, such as `.csv,.xlsx`. |
+
+```tsx
+<FileInput name="import" function="read_machine_export" label="From an export" accept=".xml">
+  <Text>{'{{count}} machines in {{file}}'}</Text>
+</FileInput>
+```
+
+### Connect
+
+A button that connects another site, such as an app installed on a code host. The API function is read with `query` and `return_to`, the form's own address with its draft and a mark of the connection, and answers `{ url }`, an `https:` address, or one on the app's own origin. The site opens in a popup, or in the page when the browser blocks one, and sends the person back to `return_to` with what it adds, such as `installation_id`: its values fill the form, and `@data.<name>` holds them for the children, which draw once it is connected. A popup's page hands the values back to the form on the app's own origin only and closes. A sensitive field, such as a password, is never in the address. Its text form is its label.
+
+| Prop | |
+| --- | --- |
+| `name` | What `@data` reads under, and the mark in `return_to`; no field of the resource. Required. |
+| `function` | The API function that answers the site's address. Required. |
+| `label` | The button. Required. |
+| `help` | Text under it. |
+| `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
+
 ## Accounts
 
 ### Users

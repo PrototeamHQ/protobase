@@ -1,4 +1,4 @@
-import type { FieldModel, FieldViewModel } from '@protobase/schema'
+import type { FieldModel } from '@protobase/schema'
 import { localeDecimal, parseNumberText, type DecimalSeparator } from '../format/number-text'
 import { fileDiffers, filePatchValue } from './file-values'
 
@@ -7,16 +7,11 @@ export const toDraft = (value: unknown) => (value === null || value === undefine
 
 const textEdited = new Set(['text', 'integer', 'bigint', 'decimal', 'date', 'currency', 'country', 'mail_sender'])
 
-const uneditable = new Set(['uuid', 'timestamp', 'relation'])
-
 /**
  * Whether a form edits the field: not read-only, nor of a type it shows only. JSON is edited only by the field type the
  * view's `hints` choose for it (`.widget(name)`), as there is no built-in input for it.
  */
-export const isEditable = (field: FieldModel, hints?: FieldViewModel) => {
-  if (field.readOnly || uneditable.has(field.type)) return false
-  return field.type !== 'json' || hints?.widget !== undefined
-}
+export { isEditable } from '@protobase/layout'
 
 /** A field a record's form cannot leave empty: written through the API, never null and no boolean, which always holds a value. */
 export const isRequiredOnEdit = (field: FieldModel) => !field.readOnly && !field.nullable && field.type !== 'boolean'

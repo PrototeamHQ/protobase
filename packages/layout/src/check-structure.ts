@@ -8,6 +8,8 @@ import { pageParamProblems } from './check-page-params'
 import { tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
 import { inlineFieldProblems } from './check-inline-fields'
+import { createPageOnlyTypes } from './create-page'
+import { stepsProblems } from './check-steps'
 import { dialogOnlyTypes } from './form-inputs'
 import { inlineFieldTypes, isInlineChild } from './inline-fields'
 import { selectOf } from './select-blocks'
@@ -175,11 +177,11 @@ const conditionProblems = (node: LayoutNode): string[] => {
  * root is any element but a `Page`, inside the page's own record, and which sets no address of its own. With `dialog`,
  * it is a dialog's tree, which takes the dialog's own blocks too.
  */
-export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false }: { dialog?: boolean } = {}): string[] => {
+export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, create = false }: { dialog?: boolean; create?: boolean } = {}): string[] => {
   const problems: string[] = []
   const record = scope.root !== undefined
   const mail = !tree.custom && tree.type === 'Email'
-  if (!record && (tree.custom || tree.type !== 'Page')) problems.push(`the root element is <${tree.type}>, it must be <Page>`)
+  if (!record && !create && (tree.custom || tree.type !== 'Page')) problems.push(`the root element is <${tree.type}>, it must be <Page>`)
   walkTree(tree, (node, { path, scope }) => {
     const report = (problem: string) => problems.push(`${path}: ${problem}`)
     // A named tree's use is checked where the server expands it, and its body after
@@ -191,9 +193,14 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (!record && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
-    if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
+    // A create page reads functions as a dialog does, and asks for its record's fields rather than for inputs
+    if (!dialog && dialogOnlyTypes.has(node.type) && !(create && node.type === 'FunctionData')) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
+    if (node.type === 'CreatePage' && node !== tree) report("<CreatePage> is only allowed as the root of a view's createPage(...)")
+    if (!create && createPageOnlyTypes.has(node.type) && node.type !== 'CreatePage') report(`<${node.type}> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)`)
+    if (!create && !record && node.type === 'FieldInput') report("<FieldInput> sits only in a create page or a record page's blocks, which have a record's form")
     blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
+  if (create) return [...problems, ...stepsProblems(tree)]
   return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
 }
 

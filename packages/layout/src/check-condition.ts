@@ -8,6 +8,9 @@ import type { Scope } from './walk'
 
 type Models = Record<string, ResourceModel>
 
+/** Whether a condition's name reads what the form around it holds, `@form.<name>` or `@data.<name>`, rather than a record or a count. */
+export const isFormPath = (path: string) => /^@(form|data)\./.test(path)
+
 export type ConditionInput = { models: Models; scope: Scope; params: ReadonlySet<string> }
 
 /** Whether `name` is a field of any record around the condition, which a bare name in it may read. */
@@ -56,6 +59,11 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
   for (const slot of slots) lookup(slot.path, 'stored')
   // What the session says of the reader is always theirs to read
   for (const name of parsed.paths.filter((path) => !isReaderPath(path))) {
+    // What a form holds is no record's: a dialog's inputs, a create page's fields and their answers
+    if (isFormPath(name)) {
+      lookup(name, 'relations')
+      continue
+    }
     const counted = countedResource(name, isScopeField(input))
     if (counted !== undefined) {
       if (!input.models[counted]) problems.push(`"when" counts "${counted}", which is not a resource`)

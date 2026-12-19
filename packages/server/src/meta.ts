@@ -2,7 +2,7 @@ import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedR
 import type { ReaderTexts } from '@protobase/layout'
 import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
 import { pickView, type BottomBarItemModel, type ReaderValues, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
-import { bottomBarFor, type Locale } from '@protobase/schema/internal'
+import { bottomBarFor, pickLocale, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
 import type { Deps } from './deps'
@@ -14,6 +14,7 @@ import { metaModel } from './meta-model'
 import { withCurrentTenant } from './nav-tenant'
 import { protobaseVersion } from './protobase-version'
 import type { ReplicaState } from './replica/replica-state'
+import { messages } from './locale/messages'
 import { requestAccess, writeOnlyFields } from './request-access'
 import { seesRuntime } from './runtime/runtime-settings'
 import { sourcesFor, type SourceRef } from './sources/source-settings'
@@ -21,6 +22,7 @@ import type { Session } from './types'
 import { readerOf } from './reader-values'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
+import { createModel, withCreatePage } from './view-create-page'
 import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
@@ -123,6 +125,8 @@ const signInView = (view: ViewModel | undefined): SignInViewModel[] => {
   return [{ resource: view.resource, ...(view.names && { names: view.names }), ...(view.icon && { icon: view.icon }), ...(view.nav && { nav }), signIn: view.signIn }]
 }
 
+const createPageText = messages('create-page')
+
 const modelsHash = (deps: Deps) => sha256Hex(stableJson(deps.registry.entries.map((entry) => entry.model))).then((hash) => hash.slice(0, 32))
 
 /**
@@ -174,7 +178,11 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const language = textsLanguage(deps.translations, preferred, deps.locale)
     const texts = deps.translations && language ? readerTexts(deps.translations, language, [...pages, ...(account ? [account] : [])], withBlocks, dialogs) : undefined
     const shownPages = texts ? pages.map((page) => translatedPage(page, texts)) : pages
-    const shownViews = deps.translations && language ? withBlocks.map((view) => translatedView(view, deps.translations!, language)) : withBlocks
+    const translatedViews = deps.translations && language ? withBlocks.map((view) => translatedView(view, deps.translations!, language)) : withBlocks
+    // The create form from the translated view, so the default one's sections read as the view's do, in the reader's language
+    const createText = createPageText(deps.locale ?? pickLocale(preferred))
+    const createModels = Object.fromEntries(visible.map((access) => [access.entry.name, createModel(access)]))
+    const shownViews = translatedViews.map((view) => withCreatePage(view, callerAccess, createModels, { details: createText('details'), otherFields: createText('otherFields') }))
     const shown = (item: UserMenuItemModel | BottomBarItemModel) =>
       item.kind === 'link' || item.kind === 'search' || (item.kind === 'resource' ? visible.some((access) => access.entry.name === item.resource) || prompted.has(item.resource) : pages.some((page) => page.name === item.page))
     const bar = bottomBarFor(deps.bottomBars, activeRole(session))

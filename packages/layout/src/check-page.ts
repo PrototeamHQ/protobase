@@ -185,7 +185,16 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       break
     case 'Image':
     case 'FunctionData':
+    case 'FileInput':
+    case 'Connect':
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
+      break
+    case 'CreatePage':
+      if (functions && node.props.defaults !== undefined && !functions.has(String(node.props.defaults))) problems.push(`defaults: no function "${node.props.defaults}"; add functions/${node.props.defaults}.ts`)
+      break
+    // A create page's are checked against the resource it creates; a record page's show and edit the page's own record
+    case 'FieldInput':
+      if (scope.root !== undefined) path(String(node.props.source))
       break
     case 'Link':
       if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))

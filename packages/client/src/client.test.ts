@@ -403,6 +403,15 @@ describe('invoke', () => {
     expect(calls[0]!.init.cache).toBeUndefined()
   })
 
+  it('posts a file as it is, with its type and its name, which may hold any letters', async () => {
+    const { calls, fetch } = fakeFetch(() => json({ rows: 2 }))
+    const file = new File(['a,b'], 'Gäste 2026.csv', { type: 'text/csv' })
+    expect(await createClient({ fetch }).invoke('read-import', { raw: file })).toEqual({ rows: 2 })
+    expect(calls[0]!.init.method).toBe('POST')
+    expect(calls[0]!.init.body).toBe(file)
+    expect(calls[0]!.init.headers).toMatchObject({ 'content-type': 'text/csv', 'content-disposition': "attachment; filename*=UTF-8''G%C3%A4ste%202026.csv" })
+  })
+
   it('passes a cache policy to the request, such as no-store for an answer only its caller may see', async () => {
     const { calls, fetch } = fakeFetch(() => json({ ok: true }))
     await createClient({ fetch }).invoke('chart', { cache: 'no-store' })

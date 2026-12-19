@@ -99,15 +99,15 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
   }
   if (path.variable === 'form') {
     const [name, ...more] = path.names
-    if (!scope.form) return { ok: false, message: `"${text}": @form reads a dialog's inputs, and this is no dialog` }
+    if (!scope.form) return { ok: false, message: `"${text}": @form reads a dialog's inputs or a create page's fields, and this is neither` }
     if (name === undefined || more.length > 0) return { ok: false, message: `"${text}": @form takes one input's name, such as @form.from` }
-    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the dialog is named "${name}"${suggestion(name, [...scope.form.inputs])}` }
+    return scope.form.inputs.has(name) ? { ok: true, kind: 'data', variable: 'form', names: [name] } : { ok: false, message: `"${text}": no input of the form is named "${name}"${suggestion(name, [...scope.form.inputs])}` }
   }
   if (path.variable === 'data') {
     const [name] = path.names
-    if (!scope.form) return { ok: false, message: `"${text}": @data reads a dialog's function reads, and this is no dialog` }
+    if (!scope.form) return { ok: false, message: `"${text}": @data reads the function reads of a dialog or a create page, and this is neither` }
     if (name === undefined) return { ok: false, message: `"${text}": @data takes a function read's name, such as @data.preview.number` }
-    return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> of the dialog is named "${name}"${suggestion(name, [...scope.form.data])}` }
+    return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> or input of the form is named "${name}"${suggestion(name, [...scope.form.data])}` }
   }
   if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordsIterator, and this sits in none` }
   return { ok: true, kind: 'data', variable: path.variable, names: [] }
