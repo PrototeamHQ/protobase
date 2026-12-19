@@ -21,14 +21,15 @@ export type ViewedField = { field: string; file: ViewedFile; viewer?: FileViewer
 
 /**
  * The file of `record`'s field `field`, with its viewer when it has one: the frame element the view's `hints` give the
- * field, else the viewer for its media type (`fileViewerFor`).
+ * field, for the media types they name when they name some, else the viewer for its media type (`fileViewerFor`).
  */
 export const viewedField = (ui: ProjectUi, model: ResourceModel, record: Record<string, unknown>, field: string, hints?: FieldViewModel): ViewedField | undefined => {
   if (model.fields[field]?.type !== 'file') return
   const file = viewedFile(record[field])
   if (!file) return
   const frame = hints?.frame as LayoutNode | undefined
-  const viewer = frame && isFrameNode(frame) && frame.frame.needs === 'file' ? frameFileViewer(frame) : fileViewerFor(ui, file.type)
+  const framed = frame && isFrameNode(frame) && frame.frame.needs === 'file' && (hints?.frameTypes === undefined || hints.frameTypes.includes(file.type))
+  const viewer = framed ? frameFileViewer(frame) : fileViewerFor(ui, file.type)
   return viewer ? { field, file, viewer } : { field, file }
 }
 

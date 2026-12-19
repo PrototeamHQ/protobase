@@ -495,6 +495,8 @@ export type FieldViewModel = {
    * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
    */
   frame?: BlockElementModel
+  /** The media types a file field's frame opens; files of others open in the viewer for their type. Every type without it. */
+  frameTypes?: string[]
 }
 
 /**
