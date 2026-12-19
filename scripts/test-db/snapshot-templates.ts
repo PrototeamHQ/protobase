@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
-import { assistantSchemaSql, authSchemaMigration, jobsSchemaSql, limitsSchemaSql } from '@protobase/server'
+import { assistantSchemaSql, authSchemaMigration, consentSchemaSql, jobsSchemaSql, limitsSchemaSql } from '@protobase/server'
 import { buildAuth } from '@protobase/server/internal'
 import { queryDdl } from '../../test-support/fixtures/query-ddl'
 import { restDdl } from '../../test-support/fixtures/rest-ddl'
@@ -52,9 +52,9 @@ export const snapshotTemplates = {
   /**
    * A migrated Better Auth store with nothing in it, as `protobase migrate` makes it: no users, no signing keys.
    * Every feature with tables of its own is on, so a test turns on any of them over it. With the limits schema its
-   * rate limits count in.
+   * rate limits count in, and the consent records of an app that keeps its own.
    */
-  auth: snapshot('snapshot_auth_test_template', ['packages/server/src/better-auth/store', 'packages/server/src/better-auth/names', 'packages/server/src/limits', 'bun.lock'], async (db, url) => {
+  auth: snapshot('snapshot_auth_test_template', ['packages/server/src/better-auth/store', 'packages/server/src/better-auth/names', 'packages/server/src/limits', 'packages/server/src/consent/consent-sql.ts', 'bun.lock'], async (db, url) => {
     const pool = new pg.Pool({ connectionString: url, max: 1 })
     const auth = await buildAuth({
       database: { dialect: new PostgresDialect({ pool }), type: 'postgres' },
@@ -67,12 +67,12 @@ export const snapshotTemplates = {
       personalAccessTokens: { prefix: 'snapshot_' },
       personalMail: ['gmail'],
       signInDevices: true,
-      analytics: { posthog: { key: 'phc_snapshot', host: 'https://eu.i.posthog.com' } },
       encryptOAuthTokens: true,
       socialProviders: { google: { clientId: 'client-1.apps.googleusercontent.com', clientSecret: 'client-secret' } },
     })
     await exec(db, (await authSchemaMigration(auth))!)
     await exec(db, limitsSchemaSql())
+    await exec(db, consentSchemaSql())
     // A template holds no clock values: the steps' record keeps no time it was applied, and the default organization
     // takes the time the tests run at, so a recording does not depend on when the template was built.
     await exec(db, 'update auth_steps set applied_at = null')
