@@ -26,6 +26,13 @@ describe('actionApplies', () => {
     expect(actionApplies(preview, { parent_id: 7 })).toBe(true)
   })
 
+  it('shows an action on a boolean field named alone while it is true, and on NOT the field while it is not', () => {
+    const favorite: ActionModel = { name: 'unfavorite', label: 'Unfavorite', bulk: false, when: 'is_favorite' }
+    const notFavorite: ActionModel = { name: 'favorite', label: 'Favorite', bulk: false, when: 'NOT is_favorite' }
+    expect([true, false].map((is_favorite) => actionApplies(favorite, { is_favorite }))).toEqual([true, false])
+    expect([true, false].map((is_favorite) => actionApplies(notFavorite, { is_favorite }))).toEqual([false, true])
+  })
+
   it('never holds a condition that does not parse', () => {
     expect(actionApplies({ ...reboot, when: 'status = ' }, { status: 'running' })).toBe(false)
   })

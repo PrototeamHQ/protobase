@@ -1,4 +1,4 @@
-import type { ResourceModel } from '@protobase/schema'
+import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { countedResource, parseCondition } from './condition'
 import { isReaderPath } from './condition-reader'
 import { resolveFieldPath } from './field-path'
@@ -17,6 +17,10 @@ export type ConditionInput = { models: Models; scope: Scope; params: ReadonlySet
 export const isScopeField = ({ models, scope }: ConditionInput) => (name: string) =>
   [scope.root, ...scope.stack.map((frame) => frame.resource)].some((resource) => resource !== undefined && Object.hasOwn(models[resource]?.fields ?? {}, name))
 
+/** Why a field a condition names alone cannot stand alone: only a boolean tests true by its name. */
+export const bareFieldProblem = (name: string, field: FieldModel | undefined) =>
+  field === undefined || field.type === 'boolean' ? undefined : `"when" names "${name}" alone, which tests that it is true, but it is no boolean field: compare it, as ${name} = '...', or test that it is set, as ${name}:*`
+
 // The resource a path counts, when `resource` is the record around the condition and the path is no field of it.
 const countedBy = (models: Models, resource: string | undefined, path: string) => countedResource(path, (first) => Object.hasOwn((resource === undefined ? undefined : models[resource])?.fields ?? {}, first))
 
@@ -33,7 +37,9 @@ export const conditionProblems = (when: string, resource: string | undefined, mo
     if (counted !== undefined) return models[counted] ? [] : [`"when" counts "${counted}", which is not a resource`]
     if (resource === undefined) return [`"when" names "${name}", but outside a record it can only count records, as "<resource>.count"`]
     const resolved = resolveFieldPath(models, resource, name)
-    return resolved.ok ? [] : [resolved.message]
+    if (!resolved.ok) return [resolved.message]
+    const bare = parsed.bare.includes(name) ? bareFieldProblem(name, resolved.steps.at(-1)?.field) : undefined
+    return bare ? [bare] : []
   })
 }
 
@@ -55,6 +61,10 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
     const resolved = resolveScopePath(path, { models: input.models, scope: input.scope, params: input.params, mode })
     if (!resolved.ok) problems.push(`"when": ${resolved.message}`)
     else if (resolved.kind === 'field' && resolved.shadows) warnings.push(`"when": ${resolved.shadows}`)
+    if (!resolved.ok || resolved.kind !== 'field' || mode !== 'relations' || !parsed.bare.includes(path)) return
+    const field = resolveFieldPath(input.models, resolved.context.resource, resolved.names.join('.'))
+    const bare = field.ok ? bareFieldProblem(path, field.steps.at(-1)?.field) : undefined
+    if (bare) problems.push(bare)
   }
   for (const slot of slots) lookup(slot.path, 'stored')
   // What the session says of the reader is always theirs to read
