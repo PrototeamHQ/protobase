@@ -44,4 +44,9 @@ export type ReaderSpec<F extends FieldsInput, T extends AnyField> = {
 }
 
 /** A reader field's code, which the resource keeps beside its model. */
-export type ReaderDefinition = { reads: readonly string[]; compute: ReaderCompute }
+export type ReaderDefinition = {
+  /** The record's own fields it reads, by name. */
+  reads: readonly string[]
+  /** Works out its value for a page of records. */
+  compute: ReaderCompute
+}
