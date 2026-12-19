@@ -406,8 +406,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
   reader<const R extends string, T extends AnyField>(name: R, spec: ReaderSpec<F, T>) {
     const reads = spec.reads(this.refs()).map((ref) => ref.name)
     const reader = { field: spec.field.readOnly().optional(), reads, compute: spec.compute as ReaderCompute }
-    type Read = T extends Field<infer V> ? Field<V | null> : T
-    return new ResourceBuilder<F & Record<R, Read>, K, N>(
+    return new ResourceBuilder<F & Record<R, T extends Field<infer V> ? Field<V | null> : T>, K, N>(
       { ...this.state, readers: { ...this.state.readers, [name]: reader } },
       this.validators as never,
       this.accessRules as never,
