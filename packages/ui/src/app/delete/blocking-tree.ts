@@ -98,8 +98,9 @@ export const walkBlockingTree = async ({ root, blockers, resources, list }: Walk
     }
     level = next
   }
-  // The root goes last, on its own; the rounds hold what is deleted before it
-  pointing.delete(rootId)
-  const { rounds, circular } = deleteRounds([...found.keys()], new Map([...pointing].map(([id, targets]) => [id, new Set([...targets].filter((target) => target !== rootId))])))
-  return { records: [...found.values()], order: rounds, circular }
+  // The rounds take the root with its own pointing, as a record of the tree it points at points back at it in a circle;
+  // it then goes last, on its own, and the rounds hold what is deleted before it
+  const { rounds, circular } = deleteRounds([...found.keys(), rootId], pointing)
+  const order = rounds.map((round) => round.filter((id) => id !== rootId)).filter((round) => round.length > 0)
+  return { records: [...found.values()], order, circular: circular.filter((id) => id !== rootId) }
 }

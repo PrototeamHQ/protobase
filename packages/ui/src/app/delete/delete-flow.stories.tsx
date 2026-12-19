@@ -215,10 +215,12 @@ const TreeHarness = ({ etag }: { etag: string }) => {
   )
 }
 
-const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta, etag = '*') => (
+const readChanged = async () => ({ record: changed, etag: '"v2"' })
+
+const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta, etag = '*', get: (resource: string, key: string) => Promise<unknown> = readChanged) => (
   <Router initialUrl="/orders">
     <MetaContext.Provider value={meta}>
-      <ApiProvider client={{ batchWrite, list, get: async () => ({ record: changed, etag: '"v2"' }) } as unknown as Client}>
+      <ApiProvider client={{ batchWrite, list, get } as unknown as Client}>
         <ToastProvider>
           <TreeHarness etag={etag} />
         </ToastProvider>
@@ -340,5 +342,23 @@ export const ChangedRecordShowsWhatChanged: StoryObj<TreeArgs> = {
     await waitFor(() => expect(args.batchWrite).toHaveBeenCalledTimes(2))
     expect(args.batchWrite).toHaveBeenLastCalledWith(expect.arrayContaining([{ op: 'delete', resource: 'orders', key: 'o1', etag: '*' }]))
     expect(await within(canvasElement).findByText('SO-2026-000001 deleted')).toBeInTheDocument()
+  },
+}
+
+// The order changed since it was opened, then was deleted by someone else: the dialog closes and says why
+export const ChangedRecordGoneSince: StoryObj<TreeArgs> = {
+  args: {
+    batchWrite: fn(async (ops: BatchOp[]) => {
+      throw stale(ops.length - 1)
+    }),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: (args) => renderTree(args, treeMeta, '"v1"', async () => {
+    throw new ApiError({ type: 'urn:protobase:problem:not-found', title: 'Not Found', status: 404, detail: 'There is no order o1' })
+  }),
+  play: async ({ canvasElement }) => {
+    await confirmTree(canvasElement)
+    expect(await within(canvasElement).findByText('There is no order o1')).toBeInTheDocument()
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
   },
 }

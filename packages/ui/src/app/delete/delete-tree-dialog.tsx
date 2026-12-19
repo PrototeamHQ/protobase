@@ -20,6 +20,8 @@ export type TreeStage =
   | { stage: 'changed' }
   /** No answer said whether the batch committed, such as when the connection dropped. */
   | { stage: 'unknown' }
+  /** Reading the record before the batch failed, so nothing was sent: the server's `message`, or none when it was not reached. */
+  | { stage: 'failed'; message?: string }
   /** Records that point at each other in a circle, which no order of deletes removes. */
   | { stage: 'circular'; records: TreeRecord[] }
   /** More records than one batch takes. */
@@ -56,7 +58,7 @@ const Rows = ({ parent, nested = false, byParent, checked, deleting, deleted, la
             <Checkbox checked={checked.has(record.id)} disabled={deleting} label={text('include', { title: label(record) })} onChange={(on) => onToggle([record.id], on)} />
           )}
           <div className="min-w-0 flex-1">
-            <LinkRow to={{ kind: 'record', resource: record.resource, key: record.parts.length === 1 ? record.parts[0]! : record.parts }} label={label(record)} trailing={singular(record.resource)} onClick={(event: MouseEvent) => inApp(event) && onClose()} />
+            <LinkRow to={{ kind: 'record', resource: record.resource, key: record.parts.length === 1 ? record.parts[0]! : record.parts }} label={label(record)} trailing={singular(record.resource)} onClick={(event: MouseEvent) => (deleting ? event.preventDefault() : inApp(event) && onClose())} />
           </div>
         </div>
         {byParent.has(record.id) && <Rows parent={record.id} nested byParent={byParent} checked={checked} deleting={deleting} deleted={deleted} label={label} singular={singular} onToggle={onToggle} onClose={onClose} />}
@@ -93,9 +95,11 @@ export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, 
       </Dialog>
     )
   }
-  if (state.stage === 'not-found') return <Dialog title={text('couldNotDelete', { title })} description={`${text('couldNotFind')} ${state.message}`} onClose={onClose} actions={close} />
+  const findAgain = <><Button onClick={onClose}>{text('close')}</Button><Button variant="primary" onClick={onRetry}>{text('findAgain')}</Button></>
+  if (state.stage === 'not-found') return <Dialog title={text('couldNotDelete', { title })} description={`${text('couldNotFind')} ${state.message}`} onClose={onClose} actions={findAgain} />
+  if (state.stage === 'failed') return <Dialog title={text('couldNotDelete', { title })} description={state.message ?? text('notReached')} onClose={onClose} actions={close} />
   if (state.stage === 'too-many') return <Dialog title={text('couldNotDelete', { title })} description={text('tooMany', { count: state.count, limit: state.limit })} onClose={onClose} actions={close} />
-  if (state.stage === 'changed') return <Dialog title={text('couldNotDelete', { title })} description={text('changedSince')} onClose={onClose} actions={<><Button onClick={onClose}>{text('close')}</Button><Button variant="primary" onClick={onRetry}>{text('findAgain')}</Button></>} />
+  if (state.stage === 'changed') return <Dialog title={text('couldNotDelete', { title })} description={text('changedSince')} onClose={onClose} actions={findAgain} />
   if (state.stage === 'unknown') return <Dialog title={text('couldNotDelete', { title })} description={text('unknownOutcome', { title })} onClose={onClose} actions={close} />
   if (state.stage === 'circular') {
     return (

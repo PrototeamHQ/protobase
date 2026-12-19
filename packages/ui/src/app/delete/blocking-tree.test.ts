@@ -77,4 +77,12 @@ describe('walkBlockingTree', () => {
     expect(tree.order).toEqual([])
     expect(tree.circular).toEqual(['orders/10', 'orders/11'])
   })
+
+  it('names a record that the record itself points back at in a circle', async () => {
+    const circle: Record<string, Array<Record<string, unknown>>> = { categories: [{ id: 1, parent_id: 2 }, { id: 2, parent_id: 1 }] }
+    const list: ListAll = async (resource, filter) => (circle[resource] ?? []).filter((row) => terms(filter).some(({ field, values }) => values.includes(String(row[field]))))
+    const tree = await walk({ root: { resource: 'categories', key: '1' }, blockers: { categories: { pointing: [{ resource: 'categories', field: 'parent_id' }] } }, list })
+    expect(tree.order).toEqual([])
+    expect(tree.circular).toEqual(['categories/2'])
+  })
 })

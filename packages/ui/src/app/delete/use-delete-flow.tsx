@@ -109,21 +109,26 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
   // Records foreign keys can keep from being deleted are deleted with the records pointing at them
   const withTree = !model.softDelete && deleteBlockers?.[model.name] !== undefined
 
+  // The server refused: the dialog closes and a toast says why, naming what points at the record when it can
+  const failed = (error: unknown, target: DeleteTarget) => {
+    if (!isApiError(error)) throw error
+    setFlow(undefined)
+    const why = blocked(error, target)
+    toast.show({
+      state: 'error',
+      title: text('couldNotDelete', { title: target.title }),
+      description: why?.text ?? error.message,
+      ...(why?.link && { action: { label: why.link.label, href: href(why.link.to), onNavigate: open } }),
+    })
+  }
+
   const attempt = async (target: DeleteTarget, etag: string | undefined) => {
     setBusy(true)
     try {
       if (!(await remove(target, etag))) return succeeded(target)
       await stale(target)
     } catch (error) {
-      if (!isApiError(error)) throw error
-      setFlow(undefined)
-      const why = blocked(error, target)
-      toast.show({
-        state: 'error',
-        title: text('couldNotDelete', { title: target.title }),
-        description: why?.text ?? error.message,
-        ...(why?.link && { action: { label: why.link.label, href: href(why.link.to), onNavigate: open } }),
-      })
+      failed(error, target)
     } finally {
       setBusy(false)
     }
@@ -175,7 +180,7 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
           title={flow.target.title}
           noun={noun}
           etag={flow.target.etag}
-          onStale={() => void stale(flow.target)}
+          onStale={() => void stale(flow.target).catch((error: unknown) => failed(error, flow.target))}
           onDeleted={() => succeeded(flow.target)}
           refresh={refresh}
           onClose={close}

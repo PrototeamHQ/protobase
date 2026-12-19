@@ -161,3 +161,37 @@ export const DeletingOnlyTheRecord: Story = {
     expect(shown.queryByRole('button', { name: 'Cancel' })).toBeNull()
   },
 }
+
+// While the batch runs, a record's link neither leaves the page nor closes the dialog
+const closeWhileDeleting = fn()
+
+export const LinksWaitWhileDeleting: Story = {
+  render: () => page(dialog({ stage: 'choose', records, checked: new Set(records.map(({ id }) => id)), deleting: true }, { onClose: closeWhileDeleting })),
+  play: async () => {
+    const shown = within(await opened())
+    await userEvent.click(shown.getByRole('link', { name: /Espresso beans/ }))
+    expect(closeWhileDeleting).not.toHaveBeenCalled()
+    expect(await opened()).toBeVisible()
+  },
+}
+
+// Finding the records failed: the reason, and a way to look again
+const findAgain = fn()
+
+export const CouldNotFindThem: Story = {
+  render: () => page(dialog({ stage: 'not-found', message: 'The query ran too long.' }, { onRetry: findAgain })),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByText('Could not find the records that point at it. The query ran too long.')).toBeVisible()
+    await userEvent.click(shown.getByRole('button', { name: 'Find again' }))
+    expect(findAgain).toHaveBeenCalledOnce()
+  },
+}
+
+// Reading the record before the delete failed, so nothing was sent
+export const ReadFailed: Story = {
+  render: () => page(dialog({ stage: 'failed' })),
+  play: async () => {
+    expect(within(await opened()).getByText('The server could not be reached, so nothing was deleted.')).toBeVisible()
+  },
+}

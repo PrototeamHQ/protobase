@@ -852,6 +852,7 @@
     "tooMany": "Dit zou {count} records tegelijk verwijderen, meer dan de {limit} die één verwijdering aankan.",
     "changedSince": "Sommige van deze records zijn veranderd sinds ze gevonden werden, dus er is niets verwijderd. Zoek ze opnieuw om ze te zien zoals ze nu zijn.",
     "findAgain": "Opnieuw zoeken",
+    "notReached": "De server was niet bereikbaar, dus er is niets verwijderd.",
     "unknownOutcome": "De server heeft niet laten weten of het verwijderen gelukt is. Laad de pagina opnieuw om te zien of {title} er nog is.",
     "circular": "Deze records verwijzen in een kring naar elkaar, dus geen ervan kan vóór de andere verwijderd worden. Wijzig er één zodat die niet meer naar de volgende verwijst, en verwijder dan opnieuw."
   },

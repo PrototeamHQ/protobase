@@ -852,6 +852,7 @@
     "tooMany": "This would delete {count} records at once, more than the {limit} one delete can hold.",
     "changedSince": "Some of these records changed since they were found, so nothing was deleted. Find them again to see them as they are now.",
     "findAgain": "Find again",
+    "notReached": "The server could not be reached, so nothing was deleted.",
     "unknownOutcome": "The server did not say whether the delete went through. Reload the page to see whether {title} is still there.",
     "circular": "These records point at each other in a circle, so none of them can be deleted before the others. Change one of them so it no longer points at the next, then delete again."
   },

@@ -13,7 +13,7 @@ import { DeleteTreeDialog, type TreeStage } from './delete-tree-dialog'
 // The API's largest page, so a level of the tree takes as few requests as it can
 const pageSize = 500
 
-type Run = { stage: 'deleting'; deleted: ReadonlySet<string> } | { stage: 'refused' } | { stage: 'changed' } | { stage: 'unknown' }
+type Run = { stage: 'deleting'; deleted: ReadonlySet<string> } | { stage: 'refused' } | { stage: 'changed' } | { stage: 'unknown' } | { stage: 'failed'; message?: string }
 
 // What a refused batch says happened: a record changed since it was found (`stale` when it is the record itself, the
 // last operation), the server refusing it, or no answer that says whether it committed, as for a dropped connection or
@@ -97,7 +97,11 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, etag, onStale, o
   const confirm = async (order: string[][]) => {
     setRun({ stage: 'deleting', deleted: new Set() })
     const client = clientFor(model.name)
-    const version = etag ?? (await client.get(model.name, recordKey)).etag
+    // Without the version the user saw, the record's current one; when that read fails, nothing was sent
+    const version = etag ?? await client.get(model.name, recordKey).then((read) => read.etag, (error: unknown) => {
+      setRun({ stage: 'failed', ...(isApiError(error) && { message: error.message }) })
+    })
+    if (version === undefined) return
     const ops = treeDeleteOps(order, records, { resource: model.name, key: recordKey, etag: version })
     const outcome = await client.batchWrite(ops).then(() => 'deleted' as const, (error: unknown) => outcomeOf(error, ops.length - 1))
     if (outcome === 'stale') return onStale()
