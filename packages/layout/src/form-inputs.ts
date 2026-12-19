@@ -132,18 +132,20 @@ export const formNames = (tree: LayoutNode) => {
 }
 
 /**
- * The names a create page's form goes by: its `FieldInput`s' fields (`@form`), and its function reads', files' and
- * connections' answers (`@data`), each in the order they sit.
+ * The names a create page's form goes by: its `FieldInput`s' fields and its `CreateCount` (`@form`), and its function
+ * reads', files' and connections' answers (`@data`), each in the order they sit.
  */
 export const createFormNames = (tree: LayoutNode) => {
   const inputs: string[] = []
   const data: string[] = []
+  const counts: string[] = []
   walkTree(tree, (node) => {
     if (node.custom) return
     if (node.type === 'FieldInput' && typeof node.props.source === 'string') inputs.push(node.props.source)
+    if (node.type === 'CreateCount' && typeof node.props.name === 'string') counts.push(node.props.name)
     if (createPageDataTypes.has(node.type) && typeof node.props.name === 'string') data.push(node.props.name)
   })
-  return { inputs, data }
+  return { inputs, data, counts }
 }
 
 /**
@@ -155,5 +157,6 @@ export const treeScope = (tree: LayoutNode, root?: string, data: readonly string
   const scope: Scope = { stack: [], ...(root !== undefined && { root }) }
   const own = tree.custom || (tree.type !== 'Dialog' && tree.type !== 'CreatePage') ? undefined : tree.type === 'Dialog' ? formNames(tree) : createFormNames(tree)
   if (!own && data.length === 0) return scope
-  return { ...scope, form: { inputs: new Set(own?.inputs ?? []), data: new Set([...data, ...(own?.data ?? [])]) } }
+  const counts: readonly string[] = tree.type === 'CreatePage' && !tree.custom ? createFormNames(tree).counts : []
+  return { ...scope, form: { inputs: new Set([...(own?.inputs ?? []), ...counts]), data: new Set([...data, ...(own?.data ?? [])]) } }
 }

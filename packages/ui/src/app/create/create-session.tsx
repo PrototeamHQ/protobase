@@ -11,6 +11,8 @@ export type CreateSession = Omit<CreateFormFrameProps, 'children' | 'title' | 's
   values?: Readonly<Record<string, string>>
   /** Why the function that fills the defaults did not answer, when it did not. */
   defaultsFailure?: unknown
+  /** How many records it makes at once, which a `CreateCount` asks for. */
+  count?: { value: number; set: (count: number) => void }
 }
 
 const CreateSessionContext = createContext<CreateSession | undefined>(undefined)
