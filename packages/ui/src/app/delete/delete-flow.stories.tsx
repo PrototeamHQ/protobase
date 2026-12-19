@@ -244,7 +244,7 @@ export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
   },
 }
 
-// The user may not delete the second line, so the order stays: the dialog names the line the API refused
+// The user may not delete the second line, so the order stays: the dialog says so and to ask their administrator
 export const PermissionErrorsKeepTheRecord: StoryObj<TreeArgs> = {
   args: {
     remove: fn(async (resource: string, key: string) => {
@@ -261,9 +261,7 @@ export const PermissionErrorsKeepTheRecord: StoryObj<TreeArgs> = {
     await userEvent.click(choose.getByRole('button', { name: 'Delete 3 records' }))
     const refused = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
     expect(refused.getByText('Some records could not be automatically deleted because of permission errors, so SO-2026-000001 was kept.')).toBeVisible()
-    expect(refused.getByRole('link', { name: /Oat milk/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'order_lines', key: 'l2' }))
-    expect(refused.getByText('You may not delete this order line')).toBeVisible()
-    expect(refused.queryByRole('link', { name: /Espresso beans/ })).toBeNull()
+    expect(refused.getByText('The other records were deleted. Contact your administrator to delete the rest.')).toBeVisible()
     expect(args.remove).toHaveBeenCalledTimes(3)
   },
 }

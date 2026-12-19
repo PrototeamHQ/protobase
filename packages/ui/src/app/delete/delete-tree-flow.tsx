@@ -7,13 +7,13 @@ import { fetchLabels } from '../../live/relation-labels'
 import { humanize } from '../../live/naming'
 import { useAdminMeta } from '../meta-gate'
 import { recordId, walkBlockingTree, type ListAll, type TreeRecord } from './blocking-tree'
-import { deleteInRounds, type DeleteFailure } from './delete-rounds'
+import { deleteInRounds } from './delete-rounds'
 import { DeleteTreeDialog, type TreeStage } from './delete-tree-dialog'
 
 // The API's largest page, so a level of the tree takes as few requests as it can
 const pageSize = 500
 
-type Run = { stage: 'deleting'; done: number; total: number } | { stage: 'refused'; failures: DeleteFailure[]; message: string }
+type Run = { stage: 'deleting'; deleted: ReadonlySet<string> } | { stage: 'refused' }
 
 export type DeleteTreeFlowProps = {
   model: ResourceModel
@@ -31,7 +31,7 @@ export type DeleteTreeFlowProps = {
 /**
  * The delete of a record that foreign keys can keep from being deleted: it walks the records pointing at it with the
  * user's own access, shows them for the user to check each one, then deletes them, the deepest first, each through
- * the regular delete, and the record last; when the record is still kept, it names the records the API refused.
+ * the regular delete, and the record last; when the record is still kept, it says permission errors kept some records.
  */
 export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refresh, onClose }: DeleteTreeFlowProps) => {
   const { resources, views, deleteBlockers = {} } = useAdminMeta()
@@ -80,24 +80,24 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refre
   // The records pointing at it, the deepest first, those the API refuses kept; then the record itself, which a record
   // kept, or one the user cannot see, still keeps
   const confirm = async (order: string[][]) => {
-    const total = records.length + 1
-    let done = 0
-    setRun({ stage: 'deleting', done, total })
-    const failures = await deleteInRounds(order, records, (record) => remove(record.resource, record.parts), () => {
-      done += 1
-      setRun({ stage: 'deleting', done, total })
+    const deleted = new Set<string>()
+    setRun({ stage: 'deleting', deleted: new Set(deleted) })
+    await deleteInRounds(order, records, (record) => remove(record.resource, record.parts), (record) => {
+      deleted.add(record.id)
+      setRun({ stage: 'deleting', deleted: new Set(deleted) })
     })
     for (const resource of new Set(records.map((record) => record.resource))) refresh(resource)
-    const kept = await remove(model.name, [recordKey]).then(() => undefined, (error: unknown) => {
+    const kept = await remove(model.name, [recordKey]).then(() => false, (error: unknown) => {
       if (!isApiError(error)) throw error
-      return error.message
+      return true
     })
-    if (kept === undefined) return onDeleted()
-    setRun({ stage: 'refused', failures, message: kept })
+    if (!kept) return onDeleted()
+    setRun({ stage: 'refused' })
   }
 
-  const state: TreeStage = run
-    ?? (walk.isPending ? { stage: 'finding' }
+  const state: TreeStage = run?.stage === 'refused' ? run
+    : run ? { stage: 'choose', records, checked, deleting: true, deleted: run.deleted }
+    : (walk.isPending ? { stage: 'finding' }
       : walk.isError ? { stage: 'not-found', message: walk.error.message }
       : { stage: 'choose', records, checked })
 

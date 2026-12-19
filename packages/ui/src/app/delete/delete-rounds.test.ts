@@ -25,12 +25,12 @@ describe('deleteInRounds', () => {
   })
 
   it('keeps a record the API refuses, goes on with the rest and gives the refusals', async () => {
-    let done = 0
+    const deleted: string[] = []
     const failures = await deleteInRounds([['lines/1', 'lines/2'], ['orders/1', 'orders/2']], records, async ({ id }) => {
       if (id === 'lines/2') throw forbidden()
-    }, () => { done += 1 })
+    }, ({ id }) => deleted.push(id))
     expect(failures).toEqual([{ record: record('lines/2'), message: 'You may not delete lines' }])
-    expect(done).toBe(4)
+    expect(deleted).toEqual(['lines/1', 'orders/1', 'orders/2'])
   })
 
   it('stops at an error that is no refusal', async () => {

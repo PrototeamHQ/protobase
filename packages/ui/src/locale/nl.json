@@ -846,7 +846,9 @@
     "include": "{title} verwijderen",
     "deleteRecords": "{count, plural, one {# record} other {# records}} verwijderen",
     "close": "Sluiten",
-    "permissionErrors": "Sommige records konden door ontbrekende rechten niet automatisch verwijderd worden, dus {title} is behouden."
+    "permissionErrors": "Sommige records konden door ontbrekende rechten niet automatisch verwijderd worden, dus {title} is behouden.",
+    "deletedRecord": "{title} verwijderd",
+    "restDeleted": "De andere records zijn verwijderd. Neem contact op met je beheerder om de rest te verwijderen."
   },
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",

@@ -846,7 +846,9 @@
     "include": "Delete {title}",
     "deleteRecords": "Delete {count, plural, one {# record} other {# records}}",
     "close": "Close",
-    "permissionErrors": "Some records could not be automatically deleted because of permission errors, so {title} was kept."
+    "permissionErrors": "Some records could not be automatically deleted because of permission errors, so {title} was kept.",
+    "deletedRecord": "{title} deleted",
+    "restDeleted": "The other records were deleted. Contact your administrator to delete the rest."
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",

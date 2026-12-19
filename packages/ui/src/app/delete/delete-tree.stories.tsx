@@ -85,26 +85,24 @@ export const EveryBoxBeforeTheDelete: Story = {
   },
 }
 
+// Confirmed: the button spins and each record deleted so far, the lines first, has a green tick for its checkbox
 export const Deleting: Story = {
-  render: () => page(dialog({ stage: 'deleting', done: 4, total: 7 })),
+  render: () => page(dialog({ stage: 'choose', records, checked: new Set(records.map(({ id }) => id)), deleting: true, deleted: new Set(['order_lines/1', 'order_lines/2', 'order_lines/3', 'contacts/7']) })),
   play: async () => {
-    expect(within(await opened()).getByText('4 of 7 done')).toBeVisible()
+    const shown = within(await opened())
+    expect(shown.getByRole('img', { name: 'Espresso beans deleted' })).toBeVisible()
+    expect(shown.queryByRole('checkbox', { name: 'Delete Espresso beans' })).toBeNull()
+    expect(shown.getByRole('checkbox', { name: 'Delete SO-2026-001042' })).toBeDisabled()
+    expect(shown.getByRole('button', { name: 'Delete 7 records' })).toBeDisabled()
   },
 }
 
 export const PermissionErrors: Story = {
-  render: () =>
-    page(
-      dialog({
-        stage: 'refused',
-        failures: [{ record: records[3]!, message: 'You may not delete order_lines' }, { record: records[4]!, message: 'You may not delete order_lines' }],
-        message: 'Other records still point at this record',
-      }),
-    ),
+  render: () => page(dialog({ stage: 'refused' })),
   play: async () => {
     const shown = within(await opened())
     expect(shown.getByText('Some records could not be automatically deleted because of permission errors, so Acme Trading was kept.')).toBeVisible()
-    expect(shown.getByRole('link', { name: /Espresso beans/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'order_lines', key: '1' }))
-    expect(shown.getByText('Other records still point at this record')).toBeVisible()
+    expect(shown.getByText('The other records were deleted. Contact your administrator to delete the rest.')).toBeVisible()
+    expect(shown.queryByRole('list')).toBeNull()
   },
 }

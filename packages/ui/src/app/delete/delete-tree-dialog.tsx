@@ -4,18 +4,18 @@ import { Button } from '../../primitives/button'
 import { Checkbox } from '../../primitives/checkbox'
 import { Dialog } from '../../primitives/dialog'
 import { Spinner } from '../../primitives/spinner'
+import { TrueMark } from '../../primitives/true-mark'
 import { LinkRow } from '../link-row'
 import type { TreeRecord } from './blocking-tree'
-import type { DeleteFailure } from './delete-rounds'
 import { text } from './messages'
 
 /** Where a delete of a record other records point at stands. */
 export type TreeStage =
   | { stage: 'finding' }
   | { stage: 'not-found'; message: string }
-  | { stage: 'choose'; records: TreeRecord[]; checked: ReadonlySet<string> }
-  | { stage: 'deleting'; done: number; total: number }
-  | { stage: 'refused'; failures: DeleteFailure[]; message: string }
+  /** `deleting` once confirmed, with the records `deleted` so far. */
+  | { stage: 'choose'; records: TreeRecord[]; checked: ReadonlySet<string>; deleting?: boolean; deleted?: ReadonlySet<string> }
+  | { stage: 'refused' }
 
 export type DeleteTreeDialogProps = {
   /** The record's title, and its resource's singular name. */
@@ -32,20 +32,24 @@ export type DeleteTreeDialogProps = {
   onClose: () => void
 }
 
-type RowsProps = Pick<DeleteTreeDialogProps, 'label' | 'singular' | 'onToggle' | 'onClose'> & { parent: string; nested?: boolean; byParent: Map<string, TreeRecord[]>; checked: ReadonlySet<string> }
+type RowsProps = Pick<DeleteTreeDialogProps, 'label' | 'singular' | 'onToggle' | 'onClose'> & { parent: string; nested?: boolean; byParent: Map<string, TreeRecord[]>; checked: ReadonlySet<string>; deleting: boolean; deleted: ReadonlySet<string> }
 
 // The records pointing at `parent`, each with its checkbox and a link to its page, and below it those pointing at it
-const Rows = ({ parent, nested = false, byParent, checked, label, singular, onToggle, onClose }: RowsProps) => (
+const Rows = ({ parent, nested = false, byParent, checked, deleting, deleted, label, singular, onToggle, onClose }: RowsProps) => (
   <ul className={nested ? 'ml-6' : undefined}>
     {(byParent.get(parent) ?? []).map((record) => (
       <li key={record.id}>
         <div className="flex items-center gap-2">
-          <Checkbox checked={checked.has(record.id)} label={text('include', { title: label(record) })} onChange={(on) => onToggle([record.id], on)} />
+          {deleted.has(record.id) ? (
+            <TrueMark label={text('deletedRecord', { title: label(record) })} />
+          ) : (
+            <Checkbox checked={checked.has(record.id)} disabled={deleting} label={text('include', { title: label(record) })} onChange={(on) => onToggle([record.id], on)} />
+          )}
           <div className="min-w-0 flex-1">
             <LinkRow to={{ kind: 'record', resource: record.resource, key: record.parts.length === 1 ? record.parts[0]! : record.parts }} label={label(record)} trailing={singular(record.resource)} onClick={(event: MouseEvent) => inApp(event) && onClose()} />
           </div>
         </div>
-        {byParent.has(record.id) && <Rows parent={record.id} nested byParent={byParent} checked={checked} label={label} singular={singular} onToggle={onToggle} onClose={onClose} />}
+        {byParent.has(record.id) && <Rows parent={record.id} nested byParent={byParent} checked={checked} deleting={deleting} deleted={deleted} label={label} singular={singular} onToggle={onToggle} onClose={onClose} />}
       </li>
     ))}
   </ul>
@@ -65,8 +69,8 @@ const deleteButton = (count: number, onConfirm: () => void, ready: boolean, busy
 
 /**
  * The delete of a record other records point at, over the page: while it finds them, a loader; then the tree of them,
- * each a link to its page with a checkbox, which deletes them and the record once every box is checked; and when the
- * record still could not be deleted, the records the API refused and why.
+ * each a link to its page with a checkbox, which deletes them and the record once every box is checked, a tick for each
+ * as it goes; and when the record still could not be deleted, that permission errors kept some of them.
  */
 export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, onToggle, onConfirm, onClose }: DeleteTreeDialogProps) => {
   const heading = text('treeTitle', { title })
@@ -80,38 +84,26 @@ export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, 
     )
   }
   if (state.stage === 'not-found') return <Dialog title={text('couldNotDelete', { title })} description={`${text('couldNotFind')} ${state.message}`} onClose={onClose} actions={close} />
-  if (state.stage === 'deleting') return <Dialog title={text('deleting')} description={text('progress', { done: state.done, total: state.total })} onClose={() => undefined} actions={deleteButton(state.total, () => undefined, false, true)} />
   if (state.stage === 'refused') {
     return (
       <Dialog title={text('couldNotDelete', { title })} description={text('permissionErrors', { title })} onClose={onClose} actions={close}>
-        <ul className="divide-y rounded-md border">
-          {state.failures.map(({ record, message }) => (
-            <li key={record.id} className="px-1">
-              <LinkRow to={{ kind: 'record', resource: record.resource, key: record.parts.length === 1 ? record.parts[0]! : record.parts }} label={label(record)} trailing={singular(record.resource)} onClick={(event: MouseEvent) => inApp(event) && onClose()} />
-              <span className="block px-2 pb-2 text-xs text-danger-text">{message}</span>
-            </li>
-          ))}
-          <li className="px-3 py-2">
-            <span className="font-medium">{title}</span>
-            <span className="block text-xs text-danger-text">{state.message}</span>
-          </li>
-        </ul>
+        <p className="text-muted-foreground">{text('restDeleted')}</p>
       </Dialog>
     )
   }
-  const { records, checked } = state
+  const { records, checked, deleting = false, deleted = new Set<string>() } = state
   // Nothing points at it after all: the plain question
   if (records.length === 0) return <Dialog title={text('confirmTitle', { title })} description={text('confirmDescription', { noun, title })} onClose={onClose} actions={<>{cancel}{deleteButton(1, onConfirm, true)}</>} />
   const all = records.every((record) => checked.has(record.id))
   const some = records.some((record) => checked.has(record.id))
   return (
-    <Dialog title={heading} description={text('treeDescription', { noun })} onClose={onClose} actions={<>{cancel}{deleteButton(records.length + 1, onConfirm, all)}</>}>
+    <Dialog title={heading} description={text('treeDescription', { noun })} onClose={deleting ? () => undefined : onClose} actions={<>{!deleting && cancel}{deleteButton(records.length + 1, onConfirm, all && !deleting, deleting)}</>}>
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 px-0.5">
-          <Checkbox checked={all} indeterminate={some && !all} label={text('selectAll')} onChange={() => onToggle(records.map((record) => record.id), !all)} />
+          <Checkbox checked={all} indeterminate={some && !all} disabled={deleting} label={text('selectAll')} onChange={() => onToggle(records.map((record) => record.id), !all)} />
           <span className="text-muted-foreground">{text('selectAll')}</span>
         </div>
-        <Rows parent={rootId} byParent={grouped(records)} checked={checked} label={label} singular={singular} onToggle={onToggle} onClose={onClose} />
+        <Rows parent={rootId} byParent={grouped(records)} checked={checked} deleting={deleting} deleted={deleted} label={label} singular={singular} onToggle={onToggle} onClose={onClose} />
       </div>
     </Dialog>
   )
