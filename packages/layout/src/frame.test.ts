@@ -81,6 +81,24 @@ describe('frame', () => {
     expect(pageProblems(page(Page({ title: 'x', children: OfList({}) })), input)).toEqual(['<Page> › <OfList>: <OfList> is a frame of a list, which draws in its own slot, not in a tree'])
   })
 
+  it("takes related() in a read's filter as a list's, and is left out for a caller who cannot read what it ties to", () => {
+    const Seats = frame('Seats', { bundle: './a.tsx', reads: { subscriptions: { resource: 'subscriptions', filter: 'status = "active" AND related(plan, plans.id, (seats > 2))' } } })
+    const tree = page(Page({ title: 'Seats', children: [Card({ title: 'Map', children: Seats({}) })] }))
+    expect(pageProblems(tree, input)).toEqual([])
+    expect(compileReadPlan(tree.tree, { models }).plan.reads).toMatchObject([{ resource: 'subscriptions', filter: 'status = "active" AND related(plan, plans.id, (seats > 2))' }])
+    expect(prunePage(tree, [], access(models))?.tree.children[0]).toMatchObject({ children: [{ type: 'Seats' }] })
+    expect(prunePage(tree, [], access(restricted({ plans: ['seats'] })))?.tree.children[0]).toMatchObject({ children: [] })
+    expect(prunePage(tree, [], access(restricted({}, {}, ['plans'])))?.tree.children[0]).toMatchObject({ children: [] })
+  })
+
+  it('stops startup on a read the API would refuse, naming the frame and the read', () => {
+    const Bad = frame('Bad', { bundle: './a.tsx', reads: { open: { resource: 'subscriptions', filter: 'related(plan, prices.id)', sort: ['nope desc'] } } })
+    expect(pageProblems(page(Page({ title: 'x', children: Bad({}) })), input)).toEqual([
+      '<Page> › <Bad>: read "open": filter: related(plan, prices.id): unknown resource "prices"',
+      expect.stringMatching(/^<Page> › <Bad>: read "open": sort: .*nope/),
+    ])
+  })
+
   it('is left out for a caller who cannot read its reads or the fields they name', () => {
     const tree = page(Page({ title: 'Spend', children: [Card({ title: 'Map', children: SpendMap({ title: 'Open' }) })] }))
     expect(prunePage(tree, [], access(models))?.tree.children[0]).toMatchObject({ children: [{ type: 'SpendMap' }] })

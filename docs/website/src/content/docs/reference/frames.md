@@ -25,7 +25,7 @@ export const OrderSpread = frame<{ label: string }>('OrderSpread', {
 |---|---|
 | `bundle` | The frame's entry module, relative to the file that declares it, written as a string. `protobase build` bundles it with what it imports into one page. |
 | `needs` | What it sits in: `page` (the default), `record` (the record around it), `list`, `form` or `file`, the last three in [their own slots](#a-list-display). |
-| `reads` | Records the app reads for it, by name: `resource`, and `filter`, `sort`, `fields` and `limit` as a list's. They are planned with the page's other reads, one read each, and a filter may take `{{path}}`s of the record around it. |
+| `reads` | Records the app reads for it, by name: `resource`, and `filter`, `sort`, `fields` and `limit` as a list's. They are planned with the page's other reads, one read each, and a filter may take `{{path}}`s of the record around it and [`related()`](/reference/api/#filtering-through-related-records) terms as a list's filter does. |
 | `actions` | Named actions of the view it may ask the app to run. |
 | `tickets` | API functions it may ask the app to call for a ticket. |
 | `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a ticket. |
@@ -36,7 +36,7 @@ export const OrderSpread = frame<{ label: string }>('OrderSpread', {
 | `phone` | `frame` or `fallback`: what a phone draws. `fallback` by default for a frame that edits a field. |
 | `fallback` | Elements drawn where the frame does not run: on phones when `phone` says so, while it sleeps, when it fails to start in 10 seconds, and in the page's [text form](/reference/layouts/#text-form). |
 
-The server checks a frame where it starts: an action no resource it can act on has, a ticket or socket function the app does not have, or a `changes` resource that is not live, stops it. A caller who cannot read one of its reads, or a field they name, sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
+The server checks a frame where it starts: a read the API would refuse, such as one of a resource, a field or a `related()` term's resource the app does not have, an action no resource it can act on has, a ticket or socket function the app does not have, or a `changes` resource that is not live, stops it, naming the frame and the read. A caller who cannot read one of its reads, a field they name or what their filter or sort reads sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
 
 ## The frame's code
 
