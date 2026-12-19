@@ -41,6 +41,8 @@ export type FrameSpec = {
   /** The `.live()` resources whose changes the host passes on as they happen: which record changed and how, no values. */
   changes?: string[]
   sandbox?: FrameSandboxFlag[]
+  /** It may show itself on the whole screen (`requestFullscreen()`), which its iframe then allows. */
+  fullscreen?: true
   height: FrameHeight
   /** What a phone draws: the frame, laid out for a narrow screen, or its fallback. */
   phone: 'frame' | 'fallback'

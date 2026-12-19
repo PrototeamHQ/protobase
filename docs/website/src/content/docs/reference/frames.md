@@ -31,6 +31,7 @@ export const OrderSpread = frame<{ label: string }>('OrderSpread', {
 | `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a ticket. |
 | `changes` | `.live()` resources whose changes it hears as they happen: which record changed and how, never its values. |
 | `sandbox` | `allow-pointer-lock` or `allow-downloads`, besides scripts. |
+| `fullscreen` | `true` lets it show itself on the whole screen with `requestFullscreen()`, such as a console's Full screen button; its iframe allows nothing of the kind otherwise. |
 | `height` | `min` pixels (240 by default) and `max` pixels or a share of the window, such as `'80vh'`. The app sizes the frame to its page within them, so the app's page scrolls. |
 | `phone` | `frame` or `fallback`: what a phone draws. `fallback` by default for a frame that edits a field. |
 | `fallback` | Elements drawn where the frame does not run: on phones when `phone` says so, while it sleeps, when it fails to start in 10 seconds, and in the page's [text form](/reference/layouts/#text-form). |
@@ -93,6 +94,22 @@ A frame runs while it is near the screen, and a page runs at most four at once, 
 ## A list display
 
 `d.frame(element, { name, label, fields })` draws a list with a frame declared with `needs: 'list'`: it gets the rows the list page loads, of `fields`, with the list's filter, search and order, and runs the view's actions on one by its key. <gap>A list display's frame cannot load the list's next page because paging a frame's list is not implemented.</gap>
+
+## A record page
+
+`.record({ frame: <Console /> })` on a view makes the record page at `/<resource>/<key>` a frame declared with `needs: 'record'` (or `'page'`), such as a virtual machine's remote console. The frame fills the content area beside the sidebar, as tall as the area, which does not scroll while it shows; the top bar's breadcrumb names the record, since the page has no heading. It gets the record as its `context`, plans its reads with the page and runs the view's actions on the record. The record's standard page stays at its address with `standard: true`, where the frame can link with `links`:
+
+```tsx
+export const Console = frame('Console', { bundle: './console/main.ts', needs: 'record', tickets: ['console_ticket'], sockets: ['console'], sandbox: ['allow-pointer-lock'], fullscreen: true, fallback: [<Link to={{ kind: 'record', resource: 'vms', key: '{{id}}', standard: true }}>VM details</Link>] })
+
+view<typeof vms>('vms').record({ frame: <Console /> })
+```
+
+```ts
+const [details] = await frame.links([{ to: { kind: 'record', resource: 'vms', key: frame.context.record.key, standard: true } }])
+```
+
+Its fallback draws in the area where the frame does not run. A caller who may read neither the frame's reads nor its fallback gets the standard page.
 
 ## A field or a file
 
