@@ -8,6 +8,7 @@ import type { Db } from '@protobase/query'
 import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
+import type { AnalyticsSettings } from './better-auth/analytics/analytics-settings'
 import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
 import type { CommentUsers } from './comments/comment-users'
 import type { mentionJob } from './comments/mention-job'
@@ -78,6 +79,8 @@ export type Deps = {
   runtime?: string
   /** Where the admin app sends its errors, which `/meta` names to everyone. */
   errorReporting?: ErrorReportingSettings
+  /** Session recording for people who consented (`auth.analytics`), which `/meta` names to signed-in callers. */
+  analytics?: AnalyticsSettings
   /** The map style the admin app draws maps with and the layers they may switch to, which `/meta` names to everyone. */
   maps?: MapSettings
   /** Whether the shell draws the notification bell: notifications are on and their `ui` is not false. */

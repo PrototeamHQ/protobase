@@ -12,6 +12,7 @@ import { ConfirmSignIn } from './confirm-sign-in'
 import { ErrorBanner } from './error-banner'
 import { strongSignInMinutes } from './strong-sign-in'
 import { text as appText } from './messages'
+import { sensitiveMark } from './session-recording/recording-options'
 
 const mask = '••••••••••'
 
@@ -30,7 +31,7 @@ export type SensitiveFieldProps = {
 }
 
 /**
- * A value hidden like a password. Showing a stored one asks the server for it, once per page visit; a write-only one has
+ * A value hidden like a password, which session recordings leave out. Showing a stored one asks the server for it, once per page visit; a write-only one has
  * none to show, so its eye only unmasks what was typed. When the server wants a recent strong sign-in first, the field
  * asks the person to confirm it's them, then shows the value.
  */
@@ -52,9 +53,10 @@ export const SensitiveField = ({ field, hints, value, reveal, locked, invalid, p
   const error =
     minutes !== undefined ? <ConfirmSignIn minutes={minutes} onConfirmed={() => stored.mutate()} /> : stored.error && <div className="mt-2"><ErrorBanner title={appText('couldNotShow', { label })} error={stored.error} /></div>
 
+  // Its value, shown or typed, never goes into a session recording.
   if (locked) {
     return (
-      <div>
+      <div {...sensitiveMark}>
         <div className="flex items-center gap-2 py-1">
           <span className={cn(shown ? (hints?.format === 'code' ? 'font-mono text-xs' : '') : 'tracking-widest text-muted-foreground')}>{shown ? displayValue(field, stored.data, hints) : mask}</span>
           {reveal && eye}
@@ -65,7 +67,7 @@ export const SensitiveField = ({ field, hints, value, reveal, locked, invalid, p
   }
   const text = typed ? toDraft(value) : shown && stored.isSuccess ? toDraft(stored.data) : ''
   return (
-    <div>
+    <div {...sensitiveMark}>
       <Input
         type={shown ? 'text' : 'password'}
         autoComplete="off"

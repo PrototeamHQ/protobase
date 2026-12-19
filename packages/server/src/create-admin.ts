@@ -523,6 +523,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(assistant && { assistant: assistant.kind === 'external' ? assistant.url : `${systemPath}/assistant` }),
     ...(runtime && { runtime }),
     ...(errorReporting && { errorReporting }),
+    ...(auth?.analytics && { analytics: auth.analytics }),
     ...(maps && { maps }),
     ...(notifications && notifications.ui !== false && { bell: true }),
     ...(pushKey && { webPushKey: pushKey }),

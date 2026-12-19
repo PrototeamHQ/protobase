@@ -60,6 +60,7 @@ import { ConnectedAppsBlock } from '../../account/blocks/connected-apps-block'
 import { PersonalAccessTokensBlock } from '../../account/blocks/personal-access-tokens-block'
 import { ConnectionsBlock } from '../../account/blocks/connections-block'
 import { DeleteAccountBlock } from '../../account/blocks/delete-account-block'
+import { AnalyticsConsentBlock } from '../../account/blocks/analytics-consent-block'
 import { DevicesBlock } from '../../account/blocks/devices-block'
 import { PasskeysBlock } from '../../account/blocks/passkeys-block'
 import { PasswordBlock } from '../../account/blocks/password-block'
@@ -143,6 +144,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   ConnectedApps: ConnectedAppsBlock,
   PersonalAccessTokens: PersonalAccessTokensBlock,
   DeleteAccount: DeleteAccountBlock,
+  AnalyticsConsent: AnalyticsConsentBlock,
   Box: BoxBlock,
   Row: RowBlock,
   Column: ColumnBlock,

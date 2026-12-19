@@ -25,6 +25,7 @@ const ownDataTitles: Record<string, string> = {
   ConnectedApps: 'Connected apps',
   PersonalAccessTokens: 'Access tokens',
   DeleteAccount: 'Delete account',
+  AnalyticsConsent: 'Analytics consent',
 }
 
 const ownDataForms = Object.fromEntries(Object.entries(ownDataTitles).map(([type, title]): [string, TextForm] => [type, () => heading(3, title)]))

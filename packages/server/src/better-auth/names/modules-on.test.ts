@@ -11,7 +11,8 @@ describe('the modules that are on', () => {
   it('follow the switches of the features with tables of their own, the others always on', () => {
     const always = ['auth', 'two_factor', 'passkeys', 'sign_in_policy', 'staff_sign_in']
     expect(modulesOf({})).toEqual(always)
-    expect(modulesOf({ organizations: true, mcp: true, personalAccessTokens: {}, personalMail: ['gmail'], signInDevices: true })).toEqual(allModules)
+    expect(modulesOf({ organizations: true, mcp: true, personalAccessTokens: {}, personalMail: ['gmail'], signInDevices: true, analytics: {} })).toEqual(allModules)
+    expect(modulesOf({ analytics: {} })).toEqual([...always, 'analytics_consent'])
     expect(modulesOf({ openIdProvider: true })).toEqual([...always, 'mcp'])
     expect(modulesOf({ personalMail: [] })).toEqual([...always, 'mail_senders'])
   })

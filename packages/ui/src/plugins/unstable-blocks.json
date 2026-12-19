@@ -24,6 +24,7 @@
   "pending": [
     "account/account-section#AccountSection",
     "account/account-section#SectionError",
+    "account/blocks/analytics-consent-block#AnalyticsConsentBlock",
     "account/blocks/connected-accounts-block#ConnectedAccountsBlock",
     "account/blocks/connected-apps-block#ConnectedAppsBlock",
     "account/blocks/connections-block#ConnectionsBlock",

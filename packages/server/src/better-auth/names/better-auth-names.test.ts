@@ -14,7 +14,7 @@ import { resolveNames, type TableNames } from './resolve-names'
 import { countingLimiter } from '../../limits/testing/counting-limiter'
 
 // Each feature that brings tables or columns of its own: the store's names must be Better Auth's whichever are on.
-const features = ['organizations', 'mcp', 'personalAccessTokens', 'personalMail', 'devices'] as const
+const features = ['organizations', 'mcp', 'personalAccessTokens', 'personalMail', 'devices', 'analytics'] as const
 type Feature = (typeof features)[number]
 
 const combinations = features.reduce<Feature[][]>((sets, feature) => [...sets, ...sets.map((set) => [...set, feature])], [[]])
@@ -28,6 +28,7 @@ const optionsWith = (on: Feature[], tables?: TableNames) => {
     secret: 'test-secret-test-secret-test-secret-1234',
     ...(tables && { tables }),
     ...(on.includes('personalMail') && { personalMail: ['gmail'], encryptOAuthTokens: true, socialProviders: { google: { clientId: 'id', clientSecret: 'secret' } } }),
+    ...(on.includes('analytics') && { analytics: { posthog: { key: 'phc_test', host: 'https://eu.i.posthog.com' } } }),
   }
   const names = resolveNames({ schema: 'auth', ...(tables && { tables }) })
   return {

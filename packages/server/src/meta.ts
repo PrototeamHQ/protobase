@@ -6,6 +6,7 @@ import { bottomBarFor, pickLocale, type Locale } from '@protobase/schema/interna
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
 import type { Deps } from './deps'
+import type { AnalyticsSettings } from './better-auth/analytics/analytics-settings'
 import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
 import { sha256Hex, stableJson } from './hash'
 import type { MapSettings } from './maps/map-settings'
@@ -86,6 +87,12 @@ export type CallerMeta = {
   runtime?: { url: string }
   /** Where the admin app sends its errors, when the app reports them: the DSN is public, as in any browser app. */
   errorReporting?: ErrorReportingSettings
+  /**
+   * Session recording, for a signed-in caller when the app records the sessions of people who consented
+   * (`auth.analytics`): the PostHog project, whose key is public as in any browser app, and the deployment's consent
+   * page. The shell records only once the session's user has consent.
+   */
+  analytics?: AnalyticsSettings
   /** The map style the admin app draws its maps with, and the layers they may switch to, when the app has one: public, as the tiles are. */
   maps?: MapSettings
   /**
@@ -228,6 +235,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(deps.assistant && seesAssistant(session.user.roles) && { assistant: { url: deps.assistant } }),
       ...(deps.runtime && seesRuntime(session.user.roles) && { runtime: { url: deps.runtime } }),
       ...(deps.errorReporting && { errorReporting: deps.errorReporting }),
+      ...(deps.analytics && !session.anonymous && { analytics: deps.analytics }),
       ...(deps.maps && { maps: deps.maps }),
       ...((deps.bell || deps.webPushKey) && { notifications: { ...(deps.bell && { bell: true as const }), ...(deps.webPushKey && { webPushKey: deps.webPushKey }) } }),
       ...(deps.status && { status: true as const }),

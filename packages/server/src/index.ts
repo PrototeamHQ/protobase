@@ -38,6 +38,8 @@ export { betterAuthTokens, type BetterAuthAuthenticator, type BetterAuthAuthenti
 export { withTrustedApps, type TrustedApp } from './better-auth/app-tokens'
 export { overSignIn, type OverSignIn } from './better-auth/over-sign-in'
 export { roleChoices, parseRoles, hasUsers, createUser, listUsers, usersPageSize, deleteUser, setUserRole, setUserBanned, type LinkedAccount, type NewUser, type StoredUser, type UsersCursor, type UsersPage } from './better-auth/users'
+export { setAnalyticsConsent, type AnalyticsConsent } from './better-auth/analytics/set-consent'
+export type { AnalyticsOptions, AnalyticsSettings } from './better-auth/analytics/analytics-settings'
 export { issueToken, maxTokenTtlSeconds, type IssueTokenOptions } from './better-auth/tokens'
 export { passwordLength } from './better-auth/new-account-password'
 export { defaultSignInPolicy, signInPolicyMethods, type SignInPolicy, type SignInRule, type StaffAccessRule } from './better-auth/sign-in-policy'
