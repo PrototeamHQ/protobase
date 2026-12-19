@@ -132,13 +132,15 @@ const modelsHash = (deps: Deps) => sha256Hex(stableJson(deps.registry.entries.ma
  */
 export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?: CallerMeta['relay']) => {
   const base = modelsHash(deps)
-  // The database's blocking foreign keys, read once on the first `/meta`: migrations run before a version serves, so
-  // they stay as read while it does. A read that fails is tried again on the next.
-  let foreignKeys: Promise<ForeignKey[]> | undefined
+  // The database's blocking foreign keys, read once on the first `/meta` that may need them: migrations run before a
+  // version serves, so they stay as read while it does. They only guide deletes, so a read that fails is reported and
+  // `/meta` is served without that guidance, and the next one that needs them tries again.
+  let foreignKeys: Promise<ForeignKey[] | undefined> | undefined
   const blockingKeys = () => {
     foreignKeys ??= blockingForeignKeys(deps.db).catch((error: unknown) => {
       foreignKeys = undefined
-      throw error
+      deps.report(error)
+      return undefined
     })
     return foreignKeys
   }
@@ -190,7 +192,8 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const replica = deps.replica?.state()
     const documents = callerDocuments(deps, visible.filter(({ resolved }) => resolved.operations.read).map(({ entry }) => entry.name))
     const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
-    const blockers = deletable.length > 0 ? deleteBlockers(await blockingKeys(), deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
+    const found = deletable.length > 0 ? await blockingKeys() : undefined
+    const blockers = found ? deleteBlockers(found, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
     const body: CallerMeta = {
       appName,
       protobaseVersion,

@@ -47,6 +47,28 @@ describe('GET /meta', () => {
     expect(body.deleteBlockers).toEqual({ organizations: { pointing: [], unseen: true } })
   })
 
+  it('serves /meta without the delete guidance while the foreign keys cannot be read, and reads them again on the next', async () => {
+    let failing = true
+    // The catalog query fails before it reaches the database while `failing` holds
+    const db = fixture.db.withPlugin({
+      transformQuery: (args) => {
+        if (failing && JSON.stringify(args.node).includes('pg_constraint')) throw new Error('The catalog cannot be read')
+        return args.node
+      },
+      transformResult: async (args) => args.result,
+    })
+    const report = vi.fn()
+    const flaky = createAdmin({ resources: [organizations, companies], db, authenticate: testAuthenticator, options: { onUnhandledError: report } })
+    const without = await flaky.request('/api/meta', { headers: as(1) })
+    expect(without.status).toBe(200)
+    const body = await without.json()
+    expect(body).not.toHaveProperty('deleteBlockers')
+    expect(body).not.toHaveProperty('maxBatchOperations')
+    expect(report).toHaveBeenCalledWith(new Error('The catalog cannot be read'))
+    failing = false
+    expect((await (await flaky.request('/api/meta', { headers: as(1) })).json()).deleteBlockers).toEqual({ organizations: { pointing: [{ resource: 'companies', field: 'organizationId' }] } })
+  })
+
   it('names the app, Protobase unless the platform names it', async () => {
     expect((await (await app.request('/api/meta', { headers: as(1) })).json()).appName).toBe('Protobase')
     vi.stubEnv('PROTOBASE_APP_NAME', 'Shop')

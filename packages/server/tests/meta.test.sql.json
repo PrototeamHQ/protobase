@@ -12,6 +12,11 @@
       {"repeated":0}
     ]
   },
+  "GET /meta > serves /meta without the delete guidance while the foreign keys cannot be read, and reads them again on the next": {
+    "(hooks)#0": [
+      {"repeated":0}
+    ]
+  },
   "GET /meta > names the app, Protobase unless the platform names it": {
     "(hooks)#0": [
       {"repeated":0}
