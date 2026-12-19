@@ -2554,6 +2554,14 @@
     "tools": "Page tools",
     "more": "More"
   },
+  "shown-file": {
+    "previous": "Previous file",
+    "next": "Next file",
+    "position": "{index} of {count}",
+    "item": "{index} · {name}",
+    "itemWith": "{index} · {name} · {detail}",
+    "moved": "{action}: {done}. Showing {next}, {index} of {count}."
+  },
   "search-picker": {
     "search": "Search",
     "nothing": "Nothing matches \"{query}\"."

@@ -1561,7 +1561,7 @@ a.update('answer', { label: 'Answer', inputs: (i) => [i.text('answer', { label: 
 
 | Input | Asks for |
 | --- | --- |
-| `i.text(name, o)` | A line of text, or several with `multiline: true`; `max` is the most characters it may have. |
+| `i.text(name, o)` | A line of text, or several with `multiline: true`; `max` is the most characters it may have. `from` names the field of the record it starts with, such as the note saved last time, and `draft: true` keeps what is typed, for the browser tab, while the dialog is closed and opened again on the record, until the action ran. |
 | `i.integer(name, o)` | A whole number, which the handler gets as a number. |
 | `i.decimal(name, o)` | A number with decimals, which the handler gets as text, as the API gives decimals, so no digit is lost. |
 | `i.boolean(name, o)` | A switch, `true` or `false`, so it is never required. |
