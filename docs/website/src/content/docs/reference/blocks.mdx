@@ -1057,7 +1057,7 @@ The blocks a [record page](/reference/ui-config/#the-record-page-as-a-tree) is d
 | `IncomingRecords` | How many records of each resource point at this one, each linking to them. |
 ## Forms
 
-A resource's create form at `/<resource>/new` is a tree of these blocks, which the view names with [`.createPage(tree)`](/reference/ui-config/#create-forms-as-trees). `CreatePage`, `Steps`, `FileInput` and `Connect` sit only there; a `FieldInput` sits there and in a [record page's blocks](/reference/ui-config/#the-record-page); `Section` anywhere.
+A resource's create form at `/<resource>/new` is a tree of these blocks, which the view names with [`.createPage(tree)`](/reference/ui-config/#create-forms-as-trees). `CreatePage`, `Steps`, `FileInput`, `Connect`, `CreateCount` and `Created` sit only there; a `FieldInput` sits there and in a [record page's blocks](/reference/ui-config/#the-record-page); `Section` anywhere.
 
 <StoryFrame id="create-page-as-a-tree--as-a-tree" title="A create form in steps, its hardware's defaults from the server" height={640} />
 
@@ -1114,6 +1114,40 @@ The form in steps, one `Step` shown at a time at its own address, `/<resource>/n
   </Steps>
 </CreatePage>
 ```
+
+### CreateCount
+
+How many records the form makes at once, from 1 to `max`, with the same answers each, such as several machines from one template. With more than one, **Create** makes them all in one [batch write](/reference/api/#batch-writes), one transaction, so either all are made or none, and each text field `numbered` names ends in the record's number: `web` makes `web-1`, `web-2` and `web-3`. `@form.<name>` reads the number, which is 1 while a `Show` hides the input, so `<Show when="@form.template_id != null"><CreateCount … /></Show>` offers several only from a template. Without a `Created`, the form opens the record it made, or the list when it made several. A form holds one; the server refuses a `name` that is a field, a `max` above 100 and a `numbered` field no `FieldInput` asks for or that is no text. Its text form is its label.
+
+| Prop | |
+| --- | --- |
+| `name` | What `@form` reads the number under; no field of the resource. Required. |
+| `label` | Required. |
+| `max` | The most it makes at once, from 2 to 100. Required. |
+| `numbered` | The text fields that end in each record's number when it makes several. |
+| `help` | Text under the input. |
+
+### Created
+
+What the page shows once its records are made, in place of the form, instead of opening them: its children, whose `@form.<field>` reads what the form sent for the first record, and a link to each record made. It shows a value the server keeps to itself only this once, such as a password it stores as a hash: nothing keeps it, so leaving the page forgets it. It sits directly in `CreatePage`, one at most. Its text form is its title over its children.
+
+| Prop | |
+| --- | --- |
+| `title` | The heading. Default "&lt;Singular&gt; created", or "3 &lt;plural&gt; created". |
+
+```tsx
+<CreatePage>
+  <FieldInput source="name" />
+  <FieldInput source="password" />
+  <CreateCount name="count" label="How many" max={20} numbered={['name']} />
+  <Created>
+    <Text>{'Sign in with {{@form.password}}. This is the only time it shows.'}</Text>
+    <CopyButton value="{{@form.password}}" label="Copy the password" />
+  </Created>
+</CreatePage>
+```
+
+<StoryFrame id="create-page-several-at-once--makes-several-then-shows-once" title="Three machines from one form, then their password once" height={520} />
 
 ### FileInput
 

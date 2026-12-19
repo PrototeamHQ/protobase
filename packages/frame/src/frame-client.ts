@@ -53,6 +53,8 @@ export type FrameClient = {
   ticket: (fn: string, body?: Record<string, unknown>) => Promise<string>
   /** Opens the socket of one of its declared socket functions with a ticket, as the URL's `ticket` parameter. */
   socket: (fn: string, ticket: string, protocols?: string | string[]) => WebSocket
+  /** Reads the content of a sibling of the file it opened (`context.file.siblings`), by its name, as the app reads files. */
+  readFile: (name: string) => Promise<Blob>
 }
 
 /**
@@ -68,6 +70,7 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
   const actions = pendingAnswers<ActionOutcome>()
   const tickets = pendingAnswers<{ ok: boolean; ticket?: string; problem?: string }>()
   const links = pendingAnswers<(string | null)[]>()
+  const files = pendingAnswers<{ ok: boolean; content?: Blob; problem?: string }>()
   const send = (request: FrameRequest) => port.postMessage(envelope(request))
   const navigate = (destination: FrameDestination, newTab: boolean) => send({ kind: 'navigate', newTab, ...destination })
   // The places the host built a link to, by the address it built
@@ -104,6 +107,8 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
         return tickets.settle(message.id, message)
       case 'links.done':
         return links.settle(message.id, message.hrefs)
+      case 'file.done':
+        return files.settle(message.id, message)
       case 'changes':
         return emit('changes', message.changes)
       case 'error':
@@ -175,6 +180,13 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
       const address = new URL(url)
       address.searchParams.set('ticket', ticket)
       return new WebSocket(address, protocols)
+    },
+    readFile: async (name) => {
+      const id = files.id()
+      send({ kind: 'file.read', id, name })
+      const answer = await files.wait(id)
+      if (!answer.ok || answer.content === undefined) throw new Error(answer.problem ?? `The app read no file ${name}`)
+      return answer.content
     },
   }
 }

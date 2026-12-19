@@ -15,8 +15,11 @@ import { useSiblingFiles } from './use-sibling-files'
 import { ViewedResourceContext } from './viewed-resource'
 import { text } from './messages'
 
-/** A record's file field with its file, and the viewer for its file's type when there is one. */
-export type ViewedField = { field: string; file: ViewedFile; viewer?: FileViewer }
+/**
+ * A record's file field with its file, the viewer for its file's type when there is one, and the relation fields its
+ * siblings are read by, nearest first, when the view's hints name them.
+ */
+export type ViewedField = { field: string; file: ViewedFile; viewer?: FileViewer; siblings?: string[] }
 
 /**
  * The file of `record`'s field `field`, with its viewer when it has one: the frame element the view's `hints` give the
@@ -29,7 +32,7 @@ export const viewedField = (model: ResourceModel, record: Record<string, unknown
   const frame = hints?.frame as LayoutNode | undefined
   const framed = frame && isFrameNode(frame) && frame.frame.needs === 'file' && (hints?.frameTypes === undefined || hints.frameTypes.includes(file.type))
   const viewer = framed ? frameFileViewer(frame) : fileViewerFor(file.type)
-  return viewer ? { field, file, viewer } : { field, file }
+  return { field, file, ...(viewer && { viewer }), ...(hints?.siblings && { siblings: hints.siblings }) }
 }
 
 type FileViewerPageProps = {
@@ -70,10 +73,12 @@ export const FileViewerPage = ({ model, record, viewed, back }: FileViewerPagePr
 
 /** A record's file in the viewer for its media type, with its siblings once read; its download where it has none or the viewer throws. */
 export const ViewedFileBody = ({ model, record, viewed }: { model: ResourceModel; record: Record<string, unknown>; viewed: ViewedField }) =>
-  viewed.viewer ? <ViewerWithSiblings model={model} record={record} file={viewed.file} viewer={viewed.viewer} /> : <NoPreview file={viewed.file} />
+  viewed.viewer ? <ViewerWithSiblings model={model} record={record} file={viewed.file} viewer={viewed.viewer} declared={viewed.siblings} /> : <NoPreview file={viewed.file} />
 
-const ViewerWithSiblings = ({ model, record, file, viewer }: { model: ResourceModel; record: Record<string, unknown>; file: ViewedFile; viewer: FileViewer }) => {
-  const { siblings, ready } = useSiblingFiles(model, record, file)
+type ViewerWithSiblingsProps = { model: ResourceModel; record: Record<string, unknown>; file: ViewedFile; viewer: FileViewer; declared: readonly string[] | undefined }
+
+const ViewerWithSiblings = ({ model, record, file, viewer, declared }: ViewerWithSiblingsProps) => {
+  const { siblings, ready } = useSiblingFiles(model, record, file, declared)
   if (!ready) return <PageSkeleton name={file.name} />
   const Viewer = viewer.component
   return (

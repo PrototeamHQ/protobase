@@ -503,6 +503,13 @@ export type FieldViewModel = {
   frame?: BlockElementModel
   /** The media types a file field's frame opens; files of others open in the viewer for their type. Every type without it. */
   frameTypes?: string[]
+  /**
+   * The relation fields whose records hold a file field's siblings, the files its viewer finds by name, nearest first:
+   * the record's own other files, then those of the records that share its value of the first field, then of the
+   * second, and so on. Without it, those of the records that share each of its relations a list filters by. See
+   * [Sibling files](docs/website/src/content/docs/reference/files.mdx#sibling-files).
+   */
+  siblings?: string[]
 }
 
 /**
@@ -1569,10 +1576,23 @@ export type ActionRun =
  * `{{@data.<name>.x}}` slots filled from the record, the dialog's inputs, its function reads and the answers of the
  * named calls before it; `{ go }`, the last step, sends the person where it says, such as where a call's answer says.
  */
+/**
+ * A button of a flow's dialog beside its own, such as "Send test email": it posts its calls in order with what the
+ * dialog holds, its secret inputs included, and the dialog stays open, so the person can try before going on.
+ */
+export type DialogButton = {
+  /** Its text. */
+  label: string
+  /** The API functions it posts to, in order, their bodies filled as the dialog's own button's calls are. */
+  calls: Array<{ call: string; body?: Record<string, unknown> }>
+}
+
 export type FlowStep =
   | {
       /** The name of the dialog layout it opens. */
       dialog: string
+      /** Buttons beside the dialog's own, which run calls and leave it open. */
+      buttons?: DialogButton[]
     }
   | {
       /** The API function it posts to, as in `functions/<call>.ts`. */

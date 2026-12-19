@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createFormNames, defaultCreatePage, drawsDefaultForm, type LayoutNode } from '@protobase/layout'
+import { createFormNames, defaultCreatePage, drawsDefaultForm, isLayoutNode, type LayoutNode } from '@protobase/layout'
 import { appPath, type AppAddress, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { humanize } from '../../live/naming'
 import { Notice, useAdminMeta, usePermissions } from '../meta-gate'
@@ -9,7 +9,8 @@ import { useNavigationGuard } from '../router'
 import { useAppAddress } from '../use-app-address'
 import { CreateSessionProvider } from './create-session'
 import { RecordFormProvider } from './record-form'
-import { useCreateForm, type CreateDefaults } from './use-create-form'
+import { CreatedPage } from './created-page'
+import { useCreateForm, type CreateDefaults, type MadeRecord } from './use-create-form'
 import { text as appText } from '../messages'
 import { text } from './messages'
 
@@ -41,6 +42,24 @@ const defaultsOf = (tree: LayoutNode): CreateDefaults | undefined => {
   return { function: defaults, ...(typeof defaultsQuery === 'object' && defaultsQuery !== null && !Array.isArray(defaultsQuery) && { query: defaultsQuery as CreateDefaults['query'] }) }
 }
 
+// The tree's own block of a kind, among the root's children for `Created`, anywhere for `CreateCount`
+const ownBlock = (tree: LayoutNode, type: string, deep: boolean): LayoutNode | undefined => {
+  for (const child of tree.children) {
+    if (!isLayoutNode(child) || child.custom) continue
+    if (child.type === type) return child
+    const found = deep ? ownBlock(child, type, deep) : undefined
+    if (found) return found
+  }
+  return undefined
+}
+
+const countOf = (tree: LayoutNode) => {
+  const node = ownBlock(tree, 'CreateCount', true)
+  if (!node || typeof node.props.name !== 'string') return
+  const numbered = Array.isArray(node.props.numbered) ? node.props.numbered.filter((name): name is string => typeof name === 'string') : []
+  return { name: node.props.name, numbered }
+}
+
 const LoadedCreate = ({ resource, values }: CreatePageProps) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
@@ -49,10 +68,21 @@ const LoadedCreate = ({ resource, values }: CreatePageProps) => {
   const tree = createTree(model, view)
   // The new record, once created: the page opens it once the guard below has let go
   const [newRecord, setNewRecord] = useState<AppAddress>()
+  // What the page shows once its records are made, when it says, instead of opening them
+  const created = ownBlock(tree, 'Created', false)
+  const [made, setMade] = useState<MadeRecord[]>()
   const defaults = defaultsOf(tree)
-  const form = useCreateForm({ resource, values, fields: createFormNames(tree).inputs, ...(defaults && { defaults }), onCreated: (_, opens) => setNewRecord(opens) })
+  const count = countOf(tree)
+  const form = useCreateForm({
+    resource,
+    values,
+    fields: createFormNames(tree).inputs,
+    ...(defaults && { defaults }),
+    ...(count && { count }),
+    onCreated: (_, opens, records) => (created && records && records.length > 0 ? setMade(records) : setNewRecord(opens)),
+  })
   // What is typed, or being created, is gone when the page is left; it stays across the form's steps
-  useNavigationGuard(!newRecord && (form.touched || form.saving), 'input-lost', { within: appPath({ kind: 'create', resource }) })
+  useNavigationGuard(!newRecord && !made && (form.touched || form.saving), 'input-lost', { within: appPath({ kind: 'create', resource }) })
   useEffect(() => {
     if (newRecord) go(newRecord, { replace: true })
   }, [newRecord, go])
@@ -66,9 +96,11 @@ const LoadedCreate = ({ resource, values }: CreatePageProps) => {
     saving: form.saving,
     message: form.message,
     ...(form.defaultsFailure !== undefined && { defaultsFailure: form.defaultsFailure }),
+    ...(count && { count: { value: form.count, set: form.setCount } }),
     onSubmit: () => void form.submit(),
     onCancel: () => go({ kind: 'list', resource }),
   }
+  if (created && made) return <CreatedPage node={created} model={model} view={view} noun={session.noun} collection={session.collection} made={made} values={form.form.values} />
   return (
     <CreateSessionProvider value={session}>
       <RecordFormProvider value={form.form}>

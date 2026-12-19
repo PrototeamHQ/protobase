@@ -32,14 +32,31 @@ export type CreateFormOptions = {
   resource: string
   /** What the form starts with, by field, as a create address gives it. */
   values?: Readonly<Record<string, string>> | undefined
-  /** Gets the new record, and its address. A create of a record that exists under a unique key opens that one instead. */
-  onCreated: (record: Record<string, unknown> | undefined, opens: AppAddress) => void
+  /**
+   * Gets the new record, and its address. A create of a record that exists under a unique key opens that one instead.
+   * `made` is every record a create made, with the answers each was sent; several when the form makes more at once.
+   */
+  onCreated: (record: Record<string, unknown> | undefined, opens: AppAddress, made?: MadeRecord[]) => void
   /** Where it says it saved: a toast, or the view's own way by default. */
   feedback?: SaveMode
   /** The fields the form asks for, as a create page's `FieldInput`s name them; the view's create sections' when omitted. */
   fields?: readonly string[]
   /** Fills the fields nobody gave from an API function's answer, as a create page's `defaults` read it, again when `query` changes. */
   defaults?: CreateDefaults
+  /** How many records it makes at once, as a create page's `CreateCount` asks: `@form.<name>`, and the text fields that end in each one's number. */
+  count?: { name: string; numbered: readonly string[] }
+}
+
+/** A record a create made: what the server answered, and the answers it was sent. */
+export type MadeRecord = { record: Record<string, unknown>; sent: Record<string, unknown> }
+
+/** The bodies of `count` records made from `body`, each text field of `numbered` ending in its number when there are several. */
+export const numberedBodies = (body: Record<string, unknown>, count: number, numbered: readonly string[]) => {
+  if (count === 1) return [body]
+  return Array.from({ length: count }, (_, index) => ({
+    ...body,
+    ...Object.fromEntries(numbered.flatMap((name) => (typeof body[name] === 'string' && body[name] !== '' ? [[name, `${body[name]}-${index + 1}`]] : []))),
+  }))
 }
 
 // A value an answer gives a field, as the form holds a value the address gives: text, a boolean, a chosen record
@@ -54,7 +71,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -76,6 +93,8 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const [rejections, setRejections] = useState(0)
   const ref = useFocusFirstInvalid<HTMLFormElement>(rejections)
   const [touched, setTouched] = useState(false)
+  // How many records it makes: one unless the form asks
+  const [count, setCount] = useState(1)
   // A create under way, whatever the feedback shows: a second press sends nothing, so it never makes two records
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -146,9 +165,14 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
 
   const send = (extra: Record<string, unknown>) =>
     feedback.run(async () => {
-      let created
+      const bodies = numberedBodies({ ...createBody(model, meta.resources, current), ...extra }, counted ? count : 1, counted?.numbered ?? [])
+      let made: MadeRecord[]
       try {
-        created = await client.create(resource, { ...createBody(model, meta.resources, current), ...extra })
+        // Several are made in one transaction: all of them, or none
+        made =
+          bodies.length === 1
+            ? [{ record: (await client.create(resource, bodies[0]!)).record, sent: bodies[0]! }]
+            : (await client.batchWrite(bodies.map((data) => ({ op: 'create' as const, resource, data })))).results.flatMap((result, index) => (result.op === 'create' ? [{ record: result.record, sent: bodies[index]! }] : []))
       } catch (error) {
         // The record it repeats, under a unique key the resource opens instead (`.openExisting()`), opens as a new one would
         const existing = isApiError(error) ? error.existing : undefined
@@ -162,7 +186,9 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
         throw error
       }
       for (const prefix of ['page', 'list', 'first-page', 'map', 'facets', 'series', 'aggregate', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
-      onCreated(created.record, { kind: 'record', resource, key: recordKey(model, created.record) })
+      const [first] = made
+      const opens: AppAddress = made.length === 1 ? { kind: 'record', resource, key: recordKey(model, first!.record) } : { kind: 'list', resource }
+      onCreated(first?.record, opens, made)
     })
 
   // One field as the form draws it: its label, help, whether it is required, the server's problem with it, and its editor
@@ -209,11 +235,12 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
 
   const sections = shape.map((section) => ({ title: section.title, help: section.help, fields: section.fields.flatMap((name) => fieldOf(name) ?? []) }))
 
-  const formValues = useMemo(() => Object.fromEntries(names.map((name) => [name, formValue(current[name])])), [JSON.stringify(names.map((name) => formValue(current[name])))])
+  const counting = counted ? { [counted.name]: count } : {}
+  const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
   const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
   const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill }
 
-  return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form }
+  return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form, count, setCount }
 }
 
 export type CreateForm = ReturnType<typeof useCreateForm>

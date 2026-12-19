@@ -34,6 +34,8 @@ export type FrameHostProps = {
   /** The field it edits, under a form, with what it does with the value the frame sets. */
   form?: FrameForm & { set: (value: unknown) => void; validity: (valid: boolean, message?: string) => void }
   action: FrameHandlers['action']
+  /** Reads a sibling of the file a viewer's frame opened, by its name. */
+  file?: FrameHandlers['file']
 }
 
 const sandboxOf = (spec: FrameSpec) => ['allow-scripts', ...(spec.sandbox ?? [])].join(' ')
@@ -46,7 +48,7 @@ const sandboxOf = (spec: FrameSpec) => ['allow-scripts', ...(spec.sandbox ?? [])
  * area around it, as on a record page of its own, it is as tall as that area; it may show itself on the whole screen
  * when its spec allows it.
  */
-export const FrameHost = ({ name, spec, fallback, props, context, reads, form, action }: FrameHostProps) => {
+export const FrameHost = ({ name, spec, fallback, props, context, reads, form, action, file }: FrameHostProps) => {
   const { frames } = useAdminMeta()
   const { basePath } = useRouter()
   const client = useClient()
@@ -69,8 +71,8 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
 
   // What the frame is sent as it starts and as it changes, read when sent
   const size = { width, compact: !desktop }
-  const latest = useRef({ props, context, reads, size, form, action })
-  latest.current = { props, context, reads, size, form, action }
+  const latest = useRef({ props, context, reads, size, form, action, file })
+  latest.current = { props, context, reads, size, form, action, file }
   const formState = form && { value: form.value, readOnly: form.readOnly, invalid: form.invalid, dirty: form.dirty }
 
   useEffect(() => {
@@ -81,6 +83,7 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
       height: setReported,
       ...(latest.current.form && { form: { set: (value) => latest.current.form?.set(value), validity: (valid, message) => latest.current.form?.validity(valid, message) } }),
       action: (request) => latest.current.action(request),
+      ...(latest.current.file && { file: (name: string) => latest.current.file!(name) }),
       navigate,
       href,
       focus: (take) => (take ? frame.current?.focus() : frame.current?.blur()),

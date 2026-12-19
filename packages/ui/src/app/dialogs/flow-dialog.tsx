@@ -5,6 +5,7 @@ import { Button } from '../../primitives/button'
 import { ResponsiveDialog } from '../../primitives/responsive-dialog'
 import { useActionMailbox } from '../../mailbox/use-action-mailbox'
 import { ConfirmSignIn } from '../confirm-sign-in'
+import { useToast } from '../../toasts'
 import { strongSignInMinutes } from '../strong-sign-in'
 import { useAdminMeta } from '../meta-gate'
 import { useAppTexts, withPropTexts } from '../pages/app-texts'
@@ -43,7 +44,8 @@ const DefaultErrors = () => (useFlowForm()?.errorsPlaced ? null : <FormErrors />
 /**
  * The dialogs of a flow action, one after another on the record: each draws its layout, asks its inputs and shows its
  * reads, and its button, which reads the action's label, checks the answers and runs the calls up to the next dialog.
- * While those run the dialog stays open, and a call's problem shows in it; the flow ends after the last.
+ * While those run the dialog stays open, and a call's problem shows in it; the flow ends after the last. A button beside
+ * its own, such as "Send test email", checks the answers and runs its own calls, then says it is done, the dialog open.
  */
 export const FlowDialog = (props: FlowDialogProps) =>
   // A flow's dialogs are content of the resource it runs on, wherever its action is drawn
@@ -65,6 +67,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const [answers, setAnswers] = useState<FlowAnswers>(led ?? { form: {}, data: {} })
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
+  // The button beside the dialog's own whose calls run, by its place
+  const [pressing, setPressing] = useState<number>()
+  // What a confirmed step-up presses again: the button that was refused
+  const refused = useRef<() => void>(undefined)
+  const toast = useToast()
   const mailbox = useActionMailbox(action, failure)
   // A call the server refused for want of a recent strong sign-in: the dialog asks the person to confirm it's them, then calls again
   const stepUp = strongSignInMinutes(failure)
@@ -88,7 +95,18 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
       {(form) => {
+        // A call's error that repeats a secret answer shows discs in its place
+        const failWith = (failed: unknown) => {
+          const secrets = secretInputNames(model.tree as LayoutNode).flatMap((name) => {
+            const value = form.values[name]
+            return typeof value === 'string' && value !== '' ? [value] : []
+          })
+          const error = maskedFailure(failed, secrets)
+          if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
+          setFailure(error)
+        }
         const submit = async () => {
+          refused.current = submit
           setFailure(undefined)
           if (form.busy || !form.check() || mailbox.blocked) return
           setRunning(true)
@@ -102,19 +120,35 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               setIndex(index + 1)
             },
             (failed: unknown) => {
-              if (!open.current) return
-              // A call's error that repeats a secret answer shows discs in its place
-              const secrets = secretInputNames(model.tree as LayoutNode).flatMap((name) => {
-                const value = form.values[name]
-                return typeof value === 'string' && value !== '' ? [value] : []
-              })
-              const error = maskedFailure(failed, secrets)
-              if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
-              setFailure(error)
+              if (open.current) failWith(failed)
             },
           )
           setRunning(false)
         }
+        // A button beside the dialog's own runs its calls with what the dialog holds, its secrets included, and the dialog stays open
+        const press = async (at: number) => {
+          const button = part.buttons[at]!
+          refused.current = () => void press(at)
+          setFailure(undefined)
+          if (form.busy || !form.check()) return
+          setPressing(at)
+          const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
+          await onCalls(button.calls, reached, false).then(
+            () => {
+              if (open.current) toast.show({ state: 'success', title: text('done', { label: button.label }) })
+            },
+            (failed: unknown) => {
+              if (open.current) failWith(failed)
+            },
+          )
+          setPressing(undefined)
+        }
+        const busy = running || pressing !== undefined
+        const buttons = part.buttons.map((button, at) => (
+          <Button key={at} loading={pressing === at} disabled={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)}>
+            {button.label}
+          </Button>
+        ))
         return (
           <ResponsiveDialog
             title={String(root.props.title)}
@@ -123,11 +157,15 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             onClose={onCancel}
             actions={
               shows ? (
-                <Button onClick={onCancel}>{text('close')}</Button>
+                <>
+                  <Button onClick={onCancel}>{text('close')}</Button>
+                  {buttons}
+                </>
               ) : (
               <>
                 <Button onClick={onCancel}>{text('cancel')}</Button>
-                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || mailbox.blocked || stepUp !== undefined}>
+                {buttons}
+                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined}>
                   {label}
                 </Button>
               </>
@@ -135,7 +173,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             }
           >
             {/* Beside the form, which it is no part of: it has a form of its own for the authenticator's code */}
-            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => void submit()} />}
+            {stepUp !== undefined && <ConfirmSignIn minutes={stepUp} purpose="change" onConfirmed={() => (refused.current ?? submit)()} />}
             {/* The form checks its answers itself and words what it refuses, under each input */}
             <form
               id={formId}
