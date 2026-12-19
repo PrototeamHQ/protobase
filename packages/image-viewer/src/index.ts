@@ -1,14 +1,7 @@
-import { definePlugin, type FileViewer } from '@protobase/ui'
-import { imageTypes } from './image-types'
-import { ImageViewer } from './image-viewer'
-
-export { imageTypes } from './image-types'
-export { ImageViewer } from './image-viewer'
-
-const viewer: FileViewer = { component: ImageViewer }
+import { definePlugin } from '@protobase/ui'
 
 /**
- * The image viewer plugin: an app attaches it with `defineUi({ extends: [imageViewer] })` in its `protobase.ui.tsx`,
- * and a stored PNG, JPEG, GIF, WebP, AVIF or BMP then opens in the app instead of downloading.
+ * The image viewer plugin an app attaches with `defineUi({ extends: [imageViewer] })`. The admin app opens stored
+ * images itself, so it registers no viewer: attaching it changes nothing, until the client plugin system goes.
  */
-export default definePlugin({ name: 'image-viewer', fileViewers: Object.fromEntries(imageTypes.map((type) => [type, viewer])) })
+export default definePlugin({ name: 'image-viewer' })

@@ -209,29 +209,15 @@ const ReportViewer = ({ file, siblings }: FileViewerProps) => {
 
 `useSiblingPage(html, siblings, address?)` gives `{ html, links }` once `html` is there and the siblings it names are read, and `undefined` until then. `address(link)` gives the address each link shows, for the browser's link preview and copy link, such as the sibling's own viewer address; without one a link keeps the address its page gave it. `siblingPage(html, siblings, contents, address?)` does the same rewriting without reading, with each sibling's `data:` URL in `contents` by its `uri`.
 
-### Image and PDF viewers
+### Image, PDF and Markdown viewers
 
-Beside its HTML viewer, Protobase brings no viewer of its own. Two plugins, each a package of its own, open images and PDFs in the app; an app that wants them installs them and extends its `protobase.ui.tsx` with them:
+Beside its HTML viewer, Protobase opens images, PDF files and Markdown files itself, with no plugin to install. Each viewer's code is a chunk of the admin app that loads only when such a file opens, so an app loads nothing more until then. On a phone each is as wide as the screen. A file a viewer cannot draw shows the Download button in its place. An app or plugin that registers its own viewer for one of these types replaces Protobase's.
 
-```sh
-npm install @protobase/image-viewer @protobase/pdf-viewer
-```
+- Images: PNG, JPEG, GIF, WebP, AVIF and BMP, the images downloads serve inline, open fitted to the page, with their size in pixels and an **Actual size** button that shows the image pixel for pixel, scrolling in its own box when it is wider than the page, which does not scroll sideways. SVG stays a download.
+- PDF files open with an open-source PDF renderer that runs in a web worker: the pages one under the other, as wide as the page up to 60rem, each drawn when it comes within a screen of being shown and let go again once it is further away, so a long PDF holds only the pages around the screen. Scanned pages in JPEG 2000 or JBIG2 are drawn with the renderer's decoders, which the admin app brings. The renderer reads the file with `fetch`, so a PDF served from another origin than the app's, from a [bucket](#s3-compatible-buckets) or an [external URL](#external-urls)'s host, opens only when that host allows the app's origin with CORS; otherwise the viewer shows the Download button. <gap>The PDF viewer cannot select or search a page's text because a text layer is not implemented, so the page is an image and its text is read in the download.</gap> <gap>The PDF viewer cannot draw text that uses one of the renderer's predefined CMaps, as many Chinese, Japanese and Korean PDFs do whether or not they embed the font, because bringing those CMaps is not implemented, so such text is read in the download.</gap>
+- Markdown files (`text/markdown`, an upload named `.md`) open rendered, as a [Markdown field](/reference/ui-config/#names-and-columns) shows: GitHub's flavour with line breaks kept and raw HTML shown as text, in the same sandboxed frame as [HTML files](#html-files), with their relative images and links resolved to the record's other files.
 
-```tsx
-// protobase.ui.tsx
-import { defineUi } from '@protobase/ui'
-import imageViewer from '@protobase/image-viewer'
-import pdfViewer from '@protobase/pdf-viewer'
-
-export default defineUi({ extends: [imageViewer, pdfViewer] })
-```
-
-Each viewer's code is a chunk of the app's build that loads only when such a file opens, so an app that extends them loads nothing more until then. On a phone both are as wide as the screen. A file a viewer cannot draw shows the Download button in its place.
-
-- `@protobase/image-viewer` opens PNG, JPEG, GIF, WebP, AVIF and BMP, the images downloads serve inline: fitted to the page, with its size in pixels and an **Actual size** button that shows it pixel for pixel, scrolling in its own box when it is wider than the page. SVG stays a download.
-- `@protobase/pdf-viewer` opens PDF files with an open-source PDF renderer that runs in a web worker: the pages one under the other, as wide as the page up to 60rem, each drawn when it comes within a screen of being shown and let go again once it is further away, so a long PDF holds only the pages around the screen. Scanned pages in JPEG 2000 or JBIG2 are drawn with the renderer's decoders, which the viewer brings. The renderer reads the file with `fetch`, so a PDF served from another origin than the app's, from a [bucket](#s3-compatible-buckets) or an [external URL](#external-urls)'s host, opens only when that host allows the app's origin with CORS; otherwise the viewer shows the Download button. <gap>The PDF viewer cannot select or search a page's text because a text layer is not implemented, so the page is an image and its text is read in the download.</gap> <gap>The PDF viewer cannot draw text that uses one of the renderer's predefined CMaps, as many Chinese, Japanese and Korean PDFs do whether or not they embed the font, because bringing those CMaps is not implemented, so such text is read in the download.</gap>
-
-Each package also exports its viewer component (`ImageViewer`, `PdfViewer`), for an app that registers it for a type of its own in `fileViewers`.
+The `@protobase/image-viewer` and `@protobase/pdf-viewer` plugins, which brought the image and PDF viewers before, register no viewer now: an app that still extends its `protobase.ui.tsx` with them builds and opens its files as before, and can drop them.
 
 ## Type and size fields
 
