@@ -4,7 +4,8 @@ import type { BlockElementModel, LayoutItemModel, ResourceModel, ViewModel } fro
 // The app's named trees (`tree()`) are gathered from every tree of the config as the server starts and expanded in
 // place, before any check, read plan or pruning sees the config, so /meta serves built-in blocks only. A use is checked
 // where it sits: a dialog in the record of each resource that opens it, a record page's blocks and a sidebar row in
-// their view's record, a list page in the page, a record page in its record, a document in its resource's.
+// their view's record, a list page in the page, a record page in its record, a create page in its form, a document in
+// its resource's.
 
 export type ConfigTrees = {
   pages: PageModel[]
@@ -35,7 +36,7 @@ const withTrees = <T extends LayoutItemModel>(layout: readonly T[], expand: (tre
 const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...[...config.pages, config.account].map((page) => page.tree),
   ...config.dialogs.map((dialog) => dialog.tree),
-  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : [])] as LayoutNode[]),
+  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : [])] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
   ...config.shell.topBar,
   ...config.shell.banner,
@@ -70,14 +71,17 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     const at = `Dialog "${entry.name}"${first === undefined ? '' : ` on ${first}`}`
     return { ...entry, tree: structure(at, entry.tree, expand(at, entry.tree, first), dialogProblems) }
   }
+  // A create page holds no record yet, so its uses sit in its form alone
   const view = (entry: ViewModel): ViewModel => {
     const row = entry.nav?.recent?.row
     const layout = withTrees(entry.layout, (tree) => expand(`View "${entry.resource}" blocks`, tree, entry.resource))
     // A list page holds no record of its own, so its named trees sit in the page
     const listPage = entry.listPage && { listPage: expand(`View "${entry.resource}" listPage`, entry.listPage) }
     const recordPage = entry.recordPage && { recordPage: expand(`View "${entry.resource}" recordPage`, entry.recordPage, entry.resource) }
-    if (!row) return { ...entry, layout, ...listPage, ...recordPage }
-    return { ...entry, layout, ...listPage, ...recordPage, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
+    const createPage = entry.createPage && { createPage: expand(`View "${entry.resource}" createPage`, entry.createPage) }
+    const expanded = { ...entry, layout, ...listPage, ...recordPage, ...createPage }
+    if (!row) return expanded
+    return { ...expanded, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
   }
   const expanded: ConfigTrees = {
     pages: config.pages.map(page),

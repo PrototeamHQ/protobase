@@ -1,0 +1,30 @@
+import { createContext, useContext, type ReactNode } from 'react'
+
+// The form of the record a page makes or edits, which its blocks draw: a create page's, or a record page's while its
+// record is edited. A `FieldInput` draws one field of it, `@form.<field>` reads what a field holds, and a file's or a
+// connected site's answer is `@data.<name>`.
+
+/** What a `FieldInput` may say of its field over the view: its own label and help. */
+export type FieldShown = { label?: string; help?: string }
+
+export type RecordForm = {
+  /** Each field's value as `@form.<field>` reads it: what the form holds, a chosen record as its key. */
+  values: Readonly<Record<string, unknown>>
+  /** Each answer a `FileInput` or a `Connect` got, by its name, which `@data.<name>` reads. */
+  data: Readonly<Record<string, unknown>>
+  /** The fields the server turned down on the last save, which a step that holds one marks. */
+  refused: ReadonlySet<string>
+  /** One field, labelled, with its field type's editor bound to the form; `null` for a field the form does not have. */
+  input: (name: string, shown?: FieldShown) => ReactNode
+  /** Keeps an answer under its name. */
+  answered: (name: string, answer: unknown) => void
+  /** Gives fields the values a file's or a site's answer holds, by field, as a create address gives them. */
+  fill: (values: Readonly<Record<string, unknown>>) => void
+}
+
+const RecordFormContext = createContext<RecordForm | undefined>(undefined)
+
+export const RecordFormProvider = RecordFormContext.Provider
+
+/** The form of the record around a block, or `undefined` where no record is made or edited. */
+export const useRecordForm = () => useContext(RecordFormContext)

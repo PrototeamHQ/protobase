@@ -387,6 +387,7 @@ A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to t
 | `invoices.count` | How many `invoices` the user can see (an exact count from the list API). |
 | `@user.id`, `@user.roles`, `@user.organization_id` | What the session says of the person reading: see [conditions on the reader](#conditions-on-the-reader). |
 | `@session.guest` | A fact the app works out from the reader's session, such as whether they are a guest: see [session facts](/reference/shell/#session-facts). |
+| `@form.os_type`, `@data.preview.total` | In a [dialog](/reference/dialogs/) or a [create form](/reference/ui-config/#create-forms-as-trees): what an input or a field of the form holds, and what a function read, a file or a connection answered, as the form changes. |
 
 Comparisons, `AND`, `OR`, `NOT`, parentheses, `isNull(field)`, `in(field, "a", "b")`, `now()` and `now() + 7d` or `now() - 1h` work; a time compares with a timestamp field as the list API compares it. Any other function, such as `regex()` or `related()`, works only in a list's `filter`, which the API reads, and a condition that calls one fails as the config loads. A field that is missing or that the user cannot read makes the comparison false, and a `Show` that names a resource or field the user cannot see is left out of their page.
 
@@ -438,7 +439,7 @@ export const DueBadge = tree('DueBadge', { needs: 'record', fields: ['due_at', '
 <DueBadge soonDays={3} />
 ```
 
-- `needs` is the context it must sit in: `record` (inside a record, or on a record page), `list` (inside a `ReferenceManyField`'s, `ReferenceArrayField`'s or `ArrayField`'s list), `form` (in a [dialog](/reference/dialogs/)) or `page`, anywhere, the default.
+- `needs` is the context it must sit in: `record` (inside a record, or on a record page), `list` (inside a `ReferenceManyField`'s, `ReferenceArrayField`'s or `ArrayField`'s list), `form` (in a [dialog](/reference/dialogs/) or a [create form](/reference/ui-config/#create-forms-as-trees)) or `page`, anywhere, the default.
 - `fields` are fields the record around it must have.
 - `props` are what a use takes, each `text`, `number`, `boolean`, `field` (a field of the record around it), `condition` or `elements`, with `?` when a use may leave it out. `children: 'elements'` takes the elements written inside a use. TypeScript types a use's props from them.
 - The body is built once, as the config loads, and reads the props as `{{@props.<name>}}`: a whole prop or child takes the value as it is, elements too, and text inside a longer text or a condition takes its text, escaped where it is quoted. In a condition, `@props.<name>` is also a name, which takes the value as a literal: `status = @props.status`. A missing optional prop is left out where it is a whole prop or child, and empty, or `null` as a name, elsewhere. Everything else in the body reads the context it is placed in, as built-in blocks do: `{{title}}` and `Field source="title"` read the record around the use.

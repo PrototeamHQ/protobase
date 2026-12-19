@@ -10,6 +10,7 @@ import { DisplaySwitch, FilterChips, ListCards, ListChart, ListDisplay, ListFilt
 import { IncomingRecords, RecordActions, RecordColumns, RecordMain, RecordNotices, RecordPage, RecordSidebar, RecordSummary, RecordTitle, SaveControls, Timestamps, recordPageBlockTypes } from '../record-page-blocks'
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
+import * as create from '../create-page'
 import { Errors, FunctionData, Input, Segmented, Select } from '../form-inputs'
 import * as fields from '../inline-fields'
 import type { LayoutNode } from '../node'
@@ -120,6 +121,13 @@ const samples: Record<string, LayoutNode> = {
   RecordSummary: RecordSummary({}),
   Timestamps: Timestamps({}),
   IncomingRecords: IncomingRecords({}),
+  CreatePage: create.CreatePage({ title: 'New task', children: text }),
+  FieldInput: create.FieldInput({ source: 'title', label: 'Title' }),
+  Section: create.Section({ title: 'The task', children: text }),
+  Steps: create.Steps({ children: create.Step({ name: 'who', label: 'Who', children: text }) }),
+  Step: create.Step({ name: 'who', label: 'Who', children: text }),
+  FileInput: create.FileInput({ name: 'sheet', function: 'read-sheet', label: 'Sheet', children: text }),
+  Connect: create.Connect({ name: 'code', function: 'install-url', label: 'Connect the code host', children: text }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
@@ -147,6 +155,16 @@ describe('text forms', () => {
     expect(renderText(built.Page({ title: 'Home', description: 'All of it', children: built.Tabs({ children: built.Tab({ name: 'a', label: 'A', children: samples.Card! }) }) }))).toBe(
       '# Home\n\nAll of it\n\n## A\n\n### Totals\n\nInside',
     )
+  })
+
+  it("reads a create form as its heading, sections and the fields it asks for, with the record's values where it has one", () => {
+    const form = create.CreatePage({
+      title: 'New task',
+      children: [create.Section({ title: 'The task', help: 'What is to be done', children: [create.FieldInput({ source: 'title' }), create.FieldInput({ source: 'hours', label: 'Hours' })] })],
+    })
+    expect(renderText(form, { fields: { title: { label: 'Title' } } })).toBe('# New task\n\n## The task\n\nWhat is to be done\n\n**Title**\n\n**Hours**')
+    expect(renderText(form, { record, fields: { title: { label: 'Title' } } })).toBe('# New task\n\n## The task\n\nWhat is to be done\n\n**Title**: Fix the brakes\n\n**Hours**: 3')
+    expect(renderText(create.Steps({ children: [create.Step({ name: 'who', label: 'Who', children: 'A' }), create.Step({ name: 'when', label: 'When', children: 'B' })] }))).toBe('## Who\n\nA\n\n## When\n\nB')
   })
 
   it('puts a block’s actions under its heading', () => {

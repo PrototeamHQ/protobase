@@ -8,8 +8,8 @@ import { layoutItems } from '@protobase/schema/internal'
 /** The reader's language of the app's translations: the app's fixed one, else the best of theirs, else English or the first. */
 export const textsLanguage = (translations: Translations | undefined, preferred: readonly string[], fixed?: string) => (translations ? readerLanguage(Object.keys(translations.languages), preferred, fixed) : undefined)
 
-/** The block trees of a view's record page, its tabs' too. */
-export const blockTrees = (view: ViewModel) => layoutItems(view.layout).flatMap((item) => (item.kind === 'blocks' ? [item.tree as PageModel['tree']] : []))
+/** The block trees of a view's record page, its tabs' too, and its create page's. */
+export const blockTrees = (view: ViewModel) => [...layoutItems(view.layout).flatMap((item) => (item.kind === 'blocks' ? [item.tree as PageModel['tree']] : [])), ...(view.createPage ? [view.createPage as PageModel['tree']] : [])]
 
 /**
  * The messages a reader's pages, account page, record pages' blocks and dialogs name, in their language; with a dialog,

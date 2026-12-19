@@ -114,5 +114,9 @@
   },
   "personal-mail": {
     "MAIL_SENDER_IN_USE": "{address} is nog het afzenderadres van records in deze app. Geef ze eerst een ander afzenderadres."
+  },
+  "create-page": {
+    "details": "Details",
+    "otherFields": "Overige velden"
   }
 }

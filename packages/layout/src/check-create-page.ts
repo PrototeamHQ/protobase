@@ -1,0 +1,72 @@
+import type { ResourceModel, ViewModel } from '@protobase/schema'
+import { treeFindings, type Findings, type PageCheckInput } from './check-page'
+import { structureProblems } from './check-structure'
+import { isCreatePageTree } from './create-page'
+import { isCreatable, type CreateSectionTitles } from './create-sections'
+import { defaultCreatePage } from './default-create-page'
+import { createFormNames, treeScope } from './form-inputs'
+import type { LayoutNode } from './node'
+import { pruneTree, type CallerAccess } from './prune-page'
+import { label, mapTree, walkTree } from './walk'
+
+// A view's create page (`view.createPage(<CreatePage>...</CreatePage>)`) is checked against its resource as the server
+// starts, and served to each caller in `/meta` with what they may create: an empty `<CreatePage />`, or a view without a
+// tree of its own, gets the default form of the caller's own fields.
+
+const twice = (names: string[]) => [...new Set(names.filter((name, index) => names.indexOf(name) !== index))]
+
+/**
+ * Problems of a create page's tree that need no models: a `CreatePage` root, the blocks a create form takes, its steps,
+ * and each field asked once and each answer named once.
+ */
+export const createPageProblems = (tree: LayoutNode): string[] => {
+  if (!isCreatePageTree(tree)) return [`the root element is <${tree.type}>, it must be <CreatePage>`]
+  const { inputs, data } = createFormNames(tree)
+  return [
+    ...structureProblems(tree, treeScope(tree), { create: true }),
+    ...twice(inputs).map((name) => `two <FieldInput>s ask for "${name}"; @form.${name} reads one`),
+    ...twice(data).map((name) => `two inputs or reads are named "${name}"; @data.${name} reads one`),
+  ]
+}
+
+/**
+ * Everything the create page of `view` names that its resource does not have: a `FieldInput` of a field a new record
+ * cannot take, and what any tree names, functions and conditions over `@form` included.
+ */
+export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: PageCheckInput): Findings => {
+  const model = input.models[view.resource]
+  if (!model) return { problems: [`unknown resource "${view.resource}"`], warnings: [] }
+  const problems: string[] = []
+  walkTree(tree, (node, { path }) => {
+    // A connection's mark goes into the address beside the fields' values, so it cannot share a field's name
+    if (!node.custom && node.type === 'Connect' && Object.hasOwn(model.fields, String(node.props.name))) problems.push(`${path}: "${node.props.name}" is a field of ${model.name}; name the connection apart from the fields, as its mark goes into the address beside theirs`)
+    if (node.custom || node.type !== 'FieldInput') return
+    const name = String(node.props.source)
+    const field = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined
+    if (!field) problems.push(`${path}: "${name}" is no field of ${model.name}`)
+    else if (!isCreatable(model, field, view.fields[name])) problems.push(`${path}: a new ${model.name} record takes no "${name}": it is read-only, its tenant, left off the create form, or JSON without a field type`)
+  }, { path: label(tree), scope: treeScope(tree) })
+  const found = treeFindings(tree, input)
+  return { problems: [...problems, ...found.problems], warnings: found.warnings }
+}
+
+/** Whether a create page draws the default form: it holds nothing but text, or nothing at all. */
+export const drawsDefaultForm = (tree: LayoutNode) => tree.children.every((child) => typeof child === 'string' && child.trim() === '')
+
+/**
+ * The create page of `view` as one caller sees it, in `/meta`: the view's tree, or the default form, an empty
+ * `<CreatePage />` keeping its props, built from `model`, the caller's own view of the resource, and named in their
+ * language by `titles`. A `FieldInput` of a field they cannot create is left out, and so is what reads its value, as are
+ * functions they cannot call. `undefined` when they cannot create the resource's records at all.
+ */
+export const servedCreatePage = (tree: LayoutNode | undefined, view: ViewModel, access: CallerAccess, titles: CreateSectionTitles): LayoutNode | undefined => {
+  const model = access.models[view.resource]
+  if (!model || !access.permissions[view.resource]?.create) return
+  const written = tree ?? { type: 'CreatePage', props: {}, children: [] }
+  if (drawsDefaultForm(written)) return pruneTree(defaultCreatePage(model, view, titles, written.props), access)?.tree
+  // What the caller cannot create goes first, so a condition or slot that reads it no longer finds it and goes too
+  const creatable = mapTree(written, (node) => (!node.custom && node.type === 'FieldInput' && !isCreatableBy(model, view, String(node.props.source)) ? null : node), { path: label(written), scope: treeScope(written) })
+  return creatable ? pruneTree(creatable, access)?.tree : undefined
+}
+
+const isCreatableBy = (model: ResourceModel, view: ViewModel, name: string) => Object.hasOwn(model.fields, name) && isCreatable(model, model.fields[name]!, view.fields[name])

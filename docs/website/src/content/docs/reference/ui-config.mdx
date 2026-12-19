@@ -624,6 +624,48 @@ view<typeof invoices>('invoices').import(false)
 
 <StoryFrame id="import-dialog--from-csv" title="Importing orders from a CSV: one row with problems is skipped, and one the server refuses fails" height={620} />
 
+## Create forms as trees
+
+The create form at `/<resource>/new` is a tree of [form blocks](/reference/blocks/#forms), as a composed page is, which a view writes with `.createPage(tree)` to arrange it its own way: its fields in sections and steps, parts that show only for some answers, fields filled from a file or another site, and defaults the server works out.
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+import { CreatePage, FieldInput, Section, Show, Step, Steps } from '@protobase/layout'
+
+view<typeof machines>('machines').createPage(
+  <CreatePage defaults="machine_defaults" defaultsQuery={{ os_type: '{{@form.os_type}}' }}>
+    <Steps>
+      <Step name="machine" label="The machine">
+        <Section title="The machine">
+          <FieldInput source="name" />
+          <FieldInput source="host_id" />
+          <FieldInput source="os_type" />
+          <FieldInput source="vcpus" />
+        </Section>
+        <Show when="@form.os_type = 'windows'">
+          <Section title="Windows">
+            <FieldInput source="unattended" label="Hands-off install" />
+          </Section>
+        </Show>
+      </Step>
+      <Step name="access" label="Access">
+        <FieldInput source="password" help="Made at random for you" />
+      </Step>
+    </Steps>
+  </CreatePage>,
+)
+```
+
+- **The default form is a tree too.** A view without `.createPage(...)` gets it in [`/api/meta`](/reference/api/#meta-and-openapi-per-caller): a `Section` per section of its layout with a `FieldInput` per field a new record takes, and the rest under "Other fields", in the reader's language. `<CreatePage />` with no children is that same form, keeping its own props, such as `defaults`, so a view adds defaults without writing out its fields. `defaultCreatePage(model, view, titles)` from `@protobase/layout` gives it, to copy and rearrange.
+- **Each caller gets their own.** `/api/meta` leaves out a field they may not set on a new record, with a `Show` or a slot that reads it, and the defaults, files and connections of functions they may not call; a caller who may not create the records gets no form, and `/<resource>/new` tells them so.
+- **`@form.<field>`** names what a field of the form holds in a [condition](/reference/layouts/#conditions) and a `{{…}}` slot, such as `<Show when="@form.os_type = 'windows'">`; `@data.<name>` names what a `FileInput`, a `Connect` or a [`FunctionData`](/reference/dialogs/) answered. A condition reads them as they change, so a part shows the moment a choice is made.
+- **Defaults from the server.** `defaults` names an API function the form reads with `defaultsQuery`, again whenever a value its query reads changes; its answer, an object by field, fills each field nobody gave, such as a password it makes up or the hardware an OS type takes, and the value the person or the address gave stays. A `/<resource>/new?field=value` address fills its fields as it does on the default form.
+- **Named trees** with `needs: 'form'` sit in a create form, and their conditions read its `@form`.
+- **Checks.** The server stops at startup on a tree that is no `CreatePage`, a `FieldInput` of a field a new record cannot take (read-only, the tenant, `.notOnCreate()`, or JSON without a field type), a field asked twice, a step out of place, a condition over a field the form does not ask for, and a function that does not exist. `.createPage(...)` beside `.create({ page })` throws, as both say what `/<resource>/new` shows.
+- **The record page.** A `FieldInput` in the record page's [`l.blocks`](#the-record-page) shows its field's value, and its editor while the record is edited, saved with the page's **Save** as its sections are.
+
+<StoryFrame id="create-page-as-a-tree--for-windows" title="Windows' settings show for Windows, with the server's defaults for it" height={620} />
+
 ## Create pages
 
 When a resource's records are made by a process rather than a form, such as an app a server sets up or an order from a cart, its view names a [composed page](/reference/layouts/) of the app's own that creates them, with `.create({ page })`:

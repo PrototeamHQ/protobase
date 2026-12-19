@@ -1,0 +1,235 @@
+/** @jsxImportSource @protobase/layout */
+import { describe, expect, it } from 'vitest'
+import type { ViewModel } from '@protobase/schema'
+import { createPageFindings, createPageProblems, servedCreatePage } from './check-create-page'
+import { Connect, CreatePage, FieldInput, FileInput, Section, Step, Steps } from './create-page'
+import { defaultCreatePage } from './default-create-page'
+import { Show } from './blocks'
+import { Text } from './elements'
+import { FunctionData } from './form-inputs'
+import { tree } from './named-tree'
+import { expandTrees, treeRegistry } from './expand-trees'
+import { structureProblems } from './check-structure'
+import { field, model } from './testing/models'
+import type { CallerAccess } from './prune-page'
+
+// A machine's create form, as a virtual machine manager asks for one: a template or an installer, a host, the OS type
+// that picks the hardware's defaults, and a password the server makes up.
+const models = {
+  hosts: model('hosts', [field('id', 'uuid', { readOnly: true }), field('name', 'text')]),
+  machines: model(
+    'machines',
+    [
+      field('id', 'uuid', { readOnly: true }),
+      field('name', 'text'),
+      field('host', 'relation', { relation: { resource: 'hosts', columns: ['host_id'] } }),
+      field('os_type', 'enum', { enumValues: ['linux', 'windows'] }),
+      field('vcpus', 'integer'),
+      field('unattended', 'boolean'),
+      field('password', 'text', { nullable: true, sensitive: true }),
+      field('created_at', 'timestamp', { readOnly: true }),
+      field('organization_id', 'integer'),
+    ],
+    { tenant: 'organization_id' },
+  ),
+}
+const view = { resource: 'machines', fields: {}, layout: [{ kind: 'section', title: 'The machine', fields: ['name', 'host'] }], actions: [] } as unknown as ViewModel
+const titles = { details: 'Details', otherFields: 'Other fields' }
+const input = { models, actions: () => new Set<string>(), functions: new Set(['machine_defaults', 'read_import', 'install_url']) }
+
+const machineForm = (
+  <CreatePage defaults="machine_defaults" defaultsQuery={{ os_type: '{{@form.os_type}}' }}>
+    <Steps>
+      <Step name="machine" label="The machine">
+        <Section title="The machine">
+          <FieldInput source="name" />
+          <FieldInput source="host" />
+          <FieldInput source="os_type" />
+        </Section>
+      </Step>
+      <Step name="windows" label="Windows">
+        <Show when="@form.os_type = 'windows'" fallback="Nothing to set for Linux">
+          <FieldInput source="unattended" label="Hands-off install" />
+        </Show>
+      </Step>
+      <Step name="access" label="Access">
+        <FieldInput source="password" help="Made at random for you" />
+        <FileInput name="import" function="read_import" label="From a file">
+          <Text>{'{{rows}} rows'}</Text>
+        </FileInput>
+      </Step>
+    </Steps>
+  </CreatePage>
+)
+
+describe('createPageProblems', () => {
+  it('takes a create form of steps, sections, fields, conditions over @form and inputs from elsewhere', () => {
+    expect(createPageProblems(machineForm)).toEqual([])
+    expect(createPageFindings(machineForm, view, input)).toEqual({ problems: [], warnings: [] })
+  })
+
+  it('needs a CreatePage root, steps placed as the address takes them, and each field asked once', () => {
+    expect(createPageProblems(<Section title="x" />)).toEqual(['the root element is <Section>, it must be <CreatePage>'])
+    const twice = (
+      <CreatePage>
+        <FieldInput source="name" />
+        <FieldInput source="name" />
+        <Step name="Bad Name" label="x">
+          <Text>a</Text>
+        </Step>
+        <Steps>
+          <Text>loose</Text>
+        </Steps>
+      </CreatePage>
+    )
+    expect(createPageProblems(twice)).toEqual(
+      expect.arrayContaining([
+        '<CreatePage> › <Step name="Bad Name">: <Step> only sits directly in a <Steps>',
+        '<CreatePage> › <Steps>: holds only <Step> elements',
+        '<CreatePage> › <Steps>: holds no <Step>',
+        'two <FieldInput>s ask for "name"; @form.name reads one',
+      ]),
+    )
+  })
+
+  it('keeps its blocks out of pages and dialogs, and a FieldInput out of all but a record page', () => {
+    const page = { type: 'Page', props: { title: 'Home' }, children: [<FieldInput source="name" />, <Steps />, <Connect name="code" function="install_url" label="Connect" />] }
+    expect(structureProblems(page)).toEqual(
+      expect.arrayContaining([
+        '<Page> › <FieldInput source="name">: <FieldInput> sits only in a create page or a record page\'s blocks, which have a record\'s form',
+        "<Page> › <Steps>: <Steps> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)",
+        `<Page> › <Connect name="code">: <Connect> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)`,
+      ]),
+    )
+    expect(structureProblems(<FieldInput source="name" />, { stack: [], root: 'machines' })).toEqual([])
+  })
+})
+
+describe('createPageFindings', () => {
+  it('names a field a new record cannot take, a function that is not there and a condition over no field of the form', () => {
+    const form = (
+      <CreatePage defaults="nope">
+        <FieldInput source="created_at" />
+        <FieldInput source="organization_id" />
+        <FieldInput source="colour" />
+        <Show when="@form.vcpus > 2">
+          <Text>Big</Text>
+        </Show>
+      </CreatePage>
+    )
+    expect(createPageFindings(form, view, input).problems).toEqual([
+      '<CreatePage> › <FieldInput source="created_at">: a new machines record takes no "created_at": it is read-only, its tenant, left off the create form, or JSON without a field type',
+      '<CreatePage> › <FieldInput source="organization_id">: a new machines record takes no "organization_id": it is read-only, its tenant, left off the create form, or JSON without a field type',
+      '<CreatePage> › <FieldInput source="colour">: "colour" is no field of machines',
+      '<CreatePage>: defaults: no function "nope"; add functions/nope.ts',
+      `<CreatePage> › <Show>: "when": "@form.vcpus": no input of the form is named "vcpus"`,
+    ])
+  })
+
+  it('refuses a connection named as a field, whose mark would go into the address beside its value', () => {
+    const form = (
+      <CreatePage>
+        <Connect name="host" function="install_url" label="Connect" />
+      </CreatePage>
+    )
+    expect(createPageFindings(form, view, input).problems).toEqual([`<CreatePage> › <Connect name="host">: "host" is a field of machines; name the connection apart from the fields, as its mark goes into the address beside theirs`])
+  })
+
+  it('reads a function’s answer as @data, in the FunctionData and the file it names', () => {
+    const form = (
+      <CreatePage>
+        <FieldInput source="host" />
+        <FunctionData name="networks" function="install_url" query={{ host: '{{@form.host}}' }}>
+          <Text>{'{{@data.networks.count}} networks'}</Text>
+        </FunctionData>
+      </CreatePage>
+    )
+    expect(createPageProblems(form)).toEqual([])
+    expect(createPageFindings(form, view, input).problems).toEqual([])
+  })
+})
+
+describe('defaultCreatePage', () => {
+  it("is the view's sections of the fields a new record takes, with the rest in a last section", () => {
+    expect(defaultCreatePage(models.machines, view, titles, { defaults: 'machine_defaults' })).toEqual(
+      <CreatePage defaults="machine_defaults">
+        <Section title="The machine">
+          <FieldInput source="name" />
+          <FieldInput source="host" />
+        </Section>
+        <Section title="Other fields">
+          <FieldInput source="os_type" />
+          <FieldInput source="vcpus" />
+          <FieldInput source="unattended" />
+          <FieldInput source="password" />
+        </Section>
+      </CreatePage>,
+    )
+  })
+})
+
+describe('servedCreatePage', () => {
+  const access = (fields: string[], extra: Partial<CallerAccess> = {}): CallerAccess => ({
+    models: { ...models, machines: { ...models.machines, fields: Object.fromEntries(Object.entries(models.machines.fields).map(([name, entry]) => [name, { ...entry, readOnly: entry.readOnly || !fields.includes(name) }])) } },
+    permissions: { machines: { create: true, update: true }, hosts: { create: false, update: false } },
+    actions: () => new Set(),
+    functions: (name) => name !== 'read_import',
+    ...extra,
+  })
+
+  it('gives a view without a tree, or an empty CreatePage, the default form of the fields the caller may set', () => {
+    const served = servedCreatePage(undefined, view, access(['name', 'os_type']), titles)
+    expect(served).toEqual(
+      <CreatePage>
+        <Section title="The machine">
+          <FieldInput source="name" />
+        </Section>
+        <Section title="Other fields">
+          <FieldInput source="os_type" />
+        </Section>
+      </CreatePage>,
+    )
+    expect(servedCreatePage(<CreatePage defaults="machine_defaults" />, view, access(['name']), titles)?.props).toEqual({ defaults: 'machine_defaults' })
+  })
+
+  it("leaves out what the caller may not create, what reads it, and the inputs and defaults of functions they cannot call", () => {
+    const served = servedCreatePage(machineForm, view, access(['name', 'host', 'password'], { functions: (name) => name === 'install_url' }), titles)
+    expect(served).toEqual(
+      <CreatePage>
+        <Steps>
+          <Step name="machine" label="The machine">
+            <Section title="The machine">
+              <FieldInput source="name" />
+              <FieldInput source="host" />
+            </Section>
+          </Step>
+          <Step name="access" label="Access">
+            <FieldInput source="password" help="Made at random for you" />
+          </Step>
+        </Steps>
+      </CreatePage>,
+    )
+  })
+
+  it('gives nothing to a caller who cannot create the records', () => {
+    expect(servedCreatePage(machineForm, view, access(['name'], { permissions: { machines: { create: false, update: true } } }), titles)).toBeUndefined()
+  })
+})
+
+describe('named trees in a create form', () => {
+  it("fit a tree that needs a form, whose conditions read the create form's fields", () => {
+    const WindowsOnly = tree('WindowsOnly', { needs: 'form', props: { children: 'elements' } }, ({ props }) => <Show when="@form.os_type = 'windows'">{props.children}</Show>)
+    const form = (
+      <CreatePage>
+        <FieldInput source="os_type" />
+        <WindowsOnly>
+          <FieldInput source="unattended" />
+        </WindowsOnly>
+      </CreatePage>
+    )
+    const expanded = expandTrees(form, { models, trees: treeRegistry([form]) })
+    expect(expanded.problems).toEqual([])
+    expect(createPageProblems(expanded.tree)).toEqual([])
+    expect(createPageFindings(expanded.tree, view, input).problems).toEqual([])
+  })
+})
