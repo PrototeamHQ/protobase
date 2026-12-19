@@ -15,6 +15,7 @@ import { RenderNode } from '../pages/render-node'
 import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
+import { maskedFailure } from '../pages/action-inputs/secret-mask'
 import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
 import { flowParts, type CallStep, type FlowAnswers } from './flow-steps'
 
@@ -98,8 +99,14 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
               setIndex(index + 1)
             },
-            (error: unknown) => {
+            (failed: unknown) => {
               if (!open.current) return
+              // A call's error that repeats a secret answer shows discs in its place
+              const secrets = secretInputNames(model.tree as LayoutNode).flatMap((name) => {
+                const value = form.values[name]
+                return typeof value === 'string' && value !== '' ? [value] : []
+              })
+              const error = maskedFailure(failed, secrets)
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
               setFailure(error)
             },
@@ -133,7 +140,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 void submit()
               }}
             >
-              <DefaultErrors />
+              {/* The mailbox notice words a failure for want of a mailbox, in place of the error list */}
+              {!mailbox.explained && <DefaultErrors />}
               {mailbox.notice}
               <PlanReadsProvider tree={model.tree as LayoutNode} plan={model.reads as ReadPlan | undefined}>
                 <RenderNode node={model.tree as LayoutNode} at="" />
