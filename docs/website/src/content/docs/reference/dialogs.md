@@ -71,7 +71,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 
 | Input | Asks for |
 | --- | --- |
-| `<Input name label type?>` | A line of text, or with `type` `email` one email address, `number` a number, or `date` a date typed as `YYYY-MM-DD`, as a date field's editor takes it, such as `defaultValue="{{due_on}}"` from the record or a date a function read answers. With `type` `secret`, a secret such as an API key, [kept to its call](#secrets). |
+| `<Input name label type?>` | A line of text, or with `type` `multiline` several lines in a box that grows with them, `@form.<name>` keeping their line breaks, `email` one email address, `number` a number, or `date` a date typed as `YYYY-MM-DD`, as a date field's editor takes it, such as `defaultValue="{{due_on}}"` from the record or a date a function read answers. With `type` `secret`, a secret such as an API key, [kept to its call](#secrets). |
 | `<Select name label choices value? emptyText?>` | One of `choices`. |
 | `<Segmented name label choices>` | One of a few `choices`, side by side. |
 | `<TypedConfirm name label value>` | The text `value`, typed, such as `value="{{name}}"` for the name of what the flow deletes: the flow goes on only once what is typed is that text, spaces around it aside. |

@@ -15,6 +15,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
 - [Actions in a list, as a step](/reference/layouts/#actions-in-a-list): A list's action can read as its label alone, title its dialog from the record the list sits on, and stay disabled with its reason when no record of the list can take it.
 - [Secrets in dialogs](/reference/dialogs/#secrets): A flow's dialog asks for a secret, such as an API key, masked and never saved, which only the function its button calls gets.
+- [Several lines in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a note of several lines, which the function it calls gets with its line breaks.
 - [Dates in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a date, typed as a date field takes it, starting from a date of the record or one a function answers.
 - [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
 - [Step-up in flows](/reference/dialogs/#step-up): A flow whose function needs a recent strong sign-in asks the person to confirm it's them in its dialog, then calls it again.
