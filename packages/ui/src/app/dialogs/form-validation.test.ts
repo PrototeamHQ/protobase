@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest'
+import { validationErrors, type InputRule } from './form-validation'
+
+const check = (rule: InputRule, value: unknown) => validationErrors(new Map([['field', rule]]), { field: value }).map((error) => error.code)
+
+describe('the checks of a typed confirmation and a checklist', () => {
+  it('refuse a confirmation until what is typed is its text, spaces around it aside', () => {
+    expect(check({ label: 'Name', required: false, matches: 'shop' }, 'shap')).toEqual(['not-typed'])
+    expect(check({ label: 'Name', required: false, matches: 'shop' }, undefined)).toEqual(['not-typed'])
+    expect(check({ label: 'Name', required: false, matches: 'shop' }, ' shop ')).toEqual([])
+  })
+
+  it('refuse a checklist that must be ticked in full with a box left, and a required one with none', () => {
+    const all = { label: 'Boxes', required: false, every: ['a', 2] }
+    expect(check(all, ['a'])).toEqual(['not-all-ticked'])
+    expect(check(all, ['2', 'a'])).toEqual([])
+    expect(check({ label: 'Boxes', required: true }, [])).toEqual(['required'])
+    expect(check({ label: 'Boxes', required: false }, [])).toEqual([])
+  })
+})

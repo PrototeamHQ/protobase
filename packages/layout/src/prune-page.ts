@@ -24,7 +24,7 @@ import { treeFieldNames } from './table-tree'
 import { pruneDiffNotes } from './diff-notes'
 import { isFrameNode } from './frame-node'
 import { pruneFrame } from './prune-frame'
-import { treeScope } from './form-inputs'
+import { functionChoicesOf, treeScope } from './form-inputs'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
 
@@ -229,6 +229,11 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
     case 'FieldInput':
       return scope.root === undefined || readable(String(node.props.source)) ? node : null
+    // Choices a function answers only for who may call it
+    case 'Select': {
+      const called = functionChoicesOf(node)?.function
+      return called === undefined || access.functions?.(called) ? node : null
+    }
     case 'Link':
       return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in

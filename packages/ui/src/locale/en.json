@@ -873,7 +873,10 @@
   "app/dialogs": {
     "inputRequired": "{label} is required",
     "inputEmail": "Enter one email address, such as name@example.com",
-    "inputNumber": "Enter a number"
+    "inputNumber": "Enter a number",
+    "inputNotTyped": "Type {text} exactly to go on.",
+    "inputNotAllTicked": "Tick every box to go on.",
+    "searchChoices": "Search {label}"
   },
   "app/displays": {
     "table": "Table",

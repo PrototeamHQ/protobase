@@ -31,7 +31,7 @@ const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'co
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
 const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
 
-const formBlocks = new Set(['FunctionData', 'Input', 'Select', 'Segmented'])
+const formBlocks = new Set(['FunctionData', 'Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
 
 const waits = 'this would wait for the parent\'s rows'
 
