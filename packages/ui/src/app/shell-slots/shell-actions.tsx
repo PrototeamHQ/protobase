@@ -1,7 +1,9 @@
 import type { ActionModel } from '@protobase/schema'
 import { Button, buttonClass } from '../../primitives/button'
 import { RouteLink } from '../../primitives/route-link'
+import { FlowDialog } from '../dialogs/flow-dialog'
 import { actionLink } from '../pages/action-link'
+import { useStackConditions } from '../pages/use-conditions'
 import { useAppAddress } from '../use-app-address'
 import { useShellFlow } from './use-shell-action'
 
@@ -20,12 +22,23 @@ const ShellLink = ({ action }: { action: LinkAction }) => {
 const ShellFlow = ({ action }: { action: ActionModel }) => {
   const flow = useShellFlow(action)
   return (
-    <Button size="sm" variant={action.variant ?? 'secondary'} loading={flow.running} onClick={() => void flow.run()}>
-      {action.label}
-    </Button>
+    <>
+      <Button size="sm" variant={action.variant ?? 'secondary'} loading={flow.running} onClick={() => void flow.run()}>
+        {action.label}
+      </Button>
+      {/* Its dialogs open on no record: they read their own inputs and reads, and what the calls before them answered */}
+      {flow.dialog && <FlowDialog action={action} label={action.label} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />}
+    </>
   )
 }
 
-/** The app's own actions in the top bar, as `/meta` gives them to the user: links, and flows that run on no record. */
-export const ShellActions = ({ actions }: { actions: readonly ActionModel[] }) =>
-  actions.map((action) => (action.run?.kind === 'link' ? <ShellLink key={action.name} action={action as LinkAction} /> : <ShellFlow key={action.name} action={action} />))
+/**
+ * The app's own actions in the top bar, as `/meta` gives them to the user: links, and flows that run on no record. An
+ * action `/meta` left its `when` on reads the shell's function reads, so it shows once that holds for what they answered.
+ */
+export const ShellActions = ({ actions }: { actions: readonly ActionModel[] }) => {
+  const decided = actions.flatMap((action) => (action.when === undefined ? [] : [action.when]))
+  const holds = useStackConditions(decided, [])
+  const shown = actions.filter((action) => action.when === undefined || holds[decided.indexOf(action.when)] === true)
+  return shown.map((action) => (action.run?.kind === 'link' ? <ShellLink key={action.name} action={action as LinkAction} /> : <ShellFlow key={action.name} action={action} />))
+}

@@ -21,6 +21,8 @@ export type ReadPlanInput = {
   root?: string
   /** Each read holds every record it finds, its block's `perPage` or `limit` aside, as a document draws them all. */
   complete?: boolean
+  /** The reads around the tree, such as the shell's, that `@data.<name>` reads. */
+  data?: readonly string[]
 }
 
 const elementsOf = (value: LayoutValue): LayoutNode[] => {
@@ -62,7 +64,7 @@ const functionRead = (node: LayoutNode, block: string): FunctionRead => ({
  * problems that keep a block from being planned and the warnings of reads that may hold fewer records than drawn. A `{{path}}` of a record around a block becomes a `related()` term
  * carrying the read of that record; the fields each read asks for are those drawn in its scope.
  */
-export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: ReadPlanInput): { plan: ReadPlan; problems: string[]; warnings: string[] } => {
+export const compileReadPlan = (tree: LayoutNode, { models, root, complete, data }: ReadPlanInput): { plan: ReadPlan; problems: string[]; warnings: string[] } => {
   const context: PlanContext = { models, params: new Set(pageInputs(tree).keys()), slots: newSlots(), problems: [], warnings: [], ...(complete && { complete }) }
   const drafts: Array<{ draft: Draft; at: string }> = []
   const counts = new Map<string, Draft>()
@@ -119,7 +121,7 @@ export const compileReadPlan = (tree: LayoutNode, { models, root, complete }: Re
     node.fallback?.forEach((child, index) => walk(child, scope, rows, list, pointerOf(pointer, 'fallback', index), typeof child === 'string' ? at : `${at} fallback={${label(child)}}`))
   }
 
-  visit(tree, treeScope(tree, root), [], undefined, '', label(tree))
+  visit(tree, treeScope(tree, root, data), [], undefined, '', label(tree))
   const planned = [...drafts.map(({ draft, at }) => finalRead(draft, context, at)), ...[...counts.values()].map((draft) => finalRead(draft, context, label(tree)))]
   return { plan: { reads: planned, ...(functions.length > 0 && { functions }), outside }, problems: context.problems, warnings: context.warnings }
 }
