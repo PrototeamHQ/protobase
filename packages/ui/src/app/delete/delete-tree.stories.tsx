@@ -85,15 +85,30 @@ export const EveryBoxBeforeTheDelete: Story = {
   },
 }
 
-// Confirmed: the button spins and each record deleted so far, the lines first, has a green tick for its checkbox
+// Confirmed: the button spins while the one batch runs
 export const Deleting: Story = {
-  render: () => page(dialog({ stage: 'choose', records, checked: new Set(records.map(({ id }) => id)), deleting: true, deleted: new Set(['order_lines/1', 'order_lines/2', 'order_lines/3', 'contacts/7']) })),
+  render: () => page(dialog({ stage: 'choose', records, checked: new Set(records.map(({ id }) => id)), deleting: true })),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByRole('checkbox', { name: 'Delete SO-2026-001042' })).toBeDisabled()
+    expect(shown.getByRole('button', { name: 'Delete 7 records' })).toBeDisabled()
+  },
+}
+
+// The batch committed: every row shows its tick together, before the dialog closes
+export const Deleted: Story = {
+  render: () => page(dialog({ stage: 'choose', records, checked: new Set(records.map(({ id }) => id)), deleting: true, deleted: new Set(records.map(({ id }) => id)) })),
   play: async () => {
     const shown = within(await opened())
     expect(shown.getByRole('img', { name: 'Espresso beans deleted' })).toBeVisible()
     expect(shown.queryByRole('checkbox', { name: 'Delete Espresso beans' })).toBeNull()
-    expect(shown.getByRole('checkbox', { name: 'Delete SO-2026-001042' })).toBeDisabled()
-    expect(shown.getByRole('button', { name: 'Delete 7 records' })).toBeDisabled()
+  },
+}
+
+export const TooManyForOneDelete: Story = {
+  render: () => page(dialog({ stage: 'too-many', count: 693, limit: 500 })),
+  play: async () => {
+    expect(within(await opened()).getByText('This would delete 693 records at once, more than the 500 one delete can hold.')).toBeVisible()
   },
 }
 
@@ -102,7 +117,7 @@ export const PermissionErrors: Story = {
   play: async () => {
     const shown = within(await opened())
     expect(shown.getByText('Some records could not be automatically deleted because of permission errors, so Acme Trading was kept.')).toBeVisible()
-    expect(shown.getByText('The other records were deleted. Contact your administrator to delete the rest.')).toBeVisible()
+    expect(shown.getByText('Nothing was deleted. Contact your administrator to delete these records.')).toBeVisible()
     expect(shown.queryByRole('list')).toBeNull()
   },
 }

@@ -16,6 +16,8 @@ export type TreeStage =
   /** `deleting` once confirmed, with the records `deleted` so far. */
   | { stage: 'choose'; records: TreeRecord[]; checked: ReadonlySet<string>; deleting?: boolean; deleted?: ReadonlySet<string> }
   | { stage: 'refused' }
+  /** More records than one batch takes. */
+  | { stage: 'too-many'; count: number; limit: number }
 
 export type DeleteTreeDialogProps = {
   /** The record's title, and its resource's singular name. */
@@ -69,8 +71,8 @@ const deleteButton = (count: number, onConfirm: () => void, ready: boolean, busy
 
 /**
  * The delete of a record other records point at, over the page: while it finds them, a loader; then the tree of them,
- * each a link to its page with a checkbox, which deletes them and the record once every box is checked, a tick for each
- * as it goes; and when the record still could not be deleted, that permission errors kept some of them.
+ * each a link to its page with a checkbox, which deletes them and the record together once every box is checked, a
+ * tick on every row once they are gone; and when the server refused, that permission errors kept all of them.
  */
 export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, onToggle, onConfirm, onClose }: DeleteTreeDialogProps) => {
   const heading = text('treeTitle', { title })
@@ -84,10 +86,11 @@ export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, 
     )
   }
   if (state.stage === 'not-found') return <Dialog title={text('couldNotDelete', { title })} description={`${text('couldNotFind')} ${state.message}`} onClose={onClose} actions={close} />
+  if (state.stage === 'too-many') return <Dialog title={text('couldNotDelete', { title })} description={text('tooMany', { count: state.count, limit: state.limit })} onClose={onClose} actions={close} />
   if (state.stage === 'refused') {
     return (
       <Dialog title={text('couldNotDelete', { title })} description={text('permissionErrors', { title })} onClose={onClose} actions={close}>
-        <p className="text-muted-foreground">{text('restDeleted')}</p>
+        <p className="text-muted-foreground">{text('nothingDeleted')}</p>
       </Dialog>
     )
   }

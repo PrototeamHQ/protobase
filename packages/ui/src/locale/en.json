@@ -848,7 +848,8 @@
     "close": "Close",
     "permissionErrors": "Some records could not be automatically deleted because of permission errors, so {title} was kept.",
     "deletedRecord": "{title} deleted",
-    "restDeleted": "The other records were deleted. Contact your administrator to delete the rest."
+    "nothingDeleted": "Nothing was deleted. Contact your administrator to delete these records.",
+    "tooMany": "This would delete {count} records at once, more than the {limit} one delete can hold."
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",

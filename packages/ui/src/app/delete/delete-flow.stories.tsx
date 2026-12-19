@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within, type Mock } from 'storybook/test'
-import { ApiError, PreconditionFailedError, type Client } from '@protobase/client'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { ApiError, PreconditionFailedError, type BatchOp, type Client } from '@protobase/client'
 import { appPath, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { ApiProvider } from '../../data/api-provider'
 import { MetaContext } from '../../data/meta-context'
@@ -202,7 +202,7 @@ const may = { read: true, create: true, update: true, delete: true, conditional:
 const treeMeta: MetaData = { ...adminMeta, permissions: { orders: may, order_lines: may }, deleteBlockers: { orders: { pointing: [{ resource: 'order_lines', field: 'order_id' }] } } }
 const orderLines = [{ id: 'l1', product: 'Espresso beans', order_id: 'o1' }, { id: 'l2', product: 'Oat milk', order_id: 'o1' }]
 
-type TreeArgs = { remove: HarnessProps['remove']; list: (resource: string, params: { filter?: string }) => Promise<{ items: unknown[]; nextPageToken: string }> }
+type TreeArgs = { batchWrite: (ops: BatchOp[]) => Promise<unknown>; list: (resource: string, params: { filter?: string }) => Promise<{ items: unknown[]; nextPageToken: string }> }
 
 const TreeHarness = () => {
   const flow = useDeleteFlow({ model, view })
@@ -214,22 +214,32 @@ const TreeHarness = () => {
   )
 }
 
+const renderTree = ({ batchWrite, list }: TreeArgs) => (
+  <Router initialUrl="/orders">
+    <MetaContext.Provider value={treeMeta}>
+      <ApiProvider client={{ batchWrite, list } as unknown as Client}>
+        <ToastProvider>
+          <TreeHarness />
+        </ToastProvider>
+      </ApiProvider>
+    </MetaContext.Provider>
+  </Router>
+)
+
+const confirmTree = async (canvasElement: HTMLElement) => {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
+  const shown = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
+  await userEvent.click(await shown.findByRole('checkbox', { name: 'Select all' }))
+  await userEvent.click(shown.getByRole('button', { name: 'Delete 3 records' }))
+  return shown
+}
+
 export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
   args: {
-    remove: fn(async () => undefined),
+    batchWrite: fn(async () => ({ results: [] })),
     list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
   },
-  render: ({ remove, list }) => (
-    <Router initialUrl="/orders">
-      <MetaContext.Provider value={treeMeta}>
-        <ApiProvider client={{ remove, list } as unknown as Client}>
-          <ToastProvider>
-            <TreeHarness />
-          </ToastProvider>
-        </ApiProvider>
-      </MetaContext.Provider>
-    </Router>
-  ),
+  render: renderTree,
   play: async ({ canvasElement, args }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
     const shown = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
@@ -237,31 +247,33 @@ export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
     expect(args.list).toHaveBeenCalledWith('order_lines', expect.objectContaining({ filter: 'in(order_id, "o1")', fields: ['id', 'order_id'] }))
     await userEvent.click(shown.getByRole('checkbox', { name: 'Select all' }))
     await userEvent.click(shown.getByRole('button', { name: 'Delete 3 records' }))
-    await waitFor(() => expect(args.remove).toHaveBeenCalledTimes(3))
-    // The lines first, then the order itself
-    expect((args.remove as Mock<HarnessProps['remove']>).mock.calls.map(([resource, key]) => `${resource}/${key}`)).toEqual(['order_lines/l1', 'order_lines/l2', 'orders/o1'])
+    // One batch: the lines first, then the order itself, all in one transaction
+    expect(args.batchWrite).toHaveBeenCalledTimes(1)
+    expect(args.batchWrite).toHaveBeenCalledWith([
+      { op: 'delete', resource: 'order_lines', key: 'l1' },
+      { op: 'delete', resource: 'order_lines', key: 'l2' },
+      { op: 'delete', resource: 'orders', key: 'o1' },
+    ])
+    // Once it commits, every row shows its tick together
+    expect(await shown.findByRole('img', { name: 'Espresso beans deleted' })).toBeVisible()
+    expect(shown.getByRole('img', { name: 'Oat milk deleted' })).toBeVisible()
     expect(await within(canvasElement).findByText('SO-2026-000001 deleted')).toBeInTheDocument()
   },
 }
 
-// The user may not delete the second line, so the order stays: the dialog says so and to ask their administrator
-export const PermissionErrorsKeepTheRecord: StoryObj<TreeArgs> = {
+// The user may not delete the second line, so the server refuses the whole batch and nothing is deleted
+export const PermissionErrorsDeleteNothing: StoryObj<TreeArgs> = {
   args: {
-    remove: fn(async (resource: string, key: string) => {
-      if (key === 'l2') throw new ApiError({ type: 'urn:protobase:problem:access-denied', title: 'Forbidden', status: 403, detail: 'You may not delete this order line' })
-      if (resource === 'orders') throw new ApiError({ type: 'urn:protobase:problem:conflict', title: 'Conflict', status: 409, detail: 'Other records still point at this record' })
+    batchWrite: fn(async () => {
+      throw new ApiError({ type: 'urn:protobase:problem:access-denied', title: 'Forbidden', status: 403, detail: 'You may not delete order_lines', operation: 1 })
     }),
     list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
   },
-  render: DeleteWithTheRecordsPointingAtIt.render,
-  play: async ({ canvasElement, args }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
-    const choose = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
-    await userEvent.click(await choose.findByRole('checkbox', { name: 'Select all' }))
-    await userEvent.click(choose.getByRole('button', { name: 'Delete 3 records' }))
+  render: renderTree,
+  play: async ({ canvasElement }) => {
+    await confirmTree(canvasElement)
     const refused = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
     expect(refused.getByText('Some records could not be automatically deleted because of permission errors, so SO-2026-000001 was kept.')).toBeVisible()
-    expect(refused.getByText('The other records were deleted. Contact your administrator to delete the rest.')).toBeVisible()
-    expect(args.remove).toHaveBeenCalledTimes(3)
+    expect(refused.getByText('Nothing was deleted. Contact your administrator to delete these records.')).toBeVisible()
   },
 }

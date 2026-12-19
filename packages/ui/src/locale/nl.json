@@ -848,7 +848,8 @@
     "close": "Sluiten",
     "permissionErrors": "Sommige records konden door ontbrekende rechten niet automatisch verwijderd worden, dus {title} is behouden.",
     "deletedRecord": "{title} verwijderd",
-    "restDeleted": "De andere records zijn verwijderd. Neem contact op met je beheerder om de rest te verwijderen."
+    "nothingDeleted": "Er is niets verwijderd. Neem contact op met je beheerder om deze records te verwijderen.",
+    "tooMany": "Dit zou {count} records tegelijk verwijderen, meer dan de {limit} die één verwijdering aankan."
   },
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",
