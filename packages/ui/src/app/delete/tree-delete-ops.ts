@@ -1,8 +1,8 @@
 import type { BatchOp } from '@protobase/client'
 import type { TreeRecord } from './blocking-tree'
 
-/** The most operations one `:batchWrite` takes, as the server holds it to: a tree and its record past it go in no one batch. */
-export const batchLimit = 500
+/** The most operations one `:batchWrite` takes when `/meta` does not say: the server's default `maxBatchOperations`. */
+export const defaultBatchLimit = 1000
 
 /**
  * The deletes of one batch that removes the tree and then its record: the rounds' records in order, so none is

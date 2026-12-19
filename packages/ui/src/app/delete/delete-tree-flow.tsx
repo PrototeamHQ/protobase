@@ -7,7 +7,7 @@ import { fetchLabels } from '../../live/relation-labels'
 import { humanize } from '../../live/naming'
 import { useAdminMeta } from '../meta-gate'
 import { recordId, walkBlockingTree, type ListAll, type TreeRecord } from './blocking-tree'
-import { batchLimit, treeDeleteOps } from './tree-delete-ops'
+import { defaultBatchLimit, treeDeleteOps } from './tree-delete-ops'
 import { DeleteTreeDialog, type TreeStage } from './delete-tree-dialog'
 
 // The API's largest page, so a level of the tree takes as few requests as it can
@@ -37,7 +37,7 @@ export type DeleteTreeFlowProps = {
  * one batch with the record last, so all of them go or none; when the server refuses it, it says permission errors kept them.
  */
 export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refresh, onClose }: DeleteTreeFlowProps) => {
-  const { resources, views, deleteBlockers = {} } = useAdminMeta()
+  const { resources, views, deleteBlockers = {}, maxBatchOperations: batchLimit = defaultBatchLimit } = useAdminMeta()
   const clientFor = useResourceClients()
   const queryClient = useQueryClient()
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())

@@ -221,6 +221,7 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
 
 /**
  * `deleteBlockers`: by resource the caller may delete, what can keep its records from being deleted.
+ * `maxBatchOperations`: with `deleteBlockers`, how many operations one batch write takes.
  * `assistant`: the assistant backend, for a caller with the `admin` or `ai` role when the app has one.
  * `runtime`: the runtime updates endpoint, for a caller with the `admin` role when the app has one.
  * `appName`: the app's name, which ends the admin app's tab titles.
@@ -233,7 +234,7 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
  * `sources`: the other APIs whose resources the admin app draws for the caller.
  * `replica`: on a read replica, how its replication stands (see `ReplicaState`).
  */
-export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; dialogs?: DialogModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; deleteBlockers?: Record<string, DeleteBlockers>; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[]; calls?: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>; plugins?: PluginRef[]; sources?: SourceRef[]; replica?: ReplicaState }
+export type Meta = { appName: string; protobaseVersion?: string; appIcon?: string; resources: ResourceModel[]; views: ViewModel[]; pages?: PageModel[]; dialogs?: DialogModel[]; account?: PageModel; permissions?: Record<string, ResourcePermissions>; deleteBlockers?: Record<string, DeleteBlockers>; maxBatchOperations?: number; userMenu?: UserMenuModel; signIn?: SignInViewModel[]; bottomBar?: Omit<BottomBarModel, 'roles'>; assistant?: { url: string }; runtime?: { url: string }; errorReporting?: { dsn: string; environment?: string }; maps?: { style: string; layers?: MapLayerModel[] }; notifications?: { bell?: true; webPushKey?: string }; status?: true; calls?: true; relay?: { resources: string[]; calls?: string[] }; locale?: 'en' | 'nl'; texts?: AppTexts; files?: { trustedHosts: string[] }; documents?: Record<string, Array<{ name: string; type: string; extension: string; filename?: string }>>; plugins?: PluginRef[]; sources?: SourceRef[]; replica?: ReplicaState }
 
 /**
  * How the replication of a read replica stands: `streaming` while it keeps up with the primary, `behind` while it

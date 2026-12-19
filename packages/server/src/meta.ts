@@ -63,6 +63,8 @@ export type CallerMeta = {
   permissions: Record<string, ResourcePermissions>
   /** For the resources the caller may delete whose records foreign keys can keep from being deleted: what points at them. */
   deleteBlockers?: Record<string, DeleteBlockers>
+  /** With `deleteBlockers`: how many operations one batch write takes, so a delete knows up front whether its records fit. */
+  maxBatchOperations?: number
   /** The user menu with the resources the caller cannot see left out. */
   userMenu?: UserMenuModel
   /** For a visitor who is not signed in, the resources they cannot see whose view tells them what signing in gives. */
@@ -205,7 +207,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
         delete: resolved.operations.delete,
         conditional: (['create', 'update', 'delete'] as const).filter((op) => resolved.operations[op] && (resolved.recordChecks.includes(op) || resolved.rowFilter[op] !== undefined || (full.parents?.length ?? 0) > 0)),
       } satisfies ResourcePermissions])),
-      ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers }),
+      ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers, maxBatchOperations: deps.maxBatchOperations }),
       ...(signIn.length > 0 && { signIn }),
       ...(deps.userMenu && { userMenu: { items: deps.userMenu.items.filter(shown) } }),
       ...(bar && barItems.length > 0 && { bottomBar: { label: bar.label, items: barItems } }),

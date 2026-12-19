@@ -4,7 +4,7 @@
  * delete's ETag passes exactly as sent, so one left out stays left out. A create's or update's `fields`, what to give
  * back of its record, comes apart from the operation the REST batch runs.
  */
-import { maxOperations, type BatchOperation } from '../batch/schema'
+import type { BatchOperation } from '../batch/schema'
 import { echoFieldsOf } from './write-echo'
 
 export type WriteOperation = Extract<BatchOperation, { op: 'create' | 'update' | 'delete' }>
@@ -44,7 +44,7 @@ const problemOf = (value: unknown, index: number) => {
 }
 
 /** The operations to run, each with the fields to give back of its record, or why the batch is refused, naming the operation at fault. */
-export const batchOperationsOf = (args: Record<string, unknown>): { operations: WriteOperation[]; fields: string[][] } | { problem: string } => {
+export const batchOperationsOf = (args: Record<string, unknown>, maxOperations: number): { operations: WriteOperation[]; fields: string[][] } | { problem: string } => {
   const unknown = Object.keys(args).filter((name) => name !== 'operations')
   if (unknown.length > 0) return { problem: `The batch takes only "operations", not ${unknown.map((name) => JSON.stringify(name)).join(', ')}` }
   const operations = args.operations

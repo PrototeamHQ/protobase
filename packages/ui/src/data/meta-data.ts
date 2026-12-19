@@ -27,6 +27,8 @@ export type MetaData = {
   permissions: Record<string, ResourcePermissions>
   /** By resource the user may delete, what can keep its records from being deleted (see `useDeleteFlow`). */
   deleteBlockers?: Record<string, DeleteBlockers>
+  /** How many operations one batch write takes, sent with `deleteBlockers`: the most records one delete removes with the record. */
+  maxBatchOperations?: number
   userMenu?: UserMenuModel
   /** For a visitor, the resources they could use once signed in, by name, with what to tell them (see `SignInPrompt`). */
   signIn?: Record<string, SignInViewModel>

@@ -106,9 +106,9 @@ export const Deleted: Story = {
 }
 
 export const TooManyForOneDelete: Story = {
-  render: () => page(dialog({ stage: 'too-many', count: 693, limit: 500 })),
+  render: () => page(dialog({ stage: 'too-many', count: 1201, limit: 1000 })),
   play: async () => {
-    expect(within(await opened()).getByText('This would delete 693 records at once, more than the 500 one delete can hold.')).toBeVisible()
+    expect(within(await opened()).getByText('This would delete 1201 records at once, more than the 1000 one delete can hold.')).toBeVisible()
   },
 }
 

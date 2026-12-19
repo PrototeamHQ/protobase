@@ -45,6 +45,7 @@ const atOperation = (deps: Deps, error: unknown, index: number, operation: Batch
  * returns the results of the one that committed.
  */
 export const runBatch = async (deps: Deps, session: Session, operations: BatchOperation[], idempotency?: Idempotency): Promise<BatchResult[]> => {
+  if (operations.length > deps.maxBatchOperations) throw badRequest('invalid-parameter', `A batch takes at most ${deps.maxBatchOperations} operations, not ${operations.length}`)
   const refs = operations.flatMap((operation) => (operation.op === 'create' && operation.ref ? [operation.ref] : []))
   if (new Set(refs).size !== refs.length) throw badRequest('invalid-parameter', 'Each create may use a ref name once')
   const accesses = new Map<string, RequestAccess>()

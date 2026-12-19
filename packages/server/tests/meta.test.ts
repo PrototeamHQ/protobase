@@ -36,6 +36,8 @@ describe('GET /meta', () => {
     // companies.organization_id references organizations (id) with no `on delete`, so its rows refuse a delete
     const body = await (await app.request('/api/meta', { headers: as(1) })).json()
     expect(body.deleteBlockers).toEqual({ organizations: { pointing: [{ resource: 'companies', field: 'organizationId' }] } })
+    // With it, how many operations one batch write takes, so a delete knows up front whether its records fit
+    expect(body.maxBatchOperations).toBe(1000)
   })
 
   it('marks the key unseen when the caller cannot list the records pointing at it', async () => {

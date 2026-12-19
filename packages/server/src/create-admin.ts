@@ -135,6 +135,7 @@ import { checkViews } from './check-views'
 import { createErrorHandler } from './error-handler'
 import { checkLabelProblems } from './check-labels'
 import { defaultStatementTimeoutMs } from './statement-timeout'
+import { defaultMaxBatchOperations } from './batch/schema'
 import { errorReportingSettings } from './error-reporting/error-reporting-settings'
 import type { FilesOptions } from './files/options'
 import { fileRoutes } from './files/routes'
@@ -435,6 +436,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     basePath,
     systemPath,
     statementTimeoutMs: options.statementTimeoutMs ?? defaultStatementTimeoutMs,
+    maxBatchOperations: options.maxBatchOperations ?? defaultMaxBatchOperations,
     guard: createScanGuard(db, options.scanGuard),
     hooks: [...(options.writeHooks ?? []), ...served.hooks, ...(table ? [subscriptionWriteCheck(registry.entries.map((entry) => entry.model))] : []), ...(engine?.hooks ?? []), ...(fill ? [fillHook(() => deps, fill)] : [])],
     writeChecks: [...(table?.checkUrl ? [subscriptionUrlCheck(table.checkUrl)] : []), ...(engine?.writeChecks ?? [])],

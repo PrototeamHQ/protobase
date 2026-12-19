@@ -214,9 +214,9 @@ const TreeHarness = () => {
   )
 }
 
-const renderTree = ({ batchWrite, list }: TreeArgs) => (
+const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta) => (
   <Router initialUrl="/orders">
-    <MetaContext.Provider value={treeMeta}>
+    <MetaContext.Provider value={meta}>
       <ApiProvider client={{ batchWrite, list } as unknown as Client}>
         <ToastProvider>
           <TreeHarness />
@@ -239,7 +239,7 @@ export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
     batchWrite: fn(async () => ({ results: [] })),
     list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
   },
-  render: renderTree,
+  render: (args) => renderTree(args),
   play: async ({ canvasElement, args }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
     const shown = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
@@ -269,11 +269,27 @@ export const PermissionErrorsDeleteNothing: StoryObj<TreeArgs> = {
     }),
     list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
   },
-  render: renderTree,
+  render: (args) => renderTree(args),
   play: async ({ canvasElement }) => {
     await confirmTree(canvasElement)
     const refused = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
     expect(refused.getByText('Some records could not be automatically deleted because of permission errors, so SO-2026-000001 was kept.')).toBeVisible()
     expect(refused.getByText('Nothing was deleted. Contact your administrator to delete these records.')).toBeVisible()
+  },
+}
+
+// The server takes 2 operations a batch, so the two lines and the order fit in no one batch and nothing is offered
+export const MoreThanTheServerTakes: StoryObj<TreeArgs> = {
+  args: {
+    batchWrite: fn(async () => ({ results: [] })),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: (args) => renderTree(args, { ...treeMeta, maxBatchOperations: 2 }),
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
+    const shown = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
+    expect(shown.getByText('This would delete 3 records at once, more than the 2 one delete can hold.')).toBeVisible()
+    expect(shown.queryByRole('checkbox')).toBeNull()
+    expect(args.batchWrite).not.toHaveBeenCalled()
   },
 }

@@ -43,6 +43,8 @@ export type Deps = {
   /** Where the system endpoints live (`/meta`, `/openapi.json`, `/docs`): the parent of `basePath`, `/api` by default. */
   systemPath: string
   statementTimeoutMs: number
+  /** How many operations one batch write takes (`AdminOptions.maxBatchOperations`). */
+  maxBatchOperations: number
   guard: ScanGuard
   /** Run after every write, inside its transaction; one that names its resources runs only on theirs (`ScopedHook`). */
   hooks: readonly ScopedHook[]

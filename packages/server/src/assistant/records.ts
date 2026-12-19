@@ -2,7 +2,7 @@ import { encodeKey } from '@protobase/schema/internal'
 import { aggregate } from '../aggregate-groups'
 import { belongingFilter } from '../belongs-to'
 import { runBatch, type BatchResult } from '../batch/run-batch'
-import type { BatchOperation } from '../batch/schema'
+import { defaultMaxBatchOperations, type BatchOperation } from '../batch/schema'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
@@ -85,6 +85,8 @@ export type ToolRecords = {
    * a refusal names the failing operation (`extras.operation`, its index).
    */
   batch: (operations: BatchOperation[]) => Promise<BatchResult[]>
+  /** How many operations one `batch` takes (`AdminOptions.maxBatchOperations`). */
+  maxBatchOperations: number
 }
 
 // Filters passed as values are not limited by a URL's length, as in `:search`.
@@ -135,10 +137,11 @@ export const assistantRecords = (deps: Deps, session: Session): ToolRecords => {
     },
     softDeleteField: async (resource) => entryOf(resource).model.softDelete,
     batch: (operations) => runBatch(deps, session, operations),
+    maxBatchOperations: deps.maxBatchOperations,
   }
 }
 
 const withoutAdmin = () => Promise.reject(new Error('This assistant has no records: ToolContext.records works in the built-in assistant'))
 
 /** Records for a turn without an admin around it, such as in a backend of its own: every call fails. */
-export const noRecords: ToolRecords = { list: withoutAdmin, aggregate: withoutAdmin, get: withoutAdmin, create: withoutAdmin, update: withoutAdmin, delete: withoutAdmin, softDeleteField: withoutAdmin, batch: withoutAdmin }
+export const noRecords: ToolRecords = { list: withoutAdmin, aggregate: withoutAdmin, get: withoutAdmin, create: withoutAdmin, update: withoutAdmin, delete: withoutAdmin, softDeleteField: withoutAdmin, batch: withoutAdmin, maxBatchOperations: defaultMaxBatchOperations }

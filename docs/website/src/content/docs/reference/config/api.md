@@ -86,6 +86,17 @@ How long a query of an API request may run, in milliseconds; a query that runs l
 export default defineConfig({ statementTimeoutMs: 3000 })
 ```
 
+## maxBatchOperations
+
+- **Type:** `number`
+- **Default:** `1000`
+
+How many operations one [batch write](/reference/api/#batch-writes) takes; a larger batch answers `400` and writes nothing. The admin app deletes a record and the records pointing at it in one batch, so this is also the most records one such delete removes.
+
+```ts
+export default defineConfig({ maxBatchOperations: 2000 })
+```
+
 ## scanGuard
 
 - **Type:** `{ mode?: 'reject' | 'warn' | 'off' }`

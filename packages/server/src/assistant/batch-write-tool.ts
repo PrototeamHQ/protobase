@@ -86,7 +86,7 @@ export const batchWriteTool = (input: WriteRecordToolsInput = {}) =>
     parameters: { type: 'object', properties: { operations: operationsParameter(input) }, required: ['operations'] },
     annotations: writes,
     run: async (args, context) => {
-      const parsed = batchOperationsOf(args)
+      const parsed = batchOperationsOf(args, context.records.maxBatchOperations)
       if ('problem' in parsed) return refusal('invalid-argument', `${parsed.problem}; nothing was written.`)
       const { operations, fields } = parsed
       const outsideRefusal = outside(input, operations)

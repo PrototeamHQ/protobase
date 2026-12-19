@@ -260,7 +260,7 @@
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   },
-  "POST /api/v1:batchWrite > needs a token, keeps to 500 operations, and rejects malformed bodies": {
+  "POST /api/v1:batchWrite > needs a token, keeps to the 500 operations the app set, and rejects malformed bodies": {
     "(hooks)#0": [
       {"sql":"truncate guarded, tight_lines, lines, folders restart identity cascade;\n    insert into folders (organization_id, title) values (1, 'doc one');\n    insert into lines (folder_id, organization_id, position, body) values (1, 1, 1, 'a'), (1, 1, 2, 'b'), (1, 1, 3, 'c');\n    insert into tight_lines (folder_id, organization_id, position, body) values (1, 1, 1, 'a'), (1, 1, 2, 'b'), (1, 1, 3, 'c');\n    insert into guarded (folder_id, organization_id, position, body) values (1, 1, 1, 'a');","result":[{"command":"TRUNCATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
@@ -766,6 +766,11 @@
       {"sql":"insert into \"folders\" (\"title\", \"organization_id\") values ($1, $2) returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"title\" as \"title\", \"updated_at\" as \"updatedAt\", \"updated_at\"::text as \"__pb_etag\"","params":["bulk 498","1"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["organizationId",23],["title",25],["updatedAt",1184],["__pb_etag",25]],"rows":[["500","1","bulk 498","{{now:27: :-:+00}}","{{now:27: :-:+00}}"]]}},
       {"sql":"insert into \"folders\" (\"title\", \"organization_id\") values ($1, $2) returning \"id\" as \"id\", \"organization_id\" as \"organizationId\", \"title\" as \"title\", \"updated_at\" as \"updatedAt\", \"updated_at\"::text as \"__pb_etag\"","params":["bulk 499","1"],"result":{"command":"INSERT","rowCount":1,"columns":[["id",23],["organizationId",23],["title",25],["updatedAt",1184],["__pb_etag",25]],"rows":[["501","1","bulk 499","{{now:27: :-:+00}}","{{now:27: :-:+00}}"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "POST /api/v1:batchWrite > takes 1000 operations by default and refuses more": {
+    "(hooks)#0": [
+      {"sql":"truncate guarded, tight_lines, lines, folders restart identity cascade;\n    insert into folders (organization_id, title) values (1, 'doc one');\n    insert into lines (folder_id, organization_id, position, body) values (1, 1, 1, 'a'), (1, 1, 2, 'b'), (1, 1, 3, 'c');\n    insert into tight_lines (folder_id, organization_id, position, body) values (1, 1, 1, 'a'), (1, 1, 2, 'b'), (1, 1, 3, 'c');\n    insert into guarded (folder_id, organization_id, position, body) values (1, 1, 1, 'a');","result":[{"command":"TRUNCATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":3,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]}
     ]
   },
   "POST /api/v1:batchWrite > accepts the body as `operations` too": {
