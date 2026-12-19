@@ -1,15 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { anchoredTop, cardColumns, cardPlace, cardWidth, placeRow, recordRange } from './card-layout'
+import { anchoredTop, cardColumns, cardGridOf, cardGridStyle, cardPlace, cardWidth, placeRow, recordRange } from './card-layout'
 
 describe('card layout', () => {
   it('fits as many 15rem cards with their gaps as the width holds, at least one', () => {
-    expect(cardColumns(0)).toBe(1)
-    expect(cardColumns(239)).toBe(1)
-    expect(cardColumns(491)).toBe(1)
-    expect(cardColumns(492)).toBe(2)
-    expect(cardColumns(995)).toBe(3)
-    expect(cardColumns(996)).toBe(4)
-    expect(cardWidth(996, 4)).toBe(240)
+    const grid = cardGridOf({})
+    expect(cardColumns(0, grid)).toBe(1)
+    expect(cardColumns(239, grid)).toBe(1)
+    expect(cardColumns(491, grid)).toBe(1)
+    expect(cardColumns(492, grid)).toBe(2)
+    expect(cardColumns(995, grid)).toBe(3)
+    expect(cardColumns(996, grid)).toBe(4)
+    expect(cardWidth(996, 4, grid.gap)).toBe(240)
+  })
+
+  it("fits cards of a display's own least width and gap", () => {
+    const grid = cardGridOf({ minWidth: 320, gap: 24 })
+    expect(grid).toEqual({ minWidth: 320, gap: 24 })
+    expect(cardColumns(663, grid)).toBe(1)
+    expect(cardColumns(664, grid)).toBe(2)
+    expect(cardWidth(664, 2, grid.gap)).toBe(320)
+    expect(cardColumns(1000, cardGridOf({ gap: 0 }))).toBe(4)
+  })
+
+  it('draws the grid in rem', () => {
+    expect(cardGridStyle(cardGridOf({}))).toEqual({ gridTemplateColumns: 'repeat(auto-fill, minmax(15rem, 1fr))', gap: '0.75rem' })
+    expect(cardGridStyle(cardGridOf({ minWidth: 320, gap: 0 }))).toEqual({ gridTemplateColumns: 'repeat(auto-fill, minmax(20rem, 1fr))', gap: '0rem' })
   })
 
   it('turns card rows into the records they hold, the last row cut at the total', () => {

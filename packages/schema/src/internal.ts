@@ -12,6 +12,7 @@ export { workflowTypesPath, type WorkflowCacheAdvice, type WorkflowTypeEntry, ty
 export { runnerRegistrationParam, runnerRegistrationPath, runnerRegistrationRoute, type RunnerRegistration } from './workflows/runner-registration-path'
 export { workflowRunParam, workflowRunsPath, workflowRunTraceRoute, workflowRunTracePath, workflowTraceAfterParam, workflowTraceRevisionParam, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTraceStep } from './workflows/workflow-trace-path'
 export { workflowTraceRevision } from './workflows/workflow-trace-revision'
+export { cardGapRange, cardGridErrors, cardMinWidthRange } from './card-grid'
 export { boardErrors, datesErrors, cardPhotoLimit, displayFields, tableDisplay } from './view-displays'
 export { fieldRefsIn, isFieldRef, markFieldRefs, unmarkFieldRefs } from './field-ref'
 export { pruneByShape, shapes, type PropShapes, type RefShape } from './ref-shape'

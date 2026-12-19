@@ -180,6 +180,12 @@ describe('pruneView', () => {
     expect(pruneView(flagged, hidden.repairs!, hidden).list?.displays).toEqual([{ kind: 'cards', name: 'cards', flags: ['urgent'] }])
   })
 
+  it("keeps a cards display's grid sizes", () => {
+    const sized = view<typeof repairs>('repairs').list((r, d) => ({ columns: [r.number], displays: [d.cards({ title: r.number }, { minWidth: 320, gap: 24 })] })).toModel(repairs.toModel())
+    const hidden = without({})
+    expect(pruneView(sized, hidden.repairs!, hidden).list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'number', minWidth: 320, gap: 24 }])
+  })
+
   it("leaves out a card's amount and footer fields the caller cannot read", () => {
     const footed = view<typeof repairs>('repairs').list((r, d) => ({ columns: [r.number], displays: [d.cards({ amount: [r.costPrice, r.number], footer: [r.status, r.insured] })] })).toModel(repairs.toModel())
     const hidden = without({ repairs: ['costPrice', 'insured'] })

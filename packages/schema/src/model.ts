@@ -528,6 +528,10 @@ export type ListDisplayModel =
       photos?: CardPhotosModel
       /** The button in the card's top right corner that saves the record to the user's own list, such as favorites. */
       favorite?: CardFavoriteModel
+      /** The narrowest a card gets in the grid before a row holds one card fewer, in pixels; 240 when omitted. */
+      minWidth?: number
+      /** The space between cards, across and down, in pixels; 12 when omitted. */
+      gap?: number
     }
   | {
       /** A map of the records at their position. */

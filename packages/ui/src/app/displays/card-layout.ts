@@ -1,13 +1,21 @@
-/** The gap between cards, across and down, in pixels. */
-export const cardGap = 12
+import type { CSSProperties } from 'react'
+import type { CardGridModel } from '@protobase/schema'
 
-/** The narrowest a card gets before a row holds one card fewer (15rem). */
-export const minCardWidth = 240
+/** How a grid of cards is spaced, in pixels: the narrowest a card gets before a row holds one card fewer, and the gap between cards, across and down. */
+export type CardGrid = { minWidth: number; gap: number }
 
-/** How many cards fit across `width`, as a grid of `repeat(auto-fill, minmax(15rem, 1fr))` would place them. */
-export const cardColumns = (width: number) => Math.max(1, Math.floor((width + cardGap) / (minCardWidth + cardGap)))
+/** A cards display's grid, its defaults filled in: cards of at least 240px (15rem) with gaps of 12px. */
+export const cardGridOf = ({ minWidth, gap }: CardGridModel): CardGrid => ({ minWidth: minWidth ?? 240, gap: gap ?? 12 })
 
-export const cardWidth = (width: number, columns: number) => Math.max(0, (width - (columns - 1) * cardGap) / columns)
+const rem = (pixels: number) => `${pixels / 16}rem`
+
+/** The grid's CSS, `repeat(auto-fill, minmax(<minWidth>, 1fr))` with its gap, in rem so it grows with the root size. */
+export const cardGridStyle = ({ minWidth, gap }: CardGrid): CSSProperties => ({ gridTemplateColumns: `repeat(auto-fill, minmax(${rem(minWidth)}, 1fr))`, gap: rem(gap) })
+
+/** How many cards fit across `width`, as `cardGridStyle` places them. */
+export const cardColumns = (width: number, { minWidth, gap }: CardGrid) => Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
+
+export const cardWidth = (width: number, columns: number, gap: number) => Math.max(0, (width - (columns - 1) * gap) / columns)
 
 /** The records the card rows `first` to `last` hold, as a first and last record index. */
 export const recordRange = (first: number, last: number, columns: number, total: number) => ({

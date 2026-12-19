@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Action, Card, ConnectedAccounts, ConnectedApps, DeleteAccount, Devices, Field, Grid, Link, ModalForm, Page, Passkeys, Password, Profile, Progress, RecordCard, RecordCards, Show, Stat, Table, TwoFactor } from './blocks'
+import { Action, Card, ConnectedAccounts, ConnectedApps, DeleteAccount, Devices, Field, Grid, Link, ModalForm, Page, Passkeys, Password, Profile, Progress, RecordCard, RecordCards, RecordRow, Show, Stat, Table, TwoFactor } from './blocks'
 import { component } from './component'
 import { isPageDefinition, page } from './page'
 import { billing } from './testing/billing'
@@ -62,6 +62,23 @@ describe('page', () => {
     expect(problems(wrong)).toEqual([
       '<Page> › <RecordCards resource="listings">: "layout" must be stack, carousel',
       '<Page> › <RecordCards resource="listings">: "cardWidth" must be 1/4, 1/3, 1/2, 2/3',
+    ])
+  })
+
+  it('spaces the cards of a RecordRow and RecordCards by whole pixels within range', () => {
+    expect(problems(Page({ title: 'x', children: [RecordRow({ resource: 'listings', minWidth: 320, gap: 0 }), RecordCards({ resource: 'listings', layout: 'carousel', minWidth: 120, gap: 48 })] }))).toEqual([])
+    const wrong: LayoutNode = {
+      type: 'Page',
+      props: { title: 'x' },
+      children: [
+        { type: 'RecordRow', props: { resource: 'listings', minWidth: 641, gap: 1.5 }, children: [] },
+        { type: 'RecordCards', props: { resource: 'listings', gap: '12px' }, children: [] },
+      ],
+    }
+    expect(problems(wrong)).toEqual([
+      '<Page> › <RecordRow resource="listings">: "minWidth" must be a whole number of pixels from 120 to 640',
+      '<Page> › <RecordRow resource="listings">: "gap" must be a whole number of pixels from 0 to 48',
+      '<Page> › <RecordCards resource="listings">: "gap" must be a whole number of pixels from 0 to 48',
     ])
   })
 

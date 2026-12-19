@@ -299,6 +299,16 @@ describe('view builder', () => {
     expect(model.list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'title', favorite: { resource: 'saved_articles', field: 'article_id', label: 'Save' } }])
   })
 
+  it("sizes a cards display's grid, and refuses a size out of range", () => {
+    const cards = (o: { minWidth?: number; gap?: number }) => () => view<typeof article>('article').list((r, d) => ({ columns: [r.title], displays: [d.cards({ title: r.title }, o)] })).toModel(article.toModel())
+    expect(cards({ minWidth: 320, gap: 0 })().list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'title', minWidth: 320, gap: 0 }])
+    expect(cards({})().list?.displays).toEqual([{ kind: 'cards', name: 'cards', title: 'title' }])
+    expect(cards({ minWidth: 100 })).toThrow('display "cards": minWidth 100 is not a whole number of pixels from 120 to 640')
+    expect(cards({ minWidth: 240.5 })).toThrow('display "cards": minWidth 240.5 is not a whole number of pixels from 120 to 640')
+    expect(cards({ gap: 49 })).toThrow('display "cards": gap 49 is not a whole number of pixels from 0 to 48')
+    expect(cards({ gap: -1 })).toThrow('display "cards": gap -1 is not a whole number of pixels from 0 to 48')
+  })
+
   it('lists the records a relation points at, and refuses a field that is no relation', () => {
     const saved = resource('saved_articles')
       .table('saved_articles')

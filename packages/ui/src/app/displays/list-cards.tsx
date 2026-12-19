@@ -4,6 +4,7 @@ import type { RowSource } from '../../data-grid'
 import { humanize } from '../../live/naming'
 import { Skeleton } from '../../primitives/skeleton'
 import { ErrorBanner } from '../error-banner'
+import { cardGridOf, cardGridStyle } from './card-layout'
 import { displayRow } from './list-displays'
 import { RecordCard } from './record-card'
 import { VirtualCards } from './virtual-cards'
@@ -20,8 +21,6 @@ export type CardsList = {
 
 type ListCardsProps = { model: ResourceModel; view: ViewModel | undefined; display: Extract<ListDisplayModel, { kind: 'cards' }>; list: CardsList; empty?: ReactNode }
 
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3'
-
 // A built-in card is at least its padding and title, under a 4:3 picture when it shows one
 const pictureHeight = (width: number) => width * 0.75
 const plainHeight = 44
@@ -32,9 +31,10 @@ const plainHeight = 44
  */
 export const ListCards = ({ model, view, display, list, empty }: ListCardsProps) => {
   const plural = view?.names?.plural ?? humanize(model.name)
+  const grid = cardGridOf(display)
   const pictured = display.card === undefined && (display.image !== undefined || display.photos !== undefined)
   if (list.isLoading) {
-    return <div aria-busy className={`min-h-0 flex-1 overflow-hidden ${grid}`}>{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-24" />)}</div>
+    return <div aria-busy className="grid min-h-0 flex-1 overflow-hidden" style={cardGridStyle(grid)}>{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-24" />)}</div>
   }
   if (list.error) return <ErrorBanner title={text('couldNotLoadRows')} error={list.error} />
   if (!list.source || list.source.total === 0) return empty ?? <p className="py-8 text-center text-muted-foreground">{text('noneMatch', { plural: plural.toLowerCase() })}</p>
@@ -42,6 +42,7 @@ export const ListCards = ({ model, view, display, list, empty }: ListCardsProps)
     <VirtualCards
       source={list.source}
       label={plural}
+      grid={grid}
       initialIndex={list.initialIndex}
       onScrollIndex={list.onScrollIndex}
       minHeight={(width) => (pictured ? pictureHeight(width) : 0) + plainHeight}

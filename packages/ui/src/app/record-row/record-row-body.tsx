@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
-import type { FilterExpr, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
+import type { CardGridModel, FilterExpr, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
+import { snapRem } from '../../primitives/snap-row-width'
 import { useIsXs } from '../../lib/use-media-query'
 import { humanize } from '../../live/naming'
 import { useLiveRows } from '../../live/use-live-rows'
@@ -14,6 +15,7 @@ import { useFilterChips } from '../searches/use-filter-chips'
 import { AppLink } from '../use-app-address'
 import { RecordRow } from './record-row'
 import { recordRowRead } from './record-row-read'
+import { rowCardsOf, type RowCards } from './row-window'
 import { formatTag } from '../../locale/active-locale'
 import { text } from './messages'
 
@@ -29,6 +31,8 @@ export type RecordRowBodyProps = {
   display?: string
   /** How many records it shows at most; every one that matches when omitted. */
   limit?: number
+  /** Each card's width (`minWidth`) and the gap between cards, in pixels; the display's when omitted. */
+  cards?: CardGridModel
   /** Whether it shows what the filter filters on, as chips. */
   chips?: boolean
   empty?: string
@@ -49,11 +53,11 @@ const rowDisplay = (view: ViewModel | undefined, name: string | undefined): Card
   return cards.find((display) => display.name === name) ?? cards[0] ?? { kind: 'cards', name: 'cards' }
 }
 
-// Three cards' worth, each as wide as a card (`rowCardWidth`)
-const Loading = () => (
-  <div className="flex gap-3 overflow-hidden">
+// Three cards' worth, each as wide as a card
+const Loading = ({ cards }: { cards: RowCards }) => (
+  <div className="flex overflow-hidden" style={{ gap: snapRem(cards.gap) }}>
     {Array.from({ length: 3 }, (_, index) => (
-      <Skeleton key={index} className="h-24 w-64 shrink-0" />
+      <Skeleton key={index} className="h-24 shrink-0" style={{ width: `${cards.width}px` }} />
     ))}
   </div>
 )
@@ -62,10 +66,11 @@ const Loading = () => (
  * What a filter finds, in a card's body: its filters as chips, how many records match, the records in a row of their
  * list's cards that scrolls sideways (`RecordRow`), and "View all", which opens the list with the filter.
  */
-export const RecordRowBody = ({ model, view, filter, sort = '', display: named, limit, chips: showChips = true, empty, note, isNew, viewAll, scope, list }: RecordRowBodyProps) => {
+export const RecordRowBody = ({ model, view, filter, sort = '', display: named, limit, cards: own = {}, chips: showChips = true, empty, note, isNew, viewAll, scope, list }: RecordRowBodyProps) => {
   const { resources, views } = useAdminMeta()
   const xs = useIsXs()
   const display = rowDisplay(view, named)
+  const cards = rowCardsOf(own, display)
   const read = useMemo(() => recordRowRead(model, view, { filter, sort, scope }), [model, view, filter, sort, scope])
   const { orderBy } = read
   const rows = useLiveRows({ resources, views, model, ...read })
@@ -87,13 +92,13 @@ export const RecordRowBody = ({ model, view, filter, sort = '', display: named, 
         </div>
       ) : null}
       {rows.isLoading ? (
-        <Loading />
+        <Loading cards={cards} />
       ) : rows.error ? (
         <ErrorBanner title={text('couldNotLoad')} error={rows.error} />
       ) : !source || source.total === 0 ? (
         <p className="text-muted-foreground">{empty ?? text('noneMatch', { plural: plural.toLowerCase() })}</p>
       ) : (
-        <RecordRow model={model} view={view} display={display} source={source} label={plural} isNew={isNew} />
+        <RecordRow model={model} view={view} display={display} source={source} label={plural} cards={cards} isNew={isNew} />
       )}
       <AppLink
         to={viewAllAddress(model, view, xs, { filter, orderBy, display: display.name, savedSearch: viewAll?.savedSearch, resource: list })}

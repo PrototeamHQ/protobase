@@ -148,7 +148,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (model && node.props.button !== undefined) problems.push(...rowButtonErrors(node.props.button, model, { models, pages, createPages }).map((error) => `button: ${error}`))
       break
     case 'RecordCards':
-      if (node.props.cardWidth !== undefined && node.props.layout !== 'carousel') problems.push(`"cardWidth" sizes the cards of a carousel; set layout to 'carousel' or leave it out`)
+      for (const prop of ['cardWidth', 'minWidth']) {
+        if (node.props[prop] !== undefined && node.props.layout !== 'carousel') problems.push(`"${prop}" sizes the cards of a carousel; set layout to 'carousel' or leave it out`)
+      }
       for (const name of (node.props.fields as string[] | undefined) ?? []) {
         const resolved = own === undefined ? undefined : resolveFieldPath(models, own, name)
         if (resolved && !resolved.ok) problems.push(resolved.message)

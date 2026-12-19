@@ -112,6 +112,8 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             card: s.data,
             photos: s.map<CardPhotosModel>((photos) => (cardPhotosErrors(photos, resource, models).length === 0 ? photos : undefined)),
             favorite: s.map<CardFavoriteModel>((favorite) => (prompted.has(favorite.resource) || cardFavoriteErrors(favorite, resource, models).length === 0 ? favorite : undefined)),
+            minWidth: s.data,
+            gap: s.data,
           }),
           map: s.object<Of<ListDisplayModel, 'map'>>(
             {

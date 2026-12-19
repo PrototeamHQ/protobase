@@ -1,12 +1,12 @@
 import type { BlockReads, ComponentReads, LayoutValue } from './node'
 import { isLayoutNode } from './node'
-import { wholePlaceholder } from '@protobase/schema/internal'
+import { cardGapRange, cardGridErrors, cardMinWidthRange, wholePlaceholder } from '@protobase/schema/internal'
 import { isDiffNotes } from './diff-notes'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -42,7 +42,7 @@ const specs: Record<string, BlockSpec> = {
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
   CardRow: { children: true, props: { ...data, ...heading, limit: optional('integer'), empty: optional('shown'), span: optional('span') }, reads },
-  RecordRow: { children: false, props: { ...data, ...heading, limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span') }, reads },
+  RecordRow: { children: false, props: { ...data, ...heading, limit: optional('integer'), display: optional('text'), minWidth: optional('cardMinWidth'), gap: optional('cardGap'), empty: optional('shown'), span: optional('span') }, reads },
   RecordCards: {
     children: false,
     reads: { ...reads, fields: 'fields' },
@@ -51,6 +51,8 @@ const specs: Record<string, BlockSpec> = {
       ...heading,
       layout: optional('cardsLayout'),
       cardWidth: optional('cardWidth'),
+      minWidth: optional('cardMinWidth'),
+      gap: optional('cardGap'),
       fields: optional('texts'),
       cardActions: optional('texts'),
       limit: optional('integer'),
@@ -274,6 +276,8 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   range: oneOf(ranges),
   cardsLayout: oneOf(cardsLayouts),
   cardWidth: oneOf(cardWidths),
+  cardMinWidth: [(value) => typeof value === 'number' && cardGridErrors({ minWidth: value }).length === 0, `a whole number of pixels from ${cardMinWidthRange.min} to ${cardMinWidthRange.max}`],
+  cardGap: [(value) => typeof value === 'number' && cardGridErrors({ gap: value }).length === 0, `a whole number of pixels from ${cardGapRange.min} to ${cardGapRange.max}`],
   pageWidth: oneOf(pageWidths),
   textAs: oneOf(textTags),
   address: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.kind === 'string', "an address, such as { kind: 'list', resource: 'orders' }"],

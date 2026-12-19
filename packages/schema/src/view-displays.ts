@@ -1,3 +1,4 @@
+import { cardGridErrors, type CardGridModel } from './card-grid'
 import { fieldRefsIn, markFieldRefs } from './field-ref'
 import type { BoardDragModel, CardFavoriteModel, CardPhotosModel, JsonValue, ListDisplayModel, ListDragModel, RelatedColumnModel, ResourceModel } from './model'
 import type { Ref } from './refs'
@@ -46,11 +47,14 @@ export const displays = {
    * its own `image`, ten pictures at most; they come with the list's records, so its dots mark the one shown from the
    * start. A list's cards displays name the same `photos`. With `favorite`, a heart in the card's top right corner saves
    * the record to the signed-in user's own records of another resource, such as favorites, and takes it off again; a
-   * visitor who is not signed in is told why to sign in. Named `cards` unless `name` says otherwise.
+   * visitor who is not signed in is told why to sign in. `minWidth` is the narrowest a card gets in the grid before a row
+   * holds one card fewer (240 by default), and how wide each card is in a row that scrolls sideways (256 by default);
+   * `gap` is the space between cards (12 by default); both in whole pixels, checked as the config loads. Named `cards`
+   * unless `name` says otherwise.
    */
   cards: (
     fields: { image?: Ref; title?: Ref; subtitle?: Ref; amount?: Ref[]; badge?: Ref; code?: Ref; meta?: Ref[]; footer?: Ref[]; flags?: Ref[]; dots?: ListColumn[] },
-    o: Naming & { card?: ComponentRef<never>; photos?: CardPhotosModel; favorite?: CardFavoriteModel } = {},
+    o: Naming & CardGridModel & { card?: ComponentRef<never>; photos?: CardPhotosModel; favorite?: CardFavoriteModel } = {},
   ): ListDisplayModel => ({
     kind: 'cards',
     name: o.name ?? 'cards',
@@ -68,6 +72,8 @@ export const displays = {
     ...(o.card && { card: customComponent(o.card, 'd.cards card') }),
     ...(o.photos && { photos: { ...o.photos } }),
     ...(o.favorite && { favorite: { ...o.favorite } }),
+    ...(o.minWidth !== undefined && { minWidth: o.minWidth }),
+    ...(o.gap !== undefined && { gap: o.gap }),
   }),
   /**
    * A map of the records at their `latitude` and `longitude`, filterable fields in decimal degrees, drawn with the app's
@@ -190,6 +196,7 @@ export const displayErrors = (list: { displays?: ListDisplayModel[]; default?: s
         ? (display.dots ?? []).filter((name) => !list.relatedColumns?.some((column) => column.name === name)).map((name) => `display "${display.name}" shows dots of "${name}", which is not a related column of the list`)
         : [],
     ),
+    ...(list.displays ?? []).flatMap((display) => (display.kind === 'cards' ? cardGridErrors(display).map((error) => `display "${display.name}": ${error}`) : [])),
     ...(list.displays ?? []).flatMap((display) => (display.kind === 'map' ? approximateErrors(display).map((error) => `display "${display.name}": ${error}`) : [])),
     ...(list.default === undefined || list.default === tableDisplay || names.includes(list.default) ? [] : [`default "${list.default}" is not one of the displays (${[tableDisplay, ...names].join(', ')})`]),
   ]
