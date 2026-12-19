@@ -20,8 +20,22 @@ export type FormChoice = { id: string | number; name: string }
  */
 type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean; defaultValue?: string | number }
 
-/** A line of text; `type` `email` takes one email address, `number` a number, `date` a date as `YYYY-MM-DD`. */
-export type InputProps = InputBase & { type?: 'text' | 'email' | 'number' | 'date' }
+/**
+ * A line of text; `type` `email` takes one email address, `number` a number, `date` a date as `YYYY-MM-DD`, and
+ * `secret` a secret, such as an API key, masked and never offered to save or fill. A secret's value goes only to the
+ * calls of its own dialog's button: no text, condition, function read, later step or go step reads it, and it takes no
+ * `defaultValue`.
+ */
+export type InputProps = InputBase & { type?: 'text' | 'email' | 'number' | 'date' | 'secret' }
+
+/** The names of a tree's secret inputs, whose values only the calls of its dialog's button get. */
+export const secretInputNames = (tree: LayoutNode) => {
+  const names: string[] = []
+  walkTree(tree, (node) => {
+    if (!node.custom && node.type === 'Input' && node.props.type === 'secret' && typeof node.props.name === 'string') names.push(node.props.name)
+  })
+  return names
+}
 
 /** Whether `value` is a day of the calendar written as `YYYY-MM-DD`, as a `date` input takes it. */
 export const isDateText = (value: string) => {

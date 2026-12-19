@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { fillProps, type LayoutNode, type ReadPlan } from '@protobase/layout'
+import { fillProps, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
 import { ResponsiveDialog } from '../../primitives/responsive-dialog'
@@ -15,7 +15,7 @@ import { RenderNode } from '../pages/render-node'
 import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
-import { FlowFormProvider, useFlowForm } from './flow-form'
+import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
 import { flowParts, type CallStep, type FlowAnswers } from './flow-steps'
 
 type FlowDialogProps = {
@@ -94,7 +94,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (called) => {
               if (!open.current) return
               if (last) return onDone()
-              setAnswers(called)
+              // A secret went to this button's calls alone: the later steps never hold it
+              setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
               setIndex(index + 1)
             },
             (error: unknown) => {

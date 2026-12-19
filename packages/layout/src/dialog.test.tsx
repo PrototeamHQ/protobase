@@ -7,6 +7,7 @@ import { Text } from './elements'
 import { Errors, FunctionData, Input, Segmented, Select } from './form-inputs'
 import { page } from './page'
 import { scopeValue } from './scope-values'
+import type { LayoutChildren } from './node'
 import { Trans } from './translations'
 import { models, restricted } from './testing/models'
 
@@ -37,6 +38,15 @@ const send = dialog(
 ).toModel()
 
 describe('dialog()', () => {
+  it('refuses a secret input with a default, or whose value the dialog shows or reads', () => {
+    const secret = (children: LayoutChildren) => () => dialog('set_key', <Dialog title="Set the key"><Input name="value" type="secret" label="Value" />{children}</Dialog>)
+    expect(secret(<Text>Typed, kept from view.</Text>)).not.toThrow()
+    expect(secret(<Text>{'You typed {{@form.value}}'}</Text>)).toThrow('@form.value reads the secret input "value", whose value only the calls of the dialog\'s button get')
+    expect(secret(<Show when="@form.value = 'x'"><Text>Same</Text></Show>)).toThrow('@form.value reads the secret input "value"')
+    expect(secret(<FunctionData name="check" function="check-key" query={{ key: '{{@form.value}}' }} />)).toThrow('@form.value reads the secret input "value"')
+    expect(() => dialog('set_key', <Dialog title="Set the key"><Input name="value" type="secret" label="Value" defaultValue="abc" /></Dialog>)).toThrow('the secret input "value" takes no defaultValue')
+  })
+
   it('keeps the tree as data', () => {
     expect(send.name).toBe('send_invoice')
     expect(send.tree.type).toBe('Dialog')

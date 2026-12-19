@@ -71,7 +71,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 
 | Input | Asks for |
 | --- | --- |
-| `<Input name label type?>` | A line of text, or with `type` `email` one email address, `number` a number, or `date` a date typed as `YYYY-MM-DD`, as a date field's editor takes it, such as `defaultValue="{{due_on}}"` from the record or a date a function read answers. |
+| `<Input name label type?>` | A line of text, or with `type` `email` one email address, `number` a number, or `date` a date typed as `YYYY-MM-DD`, as a date field's editor takes it, such as `defaultValue="{{due_on}}"` from the record or a date a function read answers. With `type` `secret`, a secret such as an API key, [kept to its call](#secrets). |
 | `<Select name label choices value? emptyText?>` | One of `choices`. |
 | `<Segmented name label choices>` | One of a few `choices`, side by side. |
 | `<TypedConfirm name label value>` | The text `value`, typed, such as `value="{{name}}"` for the name of what the flow deletes: the flow goes on only once what is typed is that text, spaces around it aside. |
@@ -92,6 +92,10 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
   <Checklist name="checked" label="I understand" choices={['Its data goes too', 'Its address is freed']} all />
 </Dialog>
 ```
+
+### Secrets
+
+`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's button, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty.
 
 ### Choices from a function
 
