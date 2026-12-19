@@ -4,8 +4,9 @@ import { isCurrent, periodText } from './period-text'
 
 const at = (wall: string) => Date.parse(`${wall}Z`)
 const now = at('2026-11-12T15:30:00')
-// ICU puts thin spaces around a range's dash; written here as plain ones
-const plain = (period: string) => period.replace(/[\u2009\u202f]/g, ' ')
+// The space around a range's dash changes with the ICU data (CLDR 48 puts thin spaces around en-GB's "24 – 30 Aug",
+// CLDR 47 none), so it is written here as one plain space on each side
+const plain = (period: string) => period.replace(/\s*–\s*/g, ' – ')
 
 afterEach(() => setAppLocale(undefined))
 
@@ -44,7 +45,7 @@ describe('periodText', () => {
 
   it('writes the period in the app locale', () => {
     setAppLocale('nl')
-    expect(plain(periodText(at('2026-08-24T00:00:00'), 'week', now))).toBe('24–30 aug 2026')
+    expect(plain(periodText(at('2026-08-24T00:00:00'), 'week', now))).toBe('24 – 30 aug 2026')
     expect(periodText(at('2026-11-09T00:00:00'), 'week', now)).toBe('9 nov tot vandaag')
   })
 })
