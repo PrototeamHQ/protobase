@@ -225,7 +225,7 @@ export default defineConfig({
           name: 'unit',
           include: unit,
           exclude: [...configDefaults.exclude, ...mocking, ...snapshotIsolated],
-          setupFiles: ['test-support/no-database.setup.ts', 'packages/ui/src/locale/all-texts.setup.ts'],
+          setupFiles: ['test-support/bun-runtime.setup.ts', 'test-support/no-database.setup.ts', 'packages/ui/src/locale/all-texts.setup.ts'],
           isolate: false,
         },
       },
@@ -234,7 +234,7 @@ export default defineConfig({
         test: {
           name: 'unit-isolated',
           include: mocking,
-          setupFiles: ['test-support/no-database.setup.ts', 'packages/ui/src/locale/all-texts.setup.ts'],
+          setupFiles: ['test-support/bun-runtime.setup.ts', 'test-support/no-database.setup.ts', 'packages/ui/src/locale/all-texts.setup.ts'],
         },
       },
       snapshotProject('snapshot', databaseTests, snapshotIsolated, false),

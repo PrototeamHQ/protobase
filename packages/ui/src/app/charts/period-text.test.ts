@@ -6,19 +6,17 @@ const at = (wall: string) => Date.parse(`${wall}Z`)
 const now = at('2026-11-12T15:30:00')
 // ICU puts thin spaces around a range's dash; written here as plain ones
 const plain = (period: string) => period.replace(/[\u2009\u202f]/g, ' ')
-// en-GB writes a range inside one month with spaces around the dash in CLDR 48 (Node 24, Bun) and without in CLDR 47
-// (Node 22), so these list both spellings
 
 afterEach(() => setAppLocale(undefined))
 
 describe('periodText', () => {
   it('names a past week from its first to its last day', () => {
-    expect(['24 – 30 Aug 2026', '24–30 Aug 2026']).toContain(plain(periodText(at('2026-08-24T00:00:00'), 'week', now)))
+    expect(plain(periodText(at('2026-08-24T00:00:00'), 'week', now))).toBe('24 – 30 Aug 2026')
     expect(plain(periodText(at('2026-08-31T00:00:00'), 'week', now))).toBe('31 Aug – 6 Sept 2026')
   })
 
   it('names a past month from its first to its last day', () => {
-    expect(['1 – 28 Feb 2026', '1–28 Feb 2026']).toContain(plain(periodText(at('2026-02-01T00:00:00'), 'month', now)))
+    expect(plain(periodText(at('2026-02-01T00:00:00'), 'month', now))).toBe('1 – 28 Feb 2026')
   })
 
   it('names the running week or month up to today', () => {
