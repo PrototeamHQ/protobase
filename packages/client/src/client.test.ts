@@ -364,6 +364,26 @@ describe('errors', () => {
     expect(error.status).toBe(502)
     expect(error.slug).toBe('unknown')
   })
+
+  it("reads a function's 422 that names its inputs' messages, each under the field it names", async () => {
+    const { fetch } = fakeFetch(() => json({ errors: { pin: 'Wrong PIN', phone: 'Unknown number' } }, { status: 422, statusText: 'Unprocessable Content' }))
+    const error = (await createClient({ fetch }).invoke('verify-caller', { body: {} }).catch((e: unknown) => e)) as ApiError
+    expect(error.slug).toBe('invalid-input')
+    expect(error.errors).toEqual([
+      { field: 'pin', message: 'Wrong PIN' },
+      { field: 'phone', message: 'Unknown number' },
+    ])
+    expect(error.message).toBe('Wrong PIN; Unknown number')
+  })
+
+  it('wraps a 422 whose errors are no messages by field, or another status with such a body, as any other answer', async () => {
+    for (const [body, status] of [[{ errors: ['Wrong PIN'] }, 422], [{ errors: { pin: 3 } }, 422], [{ errors: {} }, 422], [{ errors: { pin: 'Wrong PIN' } }, 400]] as const) {
+      const { fetch } = fakeFetch(() => json(body, { status }))
+      const error = (await createClient({ fetch }).invoke('verify-caller', { body: {} }).catch((e: unknown) => e)) as ApiError
+      expect(error.slug).toBe('unknown')
+      expect(error.errors).toEqual([])
+    }
+  })
 })
 
 describe('functionSocketUrl', () => {

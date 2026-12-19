@@ -22,6 +22,7 @@ import { useRefreshResource } from './use-layout-data'
 import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
+import { useFlowGo } from '../dialogs/flow-go'
 
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`
@@ -35,7 +36,7 @@ const message = (error: unknown) => mailboxProblemText(error) ?? (error instance
  * whose values the record holds already is left out, and so is a link to a URL the record holds while it holds none.
  * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded. One that ran reloads the resource
  * and the lists its record page shows, such as a `ReferenceManyField` of the records the action wrote.
- * `lead` runs a flow's calls before its first dialog, as its button is pressed.
+ * `lead` runs a flow's calls before its first dialog, as its button is pressed, and resolves to what they answered.
  * `submit` runs one with the answers to its inputs (a handler gets them, an update writes them) and throws its failure, for the dialog to show.
  * `runEach` runs one on each of several records it applies to, as a list's selection does, with the answers to its inputs
  * as each record gets them, and says how that went, naming the records the person may not change; it resolves to its outcome.
@@ -52,6 +53,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refreshResources = useRefreshResource()
   const refresh = () => refreshResources(resource, ...recordPageResources(views[resource]?.layout ?? []))
   const { go } = useAppAddress()
+  const goFlow = useFlowGo()
   const titleOf = useRecordTitle()
   const [running, setRunning] = useState<string>()
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
@@ -83,10 +85,26 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return false
   }
 
-  // Posts each call of a flow in turn, its body filled from the record and the dialogs' answers; a failure stops it.
-  const callFlow = async (calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers) => {
-    const scope = { stack: [], ...(on && { root: on.record }), form: answers.form, data: answers.data }
-    for (const step of calls) await handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+  const flowScope = (on: LayoutRecord | undefined, answers: FlowAnswers) => ({ stack: [], ...(on && { root: on.record }), form: answers.form, data: answers.data })
+
+  // Posts each call of a flow in turn, its body filled from the record, the dialogs' answers and the named calls' answers
+  // before it; a failure stops it. Resolves to the answers with those of its named calls.
+  const callFlow = async (calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers): Promise<FlowAnswers> => {
+    let reached = answers
+    for (const step of calls) {
+      const scope = flowScope(on, reached)
+      const answer = await handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+      if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
+    }
+    return reached
+  }
+
+  // Runs a flow's calls from `calls` on, then its go step when `last` holds it.
+  const callThenGo = async (action: ActionModel, calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers, last: boolean) => {
+    const reached = await callFlow(calls, on, answers)
+    const ending = action.run?.kind === 'flow' && last ? flowParts(action.run.steps).go : undefined
+    if (ending) goFlow(ending, (path) => scopeValue(flowScope(on, reached), path))
+    return reached
   }
 
   // Runs the action on `on`, without telling the user how it went.
@@ -100,7 +118,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (run?.kind === 'update') await client.update(resource, on!.key, updateValues(run.values as Record<string, unknown>, values ?? {}), on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
-    else if (run?.kind === 'flow') await callFlow(flowParts(run.steps).lead, on, { form: {}, data: {} })
+    else if (run?.kind === 'flow') await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true)
     else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })
   }
 
@@ -127,22 +145,24 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   }
 
   // A flow's calls before its first dialog run as its button is pressed, before that dialog opens; a failure shows as a
-  // plain action's does and stops the flow. Resolves whether the dialog may open.
-  const lead = async (action: ActionModel) => {
-    if (action.run?.kind !== 'flow') return true
+  // plain action's does and stops the flow. Resolves to what they answered, which the dialogs go on from, or to nothing
+  // when the dialog may not open.
+  const lead = async (action: ActionModel): Promise<FlowAnswers | undefined> => {
+    const none: FlowAnswers = { form: {}, data: {} }
+    if (action.run?.kind !== 'flow') return none
     const { lead: calls, parts } = flowParts(action.run.steps)
-    if (parts.length === 0 || calls.length === 0) return true
-    if (blocked(action)) return false
+    if (parts.length === 0 || calls.length === 0) return none
+    if (blocked(action)) return
     setRunning(action.name)
-    const opens = await callFlow(calls, scope, { form: {}, data: {} }).then(
-      () => refresh().then(() => true),
+    const led = await callFlow(calls, scope, none).then(
+      (reached) => refresh().then(() => reached),
       (error: unknown) => {
         fail(action, error)
-        return false
+        return undefined
       },
     )
     setRunning(undefined)
-    return opens
+    return led
   }
 
   // An action with inputs runs from its dialog, which shows a failure under the inputs it is about instead of a toast.
@@ -152,15 +172,17 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     await perform(action, scope, answersFor(action.inputs ?? [], values, scope?.record)).finally(() => setRunning(undefined))
   }
 
-  // A flow's dialog runs the calls of its button; after its last, the flow ends as any action does. A failure is the dialog's to show.
+  // A flow's dialog runs the calls of its button, resolving to the answers with its named calls'; after its last, the flow
+  // goes where its go step says and ends as any action does. A failure is the dialog's to show.
   // A flow that started finishes, though its own leading call may have ended its `when`; the API refuses what the person may no longer do.
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
     setRunning(action.name)
-    await callFlow(calls, scope, answers).finally(() => setRunning(undefined))
-    if (!last) return
+    const reached = await callThenGo(action, calls, scope, answers, last).finally(() => setRunning(undefined))
+    if (!last) return reached
     await refresh()
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
+    return reached
   }
 
   /** Whether `action` shows and can run on `on`. */
@@ -205,8 +227,8 @@ export const useRunAction = (resource: string, name: string, scope: LayoutRecord
     blocked: action ? runner.blocked(action) : text('noAction', { name }),
     running: runner.running === name,
     run: () => (action ? runner.run(action) : Promise.resolve()),
-    /** Runs a flow's calls before its first dialog, resolving whether the dialog may open. */
-    lead: () => (action ? runner.lead(action) : Promise.resolve(false)),
+    /** Runs a flow's calls before its first dialog, resolving to what they answered, or to nothing when the dialog may not open. */
+    lead: () => (action ? runner.lead(action) : Promise.resolve(undefined)),
     submit: (values: Record<string, unknown>) => (action ? runner.submit(action, values) : Promise.resolve()),
     /** Runs a dialog's calls of the flow `started`, which goes on though the record may no longer show its button. */
     submitFlow: (started: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => runner.submitFlow(started, calls, answers, last),

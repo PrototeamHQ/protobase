@@ -1,8 +1,9 @@
+import { addressPlaceholders } from './address-template'
 import { fillPlaceholders, parseTemplatePath, templatePlaceholders, wholePlaceholder } from './template-path'
 import type { FlowStep } from './model'
 
-// The steps of a flow action: which dialog each opens and which function each calls, and a call's body filled from the
-// record, the dialog's inputs (`@form`) and its function reads (`@data`).
+// The steps of a flow action: which dialog each opens, which function each calls and where the last goes, and a call's
+// body filled from the record, the dialog's inputs (`@form`), its function reads and the named calls' answers (`@data`).
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -15,13 +16,42 @@ const strings = (value: unknown): string[] => {
 /** The paths of every `{{…}}` in a call's body, as written. */
 export const bodyPaths = (body: Record<string, unknown> | undefined) => strings(body ?? {}).flatMap(templatePlaceholders)
 
+/** The paths of every `{{…}}` a step fills: a call's body, or where a go step sends the person. */
+export const stepPaths = (step: FlowStep) => {
+  if ('dialog' in step) return []
+  if ('go' in step) return typeof step.go === 'string' ? templatePlaceholders(step.go) : addressPlaceholders(step.go)
+  return bodyPaths(step.body)
+}
+
+const stepShape = "a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"
+
+// A go step's URL that starts with fixed text is an `https:` one; a place in the app is written as an address. One that
+// starts with a slot is known only as the flow goes, which checks it then.
+const goError = (go: unknown, newTab: unknown) => {
+  if (newTab !== undefined && typeof newTab !== 'boolean') return '"newTab" is true or false'
+  if (isObject(go)) return typeof go.kind === 'string' ? undefined : "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
+  if (typeof go !== 'string' || go === '') return "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
+  if (go.startsWith('{{') || /^https:\/\//i.test(go)) return undefined
+  return `go "${go}" is no https: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`
+}
+
+const callError = (step: Record<string, unknown>, keys: string[], named: ReadonlySet<string>) => {
+  if (typeof step.call !== 'string' || step.call === '' || keys.some((key) => key !== 'call' && key !== 'body' && key !== 'name')) return stepShape
+  if (step.body !== undefined && !isObject(step.body)) return '"body" is an object of the values the call posts'
+  if (step.name === undefined) return undefined
+  if (typeof step.name !== 'string' || step.name === '') return '"name" names the call\'s answer for the steps after it, such as \'signin\''
+  return named.has(step.name) ? `another call is named "${step.name}" already` : undefined
+}
+
 /**
- * Why a flow's steps cannot run: none at all, a step that is neither `{ dialog }` nor `{ call }`, a slot that holds no
- * path, or a call that reads `@form` or `@data` before any dialog asked for them.
+ * Why a flow's steps cannot run: none at all, a step that is not `{ dialog }`, `{ call }` or `{ go }`, a go step that is
+ * not the last or whose URL is no `https:` one, two calls of one name, a slot that holds no path, or a step that reads
+ * `@form` or `@data` before any dialog asked for them or a named call answered them.
  */
 export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
   if (steps.length === 0) return ['a flow takes at least one step']
   let dialogs = 0
+  const named = new Set<string>()
   return steps.flatMap((step, index) => {
     const at = `step ${index + 1}`
     const keys = Object.keys(step)
@@ -30,14 +60,21 @@ export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
       if (keys.length !== 1 || typeof step.dialog !== 'string' || step.dialog === '') return [`${at}: a dialog step is { dialog: '<name>' }`]
       return []
     }
-    if (!('call' in step) || typeof step.call !== 'string' || step.call === '' || keys.some((key) => key !== 'call' && key !== 'body')) return [`${at}: a step is { dialog: '<name>' } or { call: '<function>', body? }`]
-    if (step.body !== undefined && !isObject(step.body)) return [`${at}: "body" is an object of the values the call posts`]
-    return bodyPaths(step.body).flatMap((path) => {
+    const isGo = 'go' in step && !('call' in step)
+    const shape = isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab') ? stepShape : goError(step.go, step.newTab)) : callError(step as Record<string, unknown>, keys, named)
+    if (shape) return [`${at}: ${shape}`]
+    const last = isGo && index !== steps.length - 1 ? [`${at}: a go step ends the flow, so it comes last`] : []
+    const what = isGo ? 'step' : 'call'
+    const reads = stepPaths(step).flatMap((path) => {
       const parsed = parseTemplatePath(path)
       if (!parsed) return [`${at}: "{{${path}}}" holds no path; write a field's name, @form.<input> or @data.<name>.<key>`]
-      const reads = parsed.kind === 'data' && (parsed.variable === 'form' || parsed.variable === 'data')
-      return reads && dialogs === 0 ? [`${at}: "{{${path}}}" reads a dialog, and no dialog step comes before this call`] : []
+      if (dialogs > 0 || parsed.kind !== 'data') return []
+      if (parsed.variable === 'form') return [`${at}: "{{${path}}}" reads a dialog, and no dialog step comes before this ${what}`]
+      if (parsed.variable !== 'data' || named.has(parsed.names[0] ?? '')) return []
+      return [`${at}: "{{${path}}}" reads a dialog or a named call, and neither comes before this ${what}`]
     })
+    if ('call' in step && step.name !== undefined) named.add(step.name)
+    return [...last, ...reads]
   })
 }
 
@@ -73,3 +110,27 @@ const fillValue = (value: unknown, lookup: (path: string) => unknown): unknown =
  * longer text is filled as text.
  */
 export const flowBody = (body: Record<string, unknown> | undefined, lookup: (path: string) => unknown) => fillValue(body ?? {}, lookup) as Record<string, unknown>
+
+/** What a go step's URL is as the flow goes: one whole slot is its value as it is, a slot inside longer text is filled percent-encoded. */
+export const goText = (go: string, lookup: (path: string) => unknown) => {
+  const whole = wholePlaceholder(go)
+  return whole === undefined ? fillPlaceholders(go, (path) => encodeURIComponent(textOf(lookup(path)))) : lookup(whole)
+}
+
+// Any origin tells a path of the app from one that leaves it, as a path that stays on it is the app's
+const here = 'https://app.invalid'
+
+/**
+ * Where a go step's filled URL may send the person: an `https:` URL as it is, or a path of the app, as its path, query
+ * and hash; anything else, such as `javascript:`, `http:` or another origin's `//host`, is refused.
+ */
+export const goTarget = (value: unknown): { url: string } | { path: string } | undefined => {
+  if (typeof value !== 'string' || value === '') return
+  if (value.startsWith('/')) {
+    const url = new URL(value, here)
+    return url.origin === here ? { path: `${url.pathname}${url.search}${url.hash}` } : undefined
+  }
+  if (!URL.canParse(value)) return
+  const url = new URL(value)
+  return url.protocol === 'https:' ? { url: url.href } : undefined
+}

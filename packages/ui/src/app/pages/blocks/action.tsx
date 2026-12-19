@@ -3,6 +3,7 @@ import type { ActionProps } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../../primitives/button'
 import { ActionPrompt, asksFirst } from '../action-prompt'
+import type { FlowAnswers } from '../../dialogs/flow-steps'
 import { useLayoutList } from '../layout-list'
 import { useLayoutRecord } from '../record-scope'
 import { useRunAction } from '../use-run-action'
@@ -21,12 +22,20 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
   const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => onRun?.(label ?? ran.label))
   // The action it asks for, kept while its dialog is open: a flow's own leading call may hide its button
   const [asking, setAsking] = useState<ActionModel>()
+  // What a flow's calls before its dialog answered, which its later steps read
+  const [led, setLed] = useState<FlowAnswers>()
   const shownAction = action.action ?? asking
   if (!shownAction) return null
   const text = label ?? shownAction.label
   // The block's own variant wins over the action's
   const shown = variant ?? shownAction.variant ?? 'secondary'
-  const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((opens) => opens && setAsking(started)) : void action.run())
+  // A flow's leading calls run first; it opens its dialog only once they succeeded, going on from what they answered
+  const ask = (started: ActionModel, answers: FlowAnswers | undefined) => {
+    if (!answers) return
+    setLed(answers)
+    setAsking(started)
+  }
+  const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((answers) => ask(started, answers)) : void action.run())
   return (
     <>
       {action.action && (
@@ -41,6 +50,7 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
           danger={shown === 'danger'}
           records={action.record ? [action.record] : []}
           {...(scope && { scope })}
+          {...(led && { led })}
           onCancel={() => setAsking(undefined)}
           onConfirm={() => {
             setAsking(undefined)
