@@ -83,7 +83,8 @@ describe('connect', () => {
     const read = frame.readFile('report.md')
     await settled()
     expect(fake.received.at(-1)).toEqual({ kind: 'file.read', id: 'r1', name: 'report.md' })
-    fake.port.postMessage(envelope({ kind: 'file.done', id: 'r1', ok: true, content: new Blob(['# Report']) }))
+    // A Blob of the runtime, as the host's fetch reads it: jsdom's does not cross a MessagePort as a Blob
+    fake.port.postMessage(envelope({ kind: 'file.done', id: 'r1', ok: true, content: await new Response('# Report').blob() }))
     await expect(read.then((blob) => blob.text())).resolves.toBe('# Report')
     const missing = frame.readFile('nope.md')
     await settled()
