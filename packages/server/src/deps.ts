@@ -19,7 +19,7 @@ import type { PluginOption } from './plugins/plugin-settings'
 import type { Registry } from './registry'
 import type { SourceOption } from './sources/source-settings'
 import type { ScanGuard } from './scan-guard'
-import type { AuditQueue, Session, WriteCheck } from './types'
+import type { AuditQueue, Session, TenantValue, WriteCheck } from './types'
 import type { ScopedHook } from './hook-scope'
 import type { CallsService } from './calls/calls-service-type'
 import type { MailSender } from './personal-mail/mail-sender'
@@ -59,6 +59,8 @@ export type Deps = {
   functionGates?: Record<string, (session: Session) => boolean>
   /** The resources the pages' `Settings` blocks show: every caller, an admin too, reads and writes only their own records. */
   settingsResources: ReadonlySet<string>
+  /** The names of user ids among an organization's members, for reader fields (`ReaderContext.memberNames`); none without organizations. */
+  memberNames?: (organization: TenantValue, ids: readonly string[]) => Promise<Record<string, string>>
   /** Where reveals of sensitive fields are published. */
   audit: AuditQueue
   /** Gets the errors of work that runs after a request's response is decided, such as a committed write's file cleanup. */

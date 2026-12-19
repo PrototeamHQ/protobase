@@ -104,6 +104,7 @@ export type {
   TitleFromModel,
   NamedListModel,
   NavModel,
+  NavMarksModel,
   NavRecentModel,
   NavStartModel,
   StatusTone,
@@ -139,12 +140,13 @@ export type { DerivedModel, DerivedTarget } from './derived/derived-model'
 export { effect, type EffectOptions, type EffectRecord, type EffectResource, type EffectSpec, type EachSpec } from './effects/effect'
 export type { Effect, EffectChange, EffectContext, EffectResult } from './effects/effect-types'
 export type { EffectModel } from './effects/effect-model'
+export type { ReaderCaller, ReaderCompute, ReaderContext, ReaderDefinition, ReaderSpec } from './reader/reader-types'
 export type { ComputedReveal, RevealCaller } from './computed/computed-reveal'
 export { resource, type ResourceBuilder, type DerivedSpec, type SearchRef, type SearchRefs, type TenantOptions, type Validator } from './resource'
 export type { EventActor, EventContext, EventMatch, EventSpec, EventHelpers, CreatedOptions, UpdatedOptions, DeletedOptions, UndeletedOptions } from './events/event-helpers'
 export { isRecordCondition } from './record-when'
 export { view, type ViewBuilder, type FieldViews } from './view'
-export { membersRule } from './record-page'
+export { membersReader, membersRule } from './record-page'
 export type { FieldView } from './view-field'
 export type { ComponentRef, ViewProps } from './view-displays'
 export type { ListColumn } from './view-columns'

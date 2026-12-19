@@ -2,6 +2,7 @@ import type { LiveAsk } from './live/token/live-preference'
 import { batchEachQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { presentFiles } from './files/present'
+import { withReaderValues } from './readers/reader-values'
 import { deletedRows, selectedFields } from './params'
 import { notFound } from './problem'
 import type { Entry } from './registry'
@@ -57,5 +58,6 @@ export const readRecord = async (deps: Deps, entry: Entry, session: Session, key
   }
   const found = subject ? await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, readFound) : await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, readFound)
   if (!found) throw notFound(`No ${entry.name} with this key`)
-  return { ...found, columns: selectedFields(access.model, fields), record: (await presentFiles(access, [found.record]))[0]! }
+  const columns = selectedFields(access.model, fields)
+  return { ...found, columns, record: (await presentFiles(access, await withReaderValues(access, [found.record], deps.db, columns)))[0]! }
 }

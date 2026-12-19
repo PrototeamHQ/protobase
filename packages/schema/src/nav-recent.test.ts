@@ -42,7 +42,16 @@ describe('navRecentErrors', () => {
 
   it('takes marks by the name of a hook in the project UI, and refuses one without a name', () => {
     expect(navRecentErrors(recent({ marks: 'unread' }), model)).toEqual([])
-    expect(navRecentErrors(recent({ marks: '' }), model)).toEqual(["marks needs the name of a hook in the project UI's marks"])
+    expect(navRecentErrors(recent({ marks: '' }), model)).toEqual(["marks needs the name of a hook in the project UI's marks, or the fields a mark reads"])
+  })
+
+  it('takes marks by fields of the record of the type each part reads, and refuses an unknown or mistyped one', () => {
+    const marked = service.reader('unread', { field: f.boolean(), reads: (r) => [r.id], compute: () => [] }).reader('mentions', { field: f.integer(), reads: (r) => [r.id], compute: () => [] })
+    const readable = { ...model, fields: { ...model.fields, ...marked.toModel().readers } }
+    expect(navRecentErrors(recent({ marks: { strong: 'unread', count: 'mentions', label: 'notes' } }), readable)).toEqual([])
+    expect(navRecentErrors(recent({ marks: {} }), readable)).toEqual(['marks names no field'])
+    expect(navRecentErrors(recent({ marks: { strong: 'starred' } }), readable)).toEqual(['marks strong field "starred" does not exist'])
+    expect(navRecentErrors(recent({ marks: { count: 'notes' } }), readable)).toEqual(['marks count field "notes" is a text field, not integer or bigint or decimal'])
   })
 
   it('rejects limits outside 1 to 20', () => {

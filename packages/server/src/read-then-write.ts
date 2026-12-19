@@ -165,7 +165,7 @@ export const readThenWrite = async (deps: Deps, access: RequestAccess, request: 
   // Nothing to change: the record as read, when a GET of it would answer it
   if (!planned) {
     if (!(await storedReadable(deps, access, request.key, stored))) throw missing(access.entry)
-    return presented(access, stored.read)
+    return presented(access, stored.read, deps.db)
   }
   const changed = request.ifMatch === null || anyVersion(request.ifMatch) ? changedWhileWriting : changedSinceRead
   return sendPlanned(deps, access, request, planned, locks, changed)

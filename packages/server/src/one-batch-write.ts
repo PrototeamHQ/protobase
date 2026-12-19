@@ -130,5 +130,5 @@ export const sendPlanned = async (deps: Deps, access: RequestAccess, request: Wr
   if (!raw) throw planned.probe && probed?.found ? changed() : missing(access.entry)
   const record = (await stored(access.entry, raw, { etagFields: Object.keys(access.model.fields) }))!
   const looked = planned.lookups && (await stored(access.entry, results[statements.length - 1 - (planned.probe ? 1 : 0)]!.rows[0] as Record<string, unknown> | undefined, { fields: lookupFields(access) }))
-  return presented(access, { ...record, record: { ...record.record, ...looked?.record } })
+  return presented(access, { ...record, record: { ...record.record, ...looked?.record } }, deps.db)
 }

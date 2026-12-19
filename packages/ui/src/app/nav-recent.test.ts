@@ -89,7 +89,18 @@ describe('recentMarks', () => {
 
   it("calls the project UI's hook the group names with the group's resource", () => {
     const useMarks = recentMarks('services', { marks: 'unread' }, { unread })
-    expect(useMarks?.()).toEqual({ s1: { strong: true, count: 2 } })
+    expect(useMarks?.([])).toEqual({ s1: { strong: true, count: 2 } })
+  })
+
+  it('marks each record by the fields the group names, as the list read returned them', () => {
+    const marked: NavRecentModel = { marks: { strong: 'is_unread', count: 'mentions', label: 'mark_label', person: 'other_id' } }
+    const rows = [
+      { id: 's1', name: 'api', is_unread: true, mentions: '3', mark_label: '3 mentions', other_id: 'u-sam' },
+      { id: 's2', name: 'web', is_unread: false, mentions: 0, mark_label: null, other_id: null },
+    ]
+    expect(recentRequest(model, view, marked).fields).toEqual(['id', 'name', 'is_unread', 'mentions', 'mark_label', 'other_id'])
+    const records = recentRecords(model, view, marked, rows, '/admin', undefined, stored)
+    expect(recentMarks('services', marked, undefined)?.(records)).toEqual({ s1: { strong: true, count: 3, label: '3 mentions', person: 'u-sam' }, s2: { count: 0 } })
   })
 
   it('marks nothing for a group without marks, or one naming a hook no UI config registers', () => {

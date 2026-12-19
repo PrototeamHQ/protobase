@@ -7,7 +7,9 @@ export const checkShell = (registry: Registry, views: ViewModel[], userMenu: Use
   for (const view of views) {
     const entry = registry.find(view.resource)
     if (!entry) continue
-    const errors = view.nav?.recent ? navRecentErrors(view.nav.recent, entry.model) : []
+    // A sidebar group's marks may read reader fields, which its list read asks for like any field
+    const readers = { ...entry.model, fields: { ...entry.model.fields, ...entry.model.readers } }
+    const errors = view.nav?.recent ? navRecentErrors(view.nav.recent, readers) : []
     if (errors.length > 0) throw new Error(`View "${view.resource}": nav.recent ${errors.join('; ')}`)
     const startErrors = view.nav?.start ? navStartErrors(view.nav.start, entry.model) : []
     if (startErrors.length > 0) throw new Error(`View "${view.resource}": nav.start ${startErrors.join('; ')}`)

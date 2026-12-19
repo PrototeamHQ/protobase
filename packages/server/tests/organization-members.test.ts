@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { setMemberRoles } from '../src/better-auth/organizations/host'
+import { betterAuthMemberNames } from '../src/better-auth/organizations/member-names'
 import { organizationsApp } from './support/organizations-app'
 
 // Real scrypt hashing runs on this thread, CPU work a busy machine stretches past 5 s.
@@ -88,5 +89,15 @@ describe('managing members', () => {
     const one = await (await app.request('/api/auth/organization/get-full-organization?organizationId=1&membersLimit=1', { cookie: bo })).json()
     expect(one.members).toHaveLength(1)
     expect(one.invitations).toHaveLength(2)
+  })
+
+  it("names user ids among one organization's members only, for reader fields, in one read", async () => {
+    const app = await serve({}, { people: true })
+    const { members } = await (await app.request('/api/auth/organization/list-members?organizationId=1', { cookie: await app.signIn('bo@example.com') })).json()
+    const userIdOf = (email: string) => members.find((member: { user: { email: string } }) => member.user.email === email).userId
+    const root = (await (await app.request('/api/auth/organization/list-members?organizationId=2', { cookie: await app.signIn('root@example.com') })).json()).members[0].userId
+    const names = betterAuthMemberNames(app.auth)
+    expect(await names(1, [userIdOf('bo@example.com'), userIdOf('sanne@example.com'), root, 'nobody'])).toEqual({ [userIdOf('bo@example.com')]: 'bo', [userIdOf('sanne@example.com')]: 'sanne' })
+    expect(await names(2, [userIdOf('bo@example.com'), root])).toEqual({ [root]: 'root' })
   })
 })

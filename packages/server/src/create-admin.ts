@@ -169,6 +169,8 @@ import { createMeta } from './meta'
 import type { MetaFrame } from './meta-frames'
 import { checkFrames } from './view-frames'
 import { buildRegistry } from './registry'
+import { builtInReaders } from './readers/built-in-readers'
+import { betterAuthMemberNames } from './better-auth/organizations/member-names'
 import type { ResourceSource } from './resource-source'
 import { batchRoute } from './routes/batch'
 import { collectionRoutes } from './routes/collection'
@@ -352,10 +354,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const views = [...appViews, ...builtIn.views, ...served.views]
   const commentUsers = withComments ? (givenCommentUsers ?? (auth && betterAuthCommentUsers(auth))) : undefined
   const mentions = withComments ? mentionJob(commentUsers, shownAppName(auth, globalThis.process?.env ?? {})) : undefined
-  const registry = buildRegistry(resources)
+  const ownViewModels = views.map((view) => view.toModel())
+  const registry = buildRegistry(resources, builtInReaders(ownViewModels))
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
   const declaredDocuments = documents.map((entry) => entry.toModel())
-  const declaredViews = withOpenLinks(views.map((view) => view.toModel()), Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), declaredDocuments)
+  const declaredViews = withOpenLinks(ownViewModels, Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), declaredDocuments)
   const userMenuModel = userMenu?.toUserMenuModel()
   // The page named `account` is the signed-in person's own, at `/-/account` rather than beside the others; the standard
   // one when the app has none.
@@ -470,6 +473,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     hooks: [...(options.writeHooks ?? []), ...served.hooks, ...(table ? [subscriptionWriteCheck(registry.entries.map((entry) => entry.model))] : []), ...(engine?.hooks ?? []), ...(fill ? [fillHook(() => deps, fill)] : [])],
     writeChecks: [...(table?.checkUrl ? [subscriptionUrlCheck(table.checkUrl)] : []), ...(engine?.writeChecks ?? [])],
     audit: options.audit ?? consoleAuditQueue(),
+    ...(auth?.organizations && { memberNames: betterAuthMemberNames(auth) }),
     report: options.onUnhandledError ?? ((error: unknown) => console.error(error)),
     accessOptions,
     functionGates: Object.fromEntries(Object.entries(apiFunctions).map(([name, fn]) => [name, shownGate(functionGate(name, fn.options, accessOptions), fn.options)])),

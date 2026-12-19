@@ -18,10 +18,11 @@ export const aliasedColumn = (field: FieldModel) => sql`${field.lookup ? columnR
 
 /**
  * `column as "field"` for the given fields (default: every column), plus the ETag source column as exact text when the
- * table has one. A lookup field among them reads the table as `t`.
+ * table has one. A lookup field among them reads the table as `t`; a reader field is left out.
  */
 export const returningList = (entry: Entry, fields: FieldModel[] = Object.values(entry.model.fields)) => {
-  const columns = fields.map(aliasedColumn)
+  // A reader field has no column: it is worked out once the rows are read
+  const columns = fields.filter((field) => !field.reader).map(aliasedColumn)
   if (entry.etag) columns.push(sql`${columnId(entry.etag.field)}::text as ${sql.id(etagAlias)}`)
   return sql.join(columns)
 }

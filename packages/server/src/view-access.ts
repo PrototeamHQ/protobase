@@ -317,7 +317,7 @@ const viewShape = (
     roles: s.data,
     title: s.field,
     // A derived title reading a field the caller cannot read titles their records by the key, naming none of its fields
-    titleFrom: s.map<TitleFromModel>((from) => (from.fields.every((name) => Object.hasOwn(model.fields, name)) ? from : { rule: from.rule, fields: [], unreadable: true })),
+    titleFrom: s.map<TitleFromModel>((from) => (from.fields.every((name) => Object.hasOwn(model.fields, name)) ? from : { ...from, fields: [], unreadable: true })),
     searchResult: s.object<SearchResultModel>({ title: s.list(s.field, { nonEmpty: true }), subtitle: s.field }),
     nav,
     names: s.data,
