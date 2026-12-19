@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { uiEntry } from '../project/admin-app'
 
-// The shell's chunks. What the start loads, index.html's script and @protobase/ui's entry for plugins with all they
+// The shell's chunks. What the start loads, index.html's script with all it
 // import statically, is a few large chunks rather than many small ones, which a WebView loads one module at a time:
 // React in `react`, which changes only with React, the other third-party modules in `vendor`, and Protobase's own in
 // `app`, so a Protobase update downloads mostly `app`. The pages and features the app loads lazily, such as the

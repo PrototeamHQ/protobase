@@ -4,7 +4,7 @@ import type { ResourceModel } from '@protobase/schema'
 import { useClient } from '../../data/api-provider'
 import { useIsXs } from '../../lib/use-media-query'
 import { useAdminMeta } from '../meta-gate'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { layoutFor } from '../record-layout'
 import { recordPageQueries, type RecordShown } from './record-page-queries'
 
@@ -16,7 +16,7 @@ export const useRecordPageReads = (model: ResourceModel | undefined, shown: Reco
   const client = useClient()
   const queryClient = useQueryClient()
   const { resources, views } = useAdminMeta()
-  const fieldTypes = useProjectUi().fields
+  const fieldTypes = builtInFields
   const xs = useIsXs()
   const view = model && views[model.name]
   const { recordKey, tab, open } = shown

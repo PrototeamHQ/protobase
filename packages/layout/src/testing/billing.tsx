@@ -1,5 +1,6 @@
 /** @jsxImportSource @protobase/layout */
-import { Action, Card, CardRow, Field, Grid, Link, ModalForm, Page, Progress, RecordCard, Show, Stat, Table, component, page } from '../index'
+import { Action, Card, CardRow, Field, Grid, Link, ModalForm, Page, Progress, RecordCard, Show, Stat, Table, page } from '../index'
+import { customElement as component } from './custom-element'
 
 export const UsageChart = component<{ metric: string; days?: number }>('UsageChart')
 

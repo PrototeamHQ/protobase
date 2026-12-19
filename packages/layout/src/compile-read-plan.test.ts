@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Action, CardRow, Chart, Field, Page, RecordCard, RecordCards, Show, Stat, Table } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { compileReadPlan } from './compile-read-plan'
 import { elementAt } from './element-at'
 import { RecordRepeater, LinkedRecords, LinkedRecord, RelatedList } from './list-blocks'

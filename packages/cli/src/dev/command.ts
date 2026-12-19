@@ -20,7 +20,7 @@ export const devServerOptions = (command: Command) =>
     .option('--env <variable>', 'environment variable holding the database URL', 'DATABASE_URL')
     .option('--allowed-hosts <hosts>', 'extra Host headers to accept, comma separated; a leading dot matches subdomains (.trycloudflare.com)')
     .option('--cache-dir <dir>', "Vite's dependency cache, so parallel dev servers do not share one")
-    .option('--extend <dir>', "merge the protobase.config.ts and protobase.ui.tsx in this folder before the project's, repeatable", collect, [])
+    .option('--extend <dir>', "merge the protobase.config.ts in this folder before the project's, repeatable", collect, [])
     .option('--no-jobs', "run none of the app's jobs and deliver none of its events, such as against its hosted database")
     .option('--api <url>', 'serve the admin app alone, with the API of the running Protobase instance at this URL; no database or API process')
 

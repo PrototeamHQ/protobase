@@ -9,7 +9,7 @@ const out = (text: string) => process.stdout.write(text)
 const collect = (value: string, previous: string[]) => [...previous, value]
 
 const apiHelp = "the server the app calls (default: the app's URL, url or PROTOBASE_URL)"
-const extendHelp = "merge the protobase.config.ts and protobase.ui.tsx in this folder before the project's, repeatable"
+const extendHelp = "merge the protobase.config.ts in this folder before the project's, repeatable"
 const targetHelp = 'the device or simulator to run on (default: Capacitor asks)'
 const teamHelp = 'your Apple Developer team id, which signs the app to run on your iPhone'
 

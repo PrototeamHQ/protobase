@@ -1,13 +1,10 @@
 import type { ReactNode } from 'react'
-import { defaultCardTree } from '@protobase/layout'
 import type { KeyValue, ListDisplayModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { recordKey } from '../../live/model-helpers'
 import { Badge } from '../../primitives/badge'
 import { AppLink } from '../use-app-address'
 import { useSeedRecord } from '../record-preview'
-import { CustomBoundary } from '../pages/custom-boundary'
 import { FavoriteButton } from '../saved/favorite-button'
-import { useProjectUi } from '../pages/project-ui'
 import { CardDots } from '../related-dots/card-dots'
 import { cardDotsLines } from '../related-dots/card-dots-lines'
 import { useCardValues } from './card-blocks/card-values'
@@ -32,42 +29,27 @@ type RecordCardProps = {
 
 /**
  * A record's card of a cards display, one link to its page named by its title: what its tree draws in the record, the
- * display's own tree or the default tree of its slots (see `shownCardTree`), or with a `card` component what it draws
- * of the row, the default tree again when it is missing or throws. The card draws what its tree's `CardPicture`,
+ * display's own tree or the default tree of its slots (see `shownCardTree`). The card draws what its tree's `CardPicture`,
  * `CardFavorite` and `CardDots` place around the tree: the photos stepped through by swipe or arrows, the heart in its
  * top right corner and the dots' hover cards.
  */
 export const RecordCard = ({ model, view, display, row, swipe = true, mark }: RecordCardProps) => {
   const { title, image } = cardFields(model, view, display)
   const values = useCardValues(model, view, row)
-  const { components } = useProjectUi()
   const seedRecord = useSeedRecord(model)
-  const Card = display.card === undefined ? undefined : components?.[display.card]
-  // A component nobody registered leaves the card its default tree
-  const { card: _component, ...withoutComponent } = display
-  const tree = Card ? undefined : shownCardTree(model, view, withoutComponent)
-  // A component's card shows the picture of its fallback, but never steps through photos
-  const pictured = Card ? image !== undefined : showsPicture(display, tree)
-  const photos = tree && pictured ? display.photos : undefined
-  const favorite = display.favorite && (Card || (tree && placesBlock(tree, 'CardFavorite'))) ? display.favorite : undefined
-  const dots = tree && placesBlock(tree, 'CardDots') ? cardDotsLines(view, display, row) : []
+  const tree = shownCardTree(model, view, display)
+  const pictured = showsPicture(display, tree)
+  const photos = pictured ? display.photos : undefined
+  const favorite = display.favorite && placesBlock(tree, 'CardFavorite') ? display.favorite : undefined
+  const dots = placesBlock(tree, 'CardDots') ? cardDotsLines(view, display, row) : []
   const cover = image === undefined ? undefined : row.record[image]
-  // A tree's `CardTitle` is the card's link; without one, as a component's content, the link is named by the title unseen
-  const link = tree && placesBlock(tree, 'CardTitle') ? undefined : (
-    <CardLink model={model} row={row} className={Card ? 'absolute inset-0' : 'absolute inset-0 -z-10'} over={Card !== undefined}>
+  // A tree's `CardTitle` is the card's link; without one, the link is named by the title unseen
+  const link = placesBlock(tree, 'CardTitle') ? undefined : (
+    <CardLink model={model} row={row} className="absolute inset-0 -z-10" over={false}>
       <span className="sr-only">{values.shown(title)}</span>
     </CardLink>
   )
-  const content = (picture: ReactNode) => {
-    const card = { model, view, display, row, dots, favorite: favorite !== undefined, linkedTitle: !Card, ...(pictured && { picture }) }
-    if (!Card) return <CardTreeContent tree={tree!} card={card} />
-    const fallback = defaultCardTree({ ...display, title })
-    return (
-      <CustomBoundary name={display.card!} fallback={<CardTreeContent tree={fallback} card={card} />}>
-        <Card row={row} />
-      </CustomBoundary>
-    )
-  }
+  const content = (picture: ReactNode) => <CardTreeContent tree={tree} card={{ model, view, display, row, dots, favorite: favorite !== undefined, linkedTitle: true, ...(pictured && { picture }) }} />
   // Isolated, so what sits beside the card in the document, such as the photo arrows and the heart, stays over its link.
   // A tree draws over the link, which takes every press but on the tree's own links and buttons
   const card = (picture: ReactNode) => (
@@ -75,7 +57,7 @@ export const RecordCard = ({ model, view, display, row, swipe = true, mark }: Re
       className={cn(
         'relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30',
         tree && 'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto',
-        tree && cardColumnClasses(tree),
+        cardColumnClasses(tree),
       )}
     >
       {mark && !pictured && (

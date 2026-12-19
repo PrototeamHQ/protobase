@@ -1,0 +1,39 @@
+import { unknownClasses, type DialogModel, type LayoutNode, type PageModel, type ShellModel } from '@protobase/layout'
+import type { ViewModel } from '@protobase/schema'
+import { layoutItems } from '@protobase/schema/internal'
+
+/** One tree of the app's config, its own and its server plugins' alike, with where it is for an error. */
+export type PlacedTree = { at: string; tree: LayoutNode }
+
+// Every tree of a view: its record page's blocks, list, record and create pages, focus tree, sidebar row and cards
+const viewTrees = (view: ViewModel): PlacedTree[] => {
+  const at = `View "${view.resource}"`
+  const trees: Array<[string, unknown]> = [
+    ...layoutItems(view.layout).flatMap((item): Array<[string, unknown]> => (item.kind === 'blocks' ? [['blocks', item.tree]] : [])),
+    ['listPage', view.listPage],
+    ['recordPage', view.recordPage],
+    ['createPage', view.createPage],
+    ['focus tree', view.record && 'tree' in view.record ? view.record.tree : undefined],
+    ['nav.recent.row', view.nav?.recent?.row],
+    ...(view.list?.displays ?? []).map((display): [string, unknown] => [`display "${display.name}" card`, 'cardTree' in display ? display.cardTree : undefined]),
+  ]
+  return trees.flatMap(([where, tree]) => (tree === undefined ? [] : [{ at: `${at} ${where}`, tree: tree as LayoutNode }]))
+}
+
+/** Every tree the shell draws of the app's config: pages, dialogs, views and the shell's own. */
+export const configTrees = ({ pages, dialogs, views, shell }: { pages: readonly PageModel[]; dialogs: readonly DialogModel[]; views: readonly ViewModel[]; shell: ShellModel }): PlacedTree[] => [
+  ...pages.map((page) => ({ at: `Page "${page.name}"`, tree: page.tree as LayoutNode })),
+  ...dialogs.map((dialog) => ({ at: `Dialog "${dialog.name}"`, tree: dialog.tree as LayoutNode })),
+  ...views.flatMap(viewTrees),
+  ...[...shell.topBar, ...shell.banner].map((tree) => ({ at: 'The shell', tree: tree as LayoutNode })),
+]
+
+/** What every class an app's tree uses that the shell's stylesheet does not have says: the class, the tree, and the element, in the named tree it came from. */
+export const treeClassProblems = (trees: readonly PlacedTree[]): string[] =>
+  trees.flatMap(({ at, tree }) => unknownClasses(tree).map(({ name, path }) => `${at}: ${path} uses class "${name}", which the shell's stylesheet does not have`))
+
+/** Stops startup on a class an app's tree uses that the shell's stylesheet does not have: an app ships no CSS of its own. */
+export const checkTreeClasses = (trees: readonly PlacedTree[]) => {
+  const problems = treeClassProblems(trees)
+  if (problems.length > 0) throw new Error(`The app's trees use classes the shell does not have; use the shell's classes, such as those of Protobase's own screens:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
+}

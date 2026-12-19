@@ -105,7 +105,10 @@ describe('the workshop', () => {
   })
 
   it("puts the customer's earlier repairs on a repair's page", () => {
-    expect(workshop.repairsView.toModel(models.repairs).layout[2]).toEqual({ kind: 'custom', component: 'CustomerRepairs', title: 'Earlier repairs of this customer', props: { limit: 5 } })
+    expect(workshop.repairsView.toModel(models.repairs).layout[2]).toEqual({
+      kind: 'blocks',
+      tree: { type: 'Table', props: { title: 'Earlier repairs of this customer', resource: 'repairs', filter: 'customer_id = {{customer_id}} AND id != {{id}}', sort: 'booked_on desc', limit: 5, columns: ['number', 'bike', 'status', 'booked_on'] }, children: [] },
+    })
   })
 })
 

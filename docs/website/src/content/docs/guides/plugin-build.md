@@ -1,64 +1,44 @@
 ---
-title: Moving onto the plugin build
-description: What changes for a project whose protobase.ui.tsx was built into the admin app, now that protobase build makes it a plugin beside a prebuilt app.
+title: Moving off client code
+description: Take an app that had a protobase.ui.tsx, or loaded client plugins, to config and server code, piece by piece.
 ---
 
-Until 0.12, `protobase build` built the whole admin app into each bundle, with the project's `protobase.ui.tsx` and every `--extend` folder's compiled into it. Each bundle was frozen at the `@protobase/ui` it was built with: the app's fixes reached it only with a rebuild. From 0.12 the admin app is prebuilt once per release, and `protobase build` builds the project's `protobase.ui.tsx` as a [plugin](/reference/plugins/) beside it. The project's code is written the same way; this guide moves a project over and says what to look at.
+An app ships no code to the browser any more: `protobase.ui.tsx`, `defineUi`, `definePlugin`, the client plugin build and loader, and `PROTOBASE_PLUGINS` are gone. The admin app draws each app from `/api/meta` alone. This guide takes each piece a `protobase.ui.tsx` held to what replaces it; the [changelog](https://github.com/PrototeamHQ/protobase/blob/main/CHANGELOG.md) lists the same steps.
 
-## 1. Update and rebuild
-
-Move the project's `@protobase` packages to 0.12, as for any release, and build; `^0.12` takes 0.12's patches only, since below 1.0 a new minor is a release of its own, moved to the same way once the project builds on 0.12:
+## 1. Find what moves
 
 ```sh
-bun add @protobase/cli@^0.12 @protobase/server@^0.12 @protobase/schema@^0.12 @protobase/layout@^0.12 @protobase/ui@^0.12
-bun run protobase build
+grep -rnE "component\(|d\.custom|l\.custom|\.record\(\{ *component|a\.action\(|\.widget\(|titleFrom\('|marks: '|dropRules|boardDrops|beforeSignIn|fileViewers|definePlugin|defineUi" config protobase.ui.tsx
 ```
 
-```
-built dist: protobase.config.js, public/ with plugins app and protobase.bundle.json (api /api)
-```
+## 2. Move each piece
 
-A bundle of an older release is refused by the 0.12 runtime, as every new minor below 1.0 is; this one rebuild is the whole migration for most projects. The new bundle holds:
+| Before | After |
+| --- | --- |
+| A custom component, `component('Name')` with React in `protobase.ui.tsx` | A [named tree](/reference/layouts/#named-trees) of blocks, `tree('Name', { needs }, body)`; a heavy visual no block draws, a [frame element](/reference/frames/) |
+| `d.cards(fields, { card: component('Card') })` | `d.cards(fields, { card: <tree> })` of the [card blocks](/reference/ui-config/#card-trees) |
+| `d.custom(Component, …)` | A built-in display (cards, board, map, calendar, timeline), or `d.frame(...)` |
+| `l.custom(Component, …)` | `l.blocks(<tree>)` |
+| `.record({ component })` | `view.recordPage(<RecordPage>…)`, or `.record({ focus: true, tree: <FocusPage>… })` |
+| A field type with `display` and `editor` components | A [format](/reference/ui-config/#names-and-columns), relation [`choices({ filter })`](/reference/ui-config/#relation-choices), or a frame element with `needs: 'form'` |
+| `fileViewers` | The built-in viewers (PDF, images, HTML, Markdown), or a frame element with `needs: 'file'` |
+| `a.action(name)` with a handler | `a.update`, `a.create`, `a.remove`, `a.link` (`mailto:` included) or `a.flow` with `call` and `go` steps; the code moves to an [API function](/guides/api-functions/) |
+| An action input with `kind: 'custom'` | A built-in input of the dialog, or a dialog layout |
+| `titles` rules, `.titleFrom('rule', …)` | `.titleFrom((r) => r.reader_field)` of a [reader field](/reference/data-config/#reader-fields); `members` stays built in |
+| `marks` hooks, `nav.recent.marks: 'name'` | `nav.recent.marks: { strong, count, label, person }` naming reader fields |
+| `presence` | The realtime relay's presence |
+| `dropRules`, `drag.rule: 'name'` | `drag.rule: '<function>'`, an API function that answers where a row lands ([Drop rules](/reference/ui-config/#drop-rules)) |
+| `boardDrops`, `drag.board: 'name'` | `drag.board: { calls: { <column>: { call, undo? } } }` ([Board drops](/reference/ui-config/#board-drops)) |
+| `shell.actions`, `shell.rightPanel`, `shell.logo`, `shell.bell` | `shell({ topBar, banner, actions })` trees ([The shell](/reference/shell/)); the built-in logo and bell |
+| `beforeSignIn` | `shell({ signIn: { prefill, redeem } })` |
+| A client plugin, `PROTOBASE_PLUGINS`, `PROTOBASE_PLUGINS_BEFORE_SIGN_IN` | A [server plugin](/reference/server-plugins/), `serverPlugins` and `PROTOBASE_SERVER_PLUGINS` |
+| `extends: [pdfViewer]`, `extends: [imageViewer]` | Nothing: drop `@protobase/pdf-viewer` and `@protobase/image-viewer` from `package.json` |
+| Tailwind classes of your own in trees | Classes of the shell's stylesheet only ([App pieces](/reference/custom-components/#the-look)) |
 
-```
-dist/
-  protobase.config.js
-  public/
-    index.html, assets/      the prebuilt admin app
-    plugins/app/             protobase.ui.tsx, as the plugin app
-    protobase.theme.css      empty until the project has a theme
-    protobase.favicon.svg    Protobase's until the project has its own
-    protobase.*.png          the project's PNG icons, when it has them
-  protobase.bundle.json      version 3, naming the plugins and the app's version
-```
+## 3. Remove the client code
 
-## 2. Check protobase.ui.tsx
+Delete `protobase.ui.tsx` and the components it exported, and drop `@protobase/pdf-viewer` and `@protobase/image-viewer`. `@protobase/ui` exports only what a host page mounts: `App`, the sign-in page's pieces, the connect guard and the shell's events.
 
-Nothing in it has to change: its named component exports, `defineUi({ actions, shell, extends })` and the components it registers work as before. `definePlugin` is the same function under its new name, and also takes [field types](/reference/plugins/#field-types). Three things a plugin cannot do, which a built-in `protobase.ui.tsx` could, fail the build or show at once:
+## 4. Check it
 
-- **Modules of the shared packages.** `react`, `react/jsx-runtime`, `react-dom` and `@protobase/ui` come from the app, by those names. An import of another module of theirs, such as `react-dom/client` or a file inside `@protobase/ui`, fails the build: import from the package's main entry instead.
-- **Browser work at the top level.** The build loads `protobase.ui.tsx` once in Node to read its field types. Code that touches `window`, `document` or `localStorage` when a module loads fails the build; move it into a component, a hook or a handler.
-- **A data library of its own.** A component that used `@tanstack/react-query` directly found the app's query client while it was built into the app; as a plugin it carries its own copy, which does not. Read through `@protobase/ui`'s hooks (`useList`, `useRecord`, `useClient`), which share the app's cache and session, or import `useQuery` and `useQueryClient` from `@protobase/ui` instead of `@tanstack/react-query`: they run on the app's client.
-
-## 3. Check its styles
-
-The project's Tailwind classes are built into the plugin's own stylesheet, `plugins/app/assets/styles-<hash>.css`: utilities only, each reading the app's [tokens](/reference/theme/). `bg-primary` and `rounded-md` look as before. A class that only worked because the app's own stylesheet happened to have it is now in the plugin's too, so nothing is lost. To change the app's colors, radius or font, write a [`protobase.theme.css`](/guides/theme-an-app/), not rules against the app's markup.
-
-## 4. Extensions
-
-Each `--extend` folder's `protobase.ui.tsx` becomes a plugin of its own, `plugins/<name>/`, named by its `package.json`, else its folder, and merged before the project's, as before. Its config, with the code its paths find, goes into the config module and is merged before the project's when the bundle is served (see [Extensions](/reference/config/#extensions)). Two extensions that would be plugins of one name fail the build: give one's `package.json` another `name`.
-
-## 5. Hosts
-
-A host that serves `public/` as before keeps working: `index.html` for navigations, files for the rest. Two things are new:
-
-- The plugins' `assets/` folders, `public/plugins/<name>/assets/`, are named by their content like `public/assets/`: serve them as immutable too. `plugin.json`, `protobase.theme.css`, `protobase.favicon.svg` and the PNG icons are served with `no-cache`.
-- A host that keeps the prebuilt app of newer releases may serve it for the manifest's `shell.paths`, so the app gets that release's fixes without a rebuild (see [the shell](/reference/plugins/#the-shell)). `protobase serve` does so with its own whenever it has one.
-
-## 6. protobase dev
-
-Nothing changes: `protobase dev` builds `protobase.ui.tsx` into its page with hot reload, as before, and serves the theme too. `protobase build && protobase serve dist` runs the bundle as a host does, with the project's UI loaded as the plugin `app`.
-
-## After the move
-
-From now on, a release of Protobase within the same minor needs no rebuild of the project's UI: the app it runs in is the release's, and the plugin keeps working within its [plugin API](/reference/plugins/#versions). A plugin built on a newer release also loads in an app on an older one, as long as that app is on the plugin's plugin API, has every export and extension point the plugin uses, and is in the `engines.protobase` range of the plugin's `package.json` when it names one. The server config runs on the runtime the project is pinned to (see [Bundles and runtimes](/reference/versioning/#bundles-and-runtimes)), so moving the pin to a new minor below 1.0 is still a rebuild.
+`protobase dev` and `protobase build` stop at startup on anything left: an unknown block, a class the shell has not, a widget that is no built-in field type, a drop rule or board call naming no API function, a title rule other than `members`, and a mark naming a hook.

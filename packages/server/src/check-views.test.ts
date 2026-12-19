@@ -115,21 +115,19 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [written])).toThrow('View "payments": "reference" is markdown or HTML, not both')
   })
 
-  it("refuses a field type of the app's plugins on a field of a storage type it does not show, and trusts unknown ones", () => {
-    const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }), method: r.method.widget('chips') })).toModel()
-    expect(() => checkViews(registry, [shown], [], { iban: ['text'] })).not.toThrow()
-    expect(() => checkViews(registry, [shown], [], { iban: ['text'], chips: ['text', 'integer'] })).toThrow('View "payments": field "method" is enum, and its field type "chips" shows only text, integer')
+  it('refuses a field type that is none of the built-in ones', () => {
+    const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('iban', { mask: true }) })).toModel()
+    expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" names field type "iban", which is none of the built-in ones')
   })
 
   it('refuses a derived title that reads a sensitive field', () => {
-    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom('account', (r) => [r.reference]).toModel()])).not.toThrow()
-    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom('account', (r) => [r.iban]).toModel()])).toThrow('sensitive field "iban" cannot be in the title')
+    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom((r) => r.reference).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof payments>('payments').titleFrom((r) => r.iban).toModel()])).toThrow('sensitive field "iban" cannot be in the title')
   })
 
-  it('refuses the built-in members field type on a field that is no JSON, unless a plugin registers its own', () => {
+  it('refuses the built-in members field type on a field that is no JSON', () => {
     const shown = view<typeof payments>('payments').fields((r) => ({ reference: r.reference.widget('members') })).toModel()
     expect(() => checkViews(registry, [shown])).toThrow('View "payments": field "reference" is text, and its field type "members" shows only json')
-    expect(() => checkViews(registry, [shown], [], { members: ['text'] })).not.toThrow()
   })
 
   it('wants links to go to addresses the app has, or out of it', () => {
@@ -151,14 +149,14 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [opens([{ kind: 'record', resource: 'payments', key: '{{id}}' }, { kind: 'page', page: 'refunds' }])])).toThrow('View "payments": recordOpens choice 2: unknown page "refunds"')
   })
 
-  it('wants action inputs to fit: a handler to get them, and a choice of records to pick from a resource the app has', () => {
-    const asked = view<typeof payments>('payments').actions((a) => [a.action('refund', { label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
+  it('wants action inputs to fit: an update or a create to take them, and a choice of records to pick from a resource the app has', () => {
+    const asked = view<typeof payments>('payments').actions((a) => [a.create('refund', { resource: 'payments', values: {}, label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
     expect(() => checkViews(registry, [asked])).not.toThrow()
     const written = structuredClone(asked)
-    written.actions = [{ name: 'refund', label: 'Refund', bulk: false, inputs: [{ name: 'to', kind: 'choice', label: 'To', required: true, resource: 'accounts' }] }]
+    written.actions = [{ name: 'refund', label: 'Refund', bulk: false, run: { kind: 'create', resource: 'payments', values: {} }, inputs: [{ name: 'to', kind: 'choice', label: 'To', required: true, resource: 'accounts' }] }]
     expect(() => checkViews(registry, [written])).toThrow('View "payments": action "refund": input "to" picks from resource "accounts", which the app does not have')
     written.actions = [{ name: 'paid', label: 'Paid', bulk: false, run: { kind: 'delete' }, inputs: [{ name: 'x', kind: 'text', label: 'X', required: true }, { name: 'x', kind: 'text', label: 'X', required: true }] }]
-    expect(() => checkViews(registry, [written])).toThrow('action "paid": inputs need a handler, and a delete action has none')
+    expect(() => checkViews(registry, [written])).toThrow('action "paid": inputs are for an update or a create, and a delete action takes none')
     expect(() => checkViews(registry, [written])).toThrow('action "paid": input "x" is declared twice')
   })
 
@@ -271,8 +269,7 @@ describe('checkViews', () => {
   })
 
   it('wants list displays to show fields the resource has, none of them sensitive', () => {
-    const Board = Object.assign((props: { by: string }) => props, { blockName: 'Board', custom: true })
-    const shown = view<typeof payments>('payments').list((r, d) => ({ columns: [r.reference], displays: [d.cards({ badge: r.method }), d.custom(Board, { name: 'board', label: 'Board', fields: [r.reference], props: { by: r.iban } })] }))
+    const shown = view<typeof payments>('payments').list((r, d) => ({ columns: [r.reference], displays: [d.cards({ badge: r.method, meta: [r.iban] })] }))
     expect(() => checkViews(registry, [shown.toModel()])).toThrow('View "payments": sensitive field "iban" cannot be in a list display')
     const stale = view<typeof payments>('payments').toModel()
     stale.list = { columns: ['reference'], displays: [{ kind: 'cards', name: 'cards', meta: ['paidOn'] }] }
@@ -391,12 +388,6 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [thread])).toThrow('View "payments": comments "Notes" needs .comments() on resource "payments"')
     const commented = { entries: [{ name: 'payments', model: payments.comments().toModel() }] } as unknown as Registry
     expect(() => checkViews(commented, [thread])).not.toThrow()
-  })
-
-  it('wants a custom section to name fields the resource has', () => {
-    const stale = view<typeof payments>('payments').toModel()
-    stale.layout = [{ kind: 'custom', component: 'Receipt', props: { amount: { $field: 'amount' }, currency: 'EUR' } }]
-    expect(() => checkViews(registry, [stale])).toThrow('View "payments": custom section Receipt names field "amount", which payments does not have')
   })
 
   it('wants a map to read a position from number fields, never sensitive ones', () => {

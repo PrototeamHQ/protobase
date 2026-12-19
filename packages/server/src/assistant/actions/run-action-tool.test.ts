@@ -78,9 +78,8 @@ describe('run_action', () => {
     })
   })
 
-  it('checks the condition on the record as it is now, and refuses a browser action', async () => {
+  it('checks the condition on the record as it is now', async () => {
     expect(await run({ action: 'pay', inputs: { note: 'Paid' } })).toEqual({ error: 'does-not-apply', message: 'Mark paid does not apply to this record; nothing ran.', errors: [] })
-    expect(await run({ action: 'print' })).toEqual({ error: 'runs-in-browser', message: 'Print runs in the app only, in the browser; nothing ran.', errors: [] })
   })
 
   it('writes an update with its answers and the ETag the record was read with', async () => {

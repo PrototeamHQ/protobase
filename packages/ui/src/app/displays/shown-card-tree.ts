@@ -7,10 +7,9 @@ type CardsDisplayModel = Extract<ListDisplayModel, { kind: 'cards' }>
 /**
  * The tree a card draws: the display's own, which the server serves, its default one there too, or the default tree of
  * the slots of a display the app makes itself, such as the phone's rows, a map's card without a cards display or a
- * dot's card; none with a `card` component.
+ * dot's card.
  */
-export const shownCardTree = (model: ResourceModel, view: ViewModel | undefined, display: CardsDisplayModel): LayoutNode | undefined => {
-  if (display.card !== undefined) return
+export const shownCardTree = (model: ResourceModel, view: ViewModel | undefined, display: CardsDisplayModel): LayoutNode => {
   return (display.cardTree as LayoutNode | undefined) ?? defaultCardTree({ ...display, title: display.title ?? recordTitleField(model, view) })
 }
 

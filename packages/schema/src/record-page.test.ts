@@ -17,10 +17,10 @@ describe('view.record({ conversation })', () => {
     expect(model.titleFrom).toBeUndefined()
   })
 
-  it("titles the record after its members, unless the view sets its own title rule", () => {
+  it("titles the record after its members, and takes no title rule of the app's own", () => {
     const titled = view<typeof channels>('channels').record({ conversation: { ...conversation, members: 'member_ids' } })
     expect(titled.toModel(channels.toModel()).titleFrom).toEqual({ reader: 'member_ids_names', fields: ['member_ids_names'], members: 'member_ids' })
-    expect(titled.titleFrom('own', (r) => [r.name]).toModel(channels.toModel()).titleFrom).toEqual({ rule: 'own', fields: ['name'] })
+    expect(() => titled.titleFrom('own' as 'members', (r) => [r.name])).toThrow('titleFrom takes a reader field or the "members" rule, not "own"')
   })
 
   it("takes the built-in members rule, and a reader field, as the reader field that titles the record", () => {

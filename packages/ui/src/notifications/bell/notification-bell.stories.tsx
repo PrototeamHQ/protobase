@@ -155,34 +155,17 @@ export const InTheApp: StoryObj = {
   },
 }
 
-const OwnBell = () => <button type="button">Our inbox</button>
-
-/** A project's `shell.bell` in place of the built-in bell. */
-export const OwnSlot: StoryObj = {
-  tags: ['play'],
-  render: () => (
-    <div className="h-screen">
-      <App client={fakeClient({ permissions: allowed, inbox: fakeInbox(notes) })} auth={session} initialUrl="/orders" ui={{ shell: { bell: OwnBell } }} />
-    </div>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await canvas.findByRole('button', { name: 'Our inbox' })
-    expect(canvas.queryByRole('button', { name: /^Notifications/ })).toBeNull()
-  },
-}
-
 /** `notifications({ ui: false })`, or none at all: `/meta` names no bell, and the top bar has none. */
 export const WithoutTheBell: StoryObj = {
   tags: ['play'],
   render: () => (
     <div className="h-screen">
-      <App client={fakeClient({ permissions: allowed })} auth={session} initialUrl="/orders" ui={{ shell: { bell: OwnBell } }} />
+      <App client={fakeClient({ permissions: allowed })} auth={session} initialUrl="/orders" />
     </div>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('link', { name: /New order/ })
-    expect(canvas.queryByRole('button', { name: /^Notifications|Our inbox/ })).toBeNull()
+    expect(canvas.queryByRole('button', { name: /^Notifications/ })).toBeNull()
   },
 }

@@ -7,7 +7,7 @@ const tasksView = (displays: NonNullable<ViewModel['list']>['displays']) => ({ r
 describe('dotCard', () => {
   it("takes the view's first cards display, without photos, a favorite button or dots", () => {
     const view = tasksView([
-      { kind: 'custom', name: 'board', label: 'Board', component: 'Board', fields: [] },
+      { kind: 'board', name: 'board', by: 'status' },
       { kind: 'cards', name: 'cards', subtitle: 'owner', badge: 'status', photos: { resource: 'shots', field: 'task_id', image: 'file' }, favorite: { resource: 'stars', field: 'task_id' }, dots: ['subtasks'] },
       { kind: 'cards', name: 'small', title: 'title' },
     ])

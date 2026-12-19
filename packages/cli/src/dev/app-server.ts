@@ -4,10 +4,8 @@ import { createServer, searchForWorkspaceRoot, type Plugin } from 'vite'
 import { layoutCheck } from '../build/layout-check'
 import { uiPackageDir } from '../project/admin-app'
 import { bundledImports, bundledPackageDirs } from '../project/bundled-imports'
-import { extensionImports, projectStyles, type Extension } from '../project/extensions'
+import { extensionImports, type Extension } from '../project/extensions'
 import { faviconLink } from '../project/favicon-link'
-import { projectUiPlugin } from '../project/project-ui'
-import { sharedModulesPlugin } from '../project/shared-modules'
 import { themeLink } from '../project/theme-link'
 import { frameHeaders } from '../serve/static-site'
 import { projectPackages } from '../version/project-packages'
@@ -78,13 +76,10 @@ export const createAppServer = (options: AppServerOptions, plugins: Plugin[]) =>
     },
     plugins: [
       ...plugins,
-      sharedModulesPlugin(),
       themeLink(options.projectDir),
       faviconLink(options.projectDir),
-      projectUiPlugin(options.projectDir, options.extensions),
       ...(bundled ? [bundledImports(projectDirs)] : []),
       extensionImports(options.projectDir, options.extensions),
-      projectStyles(options.projectDir, options.extensions),
       layoutCheck(),
       devFrames(options.projectDir),
       react(),

@@ -10,9 +10,6 @@
   },
   "homepage": "https://docs.protobase.net",
   "type": "module",
-  "protobase": {
-    "pluginApi": 1
-  },
   "sideEffects": [
     "*.css",
     "./dist/app/main.js"
@@ -23,14 +20,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme.css": "./src/theme.css",
-    "./styles.css": "./src/styles.css",
-    "./unstable/*": {
-      "types": [
-        "./src/*.ts",
-        "./src/*.tsx"
-      ],
-      "default": "./src/*"
-    }
+    "./styles.css": "./src/styles.css"
   },
   "types": "./src/index.ts",
   "files": [
@@ -45,8 +35,7 @@
     "exports": {
       ".": "./dist/index.js",
       "./theme.css": "./dist/theme.css",
-      "./styles.css": "./dist/styles.css",
-      "./unstable/*": "./dist/*.js"
+      "./styles.css": "./dist/styles.css"
     },
     "types": "./dist/index.d.ts"
   },

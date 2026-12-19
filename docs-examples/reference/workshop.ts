@@ -1,12 +1,9 @@
-import { component } from '@protobase/layout'
+import { Table } from '@protobase/layout'
 import { l } from '@protobase/schema'
 import { repairsView as daily } from '../bike-shop/step-5'
 
 // The bike shop's repairs as cards, as a workshop board and on a calendar of their booking days beside the table, and a
-// repair's page with the customer's earlier repairs: a custom component inside the standard `/repairs/<key>` page.
-
-/** The other repairs of the repair's customer, drawn by the `CustomerRepairs` export of protobase.ui.tsx. */
-export const CustomerRepairs = component<{ limit: number }>('CustomerRepairs')
+// repair's page with the customer's earlier repairs: a table of blocks inside the standard `/repairs/<key>` page.
 
 export const repairsView = daily
   .list((r, d) => ({
@@ -25,6 +22,6 @@ export const repairsView = daily
   .layout((r) => [
     l.section('The bike', [r.customer_id, r.bike, r.problem]),
     l.section('In the workshop', [r.status, r.mechanic, r.notes]),
-    l.custom(CustomerRepairs, { title: 'Earlier repairs of this customer', props: { limit: 5 } }),
+    l.blocks(Table({ title: 'Earlier repairs of this customer', resource: 'repairs', filter: 'customer_id = {{customer_id}} AND id != {{id}}', sort: ['booked_on desc'], limit: 5, columns: ['number', 'bike', 'status', 'booked_on'] })),
     l.sidebar([r.status, r.estimate, r.booked_on]),
   ])

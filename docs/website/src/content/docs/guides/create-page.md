@@ -1,107 +1,62 @@
 ---
 title: A create page of your own
-description: Replace a resource's create form with a page of the app's own, built from the app's form parts, that creates records through an API function.
+description: Replace a resource's create form with a form of the app's own, its questions in sections and parts that show only for some answers, and let the server plan what the answers ask for.
 ---
 
-Pip's bike shop books repairs at the desk, and a booking is more than a row: the workshop wants to know what the bike needs, in words a customer understands, and the shop's API function plans the job. This guide gives the repairs a page of their own for that, opened by **New** on their list, and lets the API refuse plain creates. It uses the bike shop of the [first guide](/guides/table-to-admin/).
+Pip's bike shop books repairs at the desk, and a booking is more than a row: the workshop wants to know what the bike needs, in words a customer understands, and the shop plans the job from the answers. This guide gives the repairs a form of their own for that, opened by **New** on their list, and has the server plan each job as the repair is created. It uses the bike shop of the [first guide](/guides/table-to-admin/).
 
-## 1. The page
+## 1. The form
 
-A create page is a [composed page](/reference/layouts/) like any other, with a [component](/reference/custom-components/#components) of the project's own in it:
+A resource's create form is a tree of [form blocks](/reference/blocks/#forms), which the view names with `.createPage(...)`. Its fields come with their field types' own editors, so an enum shows as its choices:
 
 ```tsx
-// config/pages/book-repair.tsx
+// config/repairs/ui.tsx
 /** @jsxImportSource @protobase/layout */
-import { Page, component, page } from '@protobase/layout'
+import { CreatePage, FieldInput, Section, Show } from '@protobase/layout'
 
-export const BookRepair = component('BookRepair')
-
-export const bookRepair = page(
-  'book-repair',
-  <Page title="Book a repair" description="What the bike needs, so the workshop can plan it.">
-    <BookRepair />
-  </Page>,
-  { roles: ['desk', 'admin'] },
-)
-```
-
-Its `roles` say who may book: they are the people who get the page, and so **New**. Protobase finds pages among the exports of `config/index.ts`, so export it there: `export { bookRepair } from './pages/book-repair'`.
-
-## 2. The component
-
-The component asks its questions with the [form parts](/reference/custom-components/#form-parts) of `@protobase/ui`, so it looks like the app's own forms, and keeps the answers in the address, so a reload keeps them:
-
-```tsx
-// components/book-repair.tsx, exported from protobase.ui.tsx: export { BookRepair } from './components/book-repair'
-import { Choices, Field, Form, Input, Section, useAppAddress, useClient } from '@protobase/ui'
-import { useState } from 'react'
-
-const kinds = [
-  { value: 'service', label: 'Service', description: 'The whole bike checked: brakes, gears, tyres and chain.' },
-  { value: 'flat', label: 'Flat tyre', description: 'A new inner tube, and the tyre checked for what caused it.' },
-  { value: 'other', label: 'Something else', description: 'Say what is wrong at the desk.' },
-]
-
-export const BookRepair = () => {
-  const { address, go } = useAppAddress()
-  const client = useClient()
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<unknown>()
-  const values = address?.kind === 'create' ? (address.values ?? {}) : {}
-  const answer = (patch: Record<string, string>) => go({ kind: 'create', resource: 'repairs', values: { ...values, ...patch } }, { replace: true })
-
-  const book = () => {
-    setSaving(true)
-    client.invoke('book-repair', { body: values }).then(
-      (repair) => go({ kind: 'record', resource: 'repairs', key: (repair as { id: number }).id }),
-      (failure) => {
-        setSaving(false)
-        setError(failure)
-      },
-    )
-  }
-
-  return (
-    <Form submit="Book repair" disabled={!values.bike || !values.kind} saving={saving} error={error} errorTitle="Not booked" onSubmit={book}>
-      <Section title="The bike">
-        <div className="flex flex-col gap-5">
-          <Field label="Bike" required help="Make and model, as on the frame.">
-            <Input value={values.bike ?? ''} onChange={(event) => answer({ bike: event.target.value })} />
-          </Field>
-          <Field label="What it needs" required>
-            <Choices name="kind" label="What it needs" options={kinds} value={values.kind} onChange={(kind) => answer({ kind })} />
-          </Field>
-        </div>
-      </Section>
-    </Form>
-  )
-}
-```
-
-Without a `title`, the `Form` sits under the page's heading, with its button after the sections.
-
-## 3. Point the view at it
-
-```ts
-// config/repairs/ui.ts
 export const repairsView = view<typeof repairs>('repairs')
   // ...
-  .create({ page: 'book-repair' })
+  .fields((r) => ({
+    kind: r.kind.valueLabels({ service: 'Service', flat: 'Flat tyre', other: 'Something else' }),
+  }))
+  .createPage(
+    <CreatePage title="Book a repair" submit="Book repair">
+      <Section title="The bike">
+        <FieldInput source="bike" help="Make and model, as on the frame." />
+        <FieldInput source="kind" label="What it needs" />
+      </Section>
+      <Show when="@form.kind = 'other'">
+        <Section title="What is wrong" columns={1}>
+          <FieldInput source="notes" help="In the customer's words." />
+        </Section>
+      </Show>
+    </CreatePage>,
+  )
 ```
 
-**New** on the repairs list now opens the page at `/repairs/new`, and so does every link to a new repair, such as one on a customer's page with `values: { customer_id: '{{id}}' }`. Someone the page leaves out gets no **New**, and `/repairs/new` tells them they cannot create repairs; the plain create form no longer shows. The server refuses a page name it does not know when it starts.
+**New** on the repairs list now opens this form at `/repairs/new`, and so does every link to a new repair, such as one on a customer's page with `values: { customer_id: '{{id}}' }`, which fills its fields. The section about what is wrong shows the moment someone picks **Something else**: `@form.kind` reads what the form holds as it changes.
 
-## 4. Create through a function
+## 2. Plan the job on the server
 
-With its own page, the shop can make the [API function](/guides/api-functions/) `book-repair`, the default export of `functions/book-repair.ts`, the only way in: it checks the answers, plans the job and inserts the repair with `db`, which skips the access rules. The resource's API then refuses creates:
+The answers are the record's fields, so the repair is created through the resource's API, under its access rules. The time the workshop plans is a field only the server writes, made with [`.prepare()`](/reference/data-config/#preparing-a-record) as the repair is created:
 
 ```ts
 // config/repairs/data.ts
+const minutes = { service: 90, flat: 20, other: 30 }
+
 export const repairs = resource('repairs')
   // ...
-  .access({ create: () => false })
+  .fields({
+    // ...
+    planned_minutes: f.integer().readOnly(),
+  })
+  .prepare((values, { operation }) => (operation === 'create' ? { ...values, planned_minutes: minutes[values.kind] } : values))
 ```
 
-**New** follows the page, not this rule, so it stays for the desk. **Import** on the list follows the rule, and goes.
+A request that sends `planned_minutes` itself is refused as read-only, so the plan is always the server's.
 
-The [UI config](/reference/ui-config/#create-pages) has the details.
+## 3. What the server checks
+
+The server stops at startup on a tree that is no `CreatePage`, a `FieldInput` of a field a new record cannot take, such as `planned_minutes`, a field asked twice, or a condition over a field the form does not ask for. Someone who may not create repairs gets no **New**, and `/repairs/new` tells them they cannot create repairs.
+
+[Create forms as trees](/reference/ui-config/#create-forms-as-trees) has the details, with steps, defaults from an API function, and fields filled from a file or another site.

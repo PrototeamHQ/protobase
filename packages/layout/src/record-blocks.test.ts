@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Action, Card, Field, Page, Show, Table, Thread } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { SelectInput } from './page-params'
 import { RecordRepeater, RelatedList } from './list-blocks'
 import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'

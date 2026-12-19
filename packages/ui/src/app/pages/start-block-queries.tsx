@@ -6,7 +6,7 @@ import { useIsXs } from '../../lib/use-media-query'
 import { useAdminMeta } from '../meta-gate'
 import { blockQueries } from './block-queries'
 import { usePageParamsGiven, usePageParamValues } from './page-params'
-import { useProjectUi } from './project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { rootRecordOf, useScopeStack } from './record-scope'
 
 /**
@@ -17,7 +17,7 @@ export const StartBlockQueries = ({ tree, plan }: { tree: LayoutNode; plan: Read
   const client = useClient()
   const queryClient = useQueryClient()
   const { resources, views } = useAdminMeta()
-  const fieldTypes = useProjectUi().fields
+  const fieldTypes = builtInFields
   const xs = useIsXs()
   const params = usePageParamValues()
   const given = usePageParamsGiven()

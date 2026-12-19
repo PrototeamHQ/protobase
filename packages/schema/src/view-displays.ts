@@ -4,17 +4,6 @@ import type { BlockElementModel, BoardCallsModel, BoardDragModel, CardFavoriteMo
 import type { Ref } from './refs'
 import type { ListColumn } from './view-columns'
 
-/** A custom component as `component(name)` from `@protobase/layout` declares it. */
-export type ComponentRef<P> = ((props: P) => unknown) & {
-  /** The name it is registered under. */
-  readonly blockName: string
-  /** Whether it is the project's or a plugin's, rather than a built-in block. */
-  readonly custom: boolean
-}
-
-/** A custom component's props as a view gives them: plain data, or `r.field` where it takes a field's name. */
-export type ViewProps<P> = { [K in keyof Omit<P, 'children'>]: P[K] extends string ? P[K] | Ref : P[K] }
-
 /** @inline */
 type Naming = { name?: string; label?: string; icon?: string }
 
@@ -25,12 +14,6 @@ export const cardPhotoLimit = 10
 
 /** The name of the list's own display, which every list has. */
 export const tableDisplay = 'table'
-
-/** The component of a custom display or section, which must be a project's, not a built-in block. */
-export const customComponent = (component: ComponentRef<never>, where: string) => {
-  if (!component.custom) throw new Error(`${where} takes a component declared with component(...), not the built-in block ${component.blockName}`)
-  return component.blockName
-}
 
 const isElement = (value: unknown): value is BlockElementModel =>
   typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string' && Array.isArray((value as { children?: unknown }).children)
@@ -68,7 +51,7 @@ export const displays = {
    */
   cards: (
     fields: { image?: Ref; title?: Ref; subtitle?: Ref; amount?: Ref[]; badge?: Ref; code?: Ref; meta?: Ref[]; footer?: Ref[]; flags?: Ref[]; dots?: ListColumn[] },
-    o: Naming & CardGridModel & { card?: ComponentRef<never> | BlockElementModel; photos?: CardPhotosModel; favorite?: CardFavoriteModel } = {},
+    o: Naming & CardGridModel & { card?: BlockElementModel; photos?: CardPhotosModel; favorite?: CardFavoriteModel } = {},
   ): ListDisplayModel => ({
     kind: 'cards',
     name: o.name ?? 'cards',
@@ -83,8 +66,7 @@ export const displays = {
     ...(fields.footer && { footer: fields.footer.map((ref) => ref.name) }),
     ...(fields.flags && { flags: fields.flags.map((ref) => ref.name) }),
     ...(fields.dots && { dots: fields.dots.map((column) => column.name) }),
-    ...(typeof o.card === 'function' && { card: customComponent(o.card, 'd.cards card') }),
-    ...(o.card !== undefined && typeof o.card !== 'function' && { cardTree: cardTree(o.card, 'd.cards card') }),
+    ...(o.card !== undefined && { cardTree: cardTree(o.card, 'd.cards card') }),
     ...(o.photos && { photos: { ...o.photos } }),
     ...(o.favorite && { favorite: { ...o.favorite } }),
     ...(o.minWidth !== undefined && { minWidth: o.minWidth }),
@@ -178,19 +160,6 @@ export const displays = {
     ...(fields.end && { end: fields.end.name }),
     ...(fields.group && { group: fields.group.name }),
     ...(fields.title && { title: fields.title.name }),
-  }),
-  /**
-   * The list drawn by a component of the project, registered in `protobase.ui.tsx` under its name. It gets `props` and
-   * reads the rows with `useListDisplay()`; `fields` are the fields it shows, fetched with relation names.
-   */
-  custom: <P extends object>(component: ComponentRef<P>, o: Naming & { name: string; label: string; fields: Ref[]; props?: ViewProps<P> }): ListDisplayModel => ({
-    kind: 'custom',
-    name: o.name,
-    label: o.label,
-    ...naming({ icon: o.icon }),
-    component: customComponent(component as ComponentRef<never>, 'd.custom'),
-    fields: o.fields.map((ref) => ref.name),
-    ...(o.props && { props: markFieldRefs(o.props) as Record<string, JsonValue> }),
   }),
   /**
    * The list drawn by a frame element, declared with `frame()` of `@protobase/layout` with `needs: 'list'`: its bundle
@@ -291,10 +260,9 @@ export const datesErrors = (display: Extract<ListDisplayModel, { kind: 'calendar
   ]
 }
 
-/** Every field a display names: what it shows, a map's position and the fields saying how exact it is, a board's columns, a calendar's dates, a timeline's dates and lanes, and the field references in a custom display's props. */
+/** Every field a display names: what it shows, a map's position and the fields saying how exact it is, a board's columns, a calendar's dates, and a timeline's dates and lanes. */
 export const displayFields = (display: ListDisplayModel): string[] => {
   if (display.kind === 'map') return [display.latitude, display.longitude, display.approximate, display.exact, display.radius, display.area].filter((name): name is string => name !== undefined)
-  if (display.kind === 'custom') return [...display.fields, ...fieldRefsIn(display.props)]
   if (display.kind === 'frame') return display.fields
   if (display.kind === 'board') return [display.by, display.title, display.subtitle, display.badge, ...(display.meta ?? [])].filter((name): name is string => name !== undefined)
   if (display.kind === 'calendar') return [display.start, display.end, display.title].filter((name): name is string => name !== undefined)

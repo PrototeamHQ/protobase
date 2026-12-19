@@ -16,7 +16,7 @@ Every feature of Protobase is listed on the page of its area, one line per featu
 - [Record pages](/features/record-pages/): The page of one record, with its sections, related records, galleries, charts and editing.
 - [Actions](/features/actions/): Buttons that change records, ask for input or run your own code, per role.
 - [Composed pages](/features/composed-pages/): Pages of your own, built from blocks in a JSX layout.
-- [Your own code](/features/your-own-code/): React components, field types, pages and handlers of your own, loaded as plugins.
+- [Your own code](/features/your-own-code/): Pieces of your own with no code in the browser: named trees, page and card trees, reader fields, frame elements, API functions and server plugins.
 - [Look and language](/features/look-and-language/): The app's colours, name, icon, language and installation.
 - [Navigation](/features/navigation/): The sidebar, the user menu, the bottom bar on phones and the global search.
 - [REST API](/features/rest-api/): The API every resource gets, with filters, writes, errors and the typed client.

@@ -1,16 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import * as projectUi from 'virtual:protobase-project-ui'
 import '../styles.css'
 import { guarded } from '../lib/guarded'
 import { listenForPresses } from '../lib/press-feedback'
 import { browserLocale } from '../locale/active-locale'
 import { loadTexts } from '../locale/messages'
-import { cachedMeta, cachedPlugins } from '../data/start-cache/cached-plugins'
+import { cachedMeta } from '../data/start-cache/cached-meta'
 import { openStartCache } from '../data/start-cache/open-start-cache'
-import { browserLoader } from '../plugins/load-plugin'
-import { createPluginSource, preloadPlugins } from '../plugins/plugin-source'
-import { pluginWaitMs } from '../plugins/use-plugin-loads'
 import { App } from './app'
 import { preloadPages } from './lazy-routes'
 import { judgesFirstFrame, showFirstFrame } from './first-frame'
@@ -20,7 +16,6 @@ import { showKeyboardAccessoryBar } from './native-keyboard'
 import { applyNativeTextSize } from './native-text-size'
 import { applyNativeViewport } from './native-viewport'
 import { pageApiOrigin, pageSocketOrigin } from './page-api-origin'
-import { uiFromModule } from './pages/ui-from-module'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html needs an element with id "root"')
@@ -42,25 +37,15 @@ if (nativeBridge) {
 const locale = browserLocale()
 const texts = loadTexts(locale).catch(() => undefined)
 
-// The first render already has what the app showed last time, read from the start cache, with the plugins it names.
-// Nothing in that frame waits on code: the texts of the languages it may be in are loaded first, and, when the cache
-// holds a page to draw, the pages' code too.
-const plugins = createPluginSource(browserLoader)
+// The first render already has what the app showed last time, read from the start cache. Nothing in that frame waits
+// on code: the texts of the languages it may be in are loaded first, and, when the cache holds a page to draw, the
+// pages' code too.
 void openStartCache().then(async (startCache) => {
   const meta = cachedMeta(startCache)
-  await Promise.race([
-    Promise.all([
-      preloadPlugins(plugins, cachedPlugins(startCache), pluginWaitMs),
-      texts,
-      ...(meta?.locale ? [loadTexts(meta.locale).catch(() => undefined)] : []),
-      ...(meta ? [preloadPages()] : []),
-    ]),
-    // No longer than a slow plugin keeps it: what has not loaded by then goes on loading as the app draws
-    new Promise((resolve) => setTimeout(resolve, pluginWaitMs)),
-  ])
+  await Promise.all([texts, ...(meta?.locale ? [loadTexts(meta.locale).catch(() => undefined)] : []), ...(meta ? [preloadPages()] : [])])
   const app = (
     <StrictMode>
-      <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} socketOrigin={pageSocketOrigin()} ui={uiFromModule(projectUi)} locale={locale} nativeBridge={nativeBridge} startCache={startCache} pluginSource={plugins} />
+      <App baseUrl={`${pageApiOrigin() ?? ''}/api/v1`} socketOrigin={pageSocketOrigin()} locale={locale} nativeBridge={nativeBridge} startCache={startCache} />
     </StrictMode>
   )
   if (judgesFirstFrame(window)) return showFirstFrame(root, app)

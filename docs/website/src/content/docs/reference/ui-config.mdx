@@ -34,7 +34,7 @@ export const repairsView = view<typeof repairs>('repairs')
 | --- | --- |
 | `.names({ singular, plural })` | "New repair", "Repairs" in the sidebar, breadcrumbs and browser tabs. Default: the resource name in words. |
 | `.title((r) => r.number)` | The field that names a record: in browser tabs, the record page's heading, relation links and search results. |
-| `.titleFrom((r) => r.display_title)` | A title for the person reading it, in place of `.title`: a [reader field](/reference/data-config/#reader-fields) the server works out per reader; `.titleFrom('members', (r) => [r.member_ids])` the built-in one after the other members; `.titleFrom(rule, (r) => [...])` a function `rule` names in the UI config's `titles`, run in the browser on the fields picked. See [Titles per reader](#titles-per-reader). |
+| `.titleFrom((r) => r.display_title)` | A title for the person reading it, in place of `.title`: a [reader field](/reference/data-config/#reader-fields) the server works out per reader; `.titleFrom('members', (r) => [r.member_ids])` the built-in one after the other members. See [Titles per reader](#titles-per-reader). |
 | `.searchResult((r) => ({ title?, subtitle? }))` | A record in the [global search](/reference/client/#global-search): `title` is one field or several joined by spaces (`[r.first_name, r.last_name]`, default: `.title`), `subtitle` the line under it (default: the first search field not in the title), replaced by the search field the text matched when neither line shows it. |
 | `.list((r, d, c) => ({ columns, sort?, search?, filter?, editable?, displays?, default? }))` | The list's columns in order, fields or [related records](#related-records-in-a-list) (`c.related`); the `filter` it [opens with](#a-filter-the-list-opens-with); its starting `sort` as `[[field, 'asc' \| 'desc'], ...]`, on `.sortable()` fields, else the primary key's order when it is `.sortable()`, else none, which the API orders by the key; the fields the search box suggests, among the resource's `.search` fields, which decide what search matches on the server; the columns [edited in their cell](#editing-in-the-list); other ways to show it, see [List displays](#list-displays). `protobase build` fails on a sort or search field outside those. |
 | `.fields((r) => ({ name: r.name.label(...) }))` | Hints per field, below. Calls add up. |
@@ -60,30 +60,15 @@ Given one field, `.titleFrom((r) => r.display_title)` titles the record by a [re
 
 The rule `members` is built in as such a reader field: `.titleFrom('members', (r) => [r.member_ids])` names the record after the people in a JSON field of user ids other than the reader, in the order they were added, joined by commas, from the names of the members of the reader's organization, read once per page of records. The server adds the reader field `<field>_names`, such as `member_ids_names`, to the resource, and does not start while the resource has a field of that name. A [conversation page](#conversation-pages) with `members` titles its record this way unless the view sets its own `.titleFrom`.
 
-Given a rule and fields, the view names a function under `titles` in `protobase.ui.tsx` and the fields it reads; the function runs in the browser, gets the record and the reader, the signed-in `user` and `member(id)`, the organization's members by user id as [`useMembers()`](/reference/custom-components/#members-names) gives them, and returns the title:
+No other rule exists: `.titleFrom` with another name throws as the config loads, and a title of the app's own is a reader field the server works out, such as one that names a direct message after its other members' display names.
 
-```tsx
-// protobase.views.ts
-view<typeof directMessages>('direct_messages').titleFrom('memberNames', (r) => [r.member_ids])
-
-// protobase.ui.tsx
-export default defineUi({
-  titles: {
-    memberNames: (record, { user, member }) => {
-      const others = (record.member_ids as string[]).filter((id) => id !== user?.id).map((id) => member(id)?.name)
-      return others.every(Boolean) ? others.join(', ') : undefined
-    },
-  },
-})
-```
-
-The derived title names the record wherever `.title` would: the sidebar's [recent records](/reference/sidebar/#recent-records), whose list request reads the picked fields too, the record page's heading, the browser tab, the links of a record page's relation fields, related cards, the global search, unless the view's `.searchResult` gives a title, and every relation that points at such a record: a list's relation column and a card's relation field, which read the picked fields of a page's records in one request, the relation picker's options and a relation filter's values. The picker's typed text still matches the resource's search fields, or, without any, the derived titles of the records it loads. The record's key shows while the reader field is empty or the function returns nothing, such as while the members' names load, and when the reader cannot read a field it picks, or the UI config registers no function of that name. It is presentation only: no filter or sort reads it, and the search does not match it. Other members' names come only with organizations; without them, the `members` title is empty and `member` finds no one.
+The derived title names the record wherever `.title` would: the sidebar's [recent records](/reference/sidebar/#recent-records), whose list request reads the picked fields too, the record page's heading, the browser tab, the links of a record page's relation fields, related cards, the global search, unless the view's `.searchResult` gives a title, and every relation that points at such a record: a list's relation column and a card's relation field, which read the picked fields of a page's records in one request, the relation picker's options and a relation filter's values. The picker's typed text still matches the resource's search fields, or, without any, the derived titles of the records it loads. The record's key shows while the reader field is empty, such as while the members' names load, and when the reader cannot read the field it picks. It is presentation only: no filter or sort reads it, and the search does not match it. Other members' names come only with organizations; without them, the `members` title is empty.
 
 <gap>An export of shown values and a chart grouped by a relation cannot name a record by its derived title because titling them per reader is not implemented.</gap>
 
 ### Sidebar marks per reader
 
-`.nav({ recent: { marks: 'unread' } })` marks a sidebar group's records for the person reading by a hook under `marks` in `protobase.ui.tsx`, such as an unread channel in bold with a count of its mentions: `defineUi({ marks: { unread: useUnreadMarks } })`, where `useUnreadMarks(resource)` returns `{ strong?, count?, label? }` by record key. Like a derived title it is presentation only. See [Marks per reader](/reference/sidebar/#marks-per-reader).
+`.nav({ recent: { marks: { strong: 'is_unread', count: 'mention_count' } } })` marks a sidebar group's records for the person reading by fields of the record, usually [reader fields](/reference/data-config/#reader-fields) the server works out per reader, such as an unread channel in bold with a count of its mentions: `strong` a boolean, `count` a number, `label` a text or an enum and `person` a user id. Like a derived title it is presentation only. See [Marks per reader](/reference/sidebar/#marks-per-reader).
 
 A click on a row of a list's table opens its record. Its title cell, the `.title` column or else the first, is a link to the record, so Cmd- or Ctrl-click, a middle click and the browser's link menu open it in a new tab or copy its address; embedded lists and the table of a list sorted by hand do the same.
 
@@ -105,7 +90,7 @@ Field hints:
 | `.valueLabels({ value: text })` | How an enum's values read: `r.method.valueLabels({ ideal: 'iDEAL' })`. Only the enum's values are accepted. A value without a label shows as stored (`direct_debit`), so label every value that should read as words. |
 | `.valueColors({ value: tone or '#hex' })`, `.badgeShape('arrow')` | An enum's badges in a tone per value, or filled with a colour (the text turns white or black, whichever reads), and drawn as arrows pointing right, as on a rating scale. See [Value tones and currencies](#value-tones-and-currencies). The property portal's energy label: `r.energy_label.format('badge').valueColors({ a: '#00a651', g: '#ed1c24' }).badgeShape('arrow')`. Only the enum's values are accepted. |
 | `.waitingValues([value])` | Enum values that mark a wait rather than work, such as `r.phase.waitingValues(['ci'])`: a [`Timeline`](/reference/blocks/#timeline) draws their segments striped, so a wait never reads as work. Only the enum's values are accepted. |
-| `.widget(name, props?)` | Shows and edits the field with a [field type](/reference/plugins/#field-types) of the project or a plugin, such as `r.status.widget('steps')` or `r.score.widget('rating', { max: 5 })`, or with the built-in [`members`](/reference/plugins/#members), which picks an organization's members into a JSON array of user ids; `props` are plain data. Without it, or on a storage type it does not show, the field shows as it would without the hint. |
+| `.widget(name, props?)` | Shows and edits the field with a field type Protobase brings: `json`, any JSON value edited as JSON text, `members`, which picks an organization's members into a JSON array of user ids, and the workflow types the [workflows](/reference/workflows/) use; `props` are plain data. The server stops at startup on any other name; [Showing a field your own way](/guides/field-type/) says what to use instead. On a storage type it does not show, the field shows as it would without the hint. |
 
 An enum's value labels show everywhere the admin shows its values: badges, select options, list and related-table cells, filter options and chips, record titles, the sidebar and search results. They are part of the view in `/api/meta`, so an app with its own screens can show them too, and [`enumLabel(value, labels)`](/api/schema/functions/enumlabel/) from `@protobase/schema` reads a value the same way. A label for a value the enum does not have stops the server at startup, so renaming a value cannot leave a stale label behind.
 
@@ -230,7 +215,7 @@ view<typeof products>('products').list((r) => ({
 }))
 ```
 
-A click on an editable cell chooses it instead of opening the record, and a second click, a double-click, Enter or F2 opens the field's editor in the cell: the one the record page uses, a [field type](/reference/plugins/#field-types)'s editor included. Enter, Tab or a click elsewhere saves the change, and Escape leaves the value as it was; a switch or a choice from a list saves as soon as it changes. The arrow keys move between the cells, Tab and Shift+Tab along the row, and Tab from an editor saves it and goes on to the row's next editable cell. Enter on a cell that is not editable opens its record. An editable title cell is no link to the record; the row's other cells still open it.
+A click on an editable cell chooses it instead of opening the record, and a second click, a double-click, Enter or F2 opens the field's editor in the cell: the one the record page uses, a field type's or a [frame element](/reference/frames/#a-field-or-a-file)'s editor included. Enter, Tab or a click elsewhere saves the change, and Escape leaves the value as it was; a switch or a choice from a list saves as soon as it changes. The arrow keys move between the cells, Tab and Shift+Tab along the row, and Tab from an editor saves it and goes on to the row's next editable cell. Enter on a cell that is not editable opens its record. An editable title cell is no link to the record; the row's other cells still open it.
 
 Each change is a `PATCH` of that one field with the row's ETag, so it is refused when someone else changed the record since the list loaded it. The cell shows the new value while it saves; when the server refuses, the cell gets its old value back, or the record's current one when someone else changed it, and a toast says why, such as the field's validation message.
 
@@ -384,7 +369,7 @@ view<typeof tickets>('tickets').listPage(
 
 A block leaves out what the page places on its own: `ListFilters` the sort, the search and a phone's chips where the page has a `SortMenu`, a `ListSearch` or `FilterChips`, and `ListHeader` the display switch where it has a `DisplaySwitch`. A `<ListPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of list blocks is used as any element is, and the server expands it in the page.
 
-The server checks the tree as it starts and refuses to start on a root that is not `ListPage`, a `ListPage` below the root, a list page block outside a list page, any other block or a custom component, since the page's one read is the root's, or a class that makes an element scroll inside, such as `overflow-y-auto`, since the page itself scrolls.
+The server checks the tree as it starts and refuses to start on a root that is not `ListPage`, a `ListPage` below the root, a list page block outside a list page or any other block, since the page's one read is the root's, or a class that makes an element scroll inside, such as `overflow-y-auto`, since the page itself scrolls.
 
 <StoryFrame id="list-page-page-tree--filters-at-the-bottom" title="The search beside the title and the filters under the table" height={420} />
 
@@ -442,24 +427,23 @@ It can show the list's records per value of a field instead, such as orders per 
 
 ## List displays
 
-Besides its table, a list can show as cards, on a map, as a board in columns of its status, on a calendar of a date, as a timeline of bars from a start to an end date, or as a component of the project's own. The list stays at `/<resource>`, read through the list API, with its search, filters, chart, order and New button; only the way the rows are drawn changes.
+Besides its table, a list can show as cards, on a map, as a board in columns of its status, on a calendar of a date, as a timeline of bars from a start to an end date, or in a [frame element](/reference/frames/#a-list-display) of the project's own. The list stays at `/<resource>`, read through the list API, with its search, filters, chart, order and New button; only the way the rows are drawn changes.
 
 <Code code={workshop} lang="ts" title="docs-examples/reference/workshop.ts" />
 
 | Display | |
 | --- | --- |
-| `d.cards({ image?, title?, subtitle?, amount?, badge?, code?, meta?, footer?, flags?, dots? }, { name?, label?, icon?, card?, photos?, favorite?, minWidth?, gap? })` | A card per record, opening it: `image`, a [file field](/reference/files/), as a picture across the card's top (a raster image; anything else leaves the frame empty), then `title` (default: the view's `.title`) over `subtitle`, `badge` drawn as a badge with its value labels, `amount` the first of its fields with a value in bold (its suffix, such as ` /month`, not), such as a purchase price or else a rent, `code` its value in full as a block of monospaced text that wraps its long lines, never cut off, such as a shell command, left out when empty, and a few small `meta` fields such as dates, each only when it has a value, after its field's `.icon` and as a badge when its field's format is `badge`. `footer` is a line at the card's bottom of its fields with a value, joined by bullets, such as a place and an agent. `flags` are boolean fields shown as small badges of their labels when true, such as a garden or parking. `dots` are [related columns](#related-records-in-a-list) of the list, each a line of its dots at the card's bottom. A relation shows the name of the record it points at. With `card`, a tree of layout blocks draws each card's content instead (see [Card trees](#card-trees)), or a component declared with `component('RepairCard')` draws it from the row of those fields (see [Record cards](/reference/custom-components/#record-cards)). With `photos`, the picture steps through more photos, by swipe or arrows (see [Card photos](#card-photos)). With `favorite`, a heart in the card's top right corner saves the record (see [Favorites](#favorites)). `minWidth` and `gap` space the cards (see [Card sizes](#card-sizes)). Named `cards` unless `name` says otherwise. |
+| `d.cards({ image?, title?, subtitle?, amount?, badge?, code?, meta?, footer?, flags?, dots? }, { name?, label?, icon?, card?, photos?, favorite?, minWidth?, gap? })` | A card per record, opening it: `image`, a [file field](/reference/files/), as a picture across the card's top (a raster image; anything else leaves the frame empty), then `title` (default: the view's `.title`) over `subtitle`, `badge` drawn as a badge with its value labels, `amount` the first of its fields with a value in bold (its suffix, such as ` /month`, not), such as a purchase price or else a rent, `code` its value in full as a block of monospaced text that wraps its long lines, never cut off, such as a shell command, left out when empty, and a few small `meta` fields such as dates, each only when it has a value, after its field's `.icon` and as a badge when its field's format is `badge`. `footer` is a line at the card's bottom of its fields with a value, joined by bullets, such as a place and an agent. `flags` are boolean fields shown as small badges of their labels when true, such as a garden or parking. `dots` are [related columns](#related-records-in-a-list) of the list, each a line of its dots at the card's bottom. A relation shows the name of the record it points at. With `card`, a tree of layout blocks draws each card's content instead (see [Card trees](#card-trees)). With `photos`, the picture steps through more photos, by swipe or arrows (see [Card photos](#card-photos)). With `favorite`, a heart in the card's top right corner saves the record (see [Favorites](#favorites)). `minWidth` and `gap` space the cards (see [Card sizes](#card-sizes)). Named `cards` unless `name` says otherwise. |
 | `d.map({ latitude, longitude, approximate?, exact?, radius?, area? }, { name?, label?, icon?, cards?, defaultRadius? })` | The matching records in the map's view, with how many there are below it; it asks again as it pans and zooms, through the list API's [`:map`](/reference/api/#maps). From far out it shows a count for each part of the map, which zooms in when chosen; close in, or with few records in view, the records themselves. Nearby records share a marker with their count; choosing one shows the record's card at the map's bottom, with arrows through the marker's records, and choosing the map elsewhere or closing the card clears it. The card is the one of the cards display `cards` names, else the list's first cards display, else the record's title. A record at an approximate position has a hollow marker and the area around it; see [Approximate positions](#approximate-positions). Named `map` unless `name` says otherwise. See [Maps](#maps). |
 | `d.board({ by, title?, subtitle?, badge?, meta? }, { name?, label?, icon?, card? })` | A column per value of the enum field `by`, each with how many records have it, and a card per record that opens it: `title` (default: the view's `.title`) over `subtitle`, with `badge` and a few small `meta` fields, as the built-in card of `d.cards` draws them, or with `card` a tree of layout blocks (see [Card trees](#card-trees)). With the list's `drag: { board: true }`, dragging a card to another column, or moving it with the keyboard, saves the record with that column's value, or with `drag: { board: { calls } }` calls that column's [board drop](#board-drops) function; with `drag: { rank: true }`, cards are reordered within a column when the resource has a `.position()`. Named `board` unless `name` says otherwise. See [Boards](#boards). |
 | `d.calendar({ start, end?, title? }, { name?, label?, icon? })` | The records on the days from their date or timestamp field `start` to `end`, or on their start day alone, in a month grid or a week grid, each event a link to its record showing `title` (default: the view's `.title`). Dragging an event to another day, or moving it with the keyboard, saves the record with `start` and `end` moved by the same days. Named `calendar` unless `name` says otherwise. See [Calendars](#calendars). |
 | `d.timeline({ start, end?, group?, title? }, { name?, label?, icon? })` | A Gantt-style timeline: each record a row with a bar from its date or timestamp field `start` to `end`, or on its start day alone, over a week, a month or a quarter, in lanes by the values of `group`. Each bar is a link to its record showing `title` (default: the view's `.title`). Dragging a bar along its row, or moving it with the keyboard, saves the record with `start` and `end` moved by the same days. Named `timeline` unless `name` says otherwise. See [Timelines](#timelines). |
-| `d.custom(Component, { name, label, fields, props?, icon? })` | The rows drawn by a [custom component](/reference/custom-components/#list-displays). `fields` are the fields it shows, loaded with the names of the records relations point at; `props` are plain data, with `r.field` where it takes a field. |
 
 With displays, the list page has a switch at the right of its title: the table first, then each display by its `label`, with its `icon` (`table`, `cards`, `kanban`, `board`, `list`, `calendar`, `timeline` or `map`). Below the `md` breakpoint (768px) the switch is a menu of the same choices. The choice is in the address, `/repairs?display=cards`, so a reload, a bookmark or a shared link opens the same display; `default` names the display `/repairs` opens in, the table when it is left out. On a phone, below Tailwind's `sm` breakpoint (640px), the list opens in its `default` too, the table included; a list without a `default` opens in its first cards display there instead. A list with neither opens in a built-in **List** there: a row per record with its `.title`, the first enum column as a badge on its right, and the next two columns but booleans on a muted line below, at `?display=rows`. The display menu offers the table beside it. A `?display=` in the address wins on any screen. A display without column headers has a sort menu over the sortable fields it shows, beside the filters, or below `md` in the filters sheet, whose button sits left of the search box. Selecting rows, deleting them in bulk and the row menu stay on the table, which every list keeps.
 
-The table, the cards, a board, a calendar and a timeline scroll with the page, which is as tall as all their rows, with the browser's own scrolling: only the rows and cards in view are drawn and loaded, so a list of any length scrolls at once. Coming back to the table or the cards, by Back or by a link to the same list, shows the same rows at the same height, after a reload too; another sort or filter starts at the top. The table's header stays below the top bar while the page scrolls. Every card is as tall as the tallest one drawn at that width. A custom display scrolls with the page as well, as every other page of the app does; the map fills the screen between the top bar and a phone's bottom bar instead, and does not scroll. Where scrollbars take room, as on Windows, the page keeps room for one even while it fits, so the cards keep their width as the scrollbar comes and goes.
+The table, the cards, a board, a calendar and a timeline scroll with the page, which is as tall as all their rows, with the browser's own scrolling: only the rows and cards in view are drawn and loaded, so a list of any length scrolls at once. Coming back to the table or the cards, by Back or by a link to the same list, shows the same rows at the same height, after a reload too; another sort or filter starts at the top. The table's header stays below the top bar while the page scrolls. Every card is as tall as the tallest one drawn at that width. A frame display scrolls with the page as well, as every other page of the app does; the map fills the screen between the top bar and a phone's bottom bar instead, and does not scroll. Where scrollbars take room, as on Windows, the page keeps room for one even while it fits, so the cards keep their width as the scrollbar comes and goes.
 
-Display names are checked when the config loads: unique, not `table`, and `default` names one. Their fields are checked when the server starts, and may not be [sensitive](/reference/data-config/#sensitive-fields). In `/api/meta`, a user's displays lose the fields they cannot read, and a custom display whose `props` name one is left out; the list then opens in the table when its default display went.
+Display names are checked when the config loads: unique, not `table`, and `default` names one. Their fields are checked when the server starts, and may not be [sensitive](/reference/data-config/#sensitive-fields). In `/api/meta`, a user's displays lose the fields they cannot read; the list then opens in the table when its default display went.
 
 <StoryFrame id="list-page-displays--board" title="Repairs on a board, beside cards and the table" height={640} />
 
@@ -494,7 +478,7 @@ d.cards({ title: r.title, image: r.photo }, {
 })
 ```
 
-A root `Column` stands for the card itself: its children draw in the card one under the other, and its classes go on the card. A card's tree reads nothing of its own: the fields it reads, those of its conditions and of the conditions of the actions it places included, load with the list's one read, and a relation shows the name that read gives it. So it holds only the card blocks, the lists and counts below, `Field`, the field components (`TextField`, `NumberField`, `DateField`, `DateRangeField`, `BooleanField`, `UrlField`, `ChipField`), `Row`, `Column`, `Box`, `Text`, `Show`, `Switch`, `Match`, `Progress`, `Image` with `src`, `Link` and `Action` on the card's record, and reads only the record's own fields, its relations and its [lookups](/reference/data-config/#lookups). The server refuses to start on another block, a custom component, a path through a relation such as `team_id.name` (a lookup field reads it with the list), a `<resource>.count`, an `<Image function>` or an action of another resource, as it does on a field the resource does not have.
+A root `Column` stands for the card itself: its children draw in the card one under the other, and its classes go on the card. A card's tree reads nothing of its own: the fields it reads, those of its conditions and of the conditions of the actions it places included, load with the list's one read, and a relation shows the name that read gives it. So it holds only the card blocks, the lists and counts below, `Field`, the field components (`TextField`, `NumberField`, `DateField`, `DateRangeField`, `BooleanField`, `UrlField`, `ChipField`), `Row`, `Column`, `Box`, `Text`, `Show`, `Switch`, `Match`, `Progress`, `Image` with `src`, `Link` and `Action` on the card's record, and reads only the record's own fields, its relations and its [lookups](/reference/data-config/#lookups). The server refuses to start on another block, a path through a relation such as `team_id.name` (a lookup field reads it with the list), a `<resource>.count`, an `<Image function>` or an action of another resource, as it does on a field the resource does not have.
 
 A card's lists and counts are read once for each page of cards the list loads, never per card: a `RelatedList` with its `perPage` of at most 12 as one list of the first records per card, with the page's keys in `in()` and `limit_per`, so a page of 40 cards fits the API's largest page of 500; a `LinkedRecords`, also with a `perPage` of at most 12, as every record the page's cards name, read page by page; and a `Stat` whose `resource` and `filter` count the records tied to the card, `field = {{name}}` of one of the card's fields and terms without `{{…}}`, as one `:aggregate` grouped by `field`. Their `RecordRepeater` draws each card's own records. The server refuses a list without such a `perPage`, with `pagination`, inside another list, or a count tied to anything else:
 
@@ -683,6 +667,8 @@ view<typeof machines>('machines').createPage(
 - **Checks.** The server stops at startup on a tree that is no `CreatePage`, a `FieldInput` of a field a new record cannot take (read-only, the tenant, `.notOnCreate()`, or JSON without a field type), a field asked twice, a step out of place, a condition over a field the form does not ask for, and a function that does not exist. `.createPage(...)` beside `.create({ page })` throws, as both say what `/<resource>/new` shows.
 - **The record page.** A `FieldInput` in the record page's [`l.blocks`](#the-record-page) shows its field's value, and its editor while the record is edited, saved with the page's **Save** as its sections are.
 
+[A create page of your own](/guides/create-page/) builds one step by step.
+
 <StoryFrame id="create-page-as-a-tree--for-windows" title="Windows' settings show for Windows, with the server's defaults for it" height={620} />
 
 ## Create pages
@@ -695,13 +681,9 @@ view<typeof repairs>('repairs').create({ page: 'book-repair' })
 
 - `/<resource>/new` shows that page instead of the create form, so the list's **New** button and every [create address](/reference/layouts/#addresses) open it. The breadcrumb reads the resource and **New**, as for the form.
 - **New** shows to whoever `/api/meta` gives the page, as its `roles` say, whatever the resource's `create` access. The resource's API can then refuse creates (`create: () => false`) while the page creates through an [API function](/guides/api-functions/) that writes with `db`. Someone without the page gets no **New**, and `/<resource>/new` tells them they cannot create there: the create form never shows. **Import** still follows the resource's `create` access.
-- The address's `values` stay in it. A component on the page reads them with `useAppAddress()` and can keep its answers there as they are given, so a reload, a link, or a round trip through another site keeps them. See [Create pages](/reference/custom-components/#create-pages).
+- The address's `values` stay in it, so a reload or a link keeps them. To arrange the create form itself, in steps, with files or another site, write it as a tree instead: see [Create forms as trees](#create-forms-as-trees).
 - A create address's `values` may name what is not a field of the resource, such as `{ kind: 'create', resource: 'tasks', values: { objective_id: '{{id}}' } }` for a task's objectives kept in a join resource, since the page reads them. Its `{{field}}` placeholders are still checked against the record the link sits on. A resource without a create page still refuses such values, as its create form would drop them.
 - The server refuses a page that does not exist when it starts.
-
-[A create page of your own](/guides/create-page/) builds one step by step.
-
-<StoryFrame id="create-page-a-page-of-its-own--from-the-list" title="New opens the shop's own page for booking a repair" height={620} />
 
 ### Opening the existing record
 
@@ -720,7 +702,7 @@ view<typeof favorites>('favorites').signIn({
 })
 ```
 
-Only a caller without a token gets the prompts, in `/api/meta` as `signIn`, for the resources they cannot see whose view for the `anonymous` role has one: its names, its sidebar place and the prompt. Those resources keep their place in the sidebar, the [bottom bar](/reference/bottom-bar/) and the [user menu](/reference/user-menu/). Pages of the project can show a prompt too: `SignInPrompt` from `@protobase/ui` takes it `as="page"` or `as="dialog"`, and `ResponsiveDialog` is the modal that becomes a sheet on a phone.
+Only a caller without a token gets the prompts, in `/api/meta` as `signIn`, for the resources they cannot see whose view for the `anonymous` role has one: its names, its sidebar place and the prompt. Those resources keep their place in the sidebar, the [bottom bar](/reference/bottom-bar/) and the [user menu](/reference/user-menu/).
 
 <StoryFrame id="list-page-favorites--visitor-cards" title="A visitor's heart asks them to sign in" height={560} />
 
@@ -737,7 +719,6 @@ Only a caller without a token gets the prompts, in `/api/meta` as `signIn`, for 
 | `l.tab(title, items)` | A tab holding main-column items; a view's tabs show as one strip on the read view and the form. See [Tabs](#tabs). |
 | `l.sidebar(fields, { when? })` | A summary card beside it, read-only, each value on one line, cut off with an ellipsis when it does not fit and shown whole on hover. The record's created and updated times show in a Details card below it, but for those the summary lists. `when` also takes a [condition](#form-and-read-view). |
 | `l.related(title, { ... })` | A table or cards of the records of another resource that point at this one, in the main column. See [Related records](#related-records). |
-| `l.custom(Component, { title?, props?, sidebar?, when?, fallback? })` | A [custom component](/reference/custom-components/#record-sections) where it is listed: in the main column under `title`, or with `sidebar: true` as a sidebar card. [`fallback`](/reference/custom-components/#record-section-fallbacks) shows in its place where it cannot be drawn. |
 | `l.map(title, { latitude, longitude, zoom?, sidebar?, when? })` | A map with a pin at the record's position, in the main column or with `sidebar: true` as a sidebar card. See [Maps](#maps). |
 | `l.chart(title, { resource, field, at, series, range?, help?, when? })` | Line graphs of numbers of the records that point at this one, such as a machine's samples, over the last hour, day or week. See [Charts of related records](#charts-of-related-records). |
 | `l.thread(title, { resource, field, sender?, time, text, status?, working?, limit?, empty?, help?, when? })` | The record's conversation: the latest messages that point at it, oldest first, under each sender's name and time. See [Conversations](#conversations). |
@@ -747,13 +728,9 @@ Only a caller without a token gets the prompts, in `/api/meta` as `signIn`, for 
 | `l.history(title?, { limit?, when? })` | The record's changes, newest first, with who made each and the fields before and after; needs `.history()` on the resource, and a view without a layout shows it last by itself. See [Record history](/reference/history/#on-the-record-page). |
 | `l.comments(title?, { when? })` | The record's comments, oldest first, with a box to write one that @mentions people; needs `.comments()` on the resource, and a view without a layout shows it last by itself. See [Record comments](/reference/comments/#on-the-record-page). |
 
-A custom component draws only its part: the page around it stays the record page, at `/<resource>/<key>`, with its breadcrumbs, Save, the action rail with Edit and Delete, and the related records, and a layout may hold only custom components. The repairs above list the customer's earlier repairs under the bike:
-
-<StoryFrame id="record-page-custom-sections--earlier-repairs" title="A repair with the customer's earlier repairs" height={760} />
-
 Without a layout the record page shows one section with every field the user may change; its [read view](#read-view-and-edit), which is what a user who may change none gets, shows every field. A section or sidebar card with no field the user may see is left out. On a wide screen the sidebar cards stay in view beside the main column as the page scrolls, below the top bar. The record's title is the page's heading, above the sections, with an enum `status` as a badge beside it unless the sidebar shows it already, or the field [`.titleBadge(...)`](#read-only-values-and-a-title-badge) names. `.saveFeedback('button')` shows saving on the Save button instead of a toast (`'toast'`, the default). A [sensitive field](/reference/data-config/#sensitive-fields) in a section is masked, with an eye button that reveals it. A [write-only field](/reference/access/#write-only-fields) is on the form only where a section names it, never in the section without a layout, and shows as an empty input to set a new value in.
 
-A record opened from a list, by its row or its card, shows the fields the list loaded at once, with placeholders for the others, and takes input once the whole record has loaded; actions, custom components, maps and galleries wait for it. What the page shows is read again whenever the browser tab or window regains focus, as are the lists, unless the record has unsaved changes, which keep the version they were made to.
+A record opened from a list, by its row or its card, shows the fields the list loaded at once, with placeholders for the others, and takes input once the whole record has loaded; actions, maps and galleries wait for it. What the page shows is read again whenever the browser tab or window regains focus, as are the lists, unless the record has unsaved changes, which keep the version they were made to.
 
 ### The record page as a tree
 
@@ -816,7 +793,7 @@ view<typeof tickets>('tickets').recordPage(
 
 The items become the view's layout, built by `l.*`, so they are checked, pruned for each caller and read as `.layout(...)` is, and `/api/meta` serves the tree with an empty `RecordMain`, which draws them. A view writes them either there or in `.layout(...)`; with an empty `RecordMain` it draws `.layout(...)`, and a `<RecordPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of record blocks is used as any element is, but not in place of an item.
 
-The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page, any other block or a custom component, or a class that makes an element scroll inside, since the page itself scrolls.
+The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page or any other block, or a class that makes an element scroll inside, since the page itself scrolls.
 
 <StoryFrame id="record-page-page-tree--arranged" title="The Summary above the actions and the sections on tabs" height={520} />
 
@@ -873,25 +850,11 @@ view<typeof messages>('messages').recordOpens([
 
 <gap>A record page that opens elsewhere cannot open at the record's place inside the target page, such as scrolled to a message, because passing the record to the target page is not implemented.</gap>
 
-### Full-area record pages
-
-`.record({ component })` makes the record page at `/<resource>/<key>` a [custom component](/reference/custom-components/#full-area-record-pages) of the app's own, for a record that is used rather than filled in, such as a chat channel. The component fills the content area, at full width beside the sidebar and down to the bottom bar on a phone, and the page does not scroll, so the component scrolls its own parts, such as messages above a box that stays at the bottom. The sidebar, the top bar with its breadcrumb naming the record, since the page has no heading, the bottom bar and a right panel stay; the heading, Save, the action rail, the sections, the related records and the Details card are not drawn. A record that does not exist, or that the user may not read, shows the record page's usual notice, and the component is never drawn.
-
-```ts
-export const ChannelChat = component('ChannelChat')
-
-view<typeof channels>('channels').record({ component: ChannelChat })
-```
-
-The standard record page, with the layout's sections, the related records, Edit and Delete, stays at the record's address with `?standard=true` (`{ kind: 'record', resource, key, standard: true }`), which the component links to. Links to the record, from relations, search and notifications, open the component's page. Without the component, from a plugin that is off for instance, and when it throws, the standard page shows instead. <gap>A full-area record component cannot take props from the view because props for `.record` are not implemented.</gap>
-
-<StoryFrame id="record-page-full-area-record-page--repair-notes-page" title="A repair's notes filling the page, with a link to its details" height={560} />
-
 ### Conversation pages
 
 A conversation page shows each message's text with its mentions and markdown, and a deleted message leaves no trace in its place.
 
-`.record({ conversation })` makes the record page the record's conversation, for a record that holds one, such as a chat channel, a direct message or a support case, with no component of the app's own. It fills the content area as a [full-area record page](#full-area-record-pages) does, on the web and at mobile width: a header row, the messages that point at the record, and a box that sends one, which stays in view while the messages scroll above it. The messages it opens on, and a thread's, show once their reactions, files and formatted text are ready, and an image whose `width` and `height` are stored keeps its room while it loads, so nothing moves under the reader while the page loads. <gap>An image without a stored `width` and `height` cannot keep its room while it loads because reading an image's size before it loads is not implemented.</gap>
+`.record({ conversation })` makes the record page the record's conversation, for a record that holds one, such as a chat channel, a direct message or a support case, with no code of the app's own. It fills the content area, at full width beside the sidebar and down to the bottom bar on a phone, and the page itself does not scroll, on the web and at mobile width: a header row, the messages that point at the record, and a box that sends one, which stays in view while the messages scroll above it. The messages it opens on, and a thread's, show once their reactions, files and formatted text are ready, and an image whose `width` and `height` are stored keeps its room while it loads, so nothing moves under the reader while the page loads. <gap>An image without a stored `width` and `height` cannot keep its room while it loads because reading an image's size before it loads is not implemented.</gap>
 
 ```ts
 view<typeof channels>('channels').record({
@@ -1050,18 +1013,15 @@ A focus page is for work on one big thing, such as a graph, a map or a canvas: a
 
 ```ts
 // One field fills the page, drawn by its field type, and the framework saves it
-view<typeof boards>('boards').record((r) => ({ surface: r.pins }))
+view<typeof workflows>('workflows').record((r) => ({ surface: r.definition }))
 
-// A component of the app's own, in the same frame
-view<typeof reports>('reports').record({ component: component('ReportStudio'), focus: true })
-
-// Blocks, with no component of the app's own: the surface and the parts that fill the page
+// Blocks: the surface and the parts that fill the page
 view<typeof gos>('gos').record({ focus: true, tree: <FocusPage><Field source="reason" /></FocusPage> })
 ```
 
-The bar gets the record's state, Save, its [actions](#actions-and-views-per-role) behind "...", *Discard changes* while there are any, and a link to the form at `?standard=true`, named after the record, such as *Workflow details*, where the layout's sections and related records stay. A refused save, a conflict and a restored draft show in the notice, a reader who may not change the record gets no Save, and the form shows instead when the surface throws. A caller who may not read the surface's field gets the form. The record's name is in the breadcrumb, with a hidden heading for screen readers. What fills the bar and panels, and how a surface reaches them, is under [Focus pages](/reference/custom-components/#focus-pages) for a component, and [Focus pages](/reference/blocks/#focus-pages) for a tree of blocks, whose bar shows the view's declared actions it names by name. `.record(...)` with `surface` needs a [field type](/reference/plugins/#field-types) that draws the whole area; the built-in `workflow` field is one.
+The bar gets the record's state, Save, its [actions](#actions-and-views-per-role) behind "...", *Discard changes* while there are any, and a link to the form at `?standard=true`, named after the record, such as *Workflow details*, where the layout's sections and related records stay. A refused save, a conflict and a restored draft show in the notice, a reader who may not change the record gets no Save, and the form shows instead when the surface throws. A caller who may not read the surface's field gets the form. The record's name is in the breadcrumb, with a hidden heading for screen readers. What fills the bar and panels is under [Focus pages](/reference/blocks/#focus-pages), whose bar shows the view's declared actions it names by name. `.record(...)` with `surface` needs a built-in field type that draws the whole area, which `workflow` is.
 
-<StoryFrame id="record-page-focus-page--pin-board-page" title="A field type of the app's own on a focus page" height={560} />
+<StoryFrame id="record-page-focus-page-from-blocks--focus-tree" title="A go reviewed on a focus page of blocks" height={560} />
 
 A create address can open a page in place of the form too, for a record made where it is used, as a workflow's test run is made in the workflow's page. `.createOpens(to)` replaces the address, its `{{field}}`s filled from the address's `values`; when the address's `values` lack any of those `{{field}}`s, or the caller may not open the page, the create address shows what the view shows without it: its [`.create(...)`](#create-pages) page when it has one, else the form. A record address's `panel` (`?panel=<name>`) names a panel its surface opens with.
 
@@ -1097,7 +1057,7 @@ The open groups are in the address, as `?open=<title>` once per group, so a link
 
 ### Tabs
 
-`l.tab(title, items)` splits the record page into tabs. A tab holds any main-column item: sections, groups, related tables, custom components, maps, charts, trends, galleries, history, comments, conversations and [block trees](/reference/layouts/#record-pages). It refuses a sidebar item, another tab, and a custom component or map with `sidebar: true`, since the sidebar stays beside the tabs on every tab.
+`l.tab(title, items)` splits the record page into tabs. A tab holds any main-column item: sections, groups, related tables, maps, charts, trends, galleries, history, comments, conversations and [block trees](/reference/layouts/#record-pages). It refuses a sidebar item, another tab, and a custom component or map with `sidebar: true`, since the sidebar stays beside the tabs on every tab.
 
 A view's tabs stand together in the layout and show as one strip; items before them show above the strip and items after them below it, on every tab. Tab titles are unique among a view's tabs, and group titles are unique across the whole layout, groups inside tabs too. The read view and the form show the same tabs.
 
@@ -1300,7 +1260,7 @@ The browser fetches the tiles, so their host must answer the app's origins with 
 
 ### Related records
 
-Without any configuration, the record page's rail has a **Related records** card that counts the records pointing at this one: per resource, and per relation when one resource has two, such as Orders (Customer) and Orders (Supplier), how many there are, linking to its list filtered on this record (`/orders?filter=customer_id = "7"`). It counts each filterable relation to a resource with a one-field key, so an index serves the count, and leaves out a resource's tenant, a resource the user cannot list or whose relation they cannot read, and a relation an `l.related` section of the page already lists, its [lines](#record-lines) included. A custom component's `fallback` counts only where the page draws it, when the app has no component of that name. <gap>Related records cannot leave out what a fallback lists when its component throws because telling the rail about a component's render error is not implemented.</gap>
+Without any configuration, the record page's rail has a **Related records** card that counts the records pointing at this one: per resource, and per relation when one resource has two, such as Orders (Customer) and Orders (Supplier), how many there are, linking to its list filtered on this record (`/orders?filter=customer_id = "7"`). It counts each filterable relation to a resource with a one-field key, so an index serves the count, and leaves out a resource's tenant, a resource the user cannot list or whose relation they cannot read, and a relation an `l.related` section of the page already lists, its [lines](#record-lines) included.
 
 `l.related(title, options)` lists the first records of `resource` that point at the record on the page, in the table or display the resource's list page uses (with its switch, and on a phone its cards in one sideways row, as a [`Table` block](/reference/blocks/#table) shows them), and links to all of them in that list. They point at it directly, through a relation field, or through a join resource (`through`), such as the leases a tenant signed through `lease_tenants`:
 
@@ -1339,7 +1299,7 @@ A related section that lists the records pointing at this record's key starts it
 
 #### Related records as cards
 
-With `presentation: 'cards'` the section shows each record as a card, the cards stacked full width so a long value has room: the record's title, a link to its page, then each of `columns` under its label as the record page shows it (a markdown field rendered, a relation by its name), leaving out a field the record has no value for, a button for each of `actions`, and `button` before them. A value taller than a few lines is cut short with **Show more**, which shows it all. The buttons run the actions as the record page does: one with `confirm` asks first, one with [inputs](#actions-that-ask-for-input) opens its dialog (a sheet on a phone), and an `a.action` runs the app's handler; a card leaves out an action the user does not get and disables one they cannot run on that record. After an action the section loads again, so a record it no longer matches leaves it, and with `hideEmpty` the section goes once nothing matches.
+With `presentation: 'cards'` the section shows each record as a card, the cards stacked full width so a long value has room: the record's title, a link to its page, then each of `columns` under its label as the record page shows it (a markdown field rendered, a relation by its name), leaving out a field the record has no value for, a button for each of `actions`, and `button` before them. A value taller than a few lines is cut short with **Show more**, which shows it all. The buttons run the actions as the record page does: one with `confirm` asks first, one with [inputs](#actions-that-ask-for-input) opens its dialog (a sheet on a phone), and a flow runs its steps; a card leaves out an action the user does not get and disables one they cannot run on that record. After an action the section loads again, so a record it no longer matches leaves it, and with `hideEmpty` the section goes once nothing matches.
 
 ```ts
 l.related('Waiting on you', {
@@ -1534,7 +1494,7 @@ Both change without a reload when their resources are [live](/reference/live/): 
 
 <Code code={step5} lang="ts" title="docs-examples/bike-shop/step-5.ts" />
 
-`.actions((a) => [...])` names the moves a record page offers in its action rail, between **Edit**, when the record opens as a read view or locked, and **Delete**, for a user who may delete it, unless an `a.remove` deletes already; composed pages can put the same actions on buttons. On the form, **Save** leads the sidebar, above the rail, with **Cancel** under it when Edit opened the form; on a mobile screen they sit in a bar under the form instead. On a mobile screen, below `md` (768px), the rail's actions, Edit and Delete among them, sit in the top bar's **Record actions** menu (the ⋮ button), at hand however long the record is. `a.update`, `a.remove`, `a.link`, [`a.create`](#actions-that-create-a-record), which makes a record of another resource from this one, and [`a.ai`](/reference/ai/#ai-actions), which has the model write a field, work without code; `a.action` runs a handler the app registers; it, `a.update` and `a.create` ask for their [inputs](#actions-that-ask-for-input) first when they have some. They are described with [named actions](/reference/layouts/#named-actions).
+`.actions((a) => [...])` names the moves a record page offers in its action rail, between **Edit**, when the record opens as a read view or locked, and **Delete**, for a user who may delete it, unless an `a.remove` deletes already; composed pages can put the same actions on buttons. On the form, **Save** leads the sidebar, above the rail, with **Cancel** under it when Edit opened the form; on a mobile screen they sit in a bar under the form instead. On a mobile screen, below `md` (768px), the rail's actions, Edit and Delete among them, sit in the top bar's **Record actions** menu (the ⋮ button), at hand however long the record is. `a.update`, `a.remove`, `a.link`, [`a.create`](#actions-that-create-a-record), which makes a record of another resource from this one, [`a.ai`](/reference/ai/#ai-actions), which has the model write a field, `a.open`, which opens a document, and [`a.flow`](/reference/dialogs/#flows), which opens dialogs and calls [API functions](/guides/api-functions/), each have a run of their own, so no action needs code in the browser; `a.update` and `a.create` ask for their [inputs](#actions-that-ask-for-input) first when they have some. They are described with [named actions](/reference/layouts/#named-actions).
 
 `.forRoles([...])` makes a view for users with one of those roles: each user gets the first such view that matches their roles, and the view without roles otherwise. A per-role view is a whole view, so build it from another (`laidOut.forRoles(...)` above) and change what differs.
 
@@ -1544,13 +1504,15 @@ The ERP's orders view uses most of this page at once, with a recent-record group
 
 ### Actions that ask for input
 
-`inputs` on an `a.action`, an `a.update` or an [`a.create`](#actions-that-create-a-record) makes its button open a dialog that asks for them first, each edited as the create form edits a field, with the action's `confirm` text above them and its label on the button that runs it. An `a.action`'s handler gets the answers as `values`, by input name:
+`inputs` on an `a.update` or an [`a.create`](#actions-that-create-a-record) makes its button open a dialog that asks for them first, each edited as the create form edits a field, with the action's `confirm` text above them and its label on the button that runs it. An `a.create`'s `values` read the answers as `{{@form.<input>}}`:
 
 ```ts
 .actions((a) => [
-  a.action('remind', {
+  a.create('remind', {
     label: 'Send reminder',
     icon: 'mail',
+    resource: 'reminders',
+    values: { invoice_id: '{{id}}', channel: '{{@form.channel}}', note: '{{@form.note}}' },
     inputs: (i) => [
       i.choice('channel', { label: 'Send by', options: [{ value: 'email', label: 'Email' }, { value: 'letter', label: 'Letter' }], default: 'email' }),
       i.text('note', { label: 'Note', multiline: true, optional: true, when: "channel = 'email'" }),
@@ -1568,42 +1530,27 @@ a.update('answer', { label: 'Answer', inputs: (i) => [i.text('answer', { label: 
 | Input | Asks for |
 | --- | --- |
 | `i.text(name, o)` | A line of text, or several with `multiline: true`; `max` is the most characters it may have. |
-| `i.integer(name, o)` | A whole number, which the handler gets as a number. |
-| `i.decimal(name, o)` | A number with decimals, which the handler gets as text, as the API gives decimals, so no digit is lost. |
+| `i.integer(name, o)` | A whole number, sent as a number. |
+| `i.decimal(name, o)` | A number with decimals, sent as text, as the API gives decimals, so no digit is lost. |
 | `i.boolean(name, o)` | A switch, `true` or `false`, so it is never required. |
 | `i.date(name, o)` | A date, `YYYY-MM-DD`. |
-| `i.secret(name, o)` | A [secret](#secret-inputs), such as an API key, in a masked field; the handler gets it exactly as typed. |
+| `i.secret(name, o)` | A [secret](#secret-inputs), such as an API key, in a masked field. |
 | `i.choice(name, { options })` | One of `options`, each a `value` with the `label` it reads as. |
-| `i.choice(name, { resource })` | A record of `resource`, picked as the create form picks a relation; the handler gets its key. |
+| `i.choice(name, { resource })` | A record of `resource`, picked as the create form picks a relation; the answer is its key. |
 | `i.checklist(name, { items })` | Boxes to tick, every one, before the action runs: the same `items` for every record. The answer is the list of their texts. |
 | `i.checklist(name, { from })` | The same, with each record's own boxes, which its JSON field `from` holds as a list of texts. See [signing several records off at once](/reference/blocks/#signing-several-records-off). |
-| `i.custom(name, { component, props? })` | What a [component](/reference/custom-components/) of the app's `protobase.ui.tsx`, by the name it is registered under, edits. |
 
-Each takes `label`, and optionally `help`, a `default`, `optional: true` to allow an empty answer (every other input is required) and `when`, an AIP-160 condition over the inputs before it, as [`<Show when>`](/reference/layouts/#conditions) is over a record: `"start = 'github' OR code = 'github'"`. A checklist takes neither `default` nor `optional: true`: it starts unticked and needs every box. An input whose condition does not hold is hidden, not required and left out of `values`, and the inputs after it read it as empty. A `when` that names no input before it, a `default` that is not one of the options and a name given twice stop the config from loading; so does a choice of a resource the app does not have, when the server starts.
+Each takes `label`, and optionally `help`, a `default`, `optional: true` to allow an empty answer (every other input is required) and `when`, an AIP-160 condition over the inputs before it, as [`<Show when>`](/reference/layouts/#conditions) is over a record: `"start = 'github' OR code = 'github'"`. A checklist takes neither `default` nor `optional: true`: it starts unticked and needs every box. An input whose condition does not hold is hidden, not required and left out of the answers, and the inputs after it read it as empty. A `when` that names no input before it, a `default` that is not one of the options and a name given twice stop the config from loading; so does a choice of a resource the app does not have, when the server starts.
 
-An empty answer is `null`. Before the handler runs, the dialog refuses a required answer left empty, a number that is none, a date that is not `YYYY-MM-DD` and a text longer than `max`, each under its input. When the handler throws an `ActionInputError` from `@protobase/ui`, such as `new ActionInputError({ email: 'No user has this address' })`, or an API error, such as a [function's](/guides/api-functions/) answer, whose errors name an input as their `field`, each message shows under its input and the dialog stays open; another error shows above the inputs. When it resolves, the dialog closes and the action ends as any other: everything shown of the resource reloads and a toast says it is done.
+An empty answer is `null`. Before the action runs, the dialog refuses a required answer left empty, a number that is none, a date that is not `YYYY-MM-DD` and a text longer than `max`, each under its input. When the server answers with errors that name an input as their `field`, such as a check of the resource the action writes, each message shows under its input and the dialog stays open; another error shows above the inputs. When it resolves, the dialog closes and the action ends as any other: everything shown of the resource reloads and a toast says it is done.
 
-A custom input's component gets the answer as `value` (`null` when empty), `onChange`, `invalid` while its answer is refused, the input's `props` and the `input` itself (`ActionInputProps`), as a [field type's](/reference/custom-components/#field-types) editor does. Without that component the button is disabled, with the reason as its tooltip. In `/api/meta`, a user who cannot read the resource of a choice does not get the action.
-
-<StoryFrame id="record-page-action-inputs--dialog" title="Create invoice, asking for a due date, who to bill and how to send it" height={720} />
+In `/api/meta`, a user who cannot read the resource of a choice does not get the action.
 
 #### Secret inputs
 
-<gap>A secret input has no button that shows what you typed.</gap> It takes no `default`, a later input's `when` cannot read it, and an `a.update` cannot write it.
+<gap>A secret input has no button that shows what you typed.</gap> It takes no `default`, a later input's `when` cannot read it, and an `a.update` or `a.create` cannot write it. To send a secret to the server, ask for it in a [flow](/reference/dialogs/#flows)'s dialog with `<Input type="secret">` (see [Secrets](/reference/dialogs/#secrets)): its value goes only to the calls of that dialog's button.
 
-`i.secret(name, { label, help })` asks for a value that must not be seen or kept, such as an API key, so an app takes one without a custom component. The field draws what you type as discs, and browsers and password managers do not offer to save it, fill it, correct it or keep it in their form history. The value goes only to the handler, as `values[name]`:
-
-```ts
-a.action('connect_carrier', {
-  label: 'Connect carrier',
-  icon: 'key',
-  inputs: (i) => [i.secret('api_key', { label: 'API key', help: 'From the carrier’s settings page.' })],
-})
-```
-
-It is never sent back: when the handler's error or an input's message holds the value, the dialog or the toast shows discs in its place. A secret takes no `default`, a later input's `when` cannot read it, and an `a.update` whose `set` writes it stops the config from loading, since the update would store the value and send it back; the handler decides what to do with it.
-
-<StoryFrame id="record-page-secret-input--desktop" title="Connect carrier, asking for an API key in a masked field" height={600} />
+`i.secret(name, { label, help })` asks for a value that must not be seen or kept, such as an API key. The field draws what you type as discs, and browsers and password managers do not offer to save it, fill it, correct it or keep it in their form history. It is never sent back: when an error or an input's message holds the value, the dialog or the toast shows discs in its place. An `a.update` whose `set` writes it, or an `a.create` whose `values` do, stops the config from loading, since the record would store the value and send it back.
 
 ### Actions that create a record
 
@@ -1622,15 +1569,13 @@ The server runs it, as the person who clicks: `POST /{resource}/{key}:create` wi
 
 ### Actions that send from someone's mailbox
 
-An `a.action` whose handler sends mail from the signed-in person's [own mailbox](/reference/email/#from-someones-own-mailbox), such as an invoice from their Gmail, says so with `mailbox: true`. While they have linked no mailbox, its dialog offers to connect one instead of running: **Connect Gmail** starts the same sign-in as the account page's and comes back to the page they were on, where the action runs. Someone who signs in with Google without having allowed it to send mail is told that sign-in is no mailbox. The check needs a dialog, so give the action `confirm` or inputs:
+A [flow](/reference/dialogs/#flows) whose call sends mail from the signed-in person's [own mailbox](/reference/email/#from-someones-own-mailbox), such as an invoice from their Gmail, says so with `mailbox: true`. While they have linked no mailbox, its dialog offers to connect one instead of running: **Connect Gmail** starts the same sign-in as the account page's and comes back to the page they were on, where the action runs. Someone who signs in with Google without having allowed it to send mail is told that sign-in is no mailbox. The check needs a dialog, so give the flow `confirm` or a dialog step:
 
 ```ts
-a.action('send_invoice', { label: 'Send', icon: 'send', mailbox: true, confirm: 'Send the invoice from your own mailbox?' })
+a.flow('send_invoice', { label: 'Send', icon: 'send', mailbox: true, confirm: 'Send the invoice from your own mailbox?', steps: [{ call: 'send-invoice', body: { id: '{{id}}' } }] })
 ```
 
-Any action whose handler fails with a function's [mailbox problem](/reference/email/#from-someones-own-mailbox) (`not_linked` or `link_expired`) gets the same offer in place of the bare error, worded **Connect Gmail again** for an expired link: in its dialog, or as its error toast's button. A failure that is not about the mailbox shows as it is. <gap>An action that comes back from connecting a mailbox cannot reopen its dialog because keeping an open dialog in the page's address is not implemented; the person presses the button again.</gap>
-
-<StoryFrame id="record-page-send-from-a-mailbox--no-mailbox" title="Send with no mailbox linked, offering to connect Gmail" height={600} />
+Any flow whose call fails with a function's [mailbox problem](/reference/email/#from-someones-own-mailbox) (`not_linked` or `link_expired`) gets the same offer in place of the bare error, worded **Connect Gmail again** for an expired link: in its dialog, or as its error toast's button. A failure that is not about the mailbox shows as it is. <gap>An action that comes back from connecting a mailbox cannot reopen its dialog because keeping an open dialog in the page's address is not implemented; the person presses the button again.</gap>
 
 ### Where an action applies
 
@@ -1639,8 +1584,8 @@ Any action whose handler fails with a function's [mailbox problem](/reference/em
 ```ts
 .actions((a) => [
   a.update('start', { label: 'Start', icon: 'play', when: "status = 'stopped'", set: { status: 'starting' }, bulk: true }),
-  a.action('reboot', { label: 'Reboot', icon: 'restart', when: "status = 'running'", bulk: true }),
-  a.action('force_off', {
+  a.create('reboot', { label: 'Reboot', icon: 'restart', when: "status = 'running'", resource: 'operations', values: { kind: 'vm.reboot', vm_id: '{{id}}' }, bulk: true }),
+  a.create('force_off', {
     label: 'Force off',
     icon: 'power',
     when: "status = 'running'",
@@ -1648,11 +1593,13 @@ Any action whose handler fails with a function's [mailbox problem](/reference/em
     reason: 'The VM is not running',
     variant: 'danger',
     confirm: 'The VM loses what it has not saved.',
+    resource: 'operations',
+    values: { kind: 'vm.force_off', vm_id: '{{id}}' },
   }),
 ])
 ```
 
-Besides the record page, the list's row menu offers each named action without `inputs` on the rows it applies to, disabled where it is disabled on the record page, and in red when it is a delete or a danger action; a link is a link there, or a disabled item without one where it is disabled. An `a.update`, `a.create` or `a.action` with `bulk` is also offered for the selected rows, as **Start (2)**, while one of them applies: it asks its `confirm` or its inputs once, with the count in the dialog's title; an inputs dialog for two or more records also lists their titles, while the `confirm` question and a dialog for one record show the count alone. <gap>A bulk `confirm` question cannot list the records it runs on because passing their titles to the confirm dialog is not implemented.</gap> It runs on each row it applies to, one after another, and its toast says how many it ran on, skipped, refused and failed on. An `a.action`'s handler is called once per row. A row the person may not change is refused, by its record's permissions or by the API's `403`, while the others run, and the toast names each refused record by its title. The rows stay selected while the dialog is open, and all of them when it is cancelled; once the run ends, only the rows it refused or skipped stay selected, showing what is still open. The list's own **Delete N** and **Export N** keep the selection the same way: all of it when their dialog is cancelled, none once the export is written, and the rows a delete could not remove once it ends. <gap>The list page cannot offer bulk actions on a phone because selecting its mobile rows is not implemented; a [`Table`](/reference/blocks/#signing-several-records-off) with `bulk` offers them there.</gap>
+Besides the record page, the list's row menu offers each named action without `inputs` on the rows it applies to, disabled where it is disabled on the record page, and in red when it is a delete or a danger action; a link is a link there, or a disabled item without one where it is disabled. An `a.update` or `a.create` with `bulk` is also offered for the selected rows, as **Start (2)**, while one of them applies: it asks its `confirm` or its inputs once, with the count in the dialog's title; an inputs dialog for two or more records also lists their titles, while the `confirm` question and a dialog for one record show the count alone. <gap>A bulk `confirm` question cannot list the records it runs on because passing their titles to the confirm dialog is not implemented.</gap> It runs on each row it applies to, one after another, and its toast says how many it ran on, skipped, refused and failed on. A row the person may not change is refused, by its record's permissions or by the API's `403`, while the others run, and the toast names each refused record by its title. The rows stay selected while the dialog is open, and all of them when it is cancelled; once the run ends, only the rows it refused or skipped stay selected, showing what is still open. The list's own **Delete N** and **Export N** keep the selection the same way: all of it when their dialog is cancelled, none once the export is written, and the rows a delete could not remove once it ends. <gap>The list page cannot offer bulk actions on a phone because selecting its mobile rows is not implemented; a [`Table`](/reference/blocks/#signing-several-records-off) with `bulk` offers them there.</gap>
 
 A condition reads only the record's own fields, so the list decides it for each row from the row itself: `protobase build` refuses one that names a relation's field (`host_id.name`), counts records (`hosts.count`) or names a field the resource does not have, a disabled button without a `reason`, and a `reason` or `otherwise` without `when`. In `/api/meta`, a user who cannot read a field the condition reads does not get the action. The condition only decides what the buttons show: the resource's [access rules](/reference/access/) decide what the API lets the user do.
 

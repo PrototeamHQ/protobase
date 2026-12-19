@@ -68,7 +68,7 @@ Making the query role needs `CREATEROLE` once, for the role that applies the mig
 
 `context` holds the user's `session`, `locale` (the language they read, `'en'` or `'nl'`, for the texts a tool shows them such as its approvals; set over MCP, absent in the dock), `show(part)` to add a part to the answer, `approve(request)` for an approval card (in the dock, the turn stops at the card and goes on once the user answers: the tool then runs again from the start and `approve` gives the answer, as over MCP, so a tool calls it once, before it changes anything), `conversation` (the dock's, absent over MCP), `resources()` (the resources the user may read, restricted to their fields, with their views), and `records`: `list(resource, params)` with the REST API's list parameters, `aggregate(resource, { group_by, filter?, limit?, label? })` with its counts per value as `:aggregate` gives them, `get(resource, key)`, `create(resource, data)`, `update(resource, key, data, { etag? })` (without an ETag it updates any version), `delete(resource, key, { etag? })` (soft on a resource with `.softDelete()`) and `softDeleteField(resource)` (the field a delete sets, or `undefined` when a delete removes the record) on the app's resources **as the user**, through their access rules, tenant scope, validation and write hooks, as in the REST API. `get`, `create`, `update` and `delete` each answer `{ record, etag }`, and `list` a page of records. `batch(operations)` runs the operations of a REST [batch write](/reference/api/#batch-writes) in one transaction and answers its `results`; a refusal or a missing record rejects with an `HttpProblem`, whose `detail` a tool can return to the model as text, such as with `.catch(refused)`: `refused` from `@protobase/server` turns a refusal into `{ "error": <slug>, "message": <detail> }` and throws anything else again.
 
-A tool with a [widget](#widget-parts) creates or finds what it is about, shows a widget with its id, and returns the id and the state at that moment:
+A tool with a [widget](#widget-parts) creates or finds what it is about, shows a widget with its id and a fallback card, and returns the id and the state at that moment:
 
 ```ts
 // assistant/propose-task.ts
@@ -76,7 +76,7 @@ import { defineTool, widget } from '@protobase/server'
 
 export const proposeTask = defineTool({
   name: 'propose_task',
-  description: 'Proposes a task; someone approves or declines it on its card, now or later. Read it again before relying on its status.',
+  description: 'Proposes a task; someone approves or declines it on the task\'s page, now or later. Read it again before relying on its status.',
   parameters: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
   run: async (args, { records, show }) => {
     const { record } = await records.create('tasks', { title: args.title, status: 'proposed' })
@@ -88,23 +88,7 @@ export const proposeTask = defineTool({
 // assistant/tools.ts: import { proposeTask } from './propose-task'; export default [proposeTask]
 ```
 
-```tsx
-// components/task-proposal.tsx, exported from protobase.ui.tsx: export { TaskProposal } from './components/task-proposal'
-export const TaskProposal = ({ taskId }: { taskId: number }) => {
-  const task = useRecord('tasks', taskId)
-  const update = useUpdateRecord('tasks', taskId)
-  if (!task.data) return <ActionCard title="Task proposal" note={task.error ? 'Could not load the task' : 'Loading'} />
-  const { record, etag } = task.data
-  return (
-    <ActionCard title={String(record.title)} badge={String(record.status)}
-      note={record.status === 'proposed' ? undefined : `${String(record.status)} by ${String(record.decidedBy)}`}
-      actions={record.status === 'proposed' ? [{ id: 'approved', label: 'Approve', style: 'primary' }, { id: 'declined', label: 'Decline' }] : []}
-      onAction={(status) => update.mutate({ patch: { status }, etag })} />
-  )
-}
-```
-
-The tool and its component live apart, joined by the name, since the server config cannot import `@protobase/ui` and the browser must not get server code; put shared prop types in a file both import with `import type`. Whoever may update the task decides on it, now or next month, from the chat or the task's own page, and a write hook can stamp who did from `event.user`; when two decide at once, the ETag makes the second write fail and the widget shows the first decision. The chat is not told: the model learns of the change by reading the record again, which the description asks it to do.
+Whoever may update the task decides on it from the task's own page, now or next month, and a write hook can stamp who did from `event.user`. The chat is not told: the model learns of the change by reading the record again, which the description asks it to do.
 
 Each message carries the page the user is on, such as `/orders/42`, which the model reads with it. A message is at most 4,000 characters, and a turn takes at most 8 steps of tool calls, after which the answer ends with `Stopped after 8 steps.`
 
@@ -132,7 +116,7 @@ The types are exported from `@protobase/schema` (`AssistantEvent`, `AssistantSta
 
 ## Widget parts
 
-Besides text, tables and cards, a backend can show a **widget**: a part that one of the app's own React components draws. The chat keeps only the component's name and a small JSON of props, such as `{ "taskId": 12 }`, and the component fetches what it shows when it is drawn, so a chat from last month shows the record as it is today, including a decision someone else made since.
+Besides text, tables and cards, a backend can show a **widget**: a part that names what it shows and carries a small JSON of props, such as `{ "taskId": 12 }`, with a fallback card.
 
 ```ts
 import { widget } from '@protobase/server'
@@ -140,34 +124,14 @@ import { widget } from '@protobase/server'
 show(widget('TaskProposal', { taskId: record.id }, { fallback: { title: `Task proposal: ${record.title}` } }))
 ```
 
-`widget(name, props, { id?, fallback? })` builds the part `{ type: 'widget', id, name, props, fallback? }`. The name must be PascalCase, and the props a JSON object of at most 2 KB, or it throws: pass ids and settings, not the state the widget shows. Without an `id` the part gets a new one; showing a part with the same id again replaces it. `fallback` is drawn as a plain card where the app has no component by that name. The part never reaches the model, which reads only the tool's result.
+`widget(name, props, { id?, fallback? })` builds the part `{ type: 'widget', id, name, props, fallback? }`. The name must be PascalCase, and the props a JSON object of at most 2 KB, or it throws: pass ids and settings, not the state the widget shows. Without an `id` the part gets a new one; showing a part with the same id again replaces it. The part never reaches the model, which reads only the tool's result.
 
 ### How the dock draws them
 
-The dock draws a widget part with the component the app's `protobase.ui.tsx` exports under that name, the same components [composed pages](/reference/custom-components/#components) use, giving it the part's props. The component reads what it shows when it is drawn, as the signed-in user: the dock is mounted only while it is open, so each opening, and each page load, reads it again. Its buttons call the app's API or the backend directly; they need no turn of the chat, so they work after a restart, from any tab and for any user who may make the call.
-
-- **No component by that name**, such as in an app built before the component was added: the dock draws the fallback as a plain card noting "This version of the app cannot show it live", or, without a fallback, a muted line naming the component.
-- **A component that throws** is caught on its own: the dock draws the fallback noting "It could not be drawn", without the error, and the rest of the chat stays.
-
-Docks from before widget parts skip them; rebuild the app on a release that has them.
-
-### Reading the backend from a widget
-
-A widget about the app's own data uses the usual hooks (`useRecord`, `useList`, `useUpdateRecord`, `useClient`). A widget about the backend's own data, such as a hosted backend's tasks, uses `useBackendData` from `@protobase/ui`:
-
-```tsx
-const Task = ({ taskId }: { taskId: string }) => {
-  const path = `/api/assistant/tasks/${encodeURIComponent(taskId)}`
-  const task = useBackendData<{ title: string; status: string }>(path, { refreshMs: (data) => (data?.status === 'running' ? 5000 : false) })
-  if (!task.data) return <ActionCard title="Task" note={task.error ? 'Could not load the task' : 'Loading'} />
-  return <ActionCard title={task.data.title} badge={task.data.status} note={task.error?.message} actions={[{ id: 'decline', label: 'Decline' }]} onAction={(action) => void task.post(`${path}/actions`, { action })} />
-}
-```
-
-It returns `{ data, error, reload, post(path, body) }`. It reads `path` when the widget mounts, and again every `refreshMs` while that is a number; `post` sends JSON and its answer replaces `data`. A failed read or post sets `error`, an `ApiError` carrying the backend's problem detail, and keeps the last `data`. The path resolves against the backend's URL from `/meta` and goes through the dock's client (`AssistantClient.fetch`), with the same bearer token as the chat; a path on any other origin is refused before a request is made, so props a model wrote cannot send the user's token elsewhere. It works only in a widget the dock draws.
+An app ships no code to the browser, so the dock draws a widget part as its fallback card: the fallback's `title` and `body`, noting "This version of the app cannot show it live", or, without a fallback, a muted line naming the part. Give each widget a fallback that says what it is about, and put what someone acts on in the record's own page, where its [actions](/reference/layouts/#named-actions) are.
 
 Breaking change: `AssistantPart` now includes `AssistantWidgetPart`, so code that switches over part types must handle `widget`, for instance by drawing its `fallback`.
 
 ## In the UI
 
-The dock is `AssistantDock` from `@protobase/ui`, built from primitives that custom components and [shell slots](/reference/custom-components/#shell-slots) can use too: `SidePanel`, `ChatThread`, `ChatMessage`, `Composer`, `ActionCard`, `FieldList`, `StepList`, `DiffView` and `CompactTable`. `ActionCard` takes `frameless` to draw its content, note, buttons, hints and confirm dialog without the bordered card and title row, for a page that is already framed; the title still labels the section for screen readers. `useApiToken()` returns the signed-in user's API token, renewed before it expires, for calling another service as them.
+The dock is part of the app's shell, the same for every app: it draws the chat's text, tables, cards and widget parts with the shell's own pieces, and needs no code of the app's.

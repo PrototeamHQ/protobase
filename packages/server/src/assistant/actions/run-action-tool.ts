@@ -40,7 +40,6 @@ export const runActionTool = (input: WriteRecordToolsInput = {}) =>
       const target = await actionTarget(args, context, typeof args.etag === 'string' && args.etag ? args.etag : undefined)
       if (typeof target === 'string') return target
       const { action, resource, key, read } = target
-      if (!action.run) return refusalText('runs-in-browser', `${action.label} runs in the app only, in the browser; nothing ran.`, [])
       if (target.refusal !== undefined) return refusalText('does-not-apply', `${target.refusal}; nothing ran.`, [])
       if (action.run.kind === 'link') return JSON.stringify({ link: linkOf(action, read.record) })
       const locale = context.locale ?? 'en'
