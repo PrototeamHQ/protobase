@@ -3,7 +3,7 @@ title: Dialogs and flows
 description: Server-driven dialogs from JSX layouts, and flow actions that open them and call API functions, with no UI code.
 ---
 
-A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number, a choice, a typed confirmation or a checklist.
+A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number, a date, a choice, a typed confirmation or a checklist.
 
 An action that asks something before it calls the server, such as Send on an invoice that shows what goes out, needs no component of the app's own. Its dialog is a layout, written in JSX like a [composed page](/reference/layouts/) and served in `/api/meta`; its button is a flow, a list of steps the view declares.
 
@@ -38,7 +38,7 @@ The dialog reads the preview from the API function `send-preview`, again wheneve
 
 ## Dialogs
 
-A dialog asks only for a line of text, an email address, a number, a choice, a typed confirmation or a checklist.
+A dialog asks only for a line of text, an email address, a number, a date, a choice, a typed confirmation or a checklist.
 
 `dialog(name, tree)` from `@protobase/layout` is a dialog layout: one `<Dialog>` element, compiled to data like `page()`. Export it from `config/index.ts` like a page. `name` is what a flow's `{ dialog: '<name>' }` opens: a lowercase letter, then letters, digits, `_` and `-`.
 
@@ -71,7 +71,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 
 | Input | Asks for |
 | --- | --- |
-| `<Input name label type?>` | A line of text, or with `type` `email` one email address, or `number` a number. |
+| `<Input name label type?>` | A line of text, or with `type` `email` one email address, `number` a number, or `date` a date typed as `YYYY-MM-DD`, as a date field's editor takes it, such as `defaultValue="{{due_on}}"` from the record or a date a function read answers. |
 | `<Select name label choices value? emptyText?>` | One of `choices`. |
 | `<Segmented name label choices>` | One of a few `choices`, side by side. |
 | `<TypedConfirm name label value>` | The text `value`, typed, such as `value="{{name}}"` for the name of what the flow deletes: the flow goes on only once what is typed is that text, spaces around it aside. |
@@ -84,7 +84,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
 - **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
-Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`) or number (`invalid-number`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a date, a text of several lines, a record of a resource or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm` and `Checklist` are implemented.</gap>
+Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`), number (`invalid-number`) or day of the calendar as `YYYY-MM-DD` (`invalid-date`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a time of day, a text of several lines, a record of a resource or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm` and `Checklist` are implemented.</gap>
 
 ```tsx
 <Dialog title="Delete app" description="This deletes the app and everything in it.">

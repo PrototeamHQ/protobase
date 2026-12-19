@@ -1,4 +1,4 @@
-import type { ReaderTexts } from '@protobase/layout'
+import { isDateText, type ReaderTexts } from '@protobase/layout'
 import type { Locale } from '@protobase/schema/internal'
 import { messages } from '../../locale/messages'
 import { appErrorText, type InputError } from './answer-errors'
@@ -12,7 +12,7 @@ const isEmpty = (value: unknown) => value === undefined || value === null || val
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // The code of each refusal, the browser's where it makes the same check, with its built-in words
-const codes = { required: 'required', 'answer-default': 'answerDefault', 'invalid-value': 'invalidValue', 'invalid-email': 'invalidEmail', 'invalid-number': 'invalidNumber', 'invalid-choice': 'invalidChoice' } as const
+const codes = { required: 'required', 'answer-default': 'answerDefault', 'invalid-value': 'invalidValue', 'invalid-email': 'invalidEmail', 'invalid-number': 'invalidNumber', 'invalid-date': 'invalidDate', 'invalid-choice': 'invalidChoice' } as const
 
 // A choice is chosen by its id, which a client may send as text or as a number
 const chosen = (input: DialogInput, value: unknown) => input.choices?.find((choice) => String(choice.id) === String(value))
@@ -26,6 +26,7 @@ const check = (input: DialogInput, value: unknown, answered: boolean): keyof typ
   if (typeof value !== 'string' && typeof value !== 'number') return 'invalid-value'
   if (input.type === 'email' && !email.test(String(value))) return 'invalid-email'
   if (input.type === 'number' && !Number.isFinite(Number(value))) return 'invalid-number'
+  if (input.type === 'date' && !isDateText(String(value))) return 'invalid-date'
   if (input.choices && !chosen(input, value)) return 'invalid-choice'
   return
 }
@@ -33,7 +34,7 @@ const check = (input: DialogInput, value: unknown, answered: boolean): keyof typ
 /**
  * What is wrong with one dialog's answers, `form` being every input's value, its written default where it was not
  * answered: an answer for no input, a required one left empty, one whose default comes from the record or a read left
- * unanswered, a text that is no email address or number for its type, and a choice that is none of its choices. An
+ * unanswered, a text that is no email address, number or date for its type, and a choice that is none of its choices. An
  * input that does not draw is not checked. Worded by the app's `errors.<code>` texts with the input's label, else the
  * built-in words.
  */

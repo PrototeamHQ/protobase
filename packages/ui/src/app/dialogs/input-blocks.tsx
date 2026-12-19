@@ -33,14 +33,22 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   return { props, scope, input, field }
 }
 
-/** An `Input` block: a line of text, an email address or a number. */
+// How each type of `Input` is typed: a number on a pad with a decimal key, a date as text, `YYYY-MM-DD`, as a date field's editor takes it
+const controls = {
+  text: { type: 'text' },
+  email: { type: 'email' },
+  number: { type: 'text', inputMode: 'decimal' },
+  date: { type: 'text', autoComplete: 'off' },
+} as const
+
+/** An `Input` block: a line of text, an email address, a number or a date. */
 export const InputBlock = ({ node, className }: BlockProps) => {
   const { props, input, field } = useInput(node)
   const type = (props as InputProps).type ?? 'text'
   return (
     <div className={className}>
       <Field {...field}>
-        <Input type={type === 'number' ? 'text' : type} inputMode={type === 'number' ? 'decimal' : undefined} value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
+        <Input {...controls[type]} value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
       </Field>
     </div>
   )
