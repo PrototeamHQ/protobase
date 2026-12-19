@@ -148,11 +148,12 @@ export const createFormNames = (tree: LayoutNode) => {
 
 /**
  * The scope a tree's root sits in: inside the record of resource `root`, when it has one, and for a dialog or a create
- * page the names its inputs and function reads go by.
+ * page the names its inputs and function reads go by. `data` names reads around the tree, such as the shell's, which
+ * `@data.<name>` reads too.
  */
-export const treeScope = (tree: LayoutNode, root?: string): Scope => {
+export const treeScope = (tree: LayoutNode, root?: string, data: readonly string[] = []): Scope => {
   const scope: Scope = { stack: [], ...(root !== undefined && { root }) }
-  if (tree.custom || (tree.type !== 'Dialog' && tree.type !== 'CreatePage')) return scope
-  const { inputs, data } = tree.type === 'Dialog' ? formNames(tree) : createFormNames(tree)
-  return { ...scope, form: { inputs: new Set(inputs), data: new Set(data) } }
+  const own = tree.custom || (tree.type !== 'Dialog' && tree.type !== 'CreatePage') ? undefined : tree.type === 'Dialog' ? formNames(tree) : createFormNames(tree)
+  if (!own && data.length === 0) return scope
+  return { ...scope, form: { inputs: new Set(own?.inputs ?? []), data: new Set([...data, ...(own?.data ?? [])]) } }
 }

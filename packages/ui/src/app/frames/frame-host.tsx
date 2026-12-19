@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import type { FrameSpec } from '@protobase/layout'
 import type { FrameContext, FrameForm, FrameInit, FrameReads } from '@protobase/frame/protocol'
 import { useIsDesktop } from '../../lib/use-media-query'
+import { cn } from '../../lib/cn'
 import { useAdminMeta } from '../meta-gate'
 import { useRouter } from '../router'
 import { useClient } from '../../data/api-provider'
 import { useFrameAwake } from './frame-budget'
+import { useFrameFills } from './frame-fill'
 import { frameHeight } from './frame-height'
 import { framePageDocument } from './frame-page'
 import { handleFrameRequest, type FrameHandlers } from './frame-requests'
@@ -40,7 +42,9 @@ const sandboxOf = (spec: FrameSpec) => ['allow-scripts', ...(spec.sandbox ?? [])
  * Draws a frame element: its page, read from the app's origin and checked by hash, in a sandboxed iframe with an
  * opaque origin, which gets its props, context, reads, theme and size over the frame protocol and asks for what it
  * declared. It runs only near the screen and within the page's limit of live frames, on a phone only when its spec
- * says so; elsewhere, and when its page fails to load or to start, its fallback draws instead.
+ * says so; elsewhere, and when its page fails to load or to start, its fallback draws instead. Where it fills the
+ * area around it, as on a record page of its own, it is as tall as that area; it may show itself on the whole screen
+ * when its spec allows it.
  */
 export const FrameHost = ({ name, spec, fallback, props, context, reads, form, action }: FrameHostProps) => {
   const { frames } = useAdminMeta()
@@ -49,6 +53,7 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   const desktop = useIsDesktop()
+  const fills = useFrameFills()
   const shown = desktop || spec.phone === 'frame'
   const awake = useFrameAwake(useNearScreen(box) && shown)
   const page = frames?.[name]
@@ -113,15 +118,16 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
   const drawn = awake && !failed && document.data !== undefined
   const viewport = typeof window === 'undefined' ? 0 : window.innerHeight
   return (
-    <div ref={box} data-frame={name} data-state={drawn ? 'awake' : failed && awake ? 'failed' : 'asleep'}>
+    <div ref={box} data-frame={name} data-state={drawn ? 'awake' : failed && awake ? 'failed' : 'asleep'} className={fills ? 'h-full min-h-0' : undefined}>
       {drawn ? (
         <iframe
           ref={frame}
           title={name}
           sandbox={sandboxOf(spec)}
+          {...(spec.fullscreen && { allow: 'fullscreen' })}
           srcDoc={document.data}
-          className="block w-full rounded-md border-0"
-          style={{ height: frameHeight(spec.height, reported, viewport) }}
+          className={cn('block w-full border-0', fills ? 'h-full' : 'rounded-md')}
+          style={fills ? undefined : { height: frameHeight(spec.height, reported, viewport) }}
         />
       ) : (
         fallback

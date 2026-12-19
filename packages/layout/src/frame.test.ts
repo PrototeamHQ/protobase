@@ -39,6 +39,12 @@ describe('frame', () => {
     expect(isFrameNode(node) && frameOwnProps(node)).toEqual({ title: 'Open' })
   })
 
+  it('allows the whole screen only when it says so', () => {
+    expect(frame('Console', { bundle: './console.tsx', needs: 'record', fullscreen: true })({}).frame).toEqual({ needs: 'record', fullscreen: true, height: { min: 240 }, phone: 'frame' })
+    expect(frame('Console', { bundle: './console.tsx', fullscreen: false })({}).frame).not.toHaveProperty('fullscreen')
+    expect(() => frame('Console', { bundle: './console.tsx', fullscreen: 'yes' as never })).toThrow("frame('Console') fullscreen is true or false")
+  })
+
   it('draws its fallback on phones by default when it edits a field', () => {
     expect(frame('Editor', { bundle: './editor.tsx', needs: 'form' })({}).frame).toEqual({ needs: 'form', height: { min: 240 }, phone: 'fallback' })
   })
@@ -64,6 +70,17 @@ describe('frame', () => {
     expect(plan.outside).toEqual([])
   })
 
+  it('plans a read of every page, which takes no limit and cannot sit inside the records of another', () => {
+    const Every = frame('Every', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', filter: "status = 'open'", all: true } } })
+    expect(Every({}).props).toEqual({ invoices: 'invoices', 'invoices.filter': "status = 'open'", 'invoices.all': true })
+    expect(compileReadPlan(Page({ title: 'All', children: Every({}) }), { models }).plan.reads).toEqual([{ block: '/children/0', part: 'invoices', kind: 'list', resource: 'invoices', filter: 'status = "open"', pageSize: 500, all: true, etag: false }])
+    expect(() => frame('Both', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', all: true, limit: 10 } } })).toThrow('read "invoices" reads every record with all, so it takes no limit')
+    expect(() => frame('Odd', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', all: 'yes' as never } } })).toThrow('read "invoices" all is true or false')
+    const Nested = frame('Nested', { bundle: './a.tsx', needs: 'record', reads: { plans: { resource: 'plans', filter: 'id = {{plan}}', all: true } } })
+    const { problems } = compileReadPlan(Page({ title: 'x', children: RecordCard({ resource: 'subscriptions', children: Nested({}) }) }), { models })
+    expect(problems).toEqual(['<Nested>: its read "plans" reads every page, which a read inside the records of another cannot'])
+  })
+
   it('checks its actions and its place in the tree', () => {
     expect(pageProblems(page(Page({ title: 'Spend', children: SpendMap({ title: 'Open' }) })), input)).toEqual([])
     const Unknown = frame('Unknown', { bundle: './a.tsx', actions: ['archive'] })
@@ -73,6 +90,24 @@ describe('frame', () => {
     expect(pageProblems(page(Page({ title: 'x', children: RecordCard({ resource: 'subscriptions', children: OfRecord({}) }) })), input)).toEqual(['<Page> › <RecordCard resource="subscriptions"> › <OfRecord>: frame ticket "nope" is no API function of the app'])
     const OfList = frame('OfList', { bundle: './a.tsx', needs: 'list' })
     expect(pageProblems(page(Page({ title: 'x', children: OfList({}) })), input)).toEqual(['<Page> › <OfList>: <OfList> is a frame of a list, which draws in its own slot, not in a tree'])
+  })
+
+  it("takes related() in a read's filter as a list's, and is left out for a caller who cannot read what it ties to", () => {
+    const Seats = frame('Seats', { bundle: './a.tsx', reads: { subscriptions: { resource: 'subscriptions', filter: 'status = "active" AND related(plan, plans.id, (seats > 2))' } } })
+    const tree = page(Page({ title: 'Seats', children: [Card({ title: 'Map', children: Seats({}) })] }))
+    expect(pageProblems(tree, input)).toEqual([])
+    expect(compileReadPlan(tree.tree, { models }).plan.reads).toMatchObject([{ resource: 'subscriptions', filter: 'status = "active" AND related(plan, plans.id, (seats > 2))' }])
+    expect(prunePage(tree, [], access(models))?.tree.children[0]).toMatchObject({ children: [{ type: 'Seats' }] })
+    expect(prunePage(tree, [], access(restricted({ plans: ['seats'] })))?.tree.children[0]).toMatchObject({ children: [] })
+    expect(prunePage(tree, [], access(restricted({}, {}, ['plans'])))?.tree.children[0]).toMatchObject({ children: [] })
+  })
+
+  it('stops startup on a read the API would refuse, naming the frame and the read', () => {
+    const Bad = frame('Bad', { bundle: './a.tsx', reads: { open: { resource: 'subscriptions', filter: 'related(plan, prices.id)', sort: ['nope desc'] } } })
+    expect(pageProblems(page(Page({ title: 'x', children: Bad({}) })), input)).toEqual([
+      '<Page> › <Bad>: read "open": filter: related(plan, prices.id): unknown resource "prices"',
+      expect.stringMatching(/^<Page> › <Bad>: read "open": sort: .*nope/),
+    ])
   })
 
   it('is left out for a caller who cannot read its reads or the fields they name', () => {

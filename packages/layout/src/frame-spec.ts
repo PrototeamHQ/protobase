@@ -1,9 +1,9 @@
 /**
  * One read a frame declares: records of `resource`, with its filter (AIP-160) and sort (AIP-132 entries), the fields
- * the frame draws and how many it reads at most. The host reads them with the page and passes the rows in; the frame
- * itself never fetches.
+ * the frame draws and how many it reads at most, or with `all` every record it finds, page after page of the API's
+ * largest. The host reads them with the page and passes the rows in; the frame itself never fetches.
  */
-export type FrameRead = { resource: string; filter?: string; sort?: string[]; fields?: string[]; limit?: number }
+export type FrameRead = { resource: string; filter?: string; sort?: string[]; fields?: string[]; limit?: number; all?: boolean }
 
 /**
  * What a frame element needs around it: nothing (`page`), the record it sits in (`record`), the list a list display
@@ -41,6 +41,8 @@ export type FrameSpec = {
   /** The `.live()` resources whose changes the host passes on as they happen: which record changed and how, no values. */
   changes?: string[]
   sandbox?: FrameSandboxFlag[]
+  /** It may show itself on the whole screen (`requestFullscreen()`), which its iframe then allows. */
+  fullscreen?: true
   height: FrameHeight
   /** What a phone draws: the frame, laid out for a narrow screen, or its fallback. */
   phone: 'frame' | 'fallback'

@@ -165,10 +165,12 @@ view<typeof templates>('templates').fields((r) => ({ body: r.body.html() }))
 
 Sanitising keeps only these and drops everything else, keeping the text of a dropped element:
 
-- Elements: `a`, `abbr`, `b`, `blockquote`, `br`, `caption`, `center`, `code`, `col`, `colgroup`, `del`, `div`, `em`, `font`, `h1` to `h6`, `hr`, `i`, `img`, `ins`, `li`, `ol`, `p`, `pre`, `s`, `small`, `span`, `strike`, `strong`, `sub`, `sup`, `table`, `tbody`, `td`, `tfoot`, `th`, `thead`, `tr`, `u` and `ul`.
-- Attributes, on any of them: `align`, `alt`, `bgcolor`, `border`, `cellpadding`, `cellspacing`, `color`, `colspan`, `dir`, `face`, `height`, `href`, `rowspan`, `size`, `src`, `style`, `title`, `valign` and `width`. No `class`, `id`, `name`, `data-*` or `aria-*`, and no event handler such as `onclick`.
+- Elements: `a`, `abbr`, `b`, `blockquote`, `br`, `caption`, `center`, `code`, `col`, `colgroup`, `del`, `details`, `div`, `em`, `font`, `h1` to `h6`, `hr`, `i`, `img`, `ins`, `li`, `ol`, `p`, `pre`, `s`, `small`, `span`, `strike`, `strong`, `sub`, `summary`, `sup`, `table`, `tbody`, `td`, `tfoot`, `th`, `thead`, `tr`, `u` and `ul`.
+- Attributes, on any of them: `align`, `alt`, `bgcolor`, `border`, `cellpadding`, `cellspacing`, `color`, `colspan`, `dir`, `face`, `height`, `href`, `open`, `rowspan`, `size`, `src`, `style`, `title`, `valign` and `width`. No `class`, `id`, `name`, `data-*` or `aria-*`, and no event handler such as `onclick`.
 - In `style`: `background-color`, `border` and its sides, `border-collapse`, `border-color`, `border-radius`, `border-spacing`, `border-style`, `border-width`, `color`, `font`, `font-family`, `font-size`, `font-style`, `font-weight`, `height`, `letter-spacing`, `line-height`, `margin` and its sides, `max-width`, `min-width`, `padding` and its sides, `text-align`, `text-decoration`, `text-transform`, `vertical-align`, `white-space` and `width`, each with a value of words, numbers, `#` colours, `rgb()`, `rgba()`, `hsl()` or `hsla()`, and quoted font names. A value with another function such as `url()`, a backslash, a comment, `!important` or an unclosed quote is dropped, and so is every other property, such as `position`.
 - Addresses in `href` and `src`: http(s), mailto, tel and relative ones. A `javascript:` or `data:` address is dropped however it is written, so an image embedded in the HTML does not show.
+
+A `details` keeps its `summary` and opens and closes as the browser draws it, with no script; `open` starts it open.
 
 Scripts, styles, frames, SVG, audio, video and the document's head go with what they hold; a form, a button or an object loses its tag and keeps its text. A link opens in a new tab with `rel="noopener noreferrer nofollow"`, whatever `target` it had.
 

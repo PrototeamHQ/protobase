@@ -25,17 +25,28 @@ export const OrderSpread = frame<{ label: string }>('OrderSpread', {
 |---|---|
 | `bundle` | The frame's entry module, relative to the file that declares it, written as a string. `protobase build` bundles it with what it imports into one page. |
 | `needs` | What it sits in: `page` (the default), `record` (the record around it), `list`, `form` or `file`, the last three in [their own slots](#a-list-display). |
-| `reads` | Records the app reads for it, by name: `resource`, and `filter`, `sort`, `fields` and `limit` as a list's. They are planned with the page's other reads, one read each, and a filter may take `{{path}}`s of the record around it. |
+| `reads` | Records the app reads for it, by name: `resource`, and `filter`, `sort`, `fields` and `limit` as a list's, or `all: true` instead of `limit` for every record the read finds. They are planned with the page's other reads, one read each, and a filter may take `{{path}}`s of the record around it and [`related()`](/reference/api/#filtering-through-related-records) terms as a list's filter does. |
 | `actions` | Named actions of the view it may ask the app to run. |
 | `tickets` | API functions it may ask the app to call for a ticket. |
 | `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a ticket. |
 | `changes` | `.live()` resources whose changes it hears as they happen: which record changed and how, never its values. |
 | `sandbox` | `allow-pointer-lock` or `allow-downloads`, besides scripts. |
+| `fullscreen` | `true` lets it show itself on the whole screen with `requestFullscreen()`, such as a console's Full screen button; its iframe allows nothing of the kind otherwise. |
 | `height` | `min` pixels (240 by default) and `max` pixels or a share of the window, such as `'80vh'`. The app sizes the frame to its page within them, so the app's page scrolls. |
 | `phone` | `frame` or `fallback`: what a phone draws. `fallback` by default for a frame that edits a field. |
 | `fallback` | Elements drawn where the frame does not run: on phones when `phone` says so, while it sleeps, when it fails to start in 10 seconds, and in the page's [text form](/reference/layouts/#text-form). |
 
-The server checks a frame where it starts: an action no resource it can act on has, a ticket or socket function the app does not have, or a `changes` resource that is not live, stops it. A caller who cannot read one of its reads, or a field they name, sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
+The server checks a frame where it starts: a read the API would refuse, such as one of a resource, a field or a `related()` term's resource the app does not have, an action no resource it can act on has, a ticket or socket function the app does not have, or a `changes` resource that is not live, stops it, naming the frame and the read. A caller who cannot read one of its reads, a field they name or what their filter or sort reads sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
+
+### Every page of a read
+
+Without `limit`, a read holds the API's largest page, 500 records. A frame that must draw everything, such as a map of all open work, declares `all: true`: the app reads the read's pages one after another, 500 records each, and passes the frame every record once the last is in, again whenever the read changes.
+
+```ts
+reads: { tasks: { resource: 'tasks', filter: 'state != "done"', fields: ['id', 'title', 'objective_id'], all: true } }
+```
+
+A read of every page takes no `limit`, and its filter cannot tie it with a `{{path}}` to the records of a read around it, such as a `RecordCard`'s, which one read gives a page of rows per record.
 
 ## The frame's code
 
@@ -93,6 +104,22 @@ A frame runs while it is near the screen, and a page runs at most four at once, 
 ## A list display
 
 `d.frame(element, { name, label, fields })` draws a list with a frame declared with `needs: 'list'`: it gets the rows the list page loads, of `fields`, with the list's filter, search and order, and runs the view's actions on one by its key. <gap>A list display's frame cannot load the list's next page because paging a frame's list is not implemented.</gap>
+
+## A record page
+
+`.record({ frame: <Console /> })` on a view makes the record page at `/<resource>/<key>` a frame declared with `needs: 'record'` (or `'page'`), such as a virtual machine's remote console. The frame fills the content area beside the sidebar, as tall as the area, which does not scroll while it shows; the top bar's breadcrumb names the record, since the page has no heading. It gets the record as its `context`, plans its reads with the page and runs the view's actions on the record. The record's standard page stays at its address with `standard: true`, where the frame can link with `links`:
+
+```tsx
+export const Console = frame('Console', { bundle: './console/main.ts', needs: 'record', tickets: ['console_ticket'], sockets: ['console'], sandbox: ['allow-pointer-lock'], fullscreen: true, fallback: [<Link to={{ kind: 'record', resource: 'vms', key: '{{id}}', standard: true }}>VM details</Link>] })
+
+view<typeof vms>('vms').record({ frame: <Console /> })
+```
+
+```ts
+const [details] = await frame.links([{ to: { kind: 'record', resource: 'vms', key: frame.context.record.key, standard: true } }])
+```
+
+Its fallback draws in the area where the frame does not run. A caller who may read neither the frame's reads nor its fallback gets the standard page.
 
 ## A field or a file
 

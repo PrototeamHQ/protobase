@@ -2,27 +2,30 @@ import type { PageModel, ShellModel, SignInPrefill } from '@protobase/layout'
 import { claim } from '../plugins/server/claimed-names'
 
 // The app's shell and each server plugin's, joined in order: the app's trees and actions first, then each plugin's. An
-// action name, a field of the sign-in form to fill in, or an address parameter to redeem, is one source's.
+// action name, a read's name, a field of the sign-in form to fill in, or an address parameter to redeem, is one source's.
 
 /** One `shell(...)` and who declared it, for errors. */
 export type LabeledShell = { shell: ShellModel; label: string }
 
 /** The shell of an app that declares none. */
-export const emptyShell = (): ShellModel => ({ topBar: [], banner: [], actions: [], signIn: {} })
+export const emptyShell = (): ShellModel => ({ topBar: [], banner: [], actions: [], data: {}, signIn: {} })
 
 /** The shells joined, in their order; a name two of them hold stops startup, naming both. */
 export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
   const actions = new Map<string, string>()
   const fields = new Map<string, string>()
   const params = new Map<string, string>()
+  const reads = new Map<string, string>()
   const joined = emptyShell()
   for (const { shell, label } of shells) {
     for (const action of shell.actions) claim(actions, 'shell action', action.name, label)
+    for (const name of Object.keys(shell.data)) claim(reads, 'shell read', name, label)
     for (const field of Object.keys(shell.signIn.prefill ?? {})) claim(fields, 'sign-in field to fill in', field, label)
     for (const redeem of shell.signIn.redeem ?? []) claim(params, 'address parameter to redeem', redeem.param, label)
     joined.topBar.push(...shell.topBar)
     joined.banner.push(...shell.banner)
     joined.actions.push(...shell.actions)
+    Object.assign(joined.data, shell.data)
     const prefill: SignInPrefill = { ...joined.signIn.prefill, ...shell.signIn.prefill }
     joined.signIn = {
       ...(Object.keys(prefill).length > 0 && { prefill }),

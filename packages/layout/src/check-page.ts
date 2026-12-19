@@ -250,11 +250,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
 }
 
 // The props a custom component's reads name: each resource a resource, and each field one of its fields
-// A read's shape is known before any record is read, so its resource, sort, limit and field props hold no `{{path}}`
+// A read's shape is known before any record is read, so its resource, sort, limit, all and field props hold no `{{path}}`
 const slotProblems = (node: LayoutNode, reads: BlockReads): string[] => {
   const fields = reads.fields === undefined ? [] : Array.isArray(reads.fields) ? reads.fields : [reads.fields]
-  const shape = [reads.resource, reads.sort, reads.limit, ...fields].filter((prop): prop is string => prop !== undefined)
-  return shape.flatMap((prop) => (JSON.stringify(node.props[prop] ?? null).includes('{{') ? [`"${prop}" holds a {{path}}; a read's resource, sort, limit and fields are fixed in the layout, and only its filter takes one`] : []))
+  const shape = [reads.resource, reads.sort, reads.limit, reads.all, ...fields].filter((prop): prop is string => prop !== undefined)
+  return shape.flatMap((prop) => (JSON.stringify(node.props[prop] ?? null).includes('{{') ? [`"${prop}" holds a {{path}}; a read's resource, sort, limit, all and fields are fixed in the layout, and only its filter takes one`] : []))
 }
 
 const customReadProblems = (node: LayoutNode, models: Record<string, ResourceModel>): string[] =>
@@ -298,13 +298,13 @@ export type Findings = { problems: string[]; warnings: string[] }
  * Everything a tree names that the models do not have, and what keeps its reads from being planned, inside the page's
  * own record of resource `root` on a record page; and the warnings of bare names a nearer record shadows.
  */
-export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: string }): Findings => {
+export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: string; data?: readonly string[] }): Findings => {
   const problems: string[] = []
   const warnings: string[] = []
   const params = pageParams(tree)
   const inputs = pageInputs(tree)
   const chosen = chosenParams(tree)
-  const scope = treeScope(tree, input.root)
+  const scope = treeScope(tree, input.root, input.data)
   walkTree(tree, (node, { path, scope }) => {
     const warn = (warning: string) => warnings.push(`${path}: ${warning}`)
     const found = node.custom ? customProblems(node, scope, input) : nodeProblems(node, scope, { ...input, params, inputs, chosen, warn })
@@ -315,7 +315,7 @@ export const treeFindings = (tree: LayoutNode, input: PageCheckInput & { root?: 
   }, { path: label(tree), scope })
   // The plan reads a tree the checks above accept
   if (problems.length === 0) {
-    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }) })
+    const planned = compileReadPlan(tree, { models: input.models, ...(input.root !== undefined && { root: input.root }), ...(input.data && { data: input.data }) })
     problems.push(...planned.problems)
     warnings.push(...planned.warnings)
   }

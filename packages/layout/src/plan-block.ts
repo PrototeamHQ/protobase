@@ -240,6 +240,15 @@ const callsOf = (node: LayoutNode, block: string, scope: Scope, rows: Rows, cont
   return [{ block, part: 'calls', ...shape, resource: model.name, ...(split.filter && { filter: split.filter }), ...splitOf(split), orderBy: threadSort(calls.time!), fields: new Set([keyOf(model), ...named]), etag: false }]
 }
 
+// A read whose `all` prop is true holds every page of what it finds; inside the records of another, each of them would
+// need every page of its own, which one read cannot give
+const everyPage = (node: LayoutNode, reads: BlockReads, split: SplitFilter, context: PlanContext): true | undefined => {
+  if (reads.all === undefined || node.props[reads.all] !== true) return
+  if (split.parent === undefined) return true
+  context.problems.push(`${label(node)}: its read "${reads.resource}" reads every page, which a read inside the records of another cannot`)
+  return
+}
+
 // One read of a block, named `part` among a component's several, with the row its `select` chose
 const readDrafts = (node: LayoutNode, block: string, { reads, part }: { reads: BlockReads; part?: string }, scope: Scope, rows: Rows, context: PlanContext): Omit<BlockDrafts, 'extra'> & { total?: Draft } => {
   const resource = text(node.props[reads.resource])
@@ -247,6 +256,7 @@ const readDrafts = (node: LayoutNode, block: string, { reads, part }: { reads: B
   if (!model) return {}
   const split = splitFilter(model, sourceFilter(node, reads, model), impliedSplits(node, model), scope, rows, context)
   const shape = shapeOf(node, pageSizeOf(node, reads), split, context)
+  const all = everyPage(node, reads, split, context)
   const orderBy = shape.kind === 'count' ? undefined : ownSort(node, reads, model)
   const own: Draft = {
     block,
@@ -255,6 +265,7 @@ const readDrafts = (node: LayoutNode, block: string, { reads, part }: { reads: B
     resource: model.name,
     ...(split.filter && { filter: split.filter }),
     ...splitOf(split),
+    ...(all && shape.kind === 'list' && { all }),
     ...(orderBy !== undefined && { orderBy }),
     fields: shape.kind === 'list' ? ownFields(node, reads, model) : shape.kind === 'count' ? new Set([keyOf(model)]) : undefined,
     etag: changesOwn(node),

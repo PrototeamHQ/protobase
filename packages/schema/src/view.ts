@@ -415,14 +415,24 @@ export class ViewBuilder<R extends {
    * checks the tree as it starts. See
    * [Focus page blocks](docs/website/src/content/docs/reference/blocks.mdx#focus-pages).
    *
-   * `conversation` makes the page the record's conversation, filling the area: a header, the messages that point at
-   * the record and a box that sends one. A conversation with `members` titles its record after them for each reader,
-   * as `.titleFrom('members', ...)` does, unless the view sets its own. See
+   * `{ frame: <Console /> }` fills the page with a frame element declared with `needs: 'record'` (or `'page'`), the
+   * record's own visual, such as a remote console, drawn as tall as the area; the frame links to the standard page with
+   * `standard: true`. Its fallback draws where it does not run. See
+   * [Full-area frames](docs/website/src/content/docs/reference/frames.md#a-record-page).
+   *
+   * `conversation` makes the page the record's conversation, filling the area: a
+   * header, the messages that point at the record and a box that sends one. A conversation with `members` titles its
+   * record after them for each reader, as `.titleFrom('members', ...)` does, unless the view sets its own. See
    * [Conversation pages](docs/website/src/content/docs/reference/ui-config.mdx#conversation-pages).
    */
-  record(options: { focus: true; tree: BlockElementModel } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
+  record(options: { focus: true; tree: BlockElementModel } | { frame: BlockElementModel } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
     if (typeof options === 'function') return this.next({ record: { surface: options(this.refs()).surface.name } })
     if ('conversation' in options) return this.next({ record: { conversation: structuredClone(options.conversation) } })
+    if ('frame' in options) {
+      const needs = typeof options.frame?.frame === 'object' && options.frame.frame !== null ? (options.frame.frame as { needs?: unknown }).needs : undefined
+      if (needs !== 'record' && needs !== 'page') throw new Error(`View "${this.state.resource}": record({ frame }) takes an element of a frame declared with needs: 'record' or 'page', such as <Console />`)
+      return this.next({ record: { frame: true, tree: structuredClone(options.frame) } })
+    }
     return this.next({ record: { focus: true, tree: structuredClone(options.tree) } })
   }
 
