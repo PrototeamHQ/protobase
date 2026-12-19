@@ -38,7 +38,7 @@ const notes = [
   '- [x] Pick the editor',
   '- Write the `stories`',
   '',
-  'Raw <img src=x onerror="window.__pwned = true"> stays text, and [this](javascript:window.__pwned=true) is no link.',
+  'HTML in it shows as <b>bold</b>, <img src=x onerror="window.__pwned = true"> runs nothing, and [this](javascript:window.__pwned=true) is no link.',
 ].join('\n')
 
 const rows = { tasks: [{ id: 1, title: 'Markdown editor', notes }] }
@@ -68,7 +68,7 @@ const textarea = async (canvasElement: HTMLElement) => {
 // The box shows all of its text: it never scrolls inside.
 const showsAll = (box: HTMLElement) => expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight)
 
-// The rendered notes: a heading under the section's, a safe link, raw HTML as text and no script link
+// The rendered notes: a heading under the section's, a safe link, HTML in it sanitised and no script link
 const rendersNotes = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement)
   await canvas.findByRole('heading', { name: 'Plan', level: 3 })
@@ -76,8 +76,9 @@ const rendersNotes = async (canvasElement: HTMLElement) => {
   expect(docs.getAttribute('href')).toBe('https://docs.protobase.net')
   expect(docs.getAttribute('target')).toBe('_blank')
   expect(docs.getAttribute('rel')).toContain('noopener')
-  expect(canvas.getByText(/Raw <img src=x onerror=/)).toBeTruthy()
-  expect(canvasElement.querySelector('img[onerror], img[src="x"]')).toBeNull()
+  expect(canvas.getByText('bold').tagName).toBe('B')
+  expect(canvasElement.querySelector('img[src="x"]')).toBeTruthy()
+  expect(canvasElement.querySelector('img[onerror]')).toBeNull()
   expect(canvas.queryByRole('link', { name: 'this' })).toBeNull()
   expect((window as { __pwned?: boolean }).__pwned).toBeUndefined()
 }

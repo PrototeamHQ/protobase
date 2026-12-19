@@ -1,3 +1,4 @@
+import { sanitizeMarkdownHtml } from '../../../html/sanitize-html'
 import { markdownHtml } from '../../../markdown/markdown-html'
 
 // Readable text in the frame, which takes none of the app's styles.
@@ -13,6 +14,7 @@ th, td { border: 1px solid #d0d7de; padding: 0.25rem 0.5rem; }
 
 /**
  * A Markdown file as a page for the sandboxed frame, as a Markdown field renders: GitHub's flavour, line breaks kept and
- * raw HTML shown as text. Its relative links and images are left for the frame to resolve to the files beside it.
+ * the HTML in it sanitised as an HTML field's. Its relative links and images are left for the frame to resolve to the
+ * files beside it.
  */
-export const markdownPage = (source: string) => `<!doctype html><html><head><meta charset="utf-8">${style}</head><body>${markdownHtml(source)}</body></html>`
+export const markdownPage = (source: string) => `<!doctype html><html><head><meta charset="utf-8">${style}</head><body>${sanitizeMarkdownHtml(markdownHtml(source))}</body></html>`
