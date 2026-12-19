@@ -271,7 +271,7 @@ const ranges = ['7d', '30d', '90d', '1y', 'all']
 const cardsLayouts = ['stack', 'carousel']
 const cardWidths = ['1/4', '1/3', '1/2', '2/3']
 const pageWidths = ['column', 'full']
-const inputTypes = ['text', 'email', 'number']
+const inputTypes = ['text', 'email', 'number', 'date']
 const textTags = ['p', 'span', 'strong', 'em', 'h1', 'h2', 'h3', 'h4']
 
 const oneOf = (values: readonly string[]): [test: (value: LayoutValue) => boolean, expected: string] => [(value) => typeof value === 'string' && values.includes(value), values.join(', ')]

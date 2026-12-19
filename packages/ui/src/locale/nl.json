@@ -878,6 +878,7 @@
     "inputRequired": "{label} is verplicht",
     "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
     "inputNumber": "Vul een getal in",
+    "inputDate": "Vul een datum in als JJJJ-MM-DD",
     "inputNotTyped": "Typ precies {text} om verder te gaan.",
     "inputNotAllTicked": "Vink elk vakje aan om verder te gaan.",
     "searchChoices": "{label} zoeken"

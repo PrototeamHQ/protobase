@@ -44,6 +44,7 @@
     "invalidValue": "{label} takes text or a number",
     "invalidEmail": "Enter one email address, such as name@example.com",
     "invalidNumber": "Enter a number",
+    "invalidDate": "Enter a date as YYYY-MM-DD",
     "invalidChoice": "{label} takes one of its choices",
     "tickEvery": "Tick every box of {label}",
     "wholeNumber": "{label} takes a whole number",
