@@ -6653,7 +6653,7 @@
           ]
         },
         "types": {
-          "description": "The app's own media types, each with its extensions, the first being the one its files are stored with:\n`{ 'application/vnd.example.report+json': ['report.json'] }`. A file uploaded with such an extension, whose bytes\nare no type the server recognizes, is stored and served as that type, so a viewer the admin app has for it opens it\n(see `fileViewers` in `definePlugin`). An extension may hold dots; a type or extension built in is refused.",
+          "description": "The app's own media types, each with its extensions, the first being the one its files are stored with:\n`{ 'application/vnd.example.report+json': ['report.json'] }`. A file uploaded with such an extension, whose bytes\nare no type the server recognizes, is stored and served as that type, so a file field's frame that names the type\nopens it. An extension may hold dots; a type or extension built in is refused.",
           "type": "object",
           "additionalProperties": {
             "anyOf": [
