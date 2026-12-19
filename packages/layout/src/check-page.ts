@@ -27,6 +27,7 @@ import type { PageModel } from './page'
 import { functionChoicesOf, treeScope } from './form-inputs'
 import { frameTreeProblems } from './check-frame'
 import { isFrameNode } from './frame-node'
+import { revealProblems } from './check-reveal'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
 
 export type PageCheckInput = {
@@ -39,6 +40,8 @@ export type PageCheckInput = {
   createPages?: ReadonlySet<string>
   /** The app's API functions, which an `Image` draws; its function goes unchecked without them. */
   functions?: ReadonlySet<string>
+  /** The computed reveals of a resource (`.reveals()`), which a `Reveal` shows; a name that is no field goes unchecked without them. */
+  reveals?: (resource: string) => ReadonlySet<string>
   /** Whether a name a nearer record shadows fails the check, as `protobase build --strict` makes it, instead of warning. */
   strict?: boolean
   /** Whether a `Link` may lead anywhere, as in a source's dialog, whose links out of the source the app draws as such. */
@@ -85,7 +88,7 @@ export const pageParams = (tree: LayoutNode) => {
 type NodeInput = PageCheckInput & { params: ReadonlySet<string>; inputs: ReadonlyMap<string, SelectInputProps>; chosen: ReadonlySet<string>; warn: (warning: string) => void }
 
 const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[] => {
-  const { models, actions, pages, createPages, functions, anyLinks, params, inputs, chosen, warn } = input
+  const { models, actions, pages, createPages, functions, reveals, anyLinks, params, inputs, chosen, warn } = input
   const problems: string[] = []
   const resource = elementResource(node, scope)
   const own = text(node.props.resource)
@@ -198,6 +201,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'FocusActions':
     case 'SearchPicker':
       problems.push(...focusCheckProblems(node, scope, { models, actions, ...(pages && { pages }), ...(createPages && { createPages }) }))
+      break
+    case 'Reveal':
+      if (model) problems.push(...revealProblems(node, model, reveals))
       break
     case 'Image':
     case 'FunctionData':

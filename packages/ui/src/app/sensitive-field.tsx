@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query'
-import { isApiError } from '@protobase/client'
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import type { FieldModel, FieldViewModel } from '@protobase/schema'
@@ -11,12 +10,11 @@ import { Button } from '../primitives/button'
 import { Input } from '../primitives/input'
 import { ConfirmSignIn } from './confirm-sign-in'
 import { ErrorBanner } from './error-banner'
+import { strongSignInMinutes } from './strong-sign-in'
 import { text as appText } from './messages'
 
 const mask = '••••••••••'
 
-// The server asks for a recent strong sign-in first, with how many minutes it may be old.
-const strongSignInMinutes = (error: unknown) => (isApiError(error) && error.slug === 'strong-sign-in-required' ? (error.problem.minutes ?? 15) : undefined)
 
 export type SensitiveFieldProps = {
   field: FieldModel

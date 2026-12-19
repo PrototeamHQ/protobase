@@ -364,7 +364,8 @@
     "stopStaffSession": "Stop staff session",
     "open": "Open",
     "openLabel": "Open {label}",
-    "opensNewTab": "(opens in a new tab)"
+    "opensNewTab": "(opens in a new tab)",
+    "copy": "Copy the {label}"
   },
   "app-shell": {
     "navigation": "Navigation",

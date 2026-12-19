@@ -11,6 +11,7 @@ import { pageParamProblems } from './check-page-params'
 import { tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
 import { bannerProblems, copyButtonProblems, menuProblems } from './check-content-blocks'
+import { revealShapeProblems } from './check-reveal'
 import { inlineFieldProblems } from './check-inline-fields'
 import { createPageOnlyTypes } from './create-page'
 import { stepsProblems } from './check-steps'
@@ -34,6 +35,7 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
     case 'Diff':
     case 'Call':
     case 'CodeBlock':
+    case 'Reveal':
       return [outside]
     case 'CopyButton':
       return props.source !== undefined ? [`with "source" ${outside}`] : []
@@ -186,6 +188,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: 
     ...(node.type === 'CopyButton' ? copyButtonProblems(node) : []),
     ...(node.type === 'Menu' ? menuProblems(node, scope) : []),
     ...(node.type === 'Banner' ? bannerProblems(node) : []),
+    ...(node.type === 'Reveal' ? revealShapeProblems(node) : []),
     ...(node.type === 'Text' ? textProblems(node) : []),
     ...detailsProblems(node),
     ...inlineFieldProblems(node),
