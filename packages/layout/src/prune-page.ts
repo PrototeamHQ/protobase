@@ -206,10 +206,11 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A fixed picture is anyone's; a function's only for who may call it.
     case 'Image':
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
-    // A function read only for who may call it, with what draws its answer
+    // A function read only for who may call it, with what draws its answer, and a call only for who may join it
     case 'FunctionData':
     case 'FileInput':
     case 'Connect':
+    case 'Call':
       return access.functions?.(String(node.props.function)) ? node : null
     // Defaults the caller may not read leave the fields as the record's own defaults have them
     case 'CreatePage': {

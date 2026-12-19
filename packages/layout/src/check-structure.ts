@@ -31,6 +31,7 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
   switch (node.type) {
     case 'Field':
     case 'Diff':
+    case 'Call':
       return [outside]
     case 'Stat':
       return props.field !== undefined ? [`with "field" ${outside}`] : []
