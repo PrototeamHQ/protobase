@@ -180,7 +180,7 @@ The create form and the record's form pick the members of the organization the s
 
 ## File viewers
 
-A file viewer shows files of one media type in the app, such as a report the app writes as JSON, instead of downloading them. `@protobase/image-viewer` and `@protobase/pdf-viewer` are two such plugins for images and PDFs (see [Image and PDF viewers](/reference/files/#image-and-pdf-viewers)). A plugin registers it by the type, which the server must know: a built-in type, or one of the app's own in `files.types` (see [Your own types](/reference/files/#your-own-types)).
+A file viewer shows files of one media type in the app, such as a report the app writes as JSON, instead of downloading them. Protobase brings its own for HTML, images, PDF and Markdown files (see [Image, PDF and Markdown viewers](/reference/files/#image-pdf-and-markdown-viewers)), which a viewer registered for the same type replaces. A plugin registers it by the type, which the server must know: a built-in type, or one of the app's own in `files.types` (see [Your own types](/reference/files/#your-own-types)).
 
 ```tsx
 // protobase.ui.tsx
