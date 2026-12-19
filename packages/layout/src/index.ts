@@ -112,6 +112,9 @@ export {
 export { SearchPicker, type SearchPickerProps } from './search-picker'
 export { InPlaceForm, type InPlaceFormProps } from './in-place-form'
 export { Call, type CallProps } from './call'
+export { Banner, noticeShown, type BannerProps, type BannerTone } from './banner'
+export { CodeBlock, CopyButton, type CodeBlockProps, type CopyButtonProps } from './copy-blocks'
+export { Menu, menuItemTypes, type MenuProps } from './menu'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,

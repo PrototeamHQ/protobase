@@ -15,9 +15,10 @@ const placeMenu = (button: DOMRect, menu: { width: number; height: number }, wid
  * A menu opened by a button and drawn fixed, portalled to the body, under or over the button: it closes on a click
  * outside, Escape, and a scroll or resize, which would move the button away from it; a scroll inside the menu keeps it.
  * `place` is undefined until the menu is measured, so it is drawn hidden for that first frame. The menu is a `ul` unless
- * `T` names another element, such as a panel's `div`.
+ * `T` names another element, such as a panel's `div`. A change of `content` measures it again, for a menu whose items
+ * are drawn into it after it opens.
  */
-export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>() => {
+export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>(content?: unknown) => {
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState<{ top: number; right: number; maxWidth: number }>()
   const button = useRef<HTMLButtonElement>(null)
@@ -37,7 +38,7 @@ export const usePopoverMenu = <T extends HTMLElement = HTMLUListElement>() => {
     // The box's exact size: offsetWidth rounds, which can put a fractional-width menu's left edge inside the gap
     const box = menu.current.getBoundingClientRect()
     setPlace({ ...placeMenu(button.current.getBoundingClientRect(), box, box.right), maxWidth })
-  }, [open])
+  }, [open, content])
 
   useEffect(() => {
     if (!open) return

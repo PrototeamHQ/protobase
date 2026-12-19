@@ -62,6 +62,35 @@ A box with a heading. Text and `Link`s inside it run together as paragraphs.
 <Card title="No orders yet">Create the first order from Orders; this page fills up as the team sells.</Card>
 ```
 
+### Banner
+
+A message across its place, coloured and marked by its `tone`, under its `title`, its children what it says, such as a notice that an app takes only test payments. A `warning` or `danger` banner is an alert a screen reader announces as it shows; the others are a status.
+
+| Prop | |
+| --- | --- |
+| `tone` | `info` (the default), `success`, `warning` or `danger`. |
+| `title` | Its title, above what it says. |
+| `param` | Makes it an address notice: see below. |
+| `value` | With `param`: the value the parameter must have. |
+
+```tsx
+<Banner tone="warning" title="Test payments">
+  <Text>Cards are not charged on this app.</Text>
+</Banner>
+```
+
+#### Address notices
+
+With `param`, a banner is a one-time message for someone who just came back to the page, such as from a payment: it shows only when the page opens at an address holding that query parameter, with `value` when it names one, such as `/apps/7?checkout=done`. As it shows, it takes the parameter out of the address in place, so a reload, Back or a link someone copies from the address bar does not show it again; it stays until the page is left. Without the parameter it shows nothing.
+
+```tsx
+<Banner tone="success" title="Payment received" param="checkout" value="done">
+  <Text>Your plan is active from today.</Text>
+</Banner>
+```
+
+In the [text form](/reference/layouts/#text-form) a banner reads as a quote under its title in bold; an address notice reads as nothing, as a text has no one coming back to the page.
+
 ### Link
 
 A link in text: `to` an address in the app, or an `href` that leaves it (`https:` opens in a new tab, `mailto:` in the mail app). It shows its children inline, text, `Text as="span"`s and [field components](#field-components), or without them where it leads. It cannot hold another `Link` or a `UrlField`. With [`className`](/reference/layouts/#tailwind-classes) it drops its own look for those classes.
@@ -438,6 +467,40 @@ In the [text form](/reference/layouts/#text-form) it reads as the patch in a fen
 
 <gap>A Diff block cannot show a renamed file's old name because a second name in the diff view's heading is not implemented; it shows the new name.</gap>
 
+### CodeBlock
+
+A text field of the record around it in full, such as sample data, an error or a log, in a code font that wraps its long lines, so the page scrolls rather than a box of its own, with **Copy** beside it, or under it on a phone. **Copy** says Copied for a moment; where the browser refuses the clipboard, such as on a page that is not `https:`, it says so, and the text stays shown to select.
+
+| Prop | |
+| --- | --- |
+| `source` | The text field, a [path](/reference/layouts/#paths-and-scopes) as a [field component](#field-components)'s `source` is. Required. |
+| `emptyText` | Shown when the field is empty; nothing is shown without it. |
+
+```tsx
+<CodeBlock source="sample_data" emptyText="No sample data yet" />
+```
+
+In the [text form](/reference/layouts/#text-form) it reads as the text in a fenced code block, its fence longer than any run of backticks the text holds. A reader who cannot read the field gets the page without the block.
+
+### CopyButton
+
+A button that copies a value: a field of the record around it, or a text of the layout, its `{{path}}` slots filled where it draws, such as a [function's answer](/reference/dialogs/#function-reads) in a dialog. It says Copied for a moment; where the browser refuses the clipboard, it shows the value to select and copy by hand. While the value is empty it is not shown.
+
+| Prop | |
+| --- | --- |
+| `source` | The field to copy, a [path](/reference/layouts/#paths-and-scopes). |
+| `value` | A text to copy instead, such as `npx protobase link {{slug}}`. One of `source` and `value` is required. |
+| `label` | The button's text, **Copy** by default. |
+
+```tsx
+<Row>
+  <Text>Address: {'{{address}}'}</Text>
+  <CopyButton source="address" label="Copy address" />
+</Row>
+```
+
+In the [text form](/reference/layouts/#text-form) it reads as what it copies, as code, or as its label where the text has no record.
+
 ### Image
 
 A fixed picture at `src`, or one an [API function](/guides/api-functions/) draws.
@@ -769,6 +832,25 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 | `resource` | Outside a record and a list: the resource whose view declares it. |
 | `label` | Default: the action's label. |
 | `variant` | `primary`, `secondary` (default), `danger` or `ghost`. |
+
+### Menu
+
+A button labelled `label` that opens a list of `Link`s and `Action`s beside it, or in the sheet that rises from the bottom on a phone, as the record's own menu does. Each link is a real link, which opens in a new tab and shows where it leads; each action runs on the record around the menu, or names its `resource`, and asks first as its button would, its dialog over the page once the menu has closed. An action the person cannot run is left out, or shown disabled with its reason, as on the record page; a menu left with no item is left out.
+
+| Prop | |
+| --- | --- |
+| `label` | The button's text. Required. |
+| `variant` | The button's look: `primary`, `secondary` (default), `danger` or `ghost`. |
+
+```tsx
+<Menu label="Connect AI">
+  <Link href="https://example.com/docs/mcp">Read the setup</Link>
+  <Action name="connect_claude" />
+  <Action name="connect_other" />
+</Menu>
+```
+
+It holds only `Link`s and `Action`s; the config does not load with anything else in it, or with an action that would run on each record of a list around it. In the [text form](/reference/layouts/#text-form) it reads as its label in bold over a list of its items.
 
 ### ModalForm
 

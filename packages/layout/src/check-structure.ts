@@ -10,6 +10,7 @@ import { listProblems } from './check-lists'
 import { pageParamProblems } from './check-page-params'
 import { tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
+import { bannerProblems, copyButtonProblems, menuProblems } from './check-content-blocks'
 import { inlineFieldProblems } from './check-inline-fields'
 import { createPageOnlyTypes } from './create-page'
 import { stepsProblems } from './check-steps'
@@ -32,7 +33,10 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
     case 'Field':
     case 'Diff':
     case 'Call':
+    case 'CodeBlock':
       return [outside]
+    case 'CopyButton':
+      return props.source !== undefined ? [`with "source" ${outside}`] : []
     case 'Stat':
       return props.field !== undefined ? [`with "field" ${outside}`] : []
     case 'Progress':
@@ -179,6 +183,9 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: 
     ...(links && node.type === 'ReferenceField' && isLink(node) ? nestedLinkProblems(node) : []),
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
+    ...(node.type === 'CopyButton' ? copyButtonProblems(node) : []),
+    ...(node.type === 'Menu' ? menuProblems(node, scope) : []),
+    ...(node.type === 'Banner' ? bannerProblems(node) : []),
     ...(node.type === 'Text' ? textProblems(node) : []),
     ...detailsProblems(node),
     ...inlineFieldProblems(node),
