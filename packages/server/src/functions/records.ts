@@ -9,7 +9,7 @@ export type { ListParams, RecordPage } from '../assistant/records'
  * in the REST API. A refusal or a missing record rejects with an `HttpProblem`, which becomes the function's response
  * when it is not caught.
  */
-export type FunctionRecords = Omit<ToolRecords, 'batch' | 'aggregate'>
+export type FunctionRecords = Omit<ToolRecords, 'batch' | 'maxBatchOperations' | 'aggregate'>
 
 /** `FunctionRecords` over the admin's resources for `session`; the batch and the aggregate are the tools' alone. */
 export const callerRecords = (deps: Deps, session: Session): FunctionRecords => {

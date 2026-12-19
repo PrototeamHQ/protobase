@@ -33,6 +33,11 @@ export type AdminOptions = {
    * or belongs in a function or job with `longQueries`.
    */
   statementTimeoutMs?: number
+  /**
+   * How many operations one batch write (`POST /api/v1:batchWrite`) takes; a larger batch is a 400 and writes nothing.
+   * Default 1000. The admin app's delete of a record with the records pointing at it sends them all in one batch.
+   */
+  maxBatchOperations?: number
   /** Reads that filter, sort or count values by a column no index serves. Default mode `reject`. */
   scanGuard?: { mode?: ScanGuardMode }
   /**

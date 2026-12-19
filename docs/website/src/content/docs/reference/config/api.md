@@ -86,6 +86,17 @@ How long a query of an API request may run, in milliseconds; a query that runs l
 export default defineConfig({ statementTimeoutMs: 3000 })
 ```
 
+## maxBatchOperations
+
+- **Type:** `number`
+- **Default:** `1000`
+
+How many operations a client's [batch write](/reference/api/#batch-writes) takes, a whole number of 1 or more; a larger batch answers `400` and writes nothing, and any other value stops the server at start. It counts the operations sent, not the rows the database removes with them, such as those an `on delete cascade` key deletes. The assistant's and MCP's `batch_write` keep to it too; the app's own batches, such as a workflow's **Create records**, do not. The admin app deletes a record and the records pointing at it in one batch, so this is also the most records one such delete names.
+
+```ts
+export default defineConfig({ maxBatchOperations: 2000 })
+```
+
 ## scanGuard
 
 - **Type:** `{ mode?: 'reject' | 'warn' | 'off' }`

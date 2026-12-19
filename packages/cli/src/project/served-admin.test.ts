@@ -13,4 +13,8 @@ describe('servedAdmin', () => {
       expect(admin).not.toHaveProperty('reload')
     }
   })
+
+  it('stops the start with why when it cannot read the foreign keys that keep records from being deleted', async () => {
+    await expect(servedAdmin({ config: {}, jobs: [], authenticate, userTables: true }, untouched)).rejects.toThrow("Could not read the database's foreign keys, which say what keeps records from being deleted: read the database")
+  })
 })

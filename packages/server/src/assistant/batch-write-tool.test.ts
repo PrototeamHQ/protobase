@@ -33,7 +33,7 @@ const contextWith = (answer: ApprovalAnswer | Error, run: ToolRecords['batch'] =
     session: { user: { id: 1, roles: ['sales'] } },
     show: () => {},
     approve,
-    records: { ...records, softDeleteField: async (resource: string) => models.find((model) => model.name === resource)?.softDelete } as unknown as ToolRecords,
+    records: { ...records, maxBatchOperations: 500, softDeleteField: async (resource: string) => models.find((model) => model.name === resource)?.softDelete } as unknown as ToolRecords,
     resources: async () => ({ models: models as ResourceModel[], views: [] }),
   } satisfies ToolContext
   return { context, approve, records }

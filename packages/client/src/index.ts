@@ -59,6 +59,7 @@ export type {
   MapLayerModel,
   Meta,
   ResourcePermissions,
+  DeleteBlockers,
   AppTexts,
   MetaResult,
   ReplicaState,

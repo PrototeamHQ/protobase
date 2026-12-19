@@ -12,6 +12,7 @@ import { batchOperationsOf, type WriteOperation } from './batch-write-args'
 import { defineTool, type ToolContext } from './tools'
 import { fieldsParameter } from './write-echo'
 import { writeText } from './write-messages'
+import { defaultMaxBatchOperations } from '../batch/schema'
 import { describedResource } from './write-prompts'
 import type { WriteRecordToolsInput } from './write-record-tools'
 
@@ -86,7 +87,7 @@ export const batchWriteTool = (input: WriteRecordToolsInput = {}) =>
     parameters: { type: 'object', properties: { operations: operationsParameter(input) }, required: ['operations'] },
     annotations: writes,
     run: async (args, context) => {
-      const parsed = batchOperationsOf(args)
+      const parsed = batchOperationsOf(args, context.records.maxBatchOperations ?? defaultMaxBatchOperations)
       if ('problem' in parsed) return refusal('invalid-argument', `${parsed.problem}; nothing was written.`)
       const { operations, fields } = parsed
       const outsideRefusal = outside(input, operations)

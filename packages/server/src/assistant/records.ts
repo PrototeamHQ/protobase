@@ -85,6 +85,8 @@ export type ToolRecords = {
    * a refusal names the failing operation (`extras.operation`, its index).
    */
   batch: (operations: BatchOperation[]) => Promise<BatchResult[]>
+  /** How many operations one `batch` the assistant's batch tool sends takes (`AdminOptions.maxBatchOperations`); 1000 when absent. */
+  maxBatchOperations?: number
 }
 
 // Filters passed as values are not limited by a URL's length, as in `:search`.
@@ -135,6 +137,7 @@ export const assistantRecords = (deps: Deps, session: Session): ToolRecords => {
     },
     softDeleteField: async (resource) => entryOf(resource).model.softDelete,
     batch: (operations) => runBatch(deps, session, operations),
+    maxBatchOperations: deps.maxBatchOperations,
   }
 }
 
