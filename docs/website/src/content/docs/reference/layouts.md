@@ -347,6 +347,8 @@ Every block reads as it does on a composed page, all its reads started at once a
 
 The server checks each tree against the resources when it starts, as it checks pages: a name the record does not have fails, naming the record's resource, `"titel" is no field of tasks (@root); did you mean title?`, and a name a nearer record shadows warns as [above](#paths-and-scopes). A `<Page>`, a `SelectInput`, `Tabs` or a block that chooses a row with `select` in the tree fails too, since the record page's address is the record's. <gap>A block tree on a record page cannot hold a `SelectInput`, `Tabs` or a `select` because page parameters, block tabs and chosen rows in a record page's address are not implemented.</gap> Each reader gets the tree without what they cannot read, and no tree when nothing of it is left.
 
+A record's [focus page](/reference/ui-config/#focus-pages) can be a tree as well: `.record({ focus: true, tree })` takes one rooted in a `FocusPage`, checked, pruned and read as these are, with its panels opened by the record's `?panel=` address. See [Focus pages](/reference/blocks/#focus-pages).
+
 ## Page parameters
 
 A page parameter holds one value, from a fixed list of choices.

@@ -3,7 +3,7 @@ import type { FocusSize } from './bar-size'
 import type { FocusStore, FocusZone } from './focus-store'
 
 /** The elements a focus page keeps for its parts, null until drawn. */
-export type FocusHosts = Partial<Record<FocusZone | 'notice' | 'start' | 'end', HTMLElement | null>>
+export type FocusHosts = Partial<Record<FocusZone | 'notice' | 'start' | 'end' | 'bottom', HTMLElement | null>>
 
 export const FocusContext = createContext<{ store: FocusStore; hosts: FocusHosts; size: FocusSize } | undefined>(undefined)
 

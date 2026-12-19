@@ -1937,7 +1937,8 @@ export type CreateModel = {
 /**
  * The record page as something else than the form (`.record(...)`): a component of the app's own, filling the content
  * area, on a focus page with its bar and Save when `focus`; a focus page whose surface is one field, drawn by its
- * field type and saved by the framework; or the record's conversation, filling the content area.
+ * field type and saved by the framework; a focus page drawn from a tree of blocks; or the record's conversation, filling
+ * the content area.
  */
 export type RecordPageModel =
   | {
@@ -1949,6 +1950,14 @@ export type RecordPageModel =
   | {
       /** The field the page's surface draws. */
       surface: string
+    }
+  | {
+      /** A focus page drawn from a tree of blocks, rooted in a `FocusPage`. */
+      focus: true
+      /** The tree: the surface, and the parts that fill the bar, the notice and the panels. */
+      tree: BlockElementModel
+      /** The reads that draw `tree`, as the server plans them for each caller: `@protobase/layout`'s `ReadPlan`. */
+      reads?: unknown
     }
   | {
       /** The record's conversation, its whole page. */

@@ -33,6 +33,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
     const link = action.run?.kind === 'link' && !blocked ? actionLink(action.run, stored.record, app) : undefined
     return {
       name: action.label,
+      declared: action.name,
       icon: actionIcon(action.icon),
       blocked,
       running: runner.running === action.name,

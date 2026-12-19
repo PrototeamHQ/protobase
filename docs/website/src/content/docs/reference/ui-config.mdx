@@ -834,9 +834,12 @@ view<typeof boards>('boards').record((r) => ({ surface: r.pins }))
 
 // A component of the app's own, in the same frame
 view<typeof reports>('reports').record({ component: component('ReportStudio'), focus: true })
+
+// Blocks, with no component of the app's own: the surface and the parts that fill the page
+view<typeof gos>('gos').record({ focus: true, tree: <FocusPage><Field source="reason" /></FocusPage> })
 ```
 
-The bar gets the record's state, Save, its [actions](#actions-and-views-per-role) behind "...", *Discard changes* while there are any, and a link to the form at `?standard=true`, named after the record, such as *Workflow details*, where the layout's sections and related records stay. A refused save, a conflict and a restored draft show in the notice, a reader who may not change the record gets no Save, and the form shows instead when the surface throws. A caller who may not read the surface's field gets the form. The record's name is in the breadcrumb, with a hidden heading for screen readers. What fills the bar and panels, and how a surface reaches them, is under [Focus pages](/reference/custom-components/#focus-pages). `.record(...)` with `surface` needs a [field type](/reference/plugins/#field-types) that draws the whole area; the built-in `workflow` field is one.
+The bar gets the record's state, Save, its [actions](#actions-and-views-per-role) behind "...", *Discard changes* while there are any, and a link to the form at `?standard=true`, named after the record, such as *Workflow details*, where the layout's sections and related records stay. A refused save, a conflict and a restored draft show in the notice, a reader who may not change the record gets no Save, and the form shows instead when the surface throws. A caller who may not read the surface's field gets the form. The record's name is in the breadcrumb, with a hidden heading for screen readers. What fills the bar and panels, and how a surface reaches them, is under [Focus pages](/reference/custom-components/#focus-pages) for a component, and [Focus pages](/reference/blocks/#focus-pages) for a tree of blocks, whose bar shows the view's declared actions it names by name. `.record(...)` with `surface` needs a [field type](/reference/plugins/#field-types) that draws the whole area; the built-in `workflow` field is one.
 
 <StoryFrame id="record-page-focus-page--pin-board-page" title="A field type of the app's own on a focus page" height={560} />
 

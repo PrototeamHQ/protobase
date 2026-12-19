@@ -1,6 +1,7 @@
 import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel } from '@protobase/schema'
 import { addressErrors, fieldRefsIn, rowButtonErrors } from '@protobase/schema/internal'
 import { chartProblems } from './check-chart'
+import { focusCheckProblems } from './check-focus'
 import { timelineProblems } from './check-timeline'
 import { graphProblems } from './check-graph'
 import { compileReadPlan } from './compile-read-plan'
@@ -158,6 +159,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       }
       break
     case 'ModalForm':
+    case 'InPlaceForm':
       if (!model) break
       for (const name of node.props.fields as string[]) {
         const field = Object.hasOwn(model.fields, name) ? model.fields[name] : undefined
@@ -182,6 +184,10 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (resource !== undefined && !actions(resource).has(String(node.props.name))) {
         problems.push(`no action "${node.props.name}" on ${resource}; declare it with view('${resource}').actions(...)`)
       }
+      break
+    case 'FocusActions':
+    case 'SearchPicker':
+      problems.push(...focusCheckProblems(node, scope, { models, actions, ...(pages && { pages }), ...(createPages && { createPages }) }))
       break
     case 'Image':
     case 'FunctionData':

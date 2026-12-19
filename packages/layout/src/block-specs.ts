@@ -2,11 +2,12 @@ import type { BlockReads, ComponentReads, LayoutValue } from './node'
 import { isLayoutNode } from './node'
 import { wholePlaceholder } from '@protobase/schema/internal'
 import { isDiffNotes } from './diff-notes'
+import { focusNoticeLevels, focusZones } from './focus'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardWidth' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'focusZone' | 'noticeLevel' | 'panelSide'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -141,6 +142,14 @@ const specs: Record<string, BlockSpec> = {
   Composer: { children: false, props: { resource: required('text'), field: required('text'), values: optional('values'), placeholder: optional('text'), span: optional('span') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
   Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant') } },
+  // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
+  FocusPage: { children: true, props: { label: optional('text') } },
+  FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
+  FocusActions: { children: false, props: { names: required('texts') } },
+  FocusNotice: { children: true, props: { level: required('noticeLevel'), actions: optional('elements') } },
+  FocusPanel: { children: true, props: { name: required('text'), title: required('text'), side: optional('panelSide'), opener: optional('focusZone') } },
+  SearchPicker: { children: false, reads, props: { ...data, limit: optional('integer'), label: required('text'), detail: optional('text'), search: optional('text'), to: optional('address') } },
+  InPlaceForm: { children: false, props: { submit: required('shown'), fields: required('texts'), resource: optional('text'), values: optional('values') } },
   ReferenceManyField: {
     children: true,
     reads: { resource: 'reference', filter: 'filter', sort: 'sort' },
@@ -211,7 +220,7 @@ const pageWidths = ['column', 'full']
 const inputTypes = ['text', 'email', 'number']
 const textTags = ['p', 'span', 'strong', 'em', 'h1', 'h2', 'h3', 'h4']
 
-const oneOf = (values: string[]): [test: (value: LayoutValue) => boolean, expected: string] => [(value) => typeof value === 'string' && values.includes(value), values.join(', ')]
+const oneOf = (values: readonly string[]): [test: (value: LayoutValue) => boolean, expected: string] => [(value) => typeof value === 'string' && values.includes(value), values.join(', ')]
 
 const isObject = (value: LayoutValue): value is Record<string, LayoutValue> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -290,6 +299,9 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   formChoices: [(value) => (Array.isArray(value) && value.every((item) => isChoice(item) || typeof item === 'string')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of choices, such as [{ id: 'sender', name: 'Own' }] or ['a@example.com'], or one slot holding them, such as '{{from_choices}}'"],
   inputType: oneOf(inputTypes),
+  focusZone: oneOf(focusZones),
+  noticeLevel: oneOf(focusNoticeLevels),
+  panelSide: oneOf(['start', 'end']),
   query: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item)), "query parameters by name, such as { id: '{{id}}', from: '{{@form.from}}' }"],
   tableColumns: [(value) => Array.isArray(value) && value.every(isTableColumn), "a list of field names or { name, priority }, such as ['title', { name: 'status', priority: 1 }]"],
   rowButton: [

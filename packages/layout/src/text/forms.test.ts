@@ -4,6 +4,9 @@ import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
 import { Details, Summary } from '../details'
 import { Diff } from '../diff'
+import { FocusActions, FocusNotice, FocusPage, FocusPanel, FocusSlot } from '../focus'
+import { InPlaceForm } from '../in-place-form'
+import { SearchPicker } from '../search-picker'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
@@ -85,10 +88,18 @@ const samples: Record<string, LayoutNode> = {
   Select: Select({ name: 'from', label: 'From', choices: [{ id: 'a', name: 'A' }], defaultValue: 'a' }),
   Segmented: Segmented({ name: 'signature', label: 'Signature', choices: '{{choices}}' }),
   Errors: Errors({}),
+  FocusPage: FocusPage({ label: 'Review', children: text }),
+  FocusSlot: FocusSlot({ zone: 'state', children: text }),
+  FocusActions: FocusActions({ names: ['approve'] }),
+  FocusNotice: FocusNotice({ level: 'info', children: text }),
+  FocusPanel: FocusPanel({ name: 'details', title: 'Details', children: text }),
+  SearchPicker: SearchPicker({ resource: 'tasks', label: 'title' }),
+  InPlaceForm: InPlaceForm({ resource: 'tasks', submit: 'Add task', fields: ['title'] }),
 }
 
-// Errors are those a form collects as someone answers it, which a text has none of
-const drawn = Object.entries(samples).filter(([type]) => type !== 'Errors')
+// Errors are those a form collects as someone answers it, which a text has none of, and a focus page's bar actions are
+// the record's, which its text lists elsewhere
+const drawn = Object.entries(samples).filter(([type]) => type !== 'Errors' && type !== 'FocusActions')
 
 // The record field components and an ArrayField read, which the text has where the tree sits in one
 const record = { title: 'Fix the brakes', hours: 3, due_on: '2026-02-15', done: true, website: 'https://example.com', state: 'open', labels: ['urgent'], patch: '@@ -1 +1 @@\n-open\n+done' }
