@@ -173,9 +173,9 @@ div | block
             ul .relative min-w-0 flex-auto | block relative
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -188,9 +188,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -203,9 +203,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -218,9 +218,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -233,9 +233,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -248,9 +248,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -263,9 +263,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -278,9 +278,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block
@@ -293,9 +293,9 @@ div | block
                         dd .flex items-center gap-1 tabular-nums | flex row nowrap center normal
               li .absolute grid grid-cols-[minmax(0,1fr)] | grid row nowrap normal normal absolute
                 div .h-full | block
-                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 | flex column nowrap normal normal relative
+                  div .relative isolate flex h-full flex-col gap-1.5 rounded-lg border border-border bg-background p-3 hover:border-border-strong hover:bg-surface has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-primary/30 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto | flex column nowrap normal normal relative
                     span .flex items-start justify-between gap-2 | flex row nowrap flex-start space-between
-                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden | block
+                      a .min-w-0 truncate font-medium after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-hidden after:-z-10 | block
                       span .inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap bg-muted text-muted-foreground | flex row nowrap center normal
                         span .size-1.5 rounded-full bg-faint-foreground | block
                     span .truncate text-muted-foreground | block

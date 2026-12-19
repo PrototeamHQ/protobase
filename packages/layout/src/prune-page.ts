@@ -14,6 +14,7 @@ import { elementResource, linkPlaceholderError, pageParams } from './check-page'
 import { chosenParams } from './page-params'
 import { resolveFieldPath } from './field-path'
 import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
+import { cardBlockFields, namesManyFields } from './card-blocks'
 import { sampledFilterErrors } from './sampled-filter'
 import { resolveScopePath } from './scope-lookup'
 import { dataProps, type LayoutNode, type LayoutValue } from './node'
@@ -102,6 +103,18 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   const conditionFits = (when: unknown) => typeof when === 'string' && scopedConditionReadable(when, { models, scope, params })
 
   if (inlineFieldTypes.has(node.type)) return inlineFieldPaths(node).every(readable) ? node : null
+  // A card block of several fields keeps those the caller can read, as the built-in card's slots do; of one, it needs it
+  if (namesManyFields(node)) {
+    const kept = cardBlockFields(node).filter(readable)
+    return kept.length > 0 ? { ...node, props: { ...node.props, sources: kept } } : null
+  }
+  // A title goes when the caller cannot read it, and keeps its badge only when they can read that
+  if (!node.custom && node.type === 'CardTitle') {
+    if (!readable(String(node.props.source))) return null
+    const { badge, ...props } = node.props
+    return typeof badge === 'string' && !readable(badge) ? { ...node, props } : node
+  }
+  if (cardBlockFields(node).length > 0) return cardBlockFields(node).every(readable) ? node : null
   switch (node.type) {
     // A list or record the caller cannot read by its target, source, filter or sort is left out, with what it holds
     case 'ReferenceManyField':

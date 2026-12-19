@@ -23,6 +23,7 @@ import { callerShell, shellPages, type CallerShell } from './shell/caller-shell'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
+import { withCardTrees } from './view-card-trees'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
 import { callerFrames, type MetaFrame } from './meta-frames'
@@ -173,7 +174,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     }
     const pages = deps.pages.flatMap((page) => prunePage(page, session.user.roles, callerAccess) ?? [])
     const shell = deps.shell && callerShell(deps.shell, callerAccess)
-    const withBlocks = views.map((view) => withNavRow(withRecordBlocks(view, callerAccess), callerAccess))
+    const withBlocks = views.map((view) => withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined

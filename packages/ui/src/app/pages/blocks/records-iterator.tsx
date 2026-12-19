@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { RecordScope, type ItemFrame, type LayoutRecord } from '../record-scope'
 import { useLayoutList } from '../layout-list'
+import { BatchedReads } from '../batched-reads'
 import { scopeOf } from '../use-layout-data'
 import type { BlockProps } from './block-props'
 
@@ -17,16 +18,17 @@ type EachProps = {
 export const RecordsEach = ({ children, wrap = (entry, key) => <Fragment key={key}>{entry}</Fragment> }: EachProps) => {
   const list = useLayoutList()
   if (!list) return null
-  const { model, items, planned } = list
+  const { model, items, planned, batched } = list
   return items.map((item, index) => {
     const value: LayoutRecord | ItemFrame = model ? { ...scopeOf(model, item as Record<string, unknown>), ...(planned && { planned }) } : { item }
     const key = 'key' in value ? value.key : index
-    return wrap(
+    const entry = (
       <RecordScope value={value} row={{ index, count: items.length }}>
         {children}
-      </RecordScope>,
-      key,
+      </RecordScope>
     )
+    // A record its list read itself draws its lists and counts from that list's batched reads
+    return wrap(batched ? <BatchedReads value={{ reads: batched.reads[index], blocks: batched.blocks, only: false }}>{entry}</BatchedReads> : entry, key)
   })
 }
 

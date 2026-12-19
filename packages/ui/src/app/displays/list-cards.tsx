@@ -7,6 +7,7 @@ import { ErrorBanner } from '../error-banner'
 import { cardGridOf, cardGridStyle } from './card-layout'
 import { displayRow } from './list-displays'
 import { RecordCard } from './record-card'
+import { showsPicture, shownCardTree } from './shown-card-tree'
 import { VirtualCards } from './virtual-cards'
 import { text } from './messages'
 
@@ -32,7 +33,7 @@ const plainHeight = 44
 export const ListCards = ({ model, view, display, list, empty }: ListCardsProps) => {
   const plural = view?.names?.plural ?? humanize(model.name)
   const grid = cardGridOf(display)
-  const pictured = display.card === undefined && (display.image !== undefined || display.photos !== undefined)
+  const pictured = showsPicture(display, shownCardTree(model, view, display))
   if (list.isLoading) {
     return <div aria-busy className="grid min-h-0 flex-1 overflow-hidden" style={cardGridStyle(grid)}>{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-24" />)}</div>
   }

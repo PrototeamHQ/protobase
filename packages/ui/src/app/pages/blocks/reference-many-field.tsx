@@ -18,7 +18,7 @@ export const ReferenceManyFieldBlock = ({ node, at, children }: BlockProps) => {
   const planned = usePlanned(at)
   if (!model) return null
   return (
-    <RelatedList model={model} {...referenceManyRead(props, model.primaryKey[0]!, lookup)} more={props.pagination === 'more'} empty={props.empty} {...(planned && { planned })}>
+    <RelatedList model={model} {...referenceManyRead(props, model.primaryKey[0]!, lookup)} more={props.pagination === 'more'} empty={props.empty} {...(planned && { planned })} block={{ node, at }}>
       {children}
     </RelatedList>
   )

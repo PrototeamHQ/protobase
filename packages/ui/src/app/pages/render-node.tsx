@@ -19,6 +19,9 @@ import { LinkBlock } from './blocks/link'
 import { ModalFormBlock } from './blocks/modal-form'
 import { PageBlock } from './blocks/page-block'
 import { ProgressBlock } from './blocks/progress'
+import { cardBlocks, cardBlocksWithClasses } from '../displays/card-blocks'
+import { listPageBlocks, listPageBlocksWithClasses } from '../list-page-blocks'
+import { recordPageBlocks, recordPageBlocksWithClasses } from '../record-page-blocks'
 import { RecordCardBlock } from './blocks/record-card'
 import { RecordCardsBlock } from './blocks/record-cards'
 import { RecordRowBlock } from './blocks/record-row'
@@ -130,10 +133,13 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Select: SelectBlock,
   Segmented: SegmentedBlock,
   Errors: ErrorsBlock,
+  ...cardBlocks,
+  ...listPageBlocks,
+  ...recordPageBlocks,
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }
@@ -193,6 +199,9 @@ const transChildren = (node: LayoutNode, texts: ReaderTexts | undefined): Layout
   const formatted = formatMessage<LayoutNode>(texts, String(node.props.i18nKey), isObject(node.props.values) ? node.props.values : {}, tags)
   return Array.isArray(formatted) ? formatted.map((part) => (typeof part === 'string' || isLayoutNode(part) ? part : String(part))) : [formatted]
 }
+
+/** An element's children drawn where it stands, without the element itself, as a card draws its tree's root `Column`. */
+export const RenderChildren = ({ node, at }: { node: LayoutNode; at?: string }) => <>{renderChildren(placed(node.children, at, 'children'))}</>
 
 /**
  * One element of a composed page: a built-in block, a frame element, or the project's component registered under its name. A block's
