@@ -1,9 +1,10 @@
-import { pruneRecordBlocks, recordBlocksFindings, type CallerAccess, type Findings, type LayoutNode, type PageCheckInput } from '@protobase/layout'
+import { isFrameNode, pruneRecordBlocks, recordBlocksFindings, type CallerAccess, type Findings, type LayoutNode, type PageCheckInput } from '@protobase/layout'
 import type { LayoutItemModel, TabItemModel, ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 
-// A record page's block trees (`l.blocks`) and its focus tree (`.record({ focus: true, tree })`) are checked as
-// composed pages are when the server starts, and pruned and planned for each caller in /meta, inside the page's own record.
+// A record page's block trees (`l.blocks`), its focus tree (`.record({ focus: true, tree })`) and its frame
+// (`.record({ frame })`) are checked as composed pages are when the server starts, and pruned and planned for each
+// caller in /meta, inside the page's own record.
 
 /** What is wrong with the block trees of every view's record page, and the names in them a nearer record shadows. */
 export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInput): Findings => {
@@ -17,9 +18,14 @@ export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInpu
       warnings.push(...found.warnings.map((warning) => `View "${view.resource}" blocks: ${warning}`))
     }
     if (!view.record || !('tree' in view.record)) continue
-    const found = recordBlocksFindings(view.record.tree as LayoutNode, view.resource, input, { focus: true })
-    problems.push(...found.problems.map((problem) => `View "${view.resource}" focus tree: ${problem}`))
-    warnings.push(...found.warnings.map((warning) => `View "${view.resource}" focus tree: ${warning}`))
+    const focus = !('frame' in view.record)
+    const where = focus ? 'focus tree' : 'record frame'
+    const root = view.record.tree as LayoutNode
+    // A record page's frame is one frame element, of the record or of no context
+    if (!focus && (!isFrameNode(root) || (root.frame.needs !== 'record' && root.frame.needs !== 'page'))) problems.push(`View "${view.resource}" record frame: <${root.type}> is no frame of a record or a page`)
+    const found = recordBlocksFindings(root, view.resource, input, { focus })
+    problems.push(...found.problems.map((problem) => `View "${view.resource}" ${where}: ${problem}`))
+    warnings.push(...found.warnings.map((warning) => `View "${view.resource}" ${where}: ${warning}`))
   }
   return { problems, warnings }
 }
@@ -57,10 +63,15 @@ export const withRecordBlocks = (view: ViewModel, access: CallerAccess): ViewMod
   return withFocusTree(withLayout, access)
 }
 
-// A focus tree keeps its `FocusPage` for every caller, whatever else of it is left; with its read plan
+// A focus tree keeps its `FocusPage` for every caller, whatever else of it is left; with its read plan. A record
+// page's frame that the caller may not draw, nor its fallback, leaves them the standard page.
 const withFocusTree = (view: ViewModel, access: CallerAccess): ViewModel => {
   if (!view.record || !('tree' in view.record)) return view
   const pruned = pruneRecordBlocks(view.record.tree as LayoutNode, view.resource, access)
+  if ('frame' in view.record) {
+    const { record: _gone, ...rest } = view
+    return pruned ? { ...view, record: { ...view.record, tree: pruned.tree, reads: pruned.reads } } : rest
+  }
   const tree = pruned?.tree ?? { ...(view.record.tree as LayoutNode), children: [] }
   return { ...view, record: { ...view.record, tree, ...(pruned && { reads: pruned.reads }) } }
 }

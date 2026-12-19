@@ -31,6 +31,8 @@ export type FrameOptions = {
   changes?: string[]
   /** Sandbox flags it needs besides scripts, such as `allow-pointer-lock` for a remote console. */
   sandbox?: FrameSandboxFlag[]
+  /** Whether it may show itself on the whole screen, such as a remote console's Full screen button. */
+  fullscreen?: boolean
   /** How tall the host draws it; at least 240 pixels by default. */
   height?: Partial<FrameHeight>
   /** What a phone draws: the frame, or its fallback; the fallback by default for a frame that edits a field. */
@@ -72,6 +74,7 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
     listProblem('changes', options.changes, (name) => name.trim() !== '', "['tasks']") ??
     listProblem('sandbox', options.sandbox, (flag) => (frameSandboxFlags as readonly string[]).includes(flag), `['${frameSandboxFlags[0]}']`)
   if (problem) return problem
+  if (options.fullscreen !== undefined && typeof options.fullscreen !== 'boolean') return 'fullscreen is true or false'
   if ((options.sockets?.length ?? 0) > 0 && (options.tickets?.length ?? 0) === 0) return 'sockets connect with a ticket: name the function that gives one in tickets'
   const height = heightOf(options.height)
   if (typeof height === 'string') return height
@@ -84,6 +87,7 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
     ...(options.sockets?.length && { sockets: options.sockets }),
     ...(options.changes?.length && { changes: options.changes }),
     ...(options.sandbox?.length && { sandbox: options.sandbox }),
+    ...(options.fullscreen && { fullscreen: true as const }),
     height,
     phone: options.phone ?? (needs === 'form' ? 'fallback' : 'frame'),
   }
