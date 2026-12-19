@@ -1,4 +1,4 @@
-import { flowStepProblems, pruneDialog, pruneTree, readerOnlyHolds, type CallerAccess, type DialogModel, type LayoutNode, type PageModel, type ReadPlan, type ShellModel, type ShellRead } from '@protobase/layout'
+import { callableButtons, flowStepProblems, pruneDialog, pruneTree, readerOnlyHolds, type CallerAccess, type DialogModel, type LayoutNode, type PageModel, type ReadPlan, type ShellModel, type ShellRead } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 
 // The shell as one caller sees it in `/meta`: its trees pruned as a page's are, a `Show` on the reader decided, its
@@ -21,7 +21,12 @@ const trees = (shell: readonly LayoutNode[], access: CallerAccess, data: readonl
 const runnable = (action: ActionModel, access: CallerAccess, dialogs: readonly DialogModel[]) =>
   action.run?.kind !== 'flow' || flowStepProblems(action.run.steps, undefined, dialogs, (name) => access.functions?.(name) ?? false).length === 0
 
-const shown = (action: ActionModel, access: CallerAccess, dialogs: readonly DialogModel[]): ActionModel[] => {
+// The action with only the buttons of its dialogs the caller may use
+const withButtons = (action: ActionModel, access: CallerAccess): ActionModel =>
+  action.run?.kind === 'flow' ? { ...action, run: { ...action.run, steps: callableButtons(action.run.steps, (name) => access.functions?.(name) ?? false) } } : action
+
+const shown = (declared: ActionModel, access: CallerAccess, dialogs: readonly DialogModel[]): ActionModel[] => {
+  const action = withButtons(declared, access)
   const decided = action.when === undefined ? true : readerOnlyHolds(action.when, access.reader)
   if (decided === false || !runnable(action, access, dialogs)) return []
   if (decided === undefined) return [action]
