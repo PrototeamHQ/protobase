@@ -44,7 +44,7 @@ describe('cardTreeFindings', () => {
 
   it('refuses a block that does not fit a card, naming those that do', () => {
     const Avatar = component<{ source: string }>('Avatar')
-    expect(findings(Card({ children: Field({ source: 'title' }) })).problems[0]).toMatch(/^<Card>: <Card> does not fit a card, which holds only <Field>, <TextField>, .* <Action>, <CardTitle>, .* <CardDots> and text$/)
+    expect(findings(Card({ children: Field({ source: 'title' }) })).problems[0]).toMatch(/^<Card>: <Card> does not fit a card, which holds only <Field>, <TextField>, .* <Action>, <CardTitle>, .* <CardDots>, <ReferenceManyField>, <ReferenceArrayField>, <RecordsIterator>, <Stat> and text$/)
     expect(findings(Row({ children: Avatar({ source: 'title' }) })).problems[0]).toMatch(/^<Row> › <Avatar source="title">: <Avatar> does not fit a card/)
   })
 

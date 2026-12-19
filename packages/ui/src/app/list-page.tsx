@@ -32,6 +32,7 @@ import { boardRank } from './displays/board-columns'
 import { CustomDisplay } from './displays/custom-display'
 import { DisplaySwitch, SortMenu } from './displays/display-controls'
 import { displayRow, listDisplayChoices, loadedFields, shownListDisplay } from './displays/list-displays'
+import { displayBatches } from './displays/display-batches'
 import { useSeedRecord } from './record-preview'
 import { useDisplayRows } from './displays/use-display-rows'
 import { useListScroll } from './list-scroll'
@@ -126,8 +127,10 @@ const LoadedList = ({ model, address, scope, heading }: LoadedListProps) => {
   // One load serves the table and every display, labelled for the relations any of them shows
   const loaded = useMemo(() => loadedFields(model, view, columns.map((column) => column.id)), [model, view, columns])
   const related = useMemo(() => relatedColumnLoads(view, meta.resources, meta.views, loaded), [view, meta.resources, meta.views, loaded])
-  const rows = useLiveRows({ resources: meta.resources, views: meta.views, model, columns: loaded, filter: loadFilter, orderBy, related })
   const display = shownListDisplay(model, view, address.display)
+  // The cards of the display shown read their lists and counts once per page of rows; a board reads per column
+  const batches = useMemo(() => (display?.kind === 'board' ? [] : displayBatches(model, view, display, meta.resources)), [model, view, display, meta.resources])
+  const rows = useLiveRows({ resources: meta.resources, views: meta.views, model, columns: loaded, filter: loadFilter, orderBy, related, batches })
   const permissions = usePermissions(resource)
   // Reordering by hand shows every record in their order, so neither a saved list's scope nor the filters apply
   const handOrder = scope ? undefined : listHandOrder(model, permissions)

@@ -3,6 +3,8 @@ import type { LayoutNode } from '@protobase/layout'
 import { RootRecordScope } from '../pages/record-scope'
 import { RenderChildren, RenderNode } from '../pages/render-node'
 import { CardScope, type CardContextValue } from './card-blocks/card-context'
+import { BatchedReads } from '../pages/batched-reads'
+
 
 type Props = { tree: LayoutNode; card: CardContextValue }
 
@@ -15,15 +17,19 @@ export const cardColumnClasses = (tree: LayoutNode) => (isCardColumn(tree) && ty
 /**
  * A card's tree (`cardTree`) drawn for one record of the list, in that record: `@root`, which its bare names read, its
  * relations named as the list's read named them, and the card, which its card blocks draw in. It reads nothing of its
- * own: the list's read selected the fields it reads. A root `Column` is the card itself, so its children draw in the
+ * own: the list's read selected the fields it reads, and its page's batched reads hold its lists and counts. A root `Column` is the card itself, so its children draw in the
  * card, one under the other; any other root draws in the card as its one child.
  */
 export const CardTreeContent = ({ tree, card }: Props) => {
   const { model, row } = card
   const scope = useMemo(() => ({ model, record: row.record, key: row.key, labels: row.labels }), [model, row.record, row.key, row.labels])
+  // A card whose page read none for it draws no lists or counts: they never read by themselves
+  const batched = useMemo(() => ({ reads: row.batched ?? {}, blocks: new Set<string>(), only: true }), [row.batched])
   return (
     <CardScope value={card}>
-      <RootRecordScope value={scope}>{isCardColumn(tree) ? <RenderChildren node={tree} /> : <RenderNode node={tree} />}</RootRecordScope>
+      <BatchedReads value={batched}>
+        <RootRecordScope value={scope}>{isCardColumn(tree) ? <RenderChildren node={tree} at="" /> : <RenderNode node={tree} at="" />}</RootRecordScope>
+      </BatchedReads>
     </CardScope>
   )
 }

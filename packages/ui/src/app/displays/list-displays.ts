@@ -6,6 +6,7 @@ import { displayValue } from '../../live/display-value'
 import { recordKey, recordTitleField } from '../../live/model-helpers'
 import { humanize } from '../../live/naming'
 import { photosKey } from '../../live/row-photos'
+import { batchesKey, type Batched } from '../../live/page-batches'
 import { filledFields } from '../filled-fields'
 import { boardCard } from './board-columns'
 import { cardTreeReads } from './card-tree-fields'
@@ -20,6 +21,8 @@ export type ListDisplayRow = {
   labels: Record<string, string>
   /** The files of its first photos, when the list loaded the photos its cards display names. */
   photos?: unknown[]
+  /** What its page's batched reads hold for it, by the card block that draws it, when its cards read lists or counts. */
+  batched?: Batched
 }
 
 /** What a card component of a cards display (`d.cards(..., { card })`) gets: the record it draws, of the display's fields. */
@@ -187,8 +190,9 @@ export const displayRow = (model: ResourceModel, row: Record<string, unknown>): 
   const record: Record<string, unknown> = {}
   const labels: Record<string, string> = {}
   const photos = Array.isArray(row[photosKey]) ? (row[photosKey] as unknown[]) : undefined
+  const batched = typeof row[batchesKey] === 'object' && row[batchesKey] !== null ? (row[batchesKey] as Batched) : undefined
   for (const [name, value] of Object.entries(row)) {
-    if ((name === 'id' || name === photosKey) && !Object.hasOwn(model.fields, name)) continue
+    if ((name === 'id' || name === photosKey || name === batchesKey) && !Object.hasOwn(model.fields, name)) continue
     if (model.fields[name]?.type === 'relation' && isLabelled(value)) {
       record[name] = value.id
       labels[name] = value.name
@@ -196,5 +200,5 @@ export const displayRow = (model: ResourceModel, row: Record<string, unknown>): 
       record[name] = value
     }
   }
-  return { key: encodeKey(recordKey(model, record)), record, labels, ...(photos && { photos }) }
+  return { key: encodeKey(recordKey(model, record)), record, labels, ...(photos && { photos }), ...(batched && { batched }) }
 }
