@@ -93,6 +93,24 @@ export { allOf, filterLiteral, filterText, referenceArrayFilter, referenceArrayR
 export { blockSpecs, type BlockReads, type BlockSpec } from './block-specs'
 export { Box, Button, Column, Divider, Email, Row, Text, type BoxProps, type ButtonProps, type ColumnProps, type DividerProps, type EmailProps, type RowProps, type TextAs, type TextProps } from './elements'
 export { Details, Summary, type DetailsProps, type SummaryProps } from './details'
+export {
+  FocusActions,
+  FocusNotice,
+  FocusPage,
+  FocusPanel,
+  FocusSlot,
+  focusParts,
+  focusZones,
+  type FocusActionsProps,
+  type FocusNoticeLevel,
+  type FocusNoticeProps,
+  type FocusPageProps,
+  type FocusPanelProps,
+  type FocusSlotProps,
+  type FocusZone,
+} from './focus'
+export { SearchPicker, type SearchPickerProps } from './search-picker'
+export { InPlaceForm, type InPlaceFormProps } from './in-place-form'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,

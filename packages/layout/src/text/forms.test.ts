@@ -4,6 +4,9 @@ import * as lists from '../list-blocks'
 import { blockSpecs } from '../block-specs'
 import { Details, Summary } from '../details'
 import { Diff } from '../diff'
+import { FocusActions, FocusNotice, FocusPage, FocusPanel, FocusSlot } from '../focus'
+import { InPlaceForm } from '../in-place-form'
+import { SearchPicker } from '../search-picker'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, CardMeta, CardPicture, CardSubtitle, CardTitle } from '../card-blocks'
 import { DisplaySwitch, FilterChips, ListCards, ListChart, ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, SortMenu, listPageBlockTypes } from '../list-page-blocks'
@@ -128,11 +131,19 @@ const samples: Record<string, LayoutNode> = {
   Step: create.Step({ name: 'who', label: 'Who', children: text }),
   FileInput: create.FileInput({ name: 'sheet', function: 'read-sheet', label: 'Sheet', children: text }),
   Connect: create.Connect({ name: 'code', function: 'install-url', label: 'Connect the code host', children: text }),
+  FocusPage: FocusPage({ label: 'Review', children: text }),
+  FocusSlot: FocusSlot({ zone: 'state', children: text }),
+  FocusActions: FocusActions({ names: ['approve'] }),
+  FocusNotice: FocusNotice({ level: 'info', children: text }),
+  FocusPanel: FocusPanel({ name: 'details', title: 'Details', children: text }),
+  SearchPicker: SearchPicker({ resource: 'tasks', label: 'title' }),
+  InPlaceForm: InPlaceForm({ resource: 'tasks', submit: 'Add task', fields: ['title'] }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
-// and dots have no text either, nor a list page's or a record page's blocks, which draw the page's state
-const drawn = Object.entries(samples).filter(([type]) => !['Errors', 'CardPicture', 'CardFavorite', 'CardDots'].includes(type) && !listPageBlockTypes.has(type) && !recordPageBlockTypes.has(type))
+// and dots have no text either, nor a list page's or a record page's blocks, which draw the page's state, and a focus
+// page's bar actions are the record's, which its text lists elsewhere
+const drawn = Object.entries(samples).filter(([type]) => !['Errors', 'CardPicture', 'CardFavorite', 'CardDots', 'FocusActions'].includes(type) && !listPageBlockTypes.has(type) && !recordPageBlockTypes.has(type))
 
 // The record field components and an ArrayField read, which the text has where the tree sits in one
 const record = { title: 'Fix the brakes', hours: 3, due_on: '2026-02-15', done: true, website: 'https://example.com', state: 'open', labels: ['urgent'], patch: '@@ -1 +1 @@\n-open\n+done' }

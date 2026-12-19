@@ -1,7 +1,11 @@
 import type { ComponentType } from 'react'
+import type { RouteTarget } from '../primitives/route-link'
 
-/** One thing to pick. `keywords` are other words it is found by, such as "email" for Send mail. */
-export type PickerItem = { id: string; title: string; description?: string; keywords?: readonly string[]; icon?: ComponentType<{ className?: string }> }
+/**
+ * One thing to pick. `keywords` are other words it is found by, such as "email" for Send mail. With `to`, picking it
+ * follows that link, which it is drawn as; `current` marks the one shown now.
+ */
+export type PickerItem = { id: string; title: string; description?: string; keywords?: readonly string[]; icon?: ComponentType<{ className?: string }>; to?: RouteTarget; current?: boolean }
 
 export type PickerGroup = { title: string; items: readonly PickerItem[] }
 

@@ -14,6 +14,7 @@ import { inlineFieldProblems } from './check-inline-fields'
 import { createPageOnlyTypes } from './create-page'
 import { stepsProblems } from './check-steps'
 import { dialogOnlyTypes } from './form-inputs'
+import { focusParts } from './focus'
 import { inlineFieldTypes, isInlineChild } from './inline-fields'
 import { selectOf } from './select-blocks'
 import { innermost, label, pageScope, walkTree, type Scope } from './walk'
@@ -39,6 +40,8 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
       return props.mode === 'edit' && (props.resource === undefined || props.recordKey === undefined) ? [`in edit mode ${outside}, or name "resource" and "recordKey"`] : []
     case 'Action':
       return props.resource === undefined && scope.list?.resource === undefined ? [`${outside}, or in a ReferenceManyField or ReferenceArrayField to run on its records, or name "resource"`] : []
+    case 'InPlaceForm':
+      return props.resource === undefined ? [`${outside}, or name "resource"`] : []
     default:
       return []
   }
@@ -134,6 +137,14 @@ const recordTreeProblems = (node: LayoutNode): string[] => {
   return []
 }
 
+// A focus tree's root is its `FocusPage`, the only one, and the parts that fill a focus page sit in one
+const focusProblems = (node: LayoutNode, tree: LayoutNode, focus: boolean): string[] => {
+  if (node.custom) return []
+  if (node.type === 'FocusPage' && (!focus || node !== tree)) return ['<FocusPage> is only allowed as the root of a focus tree: .record({ focus: true, tree: <FocusPage>...</FocusPage> })']
+  if (!focus && focusParts.has(node.type)) return [`<${node.type}> fills a focus page: put it in the tree of .record({ focus: true, tree: <FocusPage>...</FocusPage> })`]
+  return []
+}
+
 /** The blocks only an email draws, around and in its text. */
 export const mailOnlyBlocks = new Set(['Email', 'Button', 'Divider'])
 
@@ -190,13 +201,15 @@ const conditionProblems = (node: LayoutNode): string[] => {
  * root is any element but a `Page`, inside the page's own record, and which sets no address of its own. With `dialog`,
  * it is a dialog's tree, which takes the dialog's own blocks too; with `card`, a card's tree, which takes the card's. With
  * `slot`, it is a shell tree (`shell()`), whose root is any element but a `Page`, outside any record, and which sets no
- * address of its own.
+ * address of its own. With `focus`, it is a record's focus tree, rooted in a `FocusPage`, which takes the parts that fill
+ * one.
  */
-export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, card = false, slot = false, create = false }: { dialog?: boolean; card?: boolean; slot?: boolean; create?: boolean } = {}): string[] => {
+export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, card = false, slot = false, create = false, focus = false }: { dialog?: boolean; card?: boolean; slot?: boolean; create?: boolean; focus?: boolean } = {}): string[] => {
   const problems: string[] = []
   const record = scope.root !== undefined
   const mail = !tree.custom && tree.type === 'Email'
   if (!record && !slot && !create && (tree.custom || tree.type !== 'Page')) problems.push(`the root element is <${tree.type}>, it must be <Page>`)
+  if (focus && (tree.custom || tree.type !== 'FocusPage')) problems.push(`the root element is <${tree.type}>, it must be <FocusPage>`)
   walkTree(tree, (node, { path, scope }) => {
     const report = (problem: string) => problems.push(`${path}: ${problem}`)
     // A named tree's use is checked where the server expands it, and its body after
@@ -204,6 +217,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (record) recordTreeProblems(node).forEach(report)
     if (slot) slotTreeProblems(node).forEach(report)
     mailProblems(node, mail).forEach(report)
+    focusProblems(node, tree, focus).forEach(report)
     if (node.custom) return
     if (!blockSpecs[node.type]) return report(`<${node.type}> is not a block; custom components are declared with component('${node.type}')`)
     if (!record && !slot && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')

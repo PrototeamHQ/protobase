@@ -174,9 +174,10 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       }
       return { ...node, props }
     }
-    case 'ModalForm': {
+    case 'ModalForm':
+    case 'InPlaceForm': {
       if (!model || resource === undefined) return null
-      const allowed = node.props.mode === 'create' ? access.permissions[resource]?.create : access.permissions[resource]?.update
+      const allowed = node.type === 'InPlaceForm' || node.props.mode === 'create' ? access.permissions[resource]?.create : access.permissions[resource]?.update
       if (!allowed) return null
       if (!Object.keys((node.props.values as Record<string, unknown> | undefined) ?? {}).every((name) => writable(model, name))) return null
       const fields = (node.props.fields as string[]).filter((name) => writable(model, name))
@@ -190,6 +191,18 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     }
     case 'Action':
       return resource !== undefined && model && access.actions(resource).has(String(node.props.name)) ? node : null
+    // The bar names only the actions the caller may use; the others are not theirs to see
+    case 'FocusActions': {
+      const names = scope.root === undefined ? [] : (node.props.names as string[]).filter((name) => access.actions(scope.root!).has(name))
+      return names.length > 0 ? { ...node, props: { ...node.props, names } } : null
+    }
+    // A picker shows names the caller may read and links where they may go; a detail they cannot read goes
+    case 'SearchPicker': {
+      if (!model || !Object.hasOwn(model.fields, String(node.props.label))) return null
+      if (node.props.to !== undefined && addressErrors(node.props.to as AppAddress, { models, source: model, createPages: access.createPages }).length > 0) return null
+      const { detail, ...props } = node.props
+      return typeof detail === 'string' && !Object.hasOwn(model.fields, detail) ? { ...node, props } : node
+    }
     // A fixed picture is anyone's; a function's only for who may call it.
     case 'Image':
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
