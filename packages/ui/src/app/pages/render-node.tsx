@@ -15,6 +15,8 @@ import { SearchPickerBlock } from './blocks/search-picker'
 import { BannerBlock } from './blocks/banner'
 import { CodeBlockBlock, CopyButtonBlock } from './blocks/copy-blocks'
 import { MenuBlock } from './blocks/menu'
+import { LogStreamBlock } from './blocks/log-stream'
+import { RefreshBlock } from './blocks/refresh'
 import { CardRowBlock } from './blocks/card-row'
 import { ChartBlock } from './blocks/chart'
 import { TimelineBlock } from './blocks/timeline/timeline'
@@ -105,6 +107,8 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   CopyButton: CopyButtonBlock,
   Menu: MenuBlock,
   Banner: BannerBlock,
+  Refresh: RefreshBlock,
+  LogStream: LogStreamBlock,
   Table: TableBlock,
   CardRow: CardRowBlock,
   RecordRow: RecordRowBlock,
@@ -175,7 +179,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', 'Section', 'Steps', 'FileInput', 'Connect', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses, 'FocusPage', 'FocusSlot', 'Call', 'CodeBlock', 'CopyButton', 'Menu', 'Banner'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', 'Section', 'Steps', 'FileInput', 'Connect', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses, 'FocusPage', 'FocusSlot', 'Call', 'CodeBlock', 'CopyButton', 'Menu', 'Banner', 'Refresh', 'LogStream'])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }

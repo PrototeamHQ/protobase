@@ -212,11 +212,13 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // A fixed picture is anyone's; a function's only for who may call it.
     case 'Image':
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
-    // A function read only for who may call it, with what draws its answer, and a call only for who may join it
+    // A function read only for who may call it, with what draws its answer, a call only for who may join it, and a log
+    // for who may call its function
     case 'FunctionData':
     case 'FileInput':
     case 'Connect':
     case 'Call':
+    case 'LogStream':
       return access.functions?.(String(node.props.function)) ? node : null
     // Defaults the caller may not read leave the fields as the record's own defaults have them
     case 'CreatePage': {
@@ -233,6 +235,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'Show':
       if (!conditionFits(node.props.when)) return null
       return node.props.fallback === undefined && readerOnlyHolds(String(node.props.when), access.reader) === false ? null : node
+    // As a Show: a condition the caller cannot read leaves out what it would read again
+    case 'Refresh':
+      return node.props.when === undefined || conditionFits(node.props.when) ? node : null
     case 'Switch':
       return node.children.every((child) => typeof child === 'string' || conditionFits(child.props.when)) ? node : null
     // A tab whose every element is left out has nothing to show, and tabs without one are left out too.
