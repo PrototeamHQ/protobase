@@ -2,6 +2,7 @@ import type { ReaderValues, ResourceModel } from '@protobase/schema'
 import type { LayoutNode } from '../node'
 import type { ReaderTexts } from '../translations'
 import { blocks } from './markdown'
+import type { ScreenText } from './screen-text'
 import type { TableText } from './table-text'
 
 /** How a field of the record around a tree reads: its label, and the labels of its enum values. */
@@ -49,6 +50,8 @@ export type TextOptions = {
   basePath?: string
   /** What the session says of the person reading, which a condition's `@user.<name>` reads; a condition that names one reads as holding without it. */
   reader?: ReaderValues
+  /** The state of the list page or record page the tree draws, which their blocks read as; they read as nothing without it. */
+  screen?: ScreenText
 }
 
 /** What a block's text form gets: its element, and the text of what it holds, already rendered. */

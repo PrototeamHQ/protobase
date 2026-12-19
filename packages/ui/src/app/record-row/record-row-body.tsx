@@ -7,6 +7,7 @@ import { humanize } from '../../live/naming'
 import { useLiveRows } from '../../live/use-live-rows'
 import { Skeleton } from '../../primitives/skeleton'
 import { displaysOf, type ListDisplayRow } from '../displays/list-displays'
+import { displayBatches } from '../displays/display-batches'
 import { viewAllAddress } from '../embedded-list/embedded-display'
 import { ErrorBanner } from '../error-banner'
 import { useAdminMeta } from '../meta-gate'
@@ -73,7 +74,8 @@ export const RecordRowBody = ({ model, view, filter, sort = '', display: named, 
   const cards = rowCardsOf(own, display)
   const read = useMemo(() => recordRowRead(model, view, { filter, sort, scope }), [model, view, filter, sort, scope])
   const { orderBy } = read
-  const rows = useLiveRows({ resources, views, model, ...read })
+  const batches = useMemo(() => displayBatches(model, view, display, resources), [model, view, display, resources])
+  const rows = useLiveRows({ resources, views, model, ...read, batches })
   const chips = useFilterChips(model, filter)
   const singular = (view?.names?.singular ?? humanize(model.name)).toLowerCase()
   const plural = view?.names?.plural ?? humanize(model.name)

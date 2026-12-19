@@ -7,6 +7,8 @@ import { listPhotos, withPhotos } from '../../live/row-photos'
 import { areaFilter, requestZoom, type MapArea } from '../map/map-area'
 import { useAdminMeta } from '../meta-gate'
 import { displayRow } from './list-displays'
+import { displayBatches } from './display-batches'
+import { batchesKey, loadBatchesByPage } from '../../live/page-batches'
 
 export type MapRecordsParams = {
   model: ResourceModel
@@ -40,7 +42,10 @@ export const useMapRecords = ({ model, view, display, fields, filter, orderBy, a
     queryFn: async () => {
       const result = await client.map(model.name, { ...position, zoom, filter: inside, orderBy, labels: listLabels(resources, views, model, fields), photos: listPhotos(view) })
       const labelled = withLabels(resources, model, fields, withPhotos(model, result.items, result.photos), result.labels)
-      return { rows: labelled.map((record) => displayRow(model, record)), buckets: result.buckets, total: result.totalSize }
+      // What the card reads beside the records, once per page's worth of them
+      const batches = displayBatches(model, view, display, resources)
+      const batched = await loadBatchesByPage({ client, resources, views, batches, records: result.items as Array<Record<string, unknown>> })
+      return { rows: labelled.map((record, index) => displayRow(model, batches.length > 0 ? { ...record, [batchesKey]: batched[index] } : record)), buckets: result.buckets, total: result.totalSize }
     },
   })
 }

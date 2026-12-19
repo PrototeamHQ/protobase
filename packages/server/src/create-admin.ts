@@ -136,6 +136,9 @@ import { checkLiveReads } from './check-live-reads'
 import { checkPositionAfter } from './check-position-after'
 import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
+import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
+import { checkListPages, withDefaultListPages } from './view-list-pages'
+import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
@@ -381,7 +384,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const registry = buildRegistry(resources, withPluginReaders(builtInReaders(ownViewModels), plugged.readers))
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
   const declaredDocuments = documents.map((entry) => entry.toModel())
-  const declaredViews = withOpenLinks(ownViewModels, Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), declaredDocuments)
+  const registryModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model]))
+  const declaredViews = withOpenLinks(ownViewModels, registryModels, declaredDocuments)
   const userMenuModel = userMenu?.toUserMenuModel()
   // The page named `account` is the signed-in person's own, at `/-/account` rather than beside the others; the standard
   // one when the app has none.
@@ -399,7 +403,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)])),
     dialogOpeners(declaredViews),
   )
-  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: viewModels, documents: documentModels, shell: shellModel } = expanded
+  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: expandedViews, documents: documentModels, shell: shellModel } = expanded
+  const viewModels = withDefaultRecordPages(withDefaultListPages(withDefaultCardTrees(expandedViews, registryModels)))
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))
@@ -429,6 +434,9 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, pageCheck)
   for (const warning of checkAppShell(shellModel, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions: new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : []))) })) console.warn(warning)
   checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
+  checkCardTrees(viewModels, pageCheck)
+  checkListPages(viewModels)
+  checkRecordPages(viewModels)
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
     [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...shellTrees(shellModel).map((entry) => ({ at: 'The shell', tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],

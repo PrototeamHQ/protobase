@@ -29,6 +29,8 @@ import { embeddedFields } from './embedded-fields'
 import { embeddedRowTargets } from './embedded-row-targets'
 import { useListActions } from '../list-actions/use-list-actions'
 import { useEmbeddedRows } from './use-embedded-rows'
+import { useRowBatches } from '../../live/use-row-batches'
+import { displayBatches } from '../displays/display-batches'
 import { plannedEmbeddedRows, type PlannedList } from './planned-embedded-rows'
 import { text } from './messages'
 import { useTreeGrid, type TreeFieldNames } from './tree-grid'
@@ -104,6 +106,9 @@ export const EmbeddedList = ({ model, view, filter, sort, columns, limit, displa
   const rows = fromPlan ? plannedRows! : own
   const named = useListActions(model)
   const shown = shownDisplay(view, display)
+  // The cards read their lists and counts once for the rows shown
+  const batches = useMemo(() => displayBatches(model, view, shown, resources), [model, view, shown, resources])
+  const batchedRows = useRowBatches({ resources, views, model, batches, rows: rows.data?.rows })
   const nested = useTreeGrid(rows.data?.rows, buttoned, shown ? undefined : tree, xs)
   const loaded = nested.rows
   const gridColumns = nested.columns
@@ -134,7 +139,7 @@ export const EmbeddedList = ({ model, view, filter, sort, columns, limit, displa
 
   const list: ListDisplay = {
     resource: model.name,
-    rows: data.rows.map((row) => displayRow(model, row)),
+    rows: (batchedRows ?? data.rows).map((row) => displayRow(model, row)),
     total: data.total,
     loading: false,
     error: null,

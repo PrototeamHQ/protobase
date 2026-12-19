@@ -504,7 +504,8 @@ export type FieldWidgetModel = {
 }
 
 /**
- * A way to show a list besides its table: a card per record, its content the built-in one or a component's (`card`),
+ * A way to show a list besides its table: a card per record, its content the built-in one, a component's (`card`) or a
+ * tree of layout blocks (`cardTree`),
  * a map of the records at their `latitude` and `longitude`, each opening the card of the cards display named `cards`
  * (`map`), or a project component (`custom`) or frame element (`frame`) drawing the rows the list page loads. A card's `amount` is the first of its fields with
  * a value, `footer` its fields with a value joined by bullets, and `flags` boolean fields shown as small badges of their
@@ -543,6 +544,13 @@ export type ListDisplayModel =
       dots?: string[]
       /** The component that draws each card's content instead of the built-in card. */
       card?: string
+      /**
+       * The tree of layout blocks that draws each card's content, once per record with that record as `@root`: the
+       * view's own, or the default tree of the slots, which the server makes as it starts. It reads only the record's own
+       * fields, its relations' names and its lookups, which the list's read selects. See
+       * [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees).
+       */
+      cardTree?: BlockElementModel
       /** Where the card's further photos come from. */
       photos?: CardPhotosModel
       /** The button in the card's top right corner that saves the record to the user's own list, such as favorites. */
@@ -597,6 +605,8 @@ export type ListDisplayModel =
       badge?: string
       /** A few small fields, such as dates, each shown when it has a value. */
       meta?: string[]
+      /** The tree of layout blocks that draws each card's content, as a cards display's `cardTree` does. */
+      cardTree?: BlockElementModel
     }
   | {
       /** The records on the days they cover, in a month grid or a week grid, moved to another day by dragging. */
@@ -1964,6 +1974,16 @@ export type ViewModel = {
   forms?: FormModel[]
   /** Other lists of the resource, each with its own sidebar entry and address. */
   lists?: NamedListModel[]
+  /**
+   * The tree of layout blocks its list page draws: a `ListPage` root and the list's blocks inside it. The server serves
+   * the default page (`defaultListPage`) for a view without one, so each client draws `/<resource>` from /meta.
+   */
+  listPage?: BlockElementModel
+  /**
+   * The tree of layout blocks its standard record page draws: a `RecordPage` root and the record page's blocks inside
+   * it. The server serves the default page (`defaultRecordPage`) for a view without one.
+   */
+  recordPage?: BlockElementModel
 }
 
 /**
