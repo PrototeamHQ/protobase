@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nowFields, updateSetErrors, updateValues } from './update-set'
+import { nowFields, updateSetErrors, updateSetInput, updateValues } from './update-set'
 
 const now = new Date('2026-12-19T10:00:00.000Z')
 
@@ -26,5 +26,15 @@ describe('updateSetErrors', () => {
   })
   it('accepts literals and named inputs', () => {
     expect(updateSetErrors({ answer: '{{answer}}', status: 'done' }, [{ name: 'answer', kind: 'text', label: 'Answer', required: true }])).toEqual([])
+  })
+})
+
+describe('updateSetInput', () => {
+  it('names the input a set value is exactly, and none for a literal, the moment or a missing field', () => {
+    const set = { verdict_note: '{{note}}', status: 'done', decided_at: '{{@now}}' }
+    expect(updateSetInput(set, 'verdict_note')).toBe('note')
+    expect(updateSetInput(set, 'status')).toBeUndefined()
+    expect(updateSetInput(set, 'decided_at')).toBeUndefined()
+    expect(updateSetInput(set, 'other')).toBeUndefined()
   })
 })

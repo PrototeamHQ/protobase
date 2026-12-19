@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AnyField } from './field'
 import { f } from './fields'
-import type { ResourceModel } from './model'
+import type { CheckModel, ResourceModel } from './model'
 import { where } from './filter'
 import { resource } from './resource'
 import type { InferRecord, RecordKey } from './resource-types'
@@ -58,11 +58,14 @@ describe('resource builder', () => {
   })
 
   it('names the database checks a write may break, and refuses a name or label it cannot use', () => {
-    const tasks = (checks: Record<string, { label: string }>) => resource('tasks').table('tasks').fields({ id: f.integer(), title: f.text() }).primaryKey((r) => r.id).checks(checks)
+    const tasks = (checks: Record<string, CheckModel>) => resource('tasks').table('tasks').fields({ id: f.integer(), title: f.text() }).primaryKey((r) => r.id).checks(checks)
     expect(tasks({ tasks_parked_by_hand: { label: '{title} waits for a day.' } }).toModel().checks).toEqual({ tasks_parked_by_hand: { label: '{title} waits for a day.' } })
     expect(() => tasks({ required: { label: 'Needed' } }).toModel()).toThrow('Resource "tasks": check "required" has the name of an error code the API uses itself')
     expect(() => tasks({ tasks_lane: { label: ' ' } }).toModel()).toThrow('check "tasks_lane" has no label')
     expect(() => tasks({ ['x'.repeat(64)]: { label: 'Too long' } }).toModel()).toThrow('is longer than the 63 bytes Postgres keeps of a name')
+    expect(tasks({ tasks_title: { label: 'Too short', field: 'title' } }).toModel().checks).toEqual({ tasks_title: { label: 'Too short', field: 'title' } })
+    expect(() => tasks({ tasks_lane: { label: 'Lane', field: 'lane' } }).toModel()).toThrow('check "tasks_lane" names field "lane", which the resource does not have')
+    expect(() => tasks({ tasks_lane: { label: 'Lane', path: ['x'] } }).toModel()).toThrow('check "tasks_lane" has a path but no field')
   })
 
   it('exposes defaults, serializable', () => {

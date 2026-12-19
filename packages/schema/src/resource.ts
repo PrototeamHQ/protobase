@@ -170,7 +170,8 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    * `raise exception ... using errcode = 'check_violation', constraint = '<name>'`. A write one refuses is a `400`
    * `invalid-record` whose error has the name as its `code` and the label as its message, never the database's own text;
    * the admin app shows the label, translated as `resources.<resource>.checks.<name>.label`, with `{field}` values from
-   * the record. A name is declared once across the app. See
+   * the record. With `field`, and `path` inside a JSON field, the error names that field instead of the whole record, so
+   * a form or an action's dialog shows the label under its input. A name is declared once across the app. See
    * [Checks the database makes](docs/website/src/content/docs/reference/data-config.mdx#checks-the-database-makes).
    *
    * @example
@@ -422,7 +423,7 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
 
   /**
    * A rule over the whole record, run after the field checks on every create and update. Its issues answer `400` with
-   * the field named. Each call adds a rule.
+   * the field named, and with `path` the key inside a JSON field. Each call adds a rule.
    *
    * @example
    * ```ts

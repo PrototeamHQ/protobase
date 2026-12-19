@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type ResourcePermissions } from '@protobase/client'
+import { ApiError, createStaticSession, type ResourcePermissions } from '@protobase/client'
 import { f, l, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -18,7 +18,7 @@ const vms = resource('vms')
 
 const operations = resource('operations')
   .table('operations')
-  .fields({ id: f.integer().readOnly().filterable().sortable(), kind: f.text(), vm_id: f.relation('vms').filterable(), host_id: f.integer(), note: f.text().optional() })
+  .fields({ id: f.integer().readOnly().filterable().sortable(), kind: f.text(), vm_id: f.relation('vms').filterable(), host_id: f.integer(), note: f.text().optional(), inputs: f.json().optional() })
   .primaryKey((r) => r.id)
 
 // A VM is started, or noted, by creating an operation for it, which its page lists
@@ -31,7 +31,28 @@ const vmsView = view<typeof vms>('vms')
     a.create('start', { label: 'Start', icon: 'play', when: "status = 'stopped'", resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', host_id: '{{host_id}}' }, bulk: true }),
     a.create('restart', { label: 'Restart', icon: 'restart', when: "status = 'running'", resource: 'operations', values: { kind: 'vm.restart', vm_id: '{{id}}', host_id: '{{host_id}}' }, open: true }),
     a.create('note', { label: 'Add note', resource: 'operations', inputs: (i) => [i.text('note', { label: 'Note' })], values: { kind: 'vm.note', vm_id: '{{id}}', host_id: '{{host_id}}', note: '{{@form.note}}' } }),
+    a.create('add_disk', {
+      label: 'Add disk',
+      resource: 'operations',
+      inputs: (i) => [i.text('name', { label: 'Name' }), i.integer('capacity_gib', { label: 'Size in GiB' })],
+      values: { kind: 'vm.add_disk', vm_id: '{{id}}', host_id: '{{host_id}}', inputs: { name: '{{@form.name}}', capacity_gib: '{{@form.capacity_gib}}' } },
+    }),
   ])
+
+// The server's refusal of a disk, each error naming the input that filled the key of `inputs` it is about
+const refuseDisk = (resource: string, row: Record<string, unknown>) => {
+  if (resource !== 'operations' || row.kind !== 'vm.add_disk') return
+  throw new ApiError({
+    type: 'urn:protobase:problem:invalid-record',
+    title: 'Bad Request',
+    status: 400,
+    detail: 'The request body is invalid: inputs: A disk name ends in .qcow2',
+    errors: [
+      { field: 'inputs', path: ['name'], code: 'invalid-record', message: 'A disk name ends in .qcow2', input: 'name' },
+      { field: 'inputs', path: ['capacity_gib'], code: 'invalid-record', message: 'Give a whole number of GiB from 1 to 65536', input: 'capacity_gib' },
+    ],
+  })
+}
 
 const rows = {
   vms: [
@@ -46,7 +67,7 @@ const permissions: Record<string, ResourcePermissions> = {
 }
 
 const Vms = ({ url }: { url: string }) => {
-  const [api] = useState(() => fakeApi({ resources: [vms.toModel(), operations.toModel()], views: [vmsView.toModel()], rows: structuredClone(rows), permissions }))
+  const [api] = useState(() => fakeApi({ resources: [vms.toModel(), operations.toModel()], views: [vmsView.toModel()], rows: structuredClone(rows), permissions, beforeWrite: refuseDisk }))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl={url} />
@@ -83,6 +104,23 @@ export const AsksItsInputs: StoryObj = {
     expect(await canvas.findByText('Add note: done')).toBeInTheDocument()
     const list = await related(canvasElement)
     await waitFor(() => expect(list.getByText('Disk swapped')).toBeInTheDocument())
+  },
+}
+
+export const RefusalUnderItsInputs: StoryObj = {
+  tags: ['play'],
+  render: () => <Vms url="/vms/1" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add disk' }))
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Add disk' }))
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'root')
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Size in GiB' }), '0')
+    await userEvent.click(dialog.getByRole('button', { name: 'Add disk' }))
+    // Each message shows under the input that filled the refused key, and the dialog stays open
+    expect(await dialog.findByText('A disk name ends in .qcow2')).toBeInTheDocument()
+    expect(dialog.getByText('Give a whole number of GiB from 1 to 65536')).toBeInTheDocument()
+    expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true')
   },
 }
 

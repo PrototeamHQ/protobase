@@ -5,8 +5,17 @@ import { badRequest } from './problem'
 import { writableFields, type RequestAccess } from './request-access'
 import type { Row } from './types'
 
-/** `params` is the limit an invalid value broke, such as `{ max: 200 }` or a decimal's `{ precision, scale }`, so a client can word the problem itself. */
-export type FieldError = { field: string; code: 'unknown-field' | 'read-only' | 'required' | 'invalid-value' | 'invalid-record'; message: string; params?: Record<string, unknown> }
+/**
+ * `params` is the limit an invalid value broke, such as `{ max: 200 }` or a decimal's `{ precision, scale }`, so a client
+ * can word the problem itself; `path` is where inside a JSON value it is, as keys and indexes.
+ */
+export type FieldError = { field: string; code: 'unknown-field' | 'read-only' | 'required' | 'invalid-value' | 'invalid-record'; message: string; params?: Record<string, unknown>; path?: (string | number)[] }
+
+// Where inside the value an issue is: its keys and indexes, none when it is about the value as a whole
+const pathOf = (path: readonly PropertyKey[] | undefined) => {
+  const keys = (path ?? []).filter((key): key is string | number => typeof key === 'string' || typeof key === 'number')
+  return keys.length > 0 ? { path: keys } : {}
+}
 
 /** The 400 for `errors` in a create or update body, naming the first. */
 export const fail = (errors: FieldError[]) =>
@@ -21,7 +30,7 @@ const paramsOf = (issue: z.core.$ZodIssue): Record<string, unknown> | undefined 
 
 const invalidValue = (field: string, issue: z.core.$ZodIssue): FieldError => {
   const params = paramsOf(issue)
-  return { field, code: 'invalid-value', message: issue.message, ...(params && { params }) }
+  return { field, code: 'invalid-value', message: issue.message, ...(params && { params }), ...pathOf(issue.path) }
 }
 
 const unknownField = (name: string): FieldError => ({ field: name, code: 'unknown-field', message: `Unknown field "${name}"` })
@@ -102,6 +111,7 @@ export const checkRules = (access: RequestAccess, mode: 'create' | 'update', val
   const writable = new Set(writableFields(access, mode))
   const merged = { ...maskEncrypted(full, current), ...values }
   const issues = entry.source.validators.flatMap((validate) => validate(merged) ?? [])
-  if (issues.length > 0) throw fail(issues.map((issue): FieldError => ({ field: Object.hasOwn(model.fields, issue.field) || writable.has(issue.field) ? issue.field : '_record', code: 'invalid-record', message: issue.message })))
+  const named = (field: string) => Object.hasOwn(model.fields, field) || writable.has(field)
+  if (issues.length > 0) throw fail(issues.map((issue): FieldError => (named(issue.field) ? { field: issue.field, code: 'invalid-record', message: issue.message, ...pathOf(issue.path) } : { field: '_record', code: 'invalid-record', message: issue.message })))
   return values
 }

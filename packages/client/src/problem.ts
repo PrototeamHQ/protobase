@@ -4,6 +4,10 @@ export type ProblemError = {
   hint?: string
   span?: { start: number; end: number }
   field?: string
+  /** Where inside the field's JSON value it is, as keys and indexes, such as `['name']`. */
+  path?: (string | number)[]
+  /** For an action's write, the input whose answer filled the value it is about, which its dialog shows it under. */
+  input?: string
   /** For an invalid field value, the limit it broke, such as `{ max: 200 }` or a decimal's `{ precision, scale }`. */
   params?: Record<string, unknown>
   parameter?: string
