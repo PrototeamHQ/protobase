@@ -1192,6 +1192,10 @@ When `resource` is ordered by hand within the record on the page (`.position(...
 
 Every name is checked when the config loads. In `/meta` a caller who cannot read a resource the section names, or a field its filter or sort uses, does not get the section, and columns they cannot read are left out; the rows come from the list API with the caller's token, so row filters apply as everywhere else.
 
+A related section that lists the records pointing at this record's key starts its read as the page opens, in one wave with the record's own read, as do its count, History and Comments: those of the tab the address shows and of the open groups, and the counts a closed group shows. A section with `from` matches a field of the record, so it reads once the record has loaded, and so do record lines.
+
+<StoryFrame id="record-page-reads--one-wave" title="Related records, history and comments read with the record" height={520} />
+
 #### Related records as cards
 
 With `presentation: 'cards'` the section shows each record as a card, the cards stacked full width so a long value has room: the record's title, a link to its page, then each of `columns` under its label as the record page shows it (a markdown field rendered, a relation by its name), leaving out a field the record has no value for, a button for each of `actions`, and `button` before them. A value taller than a few lines is cut short with **Show more**, which shows it all. The buttons run the actions as the record page does: one with `confirm` asks first, one with [inputs](#actions-that-ask-for-input) opens its dialog (a sheet on a phone), and an `a.action` runs the app's handler; a card leaves out an action the user does not get and disables one they cannot run on that record. After an action the section loads again, so a record it no longer matches leaves it, and with `hideEmpty` the section goes once nothing matches.

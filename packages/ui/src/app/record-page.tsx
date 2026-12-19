@@ -77,27 +77,13 @@ import { jsonSummary } from '../live/json-summary'
 import { contactFormat } from '../live/contact-links'
 import { text as appText } from './messages'
 import { text } from './record-messages'
+import { layoutFor } from './record-layout'
+import { useRecordPageReads } from './record-reads/use-record-page-reads'
 import { RecordSkeleton } from './record-skeleton'
 import { ComposerSection, RecordLines } from './record-sections'
 import { FileViewerPage, viewedField } from './file-viewers/file-viewer-page'
 import { DocumentPage } from './file-viewers/document-page'
 import { viewedDocument } from './file-viewers/viewed-document'
-
-const hidden = (model: ResourceModel, name: string) => name === model.tenant || model.primaryKey.includes(name)
-
-/**
- * The view's layout, or one section with the editable fields when the view has none, then History when the resource
- * keeps it and Comments when it takes them. The read view, which is all a user who may only read the resource gets,
- * shows every field: the record rather than what can be changed.
- */
-const layoutFor = (model: ResourceModel, view: ViewModel | undefined, read: boolean): LayoutItemModel[] => {
-  if (view && view.layout.length > 0) return view.layout
-  // A write-only field is edited only where the view's layout names it
-  const shown = Object.values(model.fields).filter((field) => !hidden(model, field.name) && !field.writeOnly)
-  const editable = shown.filter((field) => !field.readOnly)
-  const fields = (editable.length > 0 && !read ? editable : shown).map((field) => field.name)
-  return [{ kind: 'section', title: text('details'), fields }, ...(model.history ? [{ kind: 'history' as const, title: text('history') }] : []), ...(model.comments ? [{ kind: 'comments' as const, title: text('comments') }] : [])]
-}
 
 export const RecordPage = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
   const { resources, views, documents } = useAdminMeta()
@@ -105,6 +91,11 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   const ui = useProjectUi()
   const model = resources[resource]
   const record = useOpenedRecord(resource, recordKey)
+  // The standard page's related sections, history and comments read in one wave with the record, unless the address
+  // opens a file or a document, or the view's record page is another
+  const at = address?.kind === 'record' ? address : undefined
+  const standardPage = at?.file === undefined && at?.document === undefined && (at?.standard === true || (views[resource]?.record === undefined && views[resource]?.recordOpens === undefined))
+  useRecordPageReads(standardPage ? model : undefined, { recordKey, ...(at?.tab !== undefined && { tab: at.tab }), ...(at?.open && { open: at.open }) })
   if (!model) return <Notice title={appText('notFound')}>{appText('noResource', { name: resource })}</Notice>
   if (record.isPending) return <RecordSkeleton />
   if (record.error) return <div className="p-8">{isApiError(record.error) && record.error.status === 404 ? <RecordNotFound model={model} recordKey={recordKey} /> : <ErrorBanner title={text('couldNotLoad')} error={record.error} />}</div>

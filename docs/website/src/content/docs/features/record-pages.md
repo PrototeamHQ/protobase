@@ -30,6 +30,7 @@ description: The page of one record, with its sections, related records, galleri
 - [Conditional sections](/reference/ui-config/#form-and-read-view): Sections and fields show only while editing, only while reading, or only when a condition on the record holds.
 - [Galleries](/reference/ui-config/#galleries): A record's photos show as tiles that open a full-screen lightbox, with keyboard and swipe navigation.
 - [Related records](/reference/ui-config/#related-records): Every record page shows how many records point at it, and can list related records, also through a join resource, as a table, another display or cards with buttons, each row or card with a button to an address its fields name.
+- [Related reads in one wave](/reference/ui-config/#related-records): A record page reads its related records, their counts, history and comments together with the record, rather than once the record has loaded.
 - [Compact related cards](/reference/ui-config/#compact-related-cards): Related records can show as compact cards, coloured by a field.
 - [Counts in headings](/reference/ui-config/#counts-in-headings): Related lists can show their count in the heading.
 - [Group help lines](/reference/ui-config/#groups): A group can show a short line under its heading, also while it is closed.
