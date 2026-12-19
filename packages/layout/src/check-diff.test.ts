@@ -5,7 +5,7 @@ import { structureProblems } from './check-structure'
 import { compileReadPlan } from './compile-read-plan'
 import { Diff } from './diff'
 import { Text } from './elements'
-import { ArrayField, ReferenceManyField } from './list-blocks'
+import { FieldItems, RelatedList } from './list-blocks'
 import type { LayoutChildren, LayoutNode } from './node'
 import { pruneTree } from './prune-page'
 import { field, model, models } from './testing/models'
@@ -28,7 +28,7 @@ describe('Diff', () => {
   })
 
   it('needs a record, and stands on its own outside a line of text', () => {
-    expect(structureProblems(Page({ title: 'x', children: Diff({ source: 'memo' }) }))).toEqual(['<Page> › <Diff source="memo">: needs a record: put it inside a RecordCard, a CardRow or a RecordsIterator'])
+    expect(structureProblems(Page({ title: 'x', children: Diff({ source: 'memo' }) }))).toEqual(['<Page> › <Diff source="memo">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater'])
     expect(structureProblems(inInvoice(Text({ children: Diff({ source: 'memo' }) })))[0]).toContain('holds text')
   })
 })
@@ -48,7 +48,7 @@ const commentModels = {
   ]),
 }
 const notes = { path: 'file', line: 'at_line', side: 'side', author: 'author', text: 'body' }
-const commented = (diff: LayoutNode) => inInvoice(ReferenceManyField({ reference: 'comments', target: 'invoice_id', children: diff }))
+const commented = (diff: LayoutNode) => inInvoice(RelatedList({ reference: 'comments', target: 'invoice_id', children: diff }))
 const commentsRead = (tree: LayoutNode) => compileReadPlan(tree, { models: commentModels }).plan.reads.find((read) => read.resource === 'comments')!
 
 describe('Diff notes', () => {
@@ -61,17 +61,17 @@ describe('Diff notes', () => {
   })
 
   it('need a list of records around them', () => {
-    expect(structureProblems(inInvoice(Diff({ source: 'memo', notes })))).toEqual([`${card} › <Diff source="memo">: "notes" are the records of the list around it: put it inside a ReferenceManyField or ReferenceArrayField`])
-    expect(structureProblems(inInvoice(ArrayField({ source: 'memo', children: Diff({ source: 'memo', notes }) })))[0]).toContain('the items of an ArrayField have none')
+    expect(structureProblems(inInvoice(Diff({ source: 'memo', notes })))).toEqual([`${card} › <Diff source="memo">: "notes" are the records of the list around it: put it inside a RelatedList or LinkedRecords`])
+    expect(structureProblems(inInvoice(FieldItems({ source: 'memo', children: Diff({ source: 'memo', notes }) })))[0]).toContain('the items of a FieldItems have none')
   })
 
   it('take field names only, and name fields of the list that a note can show', () => {
     expect(structureProblems(commented(Diff({ source: 'memo', notes: { ...notes, color: 'red' } as typeof notes })))[0]).toContain('"notes" must be the fields of a note')
     const tree = commented(Diff({ source: 'memo', notes: { path: 'name', line: 'author', text: 'secret' } }))
     expect(pageProblems({ name: 'x', title: 'x', tree }, { ...input, models: commentModels })).toEqual([
-      `${card} › <ReferenceManyField reference="comments"> › <Diff source="memo">: notes: unknown field "name" on comments`,
-      `${card} › <ReferenceManyField reference="comments"> › <Diff source="memo">: notes: "author" is text; a note's line is a whole number field`,
-      `${card} › <ReferenceManyField reference="comments"> › <Diff source="memo">: notes: "secret" is sensitive, so a note cannot show its value`,
+      `${card} › <RelatedList reference="comments"> › <Diff source="memo">: notes: unknown field "name" on comments`,
+      `${card} › <RelatedList reference="comments"> › <Diff source="memo">: notes: "author" is text; a note's line is a whole number field`,
+      `${card} › <RelatedList reference="comments"> › <Diff source="memo">: notes: "secret" is sensitive, so a note cannot show its value`,
     ])
   })
 

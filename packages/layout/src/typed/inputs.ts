@@ -22,7 +22,7 @@ import type {
   ThreadProps,
   TimelineProps,
 } from '../block-props'
-import type { ArrayFieldProps, ReferenceArrayFieldProps, ReferenceFieldProps, ReferenceManyFieldProps } from '../list-block-props'
+import type { FieldItemsProps, LinkedRecordsProps, LinkedRecordProps, RelatedListProps } from '../list-block-props'
 import type { LayoutChildren, LayoutNode } from '../node'
 import type { Condition } from './record'
 import type { FieldName, Filter, RecordOf, Recorded, Sort } from './types'
@@ -112,9 +112,9 @@ export type SettingsInput<R extends string> = Written<SettingsProps, { resource:
 /** A list's records, filtered and sorted as a data block's are: the object forms react-admin writes are not taken. */
 type List<R extends string> = { filter?: Filter<R>; sort?: Sort<R>[]; empty?: Text }
 
-export type ReferenceManyFieldInput<R extends string> = Written<ReferenceManyFieldProps, List<R> & { reference: R; target: FieldName<R> }>
-export type ReferenceArrayFieldInput<R extends string> = Written<ReferenceArrayFieldProps, List<R> & { reference: R }>
-export type ArrayFieldInput = Written<ArrayFieldProps, {}>
-export type ReferenceFieldInput<R extends string> = Written<ReferenceFieldProps, { reference: R; empty?: Text; children?: RecordChildren<R> }>
-/** Its children once per record of the list around it; give the list's resource, `<RecordsIterator<'tasks'>>`, to type a child function's record. */
-export type RecordsIteratorInput<R extends string> = { children?: RecordChildren<R> } & Styled
+export type RelatedListInput<R extends string> = Written<RelatedListProps, List<R> & { reference: R; target: FieldName<R> }>
+export type LinkedRecordsInput<R extends string> = Written<LinkedRecordsProps, List<R> & { reference: R }>
+export type FieldItemsInput = Written<FieldItemsProps, {}>
+export type LinkedRecordInput<R extends string> = Written<LinkedRecordProps, { reference: R; empty?: Text; children?: RecordChildren<R> }>
+/** Its children once per record of the list around it; give the list's resource, `<RecordRepeater<'tasks'>>`, to type a child function's record. */
+export type RecordRepeaterInput<R extends string> = { children?: RecordChildren<R> } & Styled

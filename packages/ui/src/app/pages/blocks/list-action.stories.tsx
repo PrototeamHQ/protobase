@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type ResourcePermissions } from '@protobase/client'
-import { Action, Card, Page, RecordCard, RecordsIterator, ReferenceManyField, page } from '@protobase/layout'
+import { Action, Card, Page, RecordCard, RecordRepeater, RelatedList, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
@@ -44,16 +44,16 @@ const views = [
     ]),
 ]
 
-// The Action beside the RecordsIterator runs on every approval still waiting; the one inside it on its own record
+// The Action beside the RecordRepeater runs on every approval still waiting; the one inside it on its own record
 const release = (key: string) =>
   RecordCard({
     resource: 'releases',
     recordKey: key,
-    children: ReferenceManyField({
+    children: RelatedList({
       reference: 'approvals',
       target: 'release_id',
       sort: ['id asc'],
-      children: [Action({ name: 'approve' }), RecordsIterator({ children: Card({ title: '{{title}}', children: Action({ name: 'approve' }) }) })],
+      children: [Action({ name: 'approve' }), RecordRepeater({ children: Card({ title: '{{title}}', children: Action({ name: 'approve' }) }) })],
     }),
   })
 

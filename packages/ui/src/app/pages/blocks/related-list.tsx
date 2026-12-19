@@ -1,4 +1,4 @@
-import { referenceManyRead, scopeLookup, type ReferenceManyFieldProps } from '@protobase/layout'
+import { referenceManyRead, scopeLookup, type RelatedListProps } from '@protobase/layout'
 import { useAdminMeta } from '../../meta-gate'
 import { ListBody } from '../layout-list'
 import { useScopeStack, valueScopeOf } from '../record-scope'
@@ -8,11 +8,11 @@ import { propsOf, type BlockProps } from './block-props'
 
 /**
  * The records of `reference` whose `target` holds the record's `source`, as a list its children draw, as react-admin's
- * ReferenceManyField: its key descending unless `sort` says otherwise, `empty` when none match, and with
+ * RelatedList: its key descending unless `sort` says otherwise, `empty` when none match, and with
  * `pagination="more"` a button that reads the next page. On a page, its rows come from the page's planned read.
  */
-export const ReferenceManyFieldBlock = ({ node, at, children }: BlockProps) => {
-  const props = propsOf<ReferenceManyFieldProps>(node)
+export const RelatedListBlock = ({ node, at, children }: BlockProps) => {
+  const props = propsOf<RelatedListProps>(node)
   const model = useAdminMeta().resources[props.reference]
   const lookup = scopeLookup(valueScopeOf(useScopeStack()))
   const planned = usePlanned(at)

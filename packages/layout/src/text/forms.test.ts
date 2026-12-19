@@ -64,11 +64,11 @@ const samples: Record<string, LayoutNode> = {
   Email: Email({ children: text }),
   Button: Button({ href: 'https://example.com', children: 'Open' }),
   Divider: Divider({}),
-  ReferenceManyField: lists.ReferenceManyField({ reference: 'claims', target: 'task_id', children: lists.RecordsIterator({ children: text }) }),
-  ReferenceArrayField: lists.ReferenceArrayField({ source: 'tag_ids', reference: 'tags', children: lists.RecordsIterator({ children: text }) }),
-  ArrayField: lists.ArrayField({ source: 'labels', children: lists.RecordsIterator({ children: text }) }),
-  RecordsIterator: lists.RecordsIterator({ children: text }),
-  ReferenceField: lists.ReferenceField({ source: 'worker_id', reference: 'workers', empty: 'Nobody' }),
+  RelatedList: lists.RelatedList({ reference: 'claims', target: 'task_id', children: lists.RecordRepeater({ children: text }) }),
+  LinkedRecords: lists.LinkedRecords({ source: 'tag_ids', reference: 'tags', children: lists.RecordRepeater({ children: text }) }),
+  FieldItems: lists.FieldItems({ source: 'labels', children: lists.RecordRepeater({ children: text }) }),
+  RecordRepeater: lists.RecordRepeater({ children: text }),
+  LinkedRecord: lists.LinkedRecord({ source: 'worker_id', reference: 'workers', empty: 'Nobody' }),
   Details: Details({ children: [Summary({ children: 'More' }), text] }),
   Summary: Summary({ children: 'More' }),
   TextField: fields.TextField({ source: 'title' }),
@@ -90,7 +90,7 @@ const samples: Record<string, LayoutNode> = {
 // Errors are those a form collects as someone answers it, which a text has none of
 const drawn = Object.entries(samples).filter(([type]) => type !== 'Errors')
 
-// The record field components and an ArrayField read, which the text has where the tree sits in one
+// The record field components and a FieldItems read, which the text has where the tree sits in one
 const record = { title: 'Fix the brakes', hours: 3, due_on: '2026-02-15', done: true, website: 'https://example.com', state: 'open', labels: ['urgent'], patch: '@@ -1 +1 @@\n-open\n+done' }
 
 describe('text forms', () => {

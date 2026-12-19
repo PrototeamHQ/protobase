@@ -7,8 +7,8 @@ import { Quiet } from './blocks/card-frame'
 import { text } from './messages'
 
 /**
- * The list a `ReferenceManyField`, `ReferenceArrayField`, `ArrayField` or `CardRow` puts around its children, as
- * react-admin's ListContext: records of `model`, or without one the items of a JSON list. A `RecordsIterator` draws its
+ * The list a `RelatedList`, `LinkedRecords`, `FieldItems` or `CardRow` puts around its children, as
+ * react-admin's ListContext: records of `model`, or without one the items of a JSON list. A `RecordRepeater` draws its
  * children once per entry, and a `Table` without `resource` draws its records.
  */
 export type LayoutList = {

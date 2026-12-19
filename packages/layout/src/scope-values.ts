@@ -8,8 +8,8 @@ import { readList } from './select-blocks'
 // build checks with: a bare name from the nearest record that has it, `../` and `this` from one record only.
 
 /**
- * One record of the stack, or an item of an `ArrayField`'s list, which may be any JSON value, and its place among its
- * rows when it is one of a `CardRow`'s or a `RecordsIterator`'s.
+ * One record of the stack, or an item of a `FieldItems`'s list, which may be any JSON value, and its place among its
+ * rows when it is one of a `CardRow`'s or a `RecordRepeater`'s.
  */
 export type ValueFrame = { record: unknown; row?: { index: number; count: number } }
 

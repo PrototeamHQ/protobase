@@ -17,11 +17,11 @@ export type LayoutRecord = {
   planned?: boolean
 }
 
-/** An item of an `ArrayField`'s JSON list, which no model describes: an object read by key, or a text read as `this`. */
+/** An item of a `FieldItems`'s JSON list, which no model describes: an object read by key, or a text read as `this`. */
 export type ItemFrame = { item: unknown }
 
 /**
- * A record or an item of the stack, with its place among its rows when it is one card of a CardRow or RecordsIterator;
+ * A record or an item of the stack, with its place among its rows when it is one card of a CardRow or RecordRepeater;
  * `root` marks the record page's own record at the bottom of the stack, which `@root` reads.
  */
 export type ScopeFrame = (LayoutRecord | ItemFrame) & { row?: { index: number; count: number }; root?: true }
@@ -34,7 +34,7 @@ const ScopeStackContext = createContext<readonly ScopeFrame[]>([])
 
 /**
  * Puts `value` around its children, on top of the records already around them, and ends the list around them, as the
- * layout's scope does: a `RecordsIterator` or an `Action` inside works on the record, not on that list. An item is no
+ * layout's scope does: a `RecordRepeater` or an `Action` inside works on the record, not on that list. An item is no
  * record a form or action can work on, so inside one `useLayoutRecord` gives none.
  */
 export const RecordScope = ({ value, row, children }: { value: LayoutRecord | ItemFrame; row?: ScopeFrame['row']; children: ReactNode }) => {

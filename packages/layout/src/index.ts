@@ -81,11 +81,11 @@ export type {
   ThreadProps,
   UsersProps,
 } from './blocks'
-export { ArrayField, RecordsIterator, ReferenceArrayField, ReferenceField, ReferenceManyField, defaultPerPage, defaultSort, defaultSource, maxPerPage } from './list-blocks'
+export { FieldItems, RecordRepeater, LinkedRecords, LinkedRecord, RelatedList, defaultPerPage, defaultSort, defaultSource, maxPerPage } from './list-blocks'
 export { SelectInput, chosenChoice, chosenParams, inputValue, pageInputs, pageParamValues, paramNamePattern, selectParams, type Choice, type SelectInputProps } from './page-params'
 export { readList, selectBlocks, selectOf, type Selection } from './select-blocks'
 export { readsOf } from './plan-block'
-export type { ArrayFieldProps, FilterObject, RecordsIteratorProps, ReferenceArrayFieldProps, ReferenceFieldProps, ReferenceManyFieldProps, SortObject } from './list-blocks'
+export type { FieldItemsProps, FilterObject, RecordRepeaterProps, LinkedRecordsProps, LinkedRecordProps, RelatedListProps, SortObject } from './list-blocks'
 export { allOf, filterLiteral, filterText, referenceArrayFilter, referenceArrayRead, referenceManyFilter, referenceManyRead, sortText, type ListRead } from './list-query'
 export { blockSpecs, type BlockReads, type BlockSpec } from './block-specs'
 export { Box, Button, Column, Divider, Email, Row, Text, type BoxProps, type ButtonProps, type ColumnProps, type DividerProps, type EmailProps, type RowProps, type TextAs, type TextProps } from './elements'

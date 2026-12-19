@@ -7,7 +7,7 @@ import { Code } from '@astrojs/starlight/components'
 import StoryFrame from '../../../components/StoryFrame.astro'
 import erpPage from '../../../../../../tests/apps/erp/config/overview/page.tsx?raw'
 
-Blocks are imported from `@protobase/layout`. Every block also takes [`className`](/reference/layouts/#tailwind-classes), Tailwind classes for its outer element. "Record" below means the record of the `RecordCard`, `CardRow` card or `RecordsIterator` entry around a block (see [Data](/reference/layouts/#data)); `filter` is AIP-160, as in the list API, or the [builder's arrow](/reference/layouts/#the-condition-builder), and `sort` a list of fields, each with `asc` or `desc` if it likes, as the list API's `order_by`. The ERP example's sales overview uses `Page`, `Grid`, `Card`, `Stat`, `Table`, `RecordCard`, `CardRow`, `Field`, `Chart`, `Action`, `ModalForm` and `Show`; of the others, the property portal's home uses `RecordRow`, and the [Users page](/reference/auth/#users-page) `Users`:
+Blocks are imported from `@protobase/layout`. Every block also takes [`className`](/reference/layouts/#tailwind-classes), Tailwind classes for its outer element. "Record" below means the record of the `RecordCard`, `CardRow` card or `RecordRepeater` entry around a block (see [Data](/reference/layouts/#data)); `filter` is AIP-160, as in the list API, or the [builder's arrow](/reference/layouts/#the-condition-builder), and `sort` a list of fields, each with `asc` or `desc` if it likes, as the list API's `order_by`. The ERP example's sales overview uses `Page`, `Grid`, `Card`, `Stat`, `Table`, `RecordCard`, `CardRow`, `Field`, `Chart`, `Action`, `ModalForm` and `Show`; of the others, the property portal's home uses `RecordRow`, and the [Users page](/reference/auth/#users-page) `Users`:
 
 <Code code={erpPage} lang="tsx" title="tests/apps/erp/config/overview/page.tsx" />
 
@@ -175,7 +175,7 @@ The first records of a list, drawn the way the resource's list page draws them: 
 
 | Prop | |
 | --- | --- |
-| `resource`, `filter`, `sort` | Which records, in which order; `sort` defaults to the list's. Without `resource`, inside a [`ReferenceManyField`](#referencemanyfield) or `ReferenceArrayField`, it draws that list's records and reads none of its own, so it takes no `filter`, `sort`, `limit`, `display` or `bulk`. |
+| `resource`, `filter`, `sort` | Which records, in which order; `sort` defaults to the list's. Without `resource`, inside a [`RelatedList`](#relatedlist) or `LinkedRecords`, it draws that list's records and reads none of its own, so it takes no `filter`, `sort`, `limit`, `display` or `bulk`. |
 | `columns` | Field names for the table, or `{ name, priority }` for a column that matters on a phone, 1 the most important; default the view's list columns. See [Columns on a phone](#columns-on-a-phone). |
 | `button` | A [button on each row](#row-buttons) to an address the row's fields name, or to the outside page a field holds; a list of these gives each row the first whose fields it holds. |
 | `bulk` | `true`: rows can be selected, and the view's `bulk` actions run on the selected rows, as on the list page; see [signing several records off](#signing-several-records-off). |
@@ -398,7 +398,7 @@ A unified patch the record holds in a text field, as `diff -u` and `git diff` wr
 | --- | --- |
 | `source` | The text field holding the patch, a [path](/reference/layouts/#paths-and-scopes) as a [field component](#field-components)'s `source` is. Required. |
 | `emptyText` | Shown when the field is empty; nothing is shown without it. |
-| `notes` | Notes at lines of the patch, such as review comments: the records of the list around it, read by the fields this names. Inside a `ReferenceManyField` or `ReferenceArrayField`. |
+| `notes` | Notes at lines of the patch, such as review comments: the records of the list around it, read by the fields this names. Inside a `RelatedList` or `LinkedRecords`. |
 
 ```tsx
 <RecordCard resource="changes" recordKey="42" title="Proposed change">
@@ -422,9 +422,9 @@ A note at a line the patch does not show, without a line or with a side other th
 
 ```tsx
 <RecordCard resource="pull_requests" recordKey="42" title="Review">
-  <ReferenceManyField reference="review_comments" target="pull_request_id">
+  <RelatedList reference="review_comments" target="pull_request_id">
     <Diff source="patch" notes={{ path: 'file_path', line: 'line', side: 'side', author: 'author', text: 'body' }} />
-  </ReferenceManyField>
+  </RelatedList>
 </RecordCard>
 ```
 
@@ -522,7 +522,7 @@ Records of `resource` that match `filter` as a timeline, a Gantt chart for proje
 
 ```tsx
 <Timeline title="Where the time went" resource="phases" lane="project" bar="task_id" start="started_at" end="ended_at" color="phase" select="task">
-  <ReferenceField source="task_id" reference="tasks" />
+  <LinkedRecord source="task_id" reference="tasks" />
 </Timeline>
 ```
 
@@ -595,11 +595,11 @@ Its [text form](/reference/layouts/#text-form) lists each group with its nodes a
 
 ## Related records
 
-The blocks that repeat over a record's related records, as [related records](/reference/layouts/#related-records) explains, with the names, props and defaults of react-admin's components. `ReferenceManyField`, `ReferenceArrayField` and `ArrayField` hold a list and draw nothing of their own; a `RecordsIterator` or a `Table` without `resource` inside one draws it. Each sits inside a record, whose field it reads.
+The blocks that repeat over a record's related records, as [related records](/reference/layouts/#related-records) explains, with the props and defaults of react-admin's components under names that say what each does. `RelatedList`, `LinkedRecords` and `FieldItems` hold a list and draw nothing of their own; a `RecordRepeater` or a `Table` without `resource` inside one draws it. Each sits inside a record, whose field it reads.
 
-### ReferenceManyField
+### RelatedList
 
-The records of `reference` whose `target` holds the record's `source`, as [react-admin's ReferenceManyField](https://marmelab.com/react-admin/ReferenceManyField.html).
+The records of `reference` whose `target` holds the record's `source`, as react-admin's [ReferenceManyField](https://marmelab.com/react-admin/ReferenceManyField.html).
 
 | Prop | |
 | --- | --- |
@@ -613,48 +613,48 @@ The records of `reference` whose `target` holds the record's `source`, as [react
 | `empty` | Text instead of the children when no record matches. |
 
 ```tsx
-<ReferenceManyField reference="task_claims" target="task_id" filter="status = 'open'" sort={['claimed_at desc']} pagination="more">
+<RelatedList reference="task_claims" target="task_id" filter="status = 'open'" sort={['claimed_at desc']} pagination="more">
   <Table title="Open claims" columns={['worker_id', 'claimed_at']} />
-</ReferenceManyField>
+</RelatedList>
 ```
 
-### ReferenceArrayField
+### LinkedRecords
 
-The records of `reference` whose keys the record's `source`, a JSON list of keys, holds, as [react-admin's ReferenceArrayField](https://marmelab.com/react-admin/ReferenceArrayField.html).
+The records of `reference` whose keys the record's `source`, a JSON list of keys, holds, as react-admin's [ReferenceArrayField](https://marmelab.com/react-admin/ReferenceArrayField.html).
 
 | Prop | |
 | --- | --- |
 | `source` | A JSON field of the record holding the keys. Required. |
 | `reference` | The resource the keys belong to. Required. |
-| `filter`, `sort` | As `ReferenceManyField`'s. |
+| `filter`, `sort` | As `RelatedList`'s. |
 | `perPage` | How many records it reads; default and at most 500, the API's largest page. |
 | `empty` | Text instead of the children when no record matches. |
 
-### ArrayField
+### FieldItems
 
-The items of the record's `source`, a JSON list, as [react-admin's ArrayField](https://marmelab.com/react-admin/ArrayField.html). An object item is read by its keys, and a text item as `this`: `<Field source="this" />`.
+The items of the record's `source`, a JSON list, as react-admin's [ArrayField](https://marmelab.com/react-admin/ArrayField.html). An object item is read by its keys, and a text item as `this`: `<Field source="this" />`.
 
 | Prop | |
 | --- | --- |
 | `source` | A JSON field of the record. Required. |
 
-<gap>An `ArrayField` cannot filter, sort or page its items because react-admin's `filter`, `sort` and `perPage` on it are not implemented.</gap>
+<gap>A `FieldItems` cannot filter, sort or page its items because react-admin's `filter`, `sort` and `perPage` on it are not implemented.</gap>
 
-### RecordsIterator
+### RecordRepeater
 
-Its children once per entry of the list around it, each inside that record or item, with nothing drawn around them, as [react-admin's RecordsIterator](https://marmelab.com/react-admin/RecordsIterator.html). It takes no props.
+Its children once per entry of the list around it, each inside that record or item, with nothing drawn around them, as react-admin's [RecordsIterator](https://marmelab.com/react-admin/RecordsIterator.html). It takes no props.
 
 ```tsx
-<ArrayField source="labels">
-  <RecordsIterator>
+<FieldItems source="labels">
+  <RecordRepeater>
     <Field source="this" label={false} />
-  </RecordsIterator>
-</ArrayField>
+  </RecordRepeater>
+</FieldItems>
 ```
 
-### ReferenceField
+### LinkedRecord
 
-The record of `reference` the record's `source` points at, as [react-admin's ReferenceField](https://marmelab.com/react-admin/ReferenceField.html): its children inside that record, or without children its title, as a link to the record's page.
+The record of `reference` the record's `source` points at, as react-admin's [ReferenceField](https://marmelab.com/react-admin/ReferenceField.html): its children inside that record, or without children its title, as a link to the record's page.
 
 | Prop | |
 | --- | --- |
@@ -738,7 +738,7 @@ A text box that grows with its text: Enter or the send button creates a record o
 
 ### Action
 
-A button for a [named action](/reference/layouts/#named-actions) of the view, on the record around it, or, directly in a `ReferenceManyField` or `ReferenceArrayField`, on every record of that list ([actions in a list](/reference/layouts/#actions-in-a-list)).
+A button for a [named action](/reference/layouts/#named-actions) of the view, on the record around it, or, directly in a `RelatedList` or `LinkedRecords`, on every record of that list ([actions in a list](/reference/layouts/#actions-in-a-list)).
 
 | Prop | |
 | --- | --- |

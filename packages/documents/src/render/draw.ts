@@ -125,14 +125,14 @@ const draw = async (written: LayoutNode, pointer: string, scope: ValueScope, dra
       }
       return drawFallback(node, pointer, scope, drawing, inText)
     }
-    case 'ReferenceField':
+    case 'LinkedRecord':
     case 'RecordCard': {
       const [record] = data.rows(pointer, scope)
       return record ? fragment(await children(drawing, inText, pushed(scope, record))) : null
     }
-    case 'ReferenceManyField':
+    case 'RelatedList':
       return fragment(await children({ ...drawing, list: data.rows(pointer, scope) }))
-    case 'RecordsIterator': {
+    case 'RecordRepeater': {
       const list = drawing.list ?? []
       const each = await Promise.all(list.map((record, index) => drawChildren(node.children, pointer, pushed(scope, record, { index, count: list.length }), { ...drawing, list: undefined }, inText)))
       return fragment(each.map((parts) => fragment(parts)))

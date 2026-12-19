@@ -98,10 +98,10 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
   if (inlineFieldTypes.has(node.type)) return inlineFieldPaths(node).every(readable) ? node : null
   switch (node.type) {
     // A list or record the caller cannot read by its target, source, filter or sort is left out, with what it holds
-    case 'ReferenceManyField':
-    case 'ReferenceArrayField':
-    case 'ArrayField':
-    case 'ReferenceField':
+    case 'RelatedList':
+    case 'LinkedRecords':
+    case 'FieldItems':
+    case 'LinkedRecord':
       return listModelProblems(node, scope, { models, params }).length > 0 ? null : node
     case 'Field':
       return readable(String(node.props.source)) ? node : null

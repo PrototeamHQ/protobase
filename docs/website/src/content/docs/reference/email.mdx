@@ -51,7 +51,7 @@ The auth emails (sign-in, two-factor and sign-up codes, the note to an address t
 
 ## Templates
 
-An email of the app's own is a template: `defineTemplate`, with its data typed, its text in each language it is sent in, and its body written in mail blocks, as a [typed layout](/reference/layouts/#typed-layouts) is. The body is built once, as the config loads, into a static tree: `data.name` is the placeholder `{{name}}`, `<Show when>` and `<Switch>` choose by the data, and an `ArrayField` repeats a list of it. Export the template from `config/index.ts`, so the workflow step [Send email](/reference/workflows/#appmailtemplate) lists it.
+An email of the app's own is a template: `defineTemplate`, with its data typed, its text in each language it is sent in, and its body written in mail blocks, as a [typed layout](/reference/layouts/#typed-layouts) is. The body is built once, as the config loads, into a static tree: `data.name` is the placeholder `{{name}}`, `<Show when>` and `<Switch>` choose by the data, and a `FieldItems` repeats a list of it. Export the template from `config/index.ts`, so the workflow step [Send email](/reference/workflows/#appmailtemplate) lists it.
 
 ```tsx title="config/emails/contact-reply.tsx"
 /** @jsxImportSource @protobase/layout */
@@ -99,7 +99,7 @@ export const contactReply = defineTemplate({
 | `headers` | Optional: more header fields, or a function of `{ data, app }` that gives them, each one line. |
 | `body` | A function of `{ data, app }` that gives the mail's blocks. `app.name` and `app.url` are the app the mail comes from. |
 
-The body takes the mail blocks: `Text` (a paragraph, `as="h1"` to `h4` for a heading, `strong`, `em` or `span` in a line), `Trans`, `Link` with an `href`, `Button` with an `href`, `Image`, `Divider`, `Box`, `Row` and `Column`, `Show`, `Switch` and `Match`, `ArrayField` with `RecordsIterator`, and `Field`. Any other block, such as a `Table`, fails as the config loads, as does a `<Trans>` key the texts lack.
+The body takes the mail blocks: `Text` (a paragraph, `as="h1"` to `h4` for a heading, `strong`, `em` or `span` in a line), `Trans`, `Link` with an `href`, `Button` with an `href`, `Image`, `Divider`, `Box`, `Row` and `Column`, `Show`, `Switch` and `Match`, `FieldItems` with `RecordRepeater`, and `Field`. Any other block, such as a `Table`, fails as the config loads, as does a `<Trans>` key the texts lack.
 
 The template that comes back has two methods, both typed by the data:
 

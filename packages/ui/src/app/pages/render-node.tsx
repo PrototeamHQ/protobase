@@ -30,12 +30,12 @@ import { TableBlock } from './blocks/table'
 import { TabBlock, TabsBlock } from './blocks/tabs'
 import { ThreadBlock } from './blocks/thread'
 import { BoxBlock, ColumnBlock, RowBlock, TextBlock } from './blocks/plain'
-import { ArrayFieldBlock } from './blocks/array-field'
-import { RecordsIteratorBlock } from './blocks/records-iterator'
+import { FieldItemsBlock } from './blocks/field-items'
+import { RecordRepeaterBlock } from './blocks/record-repeater'
 import { SelectInputBlock } from './blocks/select-input'
-import { ReferenceArrayFieldBlock } from './blocks/reference-array-field'
-import { ReferenceFieldBlock } from './blocks/reference-field'
-import { ReferenceManyFieldBlock } from './blocks/reference-many-field'
+import { LinkedRecordsBlock } from './blocks/linked-records'
+import { LinkedRecordBlock } from './blocks/linked-record'
+import { RelatedListBlock } from './blocks/related-list'
 import { UsersBlock } from '../../users/users-block'
 import { ConnectedAccountsBlock } from '../../account/blocks/connected-accounts-block'
 import { PersonalMailBlock } from '../../account/blocks/personal-mail-block'
@@ -108,11 +108,11 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Row: RowBlock,
   Column: ColumnBlock,
   Text: TextBlock,
-  ReferenceManyField: ReferenceManyFieldBlock,
-  ReferenceArrayField: ReferenceArrayFieldBlock,
-  ArrayField: ArrayFieldBlock,
-  RecordsIterator: RecordsIteratorBlock,
-  ReferenceField: ReferenceFieldBlock,
+  RelatedList: RelatedListBlock,
+  LinkedRecords: LinkedRecordsBlock,
+  FieldItems: FieldItemsBlock,
+  RecordRepeater: RecordRepeaterBlock,
+  LinkedRecord: LinkedRecordBlock,
   SelectInput: SelectInputBlock,
   Details: DetailsBlock,
   Summary: SummaryBlock,
@@ -132,7 +132,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'LinkedRecord', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors'])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }

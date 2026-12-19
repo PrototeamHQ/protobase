@@ -13,7 +13,7 @@ export type PathValue =
   | { state: 'loading' }
   | { state: 'missing' }
 
-/** A path's value from the records around it: a record's, or one of an `ArrayField` item, which no field describes. */
+/** A path's value from the records around it: a record's, or one of a `FieldItems` item, which no field describes. */
 export type ScopedPathValue = PathValue | { state: 'plain'; value: unknown }
 
 /** The steps of `path` from the record around it, or none when it names nothing the caller can read. */

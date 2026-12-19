@@ -6,4 +6,4 @@ export { documentProblems } from './check-document'
 export { Box, Column, Document, Page, PageNumber, Row, Text, Watermark } from './blocks'
 export type { BoxProps, DocumentProps, FontSource, PageNumberProps, PageProps, Style, StyleNames, StyleSheet, TextProps, WatermarkProps } from './blocks'
 /** The layout blocks a document reads records, shows parts and writes values with, each drawing no element of its own. */
-export { DateField, DateRangeField, Match, NumberField, RecordCard, RecordsIterator, ReferenceField, ReferenceManyField, Show, Switch, TextField } from '@protobase/layout'
+export { DateField, DateRangeField, Match, NumberField, RecordCard, RecordRepeater, LinkedRecord, RelatedList, Show, Switch, TextField } from '@protobase/layout'

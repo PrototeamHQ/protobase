@@ -49,7 +49,7 @@ type At = { frames: ValueFrame[]; unknown: boolean; when: string[]; hidden: bool
 type Walk = { values: DialogValues; texts?: ReaderTexts; read: DialogRead; inputs: DialogInput[]; failed: FailedRead[] }
 
 // The blocks whose children draw inside a record of their own, which the walk does not read.
-const recordBlocks = new Set(['RecordCard', 'CardRow', 'ReferenceField', 'ReferenceManyField', 'ReferenceArrayField', 'ArrayField', 'RecordsIterator'])
+const recordBlocks = new Set(['RecordCard', 'CardRow', 'LinkedRecord', 'RelatedList', 'LinkedRecords', 'FieldItems', 'RecordRepeater'])
 
 // Props that are filters or conditions: kept as written, as the browser fills them with its own escaping.
 const conditionProps = new Set(['filter', 'when', 'working', 'edgeFilter', 'animated', 'dashed', 'dotted', 'query'])

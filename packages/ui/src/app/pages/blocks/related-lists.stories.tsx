@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type Client } from '@protobase/client'
-import { ArrayField, Card, Field, Page, RecordCard, RecordsIterator, ReferenceField, ReferenceManyField, Table, Text, page } from '@protobase/layout'
+import { FieldItems, Card, Field, Page, RecordCard, RecordRepeater, LinkedRecord, RelatedList, Table, Text, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
@@ -52,23 +52,23 @@ const board = page(
       resource: 'tasks',
       recordKey: '1',
       children: [
-        ArrayField({ source: 'labels', children: RecordsIterator({ children: Field({ source: 'this', label: false }) }) }),
-        ReferenceManyField({
+        FieldItems({ source: 'labels', children: RecordRepeater({ children: Field({ source: 'this', label: false }) }) }),
+        RelatedList({
           reference: 'task_claims',
           target: 'task_id',
           sort: ['claimed_at asc'],
-          children: RecordsIterator({
+          children: RecordRepeater({
             children: Card({
               title: 'Claim {{@index}}',
               children: [
-                ReferenceField({ source: 'worker_id', reference: 'workers' }),
-                ReferenceManyField({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordsIterator({ children: Field({ source: 'name', label: false }) }) }),
+                LinkedRecord({ source: 'worker_id', reference: 'workers' }),
+                RelatedList({ reference: 'claim_steps', target: 'claim_id', empty: 'No steps yet', children: RecordRepeater({ children: Field({ source: 'name', label: false }) }) }),
               ],
             }),
           }),
         }),
         Text({ as: 'h3', children: 'Claims by status' }),
-        ReferenceManyField({ reference: 'task_claims', target: 'task_id', filter: "status = 'open'", perPage: 1, pagination: 'more', children: Table({ title: 'Open claims', columns: ['status', 'claimed_at'] }) }),
+        RelatedList({ reference: 'task_claims', target: 'task_id', filter: "status = 'open'", perPage: 1, pagination: 'more', children: Table({ title: 'Open claims', columns: ['status', 'claimed_at'] }) }),
       ],
     }),
   }),
