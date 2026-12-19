@@ -3,7 +3,7 @@ title: Dialogs and flows
 description: Server-driven dialogs from JSX layouts, and flow actions that open them and call API functions, with no UI code.
 ---
 
-A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number, a choice, a typed confirmation or a checklist.
+A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number, a date, a choice, a typed confirmation or a checklist.
 
 An action that asks something before it calls the server, such as Send on an invoice that shows what goes out, needs no component of the app's own. Its dialog is a layout, written in JSX like a [composed page](/reference/layouts/) and served in `/api/meta`; its button is a flow, a list of steps the view declares.
 
@@ -38,7 +38,7 @@ The dialog reads the preview from the API function `send-preview`, again wheneve
 
 ## Dialogs
 
-A dialog asks only for a line of text, an email address, a number, a choice, a typed confirmation or a checklist.
+A dialog asks only for a line of text, an email address, a number, a date, a choice, a typed confirmation or a checklist.
 
 `dialog(name, tree)` from `@protobase/layout` is a dialog layout: one `<Dialog>` element, compiled to data like `page()`. Export it from `config/index.ts` like a page. `name` is what a flow's `{ dialog: '<name>' }` opens: a lowercase letter, then letters, digits, `_` and `-`.
 
@@ -71,7 +71,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 
 | Input | Asks for |
 | --- | --- |
-| `<Input name label type?>` | A line of text, or with `type` `email` one email address, or `number` a number. |
+| `<Input name label type?>` | A line of text, or with `type` `email` one email address, `number` a number, or `date` a date typed as `YYYY-MM-DD`, as a date field's editor takes it, such as `defaultValue="{{due_on}}"` from the record or a date a function read answers. |
 | `<Select name label choices value? emptyText?>` | One of `choices`. |
 | `<Segmented name label choices>` | One of a few `choices`, side by side. |
 | `<TypedConfirm name label value>` | The text `value`, typed, such as `value="{{name}}"` for the name of what the flow deletes: the flow goes on only once what is typed is that text, spaces around it aside. |
@@ -84,7 +84,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
 - **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
-Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`) or number (`invalid-number`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a date, a text of several lines, a record of a resource or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm` and `Checklist` are implemented.</gap>
+Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`), number (`invalid-number`) or day of the calendar as `YYYY-MM-DD` (`invalid-date`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a time of day, a text of several lines, a record of a resource or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm` and `Checklist` are implemented.</gap>
 
 ```tsx
 <Dialog title="Delete app" description="This deletes the app and everything in it.">
@@ -134,7 +134,7 @@ a.flow('open_portal', { label: 'Open portal', steps: [{ call: 'portal-link', nam
 a.flow('pay_out', { label: 'Pay out', steps: [{ dialog: 'confirm_pin' }, { call: 'pay-out', name: 'payout', body: { pin: '{{@form.pin}}' } }, { go: { kind: 'record', resource: 'payouts', key: '{{@data.payout.id}}' } }] })
 ```
 
-- **A URL** is filled as a body is: one whole slot is its value as it is, a slot inside longer text is percent-encoded. It must turn out an `https:` URL, which the browser leaves for, or a path of the app as its links write it, such as `/orders/4`, which the app opens without reloading. Any other place a call answers, such as an `http:`, `javascript:` or `//host` URL, is refused with an error and nothing opens. A URL that starts with fixed text must start with `https://`; the server refuses another when it starts.
+- **A URL** is filled as a body is: one whole slot is its value as it is, a slot inside longer text is percent-encoded. It must turn out an `https:` URL, which the browser leaves for, a `mailto:` URL, which opens the person's mail app, such as `mailto:{{@data.invoice.email}}?subject=Invoice%20{{number}}`, or a path of the app as its links write it, such as `/orders/4`, which the app opens without reloading. Any other place a call answers, such as an `http:`, `tel:`, `javascript:` or `//host` URL, is refused with an error and nothing opens. A URL that starts with fixed text must start with `https://` or `mailto:`; the server refuses another when it starts.
 - **An address**, `{ kind: 'record' | 'list' | 'create' | 'page', ... }` as a link action's `to` takes it, goes to that place in the app, its slots filled from the record, the dialogs and the named calls. The server refuses, when it starts, one the app does not have, and `/api/meta` leaves out the flow for a user who cannot see its resource.
 - **`newTab: true`** opens it in a new tab that gets neither the app's window nor its address, and leaves the app where it was.
 

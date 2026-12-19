@@ -1,3 +1,4 @@
+import { isDateText } from '@protobase/layout'
 import { text } from './messages'
 import type { FormError } from './form-errors'
 
@@ -5,7 +6,7 @@ import type { FormError } from './form-errors'
  * What a drawn input asks for, as the form checks it before the flow goes on: `matches` the text a `TypedConfirm`
  * takes, and `every` the ids a `Checklist` with `all` must hold.
  */
-export type InputRule = { label: string; required: boolean; type?: 'text' | 'email' | 'number'; matches?: string; every?: readonly (string | number)[] }
+export type InputRule = { label: string; required: boolean; type?: 'text' | 'email' | 'number' | 'date'; matches?: string; every?: readonly (string | number)[] }
 
 const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
 
@@ -16,7 +17,7 @@ const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
  * The answers the browser refuses, each under its input: a required one left empty (`required`), one that is no
- * email address (`invalid-email`) or number (`invalid-number`) for its type, a typed confirmation that is not its text
+ * email address (`invalid-email`), number (`invalid-number`) or date as `YYYY-MM-DD` (`invalid-date`) for its type, a typed confirmation that is not its text
  * (`not-typed`, with that `text`), and a checklist that must be ticked in full with a box left (`not-all-ticked`). The
  * app's `errors.<code>` texts word them over the built-in words, with the input's `label`.
  */
@@ -29,5 +30,6 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: text('inputRequired', params) }] : []
     if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: text('inputEmail') }]
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]
+    if (rule.type === 'date' && !isDateText(String(value))) return [{ field, code: 'invalid-date', params, message: text('inputDate') }]
     return []
   })

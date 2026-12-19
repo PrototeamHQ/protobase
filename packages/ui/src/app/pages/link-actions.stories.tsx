@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { createStaticSession, type ResourcePermissions } from '@protobase/client'
+import { Action, Menu, Row } from '@protobase/layout'
 import { appPath, f, l, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -24,7 +25,19 @@ const vms = resource('vms')
 const templatesView = view<typeof templates>('templates')
   .title((r) => r.name)
   .recordMode('read')
-  .layout((r) => [l.section('Template', [r.name, r.status])])
+  .layout((r) => [
+    l.section('Template', [r.name, r.status]),
+    // The same links as Action blocks, named apart from the rail's: on the page and in a menu
+    l.blocks(
+      Row({
+        children: [
+          Action({ name: 'new_vm', label: 'Start a VM' }),
+          Action({ name: 'docs', label: 'Read the docs' }),
+          Menu({ label: 'More', children: [Action({ name: 'new_vm', label: 'Start one' }), Action({ name: 'docs', label: 'Template docs' })] }),
+        ],
+      }),
+    ),
+  ])
   .actions((a) => [
     a.link('new_vm', { label: 'New VM', icon: 'play', to: { kind: 'create', resource: 'vms', values: { template_id: '{{id}}' } }, when: "status = 'ready'", otherwise: 'disable', reason: 'The template is a draft' }),
     a.link('docs', { label: 'Docs', icon: 'file-text', href: 'https://docs.example/templates/{{id}}' }),
@@ -105,5 +118,42 @@ export const InARowMenu: StoryObj = {
     await userEvent.click(link)
     expect(await canvas.findByDisplayValue('1')).toBeVisible()
     expect(canvasElement).toBeInTheDocument()
+  },
+}
+
+export const AsActionBlocks: StoryObj = {
+  tags: ['play'],
+  render: () => <Templates url="/templates/1" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
+    const start = await canvas.findByRole('link', { name: 'Start a VM' })
+    expect(start).toHaveAttribute('href', newVm)
+    expect(start).not.toHaveAttribute('target')
+    const docs = canvas.getByRole('link', { name: 'Read the docs' })
+    expect(docs).toHaveAttribute('href', 'https://docs.example/templates/1')
+    expect(docs).toHaveAttribute('target', '_blank')
+    expect(docs).toHaveAttribute('rel', 'noreferrer')
+    await userEvent.click(canvas.getByRole('button', { name: 'More' }))
+    expect(await page.findByRole('menuitem', { name: 'Template docs' })).toHaveAttribute('href', 'https://docs.example/templates/1')
+    const item = page.getByRole('menuitem', { name: 'Start one' })
+    expect(item.tagName).toBe('A')
+    expect(item).toHaveAttribute('href', newVm)
+    // A plain click routes in place, as the rail's link does
+    await userEvent.click(item)
+    expect(await canvas.findByDisplayValue('1')).toBeVisible()
+    expect(canvasElement).toBeInTheDocument()
+  },
+}
+
+export const DisabledAsActionBlocks: StoryObj = {
+  tags: ['play'],
+  render: () => <Templates url="/templates/2" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = await canvas.findByRole('button', { name: 'Start a VM' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', 'The template is a draft')
+    expect(canvas.queryByRole('link', { name: 'Start a VM' })).toBeNull()
   },
 }

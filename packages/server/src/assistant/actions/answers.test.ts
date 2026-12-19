@@ -26,6 +26,12 @@ describe('flowAnswerErrors', () => {
     expect(flowAnswerErrors(inputs, { cc: 'bad' }, { cc: 'bad' }, undefined, 'en')).toEqual([{ input: 'cc', label: 'cc', message: 'Enter one email address, such as name@example.com' }])
   })
 
+  it('refuses a date that is no day of the calendar as YYYY-MM-DD, as the dialog does', () => {
+    const inputs = [dialogInput('due_on', { label: 'Due on', type: 'date' })]
+    expect(flowAnswerErrors(inputs, { due_on: '2026-02-30' }, { due_on: '2026-02-30' }, undefined, 'en')).toEqual([{ input: 'due_on', label: 'Due on', message: 'Enter a date as YYYY-MM-DD' }])
+    expect(flowAnswerErrors(inputs, { due_on: '2026-12-19' }, { due_on: '2026-12-19' }, undefined, 'en')).toEqual([])
+  })
+
   it('takes answers the dialog takes', () => {
     const inputs = [dialogInput('cc', { type: 'email' }), dialogInput('seats', { type: 'number' })]
     expect(flowAnswerErrors(inputs, {}, { cc: 'ann@shop.example', seats: 3 }, undefined, 'nl')).toEqual([])

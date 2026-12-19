@@ -10,13 +10,15 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Actions that send from someone's mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox): An action that sends from the person's own mailbox offers to connect it right in its dialog while none is linked or its link expired.
 - [Dialogs](/reference/dialogs/#dialogs): A dialog is a JSX layout the server serves, with inputs checked in the browser, a live preview from an API function and errors in the app's own words, so an action asks and shows without UI code.
 - [Flows](/reference/dialogs/#flows): A button opens dialogs and calls API functions in turn, with what the dialogs showed and what was chosen in them.
-- [Going where a call says](/reference/dialogs/#going-where-a-call-says): A flow ends by sending the person where an API function's answer says, such as a sign-in link in a new tab or the record it made, only ever to an https: address or a page of the app.
+- [Going where a call says](/reference/dialogs/#going-where-a-call-says): A flow ends by sending the person where an API function's answer says, such as a sign-in link in a new tab or the record it made, only ever to an https: or mailto: address or a page of the app.
 - [Input errors from a function](/reference/dialogs/#errors): A function a flow calls refuses an input by answering 422 with a message per input, which shows under that input while the dialog stays open.
 - [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
+- [Dates in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a date, typed as a date field takes it, starting from a date of the record or one a function answers.
 - [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
 - [Step-up in flows](/reference/dialogs/#step-up): A flow whose function needs a recent strong sign-in asks the person to confirm it's them in its dialog, then calls it again.
 - [Conditional and bulk actions](/reference/ui-config/#where-an-action-applies): Actions show, or show disabled with a reason, only where a condition holds, and run on several selected rows at once.
 - [Signing several records off](/reference/blocks/#signing-several-records-off): An action can sign several records off at once, after a checklist.
 - [Views per role](/reference/ui-config/#actions-and-views-per-role): Each role can get its own view of a resource, with other columns, filters, layout and actions.
 - [Named actions](/reference/layouts/#named-actions): An action is declared once in a view and used as a button on lists, record pages and composed pages.
+- [Link actions as links](/reference/layouts/#named-actions): A link action is a real link wherever it shows, on the record page, in a row menu and as an `<Action>` block, so the browser can preview it, copy it or open it in a new tab.
 - [Links to a resource the record names](/reference/layouts/#links-to-a-resource-the-record-names): A link action goes to the list or a record of the resource a field of the record names, and shows once the app serves it.

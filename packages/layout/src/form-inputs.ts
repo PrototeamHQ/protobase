@@ -20,8 +20,17 @@ export type FormChoice = { id: string | number; name: string }
  */
 type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean; defaultValue?: string | number }
 
-/** A line of text; `type` `email` takes one email address, `number` a number. */
-export type InputProps = InputBase & { type?: 'text' | 'email' | 'number' }
+/** A line of text; `type` `email` takes one email address, `number` a number, `date` a date as `YYYY-MM-DD`. */
+export type InputProps = InputBase & { type?: 'text' | 'email' | 'number' | 'date' }
+
+/** Whether `value` is a day of the calendar written as `YYYY-MM-DD`, as a `date` input takes it. */
+export const isDateText = (value: string) => {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!parts) return false
+  const [year, month, day] = parts.slice(1).map(Number) as [number, number, number]
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
 
 /**
  * Choices an API function answers, as a list of choices: `GET /api/functions/<function>` with `query`, its slots filled

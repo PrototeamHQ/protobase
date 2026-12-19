@@ -18,3 +18,16 @@ describe('the checks of a typed confirmation and a checklist', () => {
     expect(check({ label: 'Boxes', required: false }, [])).toEqual([])
   })
 })
+
+describe('the check of a date input', () => {
+  it('refuses a text that is no day of the calendar as YYYY-MM-DD, and takes one that is', () => {
+    const date = { label: 'Issued on', required: false, type: 'date' as const }
+    expect(['2026-12-19', '2028-02-29'].map((value) => check(date, value))).toEqual([[], []])
+    expect(['19-12-2026', '2026-12-1', '2026-02-30', '2026-13-01', '2026-12-19T10:00:00Z', 'today'].map((value) => check(date, value))).toEqual(Array(6).fill(['invalid-date']))
+  })
+
+  it('leaves an empty optional date be and refuses an empty required one', () => {
+    expect(check({ label: 'Due on', required: false, type: 'date' }, '')).toEqual([])
+    expect(check({ label: 'Due on', required: true, type: 'date' }, '')).toEqual(['required'])
+  })
+})
