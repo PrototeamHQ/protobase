@@ -1,0 +1,45 @@
+{
+  "(hooks)": {
+    "(hooks)#0": [
+      {"sql":"create table hosts (id integer primary key, name text not null, maintenance_since timestamptz, note text);\n    insert into hosts values (1, 'h1', null, null), (2, 'h2', '2026-07-01T00:00:00Z', 'Disk')","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":2,"columns":[],"rows":[]}]}
+    ]
+  },
+  "an update action > writes its set as the caller, an answer where it names an input and the moment it runs where it says {{@now}}": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"maintenance_since\" as \"maintenance_since\", \"note\" as \"note\" from \"hosts\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["maintenance_since",1184],["note",25]],"rows":[["1","h1",null,null]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"ann\",\"roles\":[\"operator\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
+      {"sql":"with written as (update \"hosts\" as t set \"maintenance_since\" = $1, \"note\" = $2 where \"id\" = $3 returning t.*) select \"id\" as \"id\", \"name\" as \"name\", \"maintenance_since\" as \"maintenance_since\", \"note\" as \"note\" from written as t","params":["2026-08-01T00:00:00.000Z","Firmware","1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["maintenance_since",1184],["note",25]],"rows":[["1","h1","2026-08-01 00:00:00+00","Firmware"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "an update action > refuses a record its condition does not hold for, an answer it does not ask for and an action the view does not have": {
+    "(hooks)#0": [
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"maintenance_since\" as \"maintenance_since\", \"note\" as \"note\" from \"hosts\" as t where \"id\" = $1 limit 1","params":["2"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["maintenance_since",1184],["note",25]],"rows":[["2","h2","2026-07-01 00:00:00+00","Disk"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "an update action > leaves the decision to the resource's update rules, and to the version the caller saw": {
+    "(hooks)#0": [
+      {"sql":"update \"hosts\" set \"maintenance_since\" = $1 where \"id\" = $2","params":[null,"1"],"result":{"command":"UPDATE","rowCount":1,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"maintenance_since\" as \"maintenance_since\", \"note\" as \"note\" from \"hosts\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["maintenance_since",1184],["note",25]],"rows":[["1","h1",null,"Firmware"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"maintenance_since\" as \"maintenance_since\", \"note\" as \"note\" from \"hosts\" as t where \"id\" = $1 limit 1","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["maintenance_since",1184],["note",25]],"rows":[["1","h1",null,"Firmware"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true), pg_logical_emit_message(true, $3, $4::text) is not null","params":["statement_timeout","1000","protobase_actor","{\"id\":\"ann\",\"roles\":[\"operator\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25],["?column?",16]],"rows":[["1s","t"]]}},
+      {"sql":"select \"id\" as \"id\", \"name\" as \"name\", \"maintenance_since\" as \"maintenance_since\", \"note\" as \"note\" from \"hosts\" as t where \"id\" = $1 limit 1 for update","params":["1"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["name",25],["maintenance_since",1184],["note",25]],"rows":[["1","h1",null,"Firmware"]]}},
+      {"sql":"rollback","result":{"command":"ROLLBACK","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  }
+}

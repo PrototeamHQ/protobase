@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { updateSetErrors, updateValues } from './update-set'
+import { nowFields, updateSetErrors, updateValues } from './update-set'
+
+const now = new Date('2026-12-19T10:00:00.000Z')
 
 describe('updateValues', () => {
   it('writes literals and the typed answers, null for an empty one', () => {
-    expect(updateValues({ status: 'answered', answer: '{{answer}}', count: '{{count}}' }, { answer: 'Yes', count: null })).toEqual({ status: 'answered', answer: 'Yes', count: null })
+    expect(updateValues({ status: 'answered', answer: '{{answer}}', count: '{{count}}' }, { answer: 'Yes', count: null }, now)).toEqual({ status: 'answered', answer: 'Yes', count: null })
   })
   it('leaves out the field of a hidden input', () => {
-    expect(updateValues({ status: 'open', answer: '{{answer}}' }, {})).toEqual({ status: 'open' })
+    expect(updateValues({ status: 'open', answer: '{{answer}}' }, {}, now)).toEqual({ status: 'open' })
   })
   it('writes text that only contains braces as it is', () => {
-    expect(updateValues({ note: 'a {{b}} c' }, {})).toEqual({ note: 'a {{b}} c' })
+    expect(updateValues({ note: 'a {{b}} c' }, {}, now)).toEqual({ note: 'a {{b}} c' })
+  })
+  it('writes the moment it runs for {{@now}}', () => {
+    expect(updateValues({ maintenance_since: '{{@now}}', paused_at: '{{ @now }}', note: 'since {{@now}}' }, {}, now)).toEqual({ maintenance_since: '2026-12-19T10:00:00.000Z', paused_at: '2026-12-19T10:00:00.000Z', note: 'since {{@now}}' })
+    expect(nowFields({ maintenance_since: '{{@now}}', status: 'maintenance' })).toEqual(['maintenance_since'])
   })
 })
 

@@ -197,6 +197,14 @@ export const createClient = (options: ClientOptions = {}) => {
    * Runs the record's create action `action` (`a.create`) with the answers to its `inputs`: the server fills the action's
    * values from the record and makes a record of the action's resource as the caller. Resolves to the record it made.
    */
+  /**
+   * Runs the record's update action `action` (`a.update`) with the answers to its `inputs`, on the version `etag` names
+   * (`*` for any): the server writes the action's `set` as the caller, `{{@now}}` as the moment it runs. Resolves to the
+   * record as written; a stale `etag` rejects with `PreconditionFailedError`.
+   */
+  const updateFrom = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], action: string, inputs: Record<string, unknown>, etag: string): Promise<Stored<Record<string, unknown>>> =>
+    storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:update`, body: { action, inputs }, headers: { 'if-match': etag } }), origin)
+
   const createFrom = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], action: string, inputs: Record<string, unknown> = {}): Promise<Stored<Record<string, unknown>>> =>
     storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:create`, body: { action, inputs } }), origin)
 
@@ -509,7 +517,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
     (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { list, search, get, create, update, remove, undelete, generate, createFrom, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
+  return { list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>
