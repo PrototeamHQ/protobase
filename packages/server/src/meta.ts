@@ -184,7 +184,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
     // From the foreign keys read as the server started, trimmed to what this caller may delete and list
     const blockers = deps.foreignKeys && deletable.length > 0 ? deleteBlockers(deps.foreignKeys, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
-    const frames = callerFrames({ pages, account, views: withBlocks, dialogs }, deps.frames)
+    const frames = callerFrames({ pages, account, views: withBlocks, dialogs }, deps.frames, deps.pluginFrames)
     const body: CallerMeta = {
       appName,
       protobaseVersion,

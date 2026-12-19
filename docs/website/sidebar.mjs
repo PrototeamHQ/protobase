@@ -98,6 +98,7 @@ export const referenceGroups = [
       'reference/custom-components',
       'reference/frames',
       'reference/plugins',
+      'reference/server-plugins',
       'reference/remote-resources',
       'reference/assistant',
     ],

@@ -184,6 +184,9 @@ import { recordRoutes } from './routes/record'
 import { runtimeUrl } from './runtime/runtime-settings'
 import { firstAdminUrl } from './better-auth/first-admin-url'
 import { pluginOptions, pluginsBeforeSignIn } from './plugins/plugin-settings'
+import { applyServerPlugins } from './plugins/server/apply-server-plugins'
+import { withPluginReaders } from './plugins/server/plugin-readers'
+import type { EnabledServerPlugin } from './plugins/server/server-plugin'
 import { checkSourceNames, sourceOptions } from './sources/source-settings'
 import { createScanGuard } from './scan-guard'
 import type { AdminOptions } from './admin-options'
@@ -299,6 +302,11 @@ export type CreateAdminInput = {
    * each frame's page is the one `protobase dev` serves.
    */
   frames?: Record<string, MetaFrame>
+  /**
+   * The server plugins the app runs with (see `defineServerPlugin`), in order, each with its settings: what they add
+   * joins the config before anything checks or serves it.
+   */
+  serverPlugins?: EnabledServerPlugin[]
   options?: AdminOptions
   /** @internal The proof-of-work range of public forms' bot checks, which tests make tiny. */
   formsDifficulty?: Difficulty
@@ -337,7 +345,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, frames, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -351,11 +359,17 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const served = adminUserTables(userTables, [...appModels, ...builtIn.resources.map((resource) => resource.toModel())].map((model) => model.name), options.roles !== undefined, userTables?.organizations ?? Boolean(auth?.organizations))
   for (const warning of served.warnings) console.warn(warning)
   const resources = [...appResources, ...builtIn.resources, ...served.resources]
-  const views = [...appViews, ...builtIn.views, ...served.views]
+  // What the server plugins add joins the app's own config here, before anything checks, plans or serves it
+  const plugged = applyServerPlugins(
+    { resources: resources.map((resource) => resource.toModel()), views: [...appViews, ...builtIn.views, ...served.views], pages: appPages, dialogs: appDialogs, functions: appFunctions, frames: Object.keys(frames ?? {}) },
+    serverPlugins,
+    globalThis.process?.env ?? {},
+  )
+  const { views, pages, dialogs, functions } = plugged
   const commentUsers = withComments ? (givenCommentUsers ?? (auth && betterAuthCommentUsers(auth))) : undefined
   const mentions = withComments ? mentionJob(commentUsers, shownAppName(auth, globalThis.process?.env ?? {})) : undefined
   const ownViewModels = views.map((view) => view.toModel())
-  const registry = buildRegistry(resources, builtInReaders(ownViewModels))
+  const registry = buildRegistry(resources, withPluginReaders(builtInReaders(ownViewModels), plugged.readers))
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
   const declaredDocuments = documents.map((entry) => entry.toModel())
   const declaredViews = withOpenLinks(ownViewModels, Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), declaredDocuments)
@@ -462,6 +476,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     dialogs: dialogModels.map((dialog) => ({ dialog, resources: openers.get(dialog.name) ?? [] })),
     account: withSettingsFields(accountModel, resourceModels),
     ...(frames && { frames }),
+    ...(Object.keys(plugged.frames).length > 0 && { pluginFrames: plugged.frames }),
     ...(userMenuModel && { userMenu: userMenuModel }),
     bottomBars: bottomBarModels,
     basePath,

@@ -59,6 +59,7 @@ export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, repor
     subscriptions,
     ...(ui && { bundlePlugins: ui.plugins, fieldTypes: ui.fieldTypes }),
     ...(ui?.frames && { frames: ui.frames }),
+    ...(project.serverPlugins && { serverPlugins: project.serverPlugins }),
     ...(upgradeWebSocket && { upgradeWebSocket }),
     ...(foreignKeys && { foreignKeys }),
     ...(replica && { replica }),

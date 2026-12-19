@@ -17,4 +17,10 @@ describe('callerFrames', () => {
   it('names the pages protobase dev serves without built ones', () => {
     expect(callerFrames({ pages }, undefined)).toEqual({ SpendMap: { src: '/frames/SpendMap.html' } })
   })
+
+  it("names a server plugin's own page of its frame, built or in development", () => {
+    const plugged = { SpendMap: { src: '/plugins/spend/SpendMap.html', sha256: 'ef'.repeat(32) } }
+    expect(callerFrames({ pages }, undefined, plugged)).toEqual(plugged)
+    expect(callerFrames({ pages }, { SpendMap: { src: '/frames/SpendMap.0123456789ab.html' } }, plugged)).toEqual(plugged)
+  })
 })

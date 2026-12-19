@@ -10,11 +10,11 @@ export type MetaFrame = { src: string; sha256?: string }
 export const devFramePage = (name: string): MetaFrame => ({ src: `/frames/${name}.html` })
 
 /**
- * The pages of the frames a caller's `/meta` draws, by name, and of no other: the built ones from `built`, or in
- * development those `protobase dev` serves.
+ * The pages of the frames a caller's `/meta` draws, by name, and of no other: a server plugin's from `plugged`, else the
+ * built ones from `built`, or in development those `protobase dev` serves.
  */
-export const callerFrames = (shown: unknown, built: Readonly<Record<string, MetaFrame>> | undefined): Record<string, MetaFrame> =>
+export const callerFrames = (shown: unknown, built: Readonly<Record<string, MetaFrame>> | undefined, plugged: Readonly<Record<string, MetaFrame>> = {}): Record<string, MetaFrame> =>
   Object.fromEntries(framesIn(shown).flatMap(({ name }) => {
-    const page = built ? built[name] : devFramePage(name)
+    const page = plugged[name] ?? (built ? built[name] : devFramePage(name))
     return page ? [[name, page]] : []
   }))

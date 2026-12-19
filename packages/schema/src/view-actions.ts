@@ -127,3 +127,6 @@ export const actions = {
     return { ...named(name, o), run: { kind: 'ai', prompt: o.prompt, writes: o.writes } }
   },
 }
+
+/** The builder of a view's named actions, as `.actions((a) => [...])` gives it: `a.update`, `a.flow`, `a.link` and the rest. */
+export type ViewActions = typeof actions

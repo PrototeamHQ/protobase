@@ -117,8 +117,11 @@ const fieldModels = (fields: FieldsInput, lookups: boolean) =>
       .map(([key, field]) => [key, fieldModel(key, field)]),
   )
 
+/** The model of reader field `name`: `field` as it is shown, worked out from the record's fields `reads`. */
+export const readerFieldModel = (name: string, field: AnyField, reads: readonly string[]): FieldModel => ({ ...fieldModel(name, field), reader: { reads: [...reads] } })
+
 const readerModels = (state: ResourceState) =>
-  Object.fromEntries(Object.entries(state.readers ?? {}).map(([name, { field, reads }]) => [name, { ...fieldModel(name, field), reader: { reads: [...reads] } }]))
+  Object.fromEntries(Object.entries(state.readers ?? {}).map(([name, { field, reads }]) => [name, readerFieldModel(name, field, reads)]))
 
 const assembleModel = (state: ResourceState): ResourceModel => {
   const { name, table, fields, primaryKey } = state

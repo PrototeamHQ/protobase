@@ -67,7 +67,7 @@ const withReaders = (source: ResourceSource, model: ResourceModel, added: Record
   const missing = Object.keys(model.readers ?? {}).find((name) => !Object.hasOwn(own, name))
   if (missing !== undefined) throw new Error(`Resource "${model.name}": reader field "${missing}" has no code: build the resource with resource(), which keeps it`)
   const taken = Object.keys(added).find((name) => Object.hasOwn(model.fields, name) || Object.hasOwn(model.lookups ?? {}, name) || Object.hasOwn(own, name))
-  if (taken !== undefined) throw new Error(`Resource "${model.name}" has a field named "${taken}", the name of the reader field its view's members title adds; rename the field`)
+  if (taken !== undefined) throw new Error(`Resource "${model.name}" has a field named "${taken}", the name of a reader field the framework or a server plugin adds; rename one of them`)
   const readers = { ...model.readers, ...Object.fromEntries(Object.entries(added).map(([name, reader]) => [name, reader.model])) }
   const definitions = { ...own, ...Object.fromEntries(Object.entries(added).map(([name, reader]) => [name, reader.definition])) }
   return { model: Object.keys(readers).length > 0 ? { ...model, readers } : model, readers: definitions, addedReaders: Object.keys(added) }

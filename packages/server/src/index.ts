@@ -199,6 +199,8 @@ export { appFilesUnder, errorOrigin, throwingFile, type ErrorOrigin, type IsAppF
 export { routedReporter, type ReporterRoutes } from './error-reporting/routed-reporter'
 export { AppError } from './app-error'
 export { beforeSignInPluginsVariable, pluginOptions, pluginsBeforeSignIn, pluginsFor, pluginsVariable, type PluginOption, type PluginRef } from './plugins/plugin-settings'
+export { defineServerPlugin, isServerPlugin, type EnabledServerPlugin, type PluginReaderField, type ServerPlugin, type ServerPluginConfig, type ServerPluginContribution, type ServerPluginInput } from './plugins/server/server-plugin'
+export { serverPluginOptions, serverPluginsVariable, type ServerPluginOption } from './plugins/server/server-plugin-list'
 export { checkSourceNames, sourceOptions, sourcesFor, sourcesVariable, type SourceOption, type SourceRef } from './sources/source-settings'
 export {
   defineFunction,

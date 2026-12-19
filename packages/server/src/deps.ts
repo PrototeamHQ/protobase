@@ -97,6 +97,8 @@ export type Deps = {
   files?: FilesRuntime
   /** The built pages of the app's frame elements, by name; in development, none, and `protobase dev` serves them. */
   frames?: Record<string, MetaFrame>
+  /** The pages of the frame elements the server plugins add, by name, built by each plugin and served in development too. */
+  pluginFrames?: Record<string, MetaFrame>
   /** The keys encrypted fields are sealed and revealed with, when a resource has one. */
   encryption?: EncryptionRuntime
   /** The transaction setting that tells the change capture who writes, when a resource has events or history (`changes.actor`). */

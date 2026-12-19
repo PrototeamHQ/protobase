@@ -26,6 +26,8 @@ description: React components, field types, pages and handlers of your own, load
 - [Action handlers](/reference/custom-components/#action-handlers): Your own code for a named action, with the record, the API client and the action's inputs.
 - [Shell slots](/reference/custom-components/#shell-slots): Your own components in the top bar, in a panel beside every page, or as the sidebar logo.
 - [Plugins](/reference/plugins/#how-a-plugin-stays-working): Your React code is a plugin that the app loads at start and that keeps working across Protobase releases without changes.
+- [Server plugins](/reference/server-plugins/#writing-one): A plugin that runs on the server adds pages, actions, flows, reader fields, field hints, API functions and frame pages to any app it runs in, checked at startup and pruned for each caller as the app's own config.
+- [Platform server plugins](/reference/server-plugins/#loading): A hosting platform runs its server plugins in every app it hosts by listing them in `PROTOBASE_SERVER_PLUGINS`.
 - [Plugin settings](/reference/plugins/#loading): Plugins are loaded from the config, limited to roles and given settings.
 - [Plugins load where the app has what they use](/reference/plugins/#versions): The plugin build records the Protobase exports and extension points a plugin needs, and an app turns a plugin off when one is missing, naming it, rather than for its version; the plugin API and a range the plugin names itself still count.
 - [Plugin fallbacks](/reference/plugins/#when-a-plugin-is-off): A plugin that fails or does not fit the app is turned off alone, and admins see why.
