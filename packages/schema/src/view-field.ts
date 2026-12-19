@@ -172,13 +172,21 @@ export class FieldView<N extends string = string, V = unknown> {
    * the relation points at, in `orderBy`'s order. Its `{{@form.<field>}}` slots read the values the form holds, so a
    * choice can follow another: `r.network_id.choices({ filter: 'host_id = {{@form.host_id}}', orderBy: 'is_default desc' })`
    * offers the networks of the host the form names, and none until it names one. It narrows what the picker offers;
-   * the API still takes any record the writer may see. See
+   * the API still takes any record the writer may see. `detail` names fields of those records that show in a line under
+   * each one's name, such as `detail: ['kind', 'bridge']`. See
    * [Relation choices](docs/website/src/content/docs/reference/ui-config.mdx#relation-choices).
    */
   choices(choices: RelationChoicesModel) {
     if (choices.filter !== undefined && choices.filter.trim() === '') throw new Error(`Field "${this.name}": choices() needs a filter that is not empty`)
     if (choices.orderBy !== undefined && choices.orderBy.trim() === '') throw new Error(`Field "${this.name}": choices() needs an orderBy that is not empty`)
-    return this.with({ choices: { ...(choices.filter !== undefined && { filter: choices.filter }), ...(choices.orderBy !== undefined && { orderBy: choices.orderBy }) } })
+    if (choices.detail !== undefined && (choices.detail.length === 0 || choices.detail.some((name) => name.trim() === ''))) throw new Error(`Field "${this.name}": choices() needs detail to name at least one field, each by name`)
+    return this.with({
+      choices: {
+        ...(choices.filter !== undefined && { filter: choices.filter }),
+        ...(choices.orderBy !== undefined && { orderBy: choices.orderBy }),
+        ...(choices.detail !== undefined && { detail: [...choices.detail] }),
+      },
+    })
   }
 
   /**

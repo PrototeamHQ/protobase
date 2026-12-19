@@ -426,6 +426,12 @@ export type RelationChoicesModel = {
   filter?: string
   /** The order it offers them in, such as `is_default desc, name`; the picker's own when omitted. */
   orderBy?: string
+  /**
+   * Fields of the records it offers, shown in a line under each one's name, as those records' view shows them and
+   * joined by ` · `, such as `['kind', 'bridge', 'address']`: an empty value is left out, and a true/false field shows its
+   * label while it is true.
+   */
+  detail?: string[]
 }
 
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
