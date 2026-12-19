@@ -12,6 +12,8 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Flows](/reference/dialogs/#flows): A button opens dialogs and calls API functions in turn, with what the dialogs showed and what was chosen in them.
 - [Going where a call says](/reference/dialogs/#going-where-a-call-says): A flow ends by sending the person where an API function's answer says, such as a sign-in link in a new tab or the record it made, only ever to an https: address or a page of the app.
 - [Input errors from a function](/reference/dialogs/#errors): A function a flow calls refuses an input by answering 422 with a message per input, which shows under that input while the dialog stays open.
+- [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
+- [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
 - [Conditional and bulk actions](/reference/ui-config/#where-an-action-applies): Actions show, or show disabled with a reason, only where a condition holds, and run on several selected rows at once.
 - [Signing several records off](/reference/blocks/#signing-several-records-off): An action can sign several records off at once, after a checklist.
 - [Views per role](/reference/ui-config/#actions-and-views-per-role): Each role can get its own view of a resource, with other columns, filters, layout and actions.

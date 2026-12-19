@@ -24,7 +24,7 @@ import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { cardBlockFields } from './card-blocks'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
-import { treeScope } from './form-inputs'
+import { functionChoicesOf, treeScope } from './form-inputs'
 import { frameTreeProblems } from './check-frame'
 import { isFrameNode } from './frame-node'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
@@ -214,6 +214,11 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'FieldInput':
       if (scope.root !== undefined) path(String(node.props.source))
       break
+    case 'Select': {
+      const called = functionChoicesOf(node)?.function
+      if (functions && called !== undefined && !functions.has(called)) problems.push(`choices: no function "${called}"; add functions/${called}.ts`)
+      break
+    }
     case 'Link':
       if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
       break

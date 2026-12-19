@@ -3,7 +3,7 @@ title: Dialogs and flows
 description: Server-driven dialogs from JSX layouts, and flow actions that open them and call API functions, with no UI code.
 ---
 
-A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number or a choice.
+A flow runs on one record's button, never on a list's selection, and its inputs are a line of text, an email address, a number, a choice, a typed confirmation or a checklist.
 
 An action that asks something before it calls the server, such as Send on an invoice that shows what goes out, needs no component of the app's own. Its dialog is a layout, written in JSX like a [composed page](/reference/layouts/) and served in `/api/meta`; its button is a flow, a list of steps the view declares.
 
@@ -38,7 +38,7 @@ The dialog reads the preview from the API function `send-preview`, again wheneve
 
 ## Dialogs
 
-A dialog asks only for a line of text, an email address, a number or a choice.
+A dialog asks only for a line of text, an email address, a number, a choice, a typed confirmation or a checklist.
 
 `dialog(name, tree)` from `@protobase/layout` is a dialog layout: one `<Dialog>` element, compiled to data like `page()`. Export it from `config/index.ts` like a page. `name` is what a flow's `{ dialog: '<name>' }` opens: a lowercase letter, then letters, digits, `_` and `-`.
 
@@ -74,14 +74,34 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 | `<Input name label type?>` | A line of text, or with `type` `email` one email address, or `number` a number. |
 | `<Select name label choices value? emptyText?>` | One of `choices`. |
 | `<Segmented name label choices>` | One of a few `choices`, side by side. |
+| `<TypedConfirm name label value>` | The text `value`, typed, such as `value="{{name}}"` for the name of what the flow deletes: the flow goes on only once what is typed is that text, spaces around it aside. |
+| `<Checklist name label choices all?>` | A box to tick for each of `choices`; `@form.<name>` is the list of the ids ticked, in the choices' order. With `all`, the flow goes on only once every box is ticked, a sign-off that covers each detail. |
 
-- **`choices`** are `{ id, name }` objects, as `SelectInput` takes them, or texts, each its own `id` and `name`. One slot, such as `"{{senders}}"`, holds a list from the answer and keeps it a list.
+- **`choices`** are `{ id, name }` objects, as `SelectInput` takes them, or texts, each its own `id` and `name`. One slot, such as `"{{senders}}"`, holds a list from the answer and keeps it a list. A `Select`'s may also come from a function: see [Choices from a function](#choices-from-a-function).
+- **A checklist's `defaultValue`** is the ids ticked to start with, a list or one slot holding one, such as `defaultValue="{{checked}}"`; `required` refuses it with none ticked.
 - **`defaultValue`** is the input's form value until it is changed.
 - **`value`** on a `Select` is the value it shows from a read, such as `"{{from}}"`, without holding it: `@form.from` stays empty, and a query that reads it leaves it out, until another is chosen. A value that is none of the choices is offered first.
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
 - **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
-Before the flow goes on, the browser refuses a required input left empty (`required`), and one that is no email address (`invalid-email`) or number (`invalid-number`), each under its input. <gap>A dialog cannot ask for a date, a text of several lines, a record of a resource or a custom input because only `Input`, `Select` and `Segmented` are implemented.</gap>
+Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`) or number (`invalid-number`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a date, a text of several lines, a record of a resource or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm` and `Checklist` are implemented.</gap>
+
+```tsx
+<Dialog title="Delete app" description="This deletes the app and everything in it.">
+  <TypedConfirm name="confirm" label="Type the app's name to delete it" value="{{name}}" />
+  <Checklist name="checked" label="I understand" choices={['Its data goes too', 'Its address is freed']} all />
+</Dialog>
+```
+
+### Choices from a function
+
+A `Select`'s `choices` may be `{ function, query?, search? }`: the list of choices the API function answers to `GET /api/functions/<function>` with `query`, its slots filled where the input draws and read again when a value in it changes, as a [function read](#function-reads) is. With `search`, the input has a search box over its list, and the text typed in it goes to the function as that query parameter once the person pauses typing, so a long list, such as an organization's members, is searched on the server rather than sent whole. An answer to an earlier text that comes in late is dropped, and a failed read shows its problem in the form's errors.
+
+```tsx
+<Select name="user" label="Sign in as" choices={{ function: 'app-users', query: { app: '{{id}}' }, search: 'q' }} />
+```
+
+The function answers a list of choices, `{ id, name }` objects or texts. The server checks at startup that the app has the function, and a reader who may not call it gets the dialog without the input, and without the flow when a step reads it.
 
 ## Errors
 

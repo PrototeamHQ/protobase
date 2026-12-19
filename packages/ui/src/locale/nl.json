@@ -873,7 +873,10 @@
   "app/dialogs": {
     "inputRequired": "{label} is verplicht",
     "inputEmail": "Vul één e-mailadres in, zoals naam@voorbeeld.nl",
-    "inputNumber": "Vul een getal in"
+    "inputNumber": "Vul een getal in",
+    "inputNotTyped": "Typ precies {text} om verder te gaan.",
+    "inputNotAllTicked": "Vink elk vakje aan om verder te gaan.",
+    "searchChoices": "{label} zoeken"
   },
   "app/displays": {
     "table": "Tabel",

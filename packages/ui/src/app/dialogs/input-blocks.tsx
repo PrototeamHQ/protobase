@@ -1,5 +1,6 @@
-import { formChoices, scopeValue, type ChoiceInputProps, type FormChoice, type InputProps, type ValueScope } from '@protobase/layout'
+import { formChoices, scopeValue, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
+import { ChecklistInput } from '../pages/action-inputs/checklist-input'
 import { Input } from '../../primitives/input'
 import { Segmented } from '../../primitives/segmented'
 import { Select } from '../../primitives/select'
@@ -9,6 +10,7 @@ import { propsOf, type BlockProps } from '../pages/blocks/block-props'
 import { errorText } from './form-errors'
 import { useFormInput } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
+import { useFunctionChoices } from './function-choices'
 
 // The form inputs of a dialog, drawn as the record form draws its fields: a label, the control, its help, and the
 // errors under it in the app's words.
@@ -18,12 +20,14 @@ const shown = (value: unknown) => (value === undefined || value === null ? '' : 
 // A text prop with its `{{path}}`s filled where the input draws, `@form` and `@data` included
 const filledText = (scope: ValueScope, value: unknown) => (typeof value === 'string' ? fillText(value, (path) => valueText(scopeValue(scope, path))) : undefined)
 
-const useInput = (node: BlockProps['node']) => {
-  const props = propsOf<InputProps | ChoiceInputProps>(node)
+type Rules = { matches?: string; every?: Array<string | number> }
+
+const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
+  const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps>(node)
   const scope = useValueScope()
   const texts = useAppTexts()
-  const fallback = filledValue(scope, props.defaultValue, wholePlaceholder)
-  const input = useFormInput(props.name, { label: props.label as string, required: props.required === true, ...('type' in props && props.type && { type: props.type }), fallback })
+  const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder)
+  const input = useFormInput(props.name, { label: props.label as string, required: props.required === true, ...('type' in props && props.type && { type: props.type }), ...rules(scope), fallback })
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   const field = { name: props.name, label: props.label as string, required: props.required === true, help: filledText(scope, props.help), error }
   return { props, scope, input, field }
@@ -42,8 +46,11 @@ export const InputBlock = ({ node, className }: BlockProps) => {
   )
 }
 
+const isFunctionChoices = (choices: ChoiceInputProps['choices']): choices is FunctionChoices => typeof choices === 'object' && !Array.isArray(choices)
+
 // The choices, filled where the input draws: a list, or the list one slot holds
-const useChoices = (props: ChoiceInputProps, scope: ValueScope) => formChoices(filledValue(scope, props.choices, wholePlaceholder))
+const fixedChoices = (choices: ChoiceInputProps['choices'], scope: ValueScope) => (isFunctionChoices(choices) ? [] : formChoices(filledValue(scope, choices, wholePlaceholder)))
+
 
 // The choice of `value`, by its text, so a number chosen by its text stays the choice's own id
 const choiceOf = (choices: FormChoice[], value: string) => choices.find((choice) => String(choice.id) === value)
@@ -56,13 +63,15 @@ const choiceOf = (choices: FormChoice[], value: string) => choices.find((choice)
 export const SelectBlock = ({ node, className }: BlockProps) => {
   const { props, scope, input, field } = useInput(node)
   const choice = props as ChoiceInputProps
-  const choices = useChoices(choice, scope)
+  const fromFunction = useFunctionChoices(isFunctionChoices(choice.choices) ? choice.choices : undefined, scope, field.label)
+  const choices = fromFunction ? fromFunction.choices : fixedChoices(choice.choices, scope)
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
   return (
     <div className={className}>
       <Field {...field}>
+        {fromFunction?.search}
         <Select value={value} invalid={Boolean(field.error)} onChange={(event) => input.choose(choiceOf(offered, event.target.value)?.id ?? event.target.value)}>
           {empty && !choiceOf(offered, '') && <option value="">{filledText(scope, choice.emptyText) ?? ''}</option>}
           {offered.map((entry) => (
@@ -79,11 +88,43 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
 /** A `Segmented` block: one of a few choices, side by side. */
 export const SegmentedBlock = ({ node, className }: BlockProps) => {
   const { props, scope, input, field } = useInput(node)
-  const choices = useChoices(props as ChoiceInputProps, scope)
+  const choices = fixedChoices((props as ChoiceInputProps).choices, scope)
   return (
     <div className={className}>
       <Field {...field}>
         <Segmented value={shown(input.value)} options={choices.map((entry) => ({ value: String(entry.id), label: entry.name }))} label={field.label} onChange={(next) => input.choose(choiceOf(choices, next)?.id ?? next)} />
+      </Field>
+    </div>
+  )
+}
+
+/** A `TypedConfirm` block: a box to type its `value` into, which the form refuses until what is typed is that text. */
+export const TypedConfirmBlock = ({ node, className }: BlockProps) => {
+  const { input, field } = useInput(node, (scope) => ({ matches: filledText(scope, propsOf<TypedConfirmProps>(node).value) ?? '' }))
+  return (
+    <div className={className}>
+      <Field {...field}>
+        <Input type="text" autoComplete="off" spellCheck={false} value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
+      </Field>
+    </div>
+  )
+}
+
+/**
+ * A `Checklist` block: a box to tick for each of its choices, its form value the ids ticked, in the choices' order;
+ * with `all`, the form refuses it until every box is ticked.
+ */
+export const ChecklistBlock = ({ node, className }: BlockProps) => {
+  const props = propsOf<ChecklistProps>(node)
+  const { scope, input, field } = useInput(node, (inner) => (props.all ? { every: fixedChoices(props.choices, inner).map((choice) => choice.id) } : {}))
+  const choices = fixedChoices(props.choices, scope)
+  const ticked = new Set(Array.isArray(input.value) ? input.value.map(String) : [])
+  // Boxes by their text, as the checklist draws them, back to the ids the form holds
+  const tick = (names: string[]) => input.choose(choices.filter((choice) => names.includes(choice.name)).map((choice) => choice.id))
+  return (
+    <div className={className}>
+      <Field {...field}>
+        <ChecklistInput label={field.label} boxes={choices.map((choice) => choice.name)} ticked={choices.filter((choice) => ticked.has(String(choice.id))).map((choice) => choice.name)} onChange={tick} />
       </Field>
     </div>
   )

@@ -20,7 +20,7 @@ import { IncomingRecords, RecordActions, RecordColumns, RecordMain, RecordNotice
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
 import * as create from '../create-page'
-import { Errors, FunctionData, Input, Segmented, Select } from '../form-inputs'
+import { Checklist, Errors, FunctionData, Input, Segmented, Select, TypedConfirm } from '../form-inputs'
 import * as fields from '../inline-fields'
 import type { LayoutNode } from '../node'
 import { Trans } from '../translations'
@@ -151,6 +151,8 @@ const samples: Record<string, LayoutNode> = {
   Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
   Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),
+  TypedConfirm: TypedConfirm({ name: 'confirm', label: 'Type the app’s name', value: 'shop' }),
+  Checklist: Checklist({ name: 'checked', label: 'Confirm each', choices: ['Tests pass', 'Docs updated'], defaultValue: ['Tests pass'] }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
