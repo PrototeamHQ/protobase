@@ -9,7 +9,16 @@ export type LayoutValue = string | number | boolean | null | LayoutValue[] | { [
  * nothing of its own. `fields` is a prop, or several, each holding a field name or a list of them. `select` is the
  * prop naming the page parameter that holds the key of the record chosen among them, inside which its children draw.
  */
-export type BlockReads = { resource: string; filter?: string; sort?: string; fields?: string | string[]; limit?: string; select?: string }
+export type BlockReads = {
+  resource: string
+  filter?: string
+  sort?: string
+  fields?: string | string[]
+  limit?: string
+  /** The prop that, `true`, makes the read hold every record it finds, page after page, instead of one page. */
+  all?: string
+  select?: string
+}
 
 /**
  * What a custom component reads: one read, or several, each named by the prop of its resource (`nodes`, `edges`), as

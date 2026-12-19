@@ -12,6 +12,8 @@ description: React components, field types, pages and handlers of your own, load
 - [Frame list displays and editors](/reference/frames/#a-list-display): Draw a list, edit a field or open a file with a frame element, the list page and the form keeping the data.
 - [Frame record pages](/reference/frames/#a-record-page): A record's page can be a frame of its own that fills the area beside the sidebar, such as a remote console, which may go full screen when it declares so.
 - [Frame links and activity](/reference/frames/#links-and-activity): A frame's links are real links to the app's addresses, which the browser previews, copies and opens in a new tab, and it hears which records of live resources change, through the app.
+- [Frame reads through related records](/reference/frames/#declaring-one): A frame's read may filter through related records with `related()`, as a list's filter does, and a read the API would refuse stops the server at startup, naming the frame and the read.
+- [Frame reads of every page](/reference/frames/#every-page-of-a-read): A frame's read may hold every record it finds, which the app reads page after page, such as for a map of all open work.
 - [Frames in doctor](/reference/frames/#declaring-one): `protobase doctor` lists every frame element and what it may ask the app for.
 - [Custom field types](/reference/plugins/#field-types): Register how a kind of value is shown and edited, and pick it per field in a view.
 - [Custom create pages](/reference/custom-components/#create-pages): Replace a resource's create form with your own page, such as a booking flow.

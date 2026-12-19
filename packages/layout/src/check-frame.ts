@@ -1,4 +1,5 @@
 import type { ResourceModel } from '@protobase/schema'
+import { frameReadProblems } from './frame-read-problems'
 import type { FrameSpec } from './frame-spec'
 import type { LayoutNode } from './node'
 import { innermost, type Scope } from './walk'
@@ -39,12 +40,13 @@ export const frameSpecProblems = (node: LayoutNode & { frame: FrameSpec }, aroun
 
 /**
  * The problems of a frame element in a tree: only a frame of the page or of the record around it draws there, the
- * latter inside a record; the others go in their own slots (a list display, a field's editor, a file viewer).
+ * latter inside a record; the others go in their own slots (a list display, a field's editor, a file viewer). Each of
+ * its reads must be one the API would make (`frameReadProblems`).
  */
 export const frameTreeProblems = (node: LayoutNode & { frame: FrameSpec }, scope: Scope, input: FrameCheckInput): string[] => {
   const { needs } = node.frame
   if (needs !== 'page' && needs !== 'record') return [`<${node.type}> is a frame of a ${needs}, which draws in its own slot, not in a tree`]
   const record = innermost(scope)?.resource ?? scope.root
   if (needs === 'record' && record === undefined) return [`<${node.type}> is a frame of a record, so it needs a record around it`]
-  return frameSpecProblems(node, needs === 'record' ? record : undefined, input)
+  return [...frameReadProblems(node, input.models), ...frameSpecProblems(node, needs === 'record' ? record : undefined, input)]
 }
