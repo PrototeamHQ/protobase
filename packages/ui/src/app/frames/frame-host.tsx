@@ -15,6 +15,7 @@ import { currentFrameTheme } from './frame-theme'
 import { useDocumentTheme } from './use-document-theme'
 import { useElementWidth } from './use-element-width'
 import { useNearScreen } from './use-near-screen'
+import { useFrameChanges } from './use-frame-changes'
 import { useFrameNavigate } from './use-frame-navigate'
 
 /** How long a frame has to ask for its `init` once its page is in place, before its fallback is drawn instead. */
@@ -58,7 +59,7 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
   const [reported, setReported] = useState<number>()
   const width = useElementWidth(box)
   const mode = useDocumentTheme()
-  const navigate = useFrameNavigate()
+  const { navigate, href } = useFrameNavigate()
   const session = useRef<{ send: (message: HostSend) => void; stop: () => void }>(undefined)
 
   // What the frame is sent as it starts and as it changes, read when sent
@@ -76,6 +77,7 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
       ...(latest.current.form && { form: { set: (value) => latest.current.form?.set(value), validity: (valid, message) => latest.current.form?.validity(valid, message) } }),
       action: (request) => latest.current.action(request),
       navigate,
+      href,
       focus: (take) => (take ? frame.current?.focus() : frame.current?.blur()),
       ticket: async (fn, body) => {
         const answer = await client.invoke<{ ticket?: unknown }>(fn, { method: 'POST', body: body ?? {} })
@@ -99,6 +101,7 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
   }, [awake, document.data])
 
   // Changes after it started go to the frame as they happen
+  useFrameChanges(spec.changes, awake && started, (changes) => session.current?.send({ kind: 'changes', changes }))
   useEffect(() => void session.current?.send({ kind: 'context', context }), [context])
   useEffect(() => void session.current?.send({ kind: 'reads', reads }), [reads])
   useEffect(() => void session.current?.send({ kind: 'size', size }), [size.width, size.compact])

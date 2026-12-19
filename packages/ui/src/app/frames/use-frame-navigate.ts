@@ -1,24 +1,33 @@
 import { useMemo } from 'react'
-import type { FrameRequest } from '@protobase/frame/protocol'
+import type { FrameDestination, FrameRequest } from '@protobase/frame/protocol'
 import { useAdminMeta } from '../meta-gate'
 import { openLink } from '../pages/action-href'
 import { useAppAddress } from '../use-app-address'
 import { followedDestination } from './frame-destination'
 
 /**
- * Follows where a frame asks to go, as a link of the app would: an address of the app in place or in a new tab, a web
- * link in a new tab. Resolves false for a destination the app cannot follow.
+ * Where a frame asks to go, as a link of the app goes: `navigate` follows it, an address of the app in place or in a
+ * new tab and a web link in a new tab, and is false for a destination the app cannot follow; `href` is the whole
+ * address a link to it shows, for the frame's own `<a href>`, or `undefined` for one it cannot follow.
  */
 export const useFrameNavigate = () => {
   const { resources, pages } = useAdminMeta()
   const { go, href } = useAppAddress()
   const pageNames = useMemo(() => new Set(Object.keys(pages)), [pages])
-  return (request: Extract<FrameRequest, { kind: 'navigate' }>) => {
-    const followed = followedDestination(request, { models: resources, pages: pageNames })
-    if (!followed) return false
-    if (followed.kind === 'href') openLink(followed.href)
-    else if (request.newTab) window.open(href(followed.to), '_blank', 'noopener')
-    else go(followed.to)
-    return true
+  const followed = (destination: FrameDestination) => followedDestination(destination, { models: resources, pages: pageNames })
+  return {
+    navigate: (request: Extract<FrameRequest, { kind: 'navigate' }>) => {
+      const to = followed(request)
+      if (!to) return false
+      if (to.kind === 'href') openLink(to.href)
+      else if (request.newTab) window.open(href(to.to), '_blank', 'noopener')
+      else go(to.to)
+      return true
+    },
+    href: (destination: FrameDestination) => {
+      const to = followed(destination)
+      if (!to) return
+      return to.kind === 'href' ? to.href : new URL(href(to.to), window.location.href).href
+    },
   }
 }

@@ -86,4 +86,46 @@ describe('connect', () => {
     expect(fake.received.at(-1)).toEqual({ kind: 'form.set', value: 'b' })
     expect(() => frame.socket('other', 't')).toThrow('not one of the frame\'s declared sockets')
   })
+
+  it('gets the real addresses of its links, and follows a click on one through the host', async () => {
+    const fake = fakeHost()
+    const frame = await connect(fake)
+    const task = { to: { kind: 'record', resource: 'tasks', key: '7' } }
+    const hrefs = frame.links([task, { href: 'javascript:alert(1)' }])
+    await settled()
+    expect(fake.received.at(-1)).toEqual({ kind: 'links', id: 'r1', destinations: [task, { href: 'javascript:alert(1)' }] })
+    fake.port.postMessage(envelope({ kind: 'links.done', id: 'r1', hrefs: ['https://app.test/tasks/7', null] }))
+    await expect(hrefs).resolves.toEqual(['https://app.test/tasks/7', undefined])
+
+    const link = document.createElement('a')
+    link.href = 'https://app.test/tasks/7'
+    link.append(document.createElement('span'))
+    document.body.append(link)
+    const plain = new MouseEvent('click', { bubbles: true, cancelable: true })
+    link.firstChild!.dispatchEvent(plain)
+    link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
+    await settled()
+    expect(plain.defaultPrevented).toBe(true)
+    expect(fake.received.slice(-2)).toEqual([
+      { kind: 'navigate', newTab: false, ...task },
+      { kind: 'navigate', newTab: true, ...task },
+    ])
+
+    const other = document.createElement('a')
+    other.href = 'https://elsewhere.test/'
+    document.body.append(other)
+    const unknown = new MouseEvent('click', { bubbles: true, cancelable: true })
+    other.dispatchEvent(unknown)
+    expect(unknown.defaultPrevented).toBe(false)
+  })
+
+  it('hears the changes the host passes on', async () => {
+    const fake = fakeHost()
+    const frame = await connect(fake)
+    const heard: unknown[] = []
+    frame.on('changes', (changes) => heard.push(changes))
+    fake.port.postMessage(envelope({ kind: 'changes', changes: [{ resource: 'tasks', key: '7', operation: 'update' }] }))
+    await settled()
+    expect(heard).toEqual([[{ resource: 'tasks', key: '7', operation: 'update' }]])
+  })
 })

@@ -4,7 +4,7 @@ import type { DoctorProject } from './project'
 const listed = (label: string, names: readonly string[] | undefined) => (names && names.length > 0 ? [`${label} ${names.join(', ')}`] : [])
 
 // What a frame may do beyond drawing, which a reviewer reads before its code
-const powers = (spec: FrameSpec) => [...listed('reads', spec.reads), ...listed('actions', spec.actions), ...listed('tickets', spec.tickets), ...listed('sockets', spec.sockets), ...listed('sandbox', spec.sandbox)]
+const powers = (spec: FrameSpec) => [...listed('reads', spec.reads), ...listed('actions', spec.actions), ...listed('tickets', spec.tickets), ...listed('sockets', spec.sockets), ...listed('changes', spec.changes), ...listed('sandbox', spec.sandbox)]
 
 /**
  * A line for each frame element the config draws, with what it needs, reads and may ask the host for, so a review

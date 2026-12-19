@@ -24,6 +24,11 @@ export type FrameOptions = {
   tickets?: string[]
   /** The API functions whose sockets it may connect to, with a ticket; it connects to nothing else. */
   sockets?: string[]
+  /**
+   * The `.live()` resources whose changes it hears as they happen, through the host: which record changed and how,
+   * never its values, such as to show activity. Its reads follow their live updates without them.
+   */
+  changes?: string[]
   /** Sandbox flags it needs besides scripts, such as `allow-pointer-lock` for a remote console. */
   sandbox?: FrameSandboxFlag[]
   /** How tall the host draws it; at least 240 pixels by default. */
@@ -64,6 +69,7 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
     listProblem('actions', options.actions, (name) => name.trim() !== '', "['open_task']") ??
     listProblem('tickets', options.tickets, (name) => functionName.test(name), "['console_ticket']") ??
     listProblem('sockets', options.sockets, (name) => functionName.test(name), "['console']") ??
+    listProblem('changes', options.changes, (name) => name.trim() !== '', "['tasks']") ??
     listProblem('sandbox', options.sandbox, (flag) => (frameSandboxFlags as readonly string[]).includes(flag), `['${frameSandboxFlags[0]}']`)
   if (problem) return problem
   if ((options.sockets?.length ?? 0) > 0 && (options.tickets?.length ?? 0) === 0) return 'sockets connect with a ticket: name the function that gives one in tickets'
@@ -76,6 +82,7 @@ const specOf = (options: FrameOptions): FrameSpec | string => {
     ...(options.actions?.length && { actions: options.actions }),
     ...(options.tickets?.length && { tickets: options.tickets }),
     ...(options.sockets?.length && { sockets: options.sockets }),
+    ...(options.changes?.length && { changes: options.changes }),
     ...(options.sandbox?.length && { sandbox: options.sandbox }),
     height,
     phone: options.phone ?? (needs === 'form' ? 'fallback' : 'frame'),

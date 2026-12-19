@@ -89,7 +89,10 @@ const pruneCustom = (node: LayoutNode, scope: Scope, { models }: CallerAccess): 
 }
 
 const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: ReadonlySet<string>, chosen: ReadonlySet<string>): LayoutNode | null => {
-  if (isFrameNode(node)) return pruneFrame(node, access.models) && pruneCustom(node, scope, access)
+  if (isFrameNode(node)) {
+    const kept = pruneFrame(node, access.models)
+    return kept && pruneCustom(kept, scope, access)
+  }
   if (node.custom) return pruneCustom(node, scope, access)
   const { models } = access
   const own = text(node.props.resource)

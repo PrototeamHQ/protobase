@@ -82,6 +82,22 @@ describe('frame', () => {
     expect(prunePage(tree, [], access(restricted({}, {}, ['invoices'])))?.tree.children[0]).toMatchObject({ children: [] })
   })
 
+  it('hears the changes only of live resources, and of those the caller can read', () => {
+    const liveModels = { ...models, invoices: { ...models.invoices!, live: true as const }, people: { ...models.people!, live: true as const } }
+    const Activity = frame('Activity', { bundle: './a.tsx', changes: ['invoices', 'people'] })
+    expect(Activity({}).frame?.changes).toEqual(['invoices', 'people'])
+    expect(() => frame('Bad', { bundle: './a.tsx', changes: [''] })).toThrow("changes must list names such as ['tasks']")
+    expect(pageProblems(page(Page({ title: 'x', children: Activity({}) })), { ...input, models: liveModels })).toEqual([])
+    expect(pageProblems(page(Page({ title: 'x', children: Activity({}) })), input)).toEqual([
+      '<Page> › <Activity>: frame changes "invoices" is no live resource of the app: only a .live() resource\'s changes reach the page',
+      '<Page> › <Activity>: frame changes "people" is no live resource of the app: only a .live() resource\'s changes reach the page',
+    ])
+    const tree = page(Page({ title: 'x', children: [Activity({})] }))
+    expect(prunePage(tree, [], access(models))?.tree.children[0]).toMatchObject({ frame: { changes: ['invoices', 'people'] } })
+    expect(prunePage(tree, [], access(restricted({}, {}, ['people'])))?.tree.children[0]).toMatchObject({ frame: { changes: ['invoices'] } })
+    expect(prunePage(tree, [], access(restricted({}, {}, ['people', 'invoices'])))?.tree.children[0]).not.toHaveProperty('frame.changes')
+  })
+
   it('reads as its fallback in the text form', () => {
     const OfText = frame('OfText', { bundle: './a.tsx', fallback: 'Open invoices, as a map.' })
     expect(renderText(Page({ title: 'Spend', children: OfText({}) }), {})).toContain('Open invoices, as a map.')

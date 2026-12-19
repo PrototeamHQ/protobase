@@ -40,6 +40,9 @@ export type FrameForm = { value: unknown; readOnly: boolean; invalid: boolean; d
  */
 export type FrameDestination = { to: { kind: string } & Record<string, unknown> } | { href: string }
 
+/** A change of a record of one of the frame's declared `changes` resources: which record, and how, never its values. */
+export type FrameChange = { resource: string; key: string; operation: 'create' | 'update' | 'delete' | 'undelete' }
+
 export type FrameInit = {
   props: Record<string, unknown>
   context: FrameContext
@@ -64,6 +67,8 @@ export type HostMessage = Envelope &
     | { kind: 'form.state'; readOnly: boolean; invalid: boolean; dirty: boolean }
     | { kind: 'action.done'; id: string; ok: boolean; problem?: string }
     | { kind: 'ticket.done'; id: string; ok: boolean; ticket?: string; problem?: string }
+    | { kind: 'links.done'; id: string; hrefs: (string | null)[] }
+    | { kind: 'changes'; changes: FrameChange[] }
     | { kind: 'error'; code: FrameErrorCode; about?: string }
   )
 
@@ -79,6 +84,7 @@ export type FrameRequest =
   | ({ kind: 'navigate'; newTab: boolean } & FrameDestination)
   | { kind: 'focus'; take: boolean }
   | { kind: 'ticket'; id: string; function: string; body?: Record<string, unknown> }
+  | { kind: 'links'; id: string; destinations: FrameDestination[] }
 
 /** Wraps a message in the protocol's envelope. */
 export const envelope = <M extends object>(message: M): M & Envelope => ({ protobase: frameProtocol, v: frameProtocolVersion, ...message })
@@ -94,6 +100,10 @@ export const isReady = (data: unknown) => isProtocolMessage(data) && data.kind =
 
 const text = (value: unknown, max = 200) => typeof value === 'string' && value.length > 0 && value.length <= max
 const optionalText = (value: unknown) => value === undefined || text(value, 2000)
+const isDestination = (value: unknown) => isObject(value) && ((isObject(value.to) && typeof value.to.kind === 'string') || text(value.href, 8000))
+
+// How many places one `links` request may ask for, so a frame cannot keep the host busy building links
+export const maxLinks = 500
 
 // The parts of each request the host reads, each checked, as the frame's code is the app's and its messages are data
 const requestChecks: Record<FrameRequest['kind'], (data: Record<string, unknown>) => boolean> = {
@@ -101,7 +111,8 @@ const requestChecks: Record<FrameRequest['kind'], (data: Record<string, unknown>
   'form.set': (data) => 'value' in data,
   'form.validity': (data) => typeof data.valid === 'boolean' && optionalText(data.message),
   'action.run': (data) => text(data.id) && text(data.name) && (data.read === undefined || text(data.read)) && (data.key === undefined || text(data.key, 2000)),
-  navigate: (data) => typeof data.newTab === 'boolean' && ((isObject(data.to) && typeof data.to.kind === 'string') || text(data.href, 8000)),
+  navigate: (data) => typeof data.newTab === 'boolean' && isDestination(data),
+  links: (data) => text(data.id) && Array.isArray(data.destinations) && data.destinations.length <= maxLinks && data.destinations.every(isDestination),
   focus: (data) => typeof data.take === 'boolean',
   ticket: (data) => text(data.id) && text(data.function) && (data.body === undefined || isObject(data.body)),
 }
