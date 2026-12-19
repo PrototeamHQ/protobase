@@ -181,4 +181,22 @@ describe('betterAuthOwnerRoles', () => {
     expect(await roles({ id: bo.id, tenant: organization.id })).toEqual([])
     expect(await roles({ id: 'gone' })).toEqual([])
   })
+  it('reads the global role of an owner of a tenant record while organizations are off, without the member table they lack', async () => {
+    const store = await (await openSnapshotDb('auth')).clone()
+    const auth = createAuth({
+      database: { dialect: store.dialect, type: 'postgres' },
+      baseURL: 'http://localhost',
+      secret: 'test-secret-test-secret-test-secret-1234',
+      mailer: false,
+      roles: ['sales', 'support'],
+    })
+    await auth.$context
+    await settled()
+    const password = 'correct horse battery'
+    await createUser(auth, { email: 'root@example.com', password })
+    const bo = await createUser(auth, { email: 'bo@example.com', password, role: 'sales' })
+    const roles = betterAuthOwnerRoles(auth)
+    expect(await roles({ id: bo.id, tenant: 'default' })).toEqual(['sales'])
+    expect(await roles({ id: bo.id })).toEqual(['sales'])
+  })
 })
