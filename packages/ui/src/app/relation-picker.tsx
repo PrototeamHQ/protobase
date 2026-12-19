@@ -7,6 +7,7 @@ import { humanize } from '../live/naming'
 import { PickerCombobox, usePickerSearch } from './picker/picker-combobox'
 import { relationOptionsQuery, titleMatches } from './relation-options'
 import { bothFilters, choicesFilter, type FormValue } from './relation-choices'
+import { relationDetail } from './relation-detail'
 import { text as appText } from './messages'
 import { useRecordTitle } from './titles/record-titles'
 
@@ -34,7 +35,8 @@ const noForm: FormValue = () => undefined
 /**
  * Picks a record of another resource: type to narrow the records by their search fields or title, scroll for more, and
  * choose with the mouse or with the arrow keys and Enter; Escape closes the list. With `choices` it offers only the
- * records their filter matches for the values of the form, in their order.
+ * records their filter matches for the values of the form, in their order, each with a line of the fields their
+ * `detail` names under its name.
  */
 export const RelationPicker = ({ target, view, value, label, chosen = [value], several = false, invalid, choices, form = noForm, onChange }: RelationPickerProps) => {
   const search = usePickerSearch()
@@ -46,7 +48,8 @@ export const RelationPicker = ({ target, view, value, label, chosen = [value], s
   // fields, its options are matched by that name, which only the browser knows
   const titleOf = useRecordTitle()
   const query = relationOptionsQuery(target, labelField, search.text, refused || (view?.titleFrom !== undefined && !target.search?.length))
-  const fields = [...new Set([keyField, labelField, ...(view?.titleFrom?.fields ?? [])])]
+  const detail = choices?.detail ?? []
+  const fields = [...new Set([keyField, labelField, ...(view?.titleFrom?.fields ?? []), ...detail])]
   const nameOf = (item: Record<string, unknown>) => (view?.titleFrom ? titleOf(target, view, item, String(item[keyField])) : String(item[labelField]))
   const narrowed = choicesFilter(choices, form)
   const rows = useList(target.name, { filter: bothFilters(narrowed.filter, query.filter), orderBy: choices?.orderBy, fields, enabled: search.open && !narrowed.waiting })
@@ -63,7 +66,7 @@ export const RelationPicker = ({ target, view, value, label, chosen = [value], s
   return (
     <PickerCombobox
       search={search}
-      options={items.map((item) => ({ key: String(item[keyField]), label: nameOf(item) }))}
+      options={items.map((item) => ({ key: String(item[keyField]), label: nameOf(item), ...(detail.length > 0 && { detail: relationDetail(target, view, detail, item) }) }))}
       chosen={chosen}
       several={several}
       closedText={label ?? value}

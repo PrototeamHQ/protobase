@@ -63,6 +63,15 @@ describe('pruneView', () => {
     expect(pruneView(repairsView, hidden.repairs!, hidden).fields).toEqual({ number: { format: 'url' } })
   })
 
+  it("shows in a relation's choices' detail line only the fields the caller may read of the records offered", () => {
+    const repairsView = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = "x"', detail: ['name', 'id'] }) })).toModel()
+    expect(pruneView(repairsView, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['name', 'id'] } } })
+    const nameHidden = without({ customers: ['name'] })
+    expect(pruneView(repairsView, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['id'] } } })
+    const named = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ detail: ['name'] }) })).toModel()
+    expect(pruneView(named, nameHidden.repairs!, nameHidden).fields).toEqual({ customerId: { choices: {} } })
+  })
+
   it('leaves out links that read a hidden field or lead where the caller cannot go', () => {
     const repairsView = view<typeof repairs>('repairs')
       .actions((a) => [
