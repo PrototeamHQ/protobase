@@ -1,7 +1,8 @@
 import { defineBlock } from './create-node'
 import type { Styled } from './block-props'
 import { structureProblems } from './check-structure'
-import { formNames, secretInputNames, treeScope } from './form-inputs'
+import { formNames, treeScope } from './form-inputs'
+import { secretReadProblems } from './form-secrets'
 import { isLayoutNode, type LayoutChildren, type LayoutNode } from './node'
 import type { ReadPlan } from './read-plan'
 import { walkTree } from './walk'
@@ -39,39 +40,9 @@ export const dialogProblems = (tree: LayoutNode): string[] => {
   const { inputs, data } = formNames(tree)
   return [
     ...problems,
-    ...secretProblems(tree),
+    ...secretReadProblems(tree, "the calls of the dialog's button"),
     ...twice(inputs).map((name) => `two inputs are named "${name}"; @form.${name} reads one`),
     ...twice(data).map((name) => `two <FunctionData> are named "${name}"; @data.${name} reads one`),
-  ]
-}
-
-// The text of every prop of the tree but a secret input's own, where a `@form.<name>` would show or send its value
-const propTexts = (node: LayoutNode): string[] => {
-  if (!node.custom && node.type === 'Input' && node.props.type === 'secret') return []
-  const texts: string[] = []
-  const collect = (value: unknown): void => {
-    if (typeof value === 'string') texts.push(value)
-    else if (isLayoutNode(value)) texts.push(...propTexts(value))
-    else if (Array.isArray(value)) value.forEach(collect)
-    else if (typeof value === 'object' && value !== null) Object.values(value).forEach(collect)
-  }
-  collect(node.props)
-  for (const child of node.children) texts.push(...(typeof child === 'string' ? [child] : propTexts(child)))
-  return texts
-}
-
-// A secret input with a default, or whose value the dialog reads anywhere, which would show it or send it elsewhere
-const secretProblems = (tree: LayoutNode) => {
-  const names = secretInputNames(tree)
-  if (names.length === 0) return []
-  const texts = propTexts(tree)
-  const defaults: string[] = []
-  walkTree(tree, (node) => {
-    if (!node.custom && node.type === 'Input' && node.props.type === 'secret' && node.props.defaultValue !== undefined) defaults.push(String(node.props.name))
-  })
-  return [
-    ...defaults.map((name) => `the secret input "${name}" takes no defaultValue`),
-    ...names.filter((name) => texts.some((text) => new RegExp(`@form\\.${name}(?![A-Za-z0-9_])`).test(text))).map((name) => `@form.${name} reads the secret input "${name}", whose value only the calls of the dialog's button get`),
   ]
 }
 

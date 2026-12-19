@@ -885,7 +885,9 @@
     "inputDate": "Enter a date as YYYY-MM-DD",
     "inputNotTyped": "Type {text} exactly to go on.",
     "inputNotAllTicked": "Tick every box to go on.",
-    "searchChoices": "Search {label}"
+    "searchChoices": "Search {label}",
+    "moreChoices": "More",
+    "outsideForm": "{type} draws only in a dialog or a page's form."
   },
   "app/displays": {
     "table": "Table",

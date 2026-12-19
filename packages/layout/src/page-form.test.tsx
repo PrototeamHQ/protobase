@@ -7,7 +7,7 @@ import { pageFindings } from './check-page'
 import { structureProblems } from './check-structure'
 import { createPageFindings } from './check-create-page'
 import { CreatePage, FieldInput } from './create-page'
-import { Checklist, Input } from './form-inputs'
+import { Checklist, FunctionCall, Input } from './form-inputs'
 import type { LayoutNode } from './node'
 import { Answered, Form } from './page-form'
 import { prunePage, type CallerAccess } from './prune-page'
@@ -51,6 +51,30 @@ describe('a page form', () => {
     expect(problems(<Form submit="x" create="pools" body={{}} />)).toEqual(['<Page> › <Form>: create: unknown resource "pools"'])
     expect(problems(<Form submit="x" create="operations" body={{ size: 1 }} each="hosts" />)).toEqual(['<Page> › <Form>: body: "size" is no field of operations', '<Page> › <Form>: each: "hosts" names no input of the form'])
     expect(problems(<Form submit="x" call="invite_user" go="/apps" />)[0]).toContain('go: go "/apps" is no https: or mailto: URL')
+  })
+
+  it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {
+    const form = (text: string) => (
+      <Form submit="Connect" call="invite_user" body={{ password: '{{@form.password}}' }}>
+        <Input name="password" label="Password" type="secret" />
+        <FunctionCall name="session" function="invite_user" label="Connect" body={{ password: '{{@form.password}}' }} />
+        <Text>{text}</Text>
+      </Form>
+    )
+    expect(problems(form('Connecting'))).toEqual([])
+    expect(problems(form('You typed {{@form.password}}'))).toEqual(['<Page> › <Form>: @form.password reads the secret input "password", whose value only the form\'s body and a <FunctionCall>\'s body get'])
+  })
+
+  it("takes a checklist's boxes from a function, page by page, with no search and no all", () => {
+    const listed = (choices: object, all = false) => (
+      <Form submit="Import" create="operations" each="vms" body={{ kind: '{{@form.vms}}' }}>
+        <Checklist name="vms" label="VMs" choices={choices as never} all={all} />
+      </Form>
+    )
+    expect(problems(listed({ function: 'invite_user', query: { session: 's' } }))).toEqual([])
+    expect(problems(listed({ function: 'nope' }))).toEqual(['<Page> › <Form> › <Checklist name="vms">: choices: no function "nope"; add functions/nope.ts'])
+    expect(problems(listed({ function: 'invite_user', search: 'q' }))).toEqual(['<Page> › <Form> › <Checklist name="vms">: choices: a checklist\'s function answers its boxes in pages, with no search'])
+    expect(problems(listed({ function: 'invite_user' }, true))).toEqual(['<Page> › <Form> › <Checklist name="vms">: all: a checklist whose boxes come in pages cannot ask for every box'])
   })
 
   it('keeps its inputs and Answered out of a page without a form', () => {
