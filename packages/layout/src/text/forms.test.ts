@@ -140,6 +140,8 @@ const samples: Record<string, LayoutNode> = {
   Step: create.Step({ name: 'who', label: 'Who', children: text }),
   FileInput: create.FileInput({ name: 'sheet', function: 'read-sheet', label: 'Sheet', children: text }),
   Connect: create.Connect({ name: 'code', function: 'install-url', label: 'Connect the code host', children: text }),
+  CreateCount: create.CreateCount({ name: 'count', label: 'How many', max: 20 }),
+  Created: create.Created({ title: 'Machine created', children: text }),
   FocusPage: FocusPage({ label: 'Review', children: text }),
   FocusSlot: FocusSlot({ zone: 'state', children: text }),
   FocusActions: FocusActions({ names: ['approve'] }),

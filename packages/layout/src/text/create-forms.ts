@@ -23,4 +23,7 @@ const Step: TextForm = (context) => headed(context, 2, shown(context.node.props.
 
 const asked: TextForm = ({ node, children }) => blocks([labelled(shown(node.props.label), ''), shown(node.props.help), ...children])
 
-export const createForms: Record<string, TextForm> = { CreatePage, Section, FieldInput, Step, FileInput: asked, Connect: asked }
+// What the page shows once its records are made reads under its title, after what the form asks
+const Created: TextForm = (context) => headed(context, 2, typeof context.node.props.title === 'string' ? escapeMarkdown(context.node.props.title) : 'Once created', context.children)
+
+export const createForms: Record<string, TextForm> = { CreatePage, Section, FieldInput, Step, FileInput: asked, Connect: asked, CreateCount: asked, Created }

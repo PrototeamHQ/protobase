@@ -247,6 +247,8 @@ const specs: Record<string, BlockSpec> = {
   Dialog: { children: true, props: { title: required('shown'), description: optional('shown') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('shown'), defaults: optional('text'), defaultsQuery: optional('query') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown') } },
+  CreateCount: { children: false, props: { name: required('text'), label: required('shown'), max: required('integer'), numbered: optional('texts'), help: optional('shown') } },
+  Created: { children: true, props: { title: optional('shown') } },
   Section: { children: true, props: { title: required('shown'), help: optional('shown'), columns: optional('formColumns') } },
   Steps: { children: true, props: {} },
   Step: { children: true, props: { name: required('text'), label: required('shown') } },
