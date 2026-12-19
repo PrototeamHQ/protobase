@@ -45,6 +45,11 @@ export type CreateFormOptions = {
   defaults?: CreateDefaults
   /** How many records it makes at once, as a create page's `CreateCount` asks: `@form.<name>`, and the text fields that end in each one's number. */
   count?: { name: string; numbered: readonly string[] }
+  /**
+   * Posts the fields to this API function instead of creating the record, as a create page's `call` says, and hands
+   * `onAnswered` its answer with what it sent; a refusal shows under the fields it names, as a create's does.
+   */
+  call?: { function: string; onAnswered: (answer: unknown, sent: Record<string, unknown>) => void }
 }
 
 /** A record a create made: what the server answered, and the answers it was sent. */
@@ -71,7 +76,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -166,8 +171,13 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const send = (extra: Record<string, unknown>) =>
     feedback.run(async () => {
       const bodies = numberedBodies({ ...createBody(model, meta.resources, current), ...extra }, counted ? count : 1, counted?.numbered ?? [])
-      let made: MadeRecord[]
+      let made: MadeRecord[] = []
       try {
+        if (call) {
+          const answer = await resourceClient.invoke<unknown>(call.function, { method: 'POST', body: bodies[0]! })
+          call.onAnswered(answer, bodies[0]!)
+          return nothingSaved
+        }
         // Several are made in one transaction: all of them, or none
         made =
           bodies.length === 1
