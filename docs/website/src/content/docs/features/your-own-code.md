@@ -10,6 +10,7 @@ description: React components, field types, pages and handlers of your own, load
 - [Custom record cards](/reference/custom-components/#record-cards): Draw each card with your own component, with the built-in card as the fallback.
 - [Frame elements](/reference/frames/#declaring-one): A heavy visual of your own, such as a canvas or a remote console, built into a sandboxed page that gets its records, props and theme only from the app and asks it to run actions and follow links.
 - [Frame list displays and editors](/reference/frames/#a-list-display): Draw a list, edit a field or open a file with a frame element, the list page and the form keeping the data.
+- [Frame links and activity](/reference/frames/#links-and-activity): A frame's links are real links to the app's addresses, which the browser previews, copies and opens in a new tab, and it hears which records of live resources change, through the app.
 - [Frames in doctor](/reference/frames/#declaring-one): `protobase doctor` lists every frame element and what it may ask the app for.
 - [Custom field types](/reference/plugins/#field-types): Register how a kind of value is shown and edited, and pick it per field in a view.
 - [Custom create pages](/reference/custom-components/#create-pages): Replace a resource's create form with your own page, such as a booking flow.

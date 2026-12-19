@@ -1,8 +1,9 @@
 import { applyTheme } from './apply-theme'
 import { reportHeight } from './auto-height'
 import { handshake } from './connect'
+import { followLinks } from './follow-links'
 import { pendingAnswers } from './pending'
-import { envelope, isProtocolMessage, type FrameContext, type FrameDestination, type FrameForm, type FrameInit, type FrameReads, type FrameRequest, type FrameSize, type FrameTheme, type HostMessage } from './protocol'
+import { envelope, isProtocolMessage, type FrameChange, type FrameContext, type FrameDestination, type FrameForm, type FrameInit, type FrameReads, type FrameRequest, type FrameSize, type FrameTheme, type HostMessage } from './protocol'
 
 /** How an action the frame asked for went: `problem` says why it did not run or failed. */
 export type ActionOutcome = { ok: boolean; problem?: string }
@@ -13,6 +14,7 @@ type Listeners = {
   theme: (theme: FrameTheme) => void
   size: (size: FrameSize) => void
   form: (form: FrameForm) => void
+  changes: (changes: FrameChange[]) => void
   error: (code: string, about?: string) => void
 }
 
@@ -37,6 +39,12 @@ export type FrameClient = {
    * as its button would: asking the person first when it has a confirm, inputs or a dialog.
    */
   runAction: (name: string, on?: { read?: string; key?: string }) => Promise<ActionOutcome>
+  /**
+   * Asks the host for the real addresses of places to link to, in order: an address of the app, or a web or mail link;
+   * `undefined` for one the app cannot follow. Put each on an `<a href>`: a click on it goes there through the host, in
+   * place or, for a middle or modified click, in a new tab, and the browser previews, copies and opens it as any link.
+   */
+  links: (destinations: FrameDestination[]) => Promise<(string | undefined)[]>
   /** Asks the host to go to an address of the app, or a URL, in a new tab when `newTab`. */
   navigate: (destination: FrameDestination, options?: { newTab?: boolean }) => void
   /** Takes the keyboard, as an editor surface does, or gives it back. */
@@ -59,7 +67,11 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
   const emit = <K extends keyof Listeners>(event: K, ...args: Parameters<Listeners[K]>) => listeners.get(event)?.forEach((listener) => listener(...args))
   const actions = pendingAnswers<ActionOutcome>()
   const tickets = pendingAnswers<{ ok: boolean; ticket?: string; problem?: string }>()
+  const links = pendingAnswers<(string | null)[]>()
   const send = (request: FrameRequest) => port.postMessage(envelope(request))
+  const navigate = (destination: FrameDestination, newTab: boolean) => send({ kind: 'navigate', newTab, ...destination })
+  // The places the host built a link to, by the address it built
+  const linked = new Map<string, FrameDestination>()
 
   port.onmessage = (event: MessageEvent) => {
     if (!isProtocolMessage(event.data)) return
@@ -90,6 +102,10 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
         return actions.settle(message.id, { ok: message.ok, ...(message.problem !== undefined && { problem: message.problem }) })
       case 'ticket.done':
         return tickets.settle(message.id, message)
+      case 'links.done':
+        return links.settle(message.id, message.hrefs)
+      case 'changes':
+        return emit('changes', message.changes)
       case 'error':
         return emit('error', message.code, message.about)
       default:
@@ -98,6 +114,7 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
   }
   applyTheme(state.theme)
   reportHeight((height) => send({ kind: 'height', height }))
+  followLinks(linked, navigate)
 
   return {
     props: state.props,
@@ -132,7 +149,18 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
       send({ kind: 'action.run', id, name, ...on })
       return actions.wait(id)
     },
-    navigate: (destination, options = {}) => send({ kind: 'navigate', newTab: options.newTab ?? false, ...destination }),
+    links: async (destinations) => {
+      const id = links.id()
+      send({ kind: 'links', id, destinations })
+      const hrefs = await links.wait(id)
+      return destinations.map((destination, index) => {
+        const href = hrefs[index]
+        if (typeof href !== 'string') return
+        linked.set(href, destination)
+        return href
+      })
+    },
+    navigate: (destination, options = {}) => navigate(destination, options.newTab ?? false),
     focus: (take) => send({ kind: 'focus', take }),
     ticket: async (fn, body) => {
       const id = tickets.id()

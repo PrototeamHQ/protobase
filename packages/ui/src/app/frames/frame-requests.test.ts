@@ -9,6 +9,7 @@ const handlers = (over: Partial<FrameHandlers> = {}): FrameHandlers => ({
   height: vi.fn(),
   action: vi.fn(async () => ({ ok: true })),
   navigate: vi.fn(() => true),
+  href: vi.fn((destination) => ('href' in destination ? destination.href : undefined)),
   focus: vi.fn(),
   ticket: vi.fn(async () => 't-1'),
   ...over,
@@ -59,5 +60,11 @@ describe('handleFrameRequest', () => {
     const sent: HostSend[] = []
     handleFrameRequest({ kind: 'navigate', newTab: false, href: 'javascript:alert(1)' }, spec, handlers({ navigate: () => false }), (message) => sent.push(message))
     expect(sent).toEqual([{ kind: 'error', code: 'bad-destination' }])
+  })
+
+  it('answers the addresses of the links a frame asks for, in order, and none for one the app cannot follow', () => {
+    const sent: HostSend[] = []
+    handleFrameRequest({ kind: 'links', id: 'r1', destinations: [{ href: 'https://example.com' }, { to: { kind: 'record' } }] }, spec, handlers(), (message) => sent.push(message))
+    expect(sent).toEqual([{ kind: 'links.done', id: 'r1', hrefs: ['https://example.com', null] }])
   })
 })

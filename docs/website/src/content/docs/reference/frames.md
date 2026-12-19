@@ -29,12 +29,13 @@ export const OrderSpread = frame<{ label: string }>('OrderSpread', {
 | `actions` | Named actions of the view it may ask the app to run. |
 | `tickets` | API functions it may ask the app to call for a ticket. |
 | `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a ticket. |
+| `changes` | `.live()` resources whose changes it hears as they happen: which record changed and how, never its values. |
 | `sandbox` | `allow-pointer-lock` or `allow-downloads`, besides scripts. |
 | `height` | `min` pixels (240 by default) and `max` pixels or a share of the window, such as `'80vh'`. The app sizes the frame to its page within them, so the app's page scrolls. |
 | `phone` | `frame` or `fallback`: what a phone draws. `fallback` by default for a frame that edits a field. |
 | `fallback` | Elements drawn where the frame does not run: on phones when `phone` says so, while it sleeps, when it fails to start in 10 seconds, and in the page's [text form](/reference/layouts/#text-form). |
 
-The server checks a frame where it starts: an action no resource it can act on has, or a ticket or socket function the app does not have, stops it. A caller who cannot read one of its reads, or a field they name, sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
+The server checks a frame where it starts: an action no resource it can act on has, a ticket or socket function the app does not have, or a `changes` resource that is not live, stops it. A caller who cannot read one of its reads, or a field they name, sees its fallback's place left out, as any block. `protobase doctor` lists every frame and what it may ask for.
 
 ## The frame's code
 
@@ -55,14 +56,29 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | `context` | What it sits in: `resource` and `record` (`{ key, record }`), a list display's `list` (`{ rows, total }`), or a viewer's `file` (`{ name, type, content }`, a Blob). |
 | `reads` | The rows of each declared read, by name. |
 | `theme`, `size` | Light or dark with the app's colour, font and radius tokens, which `connect` also sets on the page's root; its width and whether it is a phone's. |
-| `on(event, listener)` | Hears `context`, `reads`, `theme`, `size`, `form` and `error` as they change; the rows of a read follow its live updates. |
+| `on(event, listener)` | Hears `context`, `reads`, `theme`, `size`, `form`, `changes` and `error` as they change; the rows of a read follow its live updates. |
 | `runAction(name, { read, key })` | Runs a declared action, as its button would, asking first when it has a confirm, inputs or a dialog: on the record around it, or on the row `key` of the read `read` or of the list. Resolves `{ ok, problem }`. |
 | `navigate(destination, { newTab })` | Goes to an address of the app (`{ to }`), which the app checks, or to a web or mail link (`{ href }`). |
+| `links(destinations)` | The real addresses of places to link to, in order, for `<a href>`s: see [links and activity](#links-and-activity). |
 | `focus(take)` | Takes the keyboard, or gives it back. |
 | `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket from a declared function, and opens a declared function's socket with it as the URL's `ticket`. |
 | `form`, `setValue`, `setValidity` | In a [field's editor](#a-field-or-a-file): the value, whether it is read-only, refused or changed, and setting it and saying whether it can be saved. |
 
 It reports its page's height to the app by itself. The protocol is version 1: the app answers the frame's first `ready` with `init` and a MessagePort, and both talk only over that port; each side drops a message whose version or kind it does not know.
+
+## Links and activity
+
+A frame links to a place as any page does, with an `<a href>`: `links` asks the app for the address of each place, an address of the app (`{ to }`) or a web or mail link (`{ href }`), and gives `undefined` for one the app cannot follow. A click on a link with one of those addresses goes there through the app, in place, or in a new tab for a middle or modified click; the browser shows the address as the link's preview, and copies it and opens it in a new tab from its menu.
+
+```ts
+const [task] = await frame.links([{ to: { kind: 'record', resource: 'tasks', key } }])
+const open = document.createElement('a')
+open.textContent = 'Open the task'
+if (task) open.href = task
+panel.append(open)
+```
+
+A frame that shows activity names the live resources it follows in `changes`, and hears each change of their records as the page does, without its values: `frame.on('changes', (changes) => pulse(changes))`, each change a `{ resource, key, operation }`. It hears only the resources the person can read, and nothing while it sleeps. Its reads follow their live updates without it.
 
 ## Isolation
 
@@ -81,5 +97,3 @@ A frame runs while it is near the screen, and a page runs at most four at once, 
 ## A field or a file
 
 `r.body.frame(<OutlineEditor />)` edits a field on forms with a frame declared with `needs: 'form'`: the frame gets the value and sets it, and the form keeps the draft, Save and Discard; a value the form changes itself reaches the frame as a reset. Elsewhere the field shows as it would without it. `r.report.frame(<ReportViewer />)` on a file field opens its file in a frame declared with `needs: 'file'`, which gets the file's content. A frame in these slots declares no reads. <gap>Save cannot wait for a frame editor's validity because a form check a field editor reports is not implemented; the frame's message shows under it.</gap>
-
-<gap>A frame cannot show the app's link preview for a place it links to because links the host draws for a frame are not implemented.</gap>

@@ -20,18 +20,20 @@ const targetResources = (node: LayoutNode & { frame: FrameSpec }, around: string
 ]
 
 /**
- * What a frame element names that the app does not have: an action no resource it can run on has, or a ticket or
- * socket function the app does not have. `around` is the resource of the record or list its slot gives it.
+ * What a frame element names that the app does not have: an action no resource it can run on has, a ticket or
+ * socket function the app does not have, or a resource whose changes it hears that is not live. `around` is the resource of the record or list its slot gives it.
  */
 export const frameSpecProblems = (node: LayoutNode & { frame: FrameSpec }, around: string | undefined, { models, actions, functions }: FrameCheckInput): string[] => {
   const targets = targetResources(node, around).filter((resource) => models[resource])
   const unknownActions = (node.frame.actions ?? []).filter((name) => !targets.some((resource) => actions(resource).has(name)))
   const unknownTickets = functions ? (node.frame.tickets ?? []).filter((name) => !functions.has(name)) : []
   const unknownSockets = functions ? (node.frame.sockets ?? []).filter((name) => !functions.has(name)) : []
+  const unheard = (node.frame.changes ?? []).filter((name) => !models[name]?.live)
   return [
     ...unknownActions.map((name) => `frame action "${name}" is no action of ${targets.length > 0 ? targets.join(' or ') : 'a record it can act on: it has no record around it and no reads'}`),
     ...unknownTickets.map((name) => `frame ticket "${name}" is no API function of the app`),
     ...unknownSockets.map((name) => `frame socket "${name}" is no API function of the app`),
+    ...unheard.map((name) => `frame changes "${name}" is no live resource of the app: only a .live() resource's changes reach the page`),
   ]
 }
 

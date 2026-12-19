@@ -18,14 +18,14 @@ const frameSlots = (view: ViewModel): FrameSlot[] => [
  * field's value, a file field's file), one that declares reads of its own, which a slot's frame gets none of, an
  * action the view's resource does not have, or a file frame on a field that holds no file.
  */
-export const viewFrameErrors = (view: ViewModel, model: ResourceModel, actions: (resource: string) => ReadonlySet<string>, functions: ReadonlySet<string> | undefined): string[] =>
+export const viewFrameErrors = (view: ViewModel, models: Record<string, ResourceModel>, actions: (resource: string) => ReadonlySet<string>, functions: ReadonlySet<string> | undefined): string[] =>
   frameSlots(view).flatMap(({ element, needs, where, field: name }) => {
     const node = element as unknown as LayoutNode
     if (!isFrameNode(node) || node.frame.needs !== needs) return [`${where}: <${element.type}> is no frame of a ${needs}`]
     if ((node.frame.reads ?? []).length > 0) return [`${where}: <${element.type}> declares reads, which a frame of a ${needs} does not get; it draws what its slot gives it`]
-    const field = name === undefined ? undefined : model.fields[name]
+    const field = name === undefined ? undefined : models[view.resource]?.fields[name]
     if (needs === 'file' && field && field.type !== 'file') return [`${where}: <${element.type}> opens a file, but the field is ${field.type}`]
-    return frameSpecProblems(node, view.resource, { models: { [model.name]: model }, actions, ...(functions && { functions }) }).map((problem) => `${where}: ${problem}`)
+    return frameSpecProblems(node, view.resource, { models, actions, ...(functions && { functions }) }).map((problem) => `${where}: ${problem}`)
   })
 
 /**
@@ -34,8 +34,7 @@ export const viewFrameErrors = (view: ViewModel, model: ResourceModel, actions: 
  */
 export const checkFrames = (config: { views: ViewModel[]; pages: unknown; dialogs: unknown }, input: { models: Record<string, ResourceModel>; actions: (resource: string) => ReadonlySet<string>; functions?: ReadonlySet<string> }) => {
   const slots = config.views.flatMap((view) => {
-    const model = input.models[view.resource]
-    return model ? viewFrameErrors(view, model, input.actions, input.functions).map((problem) => `View "${view.resource}": ${problem}`) : []
+    return input.models[view.resource] ? viewFrameErrors(view, input.models, input.actions, input.functions).map((problem) => `View "${view.resource}": ${problem}`) : []
   })
   const problems = [...slots, ...frameConflicts(framesIn(config))]
   if (problems.length > 0) throw new Error(`The frame elements do not fit:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)

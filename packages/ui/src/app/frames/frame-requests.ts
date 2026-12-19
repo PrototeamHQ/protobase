@@ -1,5 +1,5 @@
 import type { FrameSpec } from '@protobase/layout'
-import type { FrameRequest } from '@protobase/frame/protocol'
+import type { FrameDestination, FrameRequest } from '@protobase/frame/protocol'
 import type { HostSend } from './frame-session'
 
 /** How an action a frame asked for went. */
@@ -15,6 +15,8 @@ export type FrameHandlers = {
   action: (request: FrameActionRequest) => Promise<FrameActionOutcome>
   /** Follows a destination; false when it cannot be followed. */
   navigate: (request: Extract<FrameRequest, { kind: 'navigate' }>) => boolean
+  /** The address the page shows for a destination, as its link would, or `undefined` when it cannot be followed. */
+  href: (destination: FrameDestination) => string | undefined
   focus: (take: boolean) => void
   ticket: (fn: string, body: Record<string, unknown> | undefined) => Promise<string>
 }
@@ -47,6 +49,8 @@ export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handl
     case 'navigate':
       if (!handlers.navigate(request)) send({ kind: 'error', code: 'bad-destination' })
       return
+    case 'links':
+      return send({ kind: 'links.done', id: request.id, hrefs: request.destinations.map((destination) => handlers.href(destination) ?? null) })
     case 'focus':
       return handlers.focus(request.take)
     case 'ticket': {

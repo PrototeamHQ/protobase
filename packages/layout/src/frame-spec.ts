@@ -38,6 +38,8 @@ export type FrameSpec = {
   tickets?: string[]
   /** The API functions whose sockets it may connect to (`/api/functions/<name>`), with a ticket; none without them. */
   sockets?: string[]
+  /** The `.live()` resources whose changes the host passes on as they happen: which record changed and how, no values. */
+  changes?: string[]
   sandbox?: FrameSandboxFlag[]
   height: FrameHeight
   /** What a phone draws: the frame, laid out for a narrow screen, or its fallback. */
