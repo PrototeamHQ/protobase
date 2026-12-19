@@ -5,6 +5,8 @@ description: Buttons that change records, ask for input or run your own code, pe
 
 - [Record actions](/reference/ui-config/#actions-and-views-per-role): Buttons that update fields, delete, open a link, run an AI action or call your own code.
 - [Actions that create a record](/reference/ui-config/#actions-that-create-a-record): A button makes a record of another resource from the one it is on, such as an operation that starts a VM, with values from the record and its inputs, written by the server as the person through that resource's access rules.
+- [Actions that open what they create](/reference/ui-config/#actions-that-create-a-record): A create action can go to the record it made once made, such as the operation it started, to follow its progress.
+- [Updates that stamp the time](/reference/ui-config/#actions-that-ask-for-input): An update action can write the moment it runs, by the server's clock, such as when a host went into maintenance.
 - [Actions that ask for input](/reference/ui-config/#actions-that-ask-for-input): An action opens a dialog for text, numbers, dates, choices or records before it runs.
 - [Secret inputs](/reference/ui-config/#secret-inputs): An action can take a secret value, such as an API key, in a masked input that browsers and password managers do not offer to save, and the value is never sent back.
 - [Actions that send from someone's mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox): An action that sends from the person's own mailbox offers to connect it right in its dialog while none is linked or its link expired.
@@ -16,6 +18,8 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Actions in a list, as a step](/reference/layouts/#actions-in-a-list): A list's action can read as its label alone, title its dialog from the record the list sits on, and stay disabled with its reason when no record of the list can take it.
 - [Secrets in dialogs](/reference/dialogs/#secrets): A flow's dialog asks for a secret, such as an API key, masked and never saved, which only the function its button calls gets.
 - [Several lines in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a note of several lines, which the function it calls gets with its line breaks.
+- [Asking only when it decides](/reference/layouts/#named-actions): An action asks its question only on a record where a condition holds, such as the approval that starts what it approves.
+- [Notes that keep their draft](/reference/ui-config/#actions-that-ask-for-input): An action's text starts from a field of its record, such as the note saved last time, and keeps what is typed while its dialog is closed and opened again.
 - [Dates in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a date, typed as a date field takes it, starting from a date of the record or one a function answers.
 - [Choices from a function](/reference/dialogs/#choices-from-a-function): A dialog's choice lists what an API function answers, searched on the server as the person types.
 - [Step-up in flows](/reference/dialogs/#step-up): A flow whose function needs a recent strong sign-in asks the person to confirm it's them in its dialog, then calls it again.

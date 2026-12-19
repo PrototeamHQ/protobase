@@ -64,6 +64,9 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
     case 'FileInput':
     case 'Connect':
       return pushed(scope, { repeated: false, item: true, answer: true, block })
+    case 'ShownFile':
+      if (scope.list?.items !== false) return scope
+      return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: false, block: scope.list.block })
     case 'RecordRepeater':
       if (!scope.list) return scope
       return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: true, ...(scope.list.items && { item: true as const }), block: scope.list.block })

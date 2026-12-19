@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionInputErrors, shownInputs } from './action-inputs'
+import { actionInputErrors, inputs, shownInputs } from './action-inputs'
 import { actions } from './view-actions'
 
 const starts = [
@@ -8,6 +8,13 @@ const starts = [
 ]
 
 describe('action inputs', () => {
+  it('starts a text from a field or keeps its draft, and refuses both elsewhere', () => {
+    expect(inputs.text('note', { label: 'Note', from: 'verdict_note', draft: true })).toMatchObject({ kind: 'text', from: 'verdict_note', draft: true })
+    expect(actionInputErrors([inputs.text('note', { label: 'Note', from: 'verdict_note', default: 'x' })])).toEqual(['input "note": a text starts from "from" or its default, not both'])
+    expect(actionInputErrors([{ ...inputs.date('on', { label: 'On' }), draft: true }])).toEqual(['input "on": only a text keeps a draft'])
+    expect(actionInputErrors([{ ...inputs.date('on', { label: 'On' }), from: 'due' }])).toEqual(['input "on": only a checklist or a text takes "from"'])
+  })
+
   it('builds each kind of input, required unless optional, a boolean never', () => {
     const action = actions.create('createApp', {
       resource: 'notes',

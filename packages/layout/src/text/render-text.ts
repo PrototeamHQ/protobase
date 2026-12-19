@@ -9,6 +9,7 @@ import { selectOf } from '../select-blocks'
 import { childScope, pageScope, propScope } from '../walk'
 import { textForms } from './forms'
 import { itemRecord, listOf, referencedRecord } from './list-records'
+import { recordValue } from './record-value'
 import { blocks, escapeMarkdown } from './markdown'
 import { childrenText, type TextForm, type TextOptions } from './text-form'
 
@@ -59,6 +60,23 @@ const iterate = (children: Placed[], options: TextOptions, list: unknown[] | und
   return blocks(list.map((item) => blocks(partsOf(children, { ...options, record: itemRecord(item), fields: undefined }, false))))
 }
 
+// A ShownFile reads as each record of the list around it: its file's name, with its detail, over its children in it,
+// since a text shows every file at once; while the text does not have the list, its children once without a record
+const shownFiles = (node: LayoutNode, children: Placed[], options: TextOptions, list: unknown[] | undefined) => {
+  if (list === undefined) return blocks(partsOf(children, { ...options, record: undefined, fields: undefined }, false))
+  const { source, detail } = node.props
+  return blocks(
+    list.map((item) => {
+      const record = itemRecord(item)
+      const file = record?.[String(source)]
+      const name = typeof file === 'object' && file !== null && 'name' in file ? String(file.name) : ''
+      const shown = typeof detail === 'string' && record ? valueText(recordValue(record, detail)) : ''
+      const line = shown === '' ? name : `${name}: ${shown}`
+      return blocks([escapeMarkdown(line), ...partsOf(children, { ...options, record, fields: undefined }, false)])
+    }),
+  )
+}
+
 // A CardRow's records, when the caller read them: its children read once per record, a part each
 const cardsOf = (node: LayoutNode, options: TextOptions, at: string) => (!node.custom && node.type === 'CardRow' ? options.records?.(node, options.record, at) : undefined)
 
@@ -95,6 +113,7 @@ const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | 
     return (Array.isArray(formatted) ? formatted : [formatted]).map(plain).join('')
   }
   if (!node.custom && node.type === 'RecordRepeater') return iterate(placed(node.children, at, 'children'), options, around).trim()
+  if (!node.custom && node.type === 'ShownFile') return shownFiles(node, placed(node.children, at, 'children'), options, around).trim()
   // A list context puts its list around its children; other elements pass on the one around them
   const listed = listOf(node, options, at)
   const list = listed ?? (childScope(node, pageScope).stack.length > 0 ? undefined : around)

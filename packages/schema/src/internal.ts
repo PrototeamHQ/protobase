@@ -25,7 +25,7 @@ export { inRange, pluginProblem, type PluginHost, type PluginRequirement } from 
 export { missingCapabilities, type PluginCapabilities } from './plugin-capabilities'
 export { redactSecrets } from './redact-secrets'
 export { firstPartyCodeKey } from './first-party-code'
-export { updateSetErrors, updateValues } from './update-set'
+export { isNowValue, nowFields, nowValue, updateSetErrors, updateValues } from './update-set'
 export { createValueErrors, createValueFields } from './create-values'
 export { bodyPaths, flowBody, flowStepErrors, goTarget, goText, stepPaths } from './flow-steps'
 export { actionConditionError, actions as viewActions, type ViewActions } from './view-actions'

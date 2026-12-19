@@ -2549,6 +2549,14 @@
     "tools": "Paginagereedschap",
     "more": "Meer"
   },
+  "shown-file": {
+    "previous": "Vorig bestand",
+    "next": "Volgend bestand",
+    "position": "{index} van {count}",
+    "item": "{index} · {name}",
+    "itemWith": "{index} · {name} · {detail}",
+    "moved": "{action}: {done}. Nu {next}, {index} van {count}."
+  },
   "search-picker": {
     "search": "Zoeken",
     "nothing": "Niets gevonden voor \"{query}\"."

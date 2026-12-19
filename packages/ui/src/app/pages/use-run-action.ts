@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { ApiError } from '@protobase/client'
-import type { ActionModel } from '@protobase/schema'
+import type { ActionModel, AppAddress } from '@protobase/schema'
 import { actionApplies, actionFor, scopeValue } from '@protobase/layout'
-import { fillAddress, flowBody, linkTarget, updateValues } from '@protobase/schema/internal'
+import { fillAddress, flowBody, linkTarget } from '@protobase/schema/internal'
 import { useClient, useResourceClient } from '../../data/api-provider'
 import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
@@ -17,6 +17,7 @@ import { runEach, type EachVerdict } from './run-each'
 import { answersFor } from './action-inputs/checklist-boxes'
 import { maskSecrets, secretAnswers } from './action-inputs/secret-mask'
 import { useRecordTitle } from '../titles/record-titles'
+import { recordKey } from '../../live/model-helpers'
 import { useRefreshResource } from './use-layout-data'
 import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
@@ -103,27 +104,33 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return reached
   }
 
-  // Runs the action on `on`, without telling the user how it went.
-  const execute = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
+  // Runs the action on `on`, without telling the user how it went; resolves to the record a create action made, when it opens it.
+  const execute = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>): Promise<AppAddress | undefined> => {
     const { run } = action
     if (run?.kind === 'link') {
       if ('to' in run) go(fillAddress(run.to, on?.record))
       else openLink(linkTarget(run.href, on?.record))
       return
     }
-    if (run?.kind === 'update') await client.update(resource, on!.key, updateValues(run.values as Record<string, unknown>, values ?? {}), on!.etag ?? '*')
+    if (run?.kind === 'update') await client.updateFrom(resource, on!.key, action.name, values ?? {}, on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
-    else if (run?.kind === 'create') await client.createFrom(resource, on!.key, action.name, values)
+    else if (run?.kind === 'create') {
+      const created = await client.createFrom(resource, on!.key, action.name, values)
+      const model = resources[run.resource]
+      if (run.open && model) return { kind: 'record', resource: run.resource, key: recordKey(model, created.record) } satisfies AppAddress
+    }
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
     else if (run?.kind === 'flow') await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true)
   }
 
+  // A create action that opens what it made goes there once the toast says it is done.
   const perform = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
-    await execute(action, on, values)
+    const made = await execute(action, on, values)
     if (action.run?.kind === 'link') return
     await refresh()
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
+    if (made) go(made)
   }
 
   // A failure for want of a mailbox offers to connect one.
@@ -198,7 +205,9 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     setRunning(action.name)
     const answers = (on: LayoutRecord) => (values ? answersFor(action.inputs ?? [], values, on.record) : undefined)
     const refusal = (error: unknown) => error instanceof ApiError && error.status === 403
-    const outcome = await runEach(records, (on) => verdictOn(action, on), (on) => execute(action, on, answers(on)), refusal)
+    const outcome = await runEach(records, (on) => verdictOn(action, on), async (on) => {
+      await execute(action, on, answers(on))
+    }, refusal)
     setRunning(undefined)
     await refresh()
     const refused = outcome.refused.map((on) => quoted(titleOf(on.model, views[resource], on.record, on.key)))

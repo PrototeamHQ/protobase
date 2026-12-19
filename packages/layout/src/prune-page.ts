@@ -27,6 +27,7 @@ import { pruneFrame } from './prune-frame'
 import { functionChoicesOf, treeScope } from './form-inputs'
 import { innermost, label, mapTree, type Scope } from './walk'
 import type { ReadPlan } from './read-plan'
+import { pruneShownFile } from './shown-file'
 
 export type CallerAccess = {
   /** The resources the caller can do anything with, as restricted models: hidden fields absent, `readOnly` unless writable. */
@@ -208,6 +209,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const names = scope.root === undefined ? [] : (node.props.names as string[]).filter((name) => access.actions(scope.root!).has(name))
       return names.length > 0 ? { ...node, props: { ...node.props, names } } : null
     }
+    // It shows a record of the list around it
+    case 'ShownFile':
+      return pruneShownFile(node, scope.list?.resource === undefined ? undefined : models[scope.list.resource])
     // A picker shows names the caller may read and links where they may go; a detail they cannot read goes
     case 'SearchPicker': {
       if (!model || !Object.hasOwn(model.fields, String(node.props.label))) return null

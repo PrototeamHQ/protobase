@@ -172,8 +172,23 @@ const sectionFields = (model: ResourceModel, writeOnly: ReadonlySet<string>) =>
 const readableLinkText = (model: ResourceModel, { linkText, ...hints }: FieldViewModel): FieldViewModel =>
   linkText === undefined || textPlaceholders(linkText).some((name) => !Object.hasOwn(model.fields, name)) ? hints : { ...hints, linkText }
 
-const fieldHints = (model: ResourceModel, writeOnly: ReadonlySet<string>) =>
-  s.map<Record<string, FieldViewModel>>((hints) => Object.fromEntries(Object.entries(hints).filter(([name]) => formFields(model, writeOnly)(name)).map(([name, hint]) => [name, readableLinkText(model, hint)])))
+// A relation's choices show in their detail line only the fields the caller may read of the records offered, and none when they may read none
+const readableDetail = (model: ResourceModel, models: Record<string, ResourceModel>, name: string, { choices, ...hints }: FieldViewModel): FieldViewModel => {
+  if (choices?.detail === undefined) return { ...hints, ...(choices && { choices }) }
+  const { detail, ...rest } = choices
+  const target = models[model.fields[name]?.relation?.resource ?? '']
+  const readable = detail.filter((shown) => target !== undefined && Object.hasOwn(target.fields, shown))
+  return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }) } }
+}
+
+const fieldHints = (model: ResourceModel, models: Record<string, ResourceModel>, writeOnly: ReadonlySet<string>) =>
+  s.map<Record<string, FieldViewModel>>((hints) =>
+    Object.fromEntries(
+      Object.entries(hints)
+        .filter(([name]) => formFields(model, writeOnly)(name))
+        .map(([name, hint]) => [name, readableDetail(model, models, name, readableLinkText(model, hint))]),
+    ),
+  )
 
 // A composer creates its messages, so it needs the caller to create them with both its fields, not only update them.
 // Startup checked its fields against the full models; the caller need not read them, as a write-only text is still sent.
@@ -270,6 +285,8 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
       label: s.data,
       icon: s.data,
       confirm: s.data,
+      // One the caller cannot read the fields of goes, so its question is always asked
+      confirmWhen: actionWhenShape(model),
       bulk: s.data,
       when: actionWhenShape(model),
       otherwise: s.data,
@@ -330,7 +347,7 @@ const viewShape = (
     names: s.data,
     icon: s.data,
     help: s.data,
-    fields: fieldHints(model, writeOnly),
+    fields: fieldHints(model, models, writeOnly),
     list: listShape(resource, model, models, prompted),
     filters: s.list(widgetShape),
     layout: s.list(layoutShape(resource, model, models, writeOnly, creatable)),

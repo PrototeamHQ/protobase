@@ -4,7 +4,8 @@ import { Input } from '../../primitives/input'
 import { text as appText } from '../messages'
 
 /** One choice in a picker's list: what it stores and what it reads as. */
-export type PickerOption = { key: string; label: string }
+/** `detail` is a line under the option's label, such as a record's kind and address; none when it is empty. */
+export type PickerOption = { key: string; label: string; detail?: string }
 
 /** What the box holds while it is open, and whether it is: its owner reads the options for them. */
 export type PickerSearch = { text: string; setText: (text: string) => void; open: boolean; setOpen: (open: boolean) => void }
@@ -138,11 +139,12 @@ export const PickerCombobox = ({ search, options, chosen, several, closedText, p
               id={optionId(index)}
               role="option"
               aria-selected={index === active}
-              className={cn('cursor-pointer truncate px-3 py-1.5', index === active && 'bg-muted', chosen.includes(option.key) && 'font-medium')}
+              className={cn('cursor-pointer px-3 py-1.5', index === active && 'bg-muted', chosen.includes(option.key) && 'font-medium')}
               onMouseMove={() => index !== active && setActive(index)}
               onClick={() => choose(option)}
             >
-              {option.label}
+              <span className="block truncate">{option.label}</span>
+              {option.detail && <span className="block truncate text-xs leading-snug text-muted-foreground">{option.detail}</span>}
             </li>
           ))}
           {more && <li ref={setSentinel} aria-hidden className="h-px" />}

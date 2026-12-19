@@ -14,6 +14,7 @@ import { SecretInput } from './secret-input'
 import { maskedFailure, maskedMessages, secretAnswers } from './secret-mask'
 import { answeredValues, inputField, inputHints, refusedAnswers, startingAnswers } from './input-answers'
 import { inputErrors } from './input-errors'
+import { clearDrafts, keepDraft, withDrafts } from './input-drafts'
 import { text } from '../messages'
 
 type InputEditorProps = { input: ActionInputModel; held: unknown; invalid: boolean; onChange: (value: unknown) => void; boxes: string[] }
@@ -47,14 +48,16 @@ type ActionInputsDialogProps = {
   records?: Array<Record<string, unknown>>
   /** The titles of the records, named above the inputs when it runs on several. */
   names?: string[]
+  /** What its inputs' drafts are kept under, such as the action and its record; none are kept without it. */
+  draftKey?: string
   onCancel: () => void
   /** Runs the action with the answers; a failure it throws keeps the dialog open, its messages under their inputs. */
   onSubmit: (values: Record<string, unknown>) => Promise<void>
 }
 
 /** The dialog an action with inputs opens: the inputs that show, edited as on the create form, and the action's button. */
-export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], onCancel, onSubmit }: ActionInputsDialogProps) => {
-  const [draft, setDraft] = useState<Draft>(() => startingAnswers(action.inputs))
+export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], draftKey, onCancel, onSubmit }: ActionInputsDialogProps) => {
+  const [draft, setDraft] = useState<Draft>(() => withDrafts(startingAnswers(action.inputs, records), action.inputs, draftKey))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
@@ -71,16 +74,20 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
     setRunning(true)
     // A handler that echoes a secret answer in its failure has it masked before the dialog draws it.
     const secrets = secretAnswers(action.inputs, values)
-    await onSubmit(values).catch((error: unknown) => {
-      setErrors(maskedMessages(inputErrors(error, action.inputs), secrets))
-      setFailure(maskedFailure(error, secrets))
-    })
+    await onSubmit(values).then(
+      () => clearDrafts(action.inputs, draftKey),
+      (error: unknown) => {
+        setErrors(maskedMessages(inputErrors(error, action.inputs), secrets))
+        setFailure(maskedFailure(error, secrets))
+      },
+    )
     setRunning(false)
   }
 
   const change = (name: string, value: unknown) => {
     setErrors(({ [name]: _, ...rest }) => rest)
     setDraft((current) => ({ ...current, [name]: value }))
+    keepDraft(action.inputs, draftKey, name, value)
   }
 
   return (

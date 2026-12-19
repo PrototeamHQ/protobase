@@ -29,6 +29,7 @@ import { frameTreeProblems } from './check-frame'
 import { isFrameNode } from './frame-node'
 import { revealProblems } from './check-reveal'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
+import { shownFileProblems } from './shown-file'
 
 export type PageCheckInput = {
   models: Record<string, ResourceModel>
@@ -197,6 +198,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (resource !== undefined && !actions(resource).has(String(node.props.name))) {
         problems.push(`no action "${node.props.name}" on ${resource}; declare it with view('${resource}').actions(...)`)
       }
+      break
+    case 'ShownFile':
+      problems.push(...shownFileProblems(node, scope, models))
       break
     case 'FocusActions':
     case 'SearchPicker':

@@ -12,6 +12,13 @@ describe('actionFor', () => {
     expect(actionFor(source, undefined)).toBeUndefined()
   })
 
+  it('asks its question only on a record where confirmWhen holds', () => {
+    const approve: ActionModel = { name: 'approve', label: 'Approve', bulk: false, confirm: 'Start it?', confirmWhen: 'starts', run: { kind: 'update', values: { verdict: 'approved' } } }
+    const { confirmWhen: _, confirm: __, ...plain } = approve
+    expect(actionFor(approve, { starts: true, verdict: null })).toEqual({ ...plain, confirm: 'Start it?' })
+    expect(actionFor(approve, { starts: false, verdict: null })).toEqual(plain)
+  })
+
   it('shows a link to a resource the record names only once the app has that resource', () => {
     const open: ActionModel = { name: 'open', label: 'Open table', bulk: false, run: { kind: 'link', to: { kind: 'list', resource: '{{name}}' } } }
     expect(actionFor(open, { name: 'notes' }, { notes: {} })).toBe(open)

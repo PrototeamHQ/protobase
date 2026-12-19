@@ -111,6 +111,7 @@ export {
   type FocusZone,
 } from './focus'
 export { SearchPicker, type SearchPickerProps } from './search-picker'
+export { ShownFile, type ShownFileProps } from './shown-file'
 export { InPlaceForm, type InPlaceFormProps } from './in-place-form'
 export { Call, type CallProps } from './call'
 export { Banner, noticeShown, type BannerProps, type BannerTone } from './banner'
