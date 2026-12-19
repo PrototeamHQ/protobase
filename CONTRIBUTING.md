@@ -77,4 +77,5 @@ A pull request runs the checks its changes reach, on GitHub's runners. A push to
 
 - A test that reads a file or starts a process by path needs a rule in `scripts/affected/rules.mjs`, or a change to that file skips it.
 - `CHECK_BASE=main bun run check` runs only what the branch's changes, uncommitted ones too, affect.
+- The unit tests run on Bun, as `bun run test` and CI run them, and stop at setup on Node, whose ICU data writes some dates differently (`test-support/bun-runtime.setup.ts`).
 - The release-speed report never holds up or fails a release.
