@@ -24,7 +24,7 @@ const url = testDatabaseUrl()
 const reachable = await databaseReachable(url)
 const maintenance = () => postgres(withDatabase(url, 'postgres'), { max: 1, onnotice: () => {} })
 // Every feature with tables of its own on, so every module is.
-const auth = { names: settingsStoreNames({ organizations: { enabled: true }, mcp: true, personalAccessTokens: { prefix: 'app_' }, personalMail: ['gmail'], signInDevices: true, analytics: { posthog: { key: 'phc_test', host: 'https://eu.i.posthog.com' } } }), organizationsOn: true, organizations: testOrganizations }
+const auth = { names: settingsStoreNames({ organizations: { enabled: true }, mcp: true, personalAccessTokens: { prefix: 'app_' }, personalMail: ['gmail'], signInDevices: true }), organizationsOn: true, organizations: testOrganizations }
 // The versions of the former chain, and every version this Protobase ships, which goes on past them.
 const former = Array.from({ length: 17 }, (_, at) => at + 1)
 const shipped = legacyVersions.map(({ version }) => version)
@@ -122,7 +122,7 @@ describe.skipIf(!reachable)('protobase migration baseline', () => {
     })
 
     const next = stepsText(await migrate(projectDir, dir))!
-    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences', '-- analytics_consent 1 analytics_consent'])
+    expect(next.match(/^-- \w+ \d+ \w+/gm)).toEqual(['-- auth 6 drop_version_record', '-- auth 7 token_revocations', '-- auth 7 token_revocations', '-- auth 8 organization_revocations', '-- auth 8 organization_revocations', '-- auth 9 session_sign_ins', '-- auth 10 revocation_transactions', '-- organizations 3 default_organization', '-- organizations 3 default_organization', '-- mcp 2 session_audiences'])
     await applyFramework(databaseUrl, projectDir, dir)
     expect(await steps(databaseUrl)).toEqual(everyStep)
     expect(await query(databaseUrl, "select to_regclass('auth.auth_migrations') is null as gone")).toEqual([{ gone: true }])

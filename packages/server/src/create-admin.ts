@@ -5,7 +5,7 @@ import type { JWTPayload } from 'jose'
 import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
-import { guestCallsPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
+import { consentPath, guestCallsPath, strongSignInPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
 import { aiModel } from './ai/ai-model'
 import { hasAiActions, hasAiFields } from './ai/ai-fields'
 import { fillHook } from './ai/fill-hook'
@@ -111,6 +111,9 @@ import { pushJob } from './notifications/push-job'
 import { onDoNotDisturb } from './status/do-not-disturb'
 import { checkStatusAuth, statusNames, type StatusOptions } from './status/options'
 import { statusRoutes } from './status/routes'
+import { strongSignInRoutes } from './strong-sign-in-route'
+import { consentCaller, consentRoutes, type ConsentSource } from './consent/consent-routes'
+import { remoteConsent } from './consent/remote-consent'
 import { appRelaySettings } from './relay/relay-switch'
 import { appRelayChannels } from './relay/realtime-channels'
 import { idleRelayJobs } from './relay/relay-jobs'
@@ -698,6 +701,13 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
   if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables))))
+  // When the caller's own sign-in last proved a passkey or a second step, which a page's StepUp asks for
+  if (auth) app.route(strongSignInPath(systemPath), guarded((routes) => void routes.route('/', strongSignInRoutes())))
+  // People's consent choices: kept in the app's own records, or read from the platform's consent provider
+  const consentSource: ConsentSource | undefined = auth?.consentRecords
+    ? { kind: 'records', db, settings: auth.consentRecords, limiter: deps.limiter, userIdOf: auth.userIdOf }
+    : auth?.analytics?.provider && { kind: 'provider', read: remoteConsent(auth.analytics.provider) }
+  if (consentSource) app.route(consentPath(systemPath), guarded((routes) => void routes.route('/', consentRoutes(consentSource)), consentCaller(authenticate)))
   if (deps.calls) app.route(ringsPath(systemPath), guarded((routes) => void routes.route('/', ringRoutes(deps.calls!))))
   // The guests' lobby and call socket, which take only guests' tokens; with organizations, the admin's switch for them.
   if (deps.calls && auth) {

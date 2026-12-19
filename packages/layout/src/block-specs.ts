@@ -171,6 +171,7 @@ const specs: Record<string, BlockSpec> = {
   LinkedRecord: { children: true, reads: { resource: 'reference' }, props: { source: required('text'), reference: required('text'), link: optional('referenceLink'), empty: optional('shown') } },
   Show: { children: true, props: { when: required('text'), fallback: optional('content') } },
   Refresh: { children: true, props: { every: required('integer'), when: optional('text') } },
+  StepUp: { children: true, props: { minutes: optional('integer') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
   Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant') } },

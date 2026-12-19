@@ -530,6 +530,23 @@ A secret of the record around it behind a button, such as an app's API key or se
 
 The server stops at startup on a `field` that is not sensitive, since the record holds its value: show that with a [`Field`](#field). A reader who cannot read the field gets the page without the block; a computed reveal's own `read` rule refuses the press of one it leaves out. On a phone, Copy and Hide sit under the secret. In the [text form](/reference/layouts/#text-form) it reads as its label alone: a text never holds the secret.
 
+### StepUp
+
+What it holds, usable only once the person confirmed it's them in the last `minutes` (15 by default), such as the buttons that change their passkeys and two-step sign-in on a security tab. Until then it asks for that above what it holds, which shows but takes no press or typing: with a passkey, the code from their authenticator app, or an emailed code, whichever their account has, as a flow's [step-up](/reference/dialogs/#step-up) does. Once they confirm, a line says for how long what follows works, and when that runs out it asks again, with no reload. It reads when their own sign-in last proved a passkey or a second step from `GET /api/strong-sign-in`, `{ at }`, which staff signed in as them never have.
+
+| Prop | |
+| --- | --- |
+| `minutes` | How recent the confirmation must be, at most 1440; default 15. |
+
+```tsx
+<StepUp minutes={15}>
+  <Passkeys />
+  <TwoFactor />
+</StepUp>
+```
+
+It guards nothing on the server: what its actions call must ask for a recent strong sign-in itself, as a function's [`strongSignIn`](/guides/api-functions/#recent-strong-sign-in) does, so a request that skips the page is refused too. On a phone the confirmation sits above what it holds, across the width. In the [text form](/reference/layouts/#text-form) it reads as a line that asks to confirm first, then what it holds.
+
 ### Image
 
 A fixed picture at `src`, or one an [API function](/guides/api-functions/) draws.

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { AnalyticsConsent } from '@protobase/server'
+import type { UserConsent } from '@protobase/server'
 import { consentCommand } from './consent'
 
 const recorder = () => {
-  const calls: AnalyticsConsent[] = []
-  const set = async (consent: AnalyticsConsent) => {
+  const calls: UserConsent[] = []
+  const set = async (consent: UserConsent) => {
     calls.push(consent)
     return { email: consent.email, given: consent.given, at: (consent.at ?? new Date('2026-12-01T09:30:00Z')).toISOString(), source: consent.source }
   }

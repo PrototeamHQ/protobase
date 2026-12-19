@@ -730,7 +730,9 @@
     "codeSent": "We emailed you a code. It works for {minutes} minutes.",
     "emailedCode": "Code from the email",
     "emailNewCode": "Email a new code",
-    "nothingToConfirmWith": "Add a passkey or an authenticator app on your account page first."
+    "nothingToConfirmWith": "Add a passkey or an authenticator app on your account page first.",
+    "confirmWhyFollowing": "What follows needs you to confirm it's you in the last {minutes} minutes.",
+    "confirmedFor": "You confirmed it's you: what follows works for up to {minutes} minutes after."
   },
   "app/conversation": {
     "couldNotLoad": "Could not load the messages",
