@@ -100,13 +100,20 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
     })
   }
 
+  // The record changed since the user saw it: what changed, to review or delete anyway
+  const stale = async (target: DeleteTarget) => {
+    const fresh = (await client.get(model.name, target.key)).record
+    setFlow({ kind: 'conflict', target, fresh, changes: diffRecords(model, view, target.snapshot, fresh) })
+  }
+
+  // Records foreign keys can keep from being deleted are deleted with the records pointing at them
+  const withTree = !model.softDelete && deleteBlockers?.[model.name] !== undefined
+
   const attempt = async (target: DeleteTarget, etag: string | undefined) => {
     setBusy(true)
     try {
-      const stale = await remove(target, etag)
-      if (!stale) return succeeded(target)
-      const fresh = (await client.get(model.name, target.key)).record
-      setFlow({ kind: 'conflict', target, fresh, changes: diffRecords(model, view, target.snapshot, fresh) })
+      if (!(await remove(target, etag))) return succeeded(target)
+      await stale(target)
     } catch (error) {
       if (!isApiError(error)) throw error
       setFlow(undefined)
@@ -167,6 +174,8 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
           recordKey={flow.target.key}
           title={flow.target.title}
           noun={noun}
+          etag={flow.target.etag}
+          onStale={() => void stale(flow.target)}
           onDeleted={() => succeeded(flow.target)}
           refresh={refresh}
           onClose={close}
@@ -182,7 +191,7 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
             close()
             onReview?.(flow.target, flow.fresh)
           }}
-          onDeleteAnyway={() => void attempt(flow.target, '*')}
+          onDeleteAnyway={() => (withTree ? setFlow({ kind: 'tree', target: { ...flow.target, etag: '*' } }) : void attempt(flow.target, '*'))}
         />
       )}
       {flow.kind === 'bulk-confirm' && (
@@ -211,7 +220,7 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
      */
     start: (target: DeleteTarget) => {
       if (model.softDelete) return attempt(target, target.etag)
-      setFlow({ kind: deleteBlockers?.[model.name] ? 'tree' : 'confirm', target })
+      setFlow({ kind: withTree ? 'tree' : 'confirm', target })
     },
     /** Asks once, then resolves to the targets left: all of them when cancelled, those that failed once the run ends. */
     startBulk: (targets: DeleteTarget[]) => new Promise<DeleteTarget[]>((settle) => setFlow({ kind: 'bulk-confirm', targets, settle })),

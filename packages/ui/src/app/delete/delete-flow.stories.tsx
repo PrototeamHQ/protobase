@@ -204,30 +204,32 @@ const orderLines = [{ id: 'l1', product: 'Espresso beans', order_id: 'o1' }, { i
 
 type TreeArgs = { batchWrite: (ops: BatchOp[]) => Promise<unknown>; list: (resource: string, params: { filter?: string }) => Promise<{ items: unknown[]; nextPageToken: string }> }
 
-const TreeHarness = () => {
+// `etag` is the version of the order the user saw
+const TreeHarness = ({ etag }: { etag: string }) => {
   const flow = useDeleteFlow({ model, view })
   return (
     <div className="p-6">
-      <Button onClick={() => void flow.start({ ...target, etag: '*' })}>Delete order</Button>
+      <Button onClick={() => void flow.start({ ...target, etag })}>Delete order</Button>
       {flow.dialogs}
     </div>
   )
 }
 
-const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta) => (
+const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta, etag = '*') => (
   <Router initialUrl="/orders">
     <MetaContext.Provider value={meta}>
-      <ApiProvider client={{ batchWrite, list } as unknown as Client}>
+      <ApiProvider client={{ batchWrite, list, get: async () => ({ record: changed, etag: '"v2"' }) } as unknown as Client}>
         <ToastProvider>
-          <TreeHarness />
+          <TreeHarness etag={etag} />
         </ToastProvider>
       </ApiProvider>
     </MetaContext.Provider>
   </Router>
 )
 
-const confirmTree = async (canvasElement: HTMLElement) => {
-  await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
+// Opens the dialog, unless it is open already, checks every record and deletes
+const confirmTree = async (canvasElement: HTMLElement, start = true) => {
+  if (start) await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
   const shown = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
   await userEvent.click(await shown.findByRole('checkbox', { name: 'Select all' }))
   await userEvent.click(shown.getByRole('button', { name: 'Delete 3 records' }))
@@ -252,7 +254,7 @@ export const DeleteWithTheRecordsPointingAtIt: StoryObj<TreeArgs> = {
     expect(args.batchWrite).toHaveBeenCalledWith([
       { op: 'delete', resource: 'order_lines', key: 'l1' },
       { op: 'delete', resource: 'order_lines', key: 'l2' },
-      { op: 'delete', resource: 'orders', key: 'o1' },
+      { op: 'delete', resource: 'orders', key: 'o1', etag: '*' },
     ])
     // Once it commits, every row shows its tick together
     expect(await shown.findByRole('img', { name: 'Espresso beans deleted' })).toBeVisible()
@@ -291,5 +293,52 @@ export const MoreThanTheServerTakes: StoryObj<TreeArgs> = {
     expect(shown.getByText('This would delete 3 records at once, more than the 2 one delete can hold.')).toBeVisible()
     expect(shown.queryByRole('checkbox')).toBeNull()
     expect(args.batchWrite).not.toHaveBeenCalled()
+  },
+}
+
+const stale = (operation: number) => new PreconditionFailedError({ type: 'urn:protobase:problem:precondition-failed', title: 'Precondition Failed', status: 412, detail: 'The record changed since it was read', operation })
+
+// A line changed since it was listed, so the batch deleted nothing; finding them again lists them as they are now
+export const ChangedRecordsAreFoundAgain: StoryObj<TreeArgs> = {
+  args: {
+    batchWrite: fn(async () => {
+      throw stale(0)
+    }),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: (args) => renderTree(args),
+  play: async ({ canvasElement, args }) => {
+    await confirmTree(canvasElement)
+    const changedNow = within(await within(document.body).findByRole('dialog', { name: 'Could not delete SO-2026-000001' }))
+    expect(changedNow.getByText(/changed since they were found, so nothing was deleted/)).toBeVisible()
+    await userEvent.click(changedNow.getByRole('button', { name: 'Find again' }))
+    const again = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
+    expect(await again.findByRole('checkbox', { name: 'Delete Espresso beans' })).not.toBeChecked()
+    // The lines pointing at the order were read twice: once at first, once again
+    const calls = (args.list as unknown as { mock: { calls: Array<[string, { filter?: string }]> } }).mock.calls
+    expect(calls.filter(([, params]) => params.filter === 'in(order_id, "o1")')).toHaveLength(2)
+  },
+}
+
+// The order itself changed since it was opened: what changed, and Delete anyway deletes it and its lines whatever its version
+export const ChangedRecordShowsWhatChanged: StoryObj<TreeArgs> = {
+  args: {
+    batchWrite: fn(async (ops: BatchOp[]) => {
+      const last = ops.at(-1)
+      if (last?.op === 'delete' && last.etag === '"v1"') throw stale(ops.length - 1)
+      return { results: [] }
+    }),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: (args) => renderTree(args, treeMeta, '"v1"'),
+  play: async ({ canvasElement, args }) => {
+    await confirmTree(canvasElement)
+    const conflict = within(await within(document.body).findByRole('dialog', { name: /was changed since you opened it/ }))
+    expect(conflict.getByText('Call the customer first')).toBeVisible()
+    await userEvent.click(conflict.getByRole('button', { name: 'Delete anyway' }))
+    await confirmTree(canvasElement, false)
+    await waitFor(() => expect(args.batchWrite).toHaveBeenCalledTimes(2))
+    expect(args.batchWrite).toHaveBeenLastCalledWith(expect.arrayContaining([{ op: 'delete', resource: 'orders', key: 'o1', etag: '*' }]))
+    expect(await within(canvasElement).findByText('SO-2026-000001 deleted')).toBeInTheDocument()
   },
 }

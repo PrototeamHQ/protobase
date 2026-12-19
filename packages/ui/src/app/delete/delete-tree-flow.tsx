@@ -13,7 +13,16 @@ import { DeleteTreeDialog, type TreeStage } from './delete-tree-dialog'
 // The API's largest page, so a level of the tree takes as few requests as it can
 const pageSize = 500
 
-type Run = { stage: 'deleting'; deleted: ReadonlySet<string> } | { stage: 'refused' }
+type Run = { stage: 'deleting'; deleted: ReadonlySet<string> } | { stage: 'refused' } | { stage: 'changed' } | { stage: 'unknown' }
+
+// What a refused batch says happened: a record changed since it was found (`stale` when it is the record itself, the
+// last operation), the server refusing it, or no answer that says whether it committed, as for a dropped connection or
+// an error from a gateway in front of the server
+const outcomeOf = (error: unknown, root: number) => {
+  if (!isApiError(error) || error.status >= 500) return 'unknown' as const
+  if (error.status === 412) return error.operation === root ? 'stale' as const : 'changed' as const
+  return 'refused' as const
+}
 
 // How long the ticks show on every row once the batch committed, before the dialog closes
 const tickedMs = 800
@@ -24,6 +33,10 @@ export type DeleteTreeFlowProps = {
   recordKey: string
   title: string
   noun: string
+  /** The version of the record the user saw, `*` for any; without it the record is read first. */
+  etag?: string | undefined
+  /** Runs when the record itself changed since the user saw it, so nothing was deleted. */
+  onStale: () => void
   /** Runs once the record itself is deleted. */
   onDeleted: () => void
   /** Marks the lists of a resource stale, after records of it were deleted. */
@@ -34,9 +47,10 @@ export type DeleteTreeFlowProps = {
 /**
  * The delete of a record that foreign keys can keep from being deleted: it walks the records pointing at it with the
  * user's own access, shows them for the user to check each one, then deletes them, the deepest first, in
- * one batch with the record last, so all of them go or none; when the server refuses it, it says permission errors kept them.
+ * one batch with the record last, each in the version found, so all of them go or none; when the server refuses it, it
+ * says permission errors kept them, and when one changed since, it offers to find them again.
  */
-export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refresh, onClose }: DeleteTreeFlowProps) => {
+export const DeleteTreeFlow = ({ model, recordKey, title, noun, etag, onStale, onDeleted, refresh, onClose }: DeleteTreeFlowProps) => {
   const { resources, views, deleteBlockers = {}, maxBatchOperations: batchLimit = defaultBatchLimit } = useAdminMeta()
   const clientFor = useResourceClients()
   const queryClient = useQueryClient()
@@ -48,7 +62,7 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refre
     const rows: Array<Record<string, unknown>> = []
     let pageToken = ''
     do {
-      const page = await clientFor(resource).list(resource, { filter, fields, pageSize, pageToken, etag: false })
+      const page = await clientFor(resource).list(resource, { filter, fields, pageSize, pageToken })
       rows.push(...page.items)
       pageToken = page.nextPageToken
     } while (pageToken)
@@ -82,22 +96,25 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refre
   // deleted or, when the server refuses any of it, as for a record the user may not delete or cannot see, none of it
   const confirm = async (order: string[][]) => {
     setRun({ stage: 'deleting', deleted: new Set() })
-    const ops = treeDeleteOps(order, records, { resource: model.name, key: recordKey })
-    const refused = await clientFor(model.name).batchWrite(ops).then(() => false, (error: unknown) => {
-      if (!isApiError(error)) throw error
-      return true
-    })
-    if (refused) return setRun({ stage: 'refused' })
+    const client = clientFor(model.name)
+    const version = etag ?? (await client.get(model.name, recordKey)).etag
+    const ops = treeDeleteOps(order, records, { resource: model.name, key: recordKey, etag: version })
+    const outcome = await client.batchWrite(ops).then(() => 'deleted' as const, (error: unknown) => outcomeOf(error, ops.length - 1))
+    if (outcome === 'stale') return onStale()
+    if (outcome === 'unknown') for (const resource of new Set([model.name, ...records.map((record) => record.resource)])) refresh(resource)
+    if (outcome !== 'deleted') return setRun({ stage: outcome })
     for (const resource of new Set(records.map((record) => record.resource))) refresh(resource)
     setRun({ stage: 'deleting', deleted: new Set(records.map((record) => record.id)) })
     await new Promise((resolve) => setTimeout(resolve, tickedMs))
     onDeleted()
   }
 
-  const state: TreeStage = run?.stage === 'refused' ? run
+  const circular = walk.data?.circular ?? []
+  const state: TreeStage = run && run.stage !== 'deleting' ? run
     : run ? { stage: 'choose', records, checked, deleting: true, deleted: run.deleted }
-    : (walk.isPending ? { stage: 'finding' }
+    : (walk.isPending || walk.isFetching ? { stage: 'finding' }
       : walk.isError ? { stage: 'not-found', message: walk.error.message }
+      : circular.length > 0 ? { stage: 'circular', records: records.filter((record) => circular.includes(record.id)) }
       : records.length + 1 > batchLimit ? { stage: 'too-many', count: records.length + 1, limit: batchLimit }
       : { stage: 'choose', records, checked })
 
@@ -115,6 +132,11 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, onDeleted, refre
         return next
       })}
       onConfirm={() => void (walk.data && confirm(walk.data.order))}
+      onRetry={() => {
+        setRun(undefined)
+        setChecked(new Set())
+        void walk.refetch()
+      }}
       onClose={onClose}
     />
   )

@@ -11,8 +11,9 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
 /** A resource as the caller sees it: its model without the fields they cannot read, and whether they may list it. */
 export type SeenResource = { model: ResourceModel; list: boolean }
 
-// Whether `model` reads `schema.table`: a model without a schema reads it in whichever schema the search path finds it
-const reads = (model: ResourceModel, schema: string, table: string) => model.table.name === table && (model.table.schema === undefined || model.table.schema === schema)
+// Whether `model` reads the table: a model without a schema reads only the table its bare name finds on the search path
+const reads = (model: ResourceModel, { schema, table, visible }: { schema: string; table: string; visible: boolean }) =>
+  model.table.name === table && (model.table.schema === undefined ? visible : model.table.schema === schema)
 
 // The single column of the key the records are addressed by, when it is one
 const keyColumn = (model: ResourceModel) => (model.primaryKey.length === 1 ? model.fields[model.primaryKey[0]!]?.column : undefined)
@@ -22,7 +23,7 @@ const followed = (key: ForeignKey, target: ResourceModel, seen: SeenResource[]) 
   const column = keyColumn(target)
   if (column === undefined || key.columns.length !== 1 || key.referenced.columns.length !== 1 || key.referenced.columns[0] !== column) return
   for (const { model, list } of seen) {
-    if (!list || !reads(model, key.schema, key.table)) continue
+    if (!list || !reads(model, key)) continue
     const field = Object.values(model.fields).find((candidate) => candidate.column === key.columns[0] && candidate.filterable && !candidate.lookup)
     if (field) return { resource: model.name, field: field.name }
   }
@@ -36,7 +37,7 @@ const followed = (key: ForeignKey, target: ResourceModel, seen: SeenResource[]) 
 export const deleteBlockers = (keys: ForeignKey[], deletable: ResourceModel[], seen: SeenResource[]): Record<string, DeleteBlockers> => {
   const found: Record<string, DeleteBlockers> = {}
   for (const target of deletable) {
-    const pointing = keys.filter(({ referenced }) => reads(target, referenced.schema, referenced.table))
+    const pointing = keys.filter(({ referenced }) => reads(target, referenced))
     if (pointing.length === 0) continue
     const relations = pointing.map((key) => followed(key, target, seen))
     const unseen = relations.some((relation) => relation === undefined)

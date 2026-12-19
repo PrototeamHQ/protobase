@@ -849,7 +849,11 @@
     "permissionErrors": "Some records could not be automatically deleted because of permission errors, so {title} was kept.",
     "deletedRecord": "{title} deleted",
     "nothingDeleted": "Nothing was deleted. Contact your administrator to delete these records.",
-    "tooMany": "This would delete {count} records at once, more than the {limit} one delete can hold."
+    "tooMany": "This would delete {count} records at once, more than the {limit} one delete can hold.",
+    "changedSince": "Some of these records changed since they were found, so nothing was deleted. Find them again to see them as they are now.",
+    "findAgain": "Find again",
+    "unknownOutcome": "The server did not say whether the delete went through. Reload the page to see whether {title} is still there.",
+    "circular": "These records point at each other in a circle, so none of them can be deleted before the others. Change one of them so it no longer points at the next, then delete again."
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",

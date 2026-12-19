@@ -6,17 +6,18 @@ import { recordKey } from '../../live/model-helpers'
 const where = createWhere()
 
 /**
- * A record of the tree: its resource, URL key and the `parts` of that key the API deletes it by, and `parent`, the id of
- * the first record found that it points at.
+ * A record of the tree: its resource, URL key and the `parts` of that key the API deletes it by, `parent`, the id of
+ * the first record found that it points at, and `etag`, the version it was found in, which its delete requires.
  */
-export type TreeRecord = { id: string; resource: string; key: string; parts: Array<string | number>; parent: string }
+export type TreeRecord = { id: string; resource: string; key: string; parts: Array<string | number>; parent: string; etag?: string }
 
 /**
  * The records that point at a record, and those that point at them, all the way down, as far as the user sees them:
- * `records` in the order they were found, and `order`, the rounds their ids are deleted in, so no record is deleted
- * while another still points at it.
+ * `records` in the order they were found, `order`, the rounds their ids are deleted in, so no record is deleted while
+ * another still points at it, and `circular`, the ids of records that point at each other in a circle, which no order
+ * deletes one after another.
  */
-export type BlockingTree = { records: TreeRecord[]; order: string[][] }
+export type BlockingTree = { records: TreeRecord[]; order: string[][]; circular: string[] }
 
 /** Every row of `resource` matching `filter` with these `fields`, read page by page. */
 export type ListAll = (resource: string, filter: string, fields: string[]) => Promise<Array<Record<string, unknown>>>
@@ -50,21 +51,20 @@ const requestsOf = (level: TreeRecord[], blockers: WalkInput['blockers'], resour
   return requests
 }
 
-// The ids in the rounds they are deleted in: first those nothing left points at. Records that point at each other in
-// a circle go together in the last round. `pointing` holds each record's id with the ids of the records it points at.
+// The ids in the rounds they are deleted in: first those nothing left points at. The ids left over point at each other
+// in a circle, or are pointed at from one: each delete would find another still pointing at it, so they are `circular`.
+// `pointing` holds each record's id with the ids of the records it points at.
 const deleteRounds = (ids: string[], pointing: Map<string, Set<string>>) => {
   const pointedAtBy = new Map(ids.map((id) => [id, 0]))
   for (const targets of pointing.values()) for (const target of targets) pointedAtBy.set(target, (pointedAtBy.get(target) ?? 0) + 1)
   const rounds: string[][] = []
   let left = ids
-  while (left.length > 0) {
-    const free = left.filter((id) => pointedAtBy.get(id) === 0)
-    const round = free.length > 0 ? free : left
+  for (let round = left.filter((id) => pointedAtBy.get(id) === 0); round.length > 0; round = left.filter((id) => pointedAtBy.get(id) === 0)) {
     for (const id of round) for (const target of pointing.get(id) ?? []) pointedAtBy.set(target, pointedAtBy.get(target)! - 1)
     rounds.push(round)
     left = left.filter((id) => !round.includes(id))
   }
-  return rounds
+  return { rounds, circular: left }
 }
 
 /**
@@ -91,7 +91,7 @@ export const walkBlockingTree = async ({ root, blockers, resources, list }: Walk
         const others = targets.filter((target) => target !== id)
         pointing.set(id, new Set([...(pointing.get(id) ?? []), ...others]))
         if (found.has(id) || id === rootId) continue
-        const record = { id, resource, key, parts, parent: others[0] ?? targets[0]! }
+        const record = { id, resource, key, parts, parent: others[0] ?? targets[0]!, ...(typeof row.etag === 'string' && { etag: row.etag }) }
         found.set(id, record)
         next.push(record)
       }
@@ -100,6 +100,6 @@ export const walkBlockingTree = async ({ root, blockers, resources, list }: Walk
   }
   // The root goes last, on its own; the rounds hold what is deleted before it
   pointing.delete(rootId)
-  const order = deleteRounds([...found.keys()], new Map([...pointing].map(([id, targets]) => [id, new Set([...targets].filter((target) => target !== rootId))])))
-  return { records: [...found.values()], order }
+  const { rounds, circular } = deleteRounds([...found.keys()], new Map([...pointing].map(([id, targets]) => [id, new Set([...targets].filter((target) => target !== rootId))])))
+  return { records: [...found.values()], order: rounds, circular }
 }

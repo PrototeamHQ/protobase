@@ -13,7 +13,9 @@ const registry = buildRegistry([companies, orders, people, sites])
 const model = (name: string) => registry.find(name)!.model
 const seen = (...names: string[]): SeenResource[] => names.map((name) => ({ model: model(name), list: true }))
 
-const key = (schema: string, table: string, columns: string[], referenced: ForeignKey['referenced']): ForeignKey => ({ name: `${table}_fkey`, schema, table, columns, referenced })
+// The tables in `public` are the ones a bare name finds, as on the default search path
+type Table = { schema: string; table: string; columns: string[] }
+const key = (schema: string, table: string, columns: string[], referenced: Table): ForeignKey => ({ name: `${table}_fkey`, schema, table, visible: schema === 'public', columns, referenced: { ...referenced, visible: referenced.schema === 'public' } })
 const toCompanies = (schema: string, table: string, column = 'company_id') => key(schema, table, [column], { schema: 'crm', table: 'companies', columns: ['id'] })
 
 describe('deleteBlockers', () => {
@@ -39,6 +41,19 @@ describe('deleteBlockers', () => {
     expect(deleteBlockers([toSites], [model('sites')], seen('orders'))).toEqual({ sites: { pointing: [], unseen: true } })
     const toName = key('crm', 'orders', ['company_id'], { schema: 'crm', table: 'companies', columns: ['name'] })
     expect(deleteBlockers([toName], [model('companies')], seen('orders'))).toEqual({ companies: { pointing: [], unseen: true } })
+  })
+
+  it('matches a model without a schema only to the table its bare name finds on the search path', () => {
+    const owners = resource('owners').table('owners').fields({ id: f.integer() }).primaryKey((r) => r.id)
+    const logs = resource('logs').table('logs').fields({ id: f.integer(), owner_id: f.relation('owners').filterable() }).primaryKey((r) => r.id)
+    const both = buildRegistry([owners, logs])
+    const named = (name: string) => both.find(name)!.model
+    const list = [named('owners'), named('logs')].map((each) => ({ model: each, list: true }))
+    // archive.logs points at archive.owners, another table than the public owners the resource reads
+    const elsewhere = key('archive', 'logs', ['owner_id'], { schema: 'archive', table: 'owners', columns: ['id'] })
+    expect(deleteBlockers([elsewhere], [named('owners')], list)).toEqual({})
+    const here = key('public', 'logs', ['owner_id'], { schema: 'public', table: 'owners', columns: ['id'] })
+    expect(deleteBlockers([here], [named('owners')], list)).toEqual({ owners: { pointing: [{ resource: 'logs', field: 'owner_id' }] } })
   })
 
   it('keeps every relation it can follow beside the ones it cannot', () => {

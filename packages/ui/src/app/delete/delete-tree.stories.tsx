@@ -37,6 +37,7 @@ const dialog = (state: TreeStage, props: Partial<DeleteTreeDialogProps> = {}) =>
     singular={(resource) => singulars[resource] ?? resource}
     onToggle={() => undefined}
     onConfirm={() => undefined}
+    onRetry={() => undefined}
     onClose={() => undefined}
     {...props}
   />
@@ -119,5 +120,44 @@ export const PermissionErrors: Story = {
     expect(shown.getByText('Some records could not be automatically deleted because of permission errors, so Acme Trading was kept.')).toBeVisible()
     expect(shown.getByText('Nothing was deleted. Contact your administrator to delete these records.')).toBeVisible()
     expect(shown.queryByRole('list')).toBeNull()
+  },
+}
+
+const retry = fn()
+
+export const ChangedSinceFound: Story = {
+  render: () => page(dialog({ stage: 'changed' }, { onRetry: retry })),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByText('Some of these records changed since they were found, so nothing was deleted. Find them again to see them as they are now.')).toBeVisible()
+    await userEvent.click(shown.getByRole('button', { name: 'Find again' }))
+    expect(retry).toHaveBeenCalledOnce()
+  },
+}
+
+export const NoAnswer: Story = {
+  render: () => page(dialog({ stage: 'unknown' })),
+  play: async () => {
+    expect(within(await opened()).getByText('The server did not say whether the delete went through. Reload the page to see whether Acme Trading is still there.')).toBeVisible()
+  },
+}
+
+export const InACircle: Story = {
+  render: () => page(dialog({ stage: 'circular', records: [record('orders', '1042', 'companies/12'), record('orders', '1043', 'orders/1042')] })),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByText(/These records point at each other in a circle/)).toBeVisible()
+    expect(shown.getByRole('link', { name: /SO-2026-001043/ })).toHaveAttribute('href', appPath({ kind: 'record', resource: 'orders', key: '1043' }))
+    expect(shown.queryByRole('button', { name: /^Delete/ })).toBeNull()
+  },
+}
+
+// The record has nothing pointing at it after all: while the delete runs, the plain question cannot be sent again
+export const DeletingOnlyTheRecord: Story = {
+  render: () => page(dialog({ stage: 'choose', records: [], checked: new Set(), deleting: true })),
+  play: async () => {
+    const shown = within(await opened())
+    expect(shown.getByRole('button', { name: /Delete 1 record/ })).toBeDisabled()
+    expect(shown.queryByRole('button', { name: 'Cancel' })).toBeNull()
   },
 }

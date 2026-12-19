@@ -16,6 +16,12 @@ export type TreeStage =
   /** `deleting` once confirmed, with the records `deleted` so far. */
   | { stage: 'choose'; records: TreeRecord[]; checked: ReadonlySet<string>; deleting?: boolean; deleted?: ReadonlySet<string> }
   | { stage: 'refused' }
+  /** Some of the records changed since they were found, so the batch deleted nothing. */
+  | { stage: 'changed' }
+  /** No answer said whether the batch committed, such as when the connection dropped. */
+  | { stage: 'unknown' }
+  /** Records that point at each other in a circle, which no order of deletes removes. */
+  | { stage: 'circular'; records: TreeRecord[] }
   /** More records than one batch takes. */
   | { stage: 'too-many'; count: number; limit: number }
 
@@ -31,6 +37,8 @@ export type DeleteTreeDialogProps = {
   singular: (resource: string) => string
   onToggle: (ids: string[], checked: boolean) => void
   onConfirm: () => void
+  /** Finds the records again, after some changed. */
+  onRetry: () => void
   onClose: () => void
 }
 
@@ -74,7 +82,7 @@ const deleteButton = (count: number, onConfirm: () => void, ready: boolean, busy
  * each a link to its page with a checkbox, which deletes them and the record together once every box is checked, a
  * tick on every row once they are gone; and when the server refused, that permission errors kept all of them.
  */
-export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, onToggle, onConfirm, onClose }: DeleteTreeDialogProps) => {
+export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, onToggle, onConfirm, onRetry, onClose }: DeleteTreeDialogProps) => {
   const heading = text('treeTitle', { title })
   const cancel = <Button onClick={onClose}>{text('cancel')}</Button>
   const close = <Button variant="primary" onClick={onClose}>{text('close')}</Button>
@@ -87,6 +95,21 @@ export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, 
   }
   if (state.stage === 'not-found') return <Dialog title={text('couldNotDelete', { title })} description={`${text('couldNotFind')} ${state.message}`} onClose={onClose} actions={close} />
   if (state.stage === 'too-many') return <Dialog title={text('couldNotDelete', { title })} description={text('tooMany', { count: state.count, limit: state.limit })} onClose={onClose} actions={close} />
+  if (state.stage === 'changed') return <Dialog title={text('couldNotDelete', { title })} description={text('changedSince')} onClose={onClose} actions={<><Button onClick={onClose}>{text('close')}</Button><Button variant="primary" onClick={onRetry}>{text('findAgain')}</Button></>} />
+  if (state.stage === 'unknown') return <Dialog title={text('couldNotDelete', { title })} description={text('unknownOutcome', { title })} onClose={onClose} actions={close} />
+  if (state.stage === 'circular') {
+    return (
+      <Dialog title={text('couldNotDelete', { title })} description={text('circular')} onClose={onClose} actions={close}>
+        <ul>
+          {state.records.map((record) => (
+            <li key={record.id}>
+              <LinkRow to={{ kind: 'record', resource: record.resource, key: record.parts.length === 1 ? record.parts[0]! : record.parts }} label={label(record)} trailing={singular(record.resource)} onClick={(event: MouseEvent) => inApp(event) && onClose()} />
+            </li>
+          ))}
+        </ul>
+      </Dialog>
+    )
+  }
   if (state.stage === 'refused') {
     return (
       <Dialog title={text('couldNotDelete', { title })} description={text('permissionErrors', { title })} onClose={onClose} actions={close}>
@@ -96,7 +119,7 @@ export const DeleteTreeDialog = ({ title, noun, rootId, state, label, singular, 
   }
   const { records, checked, deleting = false, deleted = new Set<string>() } = state
   // Nothing points at it after all: the plain question
-  if (records.length === 0) return <Dialog title={text('confirmTitle', { title })} description={text('confirmDescription', { noun, title })} onClose={onClose} actions={<>{cancel}{deleteButton(1, onConfirm, true)}</>} />
+  if (records.length === 0) return <Dialog title={text('confirmTitle', { title })} description={text('confirmDescription', { noun, title })} onClose={deleting ? () => undefined : onClose} actions={<>{!deleting && cancel}{deleteButton(1, onConfirm, !deleting, deleting)}</>} />
   const all = records.every((record) => checked.has(record.id))
   const some = records.some((record) => checked.has(record.id))
   return (

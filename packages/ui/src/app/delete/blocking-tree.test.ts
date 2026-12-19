@@ -7,7 +7,7 @@ const resources = { companies: model('companies'), orders: model('orders'), line
 
 // The tables' rows, and a list that answers a filter of `in(field, "1", "2")` terms joined by `or`, as the API does
 const tables: Record<string, Array<Record<string, unknown>>> = {
-  orders: [{ id: 10, company_id: 1 }, { id: 11, company_id: 1 }, { id: 12, company_id: 2 }],
+  orders: [{ id: 10, company_id: 1, etag: '"o10"' }, { id: 11, company_id: 1 }, { id: 12, company_id: 2 }],
   lines: [{ id: 100, order_id: 10 }, { id: 101, order_id: 11 }],
   notes: [{ id: 200, order_id: 10, line_id: 100 }],
   categories: [{ id: 1, parent_id: null }, { id: 2, parent_id: 1 }, { id: 3, parent_id: 2 }],
@@ -20,16 +20,17 @@ const walk = (input: Partial<WalkInput>) =>
   walkBlockingTree({ root: { resource: 'companies', key: '1' }, blockers: {}, resources, list: fakeList(), ...input })
 
 describe('walkBlockingTree', () => {
-  it('finds the records pointing at the record, and those pointing at them, each under the first it points at', async () => {
+  it('finds the records pointing at the record, and those pointing at them, each under the first it points at, with the version each was found in', async () => {
     const tree = await walk({ blockers: { companies: { pointing: [{ resource: 'orders', field: 'company_id' }] }, orders: { pointing: [{ resource: 'lines', field: 'order_id' }] } } })
     expect(tree).toEqual({
       records: [
-        { id: 'orders/10', resource: 'orders', key: '10', parts: [10], parent: 'companies/1' },
+        { id: 'orders/10', resource: 'orders', key: '10', parts: [10], parent: 'companies/1', etag: '"o10"' },
         { id: 'orders/11', resource: 'orders', key: '11', parts: [11], parent: 'companies/1' },
         { id: 'lines/100', resource: 'lines', key: '100', parts: [100], parent: 'orders/10' },
         { id: 'lines/101', resource: 'lines', key: '101', parts: [101], parent: 'orders/11' },
       ],
       order: [['lines/100', 'lines/101'], ['orders/10', 'orders/11']],
+      circular: [],
     })
   })
 
@@ -57,21 +58,23 @@ describe('walkBlockingTree', () => {
 
   it('needs no request for a record nothing points at', async () => {
     const list = fakeList()
-    expect(await walk({ list })).toEqual({ records: [], order: [] })
+    expect(await walk({ list })).toEqual({ records: [], order: [], circular: [] })
     expect(list).not.toHaveBeenCalled()
   })
 
   it('reads none of a resource the app does not show the user, whose records the delete tells about', async () => {
     const list = fakeList()
     const tree = await walk({ blockers: { companies: { pointing: [{ resource: 'invoices', field: 'company_id' }], unseen: true } }, list })
-    expect(tree).toEqual({ records: [], order: [] })
+    expect(tree).toEqual({ records: [], order: [], circular: [] })
     expect(list).not.toHaveBeenCalled()
   })
 
-  it('deletes records that point at each other in a circle together, last', async () => {
+  // Each delete would find the other still pointing at it, so no order of deletes in one batch removes them
+  it('names the records that point at each other in a circle instead of ordering them', async () => {
     const circle: Record<string, Array<Record<string, unknown>>> = { ...tables, orders: [{ id: 10, company_id: 1, order_id: 11 }, { id: 11, company_id: 1, order_id: 10 }] }
     const list: ListAll = async (resource, filter) => (circle[resource] ?? []).filter((row) => terms(filter).some(({ field, values }) => values.includes(String(row[field]))))
     const tree = await walk({ blockers: { companies: { pointing: [{ resource: 'orders', field: 'company_id' }] }, orders: { pointing: [{ resource: 'orders', field: 'order_id' }] } }, list })
-    expect(tree.order).toEqual([['orders/10', 'orders/11']])
+    expect(tree.order).toEqual([])
+    expect(tree.circular).toEqual(['orders/10', 'orders/11'])
   })
 })
