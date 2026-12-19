@@ -95,7 +95,7 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
-`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's buttons, its [more buttons](#more-buttons) included, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty.
+`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's buttons, its [more buttons](#more-buttons) included, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`, and to a [`FunctionCall`](#calls-before-the-button)'s body; in a page's `Form`, to its `body` too. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty.
 
 ### Choices from a function
 
@@ -106,6 +106,27 @@ A `Select`'s `choices` may be `{ function, query?, search? }`: the list of choic
 ```
 
 The function answers a list of choices, `{ id, name }` objects or texts. The server checks at startup that the app has the function, and a reader who may not call it gets the dialog without the input, and without the flow when a step reads it.
+
+A `Checklist`'s `choices` may be `{ function, query? }` too, its boxes what the function answers, page by page: an answer of `{ choices, next_page_token }` has more, and **More** under the boxes reads the next with `page_token` as a query parameter, adding its boxes to those shown; a list is the only page. A change of a value its query reads starts again from the first page. Its boxes are all there to tick, so it takes no `search`, and none of them is known before it is read, so it takes no `all`.
+
+```tsx
+<Checklist name="vms" label="VMs to import" choices={{ function: 'source_vms', query: { session: '{{@data.session.id}}' } }} />
+```
+
+### Calls before the button
+
+`<FunctionCall name function label body?>` is a button among the inputs that posts `body` to an API function as it is pressed, its `{{@form.<input>}}` slots filled from the form then, all its inputs by name without one. It is one of the places a [secret](#secrets) goes, such as a password that opens a session with another service. The answer is `@data.<name>` for what follows it, and its children draw in it once it answered, as a [function read](#function-reads)'s do, such as the choices the session lists; a `422` answer's `errors` show under the inputs they name. Pressing it again asks again. It sits in a dialog or a page's [`Form`](/reference/blocks/#forms-on-a-page), and the server checks the function at startup; a reader who may not call it does not get it. Its text form is its label over its children.
+
+```tsx
+<Form submit="Import" create="vm_imports" each="vms" body={{ source_vm: '{{@form.vms}}', session: '{{@data.session.id}}' }}>
+  <Input name="address" label="Source host" required />
+  <Input name="password" label="Root password" type="secret" required />
+  <FunctionCall name="session" function="source_connect" label="Connect" body={{ address: '{{@form.address}}', password: '{{@form.password}}' }}>
+    <Checklist name="vms" label="VMs to import" required choices={{ function: 'source_vms', query: { session: '{{@data.session.id}}' } }} />
+  </FunctionCall>
+  <Answered title="Importing" />
+</Form>
+```
 
 ## Errors
 

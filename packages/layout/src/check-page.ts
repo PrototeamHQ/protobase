@@ -233,11 +233,18 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'FieldInput':
       if (scope.root !== undefined) path(String(node.props.source))
       break
-    case 'Select': {
-      const called = functionChoicesOf(node)?.function
-      if (functions && called !== undefined && !functions.has(called)) problems.push(`choices: no function "${called}"; add functions/${called}.ts`)
+    case 'Select':
+    case 'Checklist': {
+      const from = functionChoicesOf(node)
+      if (functions && from !== undefined && !functions.has(from.function)) problems.push(`choices: no function "${from.function}"; add functions/${from.function}.ts`)
+      // A checklist's boxes are all there to tick, page by page, not found by a search
+      if (node.type === 'Checklist' && from?.search !== undefined) problems.push("choices: a checklist's function answers its boxes in pages, with no search")
+      if (node.type === 'Checklist' && from !== undefined && node.props.all === true) problems.push('all: a checklist whose boxes come in pages cannot ask for every box')
       break
     }
+    case 'FunctionCall':
+      if (functions && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
+      break
     case 'Link':
       if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
       break

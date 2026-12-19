@@ -87,7 +87,15 @@ export type TypedConfirmProps = Omit<InputBase, 'defaultValue'> & { value: strin
  * ticked, its `defaultValue` the ids ticked to start with, as a list or one slot holding one. `required` refuses it with
  * none ticked, and `all` until every box is: a sign-off that covers each detail.
  */
-export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<FormChoice | string> | string; all?: boolean; defaultValue?: Array<string | number> | string }
+export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<FormChoice | string> | string | Omit<FunctionChoices, 'search'>; all?: boolean; defaultValue?: Array<string | number> | string }
+
+/**
+ * Posts `body` to the API function `function` when its button, `label`, is pressed, its `{{@form.<input>}}` slots filled,
+ * a secret input's among them, such as a password that opens a session with another service. Its answer is
+ * `@data.<name>`, and its children draw in it once it answered, as a `FunctionData`'s do; a refusal shows under the
+ * inputs it names. Pressing it again asks again.
+ */
+export type FunctionCallProps = { name: string; function: string; label: Shown; help?: Shown; body?: Record<string, unknown>; children?: LayoutChildren }
 
 export const Input = defineBlock<InputProps & Styled>('Input', false)
 export const TypedConfirm = defineBlock<TypedConfirmProps & Styled>('TypedConfirm', false)
@@ -97,6 +105,7 @@ export const Segmented = defineBlock<ChoiceInputProps & Styled>('Segmented', fal
 export const FunctionData = defineBlock<FunctionDataProps & Styled>('FunctionData', false)
 /** Where the errors no input claims show; without one, the dialog shows them first. Takes no props but `className`. */
 export const Errors = defineBlock<Styled>('Errors', false)
+export const FunctionCall = defineBlock<FunctionCallProps & Styled>('FunctionCall', false)
 
 /** The choices a list holds, each `{ id, name }`, a text being both; `[]` for anything that is no list. */
 export const formChoices = (value: unknown): FormChoice[] =>
@@ -108,16 +117,19 @@ export const formChoices = (value: unknown): FormChoice[] =>
       })
     : []
 
-/** The function a `Select`'s choices come from, when they do. */
+/**
+ * The function a `Select`'s or a `Checklist`'s choices come from, when they do. A checklist's may come in pages: an
+ * answer `{ choices, next_page_token }` has more, read with `page_token` as its query parameter.
+ */
 export const functionChoicesOf = (node: LayoutNode): FunctionChoices | undefined => {
   const choices = node.props.choices
-  return !node.custom && node.type === 'Select' && typeof choices === 'object' && choices !== null && !Array.isArray(choices) ? (choices as unknown as FunctionChoices) : undefined
+  return !node.custom && (node.type === 'Select' || node.type === 'Checklist') && typeof choices === 'object' && choices !== null && !Array.isArray(choices) ? (choices as unknown as FunctionChoices) : undefined
 }
 
 export { formInputTypes }
 
 /** The blocks only a dialog takes. */
-export const dialogOnlyTypes = new Set(['Dialog', 'FunctionData', 'Errors', ...formInputTypes])
+export const dialogOnlyTypes = new Set(['Dialog', 'FunctionData', 'FunctionCall', 'Errors', ...formInputTypes])
 
 /** The names a tree's inputs (`@form`) and function reads (`@data`) go by, each in the order they sit. */
 export const formNames = (tree: LayoutNode) => {
@@ -126,7 +138,7 @@ export const formNames = (tree: LayoutNode) => {
   walkTree(tree, (node) => {
     if (node.custom || typeof node.props.name !== 'string') return
     if (formInputTypes.has(node.type)) inputs.push(node.props.name)
-    if (node.type === 'FunctionData') data.push(node.props.name)
+    if (node.type === 'FunctionData' || node.type === 'FunctionCall') data.push(node.props.name)
   })
   return { inputs, data }
 }

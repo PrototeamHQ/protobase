@@ -1,6 +1,7 @@
 import type { ResourceModel } from '@protobase/schema'
 import { goError } from '@protobase/schema/internal'
 import { formAnswerName } from './page-form'
+import { secretReadProblems } from './form-secrets'
 import type { LayoutNode } from './node'
 import { childScope, type Scope } from './walk'
 
@@ -32,6 +33,7 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
     const error = goError(go, newTab)
     if (error) problems.push(`go: ${error}`)
   }
+  problems.push(...secretReadProblems(node, "the form's body and a <FunctionCall>'s body"))
   if (own?.inputs.has(formAnswerName(node))) problems.push(`its answer "${formAnswerName(node)}" takes the name of an input; name it apart with answer`)
   return problems
 }

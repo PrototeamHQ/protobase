@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { formChoices, type FunctionChoices, type ValueScope } from '@protobase/layout'
+import { formChoices, type FormChoice, type FunctionChoices, type ValueScope } from '@protobase/layout'
 import { wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
 import { FieldControlContext } from '../../primitives/field-control'
@@ -56,4 +56,40 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
         </FieldControlContext.Provider>
       ),
   }
+}
+
+// One page of choices a function answers: a list, the only page, or `{ choices, next_page_token }`, which has more
+const pageOf = (answer: unknown): { choices: FormChoice[]; next?: string } => {
+  if (Array.isArray(answer)) return { choices: formChoices(answer) }
+  const page = typeof answer === 'object' && answer !== null ? (answer as { choices?: unknown; next_page_token?: unknown }) : {}
+  const next = typeof page.next_page_token === 'string' && page.next_page_token !== '' ? page.next_page_token : undefined
+  return { choices: formChoices(page.choices), ...(next !== undefined && { next }) }
+}
+
+/**
+ * The boxes an API function answers for a `Checklist`, page by page: read with its query filled where it draws, again
+ * when a value in it changes, which starts from the first page; `more` reads the next with `page_token`, while the
+ * answer names one. A failed read shows its problem in the form's errors. `undefined` for choices of no function.
+ */
+export const usePagedFunctionChoices = (choices: Omit<FunctionChoices, 'search'> | undefined, scope: ValueScope) => {
+  const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
+  const client = useResourceClient(resource)
+  const form = useFlowForm()
+  const called = choices?.function ?? ''
+  const query = useMemo(() => queryText(Object.fromEntries(Object.entries(choices?.query ?? {}).map(([name, value]) => [name, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(choices?.query ?? {}), scope])
+  const read = useInfiniteQuery({
+    queryKey: [...functionReadKey(resource, called, query), 'pages'],
+    queryFn: async ({ pageParam }) => pageOf(await client.invoke<unknown>(called, { query: { ...query, ...(pageParam !== undefined && { page_token: pageParam }) } })),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+    enabled: choices !== undefined,
+    retry: false,
+  })
+  const name = `choices:${called}`
+  const readFailed = form?.readFailed
+  useLayoutEffect(() => {
+    if (choices !== undefined) readFailed?.(name, read.error ? failureErrors(read.error) : [])
+  }, [readFailed, name, read.error, choices])
+  if (choices === undefined) return
+  return { choices: (read.data?.pages ?? []).flatMap((page) => page.choices), more: read.hasNextPage ? () => void read.fetchNextPage() : undefined, loading: read.isFetching }
 }
