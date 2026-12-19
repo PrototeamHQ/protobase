@@ -36,7 +36,7 @@ const line = (name: string, table: string) =>
 const lines = line('lines', 'lines')
 // position <= 3: the first temporary range (above the highest value) is refused, the negative one is not
 const tightLines = line('tightLines', 'tight_lines')
-const guarded = line('guarded', 'guarded').access({ update: isAdmin })
+const guarded = line('guarded', 'guarded').access({ update: isAdmin, delete: isAdmin })
 
 let pg: SnapshotDb
 let db: Kysely<any>
@@ -193,6 +193,19 @@ describe('POST /api/v1:batchWrite', () => {
     expect(await response.json()).toMatchObject({ operation: 1, resource: 'guarded', type: 'urn:protobase:problem:access-denied' })
     expect((await pg.query("select 1 from folders where title = 'viewer made'")).rows).toHaveLength(0)
     expect((await batch([{ op: 'update', resource: 'guarded', key: 1, etag: '*', data: { body: 'x' } }], 'admin')).status).toBe(200)
+  })
+
+  it('deletes nothing when one delete of the batch is denied', async () => {
+    // A viewer may delete lines 1 and 2, not the guarded record
+    const response = await batch([
+      { op: 'delete', resource: 'lines', key: 1 },
+      { op: 'delete', resource: 'lines', key: 2 },
+      { op: 'delete', resource: 'guarded', key: 1 },
+    ], 'viewer')
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ operation: 2, resource: 'guarded', type: 'urn:protobase:problem:access-denied' })
+    expect((await pg.query('select id from lines where id in (1, 2) order by id')).rows).toEqual([{ id: 1 }, { id: 2 }])
+    expect((await pg.query('select id from guarded where id = 1')).rows).toEqual([{ id: 1 }])
   })
 
   it('needs a token, keeps to the 500 operations the app set, and rejects malformed bodies', async () => {
