@@ -235,7 +235,9 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
     // A create page reads functions as a dialog does, and asks for its record's fields rather than for inputs
-    if (!dialog && dialogOnlyTypes.has(node.type) && !(create && node.type === 'FunctionData')) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
+    // A function read draws anywhere, read once for its block: never once per row of a list around it
+    if (!dialog && dialogOnlyTypes.has(node.type) && node.type !== 'FunctionData') report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
+    if (node.type === 'FunctionData' && scope.stack.some((frame) => frame.repeated)) report('<FunctionData> reads its function once for the block, so it sits in no row of a CardRow, a RecordRepeater or a graph\'s nodes; put it around them')
     if (node.type === 'CreatePage' && node !== tree) report("<CreatePage> is only allowed as the root of a view's createPage(...)")
     if (!create && createPageOnlyTypes.has(node.type) && node.type !== 'CreatePage') report(`<${node.type}> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)`)
     if (!create && !record && node.type === 'FieldInput') report("<FieldInput> sits only in a create page or a record page's blocks, which have a record's form")
