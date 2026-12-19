@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import type { ActionProps } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
-import { Button } from '../../../primitives/button'
+import { Button, buttonClass } from '../../../primitives/button'
 import { menuItemClass } from '../../../primitives/menu-item'
+import { RouteLink } from '../../../primitives/route-link'
+import { cn } from '../../../lib/cn'
+import { useAppAddress } from '../../use-app-address'
+import { actionLink } from '../action-link'
 import { ActionPrompt, asksFirst } from '../action-prompt'
 import type { FlowAnswers } from '../../dialogs/flow-steps'
 import { useLayoutList } from '../layout-list'
@@ -17,11 +21,14 @@ import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
  * when the action has `confirm` or `inputs`; nothing when the view has no such action for the user, or none for the
  * record. It is drawn as the action's `variant` unless the block names its own. `about` names the record in the
  * button's accessible name after its label, as "Mark clear: <title>", where the same button repeats for several records.
- * `onRun` hears the label it shows once the action succeeded.
+ * A link action that can be followed is a real link looking as the button does, which the browser can preview, copy or
+ * open in a new tab; a disabled one stays a disabled button with its reason. `onRun` hears the label it shows once the
+ * action succeeded.
  */
 export const ActionButton = ({ name, resource, label, variant, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   const menu = useMenuItems()
+  const app = useAppAddress()
   const action = useRunAction(resource ?? scope?.model.name ?? '', name, resource === undefined || resource === scope?.model.name ? scope : undefined, (ran) => onRun?.(label ?? ran.label))
   // The action it asks for, kept while its dialog is open: a flow's own leading call may hide its button
   const [asking, setAsking] = useState<ActionModel>()
@@ -38,7 +45,15 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
     setLed(answers)
     setAsking(started)
   }
+  const labelClass = shown === 'danger' ? 'block font-medium text-danger-text' : 'block font-medium'
   const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((answers) => ask(started, answers)) : void action.run())
+  const run = action.action?.run
+  if (run?.kind === 'link' && !action.blocked) {
+    const to = actionLink(run, action.record, app)
+    const name = about === undefined ? undefined : `${text}: ${about}`
+    if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><span className={labelClass}>{text}</span></RouteLink>)
+    return <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: shown }), className)} aria-label={name}>{text}</RouteLink>
+  }
   return (
     <>
       {action.action &&
@@ -48,7 +63,7 @@ export const ActionButton = ({ name, resource, label, variant, className, about,
             menu,
             <button type="button" role="menuitem" className={menuItemClass} disabled={Boolean(action.blocked) || action.running} title={action.blocked} onClick={() => start(action.action!)}>
               <span className="min-w-0">
-                <span className={shown === 'danger' ? 'block font-medium text-danger-text' : 'block font-medium'}>{text}</span>
+                <span className={labelClass}>{text}</span>
                 {action.blocked && <span className="block text-xs text-muted-foreground">{action.blocked}</span>}
               </span>
             </button>,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dialogSchema, emailPattern, numberPattern } from './dialog-schema'
+import { dialogSchema, datePattern, emailPattern, numberPattern } from './dialog-schema'
 import type { DialogInput } from './dialog-walk'
 
 const input = (name: string, rest: Partial<DialogInput> = {}): DialogInput => ({ name, block: 'Input', type: 'text', label: name, required: false, settled: true, when: [], ...rest })
@@ -10,6 +10,7 @@ describe('dialogSchema', () => {
       input('name', { label: 'Type Shop to confirm', required: true, help: 'The app is gone for good after 30 days.' }),
       input('cc', { type: 'email' }),
       input('seats', { type: 'number', default: 3 }),
+      input('issued_on', { type: 'date', default: '2026-12-19' }),
       input('plan', { block: 'Segmented', choices: [{ id: 'pro', name: 'Pro' }, { id: 'free', name: 'free' }] }),
     ], 'en')
     expect(schema).toEqual({
@@ -18,6 +19,7 @@ describe('dialogSchema', () => {
         name: { type: 'string', title: 'Type Shop to confirm', description: 'The app is gone for good after 30 days.' },
         cc: { type: 'string', format: 'email', pattern: emailPattern, title: 'cc' },
         seats: { type: ['string', 'number'], pattern: numberPattern, title: 'seats', default: 3, examples: [3] },
+        issued_on: { type: 'string', format: 'date', pattern: datePattern, title: 'issued_on', default: '2026-12-19', examples: ['2026-12-19'] },
         plan: { type: 'string', enum: ['pro', 'free'], title: 'plan', description: 'Choices: pro (Pro).' },
       },
       required: ['name'],
@@ -60,7 +62,8 @@ describe('dialogSchema', () => {
     expect(schema.properties.to).toMatchObject({ description: 'Its default comes from a read of the answers before it, so it is not known yet: answer it.' })
   })
 
-  it('takes an answer the email and number patterns of the browser take', () => {
+  it('takes an answer the email, number and date patterns of the browser take', () => {
+    expect(['2026-12-19', '19-12-2026', '2026-12-19T10:00:00Z'].map((value) => new RegExp(datePattern).test(value))).toEqual([true, false, false])
     expect(['ann@shop.example', 'a b@shop'].map((value) => new RegExp(emailPattern).test(value))).toEqual([true, false])
     expect(['12', '-1.5', '.5', '1e3', 'twelve', ''].map((value) => new RegExp(numberPattern).test(value))).toEqual([true, true, true, true, false, false])
   })

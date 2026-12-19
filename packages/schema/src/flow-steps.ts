@@ -25,14 +25,14 @@ export const stepPaths = (step: FlowStep) => {
 
 const stepShape = "a step is { dialog: '<name>' }, { call: '<function>', body?, name? } or { go, newTab? }"
 
-// A go step's URL that starts with fixed text is an `https:` one; a place in the app is written as an address. One that
+// A go step's URL that starts with fixed text is an `https:` or `mailto:` one; a place in the app is written as an address. One that
 // starts with a slot is known only as the flow goes, which checks it then.
 const goError = (go: unknown, newTab: unknown) => {
   if (newTab !== undefined && typeof newTab !== 'boolean') return '"newTab" is true or false'
   if (isObject(go)) return typeof go.kind === 'string' ? undefined : "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
   if (typeof go !== 'string' || go === '') return "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
-  if (go.startsWith('{{') || /^https:\/\//i.test(go)) return undefined
-  return `go "${go}" is no https: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`
+  if (go.startsWith('{{') || /^(https:\/\/|mailto:)/i.test(go)) return undefined
+  return `go "${go}" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`
 }
 
 const callError = (step: Record<string, unknown>, keys: string[], named: ReadonlySet<string>) => {
@@ -121,10 +121,11 @@ export const goText = (go: string, lookup: (path: string) => unknown) => {
 const here = 'https://app.invalid'
 
 /**
- * Where a go step's filled URL may send the person: an `https:` URL as it is, or a path of the app, as its path, query
- * and hash; anything else, such as `javascript:`, `http:` or another origin's `//host`, is refused.
+ * Where a filled URL may send the person: an `https:` URL as it is, with `mail` a `mailto:` one too, as a flow's go
+ * step takes it, or a path of the app, as its path, query and hash; anything else, such as `javascript:`, `http:`,
+ * `tel:` or another origin's `//host`, is refused.
  */
-export const goTarget = (value: unknown): { url: string } | { path: string } | undefined => {
+export const goTarget = (value: unknown, { mail = false } = {}): { url: string } | { path: string } | undefined => {
   if (typeof value !== 'string' || value === '') return
   if (value.startsWith('/')) {
     const url = new URL(value, here)
@@ -132,5 +133,5 @@ export const goTarget = (value: unknown): { url: string } | { path: string } | u
   }
   if (!URL.canParse(value)) return
   const url = new URL(value)
-  return url.protocol === 'https:' ? { url: url.href } : undefined
+  return url.protocol === 'https:' || (mail && url.protocol === 'mailto:') ? { url: url.href } : undefined
 }

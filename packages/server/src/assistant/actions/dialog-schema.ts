@@ -10,6 +10,9 @@ const text = messages('assistant/action')
 /** One email address, as the browser's form takes it. */
 export const emailPattern = '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'
 
+/** A date as the browser's form takes it, `YYYY-MM-DD`. */
+export const datePattern = '^\\d{4}-\\d{2}-\\d{2}$'
+
 /** A number as the browser's form takes it, written as text: what `Number()` reads as a finite number, without spaces. */
 export const numberPattern = '^-?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?$'
 
@@ -61,6 +64,7 @@ const typed = (input: DialogInput) => {
   if (input.type === 'email') return { type: 'string', format: 'email', pattern: emailPattern }
   // A number as the browser's form posts it, as text, or as a JSON number, as a default may be written
   if (input.type === 'number') return { type: ['string', 'number'], pattern: numberPattern }
+  if (input.type === 'date') return { type: 'string', format: 'date', pattern: datePattern }
   return { type: 'string' }
 }
 

@@ -36,7 +36,7 @@ const treeInputs = (tree: LayoutNode) => {
     if (node.custom || !formInputTypes.has(node.type)) return
     const { name, label, required, type, defaultValue } = node.props
     const fixed = defaultValue !== undefined && !String(defaultValue).includes('{{')
-    inputs.set(String(name), { label: typeof label === 'string' ? label : String(name), required: required === true, ...(type === 'email' || type === 'number' ? { type } : {}), fallback: fixed ? defaultValue : undefined, drawn: false })
+    inputs.set(String(name), { label: typeof label === 'string' ? label : String(name), required: required === true, ...(type === 'email' || type === 'number' || type === 'date' ? { type } : {}), fallback: fixed ? defaultValue : undefined, drawn: false })
   })
   return inputs
 }

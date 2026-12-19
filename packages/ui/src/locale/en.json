@@ -878,6 +878,7 @@
     "inputRequired": "{label} is required",
     "inputEmail": "Enter one email address, such as name@example.com",
     "inputNumber": "Enter a number",
+    "inputDate": "Enter a date as YYYY-MM-DD",
     "inputNotTyped": "Type {text} exactly to go on.",
     "inputNotAllTicked": "Tick every box to go on.",
     "searchChoices": "Search {label}"
@@ -1751,7 +1752,7 @@
     "timelineNow": "now",
     "timelinePoint": "Point at a bar to see its times.",
     "noDialog": "The dialog {name} is missing.",
-    "goRefused": "It would go to a place that is no https: address or page of the app, so it did not go.",
+    "goRefused": "It would go to a place that is no https: or mailto: address or page of the app, so it did not go.",
     "readFailed": "Could not load {name}",
     "copy": "Copy",
     "copied": "Copied",
