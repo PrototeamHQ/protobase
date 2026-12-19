@@ -21,10 +21,12 @@ describe('joinShells', () => {
     expect(() => joinShells([{ shell: filling, label: 'The app' }, { shell: filling, label: 'The plugin' }])).toThrow('adds the sign-in field to fill in "email"')
     const redeeming = shell({ signIn: { redeem: { param: 'access', function: 'redeem' } } }).toShellModel()
     expect(() => joinShells([{ shell: redeeming, label: 'The app' }, { shell: redeeming, label: 'The plugin' }])).toThrow('adds the address parameter to redeem "access"')
+    const reading = shell({ data: { billing: { function: 'app-billing' } } }).toShellModel()
+    expect(() => joinShells([{ shell: reading, label: 'The app' }, { shell: reading, label: 'The plugin' }])).toThrow('adds the shell read "billing"')
   })
 
   it('is empty without any, and gives its trees as pages', () => {
-    expect(joinShells([])).toEqual({ topBar: [], banner: [], actions: [], signIn: {} })
+    expect(joinShells([])).toEqual({ topBar: [], banner: [], actions: [], data: {}, signIn: {} })
     expect(shellTrees(shell({ topBar: Text({ children: 'A' }), banner: Text({ children: 'B' }) }).toShellModel()).map((page) => page.name)).toEqual(['shell-0', 'shell-1'])
   })
 })

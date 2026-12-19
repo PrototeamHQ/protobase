@@ -1,6 +1,6 @@
 import { Kysely } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { Show, Text, shell } from '@protobase/layout'
+import { CopyButton, Dialog, FunctionData, Input, Show, Text, dialog, shell } from '@protobase/layout'
 import { defineRoles, f, resource, view } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
 import { defineFunction } from '../src/functions/define-function'
@@ -103,15 +103,57 @@ describe('the shell at startup', () => {
     expect(start(shell({ banner: Show({ when: '@session.guest = true', children: Text({ children: 'Guest' }) }) }))).toThrow('The shell: @session.guest is no session fact the app or its plugins declare')
   })
 
-  it("stops on an action whose condition reads a record, and on a flow's dialog", () => {
+  it("stops on an action whose condition reads a record, and on a flow's dialog the app does not have", () => {
     expect(start(shell({ actions: (a) => [a.link('open', { label: 'Open', href: 'https://example.com', when: "title = 'a'" })] }))).toThrow('action "open": "when" names "title", but a shell action is on no record')
-    expect(start(shell({ actions: (a) => [a.flow('ask', { label: 'Ask', steps: [{ dialog: 'question' }] })] }))).toThrow('a shell action opens no dialog')
+    expect(start(shell({ actions: (a) => [a.flow('ask', { label: 'Ask', steps: [{ dialog: 'question' }] })] }))).toThrow('no dialog "question"')
     expect(start(shell({ actions: (a) => [a.link('open', { label: 'Open', href: 'https://example.com', when: '@user.roles:"member"', otherwise: 'disable', reason: 'Members only' })] }))).toThrow('it is never shown disabled')
-    expect(start(shell({ actions: (a) => [a.flow('send', { label: 'Send', steps: [{ call: 'missing', body: { id: '{{id}}' } }] })] }))).toThrow(/\{\{id\}\} reads nothing[\s\S]*calls "missing", which is no API function/)
+    expect(start(shell({ actions: (a) => [a.flow('send', { label: 'Send', steps: [{ call: 'missing', body: { id: '{{id}}' } }] })] }))).toThrow(/no function "missing"[\s\S]*"\{\{id\}\}" reads a record's field, but the flow runs on no record/)
+  })
+
+  it("stops on a read of a function the app does not have, a when that reads no read of the shell's, and a dialog that reads a record", () => {
+    expect(start(shell({ data: { billing: { function: 'missing' } } }))).toThrow('data "billing": reads "missing", which is no API function of the app')
+    expect(start(shell({ actions: (a) => [a.link('open', { label: 'Open', href: 'https://example.com', when: '@data.billing.payer = true' })] }))).toThrow('"when" names "@data.billing.payer"')
+    const reading = dialog('reading', Dialog({ title: '{{title}}', children: Text({ children: 'x' }) }))
+    expect(start(shell({ actions: (a) => [a.flow('read', { label: 'Read', steps: [{ dialog: 'reading' }] })] }), { dialogs: [reading] })).toThrow('dialog "reading" of a shell action')
   })
 
   it('stops on a code to redeem with a function that is missing or not public', () => {
     expect(start(shell({ signIn: { redeem: { param: 'access', function: 'redeem' } } }))).toThrow('calls "redeem", which is no API function of the app')
     expect(start(shell({ signIn: { redeem: { param: 'access', function: 'redeem' } } }), { functions: { redeem: defineFunction(async () => Response.json({})) } })).toThrow('which is not public, so nobody signed out can call it')
+  })
+})
+
+describe('a shell that reads functions and opens dialogs', () => {
+  const functions = {
+    'app-billing': defineFunction({ roles: ['member'] }, async () => Response.json({ payer: true, plan: null })),
+    'app-checkout': defineFunction({ roles: ['member'] }, async (request) => Response.json({ url: `https://pay.example.com/${((await request.json()) as { plan: string }).plan}` })),
+    'template-steps': defineFunction({ roles: ['member'] }, async () => Response.json({ command: 'npm create protobase my-notes' })),
+  }
+  const plans = dialog('plans', Dialog({ title: 'Choose a plan', children: Input({ name: 'plan', label: 'Plan' }) }))
+  const steps = dialog('template', Dialog({ title: 'Use this template', children: FunctionData({ name: 'steps', function: 'template-steps', children: CopyButton({ value: '{{command}}', label: 'Copy the command' }) }) }))
+  const billing = shell({
+    data: { billing: { function: 'app-billing' } },
+    banner: Show({ when: '@data.billing.payer = true', children: Text({ children: 'You pay for this workspace' }) }),
+    actions: (a) => [
+      a.flow('upgrade', { label: 'Upgrade', when: '@data.billing.payer = true AND @user.roles:"member"', steps: [{ dialog: 'plans' }, { call: 'app-checkout', name: 'checkout', body: { plan: '{{@form.plan}}' } }, { go: '{{@data.checkout.url}}' }] }),
+      a.flow('use_template', { label: 'Use this template', steps: [{ dialog: 'template' }] }),
+    ],
+  })
+  const served = () => createAdmin({ resources: [notes], views: [view<typeof notes>('notes')], shell: billing, dialogs: [plans, steps], functions, db: db(), authenticate: testAuthenticator, options: { roles } })
+
+  it("serves the reads, the dialogs on no record, and the condition on a read for the page to decide", async () => {
+    const body = await (await served().request('/api/meta', { headers: bearer('bo@example.com') })).json()
+    expect(body.shell.data).toEqual({ billing: { function: 'app-billing' } })
+    expect(body.shell.actions.map((action: { name: string }) => action.name)).toEqual(['upgrade', 'use_template'])
+    expect(body.shell.actions[0].when).toBe('@data.billing.payer = true AND @user.roles:"member"')
+    expect(body.shell.banner[0].tree).toMatchObject({ type: 'Show', props: { when: '@data.billing.payer = true' } })
+    expect(body.dialogs.map((entry: { name: string; resource?: string }) => [entry.name, entry.resource])).toEqual([['plans', undefined], ['template', undefined]])
+    expect(body.dialogs[1].reads.functions).toEqual([expect.objectContaining({ name: 'steps', function: 'template-steps' })])
+  })
+
+  it('gives a visitor, who may call none of the functions, neither the reads nor what reads them', async () => {
+    const body = await (await served().request('/api/meta')).json()
+    expect(body.shell).toEqual({ actions: [expect.objectContaining({ name: 'use_template' })] })
+    expect(body.dialogs).toEqual([{ name: 'template', tree: { type: 'Dialog', props: { title: 'Use this template' }, children: [] }, reads: { reads: [], outside: [] } }])
   })
 })

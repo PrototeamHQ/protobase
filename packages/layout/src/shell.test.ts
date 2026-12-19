@@ -16,8 +16,18 @@ describe('shell', () => {
       topBar: [{ type: 'Text', props: {}, children: ['Hi'] }],
       banner: [],
       actions: [{ name: 'help', label: 'Help', bulk: false, run: { kind: 'link', href: 'https://help.example.com' } }],
+      data: {},
       signIn: { prefill: { email: 'demo@example.com' }, redeem: [{ param: 'access', function: 'redeem' }], notices: [{ text: 'A demo' }] },
     })
+  })
+
+  it('holds its function reads, by name', () => {
+    expect(shell({ data: { billing: { function: 'app-billing', query: { full: true } } } }).toShellModel().data).toEqual({ billing: { function: 'app-billing', query: { full: true } } })
+  })
+
+  it('refuses a read whose name @data cannot take, or whose query has a slot', () => {
+    expect(() => shell({ data: { Billing: { function: 'app-billing' } } })).toThrow('data: "Billing" is no read\'s name')
+    expect(() => shell({ data: { billing: { function: 'app-billing', query: { app: '{{id}}' } } } })).toThrow('data "billing": query "app" takes no {{…}}')
   })
 
   it('refuses a tree that is a page, or sets the address around every page', () => {
