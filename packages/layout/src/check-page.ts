@@ -204,6 +204,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'FileInput':
     case 'Connect':
     case 'Call':
+    case 'LogStream':
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
     case 'CreatePage':
@@ -219,6 +220,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Show':
     case 'Match':
       condition(String(node.props.when))
+      break
+    case 'Refresh':
+      if (node.props.when !== undefined) condition(String(node.props.when))
       break
     case 'ReferenceManyField':
     case 'ReferenceArrayField':

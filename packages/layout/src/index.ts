@@ -115,6 +115,8 @@ export { Call, type CallProps } from './call'
 export { Banner, noticeShown, type BannerProps, type BannerTone } from './banner'
 export { CodeBlock, CopyButton, type CodeBlockProps, type CopyButtonProps } from './copy-blocks'
 export { Menu, menuItemTypes, type MenuProps } from './menu'
+export { LogStream, logCursorParam, type LogLine, type LogPage, type LogStreamProps } from './log-stream'
+export { Refresh, type RefreshProps } from './refresh'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,

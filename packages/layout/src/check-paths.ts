@@ -89,6 +89,8 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   if (node.type === 'Call') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
   // A copy button's text is filled where it draws, from any path
   if (node.type === 'CopyButton' && typeof node.props.value === 'string') for (const path of templatePlaceholders(node.props.value)) resolve('value', path)
+  // A log's function query is filled where it draws, from the records around it
+  if (node.type === 'LogStream') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
 
   // A slot in a read's data: an address value anywhere, a field of a record around it only as the one per-row split
   // of each read, a Graph's edges being a read of their own

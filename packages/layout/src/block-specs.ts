@@ -147,6 +147,7 @@ const specs: Record<string, BlockSpec> = {
   },
   Composer: { children: false, props: { resource: required('text'), field: required('text'), values: optional('values'), placeholder: optional('text'), span: optional('span') } },
   Call: { children: false, props: { function: required('text'), query: optional('query'), names: optional('names'), others: optional('text') } },
+  LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
   Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
@@ -167,6 +168,7 @@ const specs: Record<string, BlockSpec> = {
   RecordsIterator: { children: true, props: {} },
   ReferenceField: { children: true, reads: { resource: 'reference' }, props: { source: required('text'), reference: required('text'), link: optional('referenceLink'), empty: optional('shown') } },
   Show: { children: true, props: { when: required('text'), fallback: optional('content') } },
+  Refresh: { children: true, props: { every: required('integer'), when: optional('text') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
   Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant') } },

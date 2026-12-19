@@ -11,6 +11,8 @@ import { SearchPicker } from '../search-picker'
 import { Banner } from '../banner'
 import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu } from '../menu'
+import { LogStream } from '../log-stream'
+import { Refresh } from '../refresh'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, CardMeta, CardPicture, CardSubtitle, CardTitle } from '../card-blocks'
 import { DisplaySwitch, FilterChips, ListCards, ListChart, ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, SortMenu, listPageBlockTypes } from '../list-page-blocks'
@@ -147,6 +149,8 @@ const samples: Record<string, LayoutNode> = {
   CopyButton: CopyButton({ value: 'npx protobase init' }),
   Menu: Menu({ label: 'Connect', children: built.Link({ href: 'https://example.com', children: 'Docs' }) }),
   Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
+  Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
+  LogStream: LogStream({ function: 'build-log', title: 'Build log' }),
 }
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
