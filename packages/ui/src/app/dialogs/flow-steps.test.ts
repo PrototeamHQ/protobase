@@ -16,6 +16,12 @@ describe('flowParts', () => {
   it('runs a flow without a dialog as leading calls alone', () => {
     expect(flowParts([{ call: 'a' }, { call: 'b' }])).toEqual({ lead: [{ call: 'a' }, { call: 'b' }], parts: [] })
   })
+
+  it('ends with its go step, after the calls of the last dialog or the leading calls', () => {
+    const go = { go: '{{@data.signin.url}}', newTab: true }
+    expect(flowParts([{ dialog: 'one' }, { call: 'a', name: 'signin' }, go])).toEqual({ lead: [], parts: [{ dialog: 'one', calls: [{ call: 'a', name: 'signin' }] }], go })
+    expect(flowParts([{ call: 'a', name: 'signin' }, go])).toEqual({ lead: [{ call: 'a', name: 'signin' }], parts: [], go })
+  })
 })
 
 describe('functionReadKey', () => {
