@@ -1,15 +1,21 @@
-import { describe, expect, it } from 'vitest'
+import { Kysely } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { accountTabs, Card, Page, page, Passkeys, RecordCard, Tab, Tabs, type LayoutNode, type PageModel } from '@protobase/layout'
 import { defineRoles, f, resource } from '@protobase/schema'
 import { createAdmin } from '@protobase/server'
 import { as, testAuthenticator } from '../../test-support/server'
+import { openSnapshotDb } from '../../test-support/sql-snapshot'
 
 const roles = defineRoles<'notes'>({ admin: ['*'], member: [], anonymous: [] })
 const notes = resource('notes').table('notes').fields({ id: f.integer().readOnly(), body: f.text() }).primaryKey((r) => r.id)
 const overview = page('overview', Page({ title: 'Overview', children: Card({ title: 'Hello' }) }))
 
-// No request here reads a row: /meta comes from the config and the caller's roles alone.
-const admin = (pages = [overview]) => createAdmin({ resources: [notes], pages, db: {} as never, authenticate: testAuthenticator, options: { roles } })
+// No request here reads a row: /meta comes from the config and the caller's roles, and from the database's catalog
+// the foreign keys that can refuse a delete, of which this empty one has none.
+let db: Kysely<any>
+beforeAll(async () => { db = new Kysely({ dialect: (await openSnapshotDb('empty')).dialect }) })
+afterAll(async () => { await db.destroy() })
+const admin = (pages = [overview]) => createAdmin({ resources: [notes], pages, db, authenticate: testAuthenticator, options: { roles } })
 
 type Meta = { pages: PageModel[]; account?: PageModel }
 const meta = async (app: ReturnType<typeof admin>, headers: Record<string, string> = {}) => (await (await app.request('/api/meta', { headers })).json()) as Meta

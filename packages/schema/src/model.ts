@@ -1254,6 +1254,8 @@ export type BlockElementModel = {
   fallback?: Array<BlockElementModel | string>
   /** Which of a component's props name what it reads. */
   reads?: unknown
+  /** The app's named tree (`tree()`) the server expanded this element from, such as `DueBadge`. */
+  from?: string
 }
 
 /**

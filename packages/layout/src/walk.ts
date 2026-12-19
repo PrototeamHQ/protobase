@@ -90,7 +90,12 @@ export type Location = { path: string; scope: Scope }
 // A graph is named by its nodes, whose `source` is an edge's field
 const named = (node: LayoutNode) => (!node.custom && node.type === 'Graph' ? ['nodes'] : ['resource', 'reference', 'name', 'source'])
 
-export const label = (node: LayoutNode) => `<${node.type}${named(node).map((prop) => (typeof node.props[prop] === 'string' ? ` ${prop}="${node.props[prop]}"` : '')).join('')}>`
+// A named tree's use is named by its tree, and an element expanded from one names it too
+export const label = (node: LayoutNode) => {
+  if (node.tree) return `<${node.tree.name}>`
+  const props = named(node).map((prop) => (typeof node.props[prop] === 'string' ? ` ${prop}="${node.props[prop]}"` : '')).join('')
+  return `<${node.type}${props}${node.from === undefined ? '' : ` in ${node.from}`}>`
+}
 
 const isElements = (value: LayoutValue): value is LayoutNode | LayoutNode[] => isLayoutNode(value) || (Array.isArray(value) && value.length > 0 && value.every(isLayoutNode))
 

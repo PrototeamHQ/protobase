@@ -183,6 +183,8 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
   if (!record && (tree.custom || tree.type !== 'Page')) problems.push(`the root element is <${tree.type}>, it must be <Page>`)
   walkTree(tree, (node, { path, scope }) => {
     const report = (problem: string) => problems.push(`${path}: ${problem}`)
+    // A named tree's use is checked where the server expands it, and its body after
+    if (node.tree) return
     if (record) recordTreeProblems(node).forEach(report)
     mailProblems(node, mail).forEach(report)
     if (node.custom) return

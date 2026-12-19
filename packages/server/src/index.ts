@@ -288,6 +288,7 @@ export { startJobs, type DrainResult, type JobsRuntime, type StartJobsOptions } 
 export { retireSchedules } from './jobs/retire-schedules'
 export { writeWhenAllowed } from './jobs/writes-refused'
 export { watchReplica, type ReplicaWatch } from './replica/watch-replica'
+export { blockingForeignKeys, type ForeignKey } from './blocking-constraints'
 export type { ReplicaState } from './replica/replica-state'
 export { jobsDrainApp } from './jobs/drain-route'
 export { jobsSchema } from './jobs/schema'

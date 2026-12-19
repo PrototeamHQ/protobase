@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { Kysely } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bottomBar, defineRoles, f, resource, view, type BottomBarItemModel, type ListDisplayModel, type SignInViewModel } from '@protobase/schema'
 import { createAdmin } from '@protobase/server'
 import { as, testAuthenticator } from '../../test-support/server'
+import { openSnapshotDb } from '../../test-support/sql-snapshot'
 
 const roles = defineRoles<'listings' | 'favorites' | 'notes'>({
   admin: ['*'],
@@ -28,8 +30,15 @@ const bottomBars = [
   bottomBar({ label: 'Browse', roles: ['anonymous'] }, (m) => [m.resource('listings', { label: 'Listings' }), m.resource('favorites', { label: 'Favorites' }), m.resource('notes', { label: 'Notes' })]),
 ]
 
-// No request here reads a row: /meta comes from the config and the caller's roles alone.
-const app = createAdmin({ resources: [listings, favorites, notes], views, bottomBars, db: {} as never, authenticate: testAuthenticator, options: { roles } })
+// No request here reads a row: /meta comes from the config and the caller's roles, and from the database's catalog
+// the foreign keys that can refuse a delete, of which this empty one has none.
+let db: Kysely<any>
+let app: ReturnType<typeof createAdmin>
+beforeAll(async () => {
+  db = new Kysely({ dialect: (await openSnapshotDb('empty')).dialect })
+  app = createAdmin({ resources: [listings, favorites, notes], views, bottomBars, db, authenticate: testAuthenticator, options: { roles } })
+})
+afterAll(async () => { await db.destroy() })
 
 type Meta = { signIn?: SignInViewModel[]; bottomBar?: { items: BottomBarItemModel[] }; views: Array<{ resource: string; list?: { displays?: ListDisplayModel[] } }> }
 const meta = async (headers: Record<string, string> = {}) => (await (await app.request('/api/meta', { headers })).json()) as Meta
@@ -50,7 +59,7 @@ describe('sign-in prompts in /meta', () => {
   })
 
   it('leaves the favorite button out for a signed-in caller who cannot save with it', async () => {
-    const readers = createAdmin({ resources: [listings, favorites, notes], views, db: {} as never, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'], reader: ['listings.read'] }) } })
+    const readers = createAdmin({ resources: [listings, favorites, notes], views, db, authenticate: testAuthenticator, options: { roles: defineRoles({ admin: ['*'], reader: ['listings.read'] }) } })
     const body = (await (await readers.request('/api/meta', { headers: as(undefined, 'reader') })).json()) as Meta
     expect(body.signIn).toBeUndefined()
     expect(cards(body)).not.toHaveProperty('favorite')
