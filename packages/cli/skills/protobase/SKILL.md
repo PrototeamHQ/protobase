@@ -111,6 +111,7 @@ Reference:
 - When looking for a built-in layout block and its props → read [Blocks](references/reference/blocks.md)
 - When an action asks in a dialog or calls API functions without UI code → read [Dialogs and flows](references/reference/dialogs.md)
 - When using components and action handlers of your own in layouts → read [Custom components](references/reference/custom-components.md)
+- When drawing a heavy interactive visual of your own, such as a canvas or a remote console, in a sandboxed frame → read [Frame elements](references/reference/frames.md)
 - When building or loading plugins → read [Plugins](references/reference/plugins.md)
 - When using resources another Protobase API serves → read [Remote resources](references/reference/remote-resources.md)
 - When a signed-in user's page must reach a TCP service only the app's server can reach, such as one on the private network → read [TCP bridges](references/reference/tcp-bridges.md)
