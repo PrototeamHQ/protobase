@@ -124,6 +124,8 @@ export type {
   FilterOf,
   FilterExpr,
   RelatedFilter,
+  ReaderFilter,
+  ReaderName,
   CheckedFilter,
   FilterErrorCode,
   FilterError,
@@ -183,7 +185,13 @@ export {
   where,
   createWhere,
   evaluateFilter,
+  fillReader,
+  readerName,
+  readerNames,
+  readerPrefix,
+  sampleReader,
 } from './filter'
+export type { ReaderValues } from './filter'
 export type { CheckOptions, EvaluateOptions, FilterLimits, FilterParse, CheckResult, OrderByParse, OrderByCheck } from './filter'
 export {
   defineRoles,

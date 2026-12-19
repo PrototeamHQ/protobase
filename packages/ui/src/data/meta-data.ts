@@ -1,6 +1,6 @@
 import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
-import type { BottomBarModel, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
+import type { BottomBarModel, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
 
 export type MetaData = {
@@ -56,6 +56,8 @@ export type MetaData = {
   relay?: { resources: string[]; calls?: string[]; presence?: { resource: string; user: string; status: string; at: string } }
   /** The language the app's screens are in for everyone, when it sets one (see `AppLocale`). */
   locale?: Locale
+  /** What the session says of the user, which conditions read as `@user.id`, `@user.roles` and `@user.organization_id` (see `useStackConditions`). */
+  reader?: ReaderValues
   /** The app's own texts in the user's language, the messages their pages' `<Trans>` elements name (see `AppTexts`). */
   texts?: { locale: string; messages: Record<string, string> }
   /** The hosts besides the app's own whose images are drawn with the page's referrer (see `FileImage`). */
