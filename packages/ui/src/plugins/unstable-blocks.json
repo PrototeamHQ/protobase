@@ -6,6 +6,7 @@
     "data/start-cache/start-cache#useStartCache": "the shell's sign-in and query cache read it; an app gets the start cache from the shell",
     "live/use-row-batches#useRowBatches": "cards, embedded lists and related lists read a card tree's lists and counts once per page of records with it; an app gets that by placing them in a card's tree",
     "live/use-row-batches#useBatchesOf": "embedded lists and a list's later pages read a card tree's lists and counts with it; an app gets that by placing them in a card's tree",
+    "primitives/use-copy#useCopy": "the built-in CodeBlock and CopyButton blocks and the account page's copy fields copy with it; an app places a CopyButton instead",
     "lib/elk/use-elk#useElk": "starts the ELK worker the built-in Graph and the workflow canvas lay out in, whose worker URL only the app's own build resolves",
     "primitives/icon-mark#IconMark": "cards, tables and record pages draw it for a boolean's format('icon'); an app declares the format instead",
     "mailbox/mail-sender-select#MailSenderSelect": "the form and read view draw it for an f.mailSender() field; an app declares the field instead",
