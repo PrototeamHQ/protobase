@@ -4,6 +4,7 @@ description: The page of one record, with its sections, related records, galleri
 ---
 
 - [Record page tree](/reference/ui-config/#the-record-page-as-a-tree): The record page is a tree of record blocks, such as the title, the main column and the sidebar, served with the app's config so every client draws it the same way.
+- [Arranged record pages](/reference/ui-config/#arranging-the-record-page): A view arranges its record page from the same blocks, such as the Summary above the actions or its sections on tabs, writing each item as a block.
 - [Record page layout](/reference/ui-config/#the-record-page): Sections, a summary sidebar, related tables, maps, charts, trends, galleries, history, comments, conversations and your own components.
 - [Full-width record pages](/reference/ui-config/#page-width): A view's record pages and create form fill the whole area beside the sidebar instead of a centred column, with the sidebar cards still beside the sections.
 - [Focus pages](/reference/ui-config/#focus-pages): A record whose page is one big surface, such as a graph or a board, fills the page under a thin bar with its Save, actions and panels, its form a link away.

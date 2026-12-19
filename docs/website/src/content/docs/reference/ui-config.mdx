@@ -705,6 +705,48 @@ The standard record page is a tree of the [record page blocks](/reference/blocks
 
 The server makes it once as it starts and serves it in `/api/meta` as the view's `recordPage`, so every client draws the record page from it. `defaultRecordPage()` from `@protobase/layout` gives it.
 
+### Arranging the record page
+
+`.recordPage(tree)` gives the view a standard record page of its own, made of the same blocks in any order and arranged with `Row`, `Column`, `Box`, `Text` and `Link`. The record's items go in its one `RecordMain`, each `l.*` item written as its block with the same options and its fields named as text, and `RecordTabs` holding a `RecordTab` per `l.tab`, the tab shown in the address's `?tab=`:
+
+| Block | Item |
+| --- | --- |
+| `<Section title fields help? helpWhen? presentation? when? />` | `l.section` |
+| `<SidebarFields fields when? />` | `l.sidebar`, shown in the `RecordSummary` |
+| `<Related title ... />` | `l.related` |
+| `<Group title ...>…</Group>` | `l.group` |
+| `<RecordTabs><RecordTab title>…</RecordTab></RecordTabs>` | `l.tab`s |
+| `<RecordMap>`, `<RecordChart>`, `<RecordTrend>`, `<Gallery>`, `<History>`, `<Comments>`, `<RecordThread>`, `<RecordComposer>` | `l.map`, `l.chart`, `l.trend`, `l.gallery`, `l.history`, `l.comments`, `l.thread`, `l.composer` |
+| `<RecordBlocks when?>…</RecordBlocks>` | `l.blocks` of its one child |
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+view<typeof tickets>('tickets').recordPage(
+  <RecordPage>
+    <RecordTitle />
+    <RecordColumns>
+      <RecordMain>
+        <RecordTabs>
+          <RecordTab title="Issue"><Section title="Issue" fields={['title', 'state']} /></RecordTab>
+          <RecordTab title="Notes"><Section title="Notes" fields={['notes']} /></RecordTab>
+        </RecordTabs>
+        <SidebarFields fields={['state']} />
+      </RecordMain>
+      <RecordSidebar>
+        <RecordSummary />
+        <RecordActions />
+      </RecordSidebar>
+    </RecordColumns>
+  </RecordPage>,
+)
+```
+
+The items become the view's layout, built by `l.*`, so they are checked, pruned for each caller and read as `.layout(...)` is, and `/api/meta` serves the tree with an empty `RecordMain`, which draws them. A view writes them either there or in `.layout(...)`; with an empty `RecordMain` it draws `.layout(...)`, and a `<RecordPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of record blocks is used as any element is, but not in place of an item.
+
+The server checks the tree as it starts and refuses to start on a root that is not `RecordPage`, a second `RecordMain`, a record item outside the `RecordMain`, a record page block outside a record page, any other block or a custom component, or a class that makes an element scroll inside, since the page itself scrolls.
+
+<StoryFrame id="record-page-page-tree--arranged" title="The Summary above the actions and the sections on tabs" height={520} />
+
 ### Page width
 
 The record page sits in a centred column about 1100px wide. `.recordWidth('full')` makes it fill the content pane beside the sidebar instead, with the sidebar cards still on the right, for a record with wide sections or related tables, and makes its create form as wide; `'column'` is the default. On a phone both look the same.

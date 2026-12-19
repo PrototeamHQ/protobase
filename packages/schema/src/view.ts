@@ -28,6 +28,7 @@ import { formNamePattern } from './form-address'
 import { layoutItems } from './layout-items'
 import { isMenuHref } from './menu-href'
 import { viewOfList } from './named-list'
+import { recordPageItems } from './record-page-items'
 import { navRecentErrors } from './nav-recent'
 import { membersTitle, recordPageErrors } from './record-page'
 import { navStartErrors } from './nav-start'
@@ -421,6 +422,21 @@ export class ViewBuilder<R extends {
   }
 
   /**
+   * The standard record page at `/<resource>/<key>` is `tree`: a `RecordPage` root with the record page's blocks inside
+   * it, such as `RecordTitle`, `RecordColumns`, `RecordMain` and `RecordSidebar`, in any order and among `Row`,
+   * `Column`, `Box`, `Text` and `Link`. The record's items go in its one `RecordMain`, each `l.*` item written as its
+   * block: `<Section title="Issue" fields={['title']} />` for `l.section`, `<Related ... />` for `l.related`, and
+   * `<RecordTabs><RecordTab title="...">...</RecordTab></RecordTabs>` for `l.tab`s. They become the view's layout, so
+   * a view takes them either here or in `.layout(...)`; an empty `RecordMain` draws `.layout(...)`. A `RecordPage`
+   * without children draws the default page. Throws in `toModel` on an item that does not fit. See
+   * [Arranging the record page](docs/website/src/content/docs/reference/ui-config.mdx#arranging-the-record-page).
+   */
+  recordPage(tree: BlockElementModel) {
+    if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error(`View "${this.state.resource}": recordPage takes one layout element, a <RecordPage>`)
+    return this.next({ recordPage: structuredClone(tree) })
+  }
+
+  /**
    * A record's page opens `to` in its place, replacing the address in the history, `{{field}}` in its resource, key and
    * run replaced by the record's values: a workflow run's opens its workflow's page with the run on the graph. A list
    * of addresses opens the first whose `{{field}}`s all have a value in the record, as a row button's choices do: a
@@ -554,7 +570,16 @@ export class ViewBuilder<R extends {
     const pageErrors = resource ? recordPageErrors(this.state.record, resource) : []
     if (pageErrors.length > 0) throw new Error(`View "${this.state.resource}": record ${pageErrors.join('; ')}`)
     for (const named of this.state.lists ?? []) new ViewBuilder<R>(viewOfList(this.state, named.name)!).toModel(resource)
-    return structuredClone({ ...this.state, ...(!titleFrom && membersTitle(this.state.record)) })
+    return structuredClone({ ...this.state, ...this.recordPageModel(), ...(!titleFrom && membersTitle(this.state.record)) })
+  }
+
+  // A record page's own tree with its RecordMain's items taken out as the view's layout; nothing without one
+  private recordPageModel(): Partial<Pick<ViewModel, 'recordPage' | 'layout'>> | undefined {
+    if (!this.state.recordPage) return
+    const { tree, items } = recordPageItems(this.state.recordPage, `View "${this.state.resource}" recordPage`)
+    if (!items) return { recordPage: tree }
+    if (this.state.layout.length > 0) throw new Error(`View "${this.state.resource}": the record's items go either in .layout(...) or in recordPage's RecordMain, not both`)
+    return { recordPage: tree, layout: items }
   }
 
   private refs() {

@@ -1,4 +1,5 @@
 import { blockSpecs } from './block-specs'
+import { recordItemBlocks } from '@protobase/schema/internal'
 import { createNode, fragmentName, normalizeChildren } from './create-node'
 import type { Block, LayoutChildren, NamedTreeModel, TreeNeeds, TreePropKind } from './node'
 import { bodyPropProblems } from './tree-props'
@@ -33,6 +34,8 @@ export type TreeOptions<D extends Record<string, TreePropDeclaration>> = {
 export type NamedTree<P> = Block<P> & { readonly tree: NamedTreeModel }
 
 const treeName = /^[A-Z][A-Za-z0-9]*$/
+// The record's items' blocks, which a record page's `RecordMain` holds, are named as built-in blocks are
+const recordItemNames: ReadonlySet<string> = new Set(recordItemBlocks)
 const propName = /^[A-Za-z_][A-Za-z0-9_]*$/
 const kinds: ReadonlySet<string> = new Set<TreePropKind>(['text', 'number', 'boolean', 'field', 'condition', 'elements'])
 const needsValues: ReadonlySet<string> = new Set<TreeNeeds>(['record', 'list', 'form', 'page'])
@@ -70,7 +73,7 @@ export const tree = <const D extends Record<string, TreePropDeclaration> = Recor
   body: ((input: { props: Required<TreeProps<D>> }) => LayoutChildren) | LayoutChildren,
 ): NamedTree<TreeProps<D>> => {
   if (!treeName.test(name)) throw new Error(`Named tree "${name}" must be PascalCase, such as DueBadge`)
-  if (Object.hasOwn(blockSpecs, name) || name === fragmentName || name === 'Component') throw new Error(`"${name}" is a built-in block; give the named tree another name`)
+  if (Object.hasOwn(blockSpecs, name) || recordItemNames.has(name) || name === fragmentName || name === 'Component') throw new Error(`"${name}" is a built-in block; give the named tree another name`)
   const needs = options.needs ?? 'page'
   if (!needsValues.has(needs)) throw new Error(`tree('${name}') needs "${needs}": use ${[...needsValues].join(', ')}`)
   const fields = options.fields ?? []

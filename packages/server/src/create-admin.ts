@@ -133,7 +133,7 @@ import { checkRecordBlocks } from './view-blocks'
 import { checkNavRows } from './view-nav-row'
 import { checkCardTrees, withDefaultCardTrees } from './view-card-trees'
 import { checkListPages, withDefaultListPages } from './view-list-pages'
-import { withDefaultRecordPages } from './view-record-pages'
+import { checkRecordPages, withDefaultRecordPages } from './view-record-pages'
 import { blockTrees } from './meta-texts'
 import { configureTemplates, type MailTemplate } from './mail/template/define-template'
 import { checkViews } from './check-views'
@@ -398,6 +398,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkNavRows(viewModels, pageCheck)
   checkCardTrees(viewModels, pageCheck)
   checkListPages(viewModels)
+  checkRecordPages(viewModels)
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
     [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
