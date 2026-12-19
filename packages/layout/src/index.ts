@@ -1,4 +1,7 @@
-export type { Block, ComponentReads, LayoutChild, LayoutChildren, LayoutNode, LayoutValue } from './node'
+export type { Block, ComponentReads, LayoutChild, LayoutChildren, LayoutNode, LayoutValue, NamedTreeModel, TreeNeeds, TreePropKind } from './node'
+export { tree, type NamedTree, type TreeOptions, type TreePropDeclaration, type TreeProps } from './named-tree'
+export { expandTrees, treeRegistry, treesIn, type ExpandInput, type TreeRegistry } from './expand-trees'
+export { structureProblems } from './check-structure'
 export { isLayoutNode } from './node'
 export { fieldRef, type FieldRefValue } from '@protobase/schema'
 export {

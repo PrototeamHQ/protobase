@@ -23,6 +23,7 @@ import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
+import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
 export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
@@ -62,6 +63,10 @@ export type CallerMeta = {
   permissions: Record<string, ResourcePermissions>
   /** What the session says of the caller, which the conditions of their pages read as `@user.id`, `@user.roles` and `@user.organization_id`. */
   reader: ReaderValues
+  /** For the resources the caller may delete whose records foreign keys can keep from being deleted: what points at them. */
+  deleteBlockers?: Record<string, DeleteBlockers>
+  /** With `deleteBlockers`: how many operations one batch write takes, so a delete knows up front whether its records fit. */
+  maxBatchOperations?: number
   /** The user menu with the resources the caller cannot see left out. */
   userMenu?: UserMenuModel
   /** For a visitor who is not signed in, the resources they cannot see whose view tells them what signing in gives. */
@@ -178,6 +183,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const sources = sourcesFor(deps.sources, session.user.roles)
     const replica = deps.replica?.state()
     const documents = callerDocuments(deps, visible.filter(({ resolved }) => resolved.operations.read).map(({ entry }) => entry.name))
+    const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
+    // From the foreign keys read as the server started, trimmed to what this caller may delete and list
+    const blockers = deps.foreignKeys && deletable.length > 0 ? deleteBlockers(deps.foreignKeys, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -195,6 +203,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
         delete: resolved.operations.delete,
         conditional: (['create', 'update', 'delete'] as const).filter((op) => resolved.operations[op] && (resolved.recordChecks.includes(op) || resolved.rowFilter[op] !== undefined || (full.parents?.length ?? 0) > 0)),
       } satisfies ResourcePermissions])),
+      ...(Object.keys(blockers).length > 0 && { deleteBlockers: blockers, maxBatchOperations: deps.maxBatchOperations }),
       ...(signIn.length > 0 && { signIn }),
       ...(deps.userMenu && { userMenu: { items: deps.userMenu.items.filter(shown) } }),
       ...(bar && barItems.length > 0 && { bottomBar: { label: bar.label, items: barItems } }),
