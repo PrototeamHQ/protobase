@@ -27,6 +27,11 @@ describe('action conditions and variants', () => {
     expect(a.action('archive', { label: 'Archive', mailbox: false })).toEqual({ name: 'archive', label: 'Archive', bulk: false })
   })
 
+  it('keeps where its question is asked, which needs the question', () => {
+    expect(a.update('approve', { label: 'Approve', confirm: 'Start it?', confirmWhen: 'starts', set: { verdict: 'approved' } })).toMatchObject({ confirm: 'Start it?', confirmWhen: 'starts' })
+    expect(() => a.update('approve', { label: 'Approve', confirmWhen: 'starts', set: { verdict: 'approved' } })).toThrow('Action "approve": "confirmWhen" needs the "confirm" it asks')
+  })
+
   it('leaves out an explicit hide, the default', () => {
     expect(a.remove('drop', { label: 'Drop', when: "status = 'stopped'", otherwise: 'hide' })).toEqual({ name: 'drop', label: 'Drop', bulk: false, when: "status = 'stopped'", run: { kind: 'delete' } })
   })

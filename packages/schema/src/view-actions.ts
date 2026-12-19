@@ -9,10 +9,12 @@ import type { ActionInputModel, ActionModel, AppAddress, FlowStep } from './mode
 /**
  * A button's label, icon and question, and the records it applies to: `when`, an AIP-160 condition over the record's own
  * fields such as `status = 'running'`, leaves the button out on a record it does not hold for, or with
- * `otherwise: 'disable'` shows it disabled with `reason`. `variant: 'danger'` draws it in red.
+ * `otherwise: 'disable'` shows it disabled with `reason`. `confirmWhen`, a condition of the same kind, asks `confirm`
+ * only on a record where it holds, such as the approval that decides what it belongs to. `variant: 'danger'` draws it
+ * in red.
  * @inline
  */
-type ActionOptions = { label: string; icon?: string; confirm?: string; when?: string; otherwise?: 'hide' | 'disable'; reason?: string; variant?: 'danger' }
+type ActionOptions = { label: string; icon?: string; confirm?: string; confirmWhen?: string; when?: string; otherwise?: 'hide' | 'disable'; reason?: string; variant?: 'danger' }
 
 /** What is wrong with an action's `when`, `otherwise` and `reason`: a fallback needs a condition, and a disabled button says why. */
 export const actionConditionError = (o: Pick<ActionOptions, 'when' | 'otherwise' | 'reason'>) => {
@@ -23,7 +25,7 @@ export const actionConditionError = (o: Pick<ActionOptions, 'when' | 'otherwise'
 }
 
 const named = (name: string, o: ActionOptions & { bulk?: boolean }): ActionModel => {
-  const error = actionConditionError(o)
+  const error = actionConditionError(o) ?? (o.confirmWhen !== undefined && o.confirm === undefined ? '"confirmWhen" needs the "confirm" it asks' : undefined)
   if (error) throw new Error(`Action "${name}": ${error}`)
   return {
     name,
@@ -31,6 +33,7 @@ const named = (name: string, o: ActionOptions & { bulk?: boolean }): ActionModel
     bulk: o.bulk ?? false,
     ...(o.icon !== undefined && { icon: o.icon }),
     ...(o.confirm !== undefined && { confirm: o.confirm }),
+    ...(o.confirmWhen !== undefined && { confirmWhen: o.confirmWhen }),
     ...(o.when !== undefined && { when: o.when }),
     ...(o.otherwise === 'disable' && { otherwise: o.otherwise, reason: o.reason }),
     ...(o.variant !== undefined && { variant: o.variant }),

@@ -279,6 +279,8 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
       label: s.data,
       icon: s.data,
       confirm: s.data,
+      // One the caller cannot read the fields of goes, so its question is always asked
+      confirmWhen: actionWhenShape(model),
       bulk: s.data,
       when: actionWhenShape(model),
       otherwise: s.data,

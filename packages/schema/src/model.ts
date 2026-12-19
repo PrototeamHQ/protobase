@@ -370,6 +370,8 @@ export type AppAddress =
       run?: string
       /** The panel a focus page opens with, by a name its surface knows (`?panel=`). */
       panel?: string
+      /** The related record whose file a focus page's surface shows, by its key (`?item=`). */
+      item?: string
       /** The message whose thread a conversation page opens beside it, by its key (`?thread=`). */
       thread?: string
       /**
@@ -1621,6 +1623,8 @@ export type ActionModel = {
   icon?: string
   /** The question the button asks before it runs the action. */
   confirm?: string
+  /** An AIP-160 condition over the record: the button asks `confirm` only on a record where it holds. */
+  confirmWhen?: string
   /** Whether the action is offered for the rows selected in the list, running on each it applies to (`bulk`). */
   bulk: boolean
   /**
