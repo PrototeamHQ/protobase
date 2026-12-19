@@ -108,8 +108,8 @@ describe.skipIf(!reachable)(`the ERP built and served by the CLI on ${runtime}`,
     expect(await serveMeta('bun')).toContain('"prefix":"€"')
   }, timeout)
 
-  // A server with a shell of its own serves that for the shell's paths, and the bundle's plugins and API beside it.
-  it.skipIf(!onBun)("serves its own shell from PROTOBASE_SHELL, with the bundle's own UI as the plugin /meta names", async () => {
+  // A server with a shell of its own serves that for the shell's paths, and the bundle's API beside it.
+  it.skipIf(!onBun)("serves its own shell from PROTOBASE_SHELL, and no plugin of the bundle's own", async () => {
     const shellDir = path.join(outDir, 'own-shell')
     const shell = await run([bin, 'build-shell', shellDir], erpDir, store.env)
     if (shell.status !== 0) throw new Error(`protobase build-shell failed:\n${shell.stderr}`)
@@ -118,12 +118,11 @@ describe.skipIf(!reachable)(`the ERP built and served by the CLI on ${runtime}`,
     try {
       const base = await serve('plain', { PROTOBASE_SHELL: shellDir })
       for (const pathname of ['/', '/orders/42']) expect(await (await fetch(`${base}${pathname}`, { headers: { accept: 'text/html' } })).text()).toContain('Own shell 5e2a')
-      const plugin = await fetch(`${base}/plugins/app/plugin.json`)
-      expect(plugin.status).toBe(200)
-      expect(await plugin.json()).toMatchObject({ name: 'app', entry: expect.stringMatching(/^assets\/index-[\w-]+\.js$/) })
+      expect((await fetch(`${base}/plugins/app/plugin.json`)).status).toBe(404)
       const token = await signIn(base, email, password)
       const meta = await (await fetch(`${base}/api/meta`, { headers: { authorization: `Bearer ${token}` } })).json()
-      expect(meta.plugins).toEqual([{ url: '/plugins/app/plugin.json' }])
+      expect(meta.resources).toBeDefined()
+      expect(meta).not.toHaveProperty('plugins')
       expect(output).toContain(`app      the app of Protobase`)
     } finally {
       await stopProcess(child)
