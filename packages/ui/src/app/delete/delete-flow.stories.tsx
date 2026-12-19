@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { QueryClient } from '@tanstack/react-query'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, PreconditionFailedError, type BatchOp, type Client } from '@protobase/client'
 import { appPath, type ResourceModel, type ViewModel } from '@protobase/schema'
@@ -217,10 +218,10 @@ const TreeHarness = ({ etag }: { etag: string }) => {
 
 const readChanged = async () => ({ record: changed, etag: '"v2"' })
 
-const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta, etag = '*', get: (resource: string, key: string) => Promise<unknown> = readChanged) => (
+const renderTree = ({ batchWrite, list }: TreeArgs, meta: MetaData = treeMeta, etag = '*', get: (resource: string, key: string) => Promise<unknown> = readChanged, queryClient?: QueryClient) => (
   <Router initialUrl="/orders">
     <MetaContext.Provider value={meta}>
-      <ApiProvider client={{ batchWrite, list, get } as unknown as Client}>
+      <ApiProvider client={{ batchWrite, list, get } as unknown as Client} {...(queryClient && { queryClient })}>
         <ToastProvider>
           <TreeHarness etag={etag} />
         </ToastProvider>
@@ -360,5 +361,53 @@ export const ChangedRecordGoneSince: StoryObj<TreeArgs> = {
     await confirmTree(canvasElement)
     expect(await within(canvasElement).findByText('There is no order o1')).toBeInTheDocument()
     await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+  },
+}
+
+// The order changed since it was opened, and reading it again gets no answer: the dialog closes and says nothing was deleted
+export const ChangedRecordUnreadable: StoryObj<TreeArgs> = {
+  args: {
+    batchWrite: fn(async (ops: BatchOp[]) => {
+      throw stale(ops.length - 1)
+    }),
+    list: fn(async () => ({ items: orderLines, nextPageToken: '' })),
+  },
+  render: (args) => renderTree(args, treeMeta, '"v1"', async () => {
+    throw new TypeError('Failed to fetch')
+  }),
+  play: async ({ canvasElement }) => {
+    await confirmTree(canvasElement)
+    expect(await within(canvasElement).findByText('The server could not be reached, so nothing was deleted.')).toBeInTheDocument()
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+  },
+}
+
+// The lines are listed again after they were checked, as when the window regains focus, and one changed meanwhile:
+// the batch still requires the versions they had when checked, so the server refuses the changed one
+const refreshedQueries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+let listedTimes = 0
+export const CheckedRecordsKeepTheirVersion: StoryObj<TreeArgs> = {
+  args: {
+    batchWrite: fn(async () => ({ results: [] })),
+    list: fn(async (_resource: string, { filter }: { filter?: string }) => {
+      if (filter !== 'in(order_id, "o1")') return { items: orderLines, nextPageToken: '' }
+      listedTimes += 1
+      return { items: orderLines.map((line) => ({ ...line, etag: line.id === 'l1' && listedTimes > 1 ? '"l1-v2"' : `"${line.id}-v1"` })), nextPageToken: '' }
+    }),
+  },
+  render: (args) => renderTree(args, treeMeta, '*', readChanged, refreshedQueries),
+  play: async ({ canvasElement, args }) => {
+    listedTimes = 0
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete order' }))
+    const shown = within(await within(document.body).findByRole('dialog', { name: 'Delete SO-2026-000001 and the records that point at it?' }))
+    await userEvent.click(await shown.findByRole('checkbox', { name: 'Select all' }))
+    await refreshedQueries.invalidateQueries({ queryKey: ['blocking-tree'] })
+    expect(listedTimes).toBe(2)
+    await userEvent.click(await shown.findByRole('button', { name: 'Delete 3 records' }))
+    expect(args.batchWrite).toHaveBeenCalledWith([
+      { op: 'delete', resource: 'order_lines', key: 'l1', etag: '"l1-v1"' },
+      { op: 'delete', resource: 'order_lines', key: 'l2', etag: '"l2-v1"' },
+      { op: 'delete', resource: 'orders', key: 'o1', etag: '*' },
+    ])
   },
 }

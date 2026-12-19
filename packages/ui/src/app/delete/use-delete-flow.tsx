@@ -100,10 +100,15 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
     })
   }
 
-  // The record changed since the user saw it: what changed, to review or delete anyway
+  // The record changed since the user saw it, so nothing was deleted: what changed, to review or delete anyway. When
+  // reading it again gets no answer, the browser's fetch rejects with a TypeError, and the dialog closes with a toast
   const stale = async (target: DeleteTarget) => {
-    const fresh = (await client.get(model.name, target.key)).record
-    setFlow({ kind: 'conflict', target, fresh, changes: diffRecords(model, view, target.snapshot, fresh) })
+    const fresh = await client.get(model.name, target.key).then((read) => read.record, (error: unknown) => {
+      if (!(error instanceof TypeError)) throw error
+    })
+    if (fresh) return setFlow({ kind: 'conflict', target, fresh, changes: diffRecords(model, view, target.snapshot, fresh) })
+    setFlow(undefined)
+    toast.show({ state: 'error', title: text('couldNotDelete', { title: target.title }), description: text('notReached') })
   }
 
   // Records foreign keys can keep from being deleted are deleted with the records pointing at them

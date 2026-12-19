@@ -54,7 +54,8 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, etag, onStale, o
   const { resources, views, deleteBlockers = {}, maxBatchOperations: batchLimit = defaultBatchLimit } = useAdminMeta()
   const clientFor = useResourceClients()
   const queryClient = useQueryClient()
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  // The records checked, each with the version it had when checked, so one changed after fails the batch
+  const [checked, setChecked] = useState<ReadonlyMap<string, string | undefined>>(new Map())
   const [run, setRun] = useState<Run>()
   const rootId = recordId(model.name, recordKey)
 
@@ -102,7 +103,11 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, etag, onStale, o
       setRun({ stage: 'failed', ...(isApiError(error) && { message: error.message }) })
     })
     if (version === undefined) return
-    const ops = treeDeleteOps(order, records, { resource: model.name, key: recordKey, etag: version })
+    const confirmed = records.map(({ etag: _found, ...record }) => {
+      const etag = checked.get(record.id)
+      return { ...record, ...(etag !== undefined && { etag }) }
+    })
+    const ops = treeDeleteOps(order, confirmed, { resource: model.name, key: recordKey, etag: version })
     const outcome = await client.batchWrite(ops).then(() => 'deleted' as const, (error: unknown) => outcomeOf(error, ops.length - 1))
     if (outcome === 'stale') return onStale()
     if (outcome === 'unknown') for (const resource of new Set([model.name, ...records.map((record) => record.resource)])) refresh(resource)
@@ -115,12 +120,12 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, etag, onStale, o
 
   const circular = walk.data?.circular ?? []
   const state: TreeStage = run && run.stage !== 'deleting' ? run
-    : run ? { stage: 'choose', records, checked, deleting: true, deleted: run.deleted }
+    : run ? { stage: 'choose', records, checked: new Set(checked.keys()), deleting: true, deleted: run.deleted }
     : (walk.isPending || walk.isFetching ? { stage: 'finding' }
       : walk.isError ? { stage: 'not-found', message: walk.error.message }
       : circular.length > 0 ? { stage: 'circular', records: records.filter((record) => circular.includes(record.id)) }
       : records.length + 1 > batchLimit ? { stage: 'too-many', count: records.length + 1, limit: batchLimit }
-      : { stage: 'choose', records, checked })
+      : { stage: 'choose', records, checked: new Set(checked.keys()) })
 
   return (
     <DeleteTreeDialog
@@ -131,14 +136,15 @@ export const DeleteTreeFlow = ({ model, recordKey, title, noun, etag, onStale, o
       label={(record) => labels.data?.get(record.resource)?.get(record.key) ?? record.key}
       singular={(resource) => views[resource]?.names?.singular ?? humanize(resource)}
       onToggle={(ids, on) => setChecked((current) => {
-        const next = new Set(current)
-        for (const id of ids) if (on) next.add(id); else next.delete(id)
+        const next = new Map(current)
+        const found = new Map(records.map((record) => [record.id, record.etag]))
+        for (const id of ids) if (!on) next.delete(id); else if (!current.has(id)) next.set(id, found.get(id))
         return next
       })}
       onConfirm={() => void (walk.data && confirm(walk.data.order))}
       onRetry={() => {
         setRun(undefined)
-        setChecked(new Set())
+        setChecked(new Map())
         void walk.refetch()
       }}
       onClose={onClose}
