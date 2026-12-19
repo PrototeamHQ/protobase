@@ -23,9 +23,9 @@ describe('boardTakes', () => {
     expect(taking('status', { columns: ['parked'] })).toEqual([])
     expect(taking('status', { set: 'hidden' })).toEqual([])
   })
-  it('takes a card in the columns a board drop lists', () => {
-    expect(taking('status', 'decide', { queued: async () => {} })).toEqual(['queued'])
-    expect(taking('status', 'decide', undefined)).toEqual([])
+  it('takes a card in the columns a board drop calls a function for', () => {
+    expect(taking('status', { calls: { queued: { call: 'queue' } } }, { queued: async () => {} })).toEqual(['queued'])
+    expect(taking('status', { calls: { queued: { call: 'queue' } } }, undefined)).toEqual([])
   })
 })
 
@@ -34,7 +34,7 @@ describe('boardSet', () => {
     expect(boardSet({ set: 'lane' }, 'status')).toBe('lane')
     expect(boardSet({ columns: ['parked'] }, 'status')).toBe('status')
     expect(boardSet(true, 'status')).toBeUndefined()
-    expect(boardSet('decide', 'status')).toBeUndefined()
+    expect(boardSet({ calls: { queued: { call: 'queue' } } }, 'status')).toBeUndefined()
   })
 })
 

@@ -191,7 +191,7 @@ describe('view builder', () => {
         note: f.text().readOnly(),
       })
       .primaryKey((r) => r.id)
-    const board = (drag: { set?: string; columns?: string[] }) =>
+    const board = (drag: { set?: string; columns?: string[] } | { calls: Record<string, { call: string; undo?: string }> }) =>
       view<typeof task>('task')
         .list((r, d) => ({ columns: [r.title], displays: [d.board({ by: r.status })], drag: { board: drag } }))
         .toModel(task.toModel())
@@ -202,6 +202,10 @@ describe('view builder', () => {
     expect(() => board({ set: 'gone' })).toThrow('drag.board sets "gone", which task does not have')
     expect(() => board({ set: 'note' })).toThrow('drag.board sets "note", which is read-only')
     expect(() => board({ columns: ['parked'] })).toThrow('drag.board sets "status", which is read-only')
+    // Calls move cards of a read-only `by`, each column's function deciding what a drop writes
+    expect(board({ calls: { queued: { call: 'queue', undo: 'park' } } }).list?.drag).toEqual({ board: { calls: { queued: { call: 'queue', undo: 'park' } } } })
+    expect(() => board({ calls: { later: { call: 'queue' } } })).toThrow('drag.board calls a function for column "later", which is no value of "status"')
+    expect(() => board({ calls: {} })).toThrow('drag.board calls a function for no column: name at least one')
   })
 
   it('adds a calendar by a filterable date, and refuses one by another type, an unfilterable field or an end of another type', () => {
