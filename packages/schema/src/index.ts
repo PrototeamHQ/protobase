@@ -189,9 +189,10 @@ export {
   readerName,
   readerNames,
   readerPrefix,
+  sessionPrefix,
   sampleReader,
 } from './filter'
-export type { ReaderValues } from './filter'
+export type { ReaderValues, SessionFactValue } from './filter'
 export type { CheckOptions, EvaluateOptions, FilterLimits, FilterParse, CheckResult, OrderByParse, OrderByCheck } from './filter'
 export {
   defineRoles,

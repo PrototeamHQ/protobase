@@ -12,6 +12,9 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [The current organization](/reference/sidebar/#the-current-organization): A sidebar entry opens its list on the organization you work in, which you can clear to see every organization you are a member of.
 - [User menu](/reference/user-menu/): Account pages, help links, security settings, setting a status, the theme switch and Sign out, which asks first and tells a host app around the page.
 - [Bottom bar](/reference/bottom-bar/): On phones, tabs along the bottom for each role's main screens.
+- [App shell](/reference/shell/): The app and its server plugins add trees to the top bar and a banner below it, shown or left out per reader on the server, such as a note only guests see.
+- [Shell actions](/reference/shell/#actions): The top bar holds the app's own links and flows, such as "Sign in to keep this app" for a guest, which calls the server and goes where it answers.
+- [Session facts](/reference/shell/#session-facts): Conditions read facts the app works out from each reader's session, such as `@session.guest`, decided on the server.
 - [Phone app layout](/reference/bottom-bar/#search-and-more): With a bottom bar, More opens the sidebar as a page of its own with search at its top, the top bar takes the app's brand color, and pages that are no tab lead back to More; search can join the bar with `m.search()`.
 - [System tab bar](/reference/bottom-bar/#in-the-phone-apps): In the iOS and Android apps the bottom bar is the system's own tab bar.
 - [Phone top bar](/reference/sidebar/#the-top-bar-on-phones): Every phone page has a phone app's top bar, with or without a bottom bar: the brand color, the way back beside the title and the account at the right.

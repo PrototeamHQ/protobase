@@ -3,7 +3,7 @@ import type { DocumentRegistry } from './documents/check-documents'
 import type { ForeignKey } from './blocking-constraints'
 import type { MailTemplate } from './mail/template/define-template'
 import type { Translations } from '@protobase/layout'
-import type { DialogModel, PageModel } from '@protobase/layout'
+import type { DialogModel, PageModel, ShellModel } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { Limiter } from './limits/limiter'
 import type { BottomBarModel, ResolveOptions, UserMenuModel, ViewModel } from '@protobase/schema'
@@ -25,6 +25,7 @@ import type { CallsService } from './calls/calls-service-type'
 import type { MailSender } from './personal-mail/mail-sender'
 import type { LiveTokens } from './live/token/live-tokens'
 import type { ReplicaWatch } from './replica/watch-replica'
+import type { SessionFact } from './shell/session-facts'
 
 /** Everything a route needs, built once by `createAdmin` and passed down explicitly. */
 export type Deps = {
@@ -36,6 +37,10 @@ export type Deps = {
   userMenu?: UserMenuModel
   /** The bottom bars, in config order. */
   bottomBars: BottomBarModel[]
+  /** The app's shell and its plugins', joined, with named trees expanded (see `shell()`). */
+  shell?: ShellModel
+  /** The facts conditions read as `@session.<name>`, worked out from each caller's session (see `SessionFact`). */
+  sessionFacts?: Readonly<Record<string, SessionFact>>
   pages: PageModel[]
   /** The dialogs flows open, each with the resources whose flows open it, whose records it opens on. */
   dialogs?: Array<{ dialog: DialogModel; resources: string[] }>

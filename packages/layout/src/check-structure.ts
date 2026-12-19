@@ -110,6 +110,16 @@ const switchProblems = ({ type, children }: LayoutNode): string[] => {
   return children.some(isMatch) ? ['holds a <Match>, which only a <Switch> takes'] : []
 }
 
+// The shell draws its trees around every page, whose address is the page's: they hold no page parameters, chosen rows or
+// block tabs, and no page of their own
+const slotTreeProblems = (node: LayoutNode): string[] => {
+  if (selectOf(node)) return [`<${node.type}> chooses a row into the page's address with "select", and a shell tree is around every page`]
+  if (node.custom) return []
+  if (node.type === 'Page') return ['<Page> is a composed page of its own; a shell tree is the blocks of a region around the pages']
+  if (node.type === 'SelectInput' || node.type === 'Tabs') return [`<${node.type}> sets the page's address, and a shell tree is around every page`]
+  return []
+}
+
 // A record page's address is the record's, which holds no page parameters, chosen rows or block tabs of its own
 const recordTreeProblems = (node: LayoutNode): string[] => {
   if (selectOf(node)) return [`<${node.type}> chooses a row into the page's own address with "select", and a record page's address is the record's`]
@@ -173,28 +183,30 @@ const conditionProblems = (node: LayoutNode): string[] => {
  * kind, elements that show a record's fields sit inside one, tabs are placed as their address needs, and conditions
  * parse. Returns the problems, each with where it is. With `scope.root`, it is a record page's tree (`l.blocks`), whose
  * root is any element but a `Page`, inside the page's own record, and which sets no address of its own. With `dialog`,
- * it is a dialog's tree, which takes the dialog's own blocks too.
+ * it is a dialog's tree, which takes the dialog's own blocks too. With `slot`, it is a shell tree (`shell()`), whose root is any
+ * element but a `Page`, outside any record, and which sets no address of its own.
  */
-export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false }: { dialog?: boolean } = {}): string[] => {
+export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, slot = false }: { dialog?: boolean; slot?: boolean } = {}): string[] => {
   const problems: string[] = []
   const record = scope.root !== undefined
   const mail = !tree.custom && tree.type === 'Email'
-  if (!record && (tree.custom || tree.type !== 'Page')) problems.push(`the root element is <${tree.type}>, it must be <Page>`)
+  if (!record && !slot && (tree.custom || tree.type !== 'Page')) problems.push(`the root element is <${tree.type}>, it must be <Page>`)
   walkTree(tree, (node, { path, scope }) => {
     const report = (problem: string) => problems.push(`${path}: ${problem}`)
     // A named tree's use is checked where the server expands it, and its body after
     if (node.tree) return
     if (record) recordTreeProblems(node).forEach(report)
+    if (slot) slotTreeProblems(node).forEach(report)
     mailProblems(node, mail).forEach(report)
     if (node.custom) return
     if (!blockSpecs[node.type]) return report(`<${node.type}> is not a block; custom components are declared with component('${node.type}')`)
-    if (!record && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')
+    if (!record && !slot && node.type === 'Page' && node !== tree) report('<Page> is only allowed as the root')
     if (node.type === 'Email' && node !== tree) report('<Email> is only allowed as the root')
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
     if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
     blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
-  return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
+  return record || slot ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
 }
 
 /** Checks an email's tree, rooted in an `Email`, as a record page's is checked inside its data: the blocks it draws, their props and conditions. */

@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
-import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type Translations } from '@protobase/layout'
+import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
 import { guestCallsPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
@@ -49,6 +49,11 @@ import { mcpServerInstructions } from './mcp/mcp-server-instructions'
 import { customStepInstructions, workflowInstructions } from './workflows/mcp/workflow-instructions'
 import { checkFlows, dialogOpeners } from './check-flows'
 import { expandConfigTrees } from './named-trees'
+import { checkAppShell } from './shell/check-app-shell'
+import { checkSessionFacts } from './shell/check-session-facts'
+import { joinShells, shellTrees } from './shell/join-shells'
+import { statusSignIn } from './shell/status-sign-in'
+import { checkedFacts, type SessionFact } from './shell/session-facts'
 import { checkMcpWrites, rolesWithoutApproval } from './mcp/mcp-writes'
 import { withoutSessionTokens } from './better-auth/without-session-tokens'
 import { webauthnPath } from './better-auth/origins'
@@ -217,6 +222,10 @@ export type CreateAdminInput = {
   userMenu?: UserMenuSource
   /** The `bottomBar(...)` exports of the config module, in order: tabs on phones for the roles each names. */
   bottomBars?: BottomBarSource[]
+  /** The `shell(...)` export of the config module: trees in the top bar and a banner, the app's own actions, and sign-in options. */
+  shell?: ShellSource
+  /** Facts worked out from each session, which conditions read as `@session.<name>`, by name (see `SessionFact`). */
+  sessionFacts?: Record<string, SessionFact>
   /** Composed pages (`page()` from @protobase/layout), served by /meta and checked against the resources here. */
   pages?: PageSource[]
   /** Dialog layouts (`dialog()` from @protobase/layout) that flow actions open, served by /meta and checked against the resources of the flows here. */
@@ -345,7 +354,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -361,7 +370,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const resources = [...appResources, ...builtIn.resources, ...served.resources]
   // What the server plugins add joins the app's own config here, before anything checks, plans or serves it
   const plugged = applyServerPlugins(
-    { resources: resources.map((resource) => resource.toModel()), views: [...appViews, ...builtIn.views, ...served.views], pages: appPages, dialogs: appDialogs, functions: appFunctions, frames: Object.keys(frames ?? {}) },
+    { resources: resources.map((resource) => resource.toModel()), views: [...appViews, ...builtIn.views, ...served.views], pages: appPages, dialogs: appDialogs, functions: appFunctions, frames: Object.keys(frames ?? {}), sessionFacts: checkedFacts(appFacts) },
     serverPlugins,
     globalThis.process?.env ?? {},
   )
@@ -385,11 +394,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
       dialogs: dialogs.map((entry) => entry.toModel()),
       views: declaredViews,
       documents: declaredDocuments,
+      shell: joinShells([...(appShell ? [{ shell: appShell.toShellModel(), label: 'The app' }] : []), ...plugged.shells]),
     },
     Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)])),
     dialogOpeners(declaredViews),
   )
-  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: viewModels, documents: documentModels } = expanded
+  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: viewModels, documents: documentModels, shell: shellModel } = expanded
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
   checkBottomBars(registry, bottomBarModels, pageModels.map((entry) => entry.name), declaredRoles(auth, options.roles))
@@ -416,10 +426,12 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)
-  checkFrames({ views: viewModels, pages: [...pageModels, accountModel], dialogs: dialogModels }, pageCheck)
+  checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, pageCheck)
+  for (const warning of checkAppShell(shellModel, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions: new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : []))) })) console.warn(warning)
+  checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
-    [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
+    [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...shellTrees(shellModel).map((entry) => ({ at: 'The shell', tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
     translations,
   )
   if (textProblems.length > 0) throw new Error(`The app's texts do not cover its layouts:\n${textProblems.map((problem) => `  - ${problem}`).join('\n')}`)
@@ -431,6 +443,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const runtime = runtimeUrl(options.runtime, globalThis.process?.env ?? {})
   const firstAdmin = firstAdminUrl(globalThis.process?.env ?? {})
   const runsOnNote = readRunsOnNote(globalThis.process?.env ?? {})
+  const signInStatus = statusSignIn(shellModel.signIn, systemPath)
   const errorReporting = errorReportingSettings(options.errorReporting, globalThis.process?.env ?? {})
   const maps = mapSettings(options.maps, globalThis.process?.env ?? {})
   // At startup, so a wrong VAPID or APNs variable stops the server; the sending code calls them through these.
@@ -479,6 +492,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(Object.keys(plugged.frames).length > 0 && { pluginFrames: plugged.frames }),
     ...(userMenuModel && { userMenu: userMenuModel }),
     bottomBars: bottomBarModels,
+    shell: shellModel,
+    sessionFacts: plugged.sessionFacts,
     basePath,
     systemPath,
     statementTimeoutMs: options.statementTimeoutMs ?? defaultStatementTimeoutMs,
@@ -589,7 +604,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     if (!supabasePath.startsWith(`${systemPath}/`)) app.use(`${supabasePath}/*`, cors)
   }
   if (auth) {
-    app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), plugins: pluginsBeforeSignIn(plugins), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote }))
+    app.route(authBasePath, statusRoute(auth, { anonymous: visitorsBrowse(options.roles), plugins: pluginsBeforeSignIn(plugins), ...(locale && { locale }), ...(firstAdmin && { firstAdminUrl: firstAdmin }), appName, ...(appIcon && { appIcon }), runsOnNote, ...(signInStatus && { signIn: signInStatus }) }))
     if (auth.organizations) app.route(authBasePath, organizationRoutes({ auth, audit: deps.audit, registry, db, mobile: Boolean(mobile) }))
     if (auth.mcp || auth.openIdProvider) mcpDiscovery(app, auth)
     // With organizations, each request's sign-in queries keep to the organization it works in.

@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { SignInNotice, SignInPrefill } from '@protobase/layout'
 import type { Locale } from '@protobase/schema/internal'
 import type { PluginRef } from '../plugins/plugin-settings'
 import type { AdminAuth } from './create-auth'
@@ -7,6 +8,9 @@ import { readSignInPolicy } from './policy-store'
 import { roleLabels } from './roles/role-labels'
 import { effectiveSignInPolicy } from './sign-in-policy'
 import { hasUsers } from './users'
+
+/** The sign-in page's options as the status gives them: each code to redeem with the path of the function that trades it. */
+export type SignInStatus = { prefill?: SignInPrefill; redeem?: Array<{ param: string; path: string }>; notices?: SignInNotice[] }
 
 /**
  * `GET {authBase}/status`: `needsAdmin` while the admin store has no user, so a login page can say how to create one,
@@ -22,9 +26,10 @@ import { hasUsers } from './users'
  * `plugins`, those the app loads before sign-in (see `PluginOption`); and `locale`, the language `options.locale` puts
  * the screens in, so the sign-in screens and public forms, which come before `/meta`, are in it too; `appName` and
  * `appIcon`, the app's name and the path of its own icon when it has one, which those screens show as `/meta` names them;
- * and `runsOnNote` when the host has the sign-in page end on the "Runs on Protobase" note (see `readRunsOnNote`).
+ * `runsOnNote` when the host has the sign-in page end on the "Runs on Protobase" note (see `readRunsOnNote`); and
+ * `signIn`, the sign-in page's options the app's shell declares, the same for everyone (see `shell()`).
  */
-export const statusRoute = (auth: AdminAuth, { anonymous = false, plugins = [], locale, firstAdminUrl, appName, appIcon, runsOnNote = false }: { anonymous?: boolean; plugins?: PluginRef[]; locale?: Locale; firstAdminUrl?: string; appName?: string; appIcon?: string; runsOnNote?: boolean } = {}) => {
+export const statusRoute = (auth: AdminAuth, { anonymous = false, plugins = [], locale, firstAdminUrl, appName, appIcon, runsOnNote = false, signIn }: { anonymous?: boolean; plugins?: PluginRef[]; locale?: Locale; firstAdminUrl?: string; appName?: string; appIcon?: string; runsOnNote?: boolean; signIn?: SignInStatus } = {}) => {
   const app = new Hono()
   app.get('/status', async (c) => {
     const context = await auth.$context
@@ -64,6 +69,7 @@ export const statusRoute = (auth: AdminAuth, { anonymous = false, plugins = [], 
       ...(appName && { appName }),
       ...(appIcon && { appIcon }),
       ...(runsOnNote && { runsOnNote }),
+      ...(signIn && { signIn }),
       ...(auth.organizations && {
         organizations: {
           create: auth.organizations.create,

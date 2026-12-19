@@ -1,25 +1,50 @@
-import { readerName, readerPrefix, type ReaderValues } from '@protobase/schema'
+import { readerName, readerPrefix, sessionPrefix, type ReaderValues } from '@protobase/schema'
 
 // `@user.id`, `@user.roles` and `@user.organization_id` in a condition: what the session says of the person reading,
-// which the server gives the page in `/meta`, never the page itself.
+// and `@session.<name>`, a fact the app's session facts work out from the session, such as `@session.guest`. The
+// server gives them the page in `/meta`, never the page itself.
 
 type Member = { kind: 'member'; path: string[] }
 type Compare = { kind: string; right?: unknown; span?: unknown }
 
 const isMember = (node: unknown): node is Member => typeof node === 'object' && node !== null && (node as Member).kind === 'member'
 
-/** Whether a condition's dotted path reads the person reading, `@user.id`, rather than a record or a count. */
-export const isReaderPath = (path: string) => path.split('.')[0] === readerPrefix
+/**
+ * Whether a condition's dotted path reads the person reading, `@user.id`, or a fact of their session, `@session.guest`,
+ * rather than a record or a count.
+ */
+export const isReaderPath = (path: string) => {
+  const prefix = path.split('.')[0]
+  return prefix === readerPrefix || prefix === sessionPrefix
+}
 
-/** What is wrong with a reader path, such as `@user.email`, which the session does not give; `undefined` for a known one or another path. */
-export const readerPathProblem = (path: string): string | undefined =>
-  isReaderPath(path) && readerName(path.split('.')) === undefined ? `${path} is nothing the session says: a condition reads @user.id, @user.roles or @user.organization_id` : undefined
+const factName = /^[a-z][a-z0-9_]*$/
 
-/** The values a condition's reader paths read, by path, as the condition evaluator takes them; a visitor has no `@user.id`. */
+/** The session fact a path names, `guest` for `@session.guest`; `undefined` for any other path. */
+export const sessionFactOf = (path: string): string | undefined => {
+  const [prefix, name, ...rest] = path.split('.')
+  return prefix === sessionPrefix && rest.length === 0 && name !== undefined && factName.test(name) ? name : undefined
+}
+
+/**
+ * What is wrong with a reader path, such as `@user.email`, which the session does not give, or `@session.Guest`, which
+ * is no fact's name; `undefined` for a known one or another path. Whether the app declares the fact is checked as it starts.
+ */
+export const readerPathProblem = (path: string): string | undefined => {
+  const [prefix] = path.split('.')
+  if (prefix === sessionPrefix) return sessionFactOf(path) === undefined ? `${path} is no session fact: a condition reads @session.<name>, a name in lowercase words joined by _` : undefined
+  return prefix === readerPrefix && readerName(path.split('.')) === undefined ? `${path} is nothing the session says: a condition reads @user.id, @user.roles or @user.organization_id` : undefined
+}
+
+/**
+ * The values a condition's reader paths read, by path, as the condition evaluator takes them; a visitor has no
+ * `@user.id`, and a fact without a value for the session is absent, so a comparison with it holds for nobody.
+ */
 export const readerConditionValues = (reader: ReaderValues | undefined): Record<string, unknown> => ({
   ...(reader?.id !== undefined && { '@user.id': reader.id }),
   '@user.roles': reader?.roles ?? [],
   ...(reader?.organization_id !== undefined && { '@user.organization_id': reader.organization_id }),
+  ...Object.fromEntries(Object.entries(reader?.facts ?? {}).map(([name, value]) => [`${sessionPrefix}.${name}`, value])),
 })
 
 const literal = (value: unknown, span: unknown) =>

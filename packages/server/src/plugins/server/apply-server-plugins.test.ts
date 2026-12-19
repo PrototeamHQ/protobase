@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { Dialog, Page, Text, dialog, page } from '@protobase/layout'
+import { Dialog, Page, Text, dialog, page, shell } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { applyServerPlugins, type PluggableConfig } from './apply-server-plugins'
 import { defineServerPlugin, type ServerPluginContribution } from './server-plugin'
@@ -22,6 +22,7 @@ const config = (): PluggableConfig => ({
   dialogs: [],
   functions: { ping: () => new Response('pong') },
   frames: ['Spend'],
+  sessionFacts: { member: () => true },
 })
 
 const adding = (contribution: ServerPluginContribution, name = 'review-tools') => ({ plugin: defineServerPlugin({ name, contribute: () => contribution }), source: '@acme/review-tools' })
@@ -33,7 +34,7 @@ describe('applyServerPlugins', () => {
     const given = config()
     const plugged = applyServerPlugins(given, [], {})
     expect(plugged.views).toBe(given.views)
-    expect(plugged).toMatchObject({ readers: {}, frames: {} })
+    expect(plugged).toMatchObject({ readers: {}, frames: {}, shells: [] })
   })
 
   it("calls each plugin with its parsed settings, the app's own config and the environment", () => {
@@ -102,5 +103,17 @@ describe('applyServerPlugins', () => {
     expect(plugged.readers.tasks!.is_big!.definition).toEqual({ reads: ['size'], compute })
     expect(viewOf(plugged.views, 'tasks').fields.is_big).toEqual({ label: 'Big' })
     expect(() => applyServerPlugins(config(), [adding({ readerFields: { tasks: { is_big: { field: f.boolean(), reads: ['weight'], compute } } } })], {})).toThrow('adds the reader field "is_big" to "tasks", which reads "weight", no field of it')
+  })
+
+  it('joins the session facts and takes each shell with its label', () => {
+    const guest = () => false
+    const plugged = applyServerPlugins(config(), [adding({ sessionFacts: { guest }, shell: shell({ actions: (a) => [a.link('help', { label: 'Help', href: 'https://help.example.com' })] }) })], {})
+    expect(Object.keys(plugged.sessionFacts)).toEqual(['member', 'guest'])
+    expect(plugged.shells).toEqual([{ shell: expect.objectContaining({ actions: [expect.objectContaining({ name: 'help' })] }), label: 'The server plugin "review-tools" (@acme/review-tools)' }])
+  })
+
+  it('stops on a session fact the app has, and on a name a condition cannot read', () => {
+    expect(() => applyServerPlugins(config(), [adding({ sessionFacts: { member: () => true } })], {})).toThrow('adds the session fact "member", which the app already has')
+    expect(() => applyServerPlugins(config(), [adding({ sessionFacts: { isGuest: () => true } })], {})).toThrow('names the session facts "isGuest": a fact\'s name is lowercase words joined by _')
   })
 })

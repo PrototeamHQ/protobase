@@ -8,7 +8,18 @@ export type ReaderValues = {
   roles: readonly string[]
   /** The organization the request works in, with organizations on. */
   organization_id?: string | number
+  /**
+   * The facts the app's session facts work out from the session, by name, such as `{ guest: true }`, which a condition
+   * reads as `@session.guest`; a fact without a value for this session is absent.
+   */
+  facts?: Readonly<Record<string, SessionFactValue>>
 }
+
+/** A value a session fact works out: text, a number or a boolean. */
+export type SessionFactValue = string | number | boolean
+
+/** The prefix of the facts a condition reads of the reader's session, `@session.guest`. */
+export const sessionPrefix = '@session'
 
 /** The names `@user.<name>` may take, in a filter and in a condition. */
 export const readerNames: readonly ReaderName[] = ['id', 'roles', 'organization_id']

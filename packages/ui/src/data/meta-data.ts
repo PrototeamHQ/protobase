@@ -1,4 +1,4 @@
-import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
+import type { AppTexts, DeleteBlockers, MapLayerModel, MetaFrame, MetaShell, PluginRef, ReplicaState, ResourcePermissions, SourceRef } from '@protobase/client'
 import type { DialogModel, PageModel } from '@protobase/layout'
 import type { BottomBarModel, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { Locale } from '@protobase/schema/internal'
@@ -29,6 +29,8 @@ export type MetaData = {
   deleteBlockers?: Record<string, DeleteBlockers>
   /** How many operations one batch write takes, sent with `deleteBlockers`: the most records one delete removes with the record. */
   maxBatchOperations?: number
+  /** The app's shell for the user: top-bar and banner trees and the app's own actions (see `ShellSlots`). */
+  shell?: MetaShell
   userMenu?: UserMenuModel
   /** For a visitor, the resources they could use once signed in, by name, with what to tell them (see `SignInPrompt`). */
   signIn?: Record<string, SignInViewModel>

@@ -1,6 +1,6 @@
 ---
 title: Server plugins
-description: Code that runs on the server and adds pages, actions, flows, reader fields, field hints, API functions and frame pages to any app's config, checked and pruned as the app's own.
+description: Code that runs on the server and adds pages, actions, flows, reader fields, field hints, API functions, frame pages, shell trees, shell actions, sign-in options and session facts to any app's config, checked and pruned as the app's own.
 ---
 
 import { Code } from '@astrojs/starlight/components'
@@ -36,10 +36,12 @@ A server plugin is the default export of a module, made with `defineServerPlugin
 | `functions` | [API functions](/guides/api-functions/), served at `/api/functions/<name>` beside the app's. |
 | `readerFields` | [Reader fields](/reference/data-config/#reader-fields) on the app's resources, by resource and name: `field`, the fields it `reads` by name, and `compute`. A caller who cannot read a field it reads does not get it. |
 | `frames` | The pages of the [frame elements](/reference/frames/) its trees draw, by name: `{ src, sha256 }`, built by the plugin as `protobase build` builds the app's own. `/api/meta` names a plugin's page wherever its trees draw the frame, in development too. |
+| `shell` | What it adds to the [app shell](/reference/shell/), as `shell()` builds it: top-bar and banner trees, actions of the app in the top bar, and the sign-in page's options, after the app's own. |
+| `sessionFacts` | [Session facts](/reference/shell/#session-facts) by name, worked out from each caller's session, which conditions read as `@session.<name>`. |
 
-Every name a plugin adds is its own: a page, dialog, function, frame, action on a view or reader field that the app or another plugin already has stops startup, naming both. So does an addition to a resource the app does not have, actions or hints for a resource without a view, and a hint for a field the resource does not have.
+Every name a plugin adds is its own: a page, dialog, function, frame, action on a view, reader field, session fact, shell action, sign-in field to fill in or address parameter to redeem that the app or another plugin already has stops startup, naming both. So does an addition to a resource the app does not have, actions or hints for a resource without a view, and a hint for a field the resource does not have.
 
-<gap>A server plugin cannot add to the top bar, the side panel or the sign-in page, because shell regions that take trees are not implemented.</gap>
+<gap>A server plugin cannot add to the side panel or replace the logo, because shell regions for them are not implemented.</gap>
 
 ## Loading
 
