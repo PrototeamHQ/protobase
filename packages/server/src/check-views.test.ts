@@ -201,6 +201,23 @@ describe('checkViews', () => {
     expect(ai('{{title}}', 'secret')).toThrow('sensitive field "secret" cannot be in an action')
   })
 
+  it('wants a create action to set fields another resource may be created with, from fields of the record and its inputs', () => {
+    const refunds = resource('refunds').table('refunds').fields({ id: f.integer().readOnly(), payment_id: f.relation('payments'), reason: f.text(), note: f.text() }).primaryKey((r) => r.id)
+    const both = { entries: [...registry.entries, { name: 'refunds', model: refunds.toModel() }] } as unknown as Registry
+    const create = (target: string, values: Record<string, unknown>) => {
+      const written = view<typeof payments>('payments').toModel()
+      written.actions = [{ name: 'refund', label: 'Refund', bulk: false, inputs: [{ name: 'note', kind: 'text', label: 'Note', required: false }], run: { kind: 'create', resource: target, values } }]
+      return () => checkViews(both, [written])
+    }
+    expect(create('refunds', { payment_id: '{{id}}', reason: 'Paid by {{method}}', note: '{{@form.note}}' })).not.toThrow()
+    expect(create('credits', { payment_id: '{{id}}' })).toThrow('View "payments": action "refund": it creates a record of resource "credits", which the app does not have')
+    expect(create('refunds', { amount: 1 })).toThrow('action "refund": it sets field "amount", which refunds does not have')
+    expect(create('refunds', { id: 1 })).toThrow('action "refund": it sets "id", which is readOnly()')
+    expect(create('refunds', { payment_id: '{{nope}}' })).toThrow('action "refund": its values name field "nope", which payments does not have')
+    expect(create('refunds', { note: '{{@form.why}}' })).toThrow('action "refund": "{{@form.why}}" names input "why", which it does not ask for')
+    expect(create('refunds', { note: '{{iban}}' })).toThrow('sensitive field "iban" cannot be in an action')
+  })
+
   it('wants a create page to be a page of the app', () => {
     const created = view<typeof payments>('payments').create({ page: 'new-payment' }).toModel()
     expect(() => checkViews(registry, [created], ['new-payment'])).not.toThrow()

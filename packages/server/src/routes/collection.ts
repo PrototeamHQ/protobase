@@ -10,7 +10,6 @@ import { mapRecords } from '../map-service'
 import { listParams, parseParams } from '../params'
 import { notFound } from '../problem'
 import type { FilterExpr } from '@protobase/schema'
-import { encodeKey } from '@protobase/schema/internal'
 import type { Entry } from '../registry'
 import type { AdminEnv } from '../types'
 import { documentResponse } from '../documents/document-response'
@@ -20,6 +19,7 @@ import { returnPreference } from './preferences'
 import { asksLive } from '../live/token/live-preference'
 import { liveHeaders } from '../live/token/live-headers'
 import { resolveTarget, unknownAction } from './target'
+import { createdLocation } from './created-location'
 
 /** Filters in a JSON body may be much longer than in a URL. */
 const searchFilterLength = 200_000
@@ -112,11 +112,8 @@ export const collectionRoutes = (deps: Deps) => {
     }
     if (action !== '') return unknownAction(action)
     const created = await runWrite(deps, entry, session, { operation: 'create', body })
-    const key = entry.model.primaryKey.map((name) => created.record[name] as string | number)
-    // encodeKey already percent-encodes the parts of a composite key
-    const location = `${deps.basePath}/${entry.name}/${key.length === 1 ? encodeURIComponent(String(key[0])) : encodeKey(key)}`
     const { minimal, applied } = returnPreference(c)
-    const headers = { Location: location, ETag: created.etag, ...applied }
+    const headers = { Location: createdLocation(deps, entry, created.record), ETag: created.etag, ...applied }
     return minimal ? new Response(null, { status: 201, headers }) : c.json({ ...created.record, etag: created.etag }, 201, headers)
   })
 
