@@ -4,6 +4,8 @@
     "data/start-cache/restored-state#useRestoredState": "the shell draws a page from the start cache muted until it is refreshed; an app's pages get that by running in the shell",
     "data/use-live-list#useLiveList": "list queries on the relay are in development; the conversation page and its thread follow their messages with it",
     "data/start-cache/start-cache#useStartCache": "the shell's sign-in and query cache read it; an app gets the start cache from the shell",
+    "live/use-row-batches#useRowBatches": "cards, embedded lists and related lists read a card tree's lists and counts once per page of records with it; an app gets that by placing them in a card's tree",
+    "live/use-row-batches#useBatchesOf": "embedded lists and a list's later pages read a card tree's lists and counts with it; an app gets that by placing them in a card's tree",
     "lib/elk/use-elk#useElk": "starts the ELK worker the built-in Graph and the workflow canvas lay out in, whose worker URL only the app's own build resolves",
     "mailbox/mail-sender-select#MailSenderSelect": "the form and read view draw it for an f.mailSender() field; an app declares the field instead",
     "mailbox/mail-sender-select#MailSenderValue": "the form and read view draw it for an f.mailSender() field; an app declares the field instead",

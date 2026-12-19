@@ -10,6 +10,7 @@ import { MetaContext } from '../../data/meta-context'
 import type { MetaData } from '../../data/meta-data'
 import { Router } from '../router'
 import { RecordCard } from './record-card'
+import { TreeRendering } from '../pages/render-node'
 
 const teams = resource('teams').table('teams').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id).toModel()
 const tickets = resource('tickets')
@@ -27,7 +28,9 @@ const card = (cardTree: unknown, record: Record<string, unknown>, extra: object 
     <ApiProvider client={client} queryClient={new QueryClient()}>
       <MetaContext.Provider value={meta}>
         <Router initialUrl="/">
-          <RecordCard model={tickets} view={view} display={{ kind: 'cards', name: 'cards', title: 'title', ...(cardTree !== undefined && { cardTree: cardTree as never }), ...extra }} row={{ key: String(record.id), record, labels: { team: 'Platform' } }} />
+          <TreeRendering>
+            <RecordCard model={tickets} view={view} display={{ kind: 'cards', name: 'cards', title: 'title', ...(cardTree !== undefined && { cardTree: cardTree as never }), ...extra }} row={{ key: String(record.id), record, labels: { team: 'Platform' } }} />
+          </TreeRendering>
         </Router>
       </MetaContext.Provider>
     </ApiProvider>,
