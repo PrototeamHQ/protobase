@@ -1691,8 +1691,13 @@ export type ActionInputModel = {
   props?: Record<string, JsonValue>
   /** A checklist's boxes, the same for every record. */
   items?: string[]
-  /** The JSON field of the record that holds a checklist's boxes, as a list of texts, so each record brings its own. */
+  /**
+   * The JSON field of the record that holds a checklist's boxes, as a list of texts, so each record brings its own; for a
+   * text, the field of the record whose value it starts with, such as the note saved last time.
+   */
   from?: string
+  /** A text's draft, kept for the browser tab while the dialog is closed and opened again on the record, until the action ran. */
+  draft?: true
 }
 
 /** The colour of a status dot in the sidebar. */

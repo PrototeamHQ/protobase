@@ -158,6 +158,7 @@ const aiActionErrors = (view: ViewModel, model: ResourceModel) =>
 const checklistFromError = (input: ActionInputModel, model: ResourceModel) => {
   if (input.from === undefined) return []
   const field = model.fields[input.from]
+  if (input.kind === 'text') return field ? [] : [`input "${input.name}" starts from field "${input.from}", which ${model.name} does not have`]
   if (!field) return [`input "${input.name}" takes its boxes from field "${input.from}", which ${model.name} does not have`]
   return field.type === 'json' ? [] : [`input "${input.name}" takes its boxes from field "${input.from}", which is no JSON field`]
 }
