@@ -186,6 +186,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: 
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
     ...(node.type === 'CopyButton' ? copyButtonProblems(node) : []),
+    ...(node.type === 'StepUp' && typeof node.props.minutes === 'number' && node.props.minutes > 1440 ? ['"minutes" is how recent the confirmation must be, at most 1440, a day'] : []),
     ...(node.type === 'Menu' ? menuProblems(node, scope) : []),
     ...(node.type === 'Banner' ? bannerProblems(node) : []),
     ...(node.type === 'Reveal' ? revealShapeProblems(node) : []),
