@@ -31,7 +31,6 @@ export const actionsOfInvoices: ActionModel[] = [
   { name: 'transfer', label: 'Transfer', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'pick_owner' }, { call: 'reserve', body: { owner: '{{@form.owner}}' } }, { dialog: 'confirm_owner' }, { call: 'transfer', body: { owner: '{{@form.owner}}', note: '{{@form.note}}' } }] } },
   { name: 'refresh', label: 'Refresh', bulk: false, run: { kind: 'flow', steps: [{ call: 'refresh', body: { id: '{{id}}' } }] } },
   { name: 'portal', label: 'Open portal', bulk: false, run: { kind: 'flow', steps: [{ call: 'portal-link', name: 'portal', body: { id: '{{id}}' } }, { go: '{{@data.portal.url}}', newTab: true }] } },
-  { name: 'print', label: 'Print', bulk: false },
   { name: 'credit', label: 'Credit', bulk: false, inputs: [{ name: 'reason', kind: 'text', label: 'Reason', required: true }], run: { kind: 'create', resource: 'credit_notes', values: { invoice_id: '{{id}}', reason: '{{@form.reason}}' } } },
 ]
 

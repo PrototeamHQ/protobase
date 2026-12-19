@@ -38,7 +38,7 @@ import { actions } from './view-actions'
 import { chartModel, type ChartInput } from './view-chart'
 import { formModel, type FormInput } from './view-form'
 import { columns as listColumns, isListColumn, type ListColumn } from './view-columns'
-import { boardErrors, customComponent, datesErrors, displayErrors, displayFields, displays, type ComponentRef } from './view-displays'
+import { boardErrors, datesErrors, displayErrors, displayFields, displays } from './view-displays'
 import { FieldView } from './view-field'
 import { widgets } from './view-widgets'
 
@@ -116,10 +116,9 @@ export class ViewBuilder<R extends {
 
   /**
    * A title derived per reader, in place of `title`. Given one field, a reader field of the resource (`.reader()`), the
-   * title is that field's value, which the server works out for each reader. Given a rule, `rule` names a function of
-   * the project's UI `titles`, which gets the record with the `fields` picked and the signed-in reader in the browser;
-   * the built-in `members` rule is the reader field naming the record after the people of the one field picked other
-   * than the reader, which the server adds. The record's key shows while it is empty. Throws when a field does not exist.
+   * title is that field's value, which the server works out for each reader. The built-in `members` rule is the reader
+   * field naming the record after the people of the one field picked other than the reader, which the server adds. The
+   * record's key shows while it is empty. Throws when a field does not exist, or on another rule.
    *
    * @example
    * ```ts
@@ -128,17 +127,16 @@ export class ViewBuilder<R extends {
    * ```
    */
   titleFrom(pick: (r: FieldRefs<FieldsOf<R>>) => Ref): ViewBuilder<R>
-  titleFrom(rule: string, pick: (r: FieldRefs<FieldsOf<R>>) => Ref[]): ViewBuilder<R>
-  titleFrom(rule: string | ((r: FieldRefs<FieldsOf<R>>) => Ref), pick?: (r: FieldRefs<FieldsOf<R>>) => Ref[]) {
+  titleFrom(rule: typeof membersRule, pick: (r: FieldRefs<FieldsOf<R>>) => Ref[]): ViewBuilder<R>
+  titleFrom(rule: typeof membersRule | ((r: FieldRefs<FieldsOf<R>>) => Ref), pick?: (r: FieldRefs<FieldsOf<R>>) => Ref[]) {
     if (typeof rule === 'function') {
       const reader = rule(this.refs()).name
       return this.next({ titleFrom: { reader, fields: [reader] } })
     }
+    if (rule !== membersRule) throw new Error(`View "${this.state.resource}": titleFrom takes a reader field or the "${membersRule}" rule, not "${String(rule)}": work a title out on the server with .reader()`)
     const fields = pick!(this.refs()).map((ref) => ref.name)
-    if (rule === '') throw new Error(`View "${this.state.resource}": titleFrom needs the name of a rule`)
-    if (fields.length === 0) throw new Error(`View "${this.state.resource}": titleFrom "${rule}" reads no fields`)
-    if (rule === membersRule && fields.length !== 1) throw new Error(`View "${this.state.resource}": titleFrom "${membersRule}" reads one field of user ids`)
-    return this.next({ titleFrom: rule === membersRule ? membersTitleFrom(fields[0]!) : { rule, fields } })
+    if (fields.length !== 1) throw new Error(`View "${this.state.resource}": titleFrom "${membersRule}" reads one field of user ids`)
+    return this.next({ titleFrom: membersTitleFrom(fields[0]!) })
   }
 
   /**
@@ -405,32 +403,27 @@ export class ViewBuilder<R extends {
   }
 
   /**
-   * The record page at `/<resource>/<key>` is `component`, a component of the app's own declared with `component(...)`
-   * and exported from `protobase.ui.tsx`, filling the content area beside the sidebar and under the top bar, where the
-   * page does not scroll. It reads the record with `useLayoutRecord()`. The standard record page stays at the record's
-   * address with `standard: true`, which the component links to; it shows instead while the component is missing or
-   * when it throws. Throws when `component` is a built-in block. See
-   * [Full-area record pages](docs/website/src/content/docs/reference/ui-config.mdx#full-area-record-pages).
+   * The record page at `/<resource>/<key>`, in place of the standard one, which stays at the record's address with
+   * `standard: true`.
    *
-   * `focus: true` draws it on a focus page, with the bar's state, Save, the record's actions and panels; the form
-   * `(r) => ({ surface: r.body })` needs no component: the surface is one field, drawn by its field type. See
+   * `(r) => ({ surface: r.body })` draws a focus page whose surface is one field, drawn by its field type, with the
+   * bar's state, Save, the record's actions and panels. See
    * [Focus pages](docs/website/src/content/docs/reference/ui-config.mdx#focus-pages).
    *
    * `{ focus: true, tree }` draws the focus page from blocks, rooted in a `FocusPage` from `@protobase/layout`: its
-   * surface, and the `FocusSlot`s, `FocusActions`, `FocusNotice`s and `FocusPanel`s that fill the page, with no
-   * component of the app's own. The server checks the tree as it starts. See
+   * surface, and the `FocusSlot`s, `FocusActions`, `FocusNotice`s and `FocusPanel`s that fill the page. The server
+   * checks the tree as it starts. See
    * [Focus page blocks](docs/website/src/content/docs/reference/blocks.mdx#focus-pages).
    *
-   * `conversation` makes the page the record's conversation, filling the area with no component of the app's own: a
-   * header, the messages that point at the record and a box that sends one. A conversation with `members` titles its
-   * record after them for each reader, as `.titleFrom('members', ...)` does, unless the view sets its own. See
+   * `conversation` makes the page the record's conversation, filling the area: a header, the messages that point at
+   * the record and a box that sends one. A conversation with `members` titles its record after them for each reader,
+   * as `.titleFrom('members', ...)` does, unless the view sets its own. See
    * [Conversation pages](docs/website/src/content/docs/reference/ui-config.mdx#conversation-pages).
    */
-  record(options: { component: ComponentRef<never>; focus?: boolean } | { focus: true; tree: BlockElementModel } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
+  record(options: { focus: true; tree: BlockElementModel } | { conversation: ConversationPageModel } | ((r: FieldRefs<FieldsOf<R>>) => { surface: Ref })) {
     if (typeof options === 'function') return this.next({ record: { surface: options(this.refs()).surface.name } })
     if ('conversation' in options) return this.next({ record: { conversation: structuredClone(options.conversation) } })
-    if ('tree' in options) return this.next({ record: { focus: true, tree: structuredClone(options.tree) } })
-    return this.next({ record: { component: customComponent(options.component, 'record component'), ...(options.focus && { focus: true }) } })
+    return this.next({ record: { focus: true, tree: structuredClone(options.tree) } })
   }
 
   /**

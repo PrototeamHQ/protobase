@@ -173,7 +173,7 @@ describe('loadedFields and sortFields', () => {
     const steps = resource('steps').table('steps').fields({ id: f.integer(), title: f.text(), checklist: f.json() }).primaryKey((r) => r.id)
     const signed = view<typeof steps>('steps')
       .list((r) => ({ columns: [r.title] }))
-      .actions((a) => [a.action('approve', { label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'checklist' })] })])
+      .actions((a) => [a.create('approve', { resource: 'notes', values: {}, label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'checklist' })] })])
       .toModel(steps.toModel())
     expect(loadedFields(steps.toModel(), signed, ['title'])).toEqual(['title', 'checklist'])
   })

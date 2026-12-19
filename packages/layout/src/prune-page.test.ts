@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fieldRef, type FieldRefValue, type RowButtonModel } from '@protobase/schema'
 import { Card, Chart, Composer, Image, Link, Page, RecordCard, RecordCards, Show, Tab, Table, Tabs, Thread } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { Text } from './elements'
 import { NumberField, TextField } from './inline-fields'
 import type { LayoutNode } from './node'

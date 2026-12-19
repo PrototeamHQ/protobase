@@ -15,17 +15,17 @@ describe('action conditions', () => {
   })
 
   it("accepts a condition on the record's own fields", () => {
-    const model = view<typeof vms>('vms').actions((a) => [a.action('reboot', { label: 'Reboot', when: "status = 'running'" })]).toModel()
+    const model = view<typeof vms>('vms').actions((a) => [a.create('reboot', { resource: 'notes', values: {}, label: 'Reboot', when: "status = 'running'" })]).toModel()
     expect(actionWhenErrors(model, vms.toModel())).toEqual([])
   })
 
   it('refuses a condition through a relation, a count, a field the record lacks or one that does not parse', () => {
     const model = view<typeof vms>('vms')
       .actions((a) => [
-        a.action('a', { label: 'A', when: "host_id.name = 'x'" }),
-        a.action('b', { label: 'B', when: 'hosts.count > 1' }),
-        a.action('c', { label: 'C', when: 'state = 1' }),
-        a.action('d', { label: 'D', when: 'status = ' }),
+        a.create('a', { resource: 'notes', values: {}, label: 'A', when: "host_id.name = 'x'" }),
+        a.create('b', { resource: 'notes', values: {}, label: 'B', when: 'hosts.count > 1' }),
+        a.create('c', { resource: 'notes', values: {}, label: 'C', when: 'state = 1' }),
+        a.create('d', { resource: 'notes', values: {}, label: 'D', when: 'status = ' }),
       ])
       .toModel()
     const errors = actionWhenErrors(model, vms.toModel())

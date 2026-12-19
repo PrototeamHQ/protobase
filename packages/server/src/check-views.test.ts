@@ -152,7 +152,7 @@ describe('checkViews', () => {
   })
 
   it('wants action inputs to fit: a handler to get them, and a choice of records to pick from a resource the app has', () => {
-    const asked = view<typeof payments>('payments').actions((a) => [a.action('refund', { label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
+    const asked = view<typeof payments>('payments').actions((a) => [a.create('refund', { resource: 'notes', values: {}, label: 'Refund', inputs: (i) => [i.choice('to', { label: 'To', resource: 'payments' })] })]).toModel()
     expect(() => checkViews(registry, [asked])).not.toThrow()
     const written = structuredClone(asked)
     written.actions = [{ name: 'refund', label: 'Refund', bulk: false, inputs: [{ name: 'to', kind: 'choice', label: 'To', required: true, resource: 'accounts' }] }]

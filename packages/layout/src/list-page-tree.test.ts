@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Page } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { Box, Row } from './elements'
 import { ListDisplay, ListFilters, ListHeader, ListPage, ListSearch } from './list-page-blocks'
 import { listPageProblems } from './list-page-tree'

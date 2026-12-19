@@ -40,5 +40,5 @@ export const ordersView = view<typeof orders>('orders')
   .saveFeedback('toast')
   .actions((a) => [
     a.update('markPaid', { label: 'Mark as paid', icon: 'wallet', set: { paid: true }, confirm: 'Record that the customer paid this order?' }),
-    a.action('createInvoice', { label: 'Create invoice', icon: 'file-text' }),
+    a.link('createInvoice', { label: 'Create invoice', icon: 'file-text', to: { kind: 'create', resource: 'invoices', values: { order_id: '{{id}}', company_id: '{{company_id}}' } } }),
   ])

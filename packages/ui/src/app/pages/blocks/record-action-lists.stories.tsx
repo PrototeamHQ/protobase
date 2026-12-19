@@ -28,7 +28,7 @@ const decisions = resource('decisions')
 
 const requestsView = view<typeof requests>('requests')
   .title((r) => r.title)
-  .actions((a) => [a.action('approve', { label: 'Approve' })])
+  .actions((a) => [a.create('approve', { resource: 'notes', values: {}, label: 'Approve' })])
   .layout((r) => [
     l.section('Request', [r.title]),
     l.blocks(RelatedList({ reference: 'decisions', target: 'request_id', empty: 'No decisions yet.', children: RecordRepeater({ children: Field({ source: 'outcome', label: false }) }) })),

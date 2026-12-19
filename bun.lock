@@ -15,9 +15,7 @@
         "@protobase/client": "workspace:*",
         "@protobase/config": "workspace:*",
         "@protobase/documents": "workspace:*",
-        "@protobase/image-viewer": "workspace:*",
         "@protobase/layout": "workspace:*",
-        "@protobase/pdf-viewer": "workspace:*",
         "@protobase/query": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
@@ -205,18 +203,6 @@
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
     },
-    "packages/image-viewer": {
-      "name": "@protobase/image-viewer",
-      "version": "0.14.2",
-      "devDependencies": {
-        "tsdown": "^0.23.0",
-        "typescript": "npm:@typescript/typescript6@^6.0.2",
-      },
-      "peerDependencies": {
-        "@protobase/ui": "workspace:^",
-        "react": "^19.3.0",
-      },
-    },
     "packages/layout": {
       "name": "@protobase/layout",
       "version": "0.14.2",
@@ -245,18 +231,6 @@
         "@capacitor/splash-screen": "8.0.2",
         "@capawesome/capacitor-live-update": "8.7.1",
         "sharp": "0.35.5",
-      },
-    },
-    "packages/pdf-viewer": {
-      "name": "@protobase/pdf-viewer",
-      "version": "0.14.2",
-      "devDependencies": {
-        "tsdown": "^0.23.0",
-        "typescript": "npm:@typescript/typescript6@^6.0.2",
-      },
-      "peerDependencies": {
-        "@protobase/ui": "workspace:^",
-        "react": "^19.3.0",
       },
     },
     "packages/presets": {
@@ -452,7 +426,6 @@
         "@protobase/documents": "workspace:*",
         "@protobase/frame": "workspace:*",
         "@protobase/layout": "workspace:*",
-        "@protobase/pdf-viewer": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
         "@protobase/ui": "workspace:*",
@@ -483,7 +456,6 @@
         "@protobase/documents": "workspace:*",
         "@protobase/frame": "workspace:*",
         "@protobase/layout": "workspace:*",
-        "@protobase/pdf-viewer": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
         "@protobase/ui": "workspace:*",
@@ -514,7 +486,6 @@
         "@protobase/documents": "workspace:*",
         "@protobase/frame": "workspace:*",
         "@protobase/layout": "workspace:*",
-        "@protobase/pdf-viewer": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
         "@protobase/ui": "workspace:*",
@@ -545,7 +516,6 @@
         "@protobase/documents": "workspace:*",
         "@protobase/frame": "workspace:*",
         "@protobase/layout": "workspace:*",
-        "@protobase/pdf-viewer": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
         "@protobase/ui": "workspace:*",
@@ -576,7 +546,6 @@
         "@protobase/documents": "workspace:*",
         "@protobase/frame": "workspace:*",
         "@protobase/layout": "workspace:*",
-        "@protobase/pdf-viewer": "workspace:*",
         "@protobase/schema": "workspace:*",
         "@protobase/server": "workspace:*",
         "@protobase/ui": "workspace:*",
@@ -1215,13 +1184,9 @@
 
     "@protobase/frame": ["@protobase/frame@workspace:packages/frame"],
 
-    "@protobase/image-viewer": ["@protobase/image-viewer@workspace:packages/image-viewer"],
-
     "@protobase/layout": ["@protobase/layout@workspace:packages/layout"],
 
     "@protobase/mobile": ["@protobase/mobile@workspace:packages/mobile"],
-
-    "@protobase/pdf-viewer": ["@protobase/pdf-viewer@workspace:packages/pdf-viewer"],
 
     "@protobase/presets": ["@protobase/presets@workspace:packages/presets"],
 
@@ -3201,11 +3166,7 @@
 
     "@protobase/frame/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 
-    "@protobase/image-viewer/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
-
     "@protobase/layout/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
-
-    "@protobase/pdf-viewer/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 
     "@protobase/query/typescript": ["@typescript/typescript6@6.0.2", "", { "dependencies": { "@typescript/old": "npm:typescript@^6" }, "bin": { "tsc6": "bin/tsc6" } }, "sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w=="],
 

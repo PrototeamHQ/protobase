@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Card, Field, Grid, Link, Page, RecordCard, Table } from './blocks'
-import { component } from './component'
+import { customElement as component } from './testing/custom-element'
 import { Fragment, jsx } from './jsx-runtime'
 
 describe('createNode', () => {
@@ -53,14 +53,6 @@ describe('createNode', () => {
       children: [{ type: 'Field', props: { source: 'a' }, children: [] }],
       custom: true,
     })
-  })
-
-  it('names the plugin that provides a component, keeping the element the same', () => {
-    const Greeting = component('Greeting', { plugin: 'hello' })
-    expect({ blockName: Greeting.blockName, custom: Greeting.custom, plugin: Greeting.plugin }).toEqual({ blockName: 'Greeting', custom: true, plugin: 'hello' })
-    expect(jsx(Greeting, {})).toEqual({ type: 'Greeting', props: {}, children: [], custom: true })
-    expect(component('Greeting')).not.toHaveProperty('plugin')
-    expect(() => component('Greeting', { plugin: ' ' })).toThrow("component('Greeting') names an empty plugin")
   })
 
   it('carries the fallback a component declares on each of its elements, and none when it declares none', () => {

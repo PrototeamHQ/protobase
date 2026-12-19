@@ -129,8 +129,8 @@ describe('pruneView', () => {
   it('keeps an action with inputs whole, and leaves it out when a choice picks records the caller cannot see', () => {
     const repairsView = view<typeof repairs>('repairs')
       .actions((a) => [
-        a.action('reassign', { label: 'Reassign', inputs: (i) => [i.choice('customer', { label: 'Customer', resource: 'customers' }), i.text('reason', { label: 'Reason' })] }),
-        a.action('note', { label: 'Note', inputs: (i) => [i.text('text', { label: 'Text' })] }),
+        a.create('reassign', { resource: 'notes', values: {}, label: 'Reassign', inputs: (i) => [i.choice('customer', { label: 'Customer', resource: 'customers' }), i.text('reason', { label: 'Reason' })] }),
+        a.create('note', { resource: 'notes', values: {}, label: 'Note', inputs: (i) => [i.text('text', { label: 'Text' })] }),
       ])
       .toModel()
     const actions = (models: Record<string, ResourceModel>) => pruneView(repairsView, models.repairs!, models).actions
@@ -140,7 +140,7 @@ describe('pruneView', () => {
 
   it('leaves out an action whose checklist reads its boxes from a field the caller cannot read', () => {
     const repairsView = view<typeof repairs>('repairs')
-      .actions((a) => [a.action('approve', { label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'number' })] })])
+      .actions((a) => [a.create('approve', { resource: 'notes', values: {}, label: 'Approve', bulk: true, inputs: (i) => [i.checklist('checked', { label: 'Checked', from: 'number' })] })])
       .toModel()
     const actions = (models: Record<string, ResourceModel>) => pruneView(repairsView, models.repairs!, models).actions
     expect(actions(all)).toEqual(repairsView.actions)

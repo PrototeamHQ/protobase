@@ -35,7 +35,6 @@ describe('get_action', () => {
     expect((await get({ action: 'send' }, failing)).read_errors).toEqual([{ read: 'preview', error: 'not-found', message: 'No such invoice' }])
     expect(await get({ action: 'pay' }, actionContext({}, { id: 7, status: 'open' }))).toMatchObject({ kind: 'update', applies: true, sets: ['status', 'summary'], input_schema: { required: ['note'] } })
     expect(await get({ action: 'credit' })).toMatchObject({ kind: 'create', applies: true, creates: 'credit_notes', sets: ['invoice_id', 'reason'], input_schema: { required: ['reason'] } })
-    expect(await get({ action: 'print' })).toMatchObject({ kind: 'browser', runs: 'browser' })
     expect(await get({ action: 'open_site' })).toMatchObject({ kind: 'link', link: { href: 'https://pay.example/F-7' } })
   })
 

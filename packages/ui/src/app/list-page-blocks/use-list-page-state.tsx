@@ -34,7 +34,7 @@ import { withRelationTitleCells } from '../titles/relation-title-cells'
 import { useRecordTitle } from '../titles/record-titles'
 import { relatedColumnLoads } from '../related-dots/dot-card'
 import { withRelatedDotsColumns } from '../related-dots/related-dots-columns'
-import { useProjectUi } from '../pages/project-ui'
+import { builtInFields } from '../field-types/built-in-fields'
 import { facetNames, filterChips } from '../searches/saved-search'
 import { SaveSearchButton } from '../searches/save-search-button'
 import { useListActions } from '../list-actions/use-list-actions'
@@ -68,7 +68,7 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   const resource = model.name
   const view = viewOfList(meta.views[resource], address.list)
   const fields = useMemo(() => widgetFields(view, model), [view, model])
-  const { fields: fieldTypes } = useProjectUi()
+  const fieldTypes = builtInFields
   const columns = useMemo(() => withRelatedDotsColumns(withRelationTitleCells(withFieldTypeCells(columnsFromModel(model, view), model, view, fieldTypes), model, meta.resources, meta.views), model, view, meta.resources, meta.views), [model, view, fieldTypes, meta.resources, meta.views])
 
   const filterText = address.filter

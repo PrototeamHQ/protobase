@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ActionModel } from '@protobase/schema'
 import { actionApplies } from './action-when'
 
-const reboot: ActionModel = { name: 'reboot', label: 'Reboot', bulk: true, when: "status = 'running' AND locked = false" }
+const reboot: ActionModel = { name: 'reboot', label: 'Reboot', bulk: true, when: "status = 'running' AND locked = false", run: { kind: 'delete' } }
 
 describe('actionApplies', () => {
   it('holds for the records its condition holds for', () => {
@@ -12,12 +12,12 @@ describe('actionApplies', () => {
   })
 
   it('applies an action without a condition everywhere, and one with a condition to no missing record', () => {
-    expect(actionApplies({ name: 'x', label: 'X', bulk: false }, undefined)).toBe(true)
+    expect(actionApplies({ name: 'x', label: 'X', bulk: false, run: { kind: 'delete' } }, undefined)).toBe(true)
     expect(actionApplies(reboot, undefined)).toBe(false)
   })
 
   it('shows an action on isNull(field) while the field is empty, and on NOT isNull(field) once it is set', () => {
-    const production: ActionModel = { name: 'set_mail_server', label: 'Set mail server', bulk: false, when: 'isNull(parent_id)' }
+    const production: ActionModel = { name: 'set_mail_server', label: 'Set mail server', bulk: false, when: 'isNull(parent_id)', run: { kind: 'delete' } }
     expect(actionApplies(production, { parent_id: null })).toBe(true)
     expect(actionApplies(production, {})).toBe(true)
     expect(actionApplies(production, { parent_id: 7 })).toBe(false)
