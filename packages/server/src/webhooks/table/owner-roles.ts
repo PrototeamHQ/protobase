@@ -16,6 +16,16 @@ type MemberRow = { user_id: string; organization_id: string; app_roles: unknown 
 
 const memberKey = (userId: string, organizationId: string) => JSON.stringify([userId, organizationId])
 
+// The memberships of these users in these organizations. The store has a member table only while organizations are on.
+const membersOf = async (store: ReturnType<typeof storeSqlOf>, users: string[], tenants: string[]) => {
+  const member = store.table('member')
+  const m = member.columns
+  const reason = "the owners of webhooks, workflows and comments act in their own organizations, one batch read for them all"
+  const { rows } = await acrossOrganizations(reason, () => sql<MemberRow>`select ${m.user_id} as user_id, ${m.organization_id} as organization_id, ${m.app_roles} as app_roles from ${member}
+    where ${m.user_id} = any(${users}) and ${m.organization_id} = any(${tenants})`.execute(store.db))
+  return rows
+}
+
 // The roles each owner acts with now, in their order: the users in one read, their memberships of the tenants in another.
 const ownersRoles = async (auth: AdminAuth, owners: readonly Owner[]) => {
   const context = (await auth.$context) as unknown as AuthContext
@@ -31,11 +41,7 @@ const ownersRoles = async (auth: AdminAuth, owners: readonly Owner[]) => {
   const standing = new Map(users.filter((user) => !bannedNow(user, now)).map((user) => [user.id, user]))
   // Without organizations, a tenant holds no roles of its own.
   const tenants = auth.organizations ? [...new Set(owners.flatMap((owner) => (owner.tenant !== undefined && standing.has(idOf(owner.id)) ? [idOf(String(owner.tenant))] : [])))].filter((id) => mayBeId(context.options, id)) : []
-  const member = store.table('member')
-  const m = member.columns
-  const reason = "the owners of webhooks, workflows and comments act in their own organizations, one batch read for them all"
-  const { rows: members } = tenants.length === 0 ? { rows: [] } : await acrossOrganizations(reason, () => sql<MemberRow>`select ${m.user_id} as user_id, ${m.organization_id} as organization_id, ${m.app_roles} as app_roles from ${member}
-    where ${m.user_id} = any(${[...standing.keys()]}) and ${m.organization_id} = any(${tenants})`.execute(store.db))
+  const members = tenants.length === 0 ? [] : await membersOf(store, [...standing.keys()], tenants)
   const memberships = new Map(members.map((member) => [memberKey(member.user_id, member.organization_id), parseAppRoles(member.app_roles)]))
   return owners.map(({ id, tenant }) => {
     const user = standing.get(idOf(id))

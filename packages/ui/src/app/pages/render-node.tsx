@@ -84,6 +84,7 @@ import { CreatePageBlock } from '../create/blocks/create-page-block'
 import { FieldInputBlock } from '../create/blocks/field-input-block'
 import { FileInputBlock } from '../create/blocks/file-input-block'
 import { CreateCountBlock } from '../create/blocks/create-count-block'
+import { AnsweredBlock, FormBlock } from '../page-form/form-block'
 import { SectionBlock } from '../create/blocks/section-block'
 import { StepBlock, StepsBlock } from '../create/blocks/steps-block'
 import { ChecklistBlock, InputBlock, SegmentedBlock, SelectBlock, TypedConfirmBlock } from '../dialogs/input-blocks'
@@ -182,6 +183,8 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Step: StepBlock,
   FileInput: FileInputBlock,
   CreateCount: CreateCountBlock,
+  Form: FormBlock,
+  Answered: AnsweredBlock,
   // What a create page shows once its records are made draws there, in place of the form, never inside it
   Created: () => null,
   Connect: ConnectBlock,

@@ -2,6 +2,7 @@ import { defineBlock } from './create-node'
 import type { Styled } from './block-props'
 import type { LayoutChildren, LayoutNode } from './node'
 import { createPageDataTypes } from './create-page'
+import { formInputTypes } from './form-input-types'
 import { walkTree, type Scope } from './walk'
 
 // A dialog's form: the inputs it asks for, read as `@form.<name>`; the API functions it reads, each answer the record
@@ -113,8 +114,7 @@ export const functionChoicesOf = (node: LayoutNode): FunctionChoices | undefined
   return !node.custom && node.type === 'Select' && typeof choices === 'object' && choices !== null && !Array.isArray(choices) ? (choices as unknown as FunctionChoices) : undefined
 }
 
-/** The blocks that ask for a value, by the name `@form` reads it under. */
-export const formInputTypes = new Set(['Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
+export { formInputTypes }
 
 /** The blocks only a dialog takes. */
 export const dialogOnlyTypes = new Set(['Dialog', 'FunctionData', 'Errors', ...formInputTypes])
@@ -145,6 +145,8 @@ export const createFormNames = (tree: LayoutNode) => {
     if (node.type === 'CreateCount' && typeof node.props.name === 'string') counts.push(node.props.name)
     if (createPageDataTypes.has(node.type) && typeof node.props.name === 'string') data.push(node.props.name)
   })
+  // A create page that calls a function reads its answer as data too
+  if (!tree.custom && tree.type === 'CreatePage' && typeof tree.props.call === 'string') data.push(typeof tree.props.answer === 'string' ? tree.props.answer : 'answer')
   return { inputs, data, counts }
 }
 

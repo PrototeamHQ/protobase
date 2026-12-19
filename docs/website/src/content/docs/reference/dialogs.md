@@ -63,6 +63,16 @@ The server checks each dialog when it starts, inside the record of every resourc
 - **A slot without a value leaves its parameter out**, so `?from=` is not sent until an address is chosen.
 - **A failed read** shows its problem in the form's errors, as a failed call does.
 
+### Outside a dialog
+
+A `FunctionData` draws on a [composed page](/reference/layouts/), in a record page's [blocks](/reference/layouts/#record-pages) and in the [shell](/reference/shell/)'s trees too, such as a key or a plan a platform's function answers live, which no record holds. There its children read the answer as they do in a dialog, `@data.<name>` reads it inside it, a `{{…}}` of its `query` reads the page's record and parameters, and an `Action` or a flow inside it runs on the page's record. A failed read says so where it would draw. A [`Refresh`](/reference/blocks/#refresh) around it reads it again with the page's other reads.
+
+- **It is read once for its block**, as the block draws, never once per row: one in a row of a `CardRow`, a `RecordRepeater` or a graph's nodes stops the config from loading; put it around them.
+- **It is no part of `/api/meta`**, which only prunes it: a caller who may not call its function gets the page without it and what it holds.
+- **It takes no input**: inputs and `Errors` stay a dialog's.
+
+<gap>A page's text form, and `page_text` over MCP, cannot show what a function read outside a dialog answers because calling functions for a page's text is not implemented; they show what it holds without the answer.</gap>
+
 The dialog's read plan lists each function read beside its record reads (`reads.functions`: `{ block, name, function, query }`). The record reads start as the dialog opens, and each function read as its block draws: one inside a `Show` that does not hold reads nothing, and its `@data.<name>` holds nothing, until it draws.
 
 ## Inputs
@@ -127,7 +137,7 @@ A flow that opens a dialog runs on one record's button only, not on a list's sel
 | `{ call: '<function>', body?, name? }` | Posts `body` to that API function; with `name`, the steps after it read its answer as `{{@data.<name>.<key>}}`. |
 | `{ go, newTab? }` | Ends the flow by going where `go` says; see [Going where a call says](#going-where-a-call-says). |
 
-A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it, `{{@data.<name>.<key>}}` of their function reads and the answers of the named calls before it. A call's `name` is not a function read's of the flow's dialogs, nor another call's, and the dialogs' own blocks do not read it. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does: everything shown of the resource reloads and a toast says it is done. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
+A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it, `{{@data.<name>.<key>}}` of their function reads and the answers of the named calls before it. A call's `name` is not a function read's of the flow's dialogs, nor another call's, and the dialogs' own blocks do not read it. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does, and a toast says it is done. As its calls may change anything their functions reach, the page then reads again everything it shows, records, related lists and function reads alike, so nothing on it stays as it was before them, with no reload of the page. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
 
 ### More buttons
 

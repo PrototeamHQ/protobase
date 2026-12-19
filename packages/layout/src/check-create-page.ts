@@ -90,12 +90,14 @@ export const drawsDefaultForm = (tree: LayoutNode) => tree.children.every((child
  * The create page of `view` as one caller sees it, in `/meta`: the view's tree, or the default form, an empty
  * `<CreatePage />` keeping its props, built from `model`, the caller's own view of the resource, and named in their
  * language by `titles`. A `FieldInput` of a field they cannot create is left out, and so is what reads its value, as are
- * functions they cannot call. `undefined` when they cannot create the resource's records at all.
+ * functions they cannot call. `undefined` when they cannot create the resource's records at all, or for a form that
+ * posts to a function, cannot call it.
  */
 export const servedCreatePage = (tree: LayoutNode | undefined, view: ViewModel, access: CallerAccess, titles: CreateSectionTitles): LayoutNode | undefined => {
   const model = access.models[view.resource]
-  if (!model || !access.permissions[view.resource]?.create) return
   const written = tree ?? { type: 'CreatePage', props: {}, children: [] }
+  // A form that posts to a function needs the caller to call it, which pruning checks, not to create the records
+  if (!model || (written.props.call === undefined && !access.permissions[view.resource]?.create)) return
   if (drawsDefaultForm(written)) return pruneTree(defaultCreatePage(model, view, titles, written.props), access)?.tree
   // What the caller cannot create goes first, so a condition or slot that reads it no longer finds it and goes too
   const creatable = mapTree(written, (node) => (!node.custom && node.type === 'FieldInput' && !isCreatableBy(model, view, String(node.props.source)) ? null : node), { path: label(written), scope: treeScope(written) })

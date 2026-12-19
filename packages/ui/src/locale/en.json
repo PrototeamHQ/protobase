@@ -828,7 +828,8 @@
     "defaultsNotRead": "Defaults not read",
     "created": "{count, plural, one {{noun} created} other {# <lower>{collection}</lower> created}}",
     "open": "Open {title}",
-    "createdLinks": "Made"
+    "createdLinks": "Made",
+    "sent": "Done"
   },
   "app/delete": {
     "confirmTitle": "Delete {title}?",

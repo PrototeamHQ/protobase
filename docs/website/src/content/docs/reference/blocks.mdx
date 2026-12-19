@@ -1084,6 +1084,10 @@ The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a fai
 | `submit` | The button that creates. Default "Create &lt;singular&gt;". |
 | `defaults` | An [API function](/guides/api-functions/) the form reads as it opens, whose answer, an object by field, fills each field nobody gave, such as `{ password: 'k3f9-tq8w-zx2p' }`. A value the address or the person gave stays. |
 | `defaultsQuery` | The function's query, read again whenever it changes: `{ os_type: '{{@form.os_type}}' }` gives the OS type's defaults. A slot reads what was given, never what the function answered. |
+| `call` | An [API function](/guides/api-functions/) **Create** posts the form's fields to instead of creating the record, such as one that sets an app up or makes a one-time join command. A `422` answer's `errors` show under the fields they name. The form then shows its `Created` part, `@data.<answer>` reading the answer, or goes where `go` says. A caller who may call the function gets the form, and the list's **New**, whatever the resource's `create` access; one who may not gets neither. |
+| `answer` | What `@data` reads the function's answer under. Default `answer`. |
+| `go` | Where the person goes once the function answers: an address, such as `{ kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' }`, or an `https:` or `mailto:` URL, its slots reading the answer and the form. |
+| `newTab` | Opens `go` in a new tab. |
 
 ### FieldInput
 
@@ -1191,6 +1195,51 @@ A button that connects another site, such as an app installed on a code host. Th
 | `label` | The button. Required. |
 | `help` | Text under it. |
 | `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
+## Forms on a page
+
+A form on any page, such as an invitation, an import or a sign-in to another service, asks for the inputs a [dialog](/reference/dialogs/) asks for, `Input` (text, email, number, date, several lines or a secret), `Select` (choices of its own or from a function), `Segmented`, `Checklist` and `TypedConfirm`, with `FunctionData` and `Errors`, and sends them with no code of the app's own.
+
+### Form
+
+| Prop | |
+| --- | --- |
+| `submit` | The button's text. Required. |
+| `call` | An API function it posts `body` to. |
+| `create` | A resource it makes records of, with `body` as their fields, as the caller, through the resource's access rules. One of `call` and `create` is required. |
+| `body` | What it sends, its `{{@form.<input>}}`, `{{@params.<name>}}` and `{{field}}` slots filled as it is sent: a secret input's value goes to it too, and nowhere else. A call without one sends every input by name. |
+| `each` | With `create`, the input whose items, such as the boxes ticked in a `Checklist`, each make one record, `{{@form.<each>}}` reading that one item, all in one transaction: either all are made or none. |
+| `answer` | What `@data` reads the function's answer, or the record made, under. Default `answer`. |
+| `go` | Where the person goes once it is sent: an address or an `https:` or `mailto:` URL, its slots reading the answer, in a new tab with `newTab`. |
+
+A refusal shows under the inputs a `422` answer's `errors` name, the rest at the form's top or its `Errors`. Once sent, the form goes where `go` says, or shows its `Answered` part in its place, with a link to each record it made. A caller who may not call its function, or create its records, does not get it. The server refuses a form with both `call` and `create` or neither, a function or resource the app does not have, a `body` field the resource does not have, and an `each` that names no input. Its text form is its inputs over its button's text.
+
+### Answered
+
+What a `Form` shows once it is sent, in place of its inputs, such as a one-time command to copy: its `title` over its children, which sit in the answer as a `FunctionData`'s children do, so `{{command}}` or a `CodeBlock`'s `source="command"` reads a key of it, and read it as `@data.<answer>` and what was sent as `@form.<input>`. It sits directly in its `Form`. Its text form is its title over its children.
+
+```tsx
+<Page title="Add host">
+  <Form submit="Show install command" call="host_join_tokens">
+    <Input name="name" label="Name" required />
+    <Input name="manager_url" label="Manager address" required />
+    <Answered title="Install command">
+      <CodeBlock source="command" />
+      <CopyButton value="{{@data.answer.command}}" />
+    </Answered>
+  </Form>
+</Page>
+```
+
+```tsx
+<Form submit="Add" create="operations" each="host_ids" body={{ kind: 'storage.pool_add', host_id: '{{@form.host_ids}}', name: '{{@form.name}}' }}>
+  <Input name="name" label="Name" required />
+  <Checklist name="host_ids" label="Hosts" choices="{{@data.hosts}}" required />
+  <Answered title="Asked the hosts" />
+</Form>
+```
+
+<StoryFrame id="composed-pages-form--calls-and-shows-the-answer" title="An invitation refused for its email, then answered with a command to copy" height={560} />
+
 ## Focus pages
 
 A record's [focus page](/reference/ui-config/#focus-pages) drawn from blocks: `.record({ focus: true, tree })` takes a tree whose root is a `FocusPage`. Its children are the surface; the parts below fill the bar, the notice strip and the side panels from wherever they sit in it. The framework adds what every focus page has: the record's state and Save, the notices of a save, the view's [actions](/reference/layouts/#named-actions) behind "..." and a link to the record's form. A tree never lists actions of its own: the bar draws the view's declared actions the caller may use, and `FocusActions` only says which of them show by name.

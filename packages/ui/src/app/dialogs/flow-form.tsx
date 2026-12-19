@@ -3,7 +3,7 @@ import { formInputTypes, secretInputNames, walkTree, type LayoutNode } from '@pr
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 import { useRecordForm } from '../create/record-form'
-import { useShellData } from '../shell-slots/shell-data'
+import { useReadData } from '../pages/read-data'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
@@ -66,6 +66,8 @@ export type FlowFormHandle = {
   busy: boolean
   check: () => boolean
   fail: (errors: FormError[]) => void
+  /** Keeps an answer under its name, which `@data.<name>` reads, such as what a page's form was answered. */
+  answer: (name: string, answer: unknown) => void
 }
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. */
@@ -125,6 +127,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
       return refused.length === 0
     },
     fail: (failed) => setSources((current) => ({ ...current, call: failed })),
+    answer: answered,
   }
   return <FlowFormContext.Provider value={form}>{children(handle)}</FlowFormContext.Provider>
 }
@@ -149,14 +152,14 @@ export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => 
 
 /**
  * The form's values and reads' answers, which `@form` and `@data` read where a block draws: a dialog's, but its secret
- * inputs', else those of the record a create page makes or a record page edits, else in the shell its function reads'
- * answers as `@data`; none elsewhere.
+ * inputs', else those of the record a create page makes or a record page edits, with the answers of the function reads
+ * around it, the shell's or a page's, as `@data`; none elsewhere.
  */
 export const useFormScope = () => {
   const flow = useFlowForm()
   const record = useRecordForm()
-  // In the shell, outside a dialog of its own, `@data.<name>` reads the shell's function reads
-  const shell = useShellData()
-  const form = flow ? { values: flow.shown, data: flow.data } : record ? record : shell ? { values: undefined, data: shell.data } : undefined
-  return useMemo(() => (form ? { ...(form.values && { form: form.values }), data: form.data } : {}), [form?.values, form?.data])
+  // `@data.<name>` reads the function reads around it too, the shell's or a page's, which the form's own of one name hide
+  const around = useReadData()
+  const form = flow ? { values: flow.shown, data: flow.data } : record
+  return useMemo(() => (form || around ? { ...(form?.values && { form: form.values }), data: { ...around, ...form?.data } } : {}), [form?.values, form?.data, around])
 }

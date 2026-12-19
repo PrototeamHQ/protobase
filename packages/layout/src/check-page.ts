@@ -1,5 +1,6 @@
 import { checkOrderBy, parseOrderBy, type AppAddress, type ResourceModel } from '@protobase/schema'
-import { addressErrors, fieldRefsIn, rowButtonErrors } from '@protobase/schema/internal'
+import { addressErrors, fieldRefsIn, goError, rowButtonErrors } from '@protobase/schema/internal'
+import { pageFormProblems } from './page-form-check'
 import { chartProblems } from './check-chart'
 import { focusCheckProblems } from './check-focus'
 import { timelineProblems } from './check-timeline'
@@ -202,6 +203,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'ShownFile':
       problems.push(...shownFileProblems(node, scope, models))
       break
+    case 'Form':
+      problems.push(...pageFormProblems(node, scope, { models, ...(functions && { functions }) }))
+      break
     case 'FocusActions':
     case 'SearchPicker':
       problems.push(...focusCheckProblems(node, scope, { models, actions, ...(pages && { pages }), ...(createPages && { createPages }) }))
@@ -217,9 +221,14 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'LogStream':
       if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
-    case 'CreatePage':
+    case 'CreatePage': {
       if (functions && node.props.defaults !== undefined && !functions.has(String(node.props.defaults))) problems.push(`defaults: no function "${node.props.defaults}"; add functions/${node.props.defaults}.ts`)
+      if (functions && node.props.call !== undefined && !functions.has(String(node.props.call))) problems.push(`call: no function "${node.props.call}"; add functions/${node.props.call}.ts`)
+      const gone = node.props.go === undefined ? undefined : goError(node.props.go, node.props.newTab)
+      if (gone) problems.push(`go: ${gone}`)
+      if (node.props.call === undefined && (node.props.go !== undefined || node.props.answer !== undefined)) problems.push('answer and go follow a call: name the function it posts to with call')
       break
+    }
     // A create page's are checked against the resource it creates; a record page's show and edit the page's own record
     case 'FieldInput':
       if (scope.root !== undefined) path(String(node.props.source))

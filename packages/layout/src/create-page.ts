@@ -18,7 +18,22 @@ type Query = Record<string, string | number | boolean | null>
  * `defaults` names an API function read again whenever `defaultsQuery` changes, whose answer, an object by field,
  * fills each field nobody has given yet, such as a generated password; a value the address or the person gave stays.
  */
-export type CreatePageProps = { title?: Shown; submit?: Shown; defaults?: string; defaultsQuery?: Query; children?: LayoutChildren }
+export type CreatePageProps = {
+  title?: Shown
+  submit?: Shown
+  defaults?: string
+  defaultsQuery?: Query
+  /**
+   * An API function the form posts its fields to instead of creating the record, such as one that sets an app up: its
+   * answer is `@data.<answer>` (`answer` by default), which a `Created` part shows, or `go`, an address or an `https:` URL
+   * whose slots read it, follows, in a new tab with `newTab`. A `422` answer's `errors` show under the fields they name.
+   */
+  call?: string
+  answer?: string
+  go?: string | Record<string, unknown>
+  newTab?: boolean
+  children?: LayoutChildren
+}
 
 /**
  * One field of the record the form makes or edits, drawn by its field type's own editor, with the view's label and help

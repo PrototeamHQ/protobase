@@ -1,0 +1,46 @@
+import type { AppAddress } from '@protobase/schema'
+import type { Styled } from './block-props'
+import { defineBlock } from './create-node'
+import type { LayoutChildren, LayoutNode } from './node'
+
+// A form on a page: the inputs a dialog takes, outside one, and a submit that calls an API function or creates records
+// of a resource, then shows what it answered (`Answered`) or goes where its answer says.
+
+/** A text, or a `<Trans i18nKey="..." />` in the reader's language. */
+type Shown = string | LayoutNode
+
+/**
+ * A form that asks for its inputs where it sits, such as a page of its own, and sends `body` on `submit`, its
+ * `{{@form.<input>}}`, `{{@params.<name>}}` and `{{field}}` slots filled as it is sent. With `call`, it posts the body to
+ * that API function, all its inputs by name when it gives none; a `422` answer's `errors` show under the inputs they
+ * name. With `create`, the body is the fields of a record of that resource it makes, one, or with `each` one for each
+ * item the input of that name holds, whose `{{@form.<each>}}` reads that item, in one transaction. Then its `Answered` part shows, `@data.<answer>` reading the
+ * function's answer, with a link to each record made, or it goes `go`, an address or an `https:` or `mailto:` URL whose
+ * slots read the answer, in a new tab with `newTab`.
+ */
+export type FormProps = {
+  submit: Shown
+  call?: string
+  body?: Record<string, unknown>
+  create?: string
+  each?: string
+  answer?: string
+  go?: string | AppAddress
+  newTab?: boolean
+  children?: LayoutChildren
+}
+
+/**
+ * What a form shows once it is sent, in place of its inputs: its children, in the answer as `FunctionData`'s are, so a
+ * bare name such as `{{command}}` or a `CodeBlock`'s `source` reads a key of it; `@data.<answer>` reads it too.
+ */
+export type AnsweredProps = { title?: Shown; children?: LayoutChildren }
+
+export const Form = defineBlock<FormProps & Styled>('Form', false)
+export const Answered = defineBlock<AnsweredProps & Styled>('Answered', false)
+
+/** The name a form's answer goes by, `answer` unless it names its own. */
+export const formAnswerName = (node: LayoutNode) => (typeof node.props.answer === 'string' ? node.props.answer : 'answer')
+
+/** Whether `node` is a page's form. */
+export const isFormNode = (node: LayoutNode) => !node.custom && node.type === 'Form'
