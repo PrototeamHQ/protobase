@@ -1,7 +1,7 @@
 import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
 import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
-import { pickView, type BottomBarItemModel, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
+import { pickView, type BottomBarItemModel, type ReaderValues, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
 import { bottomBarFor, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
@@ -18,6 +18,7 @@ import { requestAccess, writeOnlyFields } from './request-access'
 import { seesRuntime } from './runtime/runtime-settings'
 import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
+import { readerOf } from './reader-values'
 import { prunePageDestinations, pruneView } from './view-access'
 import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
@@ -59,6 +60,8 @@ export type CallerMeta = {
   /** The caller's account page, at `/-/account`, when they are signed in, pruned as the pages are. */
   account?: PageModel
   permissions: Record<string, ResourcePermissions>
+  /** What the session says of the caller, which the conditions of their pages read as `@user.id`, `@user.roles` and `@user.organization_id`. */
+  reader: ReaderValues
   /** The user menu with the resources the caller cannot see left out. */
   userMenu?: UserMenuModel
   /** For a visitor who is not signed in, the resources they cannot see whose view tells them what signing in gives. */
@@ -148,7 +151,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const pruned = servedDialogs(deps.dialogs ?? [], pickedViews, { createPages, models: listed, permissions, functions })
     const views = pickedViews.map((view) => withServedFlows(view, listed[view.resource], pruned, functions))
     const dialogs = openedDialogs(pruned, views)
+    const reader = readerOf(session)
     const callerAccess = {
+      reader,
       createPages,
       models: listed,
       permissions,
@@ -182,6 +187,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       pages: shownPages,
       ...(dialogs.length > 0 && { dialogs }),
       ...(account && { account: texts ? translatedPage(account, texts) : account }),
+      reader,
       permissions: Object.fromEntries(visible.map(({ entry, resolved, full }) => [entry.name, {
         read: resolved.operations.read || resolved.operations.list,
         create: resolved.operations.create,

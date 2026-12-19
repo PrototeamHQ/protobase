@@ -1,4 +1,4 @@
-import type { ResourceModel } from '@protobase/schema'
+import type { ReaderValues, ResourceModel } from '@protobase/schema'
 import type { LayoutNode } from '../node'
 import type { ReaderTexts } from '../translations'
 import { blocks } from './markdown'
@@ -47,6 +47,8 @@ export type TextOptions = {
   locale?: string
   /** What the app's paths start with, such as `https://example.com/admin`; none when omitted. */
   basePath?: string
+  /** What the session says of the person reading, which a condition's `@user.<name>` reads; a condition that names one reads as holding without it. */
+  reader?: ReaderValues
 }
 
 /** What a block's text form gets: its element, and the text of what it holds, already rendered. */

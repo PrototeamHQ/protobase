@@ -2,6 +2,7 @@ import type { Arg, Call, Expr as Generic, Operand } from 'aip-parsers/filter'
 import type { FieldPath, FilterError, FilterExpr, FilterValue, Literal, Span } from '../model'
 import { filterError } from './errors'
 import { functions } from './profile'
+import { readerName, readerPrefix } from './reader'
 
 /**
  * `rows` holds, by where each starts, the `{{name}}` templates of a lookup's filter, which `parseFilter` reads as the
@@ -22,6 +23,30 @@ const misplacedRow = (l: Lowering, node: Arg) => {
 const unsupported = (l: Lowering, message: string, hint: string, span: Span) => {
   l.errors.push(filterError('unsupported', message, hint, span))
   return undefined
+}
+
+const isReader = (node: Arg): node is Extract<Operand, { kind: 'member' }> => node.kind === 'member' && node.path[0] === readerPrefix
+
+// `@user.<name>` is only what the session says of the person reading, compared with a field as `field = @user.id` or
+// `in(field, @user.roles)`; anywhere else it would be read as its own text
+const misplacedReader = (l: Lowering, node: Arg) => {
+  if (!isReader(node)) return false
+  const name = readerName(node.path)
+  if (name === undefined) unsupported(l, `${node.path.join('.')} is nothing the session says`, 'Write @user.id, @user.roles or @user.organization_id', node.span)
+  else unsupported(l, `@user.${name} can only be compared with a field`, name === 'roles' ? 'Write in(field, @user.roles)' : `Write field = @user.${name}`, node.span)
+  return true
+}
+
+// `field <op> @user.id`: the field compared with the session's value, which the server fills in
+const readerCompare = (l: Lowering, node: Extract<Generic, { kind: 'compare' }>, field: FieldPath): FilterExpr | undefined => {
+  const right = node.right as Extract<Operand, { kind: 'member' }>
+  const name = readerName(right.path)
+  if (name === undefined) {
+    misplacedReader(l, right)
+    return
+  }
+  if (name === 'roles') return unsupported(l, '@user.roles is a list of roles', 'Write in(field, @user.roles)', right.span)
+  return { kind: 'reader', op: node.op, field, name, span: node.span }
 }
 
 const fieldOf = (l: Lowering, node: Operand): FieldPath | undefined =>
@@ -53,7 +78,7 @@ const valueOf = (l: Lowering, node: Operand): FilterValue | undefined => {
 }
 
 const literalOf = (l: Lowering, node: Arg): Literal | undefined => {
-  if (misplacedRow(l, node)) return undefined
+  if (misplacedRow(l, node) || misplacedReader(l, node)) return undefined
   const value = 'kind' in node && ['member', 'call', 'binary'].includes(node.kind) ? undefined : (node as Literal)
   if (value) return value
   if (node.kind === 'member') return { kind: 'string', value: node.path.join('.'), span: node.span }
@@ -120,6 +145,8 @@ const lowerCall = (l: Lowering, node: Call): FilterExpr | undefined => {
   }
   switch (node.name) {
     case 'in': {
+      const [only, ...others] = node.args.slice(1)
+      if (field && only && others.length === 0 && isReader(only) && readerName(only.path) === 'roles') return { kind: 'reader', op: 'in', field, name: 'roles', span: node.span }
       const values = node.args.slice(1).map((arg) => literalOf(l, arg))
       if (!field || values.length === 0) return bad('in(field, value1, value2, ...)')
       return values.every((v) => v) ? { kind: 'in', field, values: values as Literal[], span: node.span } : undefined
@@ -157,6 +184,7 @@ export const lower = (l: Lowering, node: Generic): FilterExpr | undefined => {
     }
     case 'compare': {
       const field = fieldOf(l, node.left)
+      if (field && isReader(node.right)) return readerCompare(l, node, field)
       const value = valueOf(l, node.right)
       return field && value && { kind: 'compare', op: node.op, field, value, span: node.span }
     }
@@ -170,7 +198,7 @@ export const lower = (l: Lowering, node: Generic): FilterExpr | undefined => {
       return field && { kind: 'present', field, span: node.span }
     }
     case 'global':
-      return misplacedRow(l, node.value) ? undefined : { kind: 'search', text: wordOf(node.value), span: node.span }
+      return misplacedRow(l, node.value) || misplacedReader(l, node.value) ? undefined : { kind: 'search', text: wordOf(node.value), span: node.span }
     case 'call':
       return lowerCall(l, node)
   }

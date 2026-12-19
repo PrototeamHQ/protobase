@@ -1,9 +1,10 @@
 import type { Expr as Generic, Operand } from 'aip-parsers/filter'
-import type { CheckedFilter, FieldModel, FieldPath, FilterExpr, FilterOf, FilterValue, Literal, RelatedFilter } from '../model'
+import type { CheckedFilter, FieldModel, FieldPath, FilterExpr, FilterOf, FilterValue, Literal, ReaderFilter, RelatedFilter } from '../model'
 import { libraryType } from './profile'
+import { readerPrefix } from './reader'
 
 type Field = FieldPath | FieldModel
-type Node = FilterOf<Field, RelatedFilter>
+type Node = FilterOf<Field, RelatedFilter | ReaderFilter>
 
 // Checked fields carry their type, so the evaluator converts quoted values by it.
 const member = (field: Field, span: Node['span']): Operand =>
@@ -68,6 +69,12 @@ export const lift = (node: Node, options: LiftOptions = {}): Generic => {
     case 'isNull':
       if (options.expand) return { kind: 'not', arg: { kind: 'present', left: member(node.field, node.span), span: node.span }, span: node.span }
       return call('isNull', [member(node.field, node.span)], node.span)
+    // `@user.<name>` prints as written; the server fills it in before anything evaluates it
+    case 'reader': {
+      const reader: Operand = { kind: 'member', path: [readerPrefix, node.name], span: node.span }
+      if (node.op === 'in') return call('in', [member(node.field, node.span), reader], node.span)
+      return { kind: 'compare', op: node.op, left: member(node.field, node.span), right: reader, span: node.span }
+    }
     case 'related':
       return { kind: 'call', name: 'related', args: [member(node.field, node.span), { kind: 'member', path: [node.resource, node.key], span: node.span }, ...(node.filter ? [next(node.filter)] : []), ...relatedPage(node)], span: node.span }
   }
