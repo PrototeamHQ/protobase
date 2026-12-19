@@ -23,6 +23,7 @@ import { withRecordBlocks } from './view-blocks'
 import { withNavRow } from './view-nav-row'
 import { openedDialogs, servedDialogs, withServedFlows } from './meta-flows'
 import { deleteBlockers, type DeleteBlockers } from './delete-blockers'
+import { callerFrames, type MetaFrame } from './meta-frames'
 
 /** A document of a resource: its media type, the extension of its file's name, and its `filename` template. */
 export type MetaDocument = { name: string; type: string; extension: string; filename?: string }
@@ -110,6 +111,8 @@ export type CallerMeta = {
   plugins?: PluginRef[]
   /** The other APIs whose resources the admin app draws for the caller: those for everyone, and those for one of their roles. */
   sources?: SourceRef[]
+  /** The pages of the frame elements the caller's pages, views and dialogs draw, by name. */
+  frames?: Record<string, MetaFrame>
 }
 
 // What a visitor is told about a resource: what its view calls it, its icon, where it sits in the sidebar without its recent
@@ -181,6 +184,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
     const deletable = visible.filter(({ resolved }) => resolved.operations.delete).map(({ model }) => model)
     // From the foreign keys read as the server started, trimmed to what this caller may delete and list
     const blockers = deps.foreignKeys && deletable.length > 0 ? deleteBlockers(deps.foreignKeys, deletable, visible.map(({ model, resolved }) => ({ model, list: resolved.operations.list }))) : {}
+    const frames = callerFrames({ pages, account, views: withBlocks, dialogs }, deps.frames)
     const body: CallerMeta = {
       appName,
       protobaseVersion,
@@ -216,6 +220,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(plugins.length > 0 && { plugins }),
       ...(sources.length > 0 && { sources }),
       ...(Object.keys(documents).length > 0 && { documents }),
+      ...(Object.keys(frames).length > 0 && { frames }),
     }
     return { body, etag: `"${(await sha256Hex(stableJson(body))).slice(0, 32)}"` }
   }

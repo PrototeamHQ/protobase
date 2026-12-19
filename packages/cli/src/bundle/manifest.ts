@@ -77,7 +77,15 @@ export type BundleManifest = {
   // tokens given under the config before when the database holds another (`rotateLiveAccess`). A bundle built before it
   // names none.
   access?: string
+  // The frame elements the config draws, by name: each one's page inside `public`, named by its hash, and its SHA-256,
+  // which `/meta` names and the app checks a page by before it draws it. Only in a bundle that has some.
+  frames?: Record<string, BundleFrame>
 }
+
+export type BundleFrame = { file: string; sha256: string }
+
+const isFrames = (value: unknown): value is Record<string, BundleFrame> =>
+  isObject(value) && Object.values(value).every((frame) => isObject(frame) && typeof frame.file === 'string' && typeof frame.sha256 === 'string' && /^[0-9a-f]{64}$/.test(frame.sha256))
 
 export const isApiPath = (api: readonly string[], pathname: string) =>
   api.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
@@ -143,7 +151,7 @@ export type BundleLayout = Omit<BundleManifest, 'protobase'>
 export const parseManifest = (value: unknown, file: string): BundleLayout => {
   const manifest = value as Partial<BundleManifest> | null
   if (manifest?.version !== 3) throw new Error(`${file} is not a version 3 bundle manifest; rebuild it with \`protobase build\``)
-  const { builtAt, server, public: publicDir, api, spa, plugins, theme, shell, icons, native, mobile, nodeModules, migrations, realtime, changes, access } = manifest
+  const { builtAt, server, public: publicDir, api, spa, plugins, theme, shell, icons, native, mobile, nodeModules, migrations, realtime, changes, access, frames } = manifest
   if (typeof server !== 'string' || typeof publicDir !== 'string' || typeof spa !== 'string' || typeof theme !== 'string' || !isStringList(api)) {
     throw new Error(`${file} needs server, public, spa and theme paths and an api list`)
   }
@@ -160,6 +168,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
   if (realtime !== undefined && !isRealtime(realtime)) throw new Error(`${file} has a realtime that is not { client_events, open_channels, presence } with its channels, open prefixes and budget, and a presence path and grace`)
   if (changes !== undefined && !isChanges(changes)) throw new Error(`${file} has a changes that is not { resources } with each resource's table, key, tenant and personal columns`)
   if (access !== undefined && (typeof access !== 'string' || !/^[0-9a-f]{64}$/.test(access))) throw new Error(`${file} has an access that is no SHA-256 in hex`)
+  if (frames !== undefined && !isFrames(frames)) throw new Error(`${file} has frames that are not each { file, sha256 } with a path and a SHA-256 in hex`)
   return {
     version: 3,
     ...(builtAt !== undefined && { builtAt }),
@@ -178,6 +187,7 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
     ...(realtime && { realtime }),
     ...(changes && { changes }),
     ...(access !== undefined && { access }),
+    ...(frames && { frames }),
   }
 }
 

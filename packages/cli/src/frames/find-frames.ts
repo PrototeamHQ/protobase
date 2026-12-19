@@ -1,0 +1,36 @@
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { declaredFrames, type FrameDeclaration } from './frame-declarations'
+
+const sourceFile = /\.[cm]?[jt]sx?$/
+
+// Folders no frame is declared in: packages, Protobase's own, the project's hidden ones and the build's output
+const skipped = (name: string) => name === 'node_modules' || name.startsWith('.')
+
+const sourceFiles = async (dir: string, ignore: ReadonlySet<string>): Promise<string[]> => {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const nested = await Promise.all(
+    entries.map(async (entry) => {
+      const file = path.join(dir, entry.name)
+      if (entry.isDirectory()) return skipped(entry.name) || ignore.has(file) ? [] : sourceFiles(file, ignore)
+      return entry.isFile() && sourceFile.test(entry.name) && !entry.name.includes('.test.') ? [file] : []
+    }),
+  )
+  return nested.flat()
+}
+
+/**
+ * The frames the project in `projectDir` declares, by name, read from its source files outside `ignore` (absolute
+ * folders, such as the build's output). Two declarations of one name with different bundles are refused.
+ */
+export const findFrames = async (projectDir: string, ignore: string[] = []): Promise<Map<string, FrameDeclaration>> => {
+  const frames = new Map<string, FrameDeclaration>()
+  for (const file of await sourceFiles(projectDir, new Set(ignore.map((dir) => path.resolve(dir))))) {
+    for (const declared of declaredFrames(await readFile(file, 'utf8'), file)) {
+      const seen = frames.get(declared.name)
+      if (seen && seen.bundle !== declared.bundle) throw new Error(`frame "${declared.name}" is declared in ${seen.file} and ${declared.file} with different bundles; give each frame a name of its own`)
+      frames.set(declared.name, declared)
+    }
+  }
+  return frames
+}

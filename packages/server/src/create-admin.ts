@@ -165,6 +165,7 @@ import { localeSetting } from './locale/locale-option'
 import { acceptedTags, requestLocale } from './locale/request-locale'
 import { mapSettings } from './maps/map-settings'
 import { createMeta } from './meta'
+import type { MetaFrame } from './meta-frames'
 import { buildRegistry } from './registry'
 import type { ResourceSource } from './resource-source'
 import { batchRoute } from './routes/batch'
@@ -288,6 +289,12 @@ export type CreateAdminInput = {
    * startup. A field type not listed here, such as a remote plugin's, is not checked.
    */
   fieldTypes?: Record<string, string[]>
+  /**
+   * The pages of the app's frame elements, by name, as `protobase build` writes them: each one's path on the app's
+   * origin and SHA-256, which `/meta` names to the callers whose pages draw the frame. Without it, as in development,
+   * each frame's page is the one `protobase dev` serves.
+   */
+  frames?: Record<string, MetaFrame>
   options?: AdminOptions
   /** @internal The proof-of-work range of public forms' bot checks, which tests make tiny. */
   formsDifficulty?: Difficulty
@@ -326,7 +333,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages = [], dialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], db, authenticate, auth, functions = {}, secret, files: filesOptions, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, bundlePlugins = [], fieldTypes = {}, frames, options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? '/api/v1'
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -438,6 +445,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     pages: pageModels.map((entry) => withSettingsFields(entry, resourceModels)),
     dialogs: dialogModels.map((dialog) => ({ dialog, resources: openers.get(dialog.name) ?? [] })),
     account: withSettingsFields(accountModel, resourceModels),
+    ...(frames && { frames }),
     ...(userMenuModel && { userMenu: userMenuModel }),
     bottomBars: bottomBarModels,
     basePath,
