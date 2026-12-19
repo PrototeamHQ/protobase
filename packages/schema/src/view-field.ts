@@ -195,14 +195,17 @@ export class FieldView<N extends string = string, V = unknown> {
   /**
    * Edits the field on forms with a frame element declared with `needs: 'form'`, which gets the field's value and sets
    * it over the frame protocol, or opens a file field's file in a frame declared with `needs: 'file'`, which gets the
-   * file's content: `r.body.frame(<OutlineEditor />)`. Elsewhere, such as on the read view and in tables, the field
-   * shows as it would without it. See
+   * file's content: `r.body.frame(<OutlineEditor />)`, for files of the media `types` only when it names them, others
+   * opening in the viewer for their type. Elsewhere, such as on the read view and in tables, the field shows as it
+   * would without it. See
    * [Frame elements](docs/website/src/content/docs/reference/frames.md#a-field-or-a-file).
    */
-  frame(element: BlockElementModel) {
+  frame(element: BlockElementModel, options: { types?: string[] } = {}) {
     const needs = typeof element?.frame === 'object' && element.frame !== null ? (element.frame as { needs?: unknown }).needs : undefined
     if (needs !== 'form' && needs !== 'file') throw new Error(`r.${this.name}.frame takes an element of a frame declared with needs: 'form' or 'file', such as <OutlineEditor />`)
-    return this.with({ frame: structuredClone(element) })
+    const { types } = options
+    if (types !== undefined && (needs !== 'file' || types.length === 0 || !types.every((type) => /^[\w.+-]+\/[\w.+-]+$/.test(type)))) throw new Error(`r.${this.name}.frame types name the media types a file frame opens, such as ['application/pdf']`)
+    return this.with({ frame: structuredClone(element), ...(types && { frameTypes: [...types] }) })
   }
 
   private with(patch: FieldViewModel) {
