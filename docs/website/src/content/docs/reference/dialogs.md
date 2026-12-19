@@ -95,7 +95,7 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
-`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's button, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty.
+`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's button, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty. When a call's error repeats the value, the dialog shows discs in its place.
 
 ### Choices from a function
 
@@ -144,7 +144,7 @@ a.flow('pay_out', { label: 'Pay out', steps: [{ dialog: 'confirm_pin' }, { call:
 
 The flow then ends as an action does. Over [MCP](/reference/mcp/), `run_action` does not go anywhere: it returns the place as `go`, with `new_tab` when it opens a new tab, as a link action returns where it goes. <gap>A `go` step cannot open a new tab once the browser no longer counts the button's press, after calls that took several seconds, because opening the tab before the calls run is not implemented.</gap>
 
-`mailbox`, `when`, `otherwise`, `reason` and `variant` work as on [`a.action`](/reference/ui-config/#actions-that-send-from-someones-mailbox): with `mailbox: true` the dialog offers to connect a mailbox while none is linked. The server refuses, when it starts, a dialog the app does not export, a function it does not have and a slot that reads what is not there. In `/api/meta`, a user who may not call a flow's functions or does not get its dialogs does not get the flow.
+`mailbox`, `when`, `otherwise`, `reason` and `variant` work as on any action. With `mailbox: true` the dialog [offers to connect a mailbox](/reference/ui-config/#actions-that-send-from-someones-mailbox) while none is linked, and a call refused for want of one shows that offer in place of its error. The server refuses, when it starts, a dialog the app does not export, a function it does not have and a slot that reads what is not there. In `/api/meta`, a user who may not call a flow's functions or does not get its dialogs does not get the flow.
 
 ### Step-up
 

@@ -39,7 +39,7 @@ let matched: boolean | undefined
 // The function as the server answers it, read by the real client: a key that is not the carrier's is refused under its input
 const answer = (body: { api_key?: string }) => {
   matched = body.api_key === 'sk-story-1234'
-  return matched ? Response.json({ connected: true }) : Response.json({ errors: { api_key: 'The carrier does not know this key' } }, { status: 422 })
+  return matched ? Response.json({ connected: true }) : Response.json({ errors: { api_key: `The carrier does not know ${String(body.api_key)}` } }, { status: 422 })
 }
 const functions = createClient({ fetch: async (_input, init) => answer(JSON.parse(String(init?.body ?? '{}'))) }).invoke
 
@@ -81,7 +81,8 @@ export const Checks: StoryObj = {
     await userEvent.type(field, 'sk-wrong-9876')
     expect(document.body.textContent).not.toContain('sk-wrong-9876')
     await userEvent.click(dialog.getByRole('button', { name: 'Connect carrier' }))
-    expect(await dialog.findByText('The carrier does not know this key')).toBeVisible()
+    // The refusal repeats the key, which shows as discs
+    expect(await dialog.findByText('The carrier does not know ••••••')).toBeVisible()
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(matched).toBe(false)
     expect(document.body.textContent).not.toContain('sk-wrong-9876')
