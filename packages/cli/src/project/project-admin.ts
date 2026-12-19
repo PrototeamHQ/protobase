@@ -1,6 +1,6 @@
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { Db } from '@protobase/query'
-import { configExports, createAdmin, type ErrorReporter, type ReplicaWatch, type UserTables } from '@protobase/server'
+import { configExports, createAdmin, type ErrorReporter, type ForeignKey, type ReplicaWatch, type UserTables } from '@protobase/server'
 import type { BuiltProject } from '../config/build-project'
 import type { BundleUi } from '../serve/bundle-ui'
 
@@ -13,9 +13,10 @@ import type { BundleUi } from '../serve/bundle-ui'
  * the host's `upgradeWebSocket`, it serves the record channels too. With `userTables`, the tables users add serve
  * beside the config's resources (see `readUserTables`). With `replica`, `/meta` names the replication of a read replica
  * (see `watchReplica`). With `liveAccess`, the access id the database holds, reads give live tokens over the relay (see
- * `readLiveAccess`). `report` is what the admin does with an unhandled error.
+ * `readLiveAccess`). With `foreignKeys`, read as it starts, `/meta` names what can keep records from being deleted (see
+ * `blockingForeignKeys`). `report` is what the admin does with an unhandled error.
  */
-export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string) => {
+export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string, foreignKeys?: ForeignKey[]) => {
   const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, subscriptions } = configExports(project.config)
   const unhandled = project.options?.onUnhandledError ?? ((error: unknown) => console.error(error))
   const report = (error: unknown, request?: Request) => {
@@ -58,6 +59,7 @@ export const projectAdmin = (project: BuiltProject, db: Db, ui?: BundleUi, repor
     subscriptions,
     ...(ui && { bundlePlugins: ui.plugins, fieldTypes: ui.fieldTypes }),
     ...(upgradeWebSocket && { upgradeWebSocket }),
+    ...(foreignKeys && { foreignKeys }),
     ...(replica && { replica }),
     ...(liveAccess !== undefined && { liveAccess }),
     options: {

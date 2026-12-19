@@ -36,7 +36,7 @@ const line = (name: string, table: string) =>
 const lines = line('lines', 'lines')
 // position <= 3: the first temporary range (above the highest value) is refused, the negative one is not
 const tightLines = line('tightLines', 'tight_lines')
-const guarded = line('guarded', 'guarded').access({ update: isAdmin })
+const guarded = line('guarded', 'guarded').access({ update: isAdmin, delete: isAdmin })
 
 let pg: SnapshotDb
 let db: Kysely<any>
@@ -57,7 +57,7 @@ beforeAll(async () => {
     resources: [folders, lines, tightLines, guarded],
     db,
     authenticate: testAuthenticator,
-    options: { writeHooks: [async (event) => { events.push(event) }] },
+    options: { writeHooks: [async (event) => { events.push(event) }], maxBatchOperations: 500 },
   })
 })
 afterAll(async () => { await db.destroy() })
@@ -195,14 +195,37 @@ describe('POST /api/v1:batchWrite', () => {
     expect((await batch([{ op: 'update', resource: 'guarded', key: 1, etag: '*', data: { body: 'x' } }], 'admin')).status).toBe(200)
   })
 
-  it('needs a token, keeps to 500 operations, and rejects malformed bodies', async () => {
+  it('deletes nothing when one delete of the batch is denied', async () => {
+    // A viewer may delete lines 1 and 2, not the guarded record
+    const response = await batch([
+      { op: 'delete', resource: 'lines', key: 1 },
+      { op: 'delete', resource: 'lines', key: 2 },
+      { op: 'delete', resource: 'guarded', key: 1 },
+    ], 'viewer')
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ operation: 2, resource: 'guarded', type: 'urn:protobase:problem:access-denied' })
+    expect((await pg.query('select id from lines where id in (1, 2) order by id')).rows).toEqual([{ id: 1 }, { id: 2 }])
+    expect((await pg.query('select id from guarded where id = 1')).rows).toEqual([{ id: 1 }])
+  })
+
+  it('needs a token, keeps to the 500 operations the app set, and rejects malformed bodies', async () => {
     expect((await app.request('/api/v1:batchWrite', { method: 'POST', body: '{}' })).status).toBe(401)
     const many = Array.from({ length: 501 }, () => ({ op: 'delete', resource: 'lines', key: 1 }))
-    expect((await batch(many)).status).toBe(400)
+    const refused = await batch(many)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ detail: 'A batch takes at most 500 operations, not 501' })
     expect((await batch([])).status).toBe(400)
     expect((await batch([{ op: 'explode' }])).status).toBe(400)
     const oneHundred = Array.from({ length: 500 }, (_, i) => ({ op: 'create', resource: 'folders', data: { title: `bulk ${i}` } }))
     expect((await batch(oneHundred)).status).toBe(200)
+  })
+
+  it('takes 1000 operations by default and refuses more', async () => {
+    const plain = createAdmin({ resources: [folders, lines, tightLines, guarded], db, authenticate: testAuthenticator })
+    const many = Array.from({ length: 1001 }, (_, i) => ({ op: 'create', resource: 'folders', data: { title: `too many ${i}` } }))
+    const refused = await plain.request('/api/v1:batchWrite', { method: 'POST', headers: { ...as(1), 'content-type': 'application/json' }, body: JSON.stringify({ ops: many }) })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ detail: 'A batch takes at most 1000 operations, not 1001' })
   })
 
   it('accepts the body as `operations` too', async () => {
