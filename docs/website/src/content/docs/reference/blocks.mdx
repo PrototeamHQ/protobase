@@ -843,6 +843,26 @@ The blocks a [card's tree](/reference/ui-config/#card-trees) draws the built-in 
 </Column>
 ```
 
+## List pages
+
+### List page blocks
+
+The blocks a [list page](/reference/ui-config/#the-list-page) is drawn with. Each draws only inside a `ListPage`, from the list's state and the view's config, and adapts itself to a phone; the server refuses them anywhere else.
+
+| Block | |
+| --- | --- |
+| `ListPage` | The root: the list's state from the address and its rows, its children one under another. With no children it draws the default page. |
+| `ListHeader` | The title, the view's `help` under it, and the list's actions the caller may use: the display switch, Reorder, Save search, Import, Export and New. It leaves out the display switch where the page places a `DisplaySwitch`. |
+| `ListChart` | The view's chart over the records the list's filter finds; nothing without one. |
+| `ListFilters` | The view's filters. On a desktop, a bar with the sort before them and the search after; with the filters as a side panel (`?layout=panel`), the sort and the search in a row and the panel beside the `ListDisplay`. On a phone, a Filters button that opens them in a sheet, beside the search, with the active filters under it. It leaves out the sort, the search and, on a phone, the chips where the page places a `SortMenu`, a `ListSearch` or `FilterChips`. |
+| `ListSearch` | The search box, when the resource is searchable. |
+| `SortMenu` | The sort of the display shown, when it has one. |
+| `FilterChips` | The active filters as chips, each removable. |
+| `DisplaySwitch` | The choice between the table and the view's displays, a menu on a phone. |
+| `ListDisplay` | The display the address picks: the table, cards, a board, a map, a calendar or a timeline. |
+| `ListTable` | The list's table, whichever display the address picks. |
+| `ListCards` | The view's first cards display, whichever display the address picks; nothing when the view has none. |
+
 ## Accounts
 
 ### Users

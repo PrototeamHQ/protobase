@@ -1,6 +1,7 @@
 import { appHrefError, parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
 import { blockSpecs, propProblems } from './block-specs'
 import { cardBlockFields, cardBlockTypes } from './card-blocks'
+import { listPageBlockTypes } from './list-page-blocks'
 import { parseCondition } from './condition'
 import { sampleSlots } from './filter-slots'
 import type { LayoutChild, LayoutNode } from './node'
@@ -194,6 +195,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (node.type === 'Dialog' && node !== tree) report('<Dialog> is only allowed as the root of a dialog()')
     if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
     if (!card && cardBlockTypes.has(node.type)) report(`<${node.type}> draws only in a card's tree: d.cards(fields, { card: <tree> })`)
+    if (listPageBlockTypes.has(node.type)) report(`<${node.type}> draws only in a list page's tree`)
     blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
   return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]

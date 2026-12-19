@@ -1892,6 +1892,11 @@ export type ViewModel = {
   forms?: FormModel[]
   /** Other lists of the resource, each with its own sidebar entry and address. */
   lists?: NamedListModel[]
+  /**
+   * The tree of layout blocks its list page draws: a `ListPage` root and the list's blocks inside it. The server serves
+   * the default page (`defaultListPage`) for a view without one, so each client draws `/<resource>` from /meta.
+   */
+  listPage?: BlockElementModel
 }
 
 /**

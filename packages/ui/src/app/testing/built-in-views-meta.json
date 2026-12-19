@@ -742,6 +742,32 @@
           "attempts",
           "failed_at"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
       }
     },
     {
@@ -841,6 +867,32 @@
           "actor_id",
           "changed"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
       }
     },
     {
@@ -906,6 +958,32 @@
           "record_key",
           "author_id",
           "body"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
         ]
       }
     },
@@ -1006,6 +1084,32 @@
           "error",
           "failed_at"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
       }
     },
     {
@@ -1052,6 +1156,32 @@
           "recipient",
           "topic",
           "created_at"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
         ]
       }
     },
@@ -1143,6 +1273,32 @@
           "bounce_type",
           "reason",
           "created_at"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
         ]
       }
     }

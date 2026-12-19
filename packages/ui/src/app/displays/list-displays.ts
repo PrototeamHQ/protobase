@@ -35,6 +35,9 @@ type CardsDisplayModel = Extract<ListDisplayModel, { kind: 'cards' }>
 
 export const displaysOf = (view: ViewModel | undefined): ListDisplayModel[] => view?.list?.displays ?? []
 
+/** The view's first cards display, which a list page's `ListCards` draws. */
+export const firstCardsDisplay = (view: ViewModel | undefined): CardsDisplayModel | undefined => displaysOf(view).find((display): display is CardsDisplayModel => display.kind === 'cards')
+
 /** The display a list is set to open in: `preferred`, such as a block's `display`, else the view's `default`, else none. */
 const configuredDisplay = (view: ViewModel | undefined, preferred?: string) => preferred ?? view?.list?.default
 

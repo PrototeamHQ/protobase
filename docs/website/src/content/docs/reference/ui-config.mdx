@@ -326,6 +326,21 @@ A trigger refuses a drop by naming a check the resource declares with [`.checks(
 raise exception 'Task % waits until %', new.id, new.waits_until using errcode = 'check_violation', constraint = 'tasks_parked_by_hand';
 ```
 
+## The list page
+
+A resource's list page, `/<resource>`, is a tree of the [list page blocks](/reference/blocks/#list-page-blocks) under a `ListPage` root, which holds the list's state: the filter, the sort and the display the address names, and the one paged read that serves the table and every display. Each block draws its part of the page from that state and from the view's config, so `ListFilters` draws the view's `.filters(...)` and `ListHeader` the list actions the caller may use. The default page is the header, the chart, the filters and the display, one under another:
+
+```tsx
+<ListPage>
+  <ListHeader />
+  <ListChart />
+  <ListFilters />
+  <ListDisplay />
+</ListPage>
+```
+
+The server makes it once as it starts and serves it in `/api/meta` as the view's `listPage`, so every client draws the list page from it. `defaultListPage()` from `@protobase/layout` gives it.
+
 ## A filter the list opens with
 
 ```ts

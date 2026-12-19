@@ -357,6 +357,32 @@
           "plural_label",
           "name"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
       }
     },
     {
@@ -452,6 +478,32 @@
           "type",
           "position"
         ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
       }
     },
     {
@@ -472,7 +524,33 @@
         "singular": "Note",
         "plural": "Notes"
       },
-      "title": "title"
+      "title": "title",
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      }
     }
   ],
   "permissions": {

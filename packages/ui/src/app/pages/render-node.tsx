@@ -20,6 +20,7 @@ import { ModalFormBlock } from './blocks/modal-form'
 import { PageBlock } from './blocks/page-block'
 import { ProgressBlock } from './blocks/progress'
 import { cardBlocks, cardBlocksWithClasses } from '../displays/card-blocks'
+import { listPageBlocks, listPageBlocksWithClasses } from '../list-page-blocks'
 import { RecordCardBlock } from './blocks/record-card'
 import { RecordCardsBlock } from './blocks/record-cards'
 import { RecordRowBlock } from './blocks/record-row'
@@ -131,10 +132,11 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Segmented: SegmentedBlock,
   Errors: ErrorsBlock,
   ...cardBlocks,
+  ...listPageBlocks,
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', ...cardBlocksWithClasses])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'ReferenceField', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', ...cardBlocksWithClasses, ...listPageBlocksWithClasses])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }

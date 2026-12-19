@@ -180,6 +180,18 @@ const specs: Record<string, BlockSpec> = {
   CardPicture: { children: false, props: {} },
   CardFavorite: { children: false, props: {} },
   CardDots: { children: false, props: {} },
+  // A list page's own: its root, which holds the list's state, and the parts of the page that draw from it
+  ListPage: { children: true, props: {} },
+  ListHeader: { children: false, props: {} },
+  ListSearch: { children: false, props: {} },
+  ListFilters: { children: false, props: {} },
+  FilterChips: { children: false, props: {} },
+  SortMenu: { children: false, props: {} },
+  DisplaySwitch: { children: false, props: {} },
+  ListChart: { children: false, props: {} },
+  ListDisplay: { children: false, props: {} },
+  ListTable: { children: false, props: {} },
+  ListCards: { children: false, props: {} },
   // An email's own: its root, which the template gives, a button that opens a full address, and a rule
   Email: { children: true, props: {} },
   Button: { children: true, props: { href: required('text') } },
