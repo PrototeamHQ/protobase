@@ -14,7 +14,7 @@ export const recordPageProblems = (tree: LayoutNode): string[] => {
     if (node.custom || node.type !== 'RecordMain') return
     mains += 1
     if (mains === 2) problems.push(`${path}: a record page has one RecordMain`)
-    if (node.children.length > 0) problems.push(`${path}: a RecordMain holds the record's items as their own blocks, such as Section and Related; a named tree cannot stand for one`)
+    if (node.children.length > 0) problems.push(`${path}: a RecordMain holds the record's items as their own blocks, such as RecordSection and Related; a named tree cannot stand for one`)
   })
   return problems
 }

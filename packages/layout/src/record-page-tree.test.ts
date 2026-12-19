@@ -14,7 +14,7 @@ describe('recordPageProblems', () => {
     expect(recordPageProblems(Box({ children: RecordMain({}) }))).toEqual(['the root element is <Box>, it must be <RecordPage>'])
     expect(recordPageProblems(RecordPage({ children: [RecordMain({}), RecordMain({ children: Box({}) })] }))).toEqual([
       '<RecordPage> › <RecordMain>: a record page has one RecordMain',
-      "<RecordPage> › <RecordMain>: a RecordMain holds the record's items as their own blocks, such as Section and Related; a named tree cannot stand for one",
+      "<RecordPage> › <RecordMain>: a RecordMain holds the record's items as their own blocks, such as RecordSection and Related; a named tree cannot stand for one",
     ])
   })
 })
