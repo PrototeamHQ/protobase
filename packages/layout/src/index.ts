@@ -148,6 +148,7 @@ export { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, Ca
 export { defaultCardTree, type CardSlots } from './default-card-tree'
 export { DisplaySwitch, FilterChips, ListCards, ListChart, ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, SortMenu, listPageBlockTypes, type ListPageProps } from './list-page-blocks'
 export { defaultListPage } from './default-list-page'
+export { listPageProblems } from './list-page-tree'
 export { batchCount, batchFilter, batchRows, batchValues, cardListLimit, cardPageSize, countTie, pageBatches, type PageBatch } from './card-batches'
 export { compileReadPlan, type ReadPlanInput } from './compile-read-plan'
 export { elementAt, pointerOf } from './element-at'

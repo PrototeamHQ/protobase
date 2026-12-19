@@ -341,6 +341,30 @@ A resource's list page, `/<resource>`, is a tree of the [list page blocks](/refe
 
 The server makes it once as it starts and serves it in `/api/meta` as the view's `listPage`, so every client draws the list page from it. `defaultListPage()` from `@protobase/layout` gives it.
 
+### Arranging the list page
+
+`.listPage(tree)` gives the view a list page of its own, made of the same blocks in any order and arranged with `Row`, `Column`, `Box`, `Text` and `Link`. Nothing is passed in and nothing is drawn again: a block with no props draws what the view declares. This one puts the search beside the title and the filters under the table:
+
+```tsx
+/** @jsxImportSource @protobase/layout */
+view<typeof tickets>('tickets').listPage(
+  <ListPage>
+    <Row className="items-end justify-between gap-4">
+      <ListHeader />
+      <ListSearch />
+    </Row>
+    <ListDisplay />
+    <ListFilters />
+  </ListPage>,
+)
+```
+
+A block leaves out what the page places on its own: `ListFilters` the sort, the search and a phone's chips where the page has a `SortMenu`, a `ListSearch` or `FilterChips`, and `ListHeader` the display switch where it has a `DisplaySwitch`. A `<ListPage />` with no children draws the default page. A [named tree](/reference/layouts/#named-trees) of list blocks is used as any element is, and the server expands it in the page.
+
+The server checks the tree as it starts and refuses to start on a root that is not `ListPage`, a `ListPage` below the root, a list page block outside a list page, any other block or a custom component, since the page's one read is the root's, or a class that makes an element scroll inside, such as `overflow-y-auto`, since the page itself scrolls.
+
+<StoryFrame id="list-page-page-tree--filters-at-the-bottom" title="The search beside the title and the filters under the table" height={420} />
+
 ## A filter the list opens with
 
 ```ts

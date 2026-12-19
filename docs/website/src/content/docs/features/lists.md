@@ -4,6 +4,7 @@ description: The list page of each resource, with its columns, filters, charts, 
 ---
 
 - [List page tree](/reference/ui-config/#the-list-page): The list page is a tree of list blocks, such as the header, the filters and the display, served with the app's config so every client draws it the same way.
+- [Arranged list pages](/reference/ui-config/#arranging-the-list-page): A view arranges its list page from the same blocks, such as the filters under the table or the search beside the title, without drawing any of them again.
 - [Names and columns](/reference/ui-config/#names-and-columns): Each resource gets singular and plural names and a title field, and a list shows the columns you choose, with a starting sort and search.
 - [Field display hints](/reference/ui-config/#names-and-columns): Labels, help lines, badges, codes, percentages, currencies, units, decimals and relative times such as "5 minutes ago".
 - [Email, phone and web links](/reference/ui-config/#names-and-columns): Fields marked as email, phone or URL show as links and are edited with the matching phone keyboard and browser autofill.

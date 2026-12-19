@@ -1,4 +1,5 @@
 import type {
+  BlockElementModel,
   ActionModel,
   AppAddress,
   CreateModel,
@@ -404,6 +405,19 @@ export class ViewBuilder<R extends {
     if (typeof options === 'function') return this.next({ record: { surface: options(this.refs()).surface.name } })
     if ('conversation' in options) return this.next({ record: { conversation: structuredClone(options.conversation) } })
     return this.next({ record: { component: customComponent(options.component, 'record component'), ...(options.focus && { focus: true }) } })
+  }
+
+  /**
+   * The list page at `/<resource>` is `tree`: a `ListPage` root with the list page's blocks inside it, such as
+   * `ListHeader`, `ListFilters` and `ListDisplay`, in any order and among `Row`, `Column`, `Box`, `Text` and `Link`.
+   * Each block draws its part from the list's state and the view's config, so moving the filters under the display is
+   * writing `<ListFilters />` after `<ListDisplay />`. A `ListPage` without children draws the default page. The server
+   * checks the tree as it starts. See
+   * [The list page](docs/website/src/content/docs/reference/ui-config.mdx#the-list-page).
+   */
+  listPage(tree: BlockElementModel) {
+    if (typeof tree !== 'object' || tree === null || typeof tree.type !== 'string' || !Array.isArray(tree.children)) throw new Error(`View "${this.state.resource}": listPage takes one layout element, a <ListPage>`)
+    return this.next({ listPage: structuredClone(tree) })
   }
 
   /**

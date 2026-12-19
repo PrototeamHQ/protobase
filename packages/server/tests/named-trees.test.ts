@@ -1,6 +1,6 @@
 import { Kysely } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { Field, Page, RecordCard, Show, Text, page, tree } from '@protobase/layout'
+import { Field, ListDisplay, ListFilters, ListHeader, ListPage, Page, RecordCard, Show, Text, page, tree } from '@protobase/layout'
 import { f, l, resource, view } from '@protobase/schema'
 import { createAdmin } from '../src/create-admin'
 import { as, testAuthenticator } from '../../../test-support/server'
@@ -65,6 +65,22 @@ describe('named trees', () => {
   it('stops startup naming the use that does not fit where it sits', () => {
     const misplaced = page('home', Page({ title: 'Home', children: OrderSummary({ heading: 'x' }) }))
     expect(() => createAdmin({ resources: [orders], pages: [misplaced], db: db(), authenticate: testAuthenticator })).toThrow('Page "home": <Page> › <OrderSummary>: OrderSummary needs a record around it')
+  })
+
+  it("expands a list page's named trees in the page", async () => {
+    const Toolbar = tree('Toolbar', {}, [ListHeader({}), ListFilters({})])
+    const arranged = view<typeof orders>('orders').listPage(ListPage({ children: [Toolbar({}), ListDisplay({})] }))
+    const app = createAdmin({ resources: [orders], views: [arranged], db: db(), authenticate: testAuthenticator })
+    const body = await (await app.request('/api/meta', { headers: as(1, 'admin') })).json()
+    expect(body.views.find((entry: { resource: string }) => entry.resource === 'orders').listPage).toEqual({
+      type: 'ListPage',
+      props: {},
+      children: [
+        { type: 'ListHeader', props: {}, children: [], from: 'Toolbar' },
+        { type: 'ListFilters', props: {}, children: [], from: 'Toolbar' },
+        { type: 'ListDisplay', props: {}, children: [] },
+      ],
+    })
   })
 
   it('stops startup on two trees of one name', () => {
