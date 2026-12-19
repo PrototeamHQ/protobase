@@ -40,7 +40,7 @@ export const repairsView = view<typeof repairs>('repairs')
 | `.fields((r) => ({ name: r.name.label(...) }))` | Hints per field, below. Calls add up. |
 | `.help(text)` | A line under the list's title. |
 | `.nav({ group, order, hidden, recent, tenant })` | Where the resource sits in the sidebar, its [recent-record group](/reference/sidebar/#recent-records), and with `tenant: 'current'` that it opens on [the current organization](/reference/sidebar/#the-current-organization). |
-| `.choices({ filter?, orderBy? })` | The records a relation's picker offers in forms: those an AIP-160 `filter` over the resource it points at matches, in `orderBy`'s order, its `{{@form.<field>}}` slots reading the form. See [Relation choices](#relation-choices). |
+| `.choices({ filter?, orderBy?, detail? })` | The records a relation's picker offers in forms: those an AIP-160 `filter` over the resource it points at matches, in `orderBy`'s order, its `{{@form.<field>}}` slots reading the form, with a line of their `detail` fields under each. See [Relation choices](#relation-choices). |
 | `.icon(name)` | The resource's icon in the sidebar, bottom bar and user menu; a table icon without one. See [Sidebar icons](/reference/sidebar/#sidebar-icons). |
 | `.listOf((r) => r.listing_id)` | The list page shows the records this relation points at instead of the resource's own rows, such as the listings among a member's favorites. See [Favorites](#favorites). |
 | `.signIn({ title, description, benefits?, icon?, signUp? })` | What a visitor who is not signed in is told about the resource, in place of its list and by a card's favorite button. See [Sign-in prompts](#sign-in-prompts). |
@@ -140,6 +140,14 @@ view<typeof vms>('vms').fields((r) => ({
 ```
 
 A `{{@form.<field>}}` slot reads the value the form holds for a field of the record being edited or created, as it is typed or picked, so the choices follow it: change the host and the picker offers that host's networks. While a value it reads is empty, the picker offers none. It narrows the picker on the record page, on the create form, in a page's `ModalForm` and in [record lines](#record-lines), where a slot reads the line's own fields. The filter and the order read only filterable and sortable fields, so they are always served by an index, and a slot names a field of the resource; the server checks both when it starts. The choices narrow what the picker offers, not what the API takes: a write of another record the writer may see is accepted, so a rule the data must keep belongs in a [check](/reference/data-config/#checks-the-database-makes) or a hook.
+
+`detail` names fields of the records offered that show in a smaller line under each one's name, so the person can tell similar records apart before picking, such as a network's kind, bridge and address and whether it is the default. Each shows as that resource's view shows it, an enum value by its label, a size by its `bytes` format, joined by ` · `; an empty value is left out, and a true/false field shows its label while it is true. The person picks by name: the box shows the name alone afterwards. The detail fields are read with the choices, in the same list request, and the server checks that the resource has them and keeps none of them sensitive; a field the reader may not read is left out of their line.
+
+```ts
+network_id: r.network_id.choices({ filter: 'host_id = {{@form.host_id}} AND for_vms = true', orderBy: 'is_default desc, name', detail: ['is_default', 'kind', 'bridge', 'address'] }),
+```
+
+<StoryFrame id="create-relation-picker--choices-show-a-detail-line" title="Each network shows its kind and bridge under its name" height={320} />
 
 ### JSON fields and link text
 
