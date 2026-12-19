@@ -331,15 +331,28 @@ One record and what is inside it: the one `recordKey` names (the key as the reco
 
 ### CardRow
 
-Up to `limit` records side by side, each a small card made from the children, which work on that card's record. The heading's `actions` do not have a record: use them for a `ModalForm mode="create"`.
+Up to `limit` records side by side, each a small card made from the children, which work on that card's record. With `layout="list"` they are lines of a plain list instead, one under another and parted by rules, such as a to-do list with a button on each line; the page scrolls them as it does any content, and a phone draws them the same way, a line across its width. The heading's `actions` do not have a record: use them for a `ModalForm mode="create"`.
 
 | Prop | |
 | --- | --- |
 | `resource`, `filter`, `sort` | Which records, in which order. `resource` is required. |
+| `layout` | `row` (default), small cards side by side, or `list`, lines one under another. |
 | `limit` | How many; default 12. |
 | `title`, `description`, `actions` | The heading. |
 | `empty` | Text when nothing matches. |
 | `span` | Width in a grid. |
+
+```tsx
+<CardRow title="To do" resource="todos" filter="done = false" sort={['rank']} layout="list" empty="Nothing to do.">
+  <Row className="items-start gap-3">
+    <Details className="min-w-0 flex-1">
+      <Summary>{'{{text}}'}</Summary>
+      <LinkedRecord source="task_id" reference="tasks" />
+    </Details>
+    <Action name="sign_off" variant="secondary" />
+  </Row>
+</CardRow>
+```
 
 ### RecordRow
 
