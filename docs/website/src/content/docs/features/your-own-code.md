@@ -15,7 +15,10 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Actions with a built-in run](/reference/layouts/#named-actions): Every action updates, creates, removes, links, opens a document, asks the AI or runs a flow of dialogs, calls and a last address, so no action needs code in the browser.
 - [Frame elements](/reference/frames/#declaring-one): A heavy visual of your own, such as a canvas or a remote console, built into a sandboxed page that gets its records, props and theme only from the app and asks it to run actions and follow links.
 - [Frame list displays and editors](/reference/frames/#a-list-display): Draw a list, edit a field or open a file with a frame element, the list page and the form keeping the data.
+- [Frame record pages](/reference/frames/#a-record-page): A record's page can be a frame of its own that fills the area beside the sidebar, such as a remote console, which may go full screen when it declares so.
 - [Frame links and activity](/reference/frames/#links-and-activity): A frame's links are real links to the app's addresses, which the browser previews, copies and opens in a new tab, and it hears which records of live resources change, through the app.
+- [Frame reads through related records](/reference/frames/#declaring-one): A frame's read may filter through related records with `related()`, as a list's filter does, and a read the API would refuse stops the server at startup, naming the frame and the read.
+- [Frame reads of every page](/reference/frames/#every-page-of-a-read): A frame's read may hold every record it finds, which the app reads page after page, such as for a map of all open work.
 - [Frames in doctor](/reference/frames/#declaring-one): `protobase doctor` lists every frame element and what it may ask the app for.
 - [Showing a field your own way](/guides/field-type/): A format, choices narrowed by the form or a frame element as the editor, in place of a field type of the app's own.
 - [Plugins](/reference/plugins/): A plugin is a server plugin, which adds config and server code to any app that runs it, and nothing of it runs in the browser.

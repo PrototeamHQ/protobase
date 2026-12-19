@@ -248,6 +248,14 @@ describe('view builder', () => {
     expect(() => displays.board({ by: { name: 'status' } as never }, { card: 'title' as never })).toThrow('d.board card takes one layout element, such as <Field source="status" />')
   })
 
+  it('fills the whole record page with a frame of the record, and refuses an element that is none', () => {
+    const screen = { type: 'Screen', props: {}, children: [], custom: true as const, frame: { needs: 'record', height: { min: 240 }, phone: 'frame' } }
+    expect(view<typeof article>('article').record({ frame: screen }).toModel(article.toModel()).record).toEqual({ frame: true, tree: screen })
+    const editor = { ...screen, frame: { ...screen.frame, needs: 'form' } }
+    expect(() => view<typeof article>('article').record({ frame: editor })).toThrow(`View "article": record({ frame }) takes an element of a frame declared with needs: 'record' or 'page', such as <Console />`)
+    expect(() => view<typeof article>('article').record({ frame: { type: 'Card', props: {}, children: [] } })).toThrow('record({ frame }) takes an element of a frame')
+  })
+
   it("opens another address in place of a record's page, naming only the record's fields", () => {
     const to = { kind: 'record' as const, resource: 'issues', key: '{{title}}', run: '{{id}}' }
     expect(view<typeof article>('article').recordOpens(to).toModel(article.toModel()).recordOpens).toEqual([to])

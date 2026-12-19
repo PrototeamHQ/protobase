@@ -14,6 +14,7 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [Bottom bar](/reference/bottom-bar/): On phones, tabs along the bottom for each role's main screens.
 - [App shell](/reference/shell/): The app and its server plugins add trees to the top bar and a banner below it, shown or left out per reader on the server, such as a note only guests see.
 - [Shell actions](/reference/shell/#actions): The top bar holds the app's own links and flows, such as "Sign in to keep this app" for a guest, which calls the server and goes where it answers.
+- [Shell dialogs and function reads](/reference/shell/#function-reads): The top bar's flows open dialogs, such as a plan to choose before a checkout or steps to copy, and show only for the readers a function's answer picks, such as Upgrade for whoever pays for the workspace.
 - [Session facts](/reference/shell/#session-facts): Conditions read facts the app works out from each reader's session, such as `@session.guest`, decided on the server.
 - [Phone app layout](/reference/bottom-bar/#search-and-more): With a bottom bar, More opens the sidebar as a page of its own with search at its top, the top bar takes the app's brand color, and pages that are no tab lead back to More; search can join the bar with `m.search()`.
 - [System tab bar](/reference/bottom-bar/#in-the-phone-apps): In the iOS and Android apps the bottom bar is the system's own tab bar.

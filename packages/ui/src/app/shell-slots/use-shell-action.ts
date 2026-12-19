@@ -4,40 +4,62 @@ import { scopeValue } from '@protobase/layout'
 import { flowBody } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
-import { flowParts, type FlowAnswers } from '../dialogs/flow-steps'
+import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { text } from '../pages/messages'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : text('somethingWrong'))
 
+const none: FlowAnswers = { form: {}, data: {} }
+
 /**
- * Runs one of the shell's flows, on no record: each call in turn, its body filled from what the calls before it
- * answered (`{{@data.<name>.<key>}}`), then its go step. A failure stops it and shows as an action's failure does; one
- * without a go step says it is done.
+ * Runs one of the shell's flows, on no record: the calls before its first dialog as its button is pressed, then each
+ * dialog, whose button runs the calls up to the next one, and its go step at the end. Each call's body is filled from
+ * the dialogs' answers and what the calls before it answered (`{{@data.<name>.<key>}}`). A failure before the first
+ * dialog stops the flow and shows as an action's failure does; one in a dialog is the dialog's to show. A flow that ends
+ * on neither a call nor a go step says nothing as it ends, as its last dialog only showed something.
  */
 export const useShellFlow = (action: ActionModel) => {
   const client = useClient()
   const goFlow = useFlowGo()
   const toast = useToast()
   const [running, setRunning] = useState(false)
+  // What the calls before the first dialog answered, once that dialog is open
+  const [opened, setOpened] = useState<FlowAnswers>()
   if (action.run?.kind !== 'flow') throw new Error(`The shell action "${action.name}" is no flow`)
-  const { lead: calls, go } = flowParts(action.run.steps)
+  const { lead, parts, go } = flowParts(action.run.steps)
+  const lastCalls = parts.at(-1)?.calls ?? lead
 
-  const execute = async () => {
-    let answers: FlowAnswers = { form: {}, data: {} }
-    const lookup = (path: string) => scopeValue({ stack: [], form: answers.form, data: answers.data }, path)
+  const call = async (calls: CallStep[], answers: FlowAnswers): Promise<FlowAnswers> => {
+    let reached = answers
     for (const step of calls) {
+      const lookup = (path: string) => scopeValue({ stack: [], form: reached.form, data: reached.data }, path)
       const answer = await client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
-      if (step.name !== undefined) answers = { ...answers, data: { ...answers.data, [step.name]: answer } }
+      if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
-    if (go) goFlow(go, lookup)
-    else toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    return reached
   }
+
+  // After the last calls: go where the go step says, or say it is done when something ran
+  const end = (answers: FlowAnswers) => {
+    if (go) return goFlow(go, (path) => scopeValue({ stack: [], form: answers.form, data: answers.data }, path))
+    if (lastCalls.length > 0) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+  }
+
+  const fail = (error: unknown) => toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
 
   const run = async () => {
     setRunning(true)
-    await execute().catch((error: unknown) => toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
+    await call(lead, none).then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)), fail)
     setRunning(false)
   }
-  return { running, run }
+
+  /** Runs a dialog's calls with what was answered; after the last dialog's, ends the flow. A failure it throws keeps the dialog open. */
+  const submit = async (calls: CallStep[], answers: FlowAnswers, last: boolean) => {
+    const reached = await call(calls, answers)
+    if (last) end(reached)
+    return reached
+  }
+
+  return { running, run, dialog: opened, close: () => setOpened(undefined), submit, hasDialogs: parts.length > 0 }
 }

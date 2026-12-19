@@ -60,7 +60,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const texts = useAppTexts()
   const formId = useId()
   const steps = action.run?.kind === 'flow' ? action.run.steps : []
-  const { parts } = flowParts(steps)
+  const { parts, go } = flowParts(steps)
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<FlowAnswers>(led ?? { form: {}, data: {} })
   const [failure, setFailure] = useState<unknown>()
@@ -82,6 +82,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const root = useMemo(() => model && withPropTexts(fillProps(model.tree as LayoutNode, valueScopeOf(scope ? [{ ...scope, root: true }] : [])), texts), [model, scope, texts])
   if (!part || !model || !root) throw new Error(`The flow "${action.name}" opens dialog "${part?.dialog}", which /meta did not send for ${scope?.model.name}`)
   const last = index === parts.length - 1
+  // A last dialog whose button would run nothing only shows something, such as steps to follow: it has Close alone
+  const shows = last && part.calls.length === 0 && !go
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -120,12 +122,16 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             open
             onClose={onCancel}
             actions={
+              shows ? (
+                <Button onClick={onCancel}>{text('close')}</Button>
+              ) : (
               <>
                 <Button onClick={onCancel}>{text('cancel')}</Button>
                 <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || mailbox.blocked || stepUp !== undefined}>
                   {label}
                 </Button>
               </>
+              )
             }
           >
             {/* Beside the form, which it is no part of: it has a form of its own for the authenticator's code */}

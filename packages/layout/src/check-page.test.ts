@@ -201,7 +201,7 @@ describe('custom components', () => {
     const Board = component<{ resource: string; sort: string; filter: string }>('Board', { reads: { resource: 'resource', sort: 'sort', filter: 'filter' } })
     const tree = RecordCard({ resource: 'invoices', children: [Board({ resource: 'invoices', sort: '{{number}}', filter: 'number = "{{number}}"' })] })
     expect(pageProblems(model(Page({ title: 'x', children: tree })), input)).toEqual([
-      '<Page> › <RecordCard resource="invoices"> › <Board resource="invoices">: "sort" holds a {{path}}; a read\'s resource, sort, limit and fields are fixed in the layout, and only its filter takes one',
+      '<Page> › <RecordCard resource="invoices"> › <Board resource="invoices">: "sort" holds a {{path}}; a read\'s resource, sort, limit, all and fields are fixed in the layout, and only its filter takes one',
     ])
   })
 })

@@ -18,6 +18,7 @@ import { cn } from '../lib/cn'
 import { Field, GroupSection, KeyFacts, MetadataCard, RecordHeader, RecordTabs, Section, SpecTable } from '../record-view'
 import { ErrorBanner } from './error-banner'
 import { ConversationPage } from './conversation-page/conversation-page'
+import { FrameRecordPage } from './frames/frame-record-page'
 import { RecordFocusPage } from './focus/record-focus-page'
 import { openedAddress } from './opened-address'
 import { RecordOpens } from './record-opens'
@@ -124,6 +125,7 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   if (record.isPlaceholderData) return <RecordSkeleton />
   const { record: fields, etag, permissions } = record.data
   if ('conversation' in page) return <ConversationPage key={recordKey} page={page.conversation} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
+  if ('frame' in page) return <FrameRecordPage key={recordKey} page={page} scope={{ model, record: fields, key: recordKey, etag, permissions }} />
   return <RecordFocusPage model={model} recordKey={recordKey} stored={record.data} page={page} standard={standard} />
 }
 

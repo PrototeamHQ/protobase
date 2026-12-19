@@ -3,6 +3,7 @@ import { formInputTypes, secretInputNames, walkTree, type LayoutNode } from '@pr
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 import { useRecordForm } from '../create/record-form'
+import { useShellData } from '../shell-slots/shell-data'
 
 // A dialog's form: what each of its inputs holds, what its function reads answered, and the errors it shows. Each input
 // of the tree holds a value from the start, its `defaultValue` until it is changed, and keeps it while a `Show` hides
@@ -148,11 +149,14 @@ export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => 
 
 /**
  * The form's values and reads' answers, which `@form` and `@data` read where a block draws: a dialog's, but its secret
- * inputs', else those of the record a create page makes or a record page edits; none outside a form.
+ * inputs', else those of the record a create page makes or a record page edits, else in the shell its function reads'
+ * answers as `@data`; none elsewhere.
  */
 export const useFormScope = () => {
   const flow = useFlowForm()
   const record = useRecordForm()
-  const form = flow ? { values: flow.shown, data: flow.data } : record
-  return useMemo(() => (form ? { form: form.values, data: form.data } : {}), [form?.values, form?.data])
+  // In the shell, outside a dialog of its own, `@data.<name>` reads the shell's function reads
+  const shell = useShellData()
+  const form = flow ? { values: flow.shown, data: flow.data } : record ? record : shell ? { values: undefined, data: shell.data } : undefined
+  return useMemo(() => (form ? { ...(form.values && { form: form.values }), data: form.data } : {}), [form?.values, form?.data])
 }

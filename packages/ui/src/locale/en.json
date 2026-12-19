@@ -1712,6 +1712,7 @@
     "tabs": "Tabs",
     "noTab": "This page has no tab called {name}.",
     "cancel": "Cancel",
+    "close": "Close",
     "couldNotDraw": "{name} could not be drawn.",
     "noComponent": "No component is registered as {component}. Export it from protobase.ui.tsx, or load the plugin that provides it.",
     "unknownBlock": "{type} is not a block this version of the app knows.",

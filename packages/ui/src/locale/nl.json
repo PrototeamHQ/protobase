@@ -1712,6 +1712,7 @@
     "tabs": "Tabbladen",
     "noTab": "Deze pagina heeft geen tabblad met de naam {name}.",
     "cancel": "Annuleren",
+    "close": "Sluiten",
     "couldNotDraw": "{name} kon niet worden getekend.",
     "noComponent": "Er is geen component geregistreerd als {component}. Exporteer die uit protobase.ui.tsx, of laad de plug-in die haar levert.",
     "unknownBlock": "{type} is geen blok dat deze versie van de app kent.",

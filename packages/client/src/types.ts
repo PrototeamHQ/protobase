@@ -1,4 +1,4 @@
-import type { DialogModel, LayoutNode, PageModel, ReadPlan } from '@protobase/layout'
+import type { DialogModel, LayoutNode, PageModel, ReadPlan, ShellRead } from '@protobase/layout'
 import type { ActionModel, BottomBarModel, InferRecord, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { FilterInput } from './query-string'
 
@@ -239,7 +239,8 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
  * that draw it, and the app's own actions in the top bar, links and flows on no record, those whose `when` fails for the
  * caller already left out.
  */
-export type MetaShell = { topBar?: Array<{ tree: LayoutNode; reads: ReadPlan }>; banner?: Array<{ tree: LayoutNode; reads: ReadPlan }>; actions?: ActionModel[] }
+/** The shell as `/meta` gives it to the caller: its trees, its actions, and its function reads, which they read as `@data.<name>`. */
+export type MetaShell = { topBar?: Array<{ tree: LayoutNode; reads: ReadPlan }>; banner?: Array<{ tree: LayoutNode; reads: ReadPlan }>; actions?: ActionModel[]; data?: Record<string, ShellRead> }
 
 /** Where a frame element's page lies on the app's origin, and the SHA-256 it is checked by before it draws, when built. */
 export type MetaFrame = { src: string; sha256?: string }
