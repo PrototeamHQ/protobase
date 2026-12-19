@@ -66,6 +66,19 @@ export const plannedRecord = (model: ResourceModel, planned: Planned): { isPendi
   data: planned.rows[0] ? { ...scopeOf(model, planned.rows[0]), planned: true } : planned.isPending ? undefined : null,
 })
 
+// The reads of records and of functions a page draws from, by the first part of their keys: not `/meta`, the session or texts
+const dataReads = new Set(['plan', 'function', 'list', 'page', 'first-page', 'first-record', 'record', 'record-preview', 'count', 'aggregate', 'series', 'histogram', 'map', 'facets', 'labels', 'related-label', 'title-row', 'picked-labels', 'path-value', 'image'])
+
+/**
+ * Refetches every read of records and functions the page draws now, whatever it reads, after a flow ended: its
+ * planned reads, its function reads, its related lists and what the shell shows, so nothing on it stays as it was
+ * before the flow's calls. Reads of pages no longer shown refetch when they draw again.
+ */
+export const useRefreshPage = () => {
+  const queryClient = useQueryClient()
+  return useCallback(() => queryClient.invalidateQueries({ type: 'active', predicate: (query) => dataReads.has(query.queryKey[0] as string) }), [queryClient])
+}
+
 /** Refetches everything shown of the resources after a write: lists, counts, records, labels and the page's planned reads. */
 export const useRefreshResource = () => {
   const queryClient = useQueryClient()

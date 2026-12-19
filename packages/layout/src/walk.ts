@@ -81,7 +81,13 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
       return listed(scope, { items: true, block })
     case 'Form':
       return { ...scope, form: pageFormScope(node) }
-    case 'FunctionData':
+    case 'FunctionData': {
+      // Its answer is the record its children read, and `@data.<name>` inside it, outside a form as in one
+      const answered = pushed(scope, { repeated: false, item: true, answer: true, block })
+      const name = text(node.props.name)
+      if (!name || scope.form?.data.has(name)) return answered
+      return { ...answered, form: { ...scope.form, inputs: scope.form?.inputs ?? new Set(), data: new Set([...(scope.form?.data ?? []), name]) } }
+    }
     case 'FileInput':
     case 'Connect':
     case 'Answered':

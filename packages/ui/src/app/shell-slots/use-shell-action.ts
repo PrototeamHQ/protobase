@@ -7,6 +7,7 @@ import { useToast } from '../../toasts'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { text } from '../pages/messages'
+import { useRefreshPage } from '../pages/use-layout-data'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : text('somethingWrong'))
 
@@ -23,6 +24,7 @@ export const useShellFlow = (action: ActionModel) => {
   const client = useClient()
   const goFlow = useFlowGo()
   const toast = useToast()
+  const refreshPage = useRefreshPage()
   const [running, setRunning] = useState(false)
   // What the calls before the first dialog answered, once that dialog is open
   const [opened, setOpened] = useState<FlowAnswers>()
@@ -40,8 +42,10 @@ export const useShellFlow = (action: ActionModel) => {
     return reached
   }
 
-  // After the last calls: go where the go step says, or say it is done when something ran
+  // After the last calls: the page reads again what they may have changed, then the flow goes where its go step says,
+  // or says it is done when something ran
   const end = (answers: FlowAnswers) => {
+    if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
     if (go) return goFlow(go, (path) => scopeValue({ stack: [], form: answers.form, data: answers.data }, path))
     if (lastCalls.length > 0) toast.show({ state: 'success', title: text('done', { label: action.label }) })
   }

@@ -19,7 +19,7 @@ import { answersFor } from './action-inputs/checklist-boxes'
 import { maskSecrets, secretAnswers } from './action-inputs/secret-mask'
 import { useRecordTitle } from '../titles/record-titles'
 import { recordKey } from '../../live/model-helpers'
-import { useRefreshResource } from './use-layout-data'
+import { useRefreshPage, useRefreshResource } from './use-layout-data'
 import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
@@ -54,7 +54,10 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refreshResources = useRefreshResource()
   // A create action's resource reloads too, such as a related list of the records it makes
   const created = (views[resource]?.actions ?? []).flatMap(({ run }) => (run?.kind === 'create' ? [run.resource] : []))
+  const refreshPage = useRefreshPage()
   const refresh = () => refreshResources(resource, ...created, ...recordPageResources(views[resource]?.layout ?? []))
+  // A flow's calls may change anything its functions reach, so once it ends the whole page is read again
+  const refreshAfter = (action: ActionModel) => (action.run?.kind === 'flow' ? Promise.all([refresh(), refreshPage()]) : refresh())
   const { go } = useAppAddress()
   const goFlow = useFlowGo()
   const titleOf = useRecordTitle()
@@ -134,7 +137,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const perform = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
     const made = await execute(action, on, values)
     if (action.run?.kind === 'link') return
-    await refresh()
+    await refreshAfter(action)
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     if (made) go(made)
@@ -189,7 +192,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     setRunning(action.name)
     const reached = await callThenGo(action, calls, scope, answers, last).finally(() => setRunning(undefined))
     if (!last) return reached
-    await refresh()
+    await refreshAfter(action)
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     return reached
