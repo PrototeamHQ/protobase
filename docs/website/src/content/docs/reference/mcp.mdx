@@ -49,6 +49,7 @@ Each tool reads as the signed-in person: their role's access rules, row filters,
 | `count_records` | How many records a `filter` finds, without returning them: `{ count }` as the API's `count=exact` counts, or `{ more_than: 10000, estimate }` when more match. With `group_by`, a filterable field, the count per value instead, as [`:aggregate`](/reference/api/#routes) gives it: `{ group_by, groups: [{ value, count }] }`, largest first, adding up to what the filter finds, the first `limit` (100 by default, at most 1,000), with `label` naming a relation's values by a field of the records they link to. A date or timestamp `group_by` counts per day over the last 30 days. `show_deleted: true` also counts soft-deleted records. |
 | `get_record` | One record by its key, with its ETag, holding the `fields` asked for or, without them, every field, and the [actions](#actions) it offers the person. A composite key is passed as the values of its fields, in order. `show_deleted: true` also finds a soft-deleted record. |
 | `get_action` | One [action](#actions) on one record, with the JSON Schema of the inputs `run_action` takes. |
+| `page_text` | One screen as Markdown, as the person sees it at its address `path`: see [Screens as text](#screens-as-text). |
 
 `show_deleted` works as the [REST API](/reference/api/#routes)'s: it applies only to a resource with a soft delete, and is refused on any other. <gap>`count_records` cannot count soft-deleted records per value because `:aggregate` does not implement `show_deleted`.</gap> Soft-deleted records come under the same access rules, tenant and hidden fields as the rest, and carry the field their deletion set.
 
@@ -81,6 +82,10 @@ For the records of one record it passes `belongs_to`, as the [list under a recor
 ```
 
 A refusal, such as a resource the person may not read, a bad filter or a field the person may not read, comes back to the client as text it can act on, `{ "error": ..., "message": ... }`.
+
+### Screens as text
+
+`page_text` reads a list page or a record page as Markdown, from the tree the person's `/api/meta` serves for it (`listPage`, `recordPage`), with the records they may read. `{ "path": "/tickets?filter=state%3D%22open%22" }` reads as the list's title and help, its filter and sort, and its first 20 records as a table under their fields' labels, with how many there are in all, in one read. `{ "path": "/tickets/7" }` reads as the record's title, each section's fields as `**Label**: value` lines, each related item's first records as a table, its comments, its actions, its Summary and its timestamps, with one read for each related item, all at once. Each block of the page reads as its own text form (see [Text form](/reference/layouts/#text-form)), so a page arranged with `view.listPage(...)` or `view.recordPage(...)` reads in its own order. <gap>`page_text` cannot read a composed page or a record's history because reading them for its text is not implemented.</gap> <gap>`page_text` cannot list a related item through a join resource, or one matching another field of the record, because reading them for its text is not implemented; it reads as its heading.</gap>
 
 ### Comments
 
