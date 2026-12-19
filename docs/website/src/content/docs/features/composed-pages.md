@@ -30,6 +30,11 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Row buttons](/reference/blocks/#row-buttons): A table's rows carry a button labelled by a field of the row, such as its next step; the row decides where it goes: a record tab a field names, a list with a filter built from its fields, a list whose resource and filter its fields hold, or an outside https link a field holds. On mobile width the button sits under the row's first cell.
 - [Record rows](/reference/blocks/#recordrow): A sideways row of cards for a filter, favorites or saved searches, with a count and new-record marks.
 - [Record cards](/reference/blocks/#recordcards): Full-width cards with fields and buttons, stacked or in a carousel.
+- [Code blocks](/reference/blocks/#codeblock): A text field in full in a code font that wraps, such as sample data or a log, with a Copy button beside it.
+- [Copy buttons](/reference/blocks/#copybutton): A button that copies a field or a text of the layout, and shows the value to copy by hand where the browser refuses the clipboard.
+- [Menus](/reference/blocks/#menu): A button that opens a list of links and actions, a sheet on a phone, each action asking as its own button would.
+- [Banners](/reference/blocks/#banner): A coloured message across the page, such as a notice that payments are tests.
+- [Address notices](/reference/blocks/#address-notices): A one-time banner for someone who comes back to a page with a query parameter, such as from a payment, which then leaves the address so a reload does not show it again.
 - [Diff block](/reference/blocks/#diff): A `Diff` block shows a unified patch the record holds, side by side on wide screens and in one column on a phone; it shows stored patches and does not compute them. Inside a related list it draws its records, such as review comments, under the lines they name.
 - [Image block](/reference/blocks/#image): A picture one of the app's API functions draws for the reader, such as a system map, at the size and theme the client asks, refreshed on a timer; a client that draws no images shows its alt text, or nothing.
 - [Chart block](/reference/blocks/#chart): Counts, sums or averages by value or by date, as bars, lines or a donut, and over time split by a second field.
