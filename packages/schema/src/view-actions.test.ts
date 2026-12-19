@@ -38,3 +38,27 @@ describe('action conditions and variants', () => {
     expect(() => a.action('x', { label: 'X', when: 'done', reason: 'Not done' })).toThrow(`Action "x": "reason" shows only with otherwise: 'disable'`)
   })
 })
+
+describe('create actions', () => {
+  it('keeps the resource, the values and the inputs', () => {
+    const start = a.create('start', {
+      label: 'Start',
+      resource: 'operations',
+      values: { kind: 'vm.start', vm_id: '{{id}}', note: '{{@form.note}}' },
+      inputs: (i) => [i.text('note', { label: 'Note' })],
+      bulk: true,
+    })
+    expect(start).toEqual({
+      name: 'start',
+      label: 'Start',
+      bulk: true,
+      inputs: [{ name: 'note', kind: 'text', label: 'Note', required: true }],
+      run: { kind: 'create', resource: 'operations', values: { kind: 'vm.start', vm_id: '{{id}}', note: '{{@form.note}}' } },
+    })
+  })
+
+  it('refuses a create with no resource or a value from an input it does not ask for', () => {
+    expect(() => a.create('x', { label: 'X', resource: '', values: {} })).toThrow('Action "x": it names no resource')
+    expect(() => a.create('x', { label: 'X', resource: 'operations', values: { note: '{{@form.note}}' } })).toThrow('Action "x": "{{@form.note}}" names input "note", which it does not ask for')
+  })
+})

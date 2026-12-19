@@ -13,7 +13,7 @@ import { prepareRecordAction } from './run-record-action'
 const answersOf = (value: unknown) => (value === undefined ? {} : typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined)
 
 /**
- * Runs one action on one record as the caller, once they approve it: an update, delete or AI action as the app's
+ * Runs one action on one record as the caller, once they approve it: an update, create, delete or AI action as the app's
  * button runs it, a flow by its function calls with the answers its dialogs would take. A browser action is refused.
  */
 export const runActionTool = (input: WriteRecordToolsInput = {}) =>

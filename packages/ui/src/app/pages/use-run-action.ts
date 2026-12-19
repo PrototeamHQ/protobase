@@ -30,7 +30,7 @@ const message = (error: unknown) => mailboxProblemText(error) ?? (error instance
 
 /**
  * The named actions of `resource`'s view, ready to run on `scope` (the record they act on): built-in behaviour first
- * (`update`, `delete`, `link`, and `ai`, which the server runs), else the handler the project registered under the
+ * (`update`, `delete`, `link`, and `create` and `ai`, which the server runs), else the handler the project registered under the
  * action's name. One whose `when` does not hold for the record is left out, or blocked with its `reason`; an update
  * whose values the record holds already is left out, and so is a link to a URL the record holds while it holds none.
  * `blocked` says why one cannot run; `afterRun` hears about every action that succeeded. One that ran reloads the resource
@@ -50,7 +50,9 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const toast = useToast()
   const mailboxAction = useMailboxToastAction()
   const refreshResources = useRefreshResource()
-  const refresh = () => refreshResources(resource, ...recordPageResources(views[resource]?.layout ?? []))
+  // A create action's resource reloads too, such as a related list of the records it makes
+  const created = (views[resource]?.actions ?? []).flatMap(({ run }) => (run?.kind === 'create' ? [run.resource] : []))
+  const refresh = () => refreshResources(resource, ...created, ...recordPageResources(views[resource]?.layout ?? []))
   const { go } = useAppAddress()
   const titleOf = useRecordTitle()
   const [running, setRunning] = useState<string>()
@@ -99,6 +101,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     }
     if (run?.kind === 'update') await client.update(resource, on!.key, updateValues(run.values as Record<string, unknown>, values ?? {}), on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
+    else if (run?.kind === 'create') await client.createFrom(resource, on!.key, action.name, values)
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
     else if (run?.kind === 'flow') await callFlow(flowParts(run.steps).lead, on, { form: {}, data: {} })
     else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })

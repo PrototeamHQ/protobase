@@ -1,7 +1,7 @@
 import { conditionReadable, resolveFieldPath } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
-import { addressErrors, bodyPaths, parseTemplatePath, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
+import { addressErrors, bodyPaths, createValueFields, parseTemplatePath, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
 import { cardFavoriteErrors } from './view-card-favorite'
 import { cardPhotosErrors } from './view-card-photos'
 import { pruneThreadSection } from './view-conversation'
@@ -245,6 +245,15 @@ const flowShape = (model: ResourceModel) =>
     return fields.every((name) => Object.hasOwn(model.fields, name)) ? run : undefined
   })
 
+// A create goes when the caller cannot read a field of the record its values read, or may not create a record of its
+// resource with every field it sets; the API would refuse it.
+const createShape = (model: ResourceModel, creatable: Readonly<Record<string, readonly string[]>>) =>
+  s.map<Of<ActionRun, 'create'>>((run) => {
+    const readable = createValueFields(run.values).every((name) => Object.hasOwn(model.fields, name))
+    const writable = creatable[run.resource] !== undefined && Object.keys(run.values).every((name) => creatable[run.resource]!.includes(name))
+    return readable && writable ? run : undefined
+  })
+
 // An action whose choice picks records of a resource the caller cannot read goes, and so does one whose checklist reads its
 // boxes from a field of the record they cannot read.
 const inputsShape = (model: ResourceModel, models: Record<string, ResourceModel>) =>
@@ -255,7 +264,7 @@ const inputsShape = (model: ResourceModel, models: Record<string, ResourceModel>
 // An action whose condition reads a field the caller cannot read goes: the app could not tell where it applies.
 const actionWhenShape = (model: ResourceModel) => s.map<string>((when) => (actionWhenFields(when).every((name) => Object.hasOwn(model.fields, name)) ? when : undefined))
 
-const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>) =>
+const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>, createPages: ReadonlySet<string>, creatable: Readonly<Record<string, readonly string[]>>) =>
   s.object<ActionModel>(
     {
       name: s.data,
@@ -269,6 +278,7 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
       variant: s.data,
       run: s.oneOf<ActionRun>({
         update: s.object<Of<ActionRun, 'update'>>({ kind: s.data, values: s.keys({ all: true }) }, { requires: ['values'] }),
+        create: createShape(model, creatable),
         delete: s.data,
         link: linkShape(model, models, createPages),
         ai: aiShape(model),
@@ -331,7 +341,7 @@ const viewShape = (
     saveFeedback: s.data,
     recordWidth: s.data,
     titleBadge: s.field,
-    actions: s.list(actionShape(model, models, createPages)),
+    actions: s.list(actionShape(model, models, createPages, creatable)),
     listOf: s.field,
     signIn: s.data,
     // The button stays for a caller who can see the searches' resource, or a visitor it asks to sign in

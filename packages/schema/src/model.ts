@@ -1443,15 +1443,24 @@ export type SaveFeedback = 'toast' | 'button'
 export type PageWidth = 'column' | 'full'
 
 /**
- * What a named action does in the app: set fields of the record (`update`), delete it (`delete`), go to an address in
- * the app (`link` with `to`), open a link that leaves it (`link` with `href`), `{{field}}` replaced by the record's
- * values, or have the model write a field (`ai`). Without it the app runs a handler it registered by name.
+ * What a named action does in the app: set fields of the record (`update`), create a record of another resource from it
+ * (`create`), delete it (`delete`), go to an address in the app (`link` with `to`), open a link that leaves it (`link`
+ * with `href`), `{{field}}` replaced by the record's values, or have the model write a field (`ai`). Without it the app
+ * runs a handler it registered by name.
  */
 export type ActionRun =
   | {
       /** Updates the record. */
       kind: 'update'
       /** The fields it sets, by name; a value that is exactly `{{input}}` is that input's answer. */
+      values: Record<string, unknown>
+    }
+  | {
+      /** Creates a record of `resource` as the caller, through its create rules, the server filling `values` from the record. */
+      kind: 'create'
+      /** The resource the record is made in. */
+      resource: string
+      /** The fields it is made with, by name: literals, `{{field}}` of the record, and `{{@form.<input>}}` answers. */
       values: Record<string, unknown>
     }
   | {
