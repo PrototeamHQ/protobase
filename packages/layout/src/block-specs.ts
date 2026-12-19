@@ -150,7 +150,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
