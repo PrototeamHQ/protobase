@@ -10,8 +10,8 @@ import { text } from './confirm-sign-in-messages'
 export type ConfirmSignInProps = {
   /** How recent the strong sign-in must be, as the refusal says. */
   minutes: number
-  /** What asked for it: showing a value (the default), or an account change. */
-  purpose?: 'show' | 'change'
+  /** What asked for it: showing a value (the default), an account change, or what follows it on the page. */
+  purpose?: 'show' | 'change' | 'following'
   /** Offer the account's password as well: only adding a first passkey takes it, and only for that change. */
   withPassword?: boolean
   /** Called once the person confirmed, to ask again. */
@@ -61,7 +61,7 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   return (
     <section aria-label={text('confirmTitle')} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
       <p className="font-medium">{text('confirmTitle')}</p>
-      <p className="text-muted-foreground">{text(purpose === 'change' ? 'confirmWhyChange' : 'confirmWhy', { minutes })}</p>
+      <p className="text-muted-foreground">{text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>
       {account && account.passkeys > 0 && (
         <Button variant="primary" size="sm" className="self-start" loading={passkey.isPending} onClick={() => passkey.mutate()}>
           {text('usePasskey')}

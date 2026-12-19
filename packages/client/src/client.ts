@@ -17,6 +17,7 @@ import type { SocketLike } from './channel-connection'
 import { devicesClient } from './devices'
 import { consentClient } from './consent'
 import { statusClient } from './status'
+import { strongSignInAt as strongSignInAtOf } from './strong-sign-in'
 import { workflowRunTraceClient } from './workflow-trace'
 import { workflowTypesClient } from './workflow-types'
 import { runnerRegistrationClient } from './runner-registration'
@@ -493,6 +494,9 @@ export const createClient = (options: ClientOptions = {}) => {
   /** People's own status, and that of those who share an organization with the signed-in person (see `statusClient`). */
   const status = statusClient(send)
 
+  /** When the person's own sign-in last proved a passkey or a second step (see `strongSignInAt`). */
+  const strongSignInAt = strongSignInAtOf(send)
+
   /** People's consent choices: the signed-in person's latest, and recording one (see `consentClient`). */
   const consent = consentClient(send)
 
@@ -521,7 +525,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
     (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, consent, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
+  return { list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, texts, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>
