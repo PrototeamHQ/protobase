@@ -1,8 +1,9 @@
 import { useQueryClient, type QueryCache } from '@tanstack/react-query'
-import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useMemo } from 'react'
 import { useRelay } from '../relay/relay-context'
 import { FocusRefreshContext } from './focus-refresh'
 import { liveRefresh } from './live-refresh'
+import { useQueryCacheValue } from './query-cache-value'
 import { isLiveList, readsResource } from './query-keys'
 import { useFollowLive } from './use-follow-live'
 import type { MetaData } from './meta-data'
@@ -48,8 +49,7 @@ export const useLiveUpdates = (meta: MetaData) => {
   // A visitor's ticket names no channels, so the notices of their records never reach them: they follow those too.
   const noticed = useMemo(() => (relay?.me !== undefined ? new Set(meta.relay?.resources ?? []) : new Set<string>()), [relay, meta.relay])
   const own = useMemo(() => (relay ? ownQueryResources(meta) : new Set<string>()), [relay, meta])
-  const cache = queryClient.getQueryCache()
-  const elsewhere = useSyncExternalStore(useCallback((changed: () => void) => cache.subscribe(changed), [cache]), () => readElsewhere(cache, own))
+  const elsewhere = useQueryCacheValue((cache) => readElsewhere(cache, own))
   const followed = useMemo(() => {
     const shown = new Set(elsewhere.split(','))
     return Object.values(meta.resources).filter((model) => model.live && !noticed.has(model.name) && (!own.has(model.name) || shown.has(model.name)) && !sourceStatusOf(meta, model.name))
