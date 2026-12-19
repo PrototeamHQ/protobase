@@ -25,6 +25,9 @@
     "./runner": "./src/runner.ts",
     "./scaffold": "./src/scaffold-api.ts"
   },
+  "imports": {
+    "#server-email": "@protobase/server/email"
+  },
   "bin": {
     "protobase": "./bin/protobase-source.mjs"
   },

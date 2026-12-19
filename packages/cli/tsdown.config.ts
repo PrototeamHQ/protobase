@@ -5,10 +5,13 @@ import { writeHostModulesFile } from './src/serve/host-modules-file'
 // build/serve-runtime.ts), dev/api-process.ts runs in a process of its own (see dev/api-child.ts), Bun preloads
 // run/preload.ts into a script (see run/run-script.ts) and bin/protobase.mjs imports hand-over.ts. As entries they keep
 // every export. After the build, dist/ also gets host-modules.json, published as `@protobase/cli/host-modules.json`.
+// `#server-email`, the CLI's alias for @protobase/server/email (see serve/host-modules.ts), stays an import, as the
+// package it names does.
 export default defineConfig({
   entry: ['src/index.ts', 'src/runner.ts', 'src/project-auth.ts', 'src/postgres/index.ts', 'src/scaffold-api.ts', 'src/dev/entry.ts', 'src/dev/api-support.ts', 'src/dev/api-process.ts', 'src/serve/main.ts', 'src/run/preload.ts', 'src/hand-over.ts'],
   unbundle: true,
   fixedExtension: false,
   dts: true,
+  deps: { neverBundle: ['#server-email'] },
   hooks: { 'build:done': ({ options }) => writeHostModulesFile(options.outDir) },
 })
