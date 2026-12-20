@@ -70,7 +70,8 @@ export type ShellSource = { readonly kind: 'shell'; toShellModel(): ShellModel }
 
 const shellActions: ShellActions = { link: viewActions.link, flow: viewActions.flow }
 
-const treeProblems = (slot: string, tree: LayoutNode | undefined) => (tree ? structureProblems(tree, undefined, { slot: true }).map((problem) => `${slot}: ${problem}`) : [])
+// A tree places the shell's own actions by name, such as in a `Menu`, which then leave the bar's buttons
+const treeProblems = (slot: string, tree: LayoutNode | undefined, pageActions: ReadonlySet<string>) => (tree ? structureProblems(tree, undefined, { slot: true, pageActions }).map((problem) => `${slot}: ${problem}`) : [])
 
 const readName = /^[a-z][a-z0-9_]*$/
 
@@ -119,13 +120,15 @@ const pollProblems = (name: string, poll: ShellReadPoll): string[] => {
  * right away; what they name is checked against the app when the server starts.
  */
 export const shell = (options: ShellOptions): ShellSource => {
-  const problems = [...treeProblems('topBar', options.topBar), ...treeProblems('banner', options.banner), ...readProblems(options.data ?? {})]
+  const actions = options.actions?.(shellActions) ?? []
+  const names = new Set(actions.map((action) => action.name))
+  const problems = [...treeProblems('topBar', options.topBar, names), ...treeProblems('banner', options.banner, names), ...readProblems(options.data ?? {})]
   if (problems.length > 0) throw new Error(`The shell is not a valid layout:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   const { prefill, redeem, notice } = options.signIn ?? {}
   const model: ShellModel = {
     topBar: options.topBar ? [options.topBar] : [],
     banner: options.banner ? [options.banner] : [],
-    actions: options.actions?.(shellActions) ?? [],
+    actions,
     data: options.data ?? {},
     signIn: {
       ...(prefill && { prefill }),

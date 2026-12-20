@@ -85,6 +85,8 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     if (!row) return expanded
     return { ...expanded, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
   }
+  // The shell's trees place its own actions by name, as a page's place its own
+  const shellActions = new Set(config.shell.actions.map((action) => action.name))
   const expanded: ConfigTrees = {
     pages: config.pages.map(page),
     account: page(config.account),
@@ -93,8 +95,8 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     documents: config.documents.map((entry) => ({ ...entry, tree: expand(`Document "${entry.name}"`, entry.tree, entry.resource) })),
     shell: {
       ...config.shell,
-      topBar: config.shell.topBar.map((tree) => structure('Shell topBar', tree, expand('Shell topBar', tree), (tree) => structureProblems(tree, undefined, { slot: true }))),
-      banner: config.shell.banner.map((tree) => structure('Shell banner', tree, expand('Shell banner', tree), (tree) => structureProblems(tree, undefined, { slot: true }))),
+      topBar: config.shell.topBar.map((tree) => structure('Shell topBar', tree, expand('Shell topBar', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
+      banner: config.shell.banner.map((tree) => structure('Shell banner', tree, expand('Shell banner', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
     },
   }
   if (problems.length > 0) throw new Error(`The named trees do not fit where they are used:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)

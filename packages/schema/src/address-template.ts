@@ -108,11 +108,12 @@ export const appHrefError = (href: string) =>
 export const ownOriginPath = (href: string) => href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/\\')
 
 /**
- * Why an href cannot be a `Link`'s `href`: it is neither a URL that leaves the app nor a path on the app's own origin.
+ * Why an href cannot be a `Link`'s `href`: it is neither a URL that leaves the app, a path on the app's own origin, nor
+ * a lone `{{path}}`, a URL a record or an answer holds.
  * A path one of the app's routes holds goes in `to`, which the server checks as it starts, knowing the routes.
  */
 export const linkHrefError = (href: string) =>
-  leavesApp(href) || ownOriginPath(href) ? undefined : `href "${href}" is neither a URL nor a path on the app's own origin such as /start; give a page of the app as \`to\`, an address such as { kind: 'record', resource: 'orders', key: '{{order_id}}' }`
+  leavesApp(href) || ownOriginPath(href) || hrefField(href) !== undefined ? undefined : `href "${href}" is neither a URL nor a path on the app's own origin such as /start; give a page of the app as \`to\`, an address such as { kind: 'record', resource: 'orders', key: '{{order_id}}' }`
 
 /** The path an action's href is made of alone, `{{field}}`: the record's value is the whole URL, as it is stored. */
 export const hrefField = wholePlaceholder

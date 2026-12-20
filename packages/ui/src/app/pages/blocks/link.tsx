@@ -3,7 +3,8 @@ import { appPath } from '@protobase/schema'
 import { safeFieldUrl, scopeLookup } from '@protobase/layout'
 import { useContext } from 'react'
 import { MetaContext } from '../../../data/meta-context'
-import { fillAddressFrom } from '@protobase/schema/internal'
+import { fillAddressFrom, fillText, hrefField, valueText } from '@protobase/schema/internal'
+import { useFormScope } from '../../dialogs/flow-form'
 import { AppLink } from '../../use-app-address'
 import { useContentSource } from '../in-resource'
 import { usePageParamValues } from '../page-params'
@@ -12,11 +13,23 @@ import { cn } from '../../../lib/cn'
 import { buttonClass } from '../../../primitives/button'
 import { propsOf, type BlockProps } from './block-props'
 import { menuItemClass } from '../../../primitives/menu-item'
+import { ItemLogo } from '../../../primitives/item-logo'
 import { inMenu, useMenuItems } from './menu-items'
 import { leadsOutOfSource } from './out-of-source'
 import { OutOfSourceLink } from './out-of-source-link'
 
 const linkStyle = 'font-medium text-primary-text hover:underline'
+
+/**
+ * An href with its `{{path}}`s filled from the records around the link, a dialog's answers and the shell's reads: a lone
+ * `{{path}}` is the URL that value holds, as it is; any other's values are percent-encoded into it. A missing value is empty.
+ */
+export const filledHref = (href: string, lookup: (path: string) => unknown) => {
+  if (!href.includes('{{')) return href
+  const whole = hrefField(href)
+  if (whole !== undefined) return valueText(lookup(whole))
+  return fillText(href, (path) => encodeURIComponent(valueText(lookup(path))))
+}
 
 /**
  * `to` an address in the app, through the router, its `{{path}}`s filled from the records around it and the page's
@@ -35,9 +48,11 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
   const props = propsOf<LinkProps>(node)
   const source = useContentSource()
   const schemes = useContext(MetaContext)?.linkSchemes
-  const scope = { ...valueScopeOf(useScopeStack()), params: usePageParamValues() }
+  const scope = { ...valueScopeOf(useScopeStack()), params: usePageParamValues(), ...useFormScope() }
   // A button's look, to which classes add; otherwise classes of its own replace the link's look
-  const style = props.variant && !role ? cn(buttonClass({ variant: props.variant }), className) : (className ?? linkStyle)
+  // A logo stands before what it shows, beside it in one line
+  const style = cn(props.variant && !role ? cn(buttonClass({ variant: props.variant }), className) : (className ?? linkStyle), props.logo !== undefined && !role && 'inline-flex items-center gap-1.5')
+  const logo = <ItemLogo src={props.logo} />
   // Children that are only blank text show nothing, so the link shows where it leads instead
   const content = node.children.some((child) => typeof child !== 'string' || child.trim() !== '') ? children : undefined
   if (props.to) {
@@ -45,14 +60,15 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
     if (leadsOutOfSource(source, to))
       return (
         <OutOfSourceLink className={style} role={role} title={props.title}>
+          {logo}
           {content ?? appPath(to)}
         </OutOfSourceLink>
       )
-    return <AppLink to={to} className={style} role={role} title={props.title}>{content ?? appPath(to)}</AppLink>
+    return <AppLink to={to} className={style} role={role} title={props.title}>{logo}{content ?? appPath(to)}</AppLink>
   }
   // A path on the app's origin is a page the server serves outside the app, loaded in full in this tab; a web address
   // opens in a new one. One a record filled with a scheme that could run code, or that the app does not declare, shows as text.
-  const href = safeFieldUrl(props.href ?? '', schemes)
+  const href = safeFieldUrl(filledHref(props.href ?? '', scopeLookup(scope)), schemes)
   if (href === undefined) return <span className={className} title={props.title}>{content ?? props.href}</span>
-  return <a href={href} className={style} role={role} title={props.title} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noreferrer' })}>{content ?? href}</a>
+  return <a href={href} className={style} role={role} title={props.title} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noreferrer' })}>{logo}{content ?? href}</a>
 }

@@ -87,13 +87,19 @@ const linkProblems = (node: LayoutNode): string[] => {
   return [...(error ? [error] : []), ...nestedLinkProblems(node)]
 }
 
-// A picture comes from an API function or a fixed `src`: an `https:` URL or a path on the app's own origin.
+// A fixed picture is an `https:` URL or a path on the app's own origin
+const pictureProblems = (prop: string, src: unknown): string[] => {
+  if (typeof src !== 'string') return []
+  const ownPath = src.startsWith('/') && !src.startsWith('//')
+  return ownPath || src.startsWith('https://') ? [] : [`"${prop}" must be an https: URL or a path on the app's own origin, such as /logo.svg`]
+}
+
+// A picture comes from an API function or a fixed `src`.
 const imageProblems = ({ props }: LayoutNode): string[] => {
   if ((props.function === undefined) === (props.src === undefined)) return ['takes exactly one of "function" (an API function draws it) and "src" (a fixed picture)']
   if (typeof props.src !== 'string') return []
-  const ownPath = props.src.startsWith('/') && !props.src.startsWith('//')
   return [
-    ...(ownPath || props.src.startsWith('https://') ? [] : ['"src" must be an https: URL or a path on the app\'s own origin, such as /logo.svg']),
+    ...pictureProblems('src', props.src),
     ...(props.alt === undefined ? ['"alt" is required with "src": describe what it shows, or write alt="" when it only decorates'] : []),
     ...(props.refresh === undefined ? [] : ['"refresh" is for a function\'s picture; a fixed "src" does not change']),
   ]
@@ -184,6 +190,8 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pa
     ...(node.type === 'Stat' ? statProblems(node) : []),
     ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
     ...(node.type === 'Link' ? linkProblems(node) : []),
+    // A link's or an action's logo, such as another app's beside its name in a menu
+    ...(node.type === 'Link' || node.type === 'Action' ? pictureProblems('logo', node.props.logo) : []),
     ...(links && node.type === 'LinkedRecord' && isLink(node) ? nestedLinkProblems(node) : []),
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
