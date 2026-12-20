@@ -839,6 +839,7 @@
     "created": "{count, plural, one {{noun} created} other {# <lower>{collection}</lower> created}}",
     "open": "Open {title}",
     "createdLinks": "Made",
+    "madeOn": "{made} on {related}",
     "sent": "Done"
   },
   "app/delete": {
