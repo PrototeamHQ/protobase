@@ -9,11 +9,11 @@ import { actsOnList, type Scope } from './walk'
 export const copyButtonProblems = ({ props }: LayoutNode): string[] =>
   (props.source === undefined) === (props.value === undefined) ? ['takes exactly one of "source" (a field of the record around it) and "value" (a text)'] : []
 
-/** A menu holds `Link`s and `Action`s only, each action on one record, since a menu item runs it on one. */
+/** A menu holds `Link`s, `Action`s and the `MenuDivider`s that part them only, each action on one record, since a menu item runs it on one. */
 export const menuProblems = (node: LayoutNode, scope: Scope): string[] =>
   node.children.flatMap((child) => {
-    if (typeof child === 'string') return child.trim() === '' ? [] : ['holds <Link>s and <Action>s only, not text; give the text a <Link>']
-    if (child.custom || !menuItemTypes.has(child.type)) return [`holds <Link>s and <Action>s only, not a <${child.type}>`]
+    if (typeof child === 'string') return child.trim() === '' ? [] : ['holds <Link>s, <Action>s and <MenuDivider>s only, not text; give the text a <Link>']
+    if (child.custom || !menuItemTypes.has(child.type)) return [`holds <Link>s, <Action>s and <MenuDivider>s only, not a <${child.type}>`]
     return actsOnList(child, scope) ? [`holds <Action name="${child.props.name}">, which would run on each record of the list around it; a menu's action runs on one record, so name its "resource" or put the menu inside a record`] : []
   })
 

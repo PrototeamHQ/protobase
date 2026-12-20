@@ -15,7 +15,7 @@ import { SearchPickerBlock } from './blocks/search-picker'
 import { ShownFileBlock } from './blocks/shown-file/shown-file'
 import { BannerBlock } from './blocks/banner'
 import { CodeBlockBlock, CopyButtonBlock } from './blocks/copy-blocks'
-import { MenuBlock } from './blocks/menu'
+import { MenuBlock, MenuDividerBlock } from './blocks/menu'
 import { LogStreamBlock } from './blocks/log-stream'
 import { RefreshBlock } from './blocks/refresh'
 import { RevealBlock } from './blocks/reveal'
@@ -118,6 +118,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   CodeBlock: CodeBlockBlock,
   CopyButton: CopyButtonBlock,
   Menu: MenuBlock,
+  MenuDivider: MenuDividerBlock,
   Banner: BannerBlock,
   Refresh: RefreshBlock,
   LogStream: LogStreamBlock,
