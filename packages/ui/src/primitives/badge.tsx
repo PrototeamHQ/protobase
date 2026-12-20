@@ -27,7 +27,7 @@ export const toneDots: Record<BadgeTone, string> = {
 // An arrow pointing right, its point as deep as half the badge is high.
 const arrow = 'polygon(0 0, calc(100% - 0.625rem) 0, 100% 50%, calc(100% - 0.625rem) 100%, 0 100%)'
 
-type BadgeProps = {
+export type BadgeProps = {
   tone?: BadgeTone
   dot?: boolean
   /** A hex colour that fills the badge instead of its tone, its text white or near black, whichever reads. */

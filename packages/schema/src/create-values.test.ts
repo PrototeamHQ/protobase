@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createValueErrors, createValueFields } from './create-values'
+import { createValueErrors, createValueFields, createValueInput } from './create-values'
 import type { ActionInputModel } from './model'
 
 const note: ActionInputModel = { name: 'note', kind: 'text', label: 'Note', required: false }
@@ -23,5 +23,34 @@ describe('createValueErrors', () => {
 describe('createValueFields', () => {
   it('names each field of the record the values read once, by its first name', () => {
     expect(createValueFields({ host_id: '{{host_id}}', label: '{{plan.name}} on {{host_id}}', note: '{{@form.note}}', kind: 'vm.start' })).toEqual(['host_id', 'plan'])
+  })
+})
+
+describe('createValueInput', () => {
+  const values = {
+    kind: 'pool.create_disk',
+    title: 'Disk {{@form.name}} on {{name}}',
+    inputs: { pool_id: '{{id}}', name: '{{@form.name}}', size: { gib: '{{@form.capacity_gib}}' } },
+    pair: '{{@form.a}}-{{@form.b}}',
+    choice: '{{@form.choice}}',
+  }
+
+  it('names the input that filled a field, or a key inside its JSON value', () => {
+    expect(createValueInput(values, 'title')).toBe('name')
+    expect(createValueInput(values, 'inputs', ['name'])).toBe('name')
+    expect(createValueInput(values, 'inputs', ['size', 'gib'])).toBe('capacity_gib')
+  })
+
+  it('names an input that filled a whole value for a key below it', () => {
+    expect(createValueInput(values, 'choice', ['plan', 0])).toBe('choice')
+  })
+
+  it('names none where no single input filled the value', () => {
+    expect(createValueInput(values, 'kind')).toBeUndefined()
+    expect(createValueInput(values, 'inputs')).toBeUndefined()
+    expect(createValueInput(values, 'inputs', ['pool_id'])).toBeUndefined()
+    expect(createValueInput(values, 'inputs', ['other'])).toBeUndefined()
+    expect(createValueInput(values, 'pair')).toBeUndefined()
+    expect(createValueInput(values, 'missing')).toBeUndefined()
   })
 })

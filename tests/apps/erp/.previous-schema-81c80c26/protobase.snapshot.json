@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "protobaseVersion": "0.14.2",
+  "endsAt": {
+    "id": "026241cf-6282-4b7f-8b46-f056a00b73dd"
+  },
+  "modelHash": "9104f7ed8db4c67834b86ff0eb088f1dca3a442565b68ac4157e20692d4ba563",
+  "model": {
+    "modules": {
+      "jobs": {
+        "lastStep": 1,
+        "replaceables": {
+          "functions": 6
+        }
+      },
+      "changes": {
+        "lastStep": 1,
+        "replaceables": {
+          "capture": 1
+        },
+        "names": {
+          "schema": "changes"
+        },
+        "resources": {
+          "triggers": {
+            "notes": {
+              "version": 1,
+              "digest": "a1fdea47576ba094",
+              "table": {
+                "name": "notes"
+              }
+            }
+          }
+        }
+      },
+      "history": {
+        "lastStep": 1,
+        "replaceables": {},
+        "names": {
+          "schema": "changes"
+        }
+      },
+      "comments": {
+        "lastStep": 1,
+        "replaceables": {}
+      },
+      "webhooks": {
+        "lastStep": 1,
+        "replaceables": {
+          "functions": 2
+        },
+        "names": {
+          "schema": "webhooks",
+          "changes": "changes"
+        }
+      }
+    }
+  },
+  "decisions": {
+    "modules": {
+      "kept": [],
+      "archived": []
+    },
+    "organizations": {
+      "everOn": false,
+      "defaultOrganization": null
+    }
+  },
+  "physical": {}
+}

@@ -25,7 +25,7 @@ import { innermost, label, pageScope, walkTree, type Scope } from './walk'
  * Problems that need a record around the element, which a `RecordCard`, a `CardRow` card or a `RecordRepeater` row
  * provides, or the record page's own record around its tree.
  */
-const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
+const recordProblems = (node: LayoutNode, scope: Scope, pageActions: ReadonlySet<string>): string[] => {
   if (innermost(scope) || scope.root !== undefined) return []
   const { props } = node
   const outside = 'needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater'
@@ -46,7 +46,9 @@ const recordProblems = (node: LayoutNode, scope: Scope): string[] => {
     case 'ModalForm':
       return props.mode === 'edit' && (props.resource === undefined || props.recordKey === undefined) ? [`in edit mode ${outside}, or name "resource" and "recordKey"`] : []
     case 'Action':
-      return props.resource === undefined && scope.list?.resource === undefined ? [`${outside}, or in a RelatedList or LinkedRecords to run on its records, or name "resource"`] : []
+      // An action of the page itself runs on no record, or on the item around it
+      if (props.resource === undefined && pageActions.has(String(props.name))) return []
+      return props.resource === undefined && scope.list?.resource === undefined ? [`${outside}, or in a RelatedList or LinkedRecords to run on its records, or name "resource", or declare it with page(..., { actions })`] : []
     case 'InPlaceForm':
       return props.resource === undefined ? [`${outside}, or name "resource"`] : []
     default:
@@ -173,12 +175,12 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
  * Wherever it sits in the tree, as another tree that takes built-in blocks, such as a document's, checks them; with
  * `links: false` for one that draws a `LinkedRecord` as no link, so one may sit in another.
  */
-export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: { links?: boolean } = {}): string[] => {
+export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pageActions = new Set<string>() }: { links?: boolean; pageActions?: ReadonlySet<string> } = {}): string[] => {
   const spec = blockSpecs[node.type]
   if (node.custom || !spec) return []
   return [
     ...propProblems(spec, node.props, node.children.length),
-    ...recordProblems(node, scope),
+    ...recordProblems(node, scope, pageActions),
     ...(node.type === 'Stat' ? statProblems(node) : []),
     ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
     ...(node.type === 'Link' ? linkProblems(node) : []),
@@ -186,6 +188,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: 
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
     ...(node.type === 'CopyButton' ? copyButtonProblems(node) : []),
+    ...(node.type === 'StepUp' && typeof node.props.minutes === 'number' && node.props.minutes > 1440 ? ['"minutes" is how recent the confirmation must be, at most 1440, a day'] : []),
     ...(node.type === 'Menu' ? menuProblems(node, scope) : []),
     ...(node.type === 'Banner' ? bannerProblems(node) : []),
     ...(node.type === 'Reveal' ? revealShapeProblems(node) : []),
@@ -215,7 +218,7 @@ const conditionProblems = (node: LayoutNode): string[] => {
  * address of its own. With `focus`, it is a record's focus tree, rooted in a `FocusPage`, which takes the parts that fill
  * one.
  */
-export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, card = false, slot = false, create = false, focus = false }: { dialog?: boolean; card?: boolean; slot?: boolean; create?: boolean; focus?: boolean } = {}): string[] => {
+export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { dialog = false, card = false, slot = false, create = false, focus = false, pageActions }: { dialog?: boolean; card?: boolean; slot?: boolean; create?: boolean; focus?: boolean; pageActions?: ReadonlySet<string> } = {}): string[] => {
   const problems: string[] = []
   const record = scope.root !== undefined
   const mail = !tree.custom && tree.type === 'Email'
@@ -247,7 +250,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (!card && cardBlockTypes.has(node.type)) report(`<${node.type}> draws only in a card's tree: d.cards(fields, { card: <tree> })`)
     if (listPageBlockTypes.has(node.type)) report(`<${node.type}> draws only in a list page's tree`)
     if (recordPageBlockTypes.has(node.type)) report(`<${node.type}> draws only in a record page's tree`)
-    blockProblems(node, scope).forEach(report)
+    blockProblems(node, scope, { ...(pageActions && { pageActions }) }).forEach(report)
   }, { path: label(tree), scope })
   if (create) return [...problems, ...stepsProblems(tree)]
   return record || slot ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]

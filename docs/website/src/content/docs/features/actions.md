@@ -5,6 +5,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 
 - [Record actions](/reference/ui-config/#actions-and-views-per-role): Buttons that update fields, delete, open a link, run an AI action or call your own code.
 - [Actions that create a record](/reference/ui-config/#actions-that-create-a-record): A button makes a record of another resource from the one it is on, such as an operation that starts a VM, with values from the record and its inputs, written by the server as the person through that resource's access rules.
+- [Refusals under their inputs](/reference/ui-config/#actions-that-create-a-record): When a create or update action's write refuses a value one of its inputs filled, even a key of a JSON field, the message shows under that input and the dialog stays open.
 - [Actions that open what they create](/reference/ui-config/#actions-that-create-a-record): A create action can go to the record it made once made, such as the operation it started, to follow its progress.
 - [Updates that stamp the time](/reference/ui-config/#actions-that-ask-for-input): An update action can write the moment it runs, by the server's clock, such as when a host went into maintenance.
 - [Actions that ask for input](/reference/ui-config/#actions-that-ask-for-input): An action opens a dialog for text, numbers, dates, choices or records before it runs.
@@ -17,6 +18,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Typed confirmations and checklists](/reference/dialogs/#inputs): A flow's dialog asks for the name of what it deletes, typed, or for a box ticked per detail, and goes on only once they are right.
 - [Actions in a list, as a step](/reference/layouts/#actions-in-a-list): A list's action can read as its label alone, title its dialog from the record the list sits on, and stay disabled with its reason when no record of the list can take it.
 - [Secrets in dialogs](/reference/dialogs/#secrets): A flow's dialog asks for a secret, such as an API key, masked and never saved, which only the function its button calls gets.
+- [Switching the organization](/reference/dialogs/#switching-the-organization): A flow switches the organization the person works in, then goes to a record of it, such as staff opening a support ticket's app in the customer's workspace, with no reload.
 - [More than one button in a dialog](/reference/dialogs/#more-buttons): A flow's dialog has buttons beside its own, such as "Send test email", which call a function with what was typed, a secret included, and leave the dialog open, so the person tries before saving.
 - [Several lines in dialogs](/reference/dialogs/#inputs): A flow's dialog asks for a note of several lines, which the function it calls gets with its line breaks.
 - [Asking only when it decides](/reference/layouts/#named-actions): An action asks its question only on a record where a condition holds, such as the approval that starts what it approves.

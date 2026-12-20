@@ -730,7 +730,9 @@
     "codeSent": "We hebben je een code gemaild. Hij werkt {minutes} minuten.",
     "emailedCode": "Code uit de e-mail",
     "emailNewCode": "Mail een nieuwe code",
-    "nothingToConfirmWith": "Voeg eerst een passkey of een authenticator-app toe op je accountpagina."
+    "nothingToConfirmWith": "Voeg eerst een passkey of een authenticator-app toe op je accountpagina.",
+    "confirmWhyFollowing": "Wat volgt vraagt dat je in de laatste {minutes} minuten bevestigt dat jij het bent.",
+    "confirmedFor": "Je hebt bevestigd dat jij het bent: wat volgt werkt tot {minutes} minuten daarna."
   },
   "app/conversation": {
     "couldNotLoad": "Kon de berichten niet laden",
@@ -2464,31 +2466,6 @@
     "noModule": "de plugin.json noemt geen module",
     "badStylesheet": "de plugin.json noemt een stylesheet die geen URL is",
     "badVersion": "de plugin.json heeft een versie die geen tekst is"
-  },
-  "primitives": {
-    "close": "Sluiten",
-    "loading": "Laden",
-    "remove": "{label} verwijderen",
-    "previous": "Terug in {label}",
-    "next": "Verder in {label}",
-    "dragToClose": "Sleep omlaag om te sluiten"
-  },
-  "record-view": {
-    "headingCount": "({count, plural, one {# <lower>{singular}</lower>} other {# <lower>{plural}</lower>}})",
-    "headingCountRecords": "({count, plural, one {# record} other {# records}})",
-    "savedDifferent": "{name} bewaarde een andere waarde",
-    "example": "Voorbeeld:",
-    "savedThis": "bewaarde dit {ago}:",
-    "keepMine": "Mijn waarde houden",
-    "useTheirs": "Hun waarde gebruiken",
-    "actions": "Acties",
-    "saving": "Bewaren...",
-    "savedAgo": "Bewaard {ago}",
-    "notSavedRetrying": "Niet bewaard, opnieuw proberen",
-    "lastEditedBy": "Laatst bewerkt door",
-    "lastUpdated": "Laatst bijgewerkt {ago}",
-    "viewing": "{count} kijken mee",
-    "tabs": "Tabbladen"
   },
   "roles": {
     "couldNotReadRoles": "Kon je rollen niet lezen",

@@ -843,6 +843,10 @@ export type CheckModel = {
    * the app has it, never from the database's error. Translated as `resources.<resource>.checks.<name>.label`.
    */
   label: string
+  /** The field it is about, which the error names instead of the whole record (`_record`); a field of the resource. */
+  field?: string
+  /** With `field`, where inside its JSON value, as keys and indexes, such as `['name']`. */
+  path?: (string | number)[]
 }
 
 /** A view's list page (`.list(...)`). */
@@ -1607,6 +1611,14 @@ export type FlowStep =
       body?: Record<string, unknown>
       /** The name its answer goes by for the steps after it, as `{{@data.<name>.<key>}}`. */
       name?: string
+    }
+  | {
+      /**
+       * The organization the person works in from this step on, such as `'{{organization_id}}'`: the session switches to
+       * it, as the organization switcher does, and the app reads its pages again for it, so a go step after it opens a
+       * record of that organization. Only the app's own sign-in, with organizations on, takes it.
+       */
+      switchOrganization: string
     }
   | {
       /**

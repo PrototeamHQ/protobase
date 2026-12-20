@@ -19,6 +19,7 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Frame links and activity](/reference/frames/#links-and-activity): A frame's links are real links to the app's addresses, which the browser previews, copies and opens in a new tab, and it hears which records of live resources change, through the app.
 - [Frame reads through related records](/reference/frames/#declaring-one): A frame's read may filter through related records with `related()`, as a list's filter does, and a read the API would refuse stops the server at startup, naming the frame and the read.
 - [Frame reads of every page](/reference/frames/#every-page-of-a-read): A frame's read may hold every record it finds, which the app reads page after page, such as for a map of all open work.
+- [The app's components in frames](/reference/frames/#the-apps-components): A frame draws the app's own buttons, dialogs, spinners and fields, styled and themed as the app's, light or dark, from a small import that leaves the rest of the app out.
 - [Frames in doctor](/reference/frames/#declaring-one): `protobase doctor` lists every frame element and what it may ask the app for.
 - [Showing a field your own way](/guides/field-type/): A format, choices narrowed by the form or a frame element as the editor, in place of a field type of the app's own.
 - [Plugins](/reference/plugins/): A plugin is a server plugin, which adds config and server code to any app that runs it, and nothing of it runs in the browser.

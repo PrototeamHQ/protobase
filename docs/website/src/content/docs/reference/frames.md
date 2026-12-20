@@ -78,6 +78,22 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 
 It reports its page's height to the app by itself. The protocol is version 1: the app answers the frame's first `ready` with `init` and a MessagePort, and both talk only over that port; each side drops a message whose version or kind it does not know.
 
+
+## The app's components
+
+A frame draws buttons, dialogs and fields with the app's own components, never lookalikes of its own: `@protobase/ui/frame` holds `Button`, `Dialog`, `Spinner`, `Field`, `Input`, `Textarea`, `Select`, `Switch`, `Checkbox`, `Segmented`, `Choices`, `Badge` and `Skeleton`, without the rest of the app, and `@protobase/ui/frame.css` styles them as the app does. `protobase build` compiles the frame's stylesheets with Tailwind, so its own files may use the app's utility classes, such as `bg-primary` or `text-muted-foreground`, too. The theme the app sends sets the app's tokens on the page, light or dark with the project's own colours, and follows the app when it changes; the styles stay in the frame's page. `showTextsIn` loads the texts of these parts alone, in the reader's language, before they draw:
+
+```tsx
+import '@protobase/ui/frame.css'
+import { createRoot } from 'react-dom/client'
+import { connect } from '@protobase/frame'
+import { Button, showTextsIn } from '@protobase/ui/frame'
+
+const frame = await connect()
+await showTextsIn(frame.locale === 'nl' ? 'nl' : 'en')
+createRoot(document.body.appendChild(document.createElement('div'))).render(<Button variant="primary">Full screen</Button>)
+```
+
 ## Links and activity
 
 A frame links to a place as any page does, with an `<a href>`: `links` asks the app for the address of each place, an address of the app (`{ to }`) or a web or mail link (`{ href }`), and gives `undefined` for one the app cannot follow. A click on a link with one of those addresses goes there through the app, in place, or in a new tab for a middle or modified click; the browser shows the address as the link's preview, and copies it and opens it in a new tab from its menu.

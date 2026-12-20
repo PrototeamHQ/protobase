@@ -43,6 +43,8 @@ export type CallerAccess = {
   anyLinks?: boolean
   /** What the session says of the caller: a `Show` whose condition reads only that, and fails for them, is left out with what it holds unless it has a fallback. */
   reader?: ReaderValues
+  /** The page's own actions the caller gets, which an `Action` on no record places. */
+  pageActions?: ReadonlySet<string>
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
@@ -203,6 +205,7 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return fields.length > 0 ? { ...node, props: { ...node.props, fields } } : null
     }
     case 'Action':
+      if (resource === undefined && node.props.resource === undefined) return access.pageActions?.has(String(node.props.name)) ? node : null
       return resource !== undefined && model && access.actions(resource).has(String(node.props.name)) ? node : null
     // The bar names only the actions the caller may use; the others are not theirs to see
     case 'FocusActions': {

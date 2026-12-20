@@ -77,7 +77,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
     await onSubmit(values).then(
       () => clearDrafts(action.inputs, draftKey),
       (error: unknown) => {
-        setErrors(maskedMessages(inputErrors(error, action.inputs), secrets))
+        setErrors(maskedMessages(inputErrors(error, action), secrets))
         setFailure(maskedFailure(error, secrets))
       },
     )
