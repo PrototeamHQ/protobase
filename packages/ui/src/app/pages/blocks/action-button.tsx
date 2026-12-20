@@ -59,7 +59,7 @@ export const ActionButton = ({ name, resource, logo, label, variant, title, disa
   const held = action.action ? heldDisables(disable, action.record) : []
   if (held.length > 0) {
     const offers = [...new Set(held.flatMap((entry) => entry.offer ?? []))].map((offer) => <ActionButton key={offer} name={offer} {...(resource !== undefined && { resource })} variant="primary" />)
-    return <BlockedAction label={text} variant={shown} reasons={distinctReasons(held)} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} {...(about !== undefined && { about })} />
+    return <BlockedAction label={text} variant={shown} reasons={distinctReasons(held)} looksEnabled={held.every((entry) => entry.looksEnabled === true)} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} {...(about !== undefined && { about })} />
   }
   const labelClass = shown === 'danger' ? 'block font-medium text-danger-text' : 'block font-medium'
   const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((answers) => ask(started, answers)) : void action.run())

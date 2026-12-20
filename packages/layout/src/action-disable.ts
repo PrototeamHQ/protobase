@@ -8,9 +8,11 @@ import { recordValue } from './text/record-value'
 /**
  * One condition under which an `Action` block shows its action disabled, whatever its view allows: `when`, an AIP-160
  * condition over the record it runs on, such as `NOT isNull(unclear)`; `reason`, why, its `{{field}}` slots filled from
- * that record; and `offer`, another action of the same view its dialog offers instead, such as one that asks again.
+ * that record; `offer`, another action of the same view its dialog offers instead, such as one that asks again; and
+ * `looksEnabled`, for a condition that only explains, such as a sign-off not yet ticked through: the button looks as it
+ * does when it may be pressed, and its dialog shows Cancel and the action's own button, disabled, in place of Close.
  */
-export type ActionDisable = { when: string; reason: string; offer?: string }
+export type ActionDisable = { when: string; reason: string; offer?: string; looksEnabled?: boolean }
 
 /** Whether `value` is a list of disable conditions, as a tree written without TypeScript may not hold. */
 export const isActionDisableList = (value: unknown): value is ActionDisable[] =>
@@ -18,11 +20,17 @@ export const isActionDisableList = (value: unknown): value is ActionDisable[] =>
   value.every((item: unknown) => {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) return false
     const entry = item as Record<string, unknown>
-    return typeof entry.when === 'string' && typeof entry.reason === 'string' && (entry.offer === undefined || typeof entry.offer === 'string') && Object.keys(entry).every((name) => ['when', 'reason', 'offer'].includes(name))
+    return (
+      typeof entry.when === 'string' &&
+      typeof entry.reason === 'string' &&
+      (entry.offer === undefined || typeof entry.offer === 'string') &&
+      (entry.looksEnabled === undefined || typeof entry.looksEnabled === 'boolean') &&
+      Object.keys(entry).every((name) => ['when', 'reason', 'offer', 'looksEnabled'].includes(name))
+    )
   })
 
-/** A disable condition that holds on a record: its reason, filled from the record, and the action it offers. */
-export type HeldDisable = { reason: string; offer?: string }
+/** A disable condition that holds on a record: its reason, filled from the record, the action it offers, and whether the button looks enabled. */
+export type HeldDisable = { reason: string; offer?: string; looksEnabled?: boolean }
 
 /**
  * The block's disable conditions that hold on `record`, in order, each reason filled from it. A condition that does
@@ -34,7 +42,7 @@ export const heldDisables = (disable: readonly ActionDisable[] | undefined, reco
     const condition = parseCondition(entry.when)
     if (!condition.ok) throw new Error(`<Action disable when="${entry.when}">: ${condition.message}`)
     if (!evaluateCondition(condition, Object.fromEntries(condition.paths.map((path) => [path, recordValue(record, path)])))) return []
-    return [{ reason: fillText(entry.reason, (path) => valueText(recordValue(record, path))), ...(entry.offer !== undefined && { offer: entry.offer }) }]
+    return [{ reason: fillText(entry.reason, (path) => valueText(recordValue(record, path))), ...(entry.offer !== undefined && { offer: entry.offer }), ...(entry.looksEnabled === true && { looksEnabled: true }) }]
   })
 }
 
