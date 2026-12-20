@@ -87,6 +87,8 @@ export type ChoiceInputProps = InputBase & {
   value?: string | number
   /** Names the empty choice, offered while the value is empty, as react-admin's `SelectInput` `emptyText` does. */
   emptyText?: Shown
+  /** In a `Select`, offers its choices as cards, one under another, even those of their name alone, in place of a dropdown. */
+  cards?: boolean
 }
 
 /**
