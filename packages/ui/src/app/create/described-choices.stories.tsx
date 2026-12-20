@@ -80,8 +80,21 @@ const pickWorkspace = page(
   }),
 )
 
+// Which workspace a device joins: cards with a radio before each name, and what joining means under it
+const joinWorkspace = page(
+  'join-workspace',
+  Page({
+    title: 'Add a device',
+    children: Form({
+      submit: 'Add device',
+      call: 'add_device',
+      children: Select({ name: 'workspace', label: 'Workspace', required: true, cards: 'radio', defaultValue: 'lab', choices: [{ id: 'lab', name: "Ana's lab", description: 'Joins at once.' }, { id: 'school', name: 'School', description: 'Joins once an owner or admin approves it.' }] }),
+    }),
+  }),
+)
+
 const Lab = ({ start }: { start: string }) => {
-  const [api] = useState(() => fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], pages: [addPool.toModel(), newLab.toModel(), pickWorkspace.toModel()], rows: { machines: [] } }))
+  const [api] = useState(() => fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], pages: [addPool.toModel(), newLab.toModel(), pickWorkspace.toModel(), joinWorkspace.toModel()], rows: { machines: [] } }))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl={start} workspace="Ana's lab" />
@@ -158,3 +171,30 @@ export const NameOnlyChecks: StoryObj = {
     expect(canvas.getByRole('radio', { name: 'School' })).toBeChecked()
   },
 }
+
+export const RadioCards: StoryObj = { name: 'Choices as cards with a radio button', render: () => <Lab start="/join-workspace" /> }
+
+/** Each card shows its radio button before its name, its line under it; the chosen card is marked by its radio alone. */
+export const RadioCardsChecks: StoryObj = {
+  ...RadioCards,
+  name: 'Choices as cards with a radio button (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const lab = await canvas.findByRole('radio', { name: /Ana's lab/ })
+    const school = canvas.getByRole('radio', { name: /School/ })
+    expect(lab).toBeChecked()
+    // The radio shows, not hidden for screen readers alone
+    expect(lab.className).not.toMatch(/sr-only/)
+    expect(lab.getBoundingClientRect().width).toBeGreaterThan(0)
+    expect(canvas.getByText('Joins once an owner or admin approves it.')).toBeVisible()
+    // The chosen card looks as the other: same border, background and name colour
+    const card = (radio: HTMLElement) => radio.closest('label')!
+    const look = (radio: HTMLElement) => [getComputedStyle(card(radio)).borderColor, getComputedStyle(card(radio)).backgroundColor, getComputedStyle(within(card(radio)).getByText(/Ana's lab|School/)).color]
+    expect(look(lab)).toEqual(look(school))
+    await userEvent.click(canvas.getByText('School'))
+    expect(school).toBeChecked()
+  },
+}
+
+export const RadioCardsOnAPhone: StoryObj = { ...RadioCardsChecks, name: 'Choices as cards with a radio button on a phone', tags: ['play', 'phone'] }

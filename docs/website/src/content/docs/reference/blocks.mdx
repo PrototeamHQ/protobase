@@ -1365,7 +1365,16 @@ A refusal shows under the inputs a `422` answer's `errors` name, the rest at the
 
 What a `Form` shows once it is sent, in place of its inputs, such as a one-time command to copy: its `title` over its children, which sit in the answer as a `FunctionData`'s children do, so `{{command}}` or a `CodeBlock`'s `source="command"` reads a key of it, and read it as `@data.<answer>` and what was sent as `@form.<input>`. It sits directly in its `Form`. Its text form is its title over its children.
 
-`again` adds a button under it that starts the form again, its inputs empty, such as `again="Add another user"`. `focus` moves the focus to its title as it shows, so a screen reader reads what the form did first.
+`again` adds a button under it that starts the form again, its inputs empty, such as `again="Add another user"`. To place that button among its own parts, such as beside a link back in one row, write `<AnswerAgain label="Add another user" />` there instead: it sits anywhere inside the `Answered`, and the server stops at startup on one outside it. Its text form is its label in bold. `focus` moves the focus to its title as it shows, so a screen reader reads what the form did first.
+
+```tsx
+<Answered title="They are now a user">
+  <Row className="items-center gap-3">
+    <Link to={{ kind: 'home' }}>Back to the app</Link>
+    <AnswerAgain label="Add another user" />
+  </Row>
+</Answered>
+```
 
 ```tsx
 <Page title="Add host">

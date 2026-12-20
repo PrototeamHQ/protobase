@@ -22,7 +22,7 @@ describe('addressErrors', () => {
     expect(addressErrors({ kind: 'create', resource: 'bikes' }, { models })).toEqual(['unknown resource "bikes"'])
     expect(addressErrors({ kind: 'page', page: 'nope' }, { models, pages: new Set() })).toEqual(['unknown page "nope"'])
     expect(addressErrors({ kind: 'page', page: 'claims', params: { customer: '{{nope}}' } }, { models, pages: new Set(['claims']), source: customers })).toEqual(['"{{nope}}" is not a field of customers'])
-    expect(addressErrors({ kind: 'nope' } as never, { models })).toEqual(['an address\'s kind is list, record, create or page, not "nope"'])
+    expect(addressErrors({ kind: 'nope' } as never, { models })).toEqual(['an address\'s kind is list, record, create, page or home, not "nope"'])
   })
 
   it('takes a resource from a field of the record, naming none of its fields', () => {
@@ -74,5 +74,11 @@ describe('addressErrors', () => {
   it('knows the account page every app has, beside the pages it gives', () => {
     expect(addressErrors({ kind: 'page', page: 'account', tab: 'preferences' }, { models, pages: new Set(['home']) })).toEqual([])
     expect(addressErrors({ kind: 'page', page: 'accounts' }, { models, pages: new Set(['home']) })).toEqual(['unknown page "accounts"'])
+  })
+})
+
+describe('the app root', () => {
+  it('is an address every app has, naming nothing to check', () => {
+    expect(addressErrors({ kind: 'home' }, { models })).toEqual([])
   })
 })

@@ -50,8 +50,8 @@ const hrefProblem = (href: string, { routes, schemes }: LinkHrefInput): string |
     const first = href.slice(1).split(/[/?#]/)[0] ?? ''
     const routed = first === '' || first === '-' || routes.has(first)
     if (!routed) return
-    const account = accountAddress(href)
-    return `href "${href}" is a page of the app; give it as \`to\`, an address${account ? `, such as ${account}` : ''}, so the app opens it without loading the page again`
+    const address = href.split(/[?#]/)[0] === '/' ? "{ kind: 'home' }, the page the reader opens first" : accountAddress(href)
+    return `href "${href}" is a page of the app; give it as \`to\`, an address${address ? `, such as ${address}` : ''}, so the app opens it without loading the page again`
   }
   const scheme = schemeOf(href)
   if (scheme === undefined || webSchemes.has(scheme) || schemes.includes(scheme)) return

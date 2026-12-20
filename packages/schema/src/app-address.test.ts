@@ -10,6 +10,8 @@ describe('appPath', () => {
     expect(appPath({ kind: 'record', resource: 'repairs', key: 42 }, '/admin')).toBe('/admin/repairs/42')
     expect(appPath({ kind: 'create', resource: 'repairs' })).toBe('/repairs/new')
     expect(appPath({ kind: 'page', page: 'overview' }, '/admin')).toBe('/admin/overview')
+    expect(appPath({ kind: 'home' })).toBe('/')
+    expect(appPath({ kind: 'home' }, '/admin')).toBe('/admin/')
     expect(appPath({ kind: 'page', page: 'overview', tab: 'this-week' }, '/admin')).toBe('/admin/overview/this-week')
     expect(appPath({ kind: 'page', page: 'overview', params: { window: '30d', empty: '' } }, '/admin')).toBe('/admin/overview?window=30d')
   })
