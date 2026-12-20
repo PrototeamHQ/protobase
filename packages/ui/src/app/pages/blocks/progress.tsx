@@ -1,3 +1,4 @@
+import { useHolds } from '../../state/state-reads'
 import type { ProgressProps } from '@protobase/layout'
 import { Skeleton } from '../../../primitives/skeleton'
 import { frameFor, useScopeStack } from '../record-scope'
@@ -19,7 +20,16 @@ const useAmount = (amount: number | string | undefined, fallback: number) => {
 }
 
 /** A bar for `value` out of `max` (100 by default), with the numbers beside the label. */
-export const ProgressBlock = ({ node, className }: BlockProps) => {
+export const ProgressBlock = (props: BlockProps) => {
+  const { failed } = propsOf<ProgressProps>(props.node)
+  // Only one that may fail reads its condition, so a plain bar draws anywhere
+  if (failed === undefined) return <ProgressBar {...props} failed={false} />
+  return <FailingProgress {...props} when={failed} />
+}
+
+const FailingProgress = ({ when, ...props }: BlockProps & { when: string }) => <ProgressBar {...props} failed={useHolds(when)} />
+
+const ProgressBar = ({ node, className, failed }: BlockProps & { failed: boolean }) => {
   const { value, max, label } = propsOf<ProgressProps>(node)
   const current = useAmount(value, 0)
   const total = useAmount(max, 100)
@@ -35,7 +45,7 @@ export const ProgressBlock = ({ node, className }: BlockProps) => {
         </span>
       </div>
       <div role="progressbar" aria-label={label} aria-valuenow={current} aria-valuemin={0} aria-valuemax={total} className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
-        <div className={share >= 0.9 ? 'h-full rounded-full bg-warning' : 'h-full rounded-full bg-primary'} style={{ width: `${share * 100}%` }} />
+        <div data-failed={failed || undefined} className={failed ? 'h-full rounded-full bg-danger' : share >= 0.9 ? 'h-full rounded-full bg-warning' : 'h-full rounded-full bg-primary'} style={{ width: `${share * 100}%` }} />
       </div>
     </div>
   )

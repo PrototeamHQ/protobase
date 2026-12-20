@@ -291,6 +291,8 @@ export type ProgressProps = {
   /** A number or a field; default 100. */
   max?: number | string
   label?: string
+  /** A condition on the scope, such as `state = 'failed'`: while it holds the bar is red, as a failed move's. */
+  failed?: string
   span?: GridSpan
 }
 export type ModalFormProps = {
