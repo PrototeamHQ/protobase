@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import { flowBody } from '@protobase/schema/internal'
@@ -245,12 +245,21 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
 
 /** A form's `Answered` part: its title over its children, one under another, in the answer, which its form draws once it is sent. */
 export const AnsweredBlock = ({ node, children, className }: BlockProps) => {
-  const { title, again } = propsOf<AnsweredProps>(node)
+  const { title, again, focus } = propsOf<AnsweredProps>(node)
+  const heading = useRef<HTMLHeadingElement>(null)
+  // It shows once, as the form is sent, so the focus moves once
+  useEffect(() => {
+    if (focus === true) heading.current?.focus()
+  }, [focus])
   const answering = useAnsweringForm()
   const answer = useFlowForm()?.data[formAnswerName(answering?.node ?? node)]
   return (
     <div className={className ?? 'flex flex-col gap-4'}>
-      {typeof title === 'string' && <h2 className="text-base font-semibold text-foreground">{title}</h2>}
+      {typeof title === 'string' && (
+        <h2 ref={heading} tabIndex={focus === true ? -1 : undefined} className="text-base font-semibold text-foreground outline-none">
+          {title}
+        </h2>
+      )}
       <RecordScope value={{ item: answer }}>{children}</RecordScope>
       {typeof again === 'string' && answering && (
         <div>
