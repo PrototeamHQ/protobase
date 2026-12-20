@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { FormButton } from '../state/form-button'
+import type { DialogProps } from '@protobase/layout'
 import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
@@ -21,6 +23,7 @@ import { RenderNode } from '../pages/render-node'
 import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
+import { useDialogOpen } from '../state/page-state'
 import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 
@@ -64,6 +67,8 @@ export const FlowDialog = (props: FlowDialogProps) =>
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
 const AskSurface = ({ anchor, title, description, onClose, actions, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; children: ReactNode }) => {
   const desktop = useIsDesktop()
+  // Open over the page, which `@dialog.open` reads
+  useDialogOpen()
   if (anchor?.element && desktop) return <AnchoredAsk anchor={anchor.element} title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</AnchoredAsk>
   return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions}>{children}</ResponsiveDialog>
 }
@@ -108,8 +113,10 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const last = index === parts.length - 1
   // A last dialog whose button would run nothing only shows something, such as steps to follow: it has Close alone
   const shows = last && part.calls.length === 0 && !go
-  // A dialog that waits for its answers holds its buttons until every input it shows is answered
-  const waits = (model.tree as LayoutNode).props.waitsForAnswers === true
+  // A condition over its form, such as `NOT @form.valid`, holds its buttons while it holds; its button's words may read
+  // the form too, such as `@form.sending`
+  const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
+  const holdsWhen = submitDisabled === undefined ? {} : { disabledWhen: submitDisabled }
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -119,6 +126,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setFailure(undefined)
           if (form.busy || !form.check() || mailbox.blocked) return
           setRunning(true)
+          form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(part.calls, reached, last)
             .then(async (called) => {
@@ -136,6 +144,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             .then(
             ({ called, at }) => {
               if (!open.current) return
+              form.report('sent')
               if (at >= parts.length) return onDone()
               // A secret went to this button's calls alone: the later steps never hold it
               setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
@@ -143,6 +152,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (error: unknown) => {
               if (!open.current) return
+              form.report('failed')
               // A call that ends the flow in the app's words said so already: the dialog closes on it
               if (error instanceof FlowEnded) return onDone()
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
@@ -173,9 +183,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         }
         const busy = running || pressing !== undefined
         const buttons = part.buttons.map((button, at) => (
-          <Button key={at} loading={pressing === at} disabled={form.blocked || form.busy || busy || stepUp !== undefined || (waits && !form.complete)} onClick={() => void press(at)}>
-            {button.label}
-          </Button>
+          <FormButton key={at} loading={pressing === at} fallback={button.label} {...holdsWhen} held={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)} />
         ))
         return (
           <AskSurface
@@ -193,9 +201,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               <>
                 <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
-                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined || (waits && !form.complete)}>
-                  {running && typeof root.props.sending === 'string' ? root.props.sending : label}
-                </Button>
+                <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
               </>
               )
             }

@@ -1,5 +1,5 @@
 import type { AppAddress, FieldFormat, PageWidth, RowButtonModel, ToolCallFields } from '@protobase/schema'
-import type { Ran } from './ran-lines'
+import type { TextLines } from './text-lines'
 import type { LayoutChildren, LayoutNode, LayoutValue } from './node'
 import type { TableColumn } from './table-columns'
 import type { ActionDisable } from './action-disable'
@@ -397,10 +397,16 @@ export type ActionProps = {
   intro?: string | false
   /** Its dialog's wording of the action's inputs, by input name. */
   inputs?: Record<string, ActionInputWording>
-  /** Holds its dialog's button until every input it shows is answered as its checks want, such as Approve until each box is ticked. */
-  waitsForAnswers?: boolean
-  /** Its dialog's own button, the one that runs the action, such as "Done" where the button that opens it says "Mark done"; its label by default. */
-  submit?: string
+  /**
+   * A condition over its dialog's form while which its dialog's button is held, such as `NOT @form.valid` for Approve
+   * until each box of a sign-off is ticked.
+   */
+  submitDisabled?: string
+  /**
+   * Its dialog's own button, the one that runs the action, such as "Done" where the button that opens it says "Mark
+   * done"; its label by default. As lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Saving…' }, { text: 'Save' }]`.
+   */
+  submit?: TextLines
   /** `cancel` puts focus on its dialog's Cancel as it opens, rather than on the first input. */
   initialFocus?: 'cancel'
   /**
@@ -417,7 +423,7 @@ export type ActionProps = {
    * that goes on after the call; until it is pressed again. As lines, the first whose `when` holds, such as one for a
    * call that answered `merged` and one for one that did not.
    */
-  ran?: Ran
+  ran?: TextLines
   /**
    * `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page, instead
    * of a modal, such as a "Cancel plan?" with Cancel plan and Keep plan; a phone keeps its sheet.

@@ -84,7 +84,8 @@ import { useAppTexts, withPropTexts } from './app-texts'
 import { DialogBlock } from '../dialogs/dialog-block'
 import { ErrorsBlock } from '../dialogs/errors-block'
 import { TreeRendererScope, useHasTreeRenderer, type TreeRenderer } from './tree-renderer'
-import { useFormScope } from '../dialogs/flow-form'
+import { useValueScope } from '../dialogs/form-scope'
+import { PageStateStores } from '../state/page-state'
 import { FunctionDataBlock } from '../dialogs/function-data-block'
 import { ConnectBlock } from '../create/blocks/connect-block'
 import { CreatePageBlock } from '../create/blocks/create-page-block'
@@ -224,9 +225,7 @@ const placed = (children: LayoutChild[], at: string | undefined, ...steps: strin
 
 /** A text child with its `{{path}}`s filled from the records around it and the page's parameters, as a prop's are. */
 const FilledText = ({ text }: { text: string }) => {
-  const stack = useScopeStack()
-  const params = usePageParamValues()
-  const scope = { ...valueScopeOf(stack), params, ...useFormScope() }
+  const scope = useValueScope(text)
   return <>{fillText(text, (path) => valueText(scopeValue(scope, path)))}</>
 }
 
@@ -282,12 +281,11 @@ export const RenderChildren = ({ node, at }: { node: LayoutNode; at?: string }) 
 const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
   const { components } = useProjectUi()
   const frames = useFrameSlots()
-  const stack = useScopeStack()
-  const params = usePageParamValues()
   const texts = useAppTexts()
-  // In a dialog, `@form` and `@data` read its inputs and function reads
-  const form = useFormScope()
-  const node = useMemo(() => withPropTexts(fillProps(written, { ...valueScopeOf(stack), params, ...form }), texts), [written, stack, params, form, texts])
+  // In a dialog, `@form` and `@data` read its inputs and function reads; the state its own props name, such as
+  // `@form.valid`, draws it again when that changes
+  const scope = useValueScope(written.props)
+  const node = useMemo(() => withPropTexts(fillProps(written, scope), texts), [written, scope, texts])
   if (node.type === 'Trans' && !node.custom) return <>{renderInline(transChildren(node, texts).map((child) => ({ child })))}</>
   if (isFrameNode(node)) {
     const fallback = node.fallback && <>{renderChildren(placed(node.fallback, at, 'fallback'))}</>
@@ -332,7 +330,12 @@ const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
 const treeRenderer: TreeRenderer = { node: DrawNode, children: RenderChildren }
 
 /** Gives what it holds the tree renderer, so the trees it draws, such as cards', draw. */
-export const TreeRendering = ({ children }: { children: ReactNode }) => <TreeRendererScope value={treeRenderer}>{children}</TreeRendererScope>
+export const TreeRendering = ({ children }: { children: ReactNode }) => (
+  <TreeRendererScope value={treeRenderer}>
+    {/* The state the tree's conditions and slots read: its actions' runs, its reads, its dialogs and the theme */}
+    <PageStateStores>{children}</PageStateStores>
+  </TreeRendererScope>
+)
 
 /**
  * One element of a composed page: a built-in block, a frame element, or the project's component registered under its name. A block's

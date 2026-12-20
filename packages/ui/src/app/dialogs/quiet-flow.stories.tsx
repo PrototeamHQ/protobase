@@ -19,7 +19,7 @@ const devices = resource('devices')
   .primaryKey((r) => r.id)
 const model = devices.toModel()
 
-const tree = dialog('rename', Dialog({ title: 'Rename device', sending: 'Saving…', children: Input({ name: 'name', label: 'Name', defaultValue: '{{name}}', required: true }) })).toModel().tree
+const tree = dialog('rename', Dialog({ title: 'Rename device', submit: [{ when: '@form.sending', text: 'Saving…' }], children: Input({ name: 'name', label: 'Name', defaultValue: '{{name}}', required: true }) })).toModel().tree
 const dialogs: DialogModel[] = [{ name: 'rename', resource: 'devices', tree, reads: compileReadPlan(tree, { models: { devices: model }, root: 'devices' }).plan }]
 
 const devicesView = view<typeof devices>('devices')

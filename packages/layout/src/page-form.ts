@@ -1,4 +1,5 @@
 import type { AppAddress } from '@protobase/schema'
+import type { TextLine } from './text-lines'
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutChildren, LayoutNode } from './node'
@@ -21,7 +22,8 @@ type Shown = string | LayoutNode
  */
 export type FormProps = {
   /** Its button; with `{ one, other }`, the text for how many records it makes, one for each item of `each`, `#` the number. */
-  submit: Shown | CountedText
+  /** Its button; as lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Adding…' }, { when: '@form.myself', text: 'Add yourself' }, { text: 'Add user' }]`. */
+  submit: Shown | CountedText | TextLine[]
   call?: string
   body?: Record<string, unknown>
   create?: string
@@ -44,13 +46,6 @@ export type FormProps = {
   failure?: 'line'
   /** What sits beside its button, after it in its row, such as a `Link` back: Cancel to the Network page. */
   beside?: LayoutChildren
-  /**
-   * Other words for its button while a condition over its answers holds, the first that holds: `[{ when: '@form.myself
-   * = true', submit: 'Add yourself' }]` says Add yourself while that box is ticked, and `submit` otherwise.
-   */
-  submitWhen?: Array<{ when: string; submit: Shown }>
-  /** Its button's words while it sends, such as "Adding…", in place of its submit text, with the spinner. */
-  sending?: Shown
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */
   errorTitle?: Shown
   /** Once sent, opens the record it made, or its resource's list when it made several, in place of `go` or `Answered`. */
@@ -65,8 +60,11 @@ export type FormProps = {
    * foot, such as NAME, its value and Save; stacked on a phone as without it.
    */
   row?: boolean
-  /** Holds its button until every input it shows is answered as its checks want, rather than saying what is missing when pressed. */
-  waitsForAnswers?: boolean
+  /**
+   * A condition over its answers while which its button is held, rather than saying what is missing when pressed, such
+   * as `NOT @form.valid`, or `NOT @form.dirty` for a form that sends nothing unchanged.
+   */
+  submitDisabled?: string
   /**
    * An API function the form posts its answers to as they change, once typing pauses, but a secret input's; its answer's
    * `errors`, a message by input, show under each input once it holds a value, every one once the button is pressed, and

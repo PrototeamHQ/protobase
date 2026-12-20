@@ -39,3 +39,6 @@ export const useTheme = () => {
   if (!state) throw new Error('useTheme needs a ThemeProvider above it')
   return state
 }
+
+/** The theme state, or nothing outside a ThemeProvider, such as a tree drawn on its own in a test. */
+export const useThemeIfAny = () => useContext(ThemeContext)

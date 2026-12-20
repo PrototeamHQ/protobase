@@ -6,7 +6,7 @@ import { PageActionButton } from './page-action'
 import { usePageAction } from '../page-actions'
 import { useMemo, useRef, useState } from 'react'
 import { ActionLookProvider } from '../action-look'
-import { ranLine, scopeValue, type ActionProps } from '@protobase/layout'
+import { lineOf, scopeValue, type ActionProps } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { reportError } from '../../error-reporting'
 import { ActionOutcomeProvider, useActionGroup, type ActionRan } from '../action-outcome'
@@ -44,7 +44,7 @@ export const ActionBlock = (block: BlockProps) => {
     ...(ran !== undefined && {
       // Its slots read the record around it and what the flow's calls answered
       ran: ({ answers }: ActionRan) => {
-        const line = ranLine(ran, (path) => scopeValue(answers ? { ...values, form: answers.form, data: answers.data } : values, path))
+        const line = lineOf(ran, (path) => scopeValue(answers ? { ...values, form: answers.form, data: answers.data } : values, path))
         setDone(line)
         return true
       },

@@ -1,6 +1,7 @@
 import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { countedResource, parseCondition } from './condition'
 import { isReaderPath } from './condition-reader'
+import { isStatePath } from './state-paths'
 import { resolveFieldPath } from './field-path'
 import { sampleSlots } from './filter-slots'
 import { resolveScopePath } from './scope-lookup'
@@ -92,7 +93,7 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
   // What the session says of the reader is always theirs to read
   for (const name of parsed.paths.filter((path) => !isReaderPath(path))) {
     // What a form holds is no record's: a dialog's inputs, a create page's fields and their answers; nor is the page's address
-    if (isFormPath(name) || isParamPath(name)) {
+    if (isFormPath(name) || isParamPath(name) || isStatePath(name)) {
       lookup(name, 'relations')
       continue
     }

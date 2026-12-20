@@ -47,7 +47,8 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | `title` | The dialog's title. Required. |
 | `description` | The text above what it asks, as an action's `confirm` is. |
 | `close` | The button of a last dialog that only shows something, such as **Done**; **Close** by default. |
-| `sending` | What its button reads while its calls run, such as **Saving…** or **Making…**; its own text, with a spinner, by default. |
+| `submit` | Its button's words as lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Saving…' }]` while its calls run, beside the spinner; the flow's label when none holds. Its conditions read the form's [state](/reference/state/). |
+| `submitDisabled` | A condition over the form while which its buttons are held, rather than saying what is missing when pressed, such as `NOT @form.valid`. |
 
 Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone, or the `Dialog`'s own `close` text, such as **Done**.
 
@@ -97,7 +98,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 
 - **`choices`** are `{ id, name }` objects, as `SelectInput` takes them, or texts, each its own `id` and `name`. A choice's `description` is a line under it that says what it means: a `Select` with one offers its choices as a list of cards, each its name over its line, instead of a dropdown. A `Select` with `cards` offers its choices as cards too when they hold their name alone, such as the workspaces a connection may go to. With `cards="radio"` each card shows its radio button before its name, its line under the name in the text's own size, and the chosen card is marked by its radio alone, its border, background and name as the others', such as the workspace a device joins with "Joins at once." under it. A `Select`'s choice may also hold `images`, links to pictures that show it, such as screenshots of what a start choice makes: `{ id: 'shop', name: 'Shop', images: ['/shots/shop.png', '/shots/shop-orders.png'] }`. Its card draws them under its line, stepping one by one by their arrows, each named by the choice and its place for a screen reader, and a click on one chooses the choice; on a phone the cards stack and the pictures swipe. A function's answer may hold them too. The text form leaves them out, as it draws no pictures, and the server stops at startup on `images` in a `Segmented`'s choices, which have no room for them. One slot, such as `"{{senders}}"`, holds a list from the answer and keeps it a list. A `Select`'s may also come from a function: see [Choices from a function](#choices-from-a-function).
 - **A checklist's `defaultValue`** is the ids ticked to start with, a list or one slot holding one, such as `defaultValue="{{checked}}"`; `required` refuses it with none ticked.
-- **`transform`** on an `Input`, `lowercase` or `uppercase`, changes what is typed as it is typed; **`pattern`**, a regular expression the whole answer must match, refuses it otherwise with `patternText` under it (`invalid-pattern`); and **`changed`** refuses it while it is still its starting value (`unchanged`), such as a rename that leaves the name as it was. With `waitsForAnswers`, the button is held until all hold.
+- **`transform`** on an `Input`, `lowercase` or `uppercase`, changes what is typed as it is typed; **`pattern`**, a regular expression the whole answer must match, refuses it otherwise with `patternText` under it (`invalid-pattern`); and **`changed`** refuses it while it is still its starting value (`unchanged`), such as a rename that leaves the name as it was. With `submitDisabled="NOT @form.valid"` on its form, the button is held until all hold.
 - **`placeholder`** on an `Input` is a hint in its empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws, and **`trim`** takes the spaces off both ends of what is typed, such as a host name pasted with a space.
 - **One input in each branch** of a `Show` or a `Switch`, by the same `name`, asks for one answer in other words, such as a storage pool's folder as a directory or as an NFS mount point: it keeps what was typed as the branch changes.
 - **`label={false}`** shows no label, and no lone required mark, for an input whose own content names it, such as a checklist whose boxes say what each covers; a required one left empty says only that it is required.
@@ -106,7 +107,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
 - **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
-A `Dialog` with `waitsForAnswers` holds its buttons until every input it shows is answered as these checks want, rather than saying what is missing when pressed, such as **Approve** until each box of a sign-off `Checklist` with `all` is ticked; a page's `Form` takes it too.
+A `Dialog` with `submitDisabled="NOT @form.valid"` holds its buttons until every input it shows is answered as these checks want, rather than saying what is missing when pressed, such as **Approve** until each box of a sign-off `Checklist` with `all` is ticked; a page's `Form` and an `Action`'s dialog take it too. `@form.valid`, `@form.filled` and the form's other [state](/reference/state/) read the form as it is now.
 
 Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`), number (`invalid-number`) or day of the calendar as `YYYY-MM-DD` (`invalid-date`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a time of day or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm`, `Checklist`, `RecordInput` and `ItemsInput` are implemented.</gap>
 
@@ -119,18 +120,24 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
-`typedHelp` is the help an `Input` shows once it holds a value, in place of `help`, filled as it is typed: what a name becomes, which a `FunctionData` beside it works out from `{{@form.name}}`:
+An input's `help` may be lines, `[{ when, text }, …]`, of which it shows the first whose `when` holds, filled as it is typed, such as what a name becomes once it holds one, which a `FunctionData` beside it works out from `{{@form.name}}`:
 
 ```tsx
 <FunctionData name="slug" function="app-slug" query={{ name: '{{@form.name}}' }} />
-<Input name="name" label="Name" help="Letters, digits, spaces." typedHelp="Its address: {{@data.slug.slug}}" />
+<Input name="name" label="Name" help={[{ when: "@form.name:* AND @form.name != ''", text: 'Its address: {{@data.slug.slug}}' }, { text: 'Letters, digits, spaces.' }]} />
 ```
 
-`held` greys an `Input` while a condition over the form's answers holds: it shows and sends another value, its `{{…}}` filled where it draws, with its own help, and what was typed comes back once it stops holding. While "Add yourself" is ticked, the address is the person's own:
+`disabled` greys an `Input` while a condition holds, and `value`, lines, makes it show and send another value while one of them holds, its `{{…}}` filled where it draws; what was typed comes back once none holds. While "Add yourself" is ticked, the address is the person's own:
 
 ```tsx
 <Input name="myself" type="checkbox" label="Add yourself" />
-<Input name="email" label="Email" help="Who gets the invitation." held={{ when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own console address.' }} />
+<Input
+  name="email"
+  label="Email"
+  disabled="@form.myself = true"
+  value={[{ when: '@form.myself = true', text: '{{@data.me.email}}' }]}
+  help={[{ when: '@form.myself = true', text: 'Your own console address.' }, { text: 'Who gets the invitation.' }]}
+/>
 ```
 
 The server stops at startup on a condition that is none or names what the form does not have.
@@ -157,7 +164,7 @@ A `Checklist`'s `choices` may be `{ function, query? }` too, its boxes what the 
 
 `<FunctionCall name function label body?>` is a button among the inputs that posts `body` to an API function as it is pressed, its `{{@form.<input>}}` slots filled from the form then, all its inputs by name without one. It is one of the places a [secret](#secrets) goes, such as a password that opens a session with another service. The answer is `@data.<name>` for what follows it, and its children draw in it once it answered, as a [function read](#function-reads)'s do, such as the choices the session lists; a `422` answer's `errors` show under the inputs they name. Pressing it again asks again. It sits in a dialog or a page's [`Form`](/reference/blocks/#forms-on-a-page), and the server checks the function at startup; a reader who may not call it does not get it. Its text form is its label over its children.
 
-It waits for the inputs it `needs`, such as `needs={['address']}`, its button held until each holds a value; it takes those it `clears` back to their `defaultValue`, empty without one, once it answered, such as a password the session it opened no longer needs; and the form forgets its answer, with the children drawn in it, when one of the inputs it `resetOn` changes, such as another host for a session with the first, a clear included and whether or not the call shows then. Each names an input of its form. A `<Confirm name label>` among its children is a button whose press is its answer, `true`, which then shows no more, such as **This is the host's key** once the person has compared the key it read; `<Show when="@form.key_ok">` shows what comes next, and a later read's `clears` empties it again. A page form with `waitsForAnswers` holds its own button until every input it shows is answered as its checks want. With `again={{ label, clears? }}`, once it answered its button gives way to one of that label that starts over, such as **Connect to another host**: it forgets the answer, with what its children drew, and takes the inputs it `clears` back to their defaults, which counts as their change for other calls' `resetOn` and for answers kept in the address. Inputs put under `<Show when="isNull(@data.<name>)">` hide while it holds an answer and show again then.
+It waits for the inputs it `needs`, such as `needs={['address']}`, its button held until each holds a value; it takes those it `clears` back to their `defaultValue`, empty without one, once it answered, such as a password the session it opened no longer needs; and the form forgets its answer, with the children drawn in it, when one of the inputs it `resetOn` changes, such as another host for a session with the first, a clear included and whether or not the call shows then. Each names an input of its form. A `<Confirm name label>` among its children is a button whose press is its answer, `true`, which then shows no more, such as **This is the host's key** once the person has compared the key it read; `<Show when="@form.key_ok">` shows what comes next, and a later read's `clears` empties it again. A page form with `submitDisabled="NOT @form.valid"` holds its own button until every input it shows is answered as its checks want. With `again={{ label, clears? }}`, once it answered its button gives way to one of that label that starts over, such as **Connect to another host**: it forgets the answer, with what its children drew, and takes the inputs it `clears` back to their defaults, which counts as their change for other calls' `resetOn` and for answers kept in the address. Inputs put under `<Show when="isNull(@data.<name>)">` hide while it holds an answer and show again then.
 
 ```tsx
 <Form submit="Import" create="vm_imports" each="vms" body={{ source_vm: '{{@form.vms}}', session: '{{@data.session.id}}' }}>

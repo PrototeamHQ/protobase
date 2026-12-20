@@ -5,6 +5,7 @@ import { flowBody } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from '../pages/action-outcome'
+import { useReportRun } from '../state/action-runs'
 import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
 import { useReloadPage } from '../dialogs/reload-page'
 import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
@@ -37,8 +38,12 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const reloadPage = useReloadPage()
   const stepUp = useStepUp()
   const [running, setRunningState] = useState(false)
-  // A run's start and end, which an `ActionGroup` around the button hears too
+  // How its runs go, which `@action.<name>` reads
+  const report = useReportRun()
+  // A run's start and end, which an `ActionGroup` around the button hears too, and the page's `@action.<name>.running`
   const setRunning = (on: boolean) => {
+    if (on) report.started(action.name)
+    else report.stopped(action.name)
     setRunningState(on)
     outcome.busy(on)
   }
@@ -70,6 +75,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   // After the last calls: the page reads again what they may have changed, then the flow goes where its go step says,
   // or says it is done when something ran
   const end = (answers: FlowAnswers) => {
+    report.ran(action.name, answers.data)
     // A flow that ends by loading the page in full has nothing left to read again nor to say
     if (action.reload) return reloadPage()
     if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
@@ -80,7 +86,12 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
 
   // Someone who closed the step-up chose not to go on; nothing failed
   // An `Action` block that shows its own failure takes it
-  const fail = (error: unknown) => (error instanceof StepUpDeclined || error instanceof FlowEnded || outcome.failed(error) ? undefined : toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
+  const fail = (error: unknown) => {
+    if (error instanceof StepUpDeclined) return
+    report.failed(action.name, error)
+    if (error instanceof FlowEnded || outcome.failed(error)) return
+    toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
+  }
 
   // The calls before its first dialog, with none open around them, ask the person to confirm it's them over the page when the server wants it
   const run = async () => {
@@ -91,7 +102,13 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
 
   /** Runs a dialog's calls with what was answered; after the last dialog's, ends the flow. A failure it throws keeps the dialog open. */
   const submit = async (calls: CallStep[], answers: FlowAnswers, last: boolean) => {
-    const reached = await call(calls, answers)
+    report.started(action.name)
+    const reached = await call(calls, answers).catch((error: unknown) => {
+      if (error instanceof StepUpDeclined) report.stopped(action.name)
+      else report.failed(action.name, error)
+      throw error
+    })
+    if (!last) report.stopped(action.name)
     if (last) end(reached)
     return reached
   }

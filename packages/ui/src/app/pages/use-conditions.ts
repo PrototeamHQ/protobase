@@ -1,7 +1,8 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { usePageParamValues } from './page-params'
-import { countedResource, evaluateCondition, isFormPath, isParamPath, isReaderPath, parseCondition, readerConditionValues, scopeValue } from '@protobase/layout'
+import { countedResource, evaluateCondition, isFormPath, isParamPath, isReaderPath, isStatePath, parseCondition, readerConditionValues, scopeValue } from '@protobase/layout'
+import { useStateValues } from '../state/use-state-values'
 import { useClient } from '../../data/api-provider'
 import { useFormScope } from '../dialogs/flow-form'
 import { useAdminMeta } from '../meta-gate'
@@ -28,7 +29,9 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   const formScope = useFormScope()
   const isField = (name: string) => stack.some((frame) => ('item' in frame ? typeof frame.item === 'object' && frame.item !== null && Object.hasOwn(frame.item, name) : Object.hasOwn(frame.model.fields, name)))
   const params = usePageParamValues()
-  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path) && !isParamPath(path)) : [])))]
+  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path) && !isParamPath(path) && !isStatePath(path)) : [])))]
+  // The state the conditions name, such as `@form.valid` or `@action.merge.running`, which draws them again as it changes
+  const state = useStateValues(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter(isStatePath) : [])))
   const readerValues = readerConditionValues(reader)
   const counted = new Map(paths.flatMap((path) => {
     const resource = countedResource(path, isField)
@@ -46,10 +49,11 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   return parsed.map((condition) => {
     if (!condition.ok) return false
     const values: Record<string, unknown> = { ...readerValues }
-    for (const path of condition.paths.filter(isFormPath)) values[path] = scopeValue({ stack: [], ...formScope }, path)
+    for (const path of condition.paths.filter(isFormPath)) values[path] = scopeValue({ stack: [], ...formScope, state }, path)
+    for (const path of condition.paths.filter((path) => isStatePath(path) && !isFormPath(path))) values[path] = state(path)
     // The page's address, as its SelectInputs set it or its Page reads it
     for (const path of condition.paths.filter(isParamPath)) values[path] = scopeValue({ stack: [], params }, path)
-    for (const path of condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path) && !isParamPath(path))) {
+    for (const path of condition.paths.filter((path) => !isReaderPath(path) && !isFormPath(path) && !isParamPath(path) && !isStatePath(path))) {
       const resource = counted.get(path)
       if (resource === undefined) {
         const index = fieldPaths.indexOf(path)
