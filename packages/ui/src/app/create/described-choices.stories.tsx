@@ -67,8 +67,21 @@ const newLab = page(
   }),
 )
 
+// Which workspace a lab goes to: choices of their name alone, as cards
+const pickWorkspace = page(
+  'pick-workspace',
+  Page({
+    title: 'Pick a workspace',
+    children: Form({
+      submit: 'Connect',
+      call: 'connect_workspace',
+      children: Select({ name: 'workspace', label: 'Workspace', required: true, cards: true, defaultValue: 'lab', choices: [{ id: 'lab', name: "Ana's lab" }, { id: 'school', name: 'School' }] }),
+    }),
+  }),
+)
+
 const Lab = ({ start }: { start: string }) => {
-  const [api] = useState(() => fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], pages: [addPool.toModel(), newLab.toModel()], rows: { machines: [] } }))
+  const [api] = useState(() => fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], pages: [addPool.toModel(), newLab.toModel(), pickWorkspace.toModel()], rows: { machines: [] } }))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl={start} workspace="Ana's lab" />
@@ -129,3 +142,19 @@ export const PicturedChecks: StoryObj = {
 }
 
 export const PicturedOnAPhone: StoryObj = { ...PicturedChecks, name: 'Choices with screenshots on a phone', tags: ['play', 'phone'] }
+
+export const NameOnly: StoryObj = { name: 'Choices of their name alone, as cards', render: () => <Lab start="/pick-workspace" /> }
+
+/** A select told to draw cards does so for choices of their name alone, starting on its default. */
+export const NameOnlyChecks: StoryObj = {
+  ...NameOnly,
+  name: 'Choices of their name alone, as cards (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('radio', { name: "Ana's lab" })).toBeChecked()
+    expect(canvas.queryByRole('combobox', { name: 'Workspace' })).toBeNull()
+    await userEvent.click(canvas.getByRole('radio', { name: 'School' }))
+    expect(canvas.getByRole('radio', { name: 'School' })).toBeChecked()
+  },
+}
