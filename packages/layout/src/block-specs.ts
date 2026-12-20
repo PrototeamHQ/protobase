@@ -48,7 +48,7 @@ const specs: Record<string, BlockSpec> = {
   // Without `resource`, it draws the list around it and reads nothing; its children draw the row `select` chose
   Table: { children: true, reads, props: { ...data, resource: optional('text'), ...heading, columns: optional('tableColumns'), button: optional('rowButton'), bulk: optional('boolean'), limit: optional('integer'), display: optional('text'), empty: optional('shown'), span: optional('span'), select: optional('text'), parent: optional('text'), parentKey: optional('text') } },
   SelectInput: { children: false, props: { source: required('text'), choices: optional('choices'), label: optional('shown'), defaultValue: optional('scalar') } },
-  CardRow: { children: true, props: { ...data, ...heading, layout: optional('cardRowLayout'), limit: optional('integer'), empty: optional('shown'), span: optional('span') }, reads },
+  CardRow: { children: true, props: { ...data, ...heading, layout: optional('cardRowLayout'), rules: optional('boolean'), limit: optional('integer'), empty: optional('shown'), span: optional('span') }, reads },
   RecordRow: { children: false, props: { ...data, ...heading, limit: optional('integer'), display: optional('text'), minWidth: optional('cardMinWidth'), gap: optional('cardGap'), empty: optional('shown'), span: optional('span') }, reads },
   RecordCards: {
     children: false,

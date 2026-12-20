@@ -94,7 +94,16 @@ export type TableProps = Omit<DataProps, 'resource'> &
   }
 /** How a `CardRow` draws its records: `row`, small cards side by side, or `list`, one under another as a plain list. */
 export type CardRowLayout = 'row' | 'list'
-export type CardRowProps = DataProps & Heading & { layout?: CardRowLayout; limit?: number; empty?: string; span?: GridSpan; children?: LayoutChildren }
+export type CardRowProps = DataProps &
+  Heading & {
+    layout?: CardRowLayout
+    /** With `layout="list"`, `false` parts its lines by space alone, with no rule between them, for lines that read as one group. */
+    rules?: boolean
+    limit?: number
+    empty?: string
+    span?: GridSpan
+    children?: LayoutChildren
+  }
 /**
  * What a filter finds, as the resource's list draws it: the filter's chips, how many records match, and the records as
  * the cards of `display` in one row that scrolls sideways, loading more as it scrolls, with "View all".
