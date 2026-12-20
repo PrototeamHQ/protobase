@@ -1,5 +1,5 @@
 import { badgeTones, isBadgeTone, type BadgeTone } from './badge-tones'
-import type { BadgeShape, BlockElementModel, FieldFormat, FieldViewModel, HelpWhen, JsonValue, RelationChoicesModel, ShowWhen } from './model'
+import type { BadgeShape, BlockElementModel, FieldChangeRule, FieldFormat, FieldViewModel, HelpWhen, JsonValue, RelationChoicesModel, ShowWhen } from './model'
 
 const hexColor = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 
@@ -53,6 +53,23 @@ export class FieldView<N extends string = string, V = unknown> {
   confirm(question: string) {
     if (question.trim() === '') throw new Error(`Field "${this.name}": .confirm() needs the question to ask`)
     return this.with({ confirm: question })
+  }
+
+  /**
+   * What a change of this choice field does, as an action of the record would, by the first rule whose `when` holds
+   * for the new value: a dialog of `confirm` and the record's `fields` that writes them with the new value, Cancel
+   * keeping the old one, then `then`'s calls and go step. A change no rule holds for is a plain one. See
+   * [Changes that ask first](docs/website/src/content/docs/reference/ui-config.mdx#changes-that-ask-first).
+   */
+  onChange(rules: FieldChangeRule[]) {
+    const problem = rules.flatMap((rule, index) => {
+      const at = `rule ${index + 1}`
+      if (typeof rule.label !== 'string' || rule.label.trim() === '') return [`${at} needs a label, the dialog's title`]
+      if (rule.fields?.includes(this.name)) return [`${at} asks for the field itself, whose new value it writes`]
+      return (rule.then ?? []).flatMap((step) => ('dialog' in step || 'switchOrganization' in step ? [`${at}: then takes calls and a go step only`] : []))
+    })[0]
+    if (problem) throw new Error(`Field "${this.name}": .onChange() ${problem}`)
+    return this.with({ onChange: structuredClone(rules) })
   }
 
   /**

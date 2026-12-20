@@ -508,6 +508,14 @@ describe('view builder', () => {
     expect(() => view<typeof article>('article').fields((r) => ({ featured: r.featured.confirm(' ') }))).toThrow('Field "featured": .confirm() needs the question to ask')
   })
 
+  it("carries a field's change rules as a hint, and refuses one without a label, asking for the field itself or with a dialog step", () => {
+    const rule = { label: 'Take it live', when: "status = 'live'", confirm: 'It shows on the site at once.', fields: ['title'], then: [{ call: 'announce', body: { id: '{{id}}' } }] }
+    expect(view<typeof article>('article').fields((r) => ({ status: r.status.onChange([rule]) })).toModel().fields).toEqual({ status: { onChange: [rule] } })
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: ' ' }]) }))).toThrow('Field "status": .onChange() rule 1 needs a label')
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: 'Go', fields: ['status'] }]) }))).toThrow('rule 1 asks for the field itself')
+    expect(() => view<typeof article>('article').fields((r) => ({ status: r.status.onChange([{ label: 'Go', then: [{ dialog: 'x' }] }]) }))).toThrow('rule 1: then takes calls and a go step only')
+  })
+
   it('carries multiline as a field hint', () => {
     const hinted = view<typeof article>('article').fields((r) => ({ title: r.title.multiline().label('Body') })).toModel()
     expect(hinted.fields).toEqual({ title: { multiline: true, label: 'Body' } })
