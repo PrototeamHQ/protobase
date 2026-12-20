@@ -40,11 +40,15 @@ export type CreatePageProps = {
   children?: LayoutChildren
 }
 
+/** How a `FieldInput` offers an enum's values or a boolean: `segmented`, side by side in one row, a boolean as Yes and No. */
+export type FieldControl = 'segmented'
+
 /**
  * One field of the record the form makes or edits, drawn by its field type's own editor, with the view's label and help
- * unless it gives its own. On a record page's blocks it shows the value, and the editor while the record is edited.
+ * unless it gives its own, or by `control` for an enum or a boolean. On a record page's blocks it shows the value, and
+ * the editor while the record is edited.
  */
-export type FieldInputProps = { source: string; label?: Shown; help?: Shown }
+export type FieldInputProps = { source: string; label?: Shown; help?: Shown; control?: FieldControl }
 
 /** A titled part of a form, its `FieldInput`s in `columns` (2, the default, beside each other on a wide screen). */
 export type SectionProps = { title: Shown; help?: Shown; columns?: 1 | 2; children?: LayoutChildren }
@@ -98,6 +102,10 @@ export const createPageOnlyTypes: ReadonlySet<string> = new Set(['CreatePage', '
 
 /** The blocks whose answer `@data.<name>` reads in a create page. */
 export const createPageDataTypes: ReadonlySet<string> = new Set(['FileInput', 'Connect', 'FunctionData'])
+
+/** Why a `FieldInput`'s `control` cannot offer a field of this type, when it cannot: only an enum's values or a boolean go side by side. */
+export const fieldControlProblem = (control: unknown, type: string | undefined) =>
+  control === undefined || type === undefined || type === 'enum' || type === 'boolean' ? undefined : `control ${String(control)} offers an enum's values or a boolean, and this field is ${type}`
 
 /** Whether `tree` is a create page's root, `CreatePage`. */
 export const isCreatePageTree = (tree: LayoutNode) => !tree.custom && tree.type === 'CreatePage'

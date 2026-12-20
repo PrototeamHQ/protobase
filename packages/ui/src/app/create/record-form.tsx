@@ -1,11 +1,12 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { FieldControl } from '@protobase/layout'
 
 // The form of the record a page makes or edits, which its blocks draw: a create page's, or a record page's while its
 // record is edited. A `FieldInput` draws one field of it, `@form.<field>` reads what a field holds, and a file's or a
 // connected site's answer is `@data.<name>`.
 
-/** What a `FieldInput` may say of its field over the view: its own label and help. */
-export type FieldShown = { label?: string; help?: string }
+/** What a `FieldInput` may say of its field over the view: its own label and help, and how it offers its values. */
+export type FieldShown = { label?: string; help?: string; control?: FieldControl }
 
 export type RecordForm = {
   /** Each field's value as `@form.<field>` reads it: what the form holds, a chosen record as its key. */
