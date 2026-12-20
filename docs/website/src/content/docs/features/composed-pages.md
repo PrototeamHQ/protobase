@@ -98,3 +98,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Every text follows state](/reference/state/#text-that-follows-state): Every text a block shows, such as a button's label or a card's title, can say one thing while an action runs and another after.
 - [Copy buttons named in full](/reference/blocks/#copybutton): A short Copy button can tell a screen reader what it copies.
 - [Copy and reveal in the app's words](/reference/blocks/#copybutton): A copy button can say Copied and a refused copy in the app's own words, keeping its screen-reader name, and a reveal its busy word, such as Revealing.
+- [Forms read out as they answer](/reference/blocks/#form): A form's answer can be read out by a screen reader as it replaces the form, and a choice of cards can be a group named by its legend.

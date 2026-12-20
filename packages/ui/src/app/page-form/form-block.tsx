@@ -1,5 +1,5 @@
 import { cn } from '../../lib/cn'
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnswerAgainProps, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import { fillAddressFrom, fillText, flowBody, valueText } from '@protobase/schema/internal'
@@ -54,8 +54,11 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * says, or shows its `Answered` part in place of the inputs, reading the answer as `@data.<answer>`, with a link to each
  * record made.
  */
+// A form whose answer a screen reader reads as it replaces the form: a polite live region around both, there before it answers
+const Announced = ({ on, children }: { on: boolean; children: ReactNode }) => (on ? <div aria-live="polite">{children}</div> : <>{children}</>)
+
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal, announce } = propsOf<FormProps>(node)
   const compact = density === 'compact'
   // The ActionGroup around it, whose one line a form with failure group says its refusals in
   const group = useActionGroup()
@@ -180,6 +183,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     } }}>
     <KeptFilesProvider value={kept.value}>
     <DensityProvider value={compact ? 'compact' : 'default'}>
+    <Announced on={announce === true}>
     <FlowFormProvider key={round} tree={node} {...(given && round === 0 && { given })} {...(typeof errorTitle === 'string' && { errorTitle })} keepRefusal={keepRefusal === true}>
       {(form) => {
         // The kept files go after the call, and a failure keeps what it answered, so sending them again calls nothing twice
@@ -310,6 +314,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
         )
       }}
     </FlowFormProvider>
+    </Announced>
     </DensityProvider>
     </KeptFilesProvider>
     </AnsweringForm.Provider>
