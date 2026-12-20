@@ -3,15 +3,18 @@
 
 const name = '[A-Za-z_][A-Za-z0-9_]*'
 const segments = `${name}(?:\\.${name})*`
-const pathSource = `@(?:root|params|form|data)(?:\\.${segments})?|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
+const pathSource = `@(?:root|params|form|data)(?:\\.${segments})?|@now\\.(?:date|time|datetime|iso)|@local\\.(?:date|time|datetime)\\.${segments}|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
 
 const wholePath = new RegExp(`^(?:${pathSource})$`)
 
 /** A `{{…}}` with anything inside but braces, so a placeholder that is no path is found and refused, not left as text. */
 const placeholder = /\{\{\s*([^{}]*?)\s*\}\}/g
 
-/** The data variables a path may start with, after `@`. */
-export type TemplateVariable = 'root' | 'params' | 'form' | 'data' | 'index' | 'first' | 'last'
+/**
+ * The data variables a path may start with, after `@`: `now` the moment it is filled and `local` a date or timestamp
+ * field of the record, each in a fixed format in the reader's time zone (see `slot-time.ts`).
+ */
+export type TemplateVariable = 'root' | 'params' | 'form' | 'data' | 'now' | 'local' | 'index' | 'first' | 'last'
 
 /**
  * A data variable the renderer supplies (`@root`, `@params`, a dialog's `@form` and `@data`, `@index`, `@first`, `@last`),
