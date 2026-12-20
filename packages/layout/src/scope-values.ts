@@ -68,7 +68,7 @@ const fillObject = (object: Record<string, LayoutValue>, lookup: PathLookup) =>
 const textProps = ['title', 'description', 'empty', 'label', 'recordKey']
 
 /** Props that are filters or conditions, where a quoted `'{{path}}'` is escaped so any text stays one value. */
-export const filterProps = ['filter', 'when', 'working', 'edgeFilter', 'animated', 'dashed', 'dotted']
+export const filterProps = ['filter', 'when', 'working', 'until', 'edgeFilter', 'animated', 'dashed', 'dotted']
 
 const fillValues = (value: LayoutValue, lookup: PathLookup): LayoutValue => {
   if (typeof value === 'string') return fillText(value, (path) => valueText(lookup(path)))

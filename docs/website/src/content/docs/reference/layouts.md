@@ -381,7 +381,7 @@ A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to t
 
 ### Reading the address without drawing it
 
-`<Page params={['app', 'login']}>` reads those query parameters of the page's address without drawing them, for a page others link to with what it is about, such as `/add-user?app=7&login=<token>`: each is `@params.<name>` in its slots, its function reads' queries, its forms' bodies, its links and its [conditions](#conditions), holding what the address gives, as it gives it, and empty without one. Nothing draws it, so a sign-in token in the address stays off the screen and out of the [text form](#text-form).
+`<Page params={['app', 'login']}>` reads those query parameters of the page's address without drawing them, for a page others link to with what it is about, such as `/add-user?app=7&login=<token>`: each is `@params.<name>` in its slots, its function reads' queries, its forms' bodies, its links and its [conditions](#conditions), holding what the address gives, as it gives it, and empty without one. Nothing draws it, so a sign-in token in the address stays off the screen and out of the [text form](#text-form). It keeps the value the page opened with once an [address notice](/reference/blocks/#address-notices) or a link takes it out of the address, until the address gives it another.
 
 ```tsx
 <Page title="Add a user" params={['app']}>

@@ -310,6 +310,8 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       break
     case 'Refresh':
       if (node.props.when !== undefined) condition(String(node.props.when))
+      if (node.props.until !== undefined) condition(String(node.props.until), 'until: ')
+      if (node.props.ranOut !== undefined && node.props.times === undefined) problems.push('"ranOut" shows once its "times" ran out; give it "times"')
       break
     case 'RelatedList':
     case 'LinkedRecords':

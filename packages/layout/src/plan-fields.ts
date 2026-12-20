@@ -34,7 +34,7 @@ export const conditionPaths = (when: string, isField: (name: string) => boolean)
   return { counts, paths: read.filter((path) => countedResource(path, isField) === undefined), stored: slots.map((slot) => slot.path) }
 }
 
-const conditionProps = ['when', 'working']
+const conditionProps = ['when', 'working', 'until']
 
 /** Adds every field `node` reads of the records around it to the reads that hold them. */
 export const readScopeFields = (node: LayoutNode, scope: Scope, rows: Rows, context: PlanContext) => {

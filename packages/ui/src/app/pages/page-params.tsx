@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { pageParamValues, type LayoutNode } from '@protobase/layout'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { declaredParams, pageParamValues, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import type { RouteTarget } from '../../primitives/route-link'
 import { useAppAddress } from '../use-app-address'
@@ -26,7 +26,10 @@ export const pageAddress = (route: Pick<PageParamsRoute, 'page' | 'tab' | 'given
 
 /** Puts a composed page's parameters around its tree: those its address `given`, and the values its `SelectInput`s hold. */
 export const PageParamsProvider = ({ page, tab, create, tree, given = noValues, children }: { page: string; tab?: string; create?: string; tree: LayoutNode; given?: Readonly<Record<string, string>>; children: ReactNode }) => {
-  const values = useMemo(() => pageParamValues(tree, given), [tree, given])
+  // What the page reads of its address without drawing it holds what it opened with, even once an address notice takes
+  // it out of the address, as the page goes on from it, until the address gives it another value
+  const [opened] = useState(() => Object.fromEntries(declaredParams(tree).flatMap((name) => (Object.hasOwn(given, name) ? [[name, given[name]!]] : []))))
+  const values = useMemo(() => pageParamValues(tree, { ...opened, ...given }), [tree, given, opened])
   const route = useMemo(() => ({ page, ...(tab && { tab }), ...(create && { create }), given, values }), [page, tab, create, given, values])
   return <PageParamsContext.Provider value={route}>{children}</PageParamsContext.Provider>
 }
