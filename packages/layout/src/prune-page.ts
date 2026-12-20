@@ -253,6 +253,9 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     // On a record page it shows its field, which the caller must read; a create page's are pruned by what they may create
     case 'FieldInput':
       return scope.root === undefined || readable(String(node.props.source)) ? node : null
+    // Records to pick only for who may read them
+    case 'RecordInput':
+      return Object.hasOwn(access.models, String(node.props.resource)) ? node : null
     // Choices a function answers only for who may call it
     case 'Select':
     case 'Checklist': {
