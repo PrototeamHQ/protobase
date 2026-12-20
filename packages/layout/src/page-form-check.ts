@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { goError } from '@protobase/schema/internal'
+import { parseCondition } from './condition'
 import { formAnswerName } from './page-form'
 import { secretReadProblems } from './form-secrets'
 import type { LayoutNode } from './node'
@@ -42,6 +43,22 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   if (oneByOne === true && each === undefined) problems.push('oneByOne makes the records of each item one after another; name the input with each')
   if (openMade === true && create === undefined) problems.push('openMade opens the records the form made; it goes with create')
   if (openMade === true && go !== undefined) problems.push('openMade and go both say where the form goes once sent; keep one')
+  // Its button's other words read its own answers, and the page's parameters
+  for (const [at, entry] of (Array.isArray(node.props.submitWhen) ? node.props.submitWhen : []).entries()) {
+    const when = (entry as { when?: unknown }).when
+    if (typeof when !== 'string') continue
+    const parsed = parseCondition(when)
+    if (!parsed.ok) {
+      problems.push(`submitWhen ${at + 1}: not a valid condition: ${parsed.message}`)
+      continue
+    }
+    for (const path of parsed.paths) {
+      const input = path.startsWith('@form.') ? path.slice('@form.'.length) : undefined
+      if (input !== undefined && own?.inputs.has(input)) continue
+      if (path.startsWith('@params.')) continue
+      problems.push(`submitWhen ${at + 1}: "${path}" is no input of the form; its button's words read @form.<input>`)
+    }
+  }
   // One that stays for the next entry neither goes anywhere nor shows what it was answered
   if (node.props.again === true) {
     const answered = node.children.some((child) => typeof child === 'object' && child !== null && !Array.isArray(child) && (child as LayoutNode).type === 'Answered')
