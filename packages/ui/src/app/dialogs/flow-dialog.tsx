@@ -183,7 +183,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             actions={
               shows ? (
                 <>
-                  <Button onClick={onCancel}>{text('close')}</Button>
+                  <Button onClick={onCancel}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
                   {buttons}
                 </>
               ) : (
