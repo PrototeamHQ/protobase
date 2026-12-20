@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type InvokeOptions } from '@protobase/client'
-import { Action, Card, FieldItems, FunctionData, RecordRepeater, Row, TextField, compileReadPlan } from '@protobase/layout'
+import { Action, Card, Dialog, FieldItems, FunctionData, Input, RecordRepeater, Row, Text, TextField, compileReadPlan, dialog, type DialogModel } from '@protobase/layout'
 import { l, type BlockElementModel } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -21,12 +21,18 @@ const tree = Card({
   children: [
     FunctionData({ name: 'env', function: 'objective-env', query: { objective: '{{@root.id}}' }, children: FieldItems({ source: 'variables', children: RecordRepeater({ children: Row({ className: 'items-center gap-3', children: [TextField({ source: 'name' }), Action({ name: 'remove_variable' })] }) }) }) }),
     Action({ name: 'restart' }),
+    Action({ name: 'delete_objective', variant: 'danger' }),
   ],
 })
+
+// A delete that asks first, its dialog titled from the record its button sits on
+const deleteDialog = dialog('delete_objective', Dialog({ title: 'Delete {{title}}?', children: [Text({ children: 'Type {{title}} to delete it.' }), Input({ name: 'typed', label: 'Title', required: true })] })).toModel()
+const dialogs: DialogModel[] = [{ ...deleteDialog, reads: compileReadPlan(deleteDialog.tree, { models: {}, item: true }).plan }]
 const blocks = l.blocks(tree as unknown as BlockElementModel, {
   actions: (a) => [
     a.flow('remove_variable', { label: 'Remove', steps: [{ call: 'remove-variable', body: { objective: '{{@root.id}}', name: '{{name}}' } }] }),
     a.flow('restart', { label: 'Restart', steps: [{ call: 'restart', body: { objective: '{{id}}' } }] }),
+    a.flow('delete_objective', { label: 'Delete objective', steps: [{ dialog: 'delete_objective' }, { call: 'delete-objective', body: { objective: '{{id}}', typed: '{{@form.typed}}' } }] }),
   ],
 })
 const planned = { ...blocks, reads: compileReadPlan(tree, { models: Object.fromEntries(objectiveResources.map((model) => [model.name, model])), root: 'objectives' }).plan }
@@ -37,7 +43,7 @@ const posts: Record<string, unknown> = {}
 
 const Objective = () => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: objectiveResources, views, rows: objectiveRows }).client
+    const base = fakeApi({ resources: objectiveResources, views, rows: objectiveRows, dialogs }).client
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name === 'objective-env') return { variables: [{ name: 'API_KEY' }, { name: 'REGION' }] }
       posts[name] = options?.body
@@ -67,5 +73,22 @@ export const Checks: StoryObj = {
     await waitFor(() => expect(posts.restart).toEqual({ objective: 1 }))
     // Only the tree places them: the rail holds the record's own actions alone
     expect(canvas.getAllByRole('button', { name: 'Restart' })).toHaveLength(1)
+  },
+}
+
+/** A block action's dialog reads the record its button sits on: its title and text name it. */
+export const DialogOnTheRecord: StoryObj = {
+  name: "A block action's dialog is titled from the record (checks)",
+  render: () => <Objective />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Delete objective' }))
+    const title = String(objectiveRows.objectives![0]!.title)
+    const asked = within(await within(document.body).findByRole('dialog', { name: `Delete ${title}?` }))
+    expect(asked.getByText(`Type ${title} to delete it.`)).toBeVisible()
+    await userEvent.type(asked.getByRole('textbox', { name: 'Title' }), title)
+    await userEvent.click(asked.getByRole('button', { name: 'Delete objective' }))
+    await waitFor(() => expect(posts['delete-objective']).toEqual({ objective: 1, typed: title }))
   },
 }
