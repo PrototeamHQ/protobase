@@ -54,6 +54,8 @@ export type InputProps = InputBase & {
    * short, as a field with `minlength` says it.
    */
   minLength?: number
+  /** With `type` `number`, the browser's own number field with its arrows, which a screen reader calls a spin button, such as a port. */
+  spin?: boolean
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
   placeholder?: string
   /** Fixed text after what is typed, inside the box, such as `.{{@data.domain.name}}` after an app's address; never sent. */

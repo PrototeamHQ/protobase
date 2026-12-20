@@ -248,7 +248,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
             // An × in its header, and focus on it as it opens where the dialog says
             {...((root.props.closeButton === true || root.props.initialFocus === 'close') && { closeButton: { focus: root.props.initialFocus === 'close' } })}
-            onClose={holdsCancel && (running || pressing !== undefined) ? () => undefined : onCancel}
+            // Esc and a press outside still close it, as the person may leave while it saves; only Cancel is held
+            onClose={onCancel}
             actions={
               stayed ? (
                 <Button onClick={onDone}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>

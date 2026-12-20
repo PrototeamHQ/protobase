@@ -31,7 +31,8 @@ export const ActionGroupBlock = ({ node, children, className }: BlockProps) => {
   }, [])
   const busy = useCallback((on: boolean) => setRunning((count) => Math.max(0, count + (on ? 1 : -1))), [])
   const group = useMemo(() => ({ failed, ran, busy }), [failed, ran, busy])
-  const held = running > 0 || (hold === 'answered' && answered)
+  // `none` holds no button, so one that stays pressable while it runs, such as Try again, keeps its focus
+  const held = hold !== 'none' && (running > 0 || (hold === 'answered' && answered))
   const shown = said && (
     <p role={said.failed ? 'alert' : 'status'} className={lineClassName ?? cn('text-sm', said.failed ? 'text-danger-text' : 'text-muted-foreground')}>
       {said.line}

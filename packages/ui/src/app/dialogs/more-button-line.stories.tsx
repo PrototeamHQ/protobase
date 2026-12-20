@@ -93,7 +93,7 @@ const strict = page(
   },
 ).toModel()
 
-const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, initialFocus: 'close', children: [Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
+const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, initialFocus: 'close', children: [Input({ name: 'port', label: 'Port', type: 'number', spin: true, defaultValue: 587 }), Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
 const strictDialogs: DialogModel[] = [{ name: 'strict_mail', tree: strictTree, reads: compileReadPlan(strictTree as LayoutNode, { models: {} }).plan }]
 
 let delivered = false
@@ -127,6 +127,8 @@ export const RefusedByItsAnswer: StoryObj = {
     const password = body.getByLabelText('Password')
     expect(password).toHaveAttribute('type', 'password')
     expect(password).toHaveAttribute('autocomplete', 'new-password')
+    // The port is the browser's own number field, a spin button
+    expect(body.getByRole('spinbutton', { name: 'Port' })).toHaveValue(587)
     await userEvent.type(password, 'hunter2hunter2')
     await userEvent.click(body.getByRole('button', { name: 'Send test email' }))
     await waitFor(() => expect(body.getByText('The relay refused the sender address.')).toBeVisible())
@@ -138,7 +140,9 @@ export const RefusedByItsAnswer: StoryObj = {
     expect(body.getByRole('button', { name: 'Cancel' })).toBeEnabled()
     await userEvent.click(body.getByRole('button', { name: 'Set mail server' }))
     await waitFor(() => expect(body.getByRole('button', { name: 'Cancel' })).toBeDisabled())
-    saved()
+    // Esc still closes it while it saves, as Cancel alone is held
+    await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Set mail server' })).toBeNull())
+    saved()
   },
 }

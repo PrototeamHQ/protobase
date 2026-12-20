@@ -64,7 +64,7 @@ const controls = {
  * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
  */
 export const InputBlock = ({ node, className }: BlockProps) => {
-  const { pattern, patternText, changed, minLength } = propsOf<InputProps>(node)
+  const { pattern, patternText, changed, minLength, spin } = propsOf<InputProps>(node)
   // What the browser says of an answer too short for `minLength`, in its own words, as it says them
   const [tooShort, setTooShort] = useState<string>()
   const heard = (box: HTMLInputElement | HTMLTextAreaElement) => minLength !== undefined && setTooShort(box.validity.tooShort ? box.validationMessage : undefined)
@@ -142,7 +142,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
             typed(event.target.value)
           }} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
         ) : (
-          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
+          <Input {...(type === 'number' && spin === true ? { type: 'number' } : controls[type])} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
               heard(event.target)
               typed(event.target.value)
             }} />
