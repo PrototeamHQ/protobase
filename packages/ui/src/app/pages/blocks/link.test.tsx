@@ -6,6 +6,8 @@ import { InResource, ResourceOriginContext } from '../in-resource'
 import { ToastProvider } from '../../../toasts/toast-provider'
 import { PageParamsProvider } from '../page-params'
 import { RenderNode } from '../render-node'
+import { MetaContext } from '../../../data/meta-context'
+import type { MetaData } from '../../../data/meta-data'
 
 const node = (type: string, props: LayoutNode['props'] = {}, children: LayoutChild[] = []): LayoutNode => ({ type, props, children })
 const html = (element: LayoutNode) => renderToStaticMarkup(<RenderNode node={element} />)
@@ -41,6 +43,25 @@ describe('LinkBlock', () => {
       </Router>,
     )
     expect(markup).toBe('<p title="The last 30d">Claims</p>')
+  })
+
+  it('loads a path the server serves outside the app in this tab, and opens a web address in a new one', () => {
+    expect(html(node('Link', { href: '/start' }, ['Finish signing up']))).toBe(`<a href="/start" ${look}>Finish signing up</a>`)
+    expect(html(node('Link', { href: 'https://example.com' }, ['Site']))).toBe(`<a href="https://example.com" ${look} target="_blank" rel="noreferrer">Site</a>`)
+  })
+
+  it("shows as text an href a record filled with a scheme that could run code, or that the app does not declare", () => {
+    expect(html(node('Link', { href: 'javascript:alert(1)' }, ['Open']))).toBe('<span>Open</span>')
+    expect(html(node('Link', { href: 'cursor://install' }, ['Cursor']))).toBe('<span>Cursor</span>')
+  })
+
+  it('opens a scheme the app declares', () => {
+    const markup = renderToStaticMarkup(
+      <MetaContext.Provider value={{ linkSchemes: ['cursor'] } as unknown as MetaData}>
+        <RenderNode node={node('Link', { href: 'cursor://install' }, ['Cursor'])} />
+      </MetaContext.Provider>,
+    )
+    expect(markup).toBe(`<a href="cursor://install" ${look}>Cursor</a>`)
   })
 
   it('runs inline in the one paragraph of a Text', () => {
