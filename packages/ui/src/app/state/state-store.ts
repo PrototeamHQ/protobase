@@ -1,7 +1,7 @@
 /**
  * State a block tree reads, held outside React: `get` reads one path of it, such as `valid` of `@form.valid`, and
- * `subscribe` hears each change. A reader picks the paths it wants and draws again only when one of those changes, as
- * a nanostores map read by its keys does (see `use-state-values.ts`).
+ * `subscribe` hears each change. A reader picks the paths it wants and draws again only when one of those changes
+ * (see `use-state-values.ts`).
  */
 export type StateStore = { subscribe: (listener: () => void) => () => void; get: (names: readonly string[]) => unknown }
 

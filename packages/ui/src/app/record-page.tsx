@@ -92,8 +92,19 @@ import { ComposerSection, RecordLines } from './record-sections'
 import { FileViewerPage, viewedField } from './file-viewers/file-viewer-page'
 import { DocumentPage } from './file-viewers/document-page'
 import { viewedDocument } from './file-viewers/viewed-document'
+import { PageStateStores } from './state/page-state'
 
-export const RecordPage = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
+/**
+ * A record's page. The state its blocks read, `@action`, `@read` and `@dialog`, is held around the whole page, so the
+ * actions of its rail and the dialogs they open report there too.
+ */
+export const RecordPage = (props: { resource: string; recordKey: string }) => (
+  <PageStateStores>
+    <RecordPageContent {...props} />
+  </PageStateStores>
+)
+
+const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
   const { resources, views, documents } = useAdminMeta()
   const { address } = useAppAddress()
   const ui = useProjectUi()

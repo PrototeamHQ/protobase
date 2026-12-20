@@ -89,7 +89,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Choices the page holds alone](/reference/layouts/#page-parameters): A page's select can change what the page shows without writing its choice into the address.
 - [Pages in their address's organization](/reference/blocks/#page): A page opened from a link that names an organization, such as an app's Upgrade link, works in it at once, or says it is not one of the person's.
 - [Rows as a table](/reference/blocks/#datatable-and-datacolumn): A function's rows, or any list on a page, can be drawn as a real table, with each row's own actions.
-- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and each block draws again only when a value it names changes.
+- [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and a change of that state draws again only the blocks that name it.
 - [Reads that show nothing first](/reference/dialogs/#function-reads): A function read can draw nothing while it first reads, and other blocks wait on it with `NOT @read.<name>.loading`.
 - [Boxes marked current, read as one line](/reference/blocks/#box-row-column-and-text): A tile can be marked as the current one, and a drawing of several texts read out as one sentence.
 - [More of the app's state in blocks](/reference/state/): Conditions compare two paths of the scope, read whether a secret holds text, a read's refusal, a reveal and a dialog button's run, and an action's disable rules read the scope.
