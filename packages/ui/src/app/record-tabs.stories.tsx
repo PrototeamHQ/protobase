@@ -134,6 +134,38 @@ export const ConditionFails: StoryObj = {
   },
 }
 
+const underlinedViews = namedViews.map((view) => (view.resource === 'objectives' ? { ...view, tabStrip: 'underline' as const } : view))
+
+const UnderlinedTabs = () => {
+  const [api] = useState(() => {
+    window.history.replaceState(null, '', '/objectives/1')
+    return fakeApi({ resources: objectiveResources, views: underlinedViews, rows: objectiveRows })
+  })
+  return (
+    <div className="h-screen">
+      <App client={api.client} auth={session} />
+    </div>
+  )
+}
+
+/** A view that draws its tabs underlined: words over a rule, the shown one underlined, each still a link. */
+export const Underlined: StoryObj = {
+  name: 'Tabs drawn underlined (checks)',
+  render: () => <UnderlinedTabs />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const first = await canvas.findByRole('link', { name: 'Objective' })
+    expect(first).toHaveAttribute('aria-current', 'page')
+    expect(first.className).toMatch(/border-b-2/)
+    expect(first.className).toMatch(/border-foreground/)
+    await userEvent.click(canvas.getByRole('link', { name: 'Parts' }))
+    await waitFor(() => expect(canvas.getByRole('link', { name: 'Parts' })).toHaveAttribute('aria-current', 'page'))
+  },
+}
+
+export const UnderlinedOnAPhone: StoryObj = { ...Underlined, name: 'Tabs drawn underlined on a phone', tags: ['play', 'phone'] }
+
 /** An address naming a tab the record no longer has says so over the first tab, which it shows. */
 export const TabGone: StoryObj = {
   name: 'A tab the address names that is gone says so (checks)',

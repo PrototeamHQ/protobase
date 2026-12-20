@@ -745,6 +745,8 @@ describe('view builder', () => {
     expect(model).toMatchObject({ recordMode: 'read', helpWhen: 'editing', fields: { title: { help: 'Shown in lists', helpWhen: 'always' }, price: { help: 'Without VAT' } } })
     expect(model.layout).toEqual([{ kind: 'section', title: 'Content', fields: ['title'], help: 'Main fields', helpWhen: 'always' }])
     expect(view<typeof article>('article').recordMode('locked').toModel().recordMode).toBe('locked')
+    expect(view<typeof article>('article').tabStrip('underline').toModel().tabStrip).toBe('underline')
+    expect(() => view<typeof article>('article').tabStrip('boxes' as 'pills')).toThrow('.tabStrip() takes pills or underline, not boxes')
   })
 
   it('offers Import on the list page unless turned off', () => {

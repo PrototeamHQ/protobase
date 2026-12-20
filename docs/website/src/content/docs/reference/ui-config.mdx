@@ -1162,6 +1162,8 @@ view<typeof apps>('apps').layout((r) => [
 
 With `param`, `gone` is what the page says over the first tab when the address names a value no tab shows, such as a branch since deleted or one whose `when` fails: `{ param: 'branch', value: 'development', gone: '{{value}} is gone.' }` says `feature-x is gone.` at `?branch=feature-x`, and shows the first tab under it. Without `gone`, such an address opens the first tab and says nothing.
 
+`.tabStrip('underline')` on the view draws its tabs as words over a rule, the shown one underlined, as a composed page's [`Tabs`](/reference/blocks/#tabs-and-tab) are, in place of the default `pills`, side by side in a box. On a phone the strip scrolls sideways either way.
+
 <StoryFrame id="record-page-tabs--reading" title="A record page with tabs" height={520} />
 
 ### Key facts
