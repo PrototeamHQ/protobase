@@ -548,6 +548,10 @@ A secret of the record around it behind a button, such as an app's API key or se
 | `label` | The button's text; by default "Show" and the field's label. |
 | `masked` | What it shows before the press, its `{{…}}` filled from the record, such as `{{key_prefix}}••••`, in place of a row of dots; `""` shows the button alone. |
 | `busy` | Its button's text while it asks the server, such as `Revealing`, beside the spinner. |
+| `stepUp` | The app's words for the confirmation it asks for, `{ title?, why?, words? }`, `words` as a [`StepUp`](#stepup)'s. |
+| `copy` | The shown secret's Copy button in the app's words, `{ label?, copied?, refused? }`, such as `{ label: 'Copy', copied: 'Copied', refused: 'Select it to copy' }`, in place of Protobase's Copy and Hide of the field's label. |
+| `hide` | Its Hide button's text, such as `Hide`. |
+| `failure` | `line`: a refusal shows as the server's words alone, in red. |
 
 Its children show with the secret, between it and **Hide**, such as a hint on where it goes. Once it shows, the page reads again, its function reads too, so a line of when it was last revealed reads the reveal just audited; `@reveal.<name>.shown` follows it in the page's [state](/reference/state/).
 
@@ -582,7 +586,7 @@ What it holds, usable only once the person confirmed it's them in the last `minu
 | `title`, `why` | Its confirmation's own words in place of **Confirm it's you** and the line under it, `{minutes}` being how recent it must be. |
 | `confirmed` | The line once confirmed, in place of how long it holds, `{minutes}` its minutes. |
 | `place` | `after` asks under what it holds, such as below a Password section, in place of above it. |
-| `words` | The app's own words for what it asks with, each in place of Protobase's: `usePasskey`, `authenticatorCode`, `emailCode`, `emailNewCode`, `codeSent` (`{minutes}` how long the code works), `emailedCode`, `confirm`, and what it says when a passkey or a code does not work, `passkeyRefused` and `codeRefused`, such as `{ usePasskey: 'Use your passkey', emailNewCode: 'Send another', passkeyRefused: 'That passkey did not work.' }`. Startup stops on another name. |
+| `words` | The app's own words for what it asks with, each in place of Protobase's: `usePasskey`, `authenticatorCode`, `emailCode`, `emailNewCode`, `codeSent` (`{minutes}` how long the code works), `emailedCode`, `confirm`, `emailing` (the email buttons' text while they send), and what it says when a passkey or a code does not work, `passkeyRefused` and `codeRefused`, or an authenticator's and an emailed code apart, `authenticatorRefused` and `emailedRefused`, such as `{ usePasskey: 'Use your passkey', emailNewCode: 'Send another', passkeyRefused: 'That passkey did not work.' }`. Startup stops on another name. |
 
 A `StepUp` that holds nothing asks where it stands and blocks nothing: what follows it stays usable, and the server refuses what needs a recent strong sign-in without one.
 
@@ -1397,6 +1401,7 @@ A form on any page, such as an invitation, an import or a sign-in to another ser
 | `go` | Where the person goes once it is sent: an address or an `https:` or `mailto:` URL, its slots reading the answer, in a new tab with `newTab`. |
 | `goWhen` | A condition over what the call answered, such as `@data.answer.plan_ok = true`, while which it goes to `go`; otherwise it stays and shows its `Answered` part, such as an app made whose payment was declined. |
 | `validate` | An [API function](/guides/api-functions/) the form posts its answers to as they change, once typing pauses, a secret input's left out. Its answer's `errors`, `{ name: 'Use letters, digits, ., _ and -' }` or a list of `{ field, message }`, show under each input once it holds a value, and every one once the button is pressed; the button is held while there are any. A caller who may not call the function gets the form without it. |
+| `validateEmpty` | With `validate`, shows its problems at once, an empty input's too, such as "Give the repository a name" before anything is typed. |
 | `madeWith` | With `create`, a relation field of the records made whose record each link names too, such as an operation's host: "Add storage pool on rack-1", each a link to its own page. |
 | `clearHidden` | Sends only the inputs that show when it is sent: an input a `Show` hides is left out, rather than sent with what it held when it was hidden, such as an NFS server typed before a local directory was picked. |
 | `again` | Once sent, empties its inputs and stays for the next entry, and the page reads again, so what it sent shows at once, such as a list of a record's variables that a NAME, value and **Add variable** under it add to. It takes no `go`, `openMade` or `Answered`. |

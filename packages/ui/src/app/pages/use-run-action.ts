@@ -118,6 +118,23 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return false
   }
 
+  // While a call asks the person to confirm it's them, its button gives way to the ask: it neither runs nor holds
+  const askingWay = (action: ActionModel) => ({
+    ...(action.stepUp && { wording: action.stepUp }),
+    pause: {
+      stop: () => {
+        setRunning(undefined)
+        outcome.busy(false)
+        report.ended(action.name)
+      },
+      resume: () => {
+        setRunning(action.name)
+        outcome.busy(true)
+        report.started(action.name)
+      },
+    },
+  })
+
   const flowScope = (on: LayoutRecord | undefined, answers: FlowAnswers) => ({ stack: [], ...(on && { root: on.record }), form: answers.form, data: answers.data })
 
   // Posts each call of a flow in turn, its body filled from the record, the dialogs' answers and the named calls' answers
@@ -135,7 +152,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
       }
       const send = () => handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
       // A call that says how the flow ends when it fails ends it so, in the app's words
-      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, (path) => scopeValue(scope, path), error)))
+      const answer = await (outside ? withStepUp(stepUp, action.label, send, askingWay(action)) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, (path) => scopeValue(scope, path), error)))
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached

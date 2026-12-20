@@ -1704,6 +1704,8 @@ export type DialogButton = {
   refused?: string | DialogButtonLine[]
   /** Its text while its calls run, such as "Sending…", beside the spinner. */
   sending?: string
+  /** `false` sends without checking the inputs first, such as a test email sent before the sender is right. */
+  checks?: false
   /** `line`: a refusal that names no input shows as a red line under the inputs, the server's words alone, until an answer changes. */
   failure?: 'line'
   /** `start`: it sits at the dialog's start, before Cancel, rather than beside the dialog's own button. */
@@ -1829,6 +1831,11 @@ export type ActionModel = {
   mailbox?: boolean
   /** A flow that ends without the done toast (`quiet: true`), such as a rename whose dialog closes as the page reads again. */
   quiet?: boolean
+  /**
+   * The app's words for the confirmation a call of the flow with no dialog around it asks for, when the server wants a
+   * recent strong sign-in: its `title`, `why`, and `words` as a `StepUp`'s, such as `{ codeSent: 'We emailed you a code.' }`.
+   */
+  stepUp?: StepUpWording
   /**
    * A flow that ends by loading the page in full once its last call answered (`reload: true`), as a page whose own code
    * keeps what the call changed must, in place of reading the page again; it takes no go step.
@@ -2853,3 +2860,6 @@ export type OrderByItem = {
   /** Where it stands in the order text. */
   span: Span
 }
+
+/** The app's words for a step-up confirmation, each in place of Protobase's: its title, why it asks, and its other words by name. */
+export type StepUpWording = { title?: string; why?: string; words?: Readonly<Record<string, string>> }

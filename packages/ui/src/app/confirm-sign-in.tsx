@@ -33,7 +33,7 @@ export type ConfirmSignInProps = {
  */
 export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {} }: ConfirmSignInProps) => {
   // The app's word where it gives one, `{minutes}` filled in, else Protobase's
-  const say = (key: Exclude<keyof StepUpWords, 'passkeyRefused' | 'codeRefused'>, values?: { minutes: number }) => words[key]?.replaceAll('{minutes}', String(values?.minutes ?? '')) ?? text(key, values)
+  const say = (key: Exclude<keyof StepUpWords, 'passkeyRefused' | 'codeRefused' | 'authenticatorRefused' | 'emailedRefused' | 'emailing'>, values?: { minutes: number }) => words[key]?.replaceAll('{minutes}', String(values?.minutes ?? '')) ?? text(key, values)
   const auth = useOptionalAuth()
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -66,7 +66,9 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   })
   const error = passkey.error ?? authenticator.error ?? passwordCheck.error ?? sendCode.error ?? emailCode.error ?? methods.error
   // A passkey or a code that did not work, in the app's words when it gives them
-  const refusal = passkey.error ? words.passkeyRefused : authenticator.error || emailCode.error ? words.codeRefused : undefined
+  const refusal = passkey.error ? words.passkeyRefused : authenticator.error ? (words.authenticatorRefused ?? words.codeRefused) : emailCode.error ? (words.emailedRefused ?? words.codeRefused) : undefined
+  // The email buttons' text while they send, in the app's words when it gives them
+  const emailing = words.emailing === undefined ? {} : { busyLabel: words.emailing }
 
   return (
     <section aria-label={title ?? text('confirmTitle')} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
@@ -112,7 +114,7 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
         </form>
       )}
       {byEmail && !sent && (
-        <Button variant="primary" size="sm" className="self-start" loading={sendCode.isPending} onClick={() => sendCode.mutate()}>
+        <Button variant="primary" size="sm" className="self-start" loading={sendCode.isPending} {...emailing} onClick={() => sendCode.mutate()}>
           {say('emailCode')}
         </Button>
       )}
@@ -133,7 +135,7 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
             <Button type="submit" size="sm" loading={emailCode.isPending}>
               {say('confirm')}
             </Button>
-            <Button size="sm" variant="ghost" loading={sendCode.isPending} onClick={() => sendCode.mutate()}>
+            <Button size="sm" variant="ghost" loading={sendCode.isPending} {...emailing} onClick={() => sendCode.mutate()}>
               {say('emailNewCode')}
             </Button>
           </div>

@@ -80,6 +80,7 @@ const strict = page(
             buttons: [
               {
                 label: 'Send test email',
+                checks: false,
                 calls: [{ call: 'test-mail', name: 'test' }],
                 ran: [{ text: 'The test email is on its way.' }],
                 refused: [{ when: '@data.test.delivered = false', text: '{{@data.test.error}}' }],
@@ -93,7 +94,7 @@ const strict = page(
   },
 ).toModel()
 
-const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, initialFocus: 'close', children: [Input({ name: 'port', label: 'Port', type: 'number', spin: true, defaultValue: 587 }), Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
+const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, initialFocus: 'close', children: [Input({ name: 'sender', label: 'Sender', type: 'email', required: true, browserChecks: true }), Input({ name: 'port', label: 'Port', type: 'number', spin: true, defaultValue: 587 }), Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
 const strictDialogs: DialogModel[] = [{ name: 'strict_mail', tree: strictTree, reads: compileReadPlan(strictTree as LayoutNode, { models: {} }).plan }]
 
 let delivered = false
@@ -137,7 +138,19 @@ export const RefusedByItsAnswer: StoryObj = {
     await userEvent.click(body.getByRole('button', { name: 'Send test email' }))
     await waitFor(() => expect(body.getByText('The test email is on its way.')).toBeVisible())
     expect(body.queryByText('The relay refused the sender address.')).toBeNull()
+    // The test went while the sender was empty, as its button skips the inputs' checks
     expect(body.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    // Its own button is refused in the browser's words while the sender is missing, then while it is no address
+    const sender = body.getByRole('textbox', { name: /Sender/ }) as HTMLInputElement
+    await userEvent.click(body.getByRole('button', { name: 'Set mail server' }))
+    expect(sender.validationMessage).not.toBe('')
+    expect(await body.findByText(sender.validationMessage)).toBeVisible()
+    await userEvent.type(sender, 'not-an-address')
+    await waitFor(() => expect(sender.validity.typeMismatch).toBe(true))
+    await userEvent.click(body.getByRole('button', { name: 'Set mail server' }))
+    expect(await body.findByText(sender.validationMessage)).toBeVisible()
+    await userEvent.clear(sender)
+    await userEvent.type(sender, 'mail@lab.example')
     await userEvent.click(body.getByRole('button', { name: 'Set mail server' }))
     await waitFor(() => expect(body.getByRole('button', { name: 'Cancel' })).toBeDisabled())
     // Esc still closes it while it saves, as Cancel alone is held

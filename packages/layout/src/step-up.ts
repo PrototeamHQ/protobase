@@ -18,12 +18,13 @@ export type StepUpProps = Styled & { minutes?: number; title?: string; why?: str
  * The app's own words for what its confirmation asks with, each in place of Protobase's: the passkey button
  * (`usePasskey`), the authenticator code's label (`authenticatorCode`), the buttons that email a code and send another
  * (`emailCode`, `emailNewCode`), the line once one is sent (`codeSent`, `{minutes}` how long it works), the emailed
- * code's label (`emailedCode`), Confirm (`confirm`), and what it says when a passkey or a code does not work
- * (`passkeyRefused`, `codeRefused`), such as "That passkey did not work."
+ * code's label (`emailedCode`), Confirm (`confirm`), the email buttons' text while they send (`emailing`), and what it
+ * says when a passkey or a code does not work (`passkeyRefused`, `codeRefused`), such as "That passkey did not work.",
+ * or an authenticator's or an emailed code apart (`authenticatorRefused`, `emailedRefused`), each in place of `codeRefused`.
  */
 export type StepUpWords = Partial<Record<(typeof stepUpWordKeys)[number], string>>
 
 /** The words a `StepUp`'s `words` may give, by name. */
-export const stepUpWordKeys = ['usePasskey', 'authenticatorCode', 'emailCode', 'emailNewCode', 'codeSent', 'emailedCode', 'confirm', 'passkeyRefused', 'codeRefused'] as const
+export const stepUpWordKeys = ['usePasskey', 'authenticatorCode', 'emailCode', 'emailNewCode', 'emailing', 'codeSent', 'emailedCode', 'confirm', 'passkeyRefused', 'codeRefused', 'authenticatorRefused', 'emailedRefused'] as const
 
 export const StepUp = defineBlock<StepUpProps>('StepUp', false)

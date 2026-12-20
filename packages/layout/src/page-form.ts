@@ -100,6 +100,8 @@ export type FormProps = {
    * the button is held while there are any.
    */
   validate?: string
+  /** With `validate`, shows its problems at once, an empty input's too, such as "Give the repository a name" before anything is typed. */
+  validateEmpty?: boolean
   /**
    * With `create`, a relation field of the records made whose record each of its links names too, such as an
    * operation's host: "Add storage pool on rack-1".
