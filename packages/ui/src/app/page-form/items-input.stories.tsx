@@ -37,7 +37,8 @@ const importVms = page(
         name: 'vms',
         label: 'VMs',
         required: true,
-        items: { function: 'source_vms' },
+        items: { function: 'source_vms', body: { session: 's-1' } },
+        countText: '{shown} of {total} VMs',
         heading: '{{source_name}}',
         detail: 'Power: {{power}} · Disks: {{disks}}',
         tick: 'Import it',
@@ -67,7 +68,10 @@ const Lab = ({ onSaved }: { onSaved?: (row: Record<string, unknown>) => void }) 
     })
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name !== 'source_vms') return base.client.invoke(name, options)
-      const start = Number(options?.query?.page_token ?? 0)
+      // Read by POST, the session in the body and never in the address
+      const sent = (options?.body ?? {}) as { session?: string; page_token?: string }
+      if (options?.method !== 'POST' || sent.session !== 's-1' || options?.query !== undefined) throw new Error('the items are read by POST with the session in the body')
+      const start = Number(sent.page_token ?? 0)
       return { items: sourceVms.slice(start, start + 2), total: sourceVms.length, ...(start + 2 < sourceVms.length && { next_page_token: String(start + 2) }) }
     }
     return { ...base, client: { ...base.client, invoke } as typeof base.client }
@@ -93,7 +97,7 @@ export const ItemsChecks: StoryObj = {
     // Two of three listed, the running one with why it cannot be imported
     await waitFor(() => expect(canvas.getByText('web')).toBeVisible())
     expect(canvas.getByText('Running: stop it on its host to import it.')).toBeVisible()
-    expect(canvas.getByText('2 of 3')).toBeVisible()
+    expect(canvas.getByText('2 of 3 VMs')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Show more VMs' }))
     await waitFor(() => expect(canvas.getByText('mail')).toBeVisible())
     await waitFor(() => expect(canvas.queryByRole('button', { name: 'Show more VMs' })).toBeNull())
