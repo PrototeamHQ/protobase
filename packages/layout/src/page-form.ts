@@ -44,6 +44,8 @@ export type FormProps = {
   errorTitle?: Shown
   /** Once sent, opens the record it made, or its resource's list when it made several, in place of `go` or `Answered`. */
   openMade?: boolean
+  /** Holds its button until every input it shows is answered as its checks want, rather than saying what is missing when pressed. */
+  waitsForAnswers?: boolean
   children?: LayoutChildren
 }
 

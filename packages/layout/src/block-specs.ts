@@ -263,7 +263,8 @@ const specs: Record<string, BlockSpec> = {
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
   Checklist: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
-  FunctionCall: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), body: optional('values') } },
+  FunctionCall: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), body: optional('values'), needs: optional('texts'), clears: optional('texts'), resetOn: optional('texts') } },
+  Confirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean') } },
   Errors: { children: false, props: {} },
   ItemsInput: {
     children: true,
@@ -273,7 +274,7 @@ const specs: Record<string, BlockSpec> = {
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
-    props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean') },
+    props: { submit: required('countedShown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), waitsForAnswers: optional('boolean') },
   },
   Answered: { children: true, props: { title: optional('shown') } },
 }

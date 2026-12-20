@@ -105,7 +105,26 @@ export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<
  * `@data.<name>`, and its children draw in it once it answered, as a `FunctionData`'s do; a refusal shows under the
  * inputs it names. Pressing it again asks again.
  */
-export type FunctionCallProps = { name: string; function: string; label: Shown; help?: Shown; body?: Record<string, unknown>; children?: LayoutChildren }
+export type FunctionCallProps = {
+  name: string
+  function: string
+  label: Shown
+  help?: Shown
+  body?: Record<string, unknown>
+  /** The inputs that must hold a value before it can be pressed, such as the address of the host it reads. */
+  needs?: string[]
+  /** The inputs emptied once it answered, such as a password the session it opened no longer needs. */
+  clears?: string[]
+  /** The inputs whose change forgets its answer, as it was for other answers, such as the host a session is with. */
+  resetOn?: string[]
+  children?: LayoutChildren
+}
+
+/**
+ * A button to press, such as "This is the host's key" once the person has compared a key: its form value is `true` once
+ * pressed, when it shows no more, until something empties it. `required` holds the form until it is pressed.
+ */
+export type ConfirmProps = { name: string; label: Shown; help?: Shown; required?: boolean }
 
 /**
  * A record of `resource`, or with `multiple` several, picked with a box to type in that searches them by their search
@@ -116,6 +135,7 @@ export type RecordInputProps = Omit<InputBase, 'defaultValue'> & { resource: str
 
 export const Input = defineBlock<InputProps & Styled>('Input', false)
 export const RecordInput = defineBlock<RecordInputProps & Styled>('RecordInput', false)
+export const Confirm = defineBlock<ConfirmProps & Styled>('Confirm', false)
 export const TypedConfirm = defineBlock<TypedConfirmProps & Styled>('TypedConfirm', false)
 export const Checklist = defineBlock<ChecklistProps & Styled>('Checklist', false)
 export const Select = defineBlock<ChoiceInputProps & Styled>('Select', false)
