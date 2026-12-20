@@ -1788,7 +1788,11 @@
     "copied": "Gekopieerd",
     "copyRefused": "De browser liet de pagina het niet kopiëren: selecteer het en kopieer het zelf.",
     "closeNotice": "Melding sluiten",
-    "groupDone": "{label}: klaar"
+    "groupDone": "{label}: klaar",
+    "stepDone": "klaar",
+    "stepRunning": "bezig",
+    "stepFailed": "mislukt",
+    "stepPending": "wacht"
   },
   "app/rank-after": {
     "dependsOn": "{record} hangt af van {other}."
