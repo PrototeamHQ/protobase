@@ -102,6 +102,28 @@ describe('connect', () => {
     expect(() => frame.socket('other', 't')).toThrow('not one of the frame\'s declared sockets')
   })
 
+  it("opens a declared socket with the app's socket ticket, asking for it with the socket's params", async () => {
+    const opened: string[] = []
+    vi.stubGlobal('WebSocket', class {
+      constructor(address: URL) {
+        opened.push(String(address))
+      }
+    })
+    const fake = fakeHost()
+    const frame = await connect(fake)
+    const socket = frame.socket('console', { params: { vm_id: 'vm-1' } })
+    await settled()
+    expect(fake.received.at(-1)).toEqual({ kind: 'ticket', id: 'r1', function: 'console', params: { vm_id: 'vm-1' } })
+    fake.port.postMessage(envelope({ kind: 'ticket.done', id: 'r1', ok: true, ticket: 'pbst.sealed' }))
+    await socket
+    expect(opened).toEqual(['wss://app.test/api/functions/console?ticket=pbst.sealed'])
+    const refused = frame.socket('console')
+    await settled()
+    fake.port.postMessage(envelope({ kind: 'ticket.done', id: 'r2', ok: false, problem: 'console gave no ticket' }))
+    await expect(refused).rejects.toThrow('console gave no ticket')
+    expect(() => frame.socket('other', {})).toThrow("not one of the frame's declared sockets")
+  })
+
   it('gets the real addresses of its links, and follows a click on one through the host', async () => {
     const fake = fakeHost()
     const frame = await connect(fake)

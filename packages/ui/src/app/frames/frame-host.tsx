@@ -87,9 +87,9 @@ export const FrameHost = ({ name, spec, fallback, props, context, reads, form, a
       navigate,
       href,
       focus: (take) => (take ? frame.current?.focus() : frame.current?.blur()),
-      ticket: async (fn, body) => {
-        // A socket of the frame's opens with the framework's own ticket, bound to the person's session
-        if ((spec.sockets ?? []).includes(fn) && !(spec.tickets ?? []).includes(fn)) return client.socketTicket(fn)
+      ticket: async (fn, body, params) => {
+        // A socket of the frame's opens with the framework's own ticket, bound to the person's session, sealing its params
+        if ((spec.sockets ?? []).includes(fn) && !(spec.tickets ?? []).includes(fn)) return client.socketTicket(fn, params)
         const answer = await client.invoke<{ ticket?: unknown }>(fn, { method: 'POST', body: body ?? {} })
         if (typeof answer?.ticket !== 'string') throw new Error(`${fn} answered no ticket`)
         return answer.ticket
