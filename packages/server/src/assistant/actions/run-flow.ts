@@ -16,7 +16,7 @@ const text = messages('assistant/action')
 /** What a run is before it is approved: the answers it lists, or why it is refused; then what runs it once approved. */
 export type PreparedRun = { errors: InputError[]; fields: Array<{ label: string; value: string }>; run: () => Promise<string> }
 
-type CallStep = Extract<FlowStep, { call: string }>
+type CallStep = Extract<FlowStep, { call: string }> | Extract<FlowStep, { switchOrganization: string }>
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -78,6 +78,8 @@ export const prepareFlow = async (target: ActionTarget, answers: Record<string, 
     // Each call in turn, its body filled from what the dialogs so far answered; the refusal it answers, if any
     const calls = async (steps: readonly CallStep[]) => {
       for (const step of steps) {
+        // A session over MCP works in the organization its token names: it switches none
+        if ('switchOrganization' in step) return JSON.stringify({ error: 'switch-not-supported', message: 'This action switches the organization the person works in, which only the app does', ran })
         const answer = await actions.call(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
         if (!answer.ok) return JSON.stringify({ error: answer.slug, message: answer.message, errors: functionErrors(answer.errors, labels, catalog.texts), ran })
         ran.push({ call: step.call, answer: answer.value })

@@ -6,6 +6,7 @@ import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
+import { useSwitchOrganization } from '../dialogs/flow-switch'
 import { text } from '../pages/messages'
 import { useRefreshPage } from '../pages/use-layout-data'
 
@@ -24,6 +25,7 @@ const none: FlowAnswers = { form: {}, data: {} }
 export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: [] }) => {
   const client = useClient()
   const goFlow = useFlowGo()
+  const switchOrganization = useSwitchOrganization()
   const toast = useToast()
   const refreshPage = useRefreshPage()
   const [running, setRunning] = useState(false)
@@ -37,6 +39,10 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     let reached = answers
     for (const step of calls) {
       const lookup = (path: string) => scopeValue({ ...around, form: reached.form, data: reached.data }, path)
+      if ('switchOrganization' in step) {
+        await switchOrganization(flowBody({ id: step.switchOrganization }, lookup).id)
+        continue
+      }
       const answer = await client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }

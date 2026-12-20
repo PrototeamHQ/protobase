@@ -1,12 +1,13 @@
 import { dialogFindings, flowStepProblems, isReaderPath, parseCondition, type DialogModel, type PageCheckInput } from '@protobase/layout'
 import type { ActionModel, FlowStep } from '@protobase/schema'
 import { addressErrors, addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
+import { switchStepProblems } from '../switch-steps'
 
 // The actions of the shell and of a composed page run on no record: links, and flows of dialogs, calls and a go step.
 // A page's may run on the item they are placed in, such as a row of a function's answer, whose keys their slots and
 // `when` read unchecked, as no model describes them.
 
-export type NoRecordCheck = PageCheckInput & { pages: ReadonlySet<string>; functions: ReadonlySet<string>; dialogs: readonly DialogModel[] }
+export type NoRecordCheck = PageCheckInput & { pages: ReadonlySet<string>; functions: ReadonlySet<string>; dialogs: readonly DialogModel[]; organizations?: boolean }
 
 /** What the actions are: `what` names them in problems; `items` lets them read the item they are placed in. */
 export type NoRecordKind = { what: string; items: boolean }
@@ -31,7 +32,7 @@ const whenProblems = (when: string | undefined, data: ReadonlySet<string>, kind:
 }
 
 const flowProblems = (steps: readonly FlowStep[], input: NoRecordCheck, kind: NoRecordKind) => {
-  const problems = flowStepProblems(steps, undefined, input.dialogs, (name) => input.functions.has(name), { items: kind.items })
+  const problems = [...flowStepProblems(steps, undefined, input.dialogs, (name) => input.functions.has(name), { items: kind.items }), ...switchStepProblems(steps, input.organizations ?? false)]
   steps.forEach((step, index) => {
     if ('go' in step && typeof step.go === 'object') problems.push(...addressErrors(step.go, { models: input.models, pages: input.pages, ...(input.createPages && { createPages: input.createPages }), placeholderError: () => undefined }).map((error) => `step ${index + 1}: go: ${error}`))
   })

@@ -77,9 +77,9 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
         ]),
       )
     }
-    if ('go' in step) for (const name of secrets) spent.add(name)
+    if ('go' in step || 'switchOrganization' in step) for (const name of secrets) spent.add(name)
     const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data, spent, items) ?? []).map((error) => `${at}: ${error}`)
-    if ('go' in step) return slots
+    if ('go' in step || 'switchOrganization' in step) return slots
     const missing = called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
     const clash = step.name !== undefined && reads.has(step.name) ? [`${at}: the call is named "${step.name}", as a <FunctionData> of the flow's dialogs is; name it otherwise`] : []
     if (step.name !== undefined) data.add(step.name)

@@ -1,11 +1,12 @@
 import { flowStepProblems, type DialogModel } from '@protobase/layout'
 import type { FlowStep, ResourceModel, ViewModel } from '@protobase/schema'
 import { addressErrors } from '@protobase/schema/internal'
+import { switchStepProblems } from './switch-steps'
 
 // A flow action's steps name dialogs the app exports and functions it has, a call's body reads what the record, the
 // dialogs before it and their function reads hold (see `flowStepProblems`), and a go step's address is one the app has.
 
-type FlowInput = { models: Record<string, ResourceModel>; dialogs: readonly DialogModel[]; functions: ReadonlySet<string>; pages: ReadonlySet<string>; createPages: ReadonlySet<string> }
+type FlowInput = { models: Record<string, ResourceModel>; dialogs: readonly DialogModel[]; functions: ReadonlySet<string>; pages: ReadonlySet<string>; createPages: ReadonlySet<string>; organizations?: boolean }
 
 // The address's slots are checked with the flow's steps, which know what the dialogs and calls before it answer
 const goErrors = (steps: readonly FlowStep[], input: FlowInput) =>
@@ -21,7 +22,7 @@ export const checkFlows = (views: readonly ViewModel[], input: FlowInput): Map<s
     if (!model) return []
     return view.actions.flatMap(({ name, run }) => {
       if (run?.kind !== 'flow') return []
-      return [...flowStepProblems(run.steps, model, input.dialogs, (called) => input.functions.has(called)), ...goErrors(run.steps, input)].map((error) => `View "${view.resource}": action "${name}": ${error}`)
+      return [...flowStepProblems(run.steps, model, input.dialogs, (called) => input.functions.has(called)), ...goErrors(run.steps, input), ...switchStepProblems(run.steps, input.organizations ?? false)].map((error) => `View "${view.resource}": action "${name}": ${error}`)
     })
   })
   if (problems.length > 0) throw new Error(`The flows do not match the app:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
