@@ -66,6 +66,7 @@ description: The page of one record, with its sections, related records, galleri
 - [Focus on the result](/reference/blocks/#answered): Once a form is sent, the focus can move to what it says, so a screen reader reads it first.
 - [A tab that is gone](/reference/ui-config/#tabs): A link to a record's tab that is no longer there, such as a deleted branch, says so in the app's words and opens the first tab.
 - [Underlined tabs](/reference/ui-config/#tabs): A record page can draw its tabs as underlined words, as a composed page's tabs are, instead of pills.
+- [Tabs the arrow keys move through](/reference/ui-config/#tabs): A record page's tabs are a tablist: Tab reaches the shown one, and the arrow keys, Home and End open the others.
 - [Another record around a part](/reference/ui-config/#related-records): A part of a record page can show another record, such as an app's development branch and its key, without that record's resource also showing under Related records.
 - [Fields only once a record exists](/reference/ui-config/#names-and-columns): A view leaves a field off the create form, such as a choice among records added after it, and the record page shows it as usual.
 - [Help while editing](/reference/ui-config/#help-while-editing): Help lines meant for whoever changes a record show only on its form.

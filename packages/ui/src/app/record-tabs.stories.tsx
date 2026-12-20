@@ -48,13 +48,13 @@ export const ReadingChecks: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const first = await canvas.findByRole('link', { name: 'Objective' })
+    const first = await canvas.findByRole('tab', { name: 'Objective' })
     expect(first).toHaveAttribute('aria-current', 'page')
     expect(first.getAttribute('href')).not.toContain('tab=')
     await canvas.findByRole('heading', { name: 'Objective' })
     expect(canvas.queryByRole('heading', { name: 'Planning' })).toBeNull()
 
-    await userEvent.click(canvas.getByRole('link', { name: 'Plan' }))
+    await userEvent.click(canvas.getByRole('tab', { name: 'Plan' }))
     await canvas.findByRole('heading', { name: 'Planning' })
     await canvas.findByRole('heading', { name: 'Tasks' })
     expect(new URLSearchParams(window.location.search).get('tab')).toBe('Plan')
@@ -76,7 +76,7 @@ export const EditingChecks: StoryObj = {
     await canvas.findByRole('textbox', { name: 'Quarter' })
     expect(canvas.queryByRole('textbox', { name: 'Title' })).toBeNull()
 
-    await userEvent.click(canvas.getByRole('link', { name: 'Objective' }))
+    await userEvent.click(canvas.getByRole('tab', { name: 'Objective' }))
     await canvas.findByRole('textbox', { name: 'Title' })
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('edit')).toBe('true'))
     expect(new URLSearchParams(window.location.search).has('tab')).toBe(false)
@@ -112,13 +112,13 @@ export const NamedParameter: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const plan = await canvas.findByRole('link', { name: 'Plan' })
+    const plan = await canvas.findByRole('tab', { name: 'Plan' })
     expect(plan.getAttribute('href')).toMatch(/\/objectives\/1\?view=plan$/)
     await userEvent.click(plan)
     await canvas.findByRole('heading', { name: 'Planning' })
     expect(new URLSearchParams(window.location.search).get('view')).toBe('plan')
     // The first tab opens at no parameter
-    expect(canvas.getByRole('link', { name: 'Objective' }).getAttribute('href')).toMatch(/\/objectives\/1$/)
+    expect(canvas.getByRole('tab', { name: 'Objective' }).getAttribute('href')).toMatch(/\/objectives\/1$/)
   },
 }
 
@@ -129,8 +129,8 @@ export const ConditionFails: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByRole('link', { name: 'Parts' })).toBeVisible()
-    expect(canvas.queryByRole('link', { name: 'Plan' })).toBeNull()
+    expect(await canvas.findByRole('tab', { name: 'Parts' })).toBeVisible()
+    expect(canvas.queryByRole('tab', { name: 'Plan' })).toBeNull()
   },
 }
 
@@ -155,12 +155,38 @@ export const Underlined: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const first = await canvas.findByRole('link', { name: 'Objective' })
+    const first = await canvas.findByRole('tab', { name: 'Objective' })
     expect(first).toHaveAttribute('aria-current', 'page')
     expect(first.className).toMatch(/border-b-2/)
     expect(first.className).toMatch(/border-foreground/)
-    await userEvent.click(canvas.getByRole('link', { name: 'Parts' }))
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'Parts' })).toHaveAttribute('aria-current', 'page'))
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parts' }))
+    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Parts' })).toHaveAttribute('aria-selected', 'true'))
+    // The rule sits right under the tabs, and the shown tab's panel is named by it
+    expect(canvas.getByRole('tablist').parentElement!.className).not.toMatch(/py-/)
+    expect(canvas.getByRole('tabpanel', { name: 'Parts' })).toBeVisible()
+  },
+}
+
+/** The tabs are a tablist: only the shown one takes Tab, and the arrow keys, Home and End move to another and open it. */
+export const ArrowKeys: StoryObj = {
+  name: 'Tabs move with the arrow keys (checks)',
+  render: () => <UnderlinedTabs />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const first = await canvas.findByRole('tab', { name: 'Objective', selected: true })
+    expect(canvas.getByRole('tablist')).toBeVisible()
+    expect(canvas.getByRole('tab', { name: 'Parts' })).toHaveAttribute('tabindex', '-1')
+    first.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true'))
+    expect(canvas.getByRole('tab', { name: 'Plan' })).toHaveFocus()
+    expect(new URLSearchParams(window.location.search).get('view')).toBe('plan')
+    await userEvent.keyboard('{End}')
+    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Parts' })).toHaveAttribute('aria-selected', 'true'))
+    await userEvent.keyboard('{ArrowRight}')
+    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Objective' })).toHaveAttribute('aria-selected', 'true'))
+    expect(canvas.getByRole('tab', { name: 'Objective' })).toHaveFocus()
   },
 }
 
@@ -174,9 +200,9 @@ export const TabGone: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByText('The plan view is gone.')).toHaveAttribute('role', 'status')
-    expect(canvas.getByRole('link', { name: 'Objective' })).toHaveAttribute('aria-current', 'page')
+    expect(canvas.getByRole('tab', { name: 'Objective' })).toHaveAttribute('aria-current', 'page')
     // A tab it has says nothing of the sort
-    await userEvent.click(canvas.getByRole('link', { name: 'Parts' }))
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parts' }))
     await waitFor(() => expect(canvas.queryByText('The plan view is gone.')).toBeNull())
   },
 }

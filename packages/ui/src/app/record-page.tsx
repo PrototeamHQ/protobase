@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Fragment, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { Fragment, useEffect, useId, useMemo, useState, type ReactElement } from 'react'
 import { isApiError } from '@protobase/client'
 import { defaultRecordPage, type LayoutNode } from '@protobase/layout'
 import { type LayoutItemModel, type ResourceModel, type ViewModel } from '@protobase/schema'
@@ -15,7 +15,7 @@ import { useRecordTitle } from './titles/record-titles'
 import { Button, buttonClass } from '../primitives/button'
 import { Skeleton } from '../primitives/skeleton'
 import { cn } from '../lib/cn'
-import { Field, GroupSection, KeyFacts, MetadataCard, RecordHeader, RecordTabs, Section, SpecTable } from '../record-view'
+import { Field, GroupSection, KeyFacts, MetadataCard, RecordHeader, RecordTabs, recordTabId, Section, SpecTable } from '../record-view'
 import { ErrorBanner } from './error-banner'
 import { CustomSection } from './custom-section'
 import { ConversationPage } from './conversation-page/conversation-page'
@@ -158,6 +158,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   const meta = useAdminMeta()
   // What the sites its blocks connect answered, by name, for as long as the page is open
   const [answers, setAnswers] = useState<Readonly<Record<string, unknown>>>({})
+  const tabPanel = useId()
   const { address, go } = useAppAddress()
   const view = meta.views[model.name]
   const title = useRecordTitle()(model, view, stored.record, recordKey)
@@ -501,10 +502,10 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
           </p>
         )}
         {tab && (
-          <RecordTabs {...(view?.tabStrip && { strip: view.tabStrip })} tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
+          <RecordTabs {...(view?.tabStrip && { strip: view.tabStrip })} panel={tabPanel} tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
         )}
         {tab && (
-          <div key={`tab:${tab.title}`} className="divide-y divide-border">
+          <div key={`tab:${tab.title}`} id={tabPanel} role="tabpanel" aria-labelledby={recordTabId(tabPanel, tabs.indexOf(tab))} className="divide-y divide-border">
             {tab.items.flatMap(mainItem)}
           </div>
         )}
