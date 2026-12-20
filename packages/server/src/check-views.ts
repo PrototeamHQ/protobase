@@ -60,6 +60,15 @@ const valueLabelErrors = (view: ViewModel, model: ResourceModel) =>
     return Object.keys(hints.valueLabels).filter((value) => !field.enumValues?.includes(value)).map((value) => `value label "${value}" is not a value of "${name}"`)
   })
 
+// Value descriptions say what an enum's values mean where a form offers them, and name only its values, as value labels do.
+const valueDescriptionErrors = (view: ViewModel, model: ResourceModel) =>
+  Object.entries(view.fields).flatMap(([name, hints]) => {
+    if (!hints.valueDescriptions) return []
+    const field = model.fields[name]
+    if (field?.type !== 'enum') return [`value descriptions of "${name}" need an enum field`]
+    return Object.keys(hints.valueDescriptions).filter((value) => !field.enumValues?.includes(value)).map((value) => `value description "${value}" is not a value of "${name}"`)
+  })
+
 // Value colours fill an enum's badges and name only its values, as value labels do.
 const valueColorErrors = (view: ViewModel, model: ResourceModel) =>
   Object.entries(view.fields).flatMap(([name, hints]) => {
@@ -309,7 +318,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

@@ -139,6 +139,14 @@ export class FieldView<N extends string = string, V = unknown> {
   }
 
   /**
+   * A line under each enum value where a form offers it, saying what it means, such as `{ windows11: 'UEFI with Secure
+   * Boot and a TPM 2.0' }`: the form then offers the values as a list of cards, each with its line under its label.
+   */
+  valueDescriptions(descriptions: { readonly [P in Extract<V, string>]?: string }) {
+    return this.with({ valueDescriptions: { ...this.props.valueDescriptions, ...(descriptions as Record<string, string>) } })
+  }
+
+  /**
    * A badge tone (`neutral`, `blue`, `green`, `amber`, `red` or `violet`) or a hex colour that fills the badge, per enum
    * value, such as `{ paid: 'green', a: '#00a651' }`; values left out are `neutral`.
    */

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { dialogFindings, pruneDialog } from './check-dialog'
 import { Dialog, dialog, dialogProblems } from './dialog'
-import { Checklist, Segmented, Select, TypedConfirm, formNames } from './form-inputs'
+import { Checklist, Segmented, Select, TypedConfirm, formChoices, formNames } from './form-inputs'
 import { renderText } from './text/render-text'
 import { models } from './testing/models'
 
@@ -53,5 +53,12 @@ describe('the confirm, checklist and function choice inputs', () => {
   it('read as their labels, a checklist with its boxes ticked as its default ticks them', () => {
     expect(renderText(<Checklist name="c" label="Confirm each" choices={['Tests pass', 'Docs updated']} defaultValue={['Tests pass']} />)).toBe('Confirm each\n\n- [x] Tests pass\n- [ ] Docs updated')
     expect(renderText(<TypedConfirm name="c" label="Type the name" value="shop" />)).toBe('**Type the name**')
+  })
+
+  it('take a line under each choice that says what it means, and nothing else beside its id and name', () => {
+    const kinds = [{ id: 'dir', name: 'Local directory', description: 'A directory on each host' }, { id: 'netfs', name: 'NFS share' }]
+    expect(dialogProblems(<Dialog title="x"><Select name="type" label="Kind" choices={kinds} /></Dialog>)).toEqual([])
+    expect(dialogProblems(<Dialog title="x"><Select name="type" label="Kind" choices={[{ id: 'dir', name: 'Dir', note: 'x' }] as never} /></Dialog>)[0]).toContain('"choices" must be')
+    expect(formChoices(kinds)).toEqual(kinds)
   })
 })

@@ -32,6 +32,15 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [stale])).toThrow('value labels of "reference" need an enum field')
   })
 
+  it('takes descriptions for values of an enum, and refuses descriptions for values it does not have or on another field', () => {
+    const described = view<typeof payments>('payments').fields((r) => ({ method: r.method.valueDescriptions({ ideal: 'Paid at once from a Dutch bank' }) }))
+    expect(() => checkViews(registry, [described.toModel()])).not.toThrow()
+    const stale = view<typeof payments>('payments').toModel()
+    stale.fields = { method: { valueDescriptions: { cash: 'In the shop' } }, reference: { valueDescriptions: { x: 'X' } } }
+    expect(() => checkViews(registry, [stale])).toThrow('value description "cash" is not a value of "method"')
+    expect(() => checkViews(registry, [stale])).toThrow('value descriptions of "reference" need an enum field')
+  })
+
   it('takes colours for values of an enum, and refuses colours for values it does not have or on another field', () => {
     const coloured = view<typeof payments>('payments').fields((r) => ({ method: r.method.valueColors({ ideal: '#cc0066', bank_transfer: 'blue' }).badgeShape('arrow') }))
     expect(() => checkViews(registry, [coloured.toModel()])).not.toThrow()
