@@ -1,5 +1,6 @@
 import { fallbackItemName, fitsFallback } from './custom-fallback'
 import { markFieldRefs } from './field-ref'
+import { tabAddressProblem } from './tab-address'
 import type { BlockElementModel, BlocksSectionModel, CardPhotosModel, ChartGranularity, ChartRange, RecordChartRange, RecordTrendModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, GroupItemModel, HelpWhen, HistorySectionModel, JsonValue, LayoutItemModel, RecordWhen, RelatedModel, SectionPresentation, ShowWhen, TabItemModel, ThreadSectionModel } from './model'
 import type { Ref } from './refs'
 import { customComponent, type ComponentRef, type ViewProps } from './view-displays'
@@ -88,10 +89,12 @@ export const layout = {
    * address names another; items before and after them show on every tab. Throws on a sidebar item or another tab. See
    * [Tabs](docs/website/src/content/docs/reference/ui-config.mdx#tabs).
    */
-  tab: (title: string, items: LayoutItemModel[]): LayoutItemModel => {
+  tab: (title: string, items: LayoutItemModel[], o: { when?: RecordWhen; param?: string; value?: string } = {}): LayoutItemModel => {
     const wrong = items.find((item) => item.kind === 'sidebar' || item.kind === 'tab' || ((item.kind === 'custom' || item.kind === 'map') && item.sidebar))
     if (wrong) throw new Error(`l.tab "${title}" holds main-column items, not ${wrong.kind === 'sidebar' || wrong.kind === 'tab' ? wrong.kind : `a sidebar ${wrong.kind}`}`)
-    return { kind: 'tab', title, items: items as TabItemModel[] }
+    const problem = tabAddressProblem(o)
+    if (problem) throw new Error(`l.tab "${title}": ${problem}`)
+    return { kind: 'tab', title, items: items as TabItemModel[], ...(o.when !== undefined && { when: o.when }), ...(o.param !== undefined && { param: o.param }), ...(o.value !== undefined && { value: o.value }) }
   },
   /** A table of the records of another resource that point at this one, directly or through a join table. */
   related: (title: string, o: Omit<RelatedModel, 'kind' | 'title'>): LayoutItemModel => ({ kind: 'related', title, ...structuredClone(o) }),

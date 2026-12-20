@@ -402,7 +402,11 @@ export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?:
 }
 
 /** One route per `Tab` below the page's address: the first tab at the page's own, each other at `/<page>/<tab name>`. */
-export type TabsProps = { children?: LayoutChildren }
+/**
+ * A page's tabs, or a record page's in a block tree: there `param` names the query parameter of the record's address that
+ * holds the shown tab's name, as `?view=history`, since the record's address is the record's own.
+ */
+export type TabsProps = { param?: string; children?: LayoutChildren }
 /** One tab of a `Tabs`: `name` is its address, after the page's, `label` the word it shows. */
 export type TabProps = { name: string; label: string; children?: LayoutChildren }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Action, Card, Field, Page, Show, Table, Thread } from './blocks'
+import { Action, Card, Field, Page, Show, Tab, Table, Tabs, Thread } from './blocks'
+import { Text } from './elements'
 import { component } from './component'
 import { SelectInput } from './page-params'
 import { RecordRepeater, RelatedList } from './list-blocks'
@@ -62,6 +63,20 @@ describe('recordBlocksFindings', () => {
     expect(findings(Card({ children: SelectInput({ source: 'window', choices: [{ id: '1h', name: 'Hour' }] }) })).problems).toEqual([
       `<Card> › <SelectInput source="window">: <SelectInput> sets the page's own address, and a record page's address is the record's; use l.tab for tabs`,
     ])
+  })
+})
+
+describe('tabs in a record page\'s tree', () => {
+  const tabs = (param?: string) => Tabs({ ...(param !== undefined && { param }), children: [Tab({ name: 'notes', label: 'Notes', children: Text({ children: 'Notes' }) }), Tab({ name: 'history', label: 'History', children: Text({ children: 'History' }) })] })
+
+  it("keep their tab in the parameter of the record's address they name", () => {
+    expect(findings(Card({ children: tabs('view') })).problems).toEqual([])
+  })
+
+  it('refuse tabs without a parameter, one the address takes, or one another Tabs keeps its tab in', () => {
+    expect(findings(Card({ children: tabs() })).problems).toEqual(["<Card> › <Tabs>: <Tabs> on a record page names the parameter of the record's address its tab is in, such as param=\"view\", or use l.tab for the page's own tabs"])
+    expect(findings(Card({ children: tabs('tab') })).problems).toEqual(['<Card> › <Tabs>: "param" "tab" is a word of the record\'s own address; name another, such as branch'])
+    expect(findings(Card({ children: [tabs('view'), tabs('view')] })).problems).toEqual(['<Card> › <Tabs>: another <Tabs> keeps its tab in "view"'])
   })
 })
 

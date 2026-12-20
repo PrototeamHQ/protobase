@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import type { LayoutItemModel } from '@protobase/schema'
+import { Tab, Tabs, Text, compileReadPlan } from '@protobase/layout'
+import type { BlockElementModel, LayoutItemModel } from '@protobase/schema'
 import { App } from './app'
 import { fakeApi } from './testing/fake-api'
 import { objectiveResources, objectiveRows, objectiveViews } from './testing/objectives-domain'
@@ -79,5 +80,71 @@ export const EditingChecks: StoryObj = {
     await canvas.findByRole('textbox', { name: 'Title' })
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('edit')).toBe('true'))
     expect(new URLSearchParams(window.location.search).has('tab')).toBe(false)
+  },
+}
+
+// Tabs that show only while a condition on the record holds, at a parameter the view names, and tabs of a block tree in
+// a parameter of their own
+const partsTree = Tabs({ param: 'part', children: [Tab({ name: 'first', label: 'First part', children: Text({ children: 'What comes first' }) }), Tab({ name: 'second', label: 'Second part', children: Text({ children: 'What comes next' }) })] })
+const named: LayoutItemModel[] = [
+  { kind: 'tab', title: 'Objective', items: [{ kind: 'section', title: 'Objective', fields: ['title'] }] },
+  { kind: 'tab', title: 'Plan', when: "quarter = '2026 Q4'", param: 'view', value: 'plan', items: [{ kind: 'section', title: 'Planning', fields: ['quarter'] }] },
+  { kind: 'tab', title: 'Parts', param: 'view', value: 'parts', items: [{ kind: 'blocks', tree: partsTree as unknown as BlockElementModel, reads: compileReadPlan(partsTree, { models: {}, root: 'objectives' }).plan }] },
+]
+const namedViews = objectiveViews.map((view) => (view.resource === 'objectives' ? { ...view, layout: named, recordMode: 'read' as const } : view))
+
+const NamedTabs = ({ path }: { path: string }) => {
+  const [api] = useState(() => {
+    window.history.replaceState(null, '', path)
+    return fakeApi({ resources: objectiveResources, views: namedViews, rows: objectiveRows })
+  })
+  return (
+    <div className="h-screen">
+      <App client={api.client} auth={session} />
+    </div>
+  )
+}
+
+/** A tab at the parameter the view names, which shows only while the record is planned for this quarter. */
+export const NamedParameter: StoryObj = {
+  name: 'Tabs at a parameter of their own, one while a condition holds (checks)',
+  render: () => <NamedTabs path="/objectives/1" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const plan = await canvas.findByRole('link', { name: 'Plan' })
+    expect(plan.getAttribute('href')).toMatch(/\/objectives\/1\?view=plan$/)
+    await userEvent.click(plan)
+    await canvas.findByRole('heading', { name: 'Planning' })
+    expect(new URLSearchParams(window.location.search).get('view')).toBe('plan')
+    // The first tab opens at no parameter
+    expect(canvas.getByRole('link', { name: 'Objective' }).getAttribute('href')).toMatch(/\/objectives\/1$/)
+  },
+}
+
+/** A record the condition does not hold for has no Plan tab. */
+export const ConditionFails: StoryObj = {
+  name: 'A tab whose condition fails is left out (checks)',
+  render: () => <NamedTabs path="/objectives/3" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('link', { name: 'Parts' })).toBeVisible()
+    expect(canvas.queryByRole('link', { name: 'Plan' })).toBeNull()
+  },
+}
+
+/** A block tree's tabs keep theirs in the parameter they name, beside the record tab's. */
+export const BlockTabs: StoryObj = {
+  name: "A block tree's tabs in a parameter of the record's address (checks)",
+  render: () => <NamedTabs path="/objectives/1?view=parts" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('What comes first')).toBeVisible()
+    await userEvent.click(canvas.getByRole('link', { name: 'Second part' }))
+    expect(await canvas.findByText('What comes next')).toBeVisible()
+    const query = new URLSearchParams(window.location.search)
+    expect([query.get('view'), query.get('part')]).toEqual(['parts', 'second'])
   },
 }

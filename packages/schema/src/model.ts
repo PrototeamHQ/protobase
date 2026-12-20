@@ -384,6 +384,11 @@ export type AppAddress =
        * (`?document=`), in place of the record page.
        */
       document?: string
+      /**
+       * The page's own parameters by name, such as the tab of a strip whose tabs the view names a parameter for
+       * (`l.tab(..., { param: 'branch' })`), or of a block tree's `<Tabs param>`: `?branch=development`.
+       */
+      params?: Readonly<Record<string, string>>
     }
   | {
       /** The form for a new record. */
@@ -1453,10 +1458,19 @@ export type GroupItemModel = SectionModel | RelatedModel
 export type TabModel = {
   /** A tab of the record page. */
   kind: 'tab'
-  /** Its label, unique among the view's tabs: the address names the open tab by it. */
+  /** Its label, unique among the view's tabs: the address names the open tab by it, unless it has a `param`. */
   title: string
   /** The main-column items it shows, in order. */
   items: TabItemModel[]
+  /**
+   * Shows the tab only while this condition on the record holds, such as `development_branch_id:*`, or only on the
+   * form (`'editing'`) or the read view (`'reading'`); without it, while any of its items shows.
+   */
+  when?: RecordWhen
+  /** The query parameter of the record's address that opens it, with `value`, as `?branch=development`, instead of `?tab=<title>`. */
+  param?: string
+  /** With `param`, the value that opens it; its title by default. */
+  value?: string
 }
 
 /** An item a tab may hold: any of the main column. */

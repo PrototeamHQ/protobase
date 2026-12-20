@@ -533,6 +533,15 @@ describe('pruneView', () => {
     expect(layout(without({}, ['customer_repairs']))).toEqual([])
   })
 
+  it("keeps a tab's condition and address, and leaves out a tab whose condition names a field the caller cannot read", () => {
+    const written = view<typeof repairs>('repairs')
+      .layout((r) => [l.tab('Repair', [l.section('Repair', [r.status])]), l.tab('Paid', [l.section('Paid', [r.number])], { when: 'paid = true', param: 'view', value: 'paid' })])
+      .toModel()
+    expect(pruneView(written, all.repairs, all).layout).toEqual(written.layout)
+    const hidden = without({ repairs: ['paid'] })
+    expect(pruneView(written, hidden.repairs!, hidden).layout).toEqual([written.layout[0]])
+  })
+
   it('prunes a tab by what it holds, and drops one left empty', () => {
     const written = view<typeof customers>('customers')
       .layout(() => [l.tab('Work', [l.related('Repairs', { resource: 'customer_repairs', field: 'customerId' })])])

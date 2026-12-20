@@ -245,14 +245,20 @@ const galleryErrors = (item: GalleryModel, resource: string, model: ResourceMode
   ]
 }
 
-// A record condition on a section, related table or sidebar names fields the record has and resources the app has.
+// A record condition on a section, related table, sidebar or tab names fields the record has and resources the app has.
 const conditionErrors = (view: ViewModel, models: Record<string, ResourceModel>) =>
-  layoutItems(view.layout).flatMap((item) => {
-    if (item.kind !== 'section' && item.kind !== 'sidebar' && item.kind !== 'related') return []
+  [...layoutItems(view.layout), ...view.layout.filter((item) => item.kind === 'tab')].flatMap((item) => {
+    if (item.kind !== 'section' && item.kind !== 'sidebar' && item.kind !== 'related' && item.kind !== 'tab') return []
     if (!isRecordCondition(item.when)) return []
     const place = item.kind === 'sidebar' ? 'sidebar' : `${item.kind} "${item.title}"`
     return conditionProblems(item.when, view.resource, models).map((error) => `${place}: ${error}`)
   })
+
+// Each tab opens at an address of its own: two that a parameter and value, or a title, open alike would be one
+const tabAddressErrors = (view: ViewModel) => {
+  const addresses = view.layout.flatMap((item) => (item.kind === 'tab' ? [{ title: item.title, at: item.param === undefined ? `tab=${item.title}` : `${item.param}=${item.value ?? item.title}` }] : []))
+  return addresses.flatMap(({ title, at }, index) => (addresses.findIndex((other) => other.at === at) < index ? [`tab "${title}" opens at ?${at}, as another tab does`] : []))
+}
 
 // The list of the records a relation points at asks for them by their key, so it must be a single column.
 const listOfErrors = (model: ResourceModel, name: string, models: Record<string, ResourceModel>) => {
@@ -318,7 +324,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const conversation = view.record && 'conversation' in view.record ? view.record.conversation : undefined
     const page = conversation ? conversationPageErrors(conversation, view.resource, models).map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
     const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+    return [...sensitiveErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model, fieldTypes), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
   }
   // A named list is checked as a view of its own, without the record page, which the view's own check covers
   const problems = views.flatMap((view) => {

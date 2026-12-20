@@ -176,7 +176,7 @@ const specs: Record<string, BlockSpec> = {
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
   Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text') } },
-  Tabs: { children: true, props: {} },
+  Tabs: { children: true, props: { param: optional('text') } },
   Tab: { children: true, props: { name: required('text'), label: required('shown') } },
   Settings: { children: false, props: { resource: required('text'), fields: optional('texts'), title: optional('shown'), description: optional('shown'), span: optional('span') } },
   Users: { children: false, props: {} },
