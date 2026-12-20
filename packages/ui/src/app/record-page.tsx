@@ -83,6 +83,7 @@ import { text } from './record-messages'
 import { layoutFor } from './record-layout'
 import { useRecordPageReads } from './record-reads/use-record-page-reads'
 import { mainReads } from './record-page-blocks/main-reads'
+import { ChangeHostProvider } from './change-rules/change-host'
 import { RecordPageScope, type RecordPageValue } from './record-page-blocks/record-page-context'
 import { RenderNode } from './pages/render-node'
 import { RecordSkeleton } from './record-skeleton'
@@ -514,6 +515,8 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     timestamps,
     incoming: !preview && <IncomingCard model={model} recordKey={recordKey} layout={layout} />,
     form: recordForm,
+    // A change rule's dialog sets the new value and its fields in the form, which Save sends; its calls run on no form's save
+    changes: { model, record: recordForm.values, write: (drafts) => Object.entries(drafts).forEach(([name, value]) => pick(name, value)) },
     scope,
     mainReads: reads,
   }
@@ -528,7 +531,9 @@ const LoadedRecord = (props: LoadedRecordProps) => {
     <RecordFormProvider value={state.form}>
       <RecordPageScope value={state}>
         <RootRecordScope value={state.scope}>
-          <RenderNode node={tree} />
+          <ChangeHostProvider value={state.changes}>
+            <RenderNode node={tree} />
+          </ChangeHostProvider>
         </RootRecordScope>
       </RecordPageScope>
     </RecordFormProvider>

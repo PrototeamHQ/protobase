@@ -691,6 +691,7 @@
     "mail.feedback.layout.1.title": "Bericht"
   },
   "app/change-confirm": {
+    "failed": "{label} is niet afgerond",
     "title": "{label} wijzigen?",
     "change": "Wijzigen",
     "cancel": "Annuleren"
