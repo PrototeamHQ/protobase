@@ -40,3 +40,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Links to a resource the record names](/reference/layouts/#links-to-a-resource-the-record-names): A link action goes to the list or a record of the resource a field of the record names, and shows once the app serves it.
 - [Inputs without a label](/reference/dialogs/#inputs): A dialog's or a page form's input can show no label, and no lone required mark, where its own content names it, such as a checklist whose boxes say what each covers.
 - [Buttons held until answered](/reference/dialogs/#inputs): A dialog can hold its buttons until every input it shows is answered, such as Approve until each box of a sign-off is ticked.
+- [Held actions that look ready](/reference/blocks/#action): An Action held back only to explain why, such as a sign-off whose checklist is not written yet, can look as usual and show Cancel and its own button, disabled, in its dialog.
