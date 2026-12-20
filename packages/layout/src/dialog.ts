@@ -21,6 +21,8 @@ export type DialogProps = {
   waitsForAnswers?: boolean
   /** The button that closes a last dialog that only shows something, such as steps to copy: "Close" by default, such as "Done". */
   close?: string
+  /** What its button reads while its calls run, such as "Saving…"; its own text, with a spinner, by default. */
+  sending?: string
   children?: LayoutChildren
 }
 

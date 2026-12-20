@@ -321,6 +321,7 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
       }),
       inputs: inputsShape(model, models),
       mailbox: s.data,
+      quiet: s.data,
     },
     { requires: ['run', 'inputs', 'when'] },
   )
