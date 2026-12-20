@@ -30,4 +30,4 @@ const Created: TextForm = (context) => {
   return headed(context, 2, title !== undefined ? escapeMarkdown(title) : 'Once created', context.children)
 }
 
-export const createForms: Record<string, TextForm> = { CreatePage, Section, FieldInput, Step, FileInput: asked, Connect: asked, CreateCount: asked, Created }
+export const createForms: Record<string, TextForm> = { CreatePage, Section, FieldInput, EditField: FieldInput, Step, FileInput: asked, Connect: asked, CreateCount: asked, Created }
