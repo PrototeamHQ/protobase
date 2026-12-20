@@ -26,11 +26,12 @@ import { inlineFieldPaths, inlineFieldTypes } from './inline-fields'
 import { cardBlockFields } from './card-blocks'
 import { dataProps, type LayoutNode } from './node'
 import type { PageModel } from './page'
-import { functionChoicesOf, treeScope } from './form-inputs'
+import { functionChoicesOf, secretInputNames, treeScope } from './form-inputs'
+import { functionItemsOf } from './items-input'
 import { frameTreeProblems } from './check-frame'
 import { isFrameNode } from './frame-node'
 import { revealProblems } from './check-reveal'
-import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
+import { actsOnList, childScope, innermost, label, walkTree, type Scope } from './walk'
 import { shownFileProblems } from './shown-file'
 import { actionBlockProblems } from './check-action-block'
 
@@ -251,6 +252,17 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       // A checklist's boxes are all there to tick, page by page, not found by a search
       if (node.type === 'Checklist' && from?.search !== undefined) problems.push("choices: a checklist's function answers its boxes in pages, with no search")
       if (node.type === 'Checklist' && from !== undefined && node.props.all === true) problems.push('all: a checklist whose boxes come in pages cannot ask for every box')
+      break
+    }
+    case 'ItemsInput': {
+      const from = functionItemsOf(node)
+      if (functions && from !== undefined && !functions.has(from.function)) problems.push(`items: no function "${from.function}"; add functions/${from.function}.ts`)
+      // Whether an item is blocked reads the item, as its children do
+      if (typeof node.props.blocked === 'string') {
+        const found = conditionFindings(node.props.blocked, { models, scope: childScope(node, scope), params })
+        problems.push(...found.problems.map((problem) => `blocked: ${problem}`))
+      }
+      if (secretInputNames({ ...node, type: 'Form' }).length > 0) problems.push("an item's inputs go with its value into the form's body; a secret input sits outside the ItemsInput")
       break
     }
     case 'RecordInput': {
