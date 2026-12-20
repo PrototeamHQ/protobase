@@ -157,7 +157,7 @@ describe('page', () => {
       '<Page> › <Stat>: with "field" needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater',
       '<Page> › <Progress>: with a field name needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater',
       '<Page> › <ModalForm>: in edit mode needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or name "resource" and "recordKey"',
-      '<Page> › <Action name="go">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or in a RelatedList or LinkedRecords to run on its records, or name "resource"',
+      '<Page> › <Action name="go">: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or in a RelatedList or LinkedRecords to run on its records, or name "resource", or declare it with page(..., { actions })',
     ])
   })
 
@@ -169,7 +169,7 @@ describe('page', () => {
         { type: 'CardRow', props: { resource: 'plans', actions: Action({ name: 'add' }) }, children: [] },
       ],
     })
-    expect(problems(tree)).toEqual(['<Page> › <CardRow resource="plans"> actions={<Action name="add">}: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or in a RelatedList or LinkedRecords to run on its records, or name "resource"'])
+    expect(problems(tree)).toEqual(['<Page> › <CardRow resource="plans"> actions={<Action name="add">}: needs a record: put it inside a RecordCard, a CardRow or a RecordRepeater, or in a RelatedList or LinkedRecords to run on its records, or name "resource", or declare it with page(..., { actions })'])
   })
 
   it('wants exactly one source for a Stat, and parsable conditions', () => {

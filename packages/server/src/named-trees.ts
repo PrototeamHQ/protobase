@@ -62,7 +62,8 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
   }
   const page = (entry: PageModel) => {
     const at = `Page "${entry.name}"`
-    return { ...entry, tree: structure(at, entry.tree, expand(at, entry.tree), (tree) => structureProblems(tree)) }
+    const pageActions = new Set((entry.actions ?? []).map((action) => action.name))
+    return { ...entry, tree: structure(at, entry.tree, expand(at, entry.tree), (tree) => structureProblems(tree, undefined, { pageActions })) }
   }
   // A dialog is one tree, checked in each record that opens it
   const dialog = (entry: DialogModel) => {

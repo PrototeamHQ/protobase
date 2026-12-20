@@ -2,6 +2,7 @@ import { appPath } from '@protobase/schema'
 import { Notice, useAdminMeta } from '../meta-gate'
 import { RevealWhenLoaded } from '../reveal-when-loaded'
 import { PlanReadsProvider } from './plan-reads'
+import { PageActionsProvider } from './page-actions'
 import { RenderNode } from './render-node'
 import { StartBlockQueries } from './start-block-queries'
 import { PageParamsProvider, pageAddress } from './page-params'
@@ -23,7 +24,9 @@ export const ComposedPage = ({ name, tab, params }: { name: string; tab?: string
         <PlanReadsProvider tree={page.tree} plan={page.reads}>
           <StartBlockQueries tree={page.tree} plan={page.reads} />
           <RevealWhenLoaded>
-            <RenderNode node={page.tree} at="" />
+            <PageActionsProvider {...(page.actions && { actions: page.actions })}>
+              <RenderNode node={page.tree} at="" />
+            </PageActionsProvider>
           </RevealWhenLoaded>
         </PlanReadsProvider>
       </PageParamsProvider>
