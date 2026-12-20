@@ -61,6 +61,7 @@ description: The page of one record, with its sections, related records, galleri
 - [A button that follows the answers](/reference/blocks/#form): A form's button can change its words with what is ticked, such as Add yourself while that box is ticked and Add user otherwise.
 - [An input held by a ticked box](/reference/dialogs/#inputs): An input can show another value, greyed, while a box is ticked, such as the person's own address while Add yourself is ticked, and get back what was typed after.
 - [Start again](/reference/blocks/#answered): What a form shows once sent can offer to start it again, empty, such as Add another user.
+- [Focus on the result](/reference/blocks/#answered): Once a form is sent, the focus can move to what it says, so a screen reader reads it first.
 - [A tab that is gone](/reference/ui-config/#tabs): A link to a record's tab that is no longer there, such as a deleted branch, says so in the app's words and opens the first tab.
 - [Underlined tabs](/reference/ui-config/#tabs): A record page can draw its tabs as underlined words, as a composed page's tabs are, instead of pills.
 - [Another record around a part](/reference/ui-config/#related-records): A part of a record page can show another record, such as an app's development branch and its key, without that record's resource also showing under Related records.
