@@ -26,6 +26,7 @@ import { readInvitationLink, withoutInvitationLink } from '../organizations/invi
 import { InvitationPage } from '../organizations/invitation-page'
 import { HoldSplash } from '../app/splash-hold'
 import { BeforeSignIn } from '../plugins/before-sign-in'
+import { SignedOutNoticesProvider } from './signed-out-notices'
 import { RedeemCode } from './redeem-code'
 import { text } from './messages'
 
@@ -95,7 +96,9 @@ const GatedPage = ({ workspace, children }: { workspace: string | undefined; chi
   const page = useAuthPage(workspace, children)
   return (
     <RedeemCode>
-      <BeforeSignIn>{page}</BeforeSignIn>
+      <SignedOutNoticesProvider>
+        <BeforeSignIn>{page}</BeforeSignIn>
+      </SignedOutNoticesProvider>
     </RedeemCode>
   )
 }
