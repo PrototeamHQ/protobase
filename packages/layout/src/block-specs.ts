@@ -155,6 +155,8 @@ const specs: Record<string, BlockSpec> = {
   Composer: { children: false, props: { resource: required('text'), field: required('text'), values: optional('values'), placeholder: optional('text'), span: optional('span') } },
   Call: { children: false, props: { function: required('text'), query: optional('query'), names: optional('names'), others: optional('text') } },
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
+  Open: { children: false, props: { name: required('text'), label: required('text') } },
+  Close: { children: false, props: { name: required('text'), label: required('text') } },
   Reveal: { children: true, props: { field: optional('text'), reveal: optional('text'), label: optional('shown'), masked: optional('text') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
   Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), submitDisabled: optional('condition'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('lines'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('lines'), initialFocus: optional('initialFocus'), size: optional('actionSize'), spinner: optional('boolean') } },
@@ -283,7 +285,7 @@ const specs: Record<string, BlockSpec> = {
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
-    props: { submit: required('submitLines'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), submitDisabled: optional('condition'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), failure: optional('pageFormFailure'), beside: optional('elements'), leaveOut: optional('leaveOut'), density: optional('density') },
+    props: { submit: required('submitLines'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), oneByOne: optional('boolean'), errorTitle: optional('shown'), openMade: optional('boolean'), submitDisabled: optional('condition'), validate: optional('text'), madeWith: optional('text'), clearHidden: optional('boolean'), bodiesFrom: optional('text'), again: optional('boolean'), row: optional('boolean'), closes: optional('text'), failure: optional('pageFormFailure'), beside: optional('elements'), leaveOut: optional('leaveOut'), density: optional('density') },
   },
   Answered: { children: true, props: { title: optional('shown'), again: optional('shown'), focus: optional('focusWhen') } },
   AnswerAgain: { children: false, props: { label: required('shown') } },

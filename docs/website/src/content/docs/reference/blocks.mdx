@@ -553,6 +553,20 @@ Its children show with the secret, between it and **Hide**, such as a hint on wh
 
 The server stops at startup on a `field` that is not sensitive, since the record holds its value: show that with a [`Field`](#field). A reader who cannot read the field gets the page without the block; a computed reveal's own `read` rule refuses the press of one it leaves out. On a phone, Copy and Hide sit under the secret. In the [text form](/reference/layouts/#text-form) it reads as its label alone: a text never holds the secret.
 
+### Open and Close
+
+A part of the page opened from a link and closed back to it, such as a form under "Change address" that its Cancel closes: `<Open name label>` is a link-styled button that opens it, `@open.<name>` in a [condition](/reference/state/) shows what it opened, and `<Close name label>`, a button, closes it again. A `Form` with `closes="<name>"` closes it once sent too, and the page reads again, so the link shows over what the form changed. The `Open` says to a screen reader whether it is open (`aria-expanded`). The server stops at startup on a `Close`, a `closes` or an `@open.<name>` with no `Open` of that name on the page, and on a `closes` beside `go`, `openMade`, `again` or an `Answered`. Each reads as its label in the [text form](/reference/layouts/#text-form).
+
+```tsx
+<Text>{'{{label}}'}.example.app</Text>
+<Show when="NOT @open.address"><Open name="address" label="Change address" /></Show>
+<Show when="@open.address">
+  <Form submit="Save" call="set-address" closes="address" beside={<Close name="address" label="Cancel" />}>
+    <Input name="label" label="Address" required />
+  </Form>
+</Show>
+```
+
 ### StepUp
 
 What it holds, usable only once the person confirmed it's them in the last `minutes` (15 by default), such as the buttons that change their passkeys and two-step sign-in on a security tab. Until then it asks for that above what it holds, which shows but takes no press or typing: with a passkey, the code from their authenticator app, or an emailed code, whichever their account has, as a flow's [step-up](/reference/dialogs/#step-up) does. Once they confirm, a line says for how long what follows works, and when that runs out it asks again, with no reload. It reads when their own sign-in last proved a passkey or a second step from `GET /api/strong-sign-in`, `{ at }`, which staff signed in as them never have.

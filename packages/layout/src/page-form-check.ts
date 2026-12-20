@@ -48,6 +48,11 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
     const answered = node.children.some((child) => typeof child === 'object' && child !== null && !Array.isArray(child) && (child as LayoutNode).type === 'Answered')
     if (go !== undefined || openMade === true || answered) problems.push('again stays for the next entry, so it takes no go, openMade or <Answered>')
   }
+  // One that closes back to its Open goes back to it, so it neither goes elsewhere nor shows an answer, nor stays
+  if (typeof node.props.closes === 'string') {
+    const answered = node.children.some((child) => typeof child === 'object' && child !== null && !Array.isArray(child) && (child as LayoutNode).type === 'Answered')
+    if (go !== undefined || openMade === true || answered || node.props.again === true) problems.push('closes goes back to its Open once sent, so it takes no go, openMade, again or <Answered>')
+  }
   if (go !== undefined) {
     const error = goError(go, newTab)
     if (error) problems.push(`go: ${error}`)

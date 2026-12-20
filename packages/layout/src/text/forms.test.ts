@@ -20,6 +20,7 @@ import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
 import { StepUp } from '../step-up'
 import { Reveal } from '../reveal'
+import { Close, Open } from '../open-blocks'
 import { Box, Button, Column, Divider, Email, Row, Text } from '../elements'
 import { CardAmount, CardCode, CardDots, CardFavorite, CardFlags, CardFooter, CardMeta, CardPicture, CardSubtitle, CardTitle } from '../card-blocks'
 import { DisplaySwitch, FilterChips, ListCards, ListChart, ListDisplay, ListFilters, ListHeader, ListPage, ListSearch, ListTable, SortMenu, listPageBlockTypes } from '../list-page-blocks'
@@ -180,6 +181,8 @@ const samples: Record<string, LayoutNode> = {
   RecordInput: RecordInput({ name: 'host_ids', label: 'Hosts', resource: 'tasks', multiple: true }),
   Confirm: Confirm({ name: 'key_ok', label: 'This is the host’s key' }),
   Reveal: Reveal({ field: 'secret', label: 'Reveal the key' }),
+  Open: Open({ name: 'address', label: 'Change address' }),
+  Close: Close({ name: 'address', label: 'Cancel' }),
   StepUp: StepUp({ minutes: 10, children: text }),
 }
 
