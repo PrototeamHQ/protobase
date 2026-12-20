@@ -18,6 +18,7 @@ export const frameReadsProblem = (reads: Record<string, FrameRead>): string | un
     if (read.limit !== undefined && (!Number.isInteger(read.limit) || read.limit < 1)) return `read "${name}" must read at least one record`
     if (read.all !== undefined && typeof read.all !== 'boolean') return `read "${name}" all is true or false`
     if (read.all && read.limit !== undefined) return `read "${name}" reads every record with all, so it takes no limit`
+    if (read.optional !== undefined && typeof read.optional !== 'boolean') return `read "${name}" optional is true or false`
   }
   return
 }
