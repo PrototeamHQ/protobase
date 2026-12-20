@@ -40,8 +40,30 @@ describe('handleFrameRequest', () => {
       { kind: 'error', code: 'undeclared-action', about: 'delete' },
       { kind: 'action.done', id: 'r1', ok: false, problem: '"delete" is not one of the frame\'s actions' },
       { kind: 'error', code: 'undeclared-ticket', about: 'admin_token' },
-      { kind: 'ticket.done', id: 'r2', ok: false, problem: '"admin_token" is not one of the frame\'s ticket functions' },
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: '"admin_token" is none of the frame\'s ticket functions or sockets' },
       { kind: 'error', code: 'no-form', about: 'form.set' },
+    ])
+  })
+
+  it("asks the app for a ticket of one of the frame's sockets, which opens it as the person", async () => {
+    const sent: unknown[] = []
+    const given = handlers()
+    handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console' }, { ...spec, sockets: ['console'] }, given, (message) => sent.push(message))
+    await vi.waitFor(() => expect(sent).toEqual([{ kind: 'ticket.done', id: 'r1', ok: true, ticket: 't-1' }]))
+    expect(given.ticket).toHaveBeenCalledWith('console', undefined, undefined)
+  })
+
+  it("passes a socket's params on to seal into its ticket, and refuses params to a ticket function of the frame's", async () => {
+    const sent: HostSend[] = []
+    const given = handlers()
+    handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console', params: { vm_id: 'vm-1' } }, { ...spec, sockets: ['console'] }, given, (message) => sent.push(message))
+    handleFrameRequest({ kind: 'ticket', id: 'r2', function: 'console_ticket', params: { vm_id: 'vm-1' } }, spec, given, (message) => sent.push(message))
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(given.ticket).toHaveBeenCalledTimes(1)
+    expect(given.ticket).toHaveBeenCalledWith('console', undefined, { vm_id: 'vm-1' })
+    expect(sent).toEqual([
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: 'console_ticket is a ticket function, which takes a body, not params' },
+      { kind: 'ticket.done', id: 'r1', ok: true, ticket: 't-1' },
     ])
   })
 

@@ -34,9 +34,9 @@ export type FrameSpec = {
   reads?: string[]
   /** The named actions it may ask the host to run, on the record around it or a row of its reads or list. */
   actions?: string[]
-  /** The API functions it may ask the host for a ticket from, which authenticates one of its `sockets`. */
+  /** The API functions it may ask the host for a ticket of the app's own from, which one of its `sockets` checks itself. */
   tickets?: string[]
-  /** The API functions whose sockets it may connect to (`/api/functions/<name>`), with a ticket; none without them. */
+  /** The API functions whose sockets it may connect to (`/api/functions/<name>`), with a ticket the framework or one of `tickets` gives. */
   sockets?: string[]
   /** The `.live()` resources whose changes the host passes on as they happen: which record changed and how, no values. */
   changes?: string[]
