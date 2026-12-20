@@ -1,9 +1,11 @@
 import type { LinkProps } from '@protobase/layout'
 import { appPath, type AppAddress } from '@protobase/schema'
-import { safeFieldUrl, scopeLookup } from '@protobase/layout'
-import { useContext, type AnchorHTMLAttributes } from 'react'
+import { safeFieldUrl, scopeLookup, type ValueScope } from '@protobase/layout'
+import { useContext, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactElement } from 'react'
 import { MetaContext } from '../../../data/meta-context'
-import { fillAddressFrom, fillText, hrefField, valueText } from '@protobase/schema/internal'
+import { fillAddressFrom, fillText, flowBody, hrefField, valueText } from '@protobase/schema/internal'
+import { useClient } from '../../../data/api-provider'
+import { answeredUrl } from './link-via'
 import { useFormScope } from '../../dialogs/flow-form'
 import { AppLink, useAppAddress } from '../../use-app-address'
 import { useContentSource } from '../in-resource'
@@ -44,7 +46,54 @@ export const LinkBlock = (block: BlockProps) => {
   return <LinkOf {...block} />
 }
 
-const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menuitem' }) => {
+// A plain press of the link, which its call goes before; one that opens a new tab or a menu only follows it
+const plainPress = (event: MouseEvent<HTMLElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+
+/** A link with a call on the side: pressed, it posts the call, then goes where it answers, or where the link leads. */
+const ViaLink = ({ via, scope, children }: { via: NonNullable<LinkProps['via']>; scope: ValueScope; children: ReactElement }) => {
+  const client = useClient()
+  const [going, setGoing] = useState(false)
+  // The press that follows the link itself, once its call went, which the call lets through
+  const following = useRef(false)
+  const press = (event: MouseEvent<HTMLElement>) => {
+    const anchor = (event.target as HTMLElement).closest('a')
+    if (!anchor || !plainPress(event) || following.current) return
+    event.preventDefault()
+    if (going) return
+    setGoing(true)
+    // Where the link leads by itself, as it would go: through the router, in this tab
+    const own = () => {
+      following.current = true
+      anchor.removeAttribute('target')
+      anchor.click()
+      following.current = false
+    }
+    void client
+      .invoke<unknown>(via.function, { method: 'POST', body: flowBody(via.body ?? {}, scopeLookup(scope)) })
+      .then(
+        (answer) => {
+          const url = answeredUrl(answer)
+          return url === undefined ? own() : window.location.assign(url)
+        },
+        () => own(),
+      )
+      .finally(() => setGoing(false))
+  }
+  return (
+    <span className="contents" onClickCapture={press} aria-busy={going || undefined}>
+      {children}
+    </span>
+  )
+}
+
+const LinkOf = (block: BlockProps & { role?: 'menuitem' }) => {
+  const props = propsOf<LinkProps>(block.node)
+  const scope = { ...valueScopeOf(useScopeStack()), params: usePageParamValues(), ...useFormScope() }
+  const link = <PlainLink {...block} />
+  return props.via ? <ViaLink via={props.via} scope={scope}>{link}</ViaLink> : link
+}
+
+const PlainLink = ({ node, children, className, role }: BlockProps & { role?: 'menuitem' }) => {
   const props = propsOf<LinkProps>(node)
   const source = useContentSource()
   const schemes = useContext(MetaContext)?.linkSchemes

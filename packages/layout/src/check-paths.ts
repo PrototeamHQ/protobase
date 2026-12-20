@@ -88,6 +88,8 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (!formBlocks.has(node.type)) continue
     for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
   }
+  // A link's call on the side fills its body where it draws, from any path
+  if (node.type === 'Link' && isObject(node.props.via)) for (const text of strings(node.props.via.body)) for (const path of templatePlaceholders(text)) resolve('via', path)
   // An input held to another value reads the form's answers in its condition, and fills its value and help where it draws
   if (node.type === 'Input' && isObject(node.props.held)) {
     const held = node.props.held
