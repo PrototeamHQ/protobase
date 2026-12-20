@@ -3,11 +3,12 @@ import { isLayoutNode } from './node'
 import { cardGapRange, cardGridErrors, cardMinWidthRange, wholePlaceholder } from '@protobase/schema/internal'
 import { isDiffNotes } from './diff-notes'
 import { focusNoticeLevels, focusZones } from './focus'
+import { isActionDisableList } from './action-disable'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -150,7 +151,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
@@ -382,6 +383,18 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   query: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item)), "query parameters by name, such as { id: '{{id}}', from: '{{@form.from}}' }"],
   formColumns: [(value) => value === 1 || value === 2, '1 or 2'],
   tableColumns: [(value) => Array.isArray(value) && value.every(isTableColumn), "a list of field names or { name, priority }, such as ['title', { name: 'status', priority: 1 }]"],
+  actionDisable: [
+    isActionDisableList,
+    "a list of conditions, such as [{ when: 'NOT isNull(unclear)', reason: 'Too vague: {{unclear}}', offer: 'clearer' }]",
+  ],
+  intro: [(value) => typeof value === 'string' || value === false, 'text, or false for none'],
+  inputWording: [
+    (value) =>
+      isObject(value) &&
+      !isLayoutNode(value) &&
+      Object.values(value).every((item) => isObject(item) && !isLayoutNode(item) && Object.entries(item).every(([name, text]) => ['label', 'help', 'empty'].includes(name) && typeof text === 'string')),
+    "wording by input name, such as { checked: { label: 'What you checked', help: '...', empty: 'Nothing to tick.' } }",
+  ],
   rowButton: [
     (value) => (Array.isArray(value) ? value.length > 0 && value.every(isRowButtonChoice) : isRowButtonChoice(value)),
     "a button, such as { label: 'Open', to: { kind: 'record', resource: 'orders', key: '{{id}}' } } or { label: 'Report', href: '{{report_url}}' }, or a list of them",

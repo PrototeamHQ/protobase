@@ -17,6 +17,7 @@ import { answeredValues, inputField, inputHints, refusedAnswers, startingAnswers
 import { inputErrors } from './input-errors'
 import { clearDrafts, keepDraft, withDrafts } from './input-drafts'
 import { text } from '../messages'
+import { introOf, wordedInputs, type DialogWording } from '../action-wording'
 
 /** What a custom input's component gets, as a field type's editor does: the answer, a way to set it, whether it is refused, and `props`. */
 export type ActionInputProps<V = unknown, P = Record<string, JsonValue>> = {
@@ -29,9 +30,9 @@ export type ActionInputProps<V = unknown, P = Record<string, JsonValue>> = {
   props: P
 }
 
-type InputEditorProps = { input: ActionInputModel; held: unknown; invalid: boolean; onChange: (value: unknown) => void; boxes: string[] }
+type InputEditorProps = { input: ActionInputModel; held: unknown; invalid: boolean; onChange: (value: unknown) => void; boxes: string[]; empty?: string }
 
-const InputEditor = ({ input, held, invalid, onChange, boxes }: InputEditorProps) => {
+const InputEditor = ({ input, held, invalid, onChange, boxes, empty }: InputEditorProps) => {
   const { resources, views } = useAdminMeta()
   const { components } = useProjectUi()
   if (input.kind === 'custom') {
@@ -39,7 +40,7 @@ const InputEditor = ({ input, held, invalid, onChange, boxes }: InputEditorProps
     if (!Custom) throw new Error(`Input "${input.name}": the app has no component "${input.component}"`)
     return <Custom input={input} value={held ?? null} onChange={onChange} invalid={invalid} props={input.props ?? {}} />
   }
-  if (input.kind === 'checklist') return <ChecklistInput label={input.label} boxes={boxes} ticked={Array.isArray(held) ? (held as string[]) : []} onChange={onChange} />
+  if (input.kind === 'checklist') return <ChecklistInput label={input.label} boxes={boxes} ticked={Array.isArray(held) ? (held as string[]) : []} {...(empty !== undefined && { empty })} onChange={onChange} />
   if (input.kind === 'secret') return <SecretInput name={input.name} value={typeof held === 'string' ? held : ''} invalid={invalid} onChange={onChange} />
   const target = input.resource === undefined ? undefined : resources[input.resource]
   return (
@@ -68,13 +69,15 @@ type ActionInputsDialogProps = {
   names?: string[]
   /** What its inputs' drafts are kept under, such as the action and its record; none are kept without it. */
   draftKey?: string
+  /** How the block that opened it words it: the line under its title and its inputs' labels, help and empty notes. */
+  wording?: DialogWording
   onCancel: () => void
   /** Runs the action with the answers; a failure it throws keeps the dialog open, its messages under their inputs. */
   onSubmit: (values: Record<string, unknown>) => Promise<void>
 }
 
 /** The dialog an action with inputs opens: the inputs that show, edited as on the create form, and the action's button. */
-export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], draftKey, onCancel, onSubmit }: ActionInputsDialogProps) => {
+export const ActionInputsDialog = ({ action, label, title = label, danger, records = [], names = [], draftKey, wording, onCancel, onSubmit }: ActionInputsDialogProps) => {
   const [draft, setDraft] = useState<Draft>(() => withDrafts(startingAnswers(action.inputs, records), action.inputs, draftKey))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<unknown>()
@@ -111,7 +114,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
   return (
     <ResponsiveDialog
       title={title}
-      description={action.confirm}
+      description={introOf(action, wording)}
       open
       onClose={onCancel}
       actions={
@@ -134,11 +137,11 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
         {failure !== undefined && Object.keys(errors).length === 0 && !mailbox.explained && <ErrorBanner title={text('failed', { label })} error={failure} />}
         {mailbox.notice}
         {names.length > 1 && <p className="text-sm">{text('forRecords', { records: names.join(', ') })}</p>}
-        {action.inputs
+        {wordedInputs(action.inputs, wording)
           .filter((input) => shown.has(input.name))
           .map((input) => (
             <Field key={input.name} label={input.label} required={input.required} help={input.help} error={errors[input.name]}>
-              <InputEditor input={input} held={draft[input.name]} invalid={Boolean(errors[input.name])} onChange={(next) => change(input.name, next)} boxes={boxes[input.name] ?? []} />
+              <InputEditor input={input} held={draft[input.name]} invalid={Boolean(errors[input.name])} onChange={(next) => change(input.name, next)} boxes={boxes[input.name] ?? []} {...(wording?.inputs?.[input.name]?.empty !== undefined && { empty: wording.inputs[input.name]!.empty })} />
             </Field>
           ))}
       </form>

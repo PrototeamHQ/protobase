@@ -484,6 +484,35 @@ The list's button counts the records the action applies to, such as **Approve (3
 
 <gap>An `Action` in a list cannot run on records past the pages the list has loaded because reading the rest of a list for an action is not implemented.</gap>
 
+### Disabled on the block
+
+A view's `when` decides where an action applies anywhere it shows. An `<Action>` block can hold its own button back on top of that, with `disable`: a list of conditions over the record it runs on, each with the `reason` it gives, its `{{field}}` slots filled from that record, and the `offer` of another action of the view to do instead. Where one holds, the button is drawn disabled with its reasons as its tooltip, but pressing it opens a dialog that says why, beside the button of each offered action on its record, such as a link to ask again. The text form reads it as **Approve (disabled: …)**.
+
+In a list, a record one holds on is not ready: the button runs on the ready ones, and is held back the same way while none is. With `all`, it runs only once every record is ready, a record the view leaves out or the person may not change included; until then it is held back with each record's reason. The check is made as the button is pressed: the records still run one after another, so a failure on one leaves the others done.
+
+`intro` puts its own line under the dialog's title instead of the action's `confirm`, or none with `false`, and `inputs` words the action's inputs by name: a `label`, a `help` line, and for a checklist the `empty` note shown when the records hold nothing to tick. Both fill their `{{…}}` from the record around the block, as `title` does.
+
+```tsx
+<RecordCard resource="todos" recordKey="1">
+  <LinkedRecords source="waits" reference="waits">
+    <Action
+      name="approve"
+      count={false}
+      all
+      title="{{text}}"
+      intro="Tick each detail you confirm. Only what you tick is covered."
+      inputs={{ checked: { label: 'What you checked', empty: 'This wait came before checklists, so there is nothing to tick.' } }}
+      disable={[
+        { when: 'NOT isNull(unclear)', reason: 'This ask is too vague to sign: {{unclear}}', offer: 'clearer' },
+        { when: 'NOT listed', reason: 'Its checklist is not written yet.' },
+      ]}
+    />
+  </LinkedRecords>
+</RecordCard>
+```
+
+The server refuses at startup a condition or a reason slot that names what the record does not have, an `offer` its view does not declare, wording for an input the action does not have, and `all` on a button that does not run on a list. <gap>A `disable` condition cannot be written with the [condition builder](#the-condition-builder) because typing it by the action's resource is not implemented.</gap>
+
 ### A page's own actions
 
 A composed page declares actions of its own, for what no resource of the app holds, such as the devices a platform's function lists: `page(name, tree, { actions: (a) => [...] })`, with `a.link` and `a.flow`, as the [shell](/reference/shell/#actions) does. An `<Action name>` with no record around it and no `resource` places one, on the page or in a row of a [function read](/reference/dialogs/#outside-a-dialog)'s answer, such as the `RecordRepeater` of a `FieldItems` over a list it answers. All the rows come from that one read; pressing a row's button runs its flow on that row alone.

@@ -3,6 +3,8 @@ import { blocks, escapeMarkdown, heading, image, labelled, link, strong, valueTe
 import { addressHref, recordValue } from './record-value'
 import { fieldValueText } from './field-value-text'
 import type { TextContext, TextForm, TextOptions } from './text-form'
+import type { ActionDisable } from '../action-disable'
+import { disabledReasons } from './action-disabled'
 
 // Text forms of the blocks that show one thing: a line of text, a link, a value, a button.
 
@@ -75,8 +77,13 @@ const Image: TextForm = ({ node }) => {
   return typeof src === 'string' ? image(textOf(alt), src) : textOf(alt)
 }
 
-// Its label alone, in a list too: the text cannot tell which records of the list the action applies to, so it counts none
-const Action: TextForm = ({ node }) => textOf(String(node.props.label ?? node.props.name))
+// Its label alone, in a list too: the text cannot tell which records of the list the action applies to, so it counts
+// none. Where its block's `disable` holds it back, as the button shows, it reads as disabled with why
+const Action: TextForm = ({ node, options, around }) => {
+  const label = textOf(String(node.props.label ?? node.props.name))
+  const reasons = disabledReasons(node.props.disable as ActionDisable[] | undefined, node.props.all === true, options.record, around)
+  return reasons.length === 0 ? label : `${label} (disabled: ${escapeMarkdown(reasons.join(' '))})`
+}
 
 const ModalForm: TextForm = ({ node }) => textOf(node.props.label)
 
