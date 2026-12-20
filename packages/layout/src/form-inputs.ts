@@ -34,12 +34,13 @@ type InputBase = {
 
 /**
  * A line of text; `type` `multiline` takes several lines, which its value keeps, `email` one email address, `number` a number, `date` a date as `YYYY-MM-DD`, and
+ * `checkbox` a box to tick, `true` while ticked and `false` else, its label beside it, and
  * `secret` a secret, such as an API key, masked and never offered to save or fill. A secret's value goes only to the
  * calls of its own dialog's button: no text, condition, function read, later step or go step reads it, and it takes no
  * `defaultValue`.
  */
 export type InputProps = InputBase & {
-  type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'secret' | 'secret-multiline'
+  type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'checkbox' | 'secret' | 'secret-multiline'
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
   placeholder?: string
   /** Takes the spaces off both ends as it is typed, such as a host name pasted with a space. */
