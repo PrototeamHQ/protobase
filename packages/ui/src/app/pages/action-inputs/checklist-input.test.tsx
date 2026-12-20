@@ -16,4 +16,9 @@ describe('ChecklistInput', () => {
     expect(html).toContain(`<label for="${id}"`)
     expect(describedBy).toBe(`${id}-help ${id}-error`)
   })
+
+  it('says there is nothing to tick in its own words when it has no boxes', () => {
+    const note = 'This wait came before checklists, so there is nothing to tick.'
+    expect(renderToStaticMarkup(<ChecklistInput label="Checked" boxes={[]} ticked={[]} empty={note} onChange={() => undefined} />)).toBe(`<p class="text-sm text-muted-foreground">${note}</p>`)
+  })
 })

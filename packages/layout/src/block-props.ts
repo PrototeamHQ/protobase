@@ -1,6 +1,7 @@
 import type { AppAddress, FieldFormat, PageWidth, RowButtonModel, ToolCallFields } from '@protobase/schema'
 import type { LayoutChildren, LayoutNode, LayoutValue } from './node'
 import type { TableColumn } from './table-columns'
+import type { ActionDisable } from './action-disable'
 
 // The props each built-in block is stored with, as /meta serves them and the UI draws them; what a block takes as it is
 // written, with typed names and arrows, is in typed/inputs.ts.
@@ -354,6 +355,26 @@ export type ActionProps = {
    * sits on; the action's label by default.
    */
   title?: string
+  /**
+   * Where this button shows its action disabled, whatever the view allows: each `when` that holds on the record it runs
+   * on adds its `reason`, its `{{field}}` slots filled from that record. Pressed, it opens a dialog that says why, with
+   * the button of each held condition's `offer`, another action of the view, such as one that asks again. In a list, a
+   * record one holds on is not ready: the button runs on the ready ones, and shows disabled while none is.
+   */
+  disable?: ActionDisable[]
+  /** In a list, whether it runs only once every record is ready, as all or none, instead of on the ready ones; disabled with why until then. */
+  all?: boolean
+  /** The line under its dialog's title, its `{{…}}` filled from the record around it, instead of the action's `confirm`; `false` shows none. */
+  intro?: string | false
+  /** Its dialog's wording of the action's inputs, by input name. */
+  inputs?: Record<string, ActionInputWording>
+}
+/** How an `Action` block's dialog words one of its action's inputs, over what the action declares. */
+export type ActionInputWording = {
+  label?: string
+  help?: string
+  /** For a checklist, the note it shows when the records hold nothing to tick. */
+  empty?: string
 }
 /**
  * Its children while `when` holds, else `fallback`, as SolidJS's `<Show when fallback>`; `when` is an AIP-160 condition

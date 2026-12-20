@@ -431,6 +431,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     // A flow's switch step needs organizations to switch between
     organizations: Boolean(auth?.organizations),
     actions: (resource: string) => new Set(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.map((action) => action.name))),
+    actionInputs: (resource: string, name: string) =>
+      new Set(viewModels.filter((view) => view.resource === resource).flatMap((view) => view.actions.filter((action) => action.name === name).flatMap((action) => (action.inputs ?? []).map((input) => input.name)))),
     createPages: new Set(viewModels.filter((view) => view.create).map((view) => view.resource)),
     functions: new Set(Object.keys(apiFunctions)),
     reveals: (resource: string) => new Set(Object.keys(registry.entries.find((entry) => entry.name === resource)?.source.computedReveals ?? {})),
