@@ -105,7 +105,7 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
-`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's buttons, its [more buttons](#more-buttons) included, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`, and to a [`FunctionCall`](#calls-before-the-button)'s body; in a page's `Form`, to its `body` too. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty. When a call's error repeats the value, the dialog shows discs in its place.
+`<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's buttons, its [more buttons](#more-buttons) included, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`, and to a [`FunctionCall`](#calls-before-the-button)'s body; in a page's `Form`, to its `body` too. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty. When an error of a call or a `FunctionCall` repeats the value, the dialog or the page's `Form` shows discs in its place.
 
 ### Choices from a function
 

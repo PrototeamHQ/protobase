@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@protobase/client'
 import type { ActionInputModel } from '@protobase/schema'
 import { inputErrors } from './input-errors'
-import { maskSecrets, maskedFailure, maskedMessages, secretAnswers } from './secret-mask'
+import { maskSecrets, maskedFailure, maskedFormErrors, maskedMessages, secretAnswers } from './secret-mask'
 
 const inputs: ActionInputModel[] = [
   { name: 'label', kind: 'text', label: 'Label', required: true },
@@ -37,5 +37,19 @@ describe('secret masking', () => {
   it('leaves a failure as it is when no secret was answered', () => {
     const error = new Error('Main is taken')
     expect(maskedFailure(error, [])).toBe(error)
+  })
+
+  it("masks a secret in a form's errors: their messages, text params and failures", () => {
+    const failure = new Error('Key sk-"live"-42 was refused')
+    const errors = [
+      { field: 'api_key', message: 'sk-"live"-42 is no key' },
+      { code: 'refused', params: { key: 'sk-"live"-42', tries: 3 }, message: 'Refused' },
+      { message: 'Key sk-"live"-42 was refused', failure },
+    ]
+    const masked = maskedFormErrors(errors, secrets)
+    expect(masked.map((error) => error.message)).toEqual(['•••••• is no key', 'Refused', 'Key •••••• was refused'])
+    expect(masked[1]!.params).toEqual({ key: '••••••', tries: 3 })
+    expect((masked[2]!.failure as Error).message).toBe('Key •••••• was refused')
+    expect(maskedFormErrors(errors, [])).toBe(errors)
   })
 })
