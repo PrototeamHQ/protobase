@@ -572,7 +572,7 @@ view<typeof apps>('apps').layout(() => [
 ])
 ```
 
-A page's or a block tree's own action placed in a row opens its dialogs on that row: their title, description, texts and inputs' `defaultValue`s read its keys, such as `title: 'Remove {{name}}?'` or a rename that starts from `defaultValue: '{{name}}'`, unchecked as the action's own slots are, as no model describes the row. A shell action's dialog sits in no row, so the server stops at startup on one that reads one.
+A page's or a block tree's own action placed in a row opens its dialogs on that row: their title, description, texts and inputs' `defaultValue`s read its keys, such as `title: 'Remove {{name}}?'` or a rename that starts from `defaultValue: '{{name}}'`, unchecked as the action's own slots are, as no model describes the row. A block tree's action placed on the record page's record, off any row, opens its dialogs on that record the same way, such as `title: 'Delete {{name}}?'`. A shell action's dialog sits in no row, so the server stops at startup on one that reads one.
 
 ### Links to a record's URL
 
