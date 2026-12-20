@@ -11,11 +11,16 @@ import type { ReadPlan } from './read-plan'
  * What is wrong with a block tree on the record page of `resource`, and the names in it a nearer record shadows; with
  * `focus`, the tree of its focus page (`.record({ focus: true, tree })`), rooted in a `FocusPage`.
  */
-export const recordBlocksFindings = (tree: LayoutNode, resource: string, input: PageCheckInput, { focus = false }: { focus?: boolean } = {}): Findings => {
+export const recordBlocksFindings = (tree: LayoutNode, resource: string, input: PageCheckInput, { focus = false, own = [] }: { focus?: boolean; own?: readonly string[] } = {}): Findings => {
   const structure = structureProblems(tree, { stack: [], root: resource }, { focus })
   if (structure.length > 0) return { problems: structure, warnings: [] }
-  return treeFindings(tree, { ...input, root: resource })
+  return treeFindings(tree, { ...input, root: resource, actions: withOwn(input.actions, resource, own) })
 }
 
-/** A block tree on the record page of `resource` as one caller may see it, with its read plan; `undefined` when nothing of it is left. */
-export const pruneRecordBlocks = (tree: LayoutNode, resource: string, access: CallerAccess): { tree: LayoutNode; reads: ReadPlan } | undefined => pruneTree(tree, access, resource)
+// A tree's own actions (`l.blocks(tree, { actions })`) are the record's there, beside its view's
+const withOwn = (actions: (resource: string) => ReadonlySet<string>, resource: string, own: readonly string[]) =>
+  own.length === 0 ? actions : (name: string) => (name === resource ? new Set([...actions(name), ...own]) : actions(name))
+
+/** A block tree on the record page of `resource` as one caller may see it, with its read plan, `own` the names of its own actions they get; `undefined` when nothing of it is left. */
+export const pruneRecordBlocks = (tree: LayoutNode, resource: string, access: CallerAccess, own: readonly string[] = []): { tree: LayoutNode; reads: ReadPlan } | undefined =>
+  pruneTree(tree, { ...access, actions: withOwn(access.actions, resource, own) }, resource)

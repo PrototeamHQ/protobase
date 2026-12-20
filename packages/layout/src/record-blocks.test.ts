@@ -66,6 +66,21 @@ describe('recordBlocksFindings', () => {
   })
 })
 
+describe("a record page tree's own actions", () => {
+  it("are the record's there, beside its view's, and nowhere else", () => {
+    const tree = Card({ children: [Action({ name: 'cancel_plan' }), Action({ name: 'close' })] })
+    expect(recordBlocksFindings(tree, 'tasks', input, { own: ['cancel_plan'] }).problems).toEqual([])
+    expect(findings(tree).problems).toEqual(['<Card> › <Action name="cancel_plan">: no action "cancel_plan" on tasks; declare it with view(\'tasks\').actions(...)'])
+  })
+
+  it("stay for a caller who gets them, and go with the Actions placing them for one who does not", () => {
+    const tree = Card({ children: [Action({ name: 'cancel_plan' }), Text({ children: 'Plan' })] })
+    const access = { models, permissions: {}, actions: input.actions }
+    expect(pruneRecordBlocks(tree, 'tasks', access, ['cancel_plan'])!.tree.children).toHaveLength(2)
+    expect(pruneRecordBlocks(tree, 'tasks', access)!.tree.children).toHaveLength(1)
+  })
+})
+
 describe('tabs in a record page\'s tree', () => {
   const tabs = (param?: string) => Tabs({ ...(param !== undefined && { param }), children: [Tab({ name: 'notes', label: 'Notes', children: Text({ children: 'Notes' }) }), Tab({ name: 'history', label: 'History', children: Text({ children: 'History' }) })] })
 

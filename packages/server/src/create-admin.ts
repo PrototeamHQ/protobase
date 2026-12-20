@@ -53,6 +53,7 @@ import { checkAppShell } from './shell/check-app-shell'
 import { checkPageActions } from './no-record-actions/page-actions'
 import { checkSessionFacts } from './shell/check-session-facts'
 import { checkLinkHrefs } from './link-hrefs'
+import { checkBlockActions } from './no-record-actions/block-actions'
 import { joinShells, shellTrees } from './shell/join-shells'
 import { statusSignIn } from './shell/status-sign-in'
 import { checkedFacts, type SessionFact } from './shell/session-facts'
@@ -442,6 +443,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkPageActions(pageModels, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
   const openers = checkFlows(viewModels, { models: resourceModels, dialogs: dialogModels, functions: pageCheck.functions, pages: new Set(pageModels.map((entry) => entry.name)), createPages: pageCheck.createPages, organizations: pageCheck.organizations })
   checkDialogs(dialogModels, openers, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
+  checkBlockActions(viewModels, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), functions: pageCheck.functions })
   checkRecordBlocks(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   checkNavRows(viewModels, pageCheck)
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, pageCheck)
