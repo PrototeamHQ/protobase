@@ -1719,6 +1719,12 @@ export type FlowStep =
       go: string | AppAddress
       /** Opens it in a new tab, leaving the app open. */
       newTab?: boolean
+      /**
+       * Goes there in place of this page in the history, keeping where the page is scrolled, such as this page's own
+       * address with a parameter the answer gave, `{ kind: 'page', page: 'promote', params: { promotion: '{{@data.start.id}}' } }`,
+       * so a reload, or coming back later, keeps following it.
+       */
+      replace?: boolean
     }
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */

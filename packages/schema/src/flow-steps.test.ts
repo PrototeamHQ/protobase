@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { flowBody, flowStepErrors, goTarget, goText } from './flow-steps'
 import { actions as a } from './view-actions'
 
+describe('a go step in place of the page', () => {
+  it('goes to a place in the app, in this tab', () => {
+    expect(flowStepErrors([{ call: 'start', name: 'start' }, { go: { kind: 'page', page: 'promote', params: { promotion: '{{@data.start.id}}' } }, replace: true }])).toEqual([])
+    expect(flowStepErrors([{ go: 'https://example.com', replace: true }])[0]).toContain('replace goes in place of this page to a place in the app')
+    expect(flowStepErrors([{ go: { kind: 'page', page: 'promote' }, replace: true, newTab: true }])[0]).toContain('keep one')
+  })
+
+  it('keeps that it is quiet, a flow that ends without the done toast', () => {
+    expect(a.flow('rename', { label: 'Rename', quiet: true, steps: [{ call: 'rename' }] }).quiet).toBe(true)
+  })
+})
+
 describe('flow actions', () => {
   const steps = [{ dialog: 'send_invoice' }, { call: 'send-invoice', body: { id: '{{id}}', from: '{{@form.from}}', number: '{{@data.preview.number}}' } }]
 
@@ -20,7 +32,7 @@ describe('flow actions', () => {
   it('refuses no steps, a step of another shape, a slot that is no path and a dialog read before any dialog', () => {
     expect(flowStepErrors([])).toEqual(['a flow takes at least one step'])
     expect(flowStepErrors([{ dialog: '' }])).toEqual(["step 1: a dialog step is { dialog: '<name>', buttons?, when? }"])
-    expect(flowStepErrors([{ call: 'f', go: 1 } as never])).toEqual(["step 1: a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab? }"])
+    expect(flowStepErrors([{ call: 'f', go: 1 } as never])).toEqual(["step 1: a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab?, replace? }"])
     expect(flowStepErrors([{ call: 'f', body: { a: '{{a b}}' } }])).toEqual(['step 1: "{{a b}}" holds no path; write a field\'s name, @form.<input> or @data.<name>.<key>'])
     expect(flowStepErrors([{ call: 'f', body: { from: '{{@form.from}}' } }])).toEqual(['step 1: "{{@form.from}}" reads a dialog, and no dialog step comes before this call'])
     expect(() => a.flow('x', { label: 'X', steps: [] })).toThrow('Action "x": a flow takes at least one step')
@@ -52,7 +64,7 @@ describe('flow actions', () => {
     expect(flowStepErrors([{ go: 'javascript:alert(1)' }])).toEqual([`step 1: go "javascript:alert(1)" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`])
     expect(flowStepErrors([{ go: '/orders' }])[0]).toContain('is no https: or mailto: URL')
     expect(flowStepErrors([{ go: 'https://example.com', newTab: 'yes' } as never])).toEqual(['step 1: "newTab" is true or false'])
-    expect(flowStepErrors([{ go: 'https://example.com', body: {} } as never])).toEqual(["step 1: a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab? }"])
+    expect(flowStepErrors([{ go: 'https://example.com', body: {} } as never])).toEqual(["step 1: a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when? }, { switchOrganization } or { go, newTab?, replace? }"])
     expect(flowStepErrors([{ call: 'f' }, { go: '{{@data.signin.url}}' }])).toEqual(['step 2: "{{@data.signin.url}}" reads a dialog or a named call, and neither comes before this step'])
   })
 

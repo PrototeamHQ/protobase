@@ -395,7 +395,7 @@ A [`Timeline`](/reference/blocks/#timeline) takes `select` too: a bar links to t
 </Page>
 ```
 
-Each is a name, once, and none a `SelectInput` or `select` on the page also sets, which would draw it; the server stops at startup otherwise. <gap>A page cannot write such a parameter back into its address because a step that changes the page's address is not implemented.</gap>
+Each is a name, once, and none a `SelectInput` or `select` on the page also sets, which would draw it; the server stops at startup otherwise. A flow writes one back with a go step to the page's own address and `replace: true`, which changes it in place; see [Flows](/reference/dialogs/#flows).
 
 ## Conditions
 
