@@ -118,6 +118,13 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
+`typedHelp` is the help an `Input` shows once it holds a value, in place of `help`, filled as it is typed: what a name becomes, which a `FunctionData` beside it works out from `{{@form.name}}`:
+
+```tsx
+<FunctionData name="slug" function="app-slug" query={{ name: '{{@form.name}}' }} />
+<Input name="name" label="Name" help="Letters, digits, spaces." typedHelp="Its address: {{@data.slug.slug}}" />
+```
+
 `held` greys an `Input` while a condition over the form's answers holds: it shows and sends another value, its `{{…}}` filled where it draws, with its own help, and what was typed comes back once it stops holding. While "Add yourself" is ticked, the address is the person's own:
 
 ```tsx
