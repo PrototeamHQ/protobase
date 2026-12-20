@@ -1,3 +1,4 @@
+import { isApiError } from '@protobase/client'
 import type { FrameSpec } from '@protobase/layout'
 import type { FrameDestination, FrameRequest } from '@protobase/frame/protocol'
 import type { HostSend } from './frame-session'
@@ -68,7 +69,8 @@ export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handl
       }
       return void handlers.ticket(request.function, request.body, request.params).then(
         (ticket) => send({ kind: 'ticket.done', id: request.id, ok: true, ticket }),
-        () => send({ kind: 'ticket.done', id: request.id, ok: false, problem: `${request.function} gave no ticket` }),
+        // A function that refused says why in its problem; anything else gets only a generic word
+        (error: unknown) => send({ kind: 'ticket.done', id: request.id, ok: false, problem: isApiError(error) ? error.message : `${request.function} gave no ticket` }),
       )
     }
     case 'file.read': {
