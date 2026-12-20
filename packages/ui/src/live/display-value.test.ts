@@ -24,6 +24,14 @@ describe('displayValue', () => {
     expect(displayValue(field('integer'), 512, { format: 'bytes' })).toBe('512 bytes')
     expect(valueTitle(field('bigint'), '1610612736', undefined, { format: 'bytes' })).toBe('1,610,612,736 bytes')
   })
+  it('shows a size in bytes in decimal units with decimal-bytes, the exact count on hover', () => {
+    expect(displayValue(field('bigint'), '1500000000', { format: 'decimal-bytes' })).toBe('1.5 GB')
+    expect(valueTitle(field('integer'), 1500, undefined, { format: 'decimal-bytes' })).toBe('1,500 bytes')
+  })
+  it('shows milliseconds in seconds after the prefix with the seconds format', () => {
+    expect(displayValue(field('integer'), 125_000, { format: 'seconds', prefix: 'Saving paused for ' })).toBe('Saving paused for 125.0 s')
+    expect(displayValue(field('text'), '125000', { format: 'seconds' })).toBe('125000')
+  })
   it("shows a boolean the view shows as an icon as the icon's label while true, and as empty while false", () => {
     expect(displayValue(field('boolean'), true, { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' })).toBe('Not shaped yet')
     expect(displayValue(field('boolean'), false, { format: 'icon', icon: 'circle-help', iconLabel: 'Not shaped yet' })).toBe('—')

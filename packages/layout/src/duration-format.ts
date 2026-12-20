@@ -7,6 +7,9 @@ const units = [
   { unit: 's', ms: 1_000 },
 ] as const
 
+// A number, or a string of one as the API sends a bigint or decimal; NaN for anything else
+const milliseconds = (value: unknown) => (typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN)
+
 const number = (value: number, locale: string | undefined, decimals: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: decimals }).format(value)
 
 /**
@@ -14,7 +17,7 @@ const number = (value: number, locale: string | undefined, decimals: number) => 
  * `1 h 4 min`, in `locale`, the runtime's own when omitted. A value that is no number is written as it is.
  */
 export const durationText = (value: unknown, locale?: string): string => {
-  const ms = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN
+  const ms = milliseconds(value)
   if (!Number.isFinite(ms)) return String(value)
   const sign = ms < 0 ? '-' : ''
   const whole = Math.abs(ms)
@@ -27,3 +30,16 @@ export const durationText = (value: unknown, locale?: string): string => {
   const [shownFirst, shownRest] = rest * small.ms >= big.ms ? [first + 1, 0] : [first, rest]
   return `${sign}${number(shownFirst, locale, 0)} ${big.unit}${shownRest > 0 ? ` ${number(shownRest, locale, 0)} ${small.unit}` : ''}`
 }
+
+/**
+ * A number of milliseconds as the `seconds` format shows it: in seconds with one decimal, however long, such as `0.9 s`
+ * or `125.0 s`, in `locale`, the runtime's own when omitted. A value that is no number is written as it is.
+ */
+export const secondsText = (value: unknown, locale?: string): string => {
+  const ms = milliseconds(value)
+  if (!Number.isFinite(ms)) return String(value)
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1_000)} s`
+}
+
+/** A span of time held in milliseconds as `format` writes it, `duration` or `seconds`; none for another format. */
+export const timeSpanText = (format: string | undefined, value: unknown, locale?: string) => (format === 'duration' ? durationText(value, locale) : format === 'seconds' ? secondsText(value, locale) : undefined)

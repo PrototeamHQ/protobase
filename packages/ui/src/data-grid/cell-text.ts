@@ -33,7 +33,7 @@ export const cellText = (spec: ColumnSpec, value: unknown): string | undefined =
     case 'percent':
       return Number(value) === 0 ? '—' : formatPercent(Number(value))
     case 'bytes':
-      return bytesText(value, formatTag())
+      return bytesText(value, formatTag(), spec.byteUnits)
     case 'status':
       return enumLabel(String(value), spec.labels)
     case 'relation':

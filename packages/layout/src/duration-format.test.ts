@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { durationText } from './duration-format'
+import { durationText, secondsText, timeSpanText } from './duration-format'
 
 describe('the duration format', () => {
   it('writes milliseconds in their largest unit', () => {
@@ -18,5 +18,19 @@ describe('the duration format', () => {
     expect(durationText('2500', 'en')).toBe('2.5 s')
     expect(durationText('soon', 'en')).toBe('soon')
     expect(durationText(-1_500, 'en')).toBe('-1.5 s')
+  })
+})
+
+describe('the seconds format', () => {
+  it('writes milliseconds in seconds with one decimal, however long', () => {
+    expect(secondsText(125_000, 'en')).toBe('125.0 s')
+    expect(secondsText(850, 'en')).toBe('0.9 s')
+    expect(secondsText(3_840_000, 'en')).toBe('3,840.0 s')
+    expect(secondsText('1800', 'nl')).toBe('1,8 s')
+    expect(secondsText('soon', 'en')).toBe('soon')
+  })
+
+  it('is chosen by the field format beside duration', () => {
+    expect([timeSpanText('duration', 125_000, 'en'), timeSpanText('seconds', 125_000, 'en'), timeSpanText('bytes', 125_000, 'en')]).toEqual(['2 min 5 s', '125.0 s', undefined])
   })
 })

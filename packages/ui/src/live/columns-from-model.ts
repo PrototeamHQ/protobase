@@ -1,5 +1,6 @@
 import { enumLabel, type FieldModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { listColumnNames } from '@protobase/schema/internal'
+import { byteUnitsOf } from '@protobase/layout'
 import type { ColumnKind, ColumnSpec } from '../data-grid'
 import { badgeWidth, headerWidth } from '../data-grid/content-widths'
 import { humanize } from './naming'
@@ -51,7 +52,7 @@ const kindOf = (field: FieldModel, view: ViewModel['fields'][string] | undefined
       return view?.format === 'percent' ? 'percent' : view?.currency !== undefined ? 'money' : 'number'
     case 'integer':
     case 'bigint':
-      return view?.format === 'signed' ? 'signed' : view?.format === 'bytes' ? 'bytes' : 'number'
+      return view?.format === 'signed' ? 'signed' : byteUnitsOf(view?.format) ? 'bytes' : 'number'
     default:
       return view?.format === 'code' || (index === 0 && field.name === 'id') ? 'id' : 'text'
   }
@@ -99,6 +100,7 @@ export const columnsFromModel = (resource: ResourceModel, view: ViewModel | unde
       ...(prefix !== undefined && { prefix }),
       ...(viewField?.suffix !== undefined && { suffix: viewField.suffix }),
       ...(kind === 'boolean' && markOf(viewField) && { mark: markOf(viewField)! }),
+      ...(kind === 'bytes' && { byteUnits: byteUnitsOf(viewField?.format) }),
       ...(kind === 'datetime' && viewField?.format === 'relative' && { relative: true }),
       ...(kind === 'money' && viewField?.decimals !== undefined && { decimals: viewField.decimals }),
       ...(kind === 'money' && viewField?.currency !== undefined && { currency: viewField.currency, value: (row: { [key: string]: unknown }) => (row[name] == null ? null : currencyCents(row[name])) }),
