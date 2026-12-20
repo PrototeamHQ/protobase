@@ -62,8 +62,8 @@ export const CardFlags = block<CardFieldsProps>('CardFlags')
 /** A line of the fields with a value, joined by bullets. */
 export const CardFooter = block<CardFieldsProps>('CardFooter')
 /** The card's `image` across its top, stepping through its `photos` when the display names them. */
-export const CardPicture = block<Record<string, never>>('CardPicture')
+export const CardPicture = block<unknown>('CardPicture')
 /** The display's `favorite` heart in the card's top right corner, beside the title of a card without a picture. */
-export const CardFavorite = block<Record<string, never>>('CardFavorite')
+export const CardFavorite = block<unknown>('CardFavorite')
 /** A line of dots for each related column the display's `dots` names. */
-export const CardDots = block<Record<string, never>>('CardDots')
+export const CardDots = block<unknown>('CardDots')

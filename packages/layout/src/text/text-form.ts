@@ -50,6 +50,8 @@ export type TextOptions = {
   basePath?: string
   /** The state of the list page or record page the tree draws, which their blocks read as; they read as nothing without it. */
   screen?: ScreenText
+  /** The built-in block types the whole tree holds, which `renderText` fills, so a block reads what another part of the page places by itself. */
+  placed?: ReadonlySet<string>
 }
 
 /** What a block's text form gets: its element, and the text of what it holds, already rendered. */

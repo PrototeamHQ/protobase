@@ -110,8 +110,8 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             // Names related columns, which `tidyList` narrows
             dots: s.data,
             card: s.data,
-            // Pruned for each caller as the rest of their /meta is built (`withCardTrees`)
-            cardTree: s.data,
+            // Checked as the server starts; `/meta` carries no card tree yet, as nothing draws one, so no field it names leaves the server
+            cardTree: s.map(() => undefined),
             photos: s.map<CardPhotosModel>((photos) => (cardPhotosErrors(photos, resource, models).length === 0 ? photos : undefined)),
             favorite: s.map<CardFavoriteModel>((favorite) => (prompted.has(favorite.resource) || cardFavoriteErrors(favorite, resource, models).length === 0 ? favorite : undefined)),
             minWidth: s.data,
@@ -135,7 +135,7 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
             { requires: ['latitude', 'longitude'] },
           ),
           board: s.object<Of<ListDisplayModel, 'board'>>(
-            { kind: s.data, name: s.data, label: s.data, icon: s.data, by: s.field, title: s.field, subtitle: s.field, badge: s.field, meta: s.list(s.field), cardTree: s.data },
+            { kind: s.data, name: s.data, label: s.data, icon: s.data, by: s.field, title: s.field, subtitle: s.field, badge: s.field, meta: s.list(s.field), cardTree: s.map(() => undefined) },
             { requires: ['by'] },
           ),
           calendar: s.object<Of<ListDisplayModel, 'calendar'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, start: s.field, end: s.field, title: s.field }, { requires: ['start'] }),
@@ -351,10 +351,9 @@ const viewShape = (
     createOpens: s.map<AppAddress>((to) => (addressErrors(to, { models, source: model, createPages }).length === 0 ? to : undefined)),
     // Public forms have a route of their own, which serves each to anyone; `/meta` never carries them
     forms: s.map<FormModel[]>(() => undefined),
-    // Its blocks name no field: each draws the pruned view's own config
-    listPage: s.data,
-    // Its blocks name no field either; its main column draws the pruned layout
-    recordPage: s.data,
+    // Checked as the server starts; `/meta` carries neither page tree yet, as nothing draws them, so no field they name leaves the server
+    listPage: s.map(() => undefined),
+    recordPage: s.map(() => undefined),
     lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted), filters: s.list(widgetShape), chart })),
   })
 }

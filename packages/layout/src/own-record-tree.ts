@@ -25,10 +25,12 @@ const fieldProps = (node: LayoutNode): string[] => {
   // A list tied to the record reads the field it is tied by, the record's `id` unless it names another
   if (node.type === 'ReferenceManyField') return [typeof node.props.source === 'string' ? node.props.source : defaultSource]
   if (node.type === 'ReferenceArrayField') return typeof node.props.source === 'string' ? [node.props.source] : []
+  // A Stat of the record's own field, not a count of another resource, reads that field
+  if (node.type === 'Stat' && node.props.resource === undefined) return typeof node.props.field === 'string' ? [node.props.field] : []
   return cardBlockFields(node)
 }
 
-const fieldPropNames: Record<string, readonly string[]> = { Field: ['source'], Progress: ['value', 'max'], ReferenceManyField: ['source'], ReferenceArrayField: ['source'] }
+const fieldPropNames: Record<string, readonly string[]> = { Field: ['source'], Progress: ['value', 'max'], ReferenceManyField: ['source'], ReferenceArrayField: ['source'], Stat: ['field'] }
 
 /** The paths an element reads, each as written: its fields, its condition's and its texts' placeholders. */
 export const ownTreePaths = (node: LayoutNode, isField: (name: string) => boolean) => {

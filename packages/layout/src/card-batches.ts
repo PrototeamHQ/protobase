@@ -2,7 +2,7 @@ import { printFilter, where, type FilterExpr, type ResourceModel } from '@protob
 import { pointerOf } from './element-at'
 import { allOf, filterLiteral, filterText, sortText } from './list-query'
 import { defaultSort, defaultSource, maxPerPage } from './list-blocks'
-import type { LayoutNode, LayoutValue } from './node'
+import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
 import { ownName, ownTreeFields } from './own-record-tree'
 import { newSlots, parseSlotted, slotOf } from './plan-slots'
 import { Column } from './elements'
@@ -92,21 +92,28 @@ const batchOf = (node: LayoutNode, block: string, models: Readonly<Record<string
 export const pageBatches = (tree: LayoutNode, models: Readonly<Record<string, ResourceModel>>, at = ''): PageBatch[] => {
   const batch = batchOf(tree, at, models)
   if (batch) return [batch]
-  return tree.children.flatMap((child, index) => (typeof child === 'string' ? [] : pageBatches(child, models, pointerOf(at, 'children', index))))
+  // Its element props are drawn too, such as a Show's fallback, and so read as its children do
+  const inProps = Object.entries(tree.props).flatMap(([name, value]) => {
+    if (isLayoutNode(value)) return pageBatches(value, models, pointerOf(at, 'props', name))
+    if (Array.isArray(value)) return value.flatMap((item, index) => (isLayoutNode(item) ? pageBatches(item, models, pointerOf(pointerOf(at, 'props', name), index)) : []))
+    return []
+  })
+  return [...tree.children.flatMap((child, index) => (typeof child === 'string' ? [] : pageBatches(child, models, pointerOf(at, 'children', index)))), ...inProps]
 }
 
 /** The values of the page's records a read takes, once each: their `source`, or for an `array` list the keys in it. */
-export const batchValues = (batch: PageBatch, records: ReadonlyArray<Record<string, unknown>>): Array<string | number> => {
-  const values = records.flatMap((record) => {
+export const batchValues = (batch: PageBatch, records: ReadonlyArray<Record<string, unknown>>): Array<string | number | boolean> => {
+  const values = records.flatMap((record): Array<string | number | boolean> => {
     const value = record[batch.source]
-    const all = batch.kind === 'array' ? (Array.isArray(value) ? value : []) : [value]
-    return all.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number')
+    // An array list's keys are texts or numbers; a list or count tied by a field of the record may tie by a boolean too
+    if (batch.kind === 'array') return (Array.isArray(value) ? value : []).filter((item): item is string | number => typeof item === 'string' || typeof item === 'number')
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [value] : []
   })
   return [...new Set(values)]
 }
 
 /** The read's filter for the page's `values`: `by` among them and its own filter; `undefined` when there are none. */
-export const batchFilter = (batch: PageBatch, values: ReadonlyArray<string | number>) =>
+export const batchFilter = (batch: PageBatch, values: ReadonlyArray<string | number | boolean>) =>
   values.length === 0 ? undefined : allOf(`in(${batch.by}, ${values.map(filterLiteral).join(', ')})`, batch.filter)
 
 const same = (a: unknown, b: unknown) => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b)

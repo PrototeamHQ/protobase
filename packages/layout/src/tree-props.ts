@@ -17,6 +17,38 @@ const isObject = (value: LayoutValue): value is { [key: string]: LayoutValue } =
 
 const text = (value: LayoutValue | undefined) => (value === undefined || value === null ? '' : String(value))
 
+// A use's value of `name`, its own only, so a prop called `constructor` that the use leaves out reads nothing
+const valueOf = (values: TreeValues, name: string) => (Object.hasOwn(values, name) ? values[name] : undefined)
+
+const inlineSlot = /^\{\{\s*@props\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/
+
+// A condition's `{{@props.<name>}}` slots filled with their text, escaped for the quote around them wherever they sit
+// in one, such as `'prefix {{@props.value}}'`
+const fillQuotedSlots = (source: string, values: TreeValues) => {
+  let out = ''
+  let quote: string | undefined
+  for (let at = 0; at < source.length; ) {
+    const char = source[at]!
+    const filled = inlineSlot.exec(source.slice(at))
+    if (filled) {
+      const value = text(valueOf(values, filled[1]!))
+      out += quote === undefined ? value : value.replace(/\\/g, '\\\\').replaceAll(quote, `\\${quote}`)
+      at += filled[0].length
+      continue
+    }
+    if (quote !== undefined && char === '\\') {
+      out += source.slice(at, at + 2)
+      at += 2
+      continue
+    }
+    if (quote === undefined && (char === '"' || char === "'")) quote = char
+    else if (char === quote) quote = undefined
+    out += char
+    at++
+  }
+  return out
+}
+
 // A string's text outside quotes and `{{…}}` slots is where a condition's names are: `visit` sees each `@props.<name>`
 // there and gives what replaces it
 const replaceNames = (source: string, visit: (name: string) => string) => {
@@ -59,18 +91,19 @@ const replaceNames = (source: string, visit: (name: string) => string) => {
 // A value as a condition's literal: text quoted, a number or boolean as it is, nothing as null
 const literal = (value: LayoutValue | undefined) => (typeof value === 'string' ? JSON.stringify(value) : typeof value === 'number' || typeof value === 'boolean' ? String(value) : 'null')
 
-const fillText = (source: string, values: TreeValues) => source.replace(slot, (_, quote?: string, quoted?: string, bare?: string) => (quote ? `${quote}${text(values[quoted!]).replace(/\\/g, '\\\\').replaceAll(quote, `\\${quote}`)}${quote}` : text(values[bare!])))
+const fillText = (source: string, values: TreeValues) => source.replace(slot, (_, quote?: string, quoted?: string, bare?: string) => (quote ? `${quote}${text(valueOf(values, quoted!)).replace(/\\/g, '\\\\').replaceAll(quote, `\\${quote}`)}${quote}` : text(valueOf(values, bare!))))
 
-const fillCondition = (source: string, values: TreeValues) => fillText(replaceNames(source, (name) => literal(values[name])), values)
+const fillCondition = (source: string, values: TreeValues) => fillQuotedSlots(replaceNames(source, (name) => literal(valueOf(values, name))), values)
 
 const fillValue = (value: LayoutValue, values: TreeValues, condition: boolean): LayoutValue | undefined => {
   if (typeof value === 'string') {
     const name = whole.exec(value)?.[1]
-    if (name !== undefined) return values[name]
+    if (name !== undefined) return valueOf(values, name)
     return condition ? fillCondition(value, values) : fillText(value, values)
   }
   if (isLayoutNode(value)) return fillNode(value, values)
-  if (Array.isArray(value)) return value.flatMap((item) => fillValue(item, values, condition) ?? [])
+  // A list keeps its nesting and its nulls; only an item that is a whole slot left out goes
+  if (Array.isArray(value)) return value.flatMap((item) => ((filled) => (filled === undefined ? [] : [filled]))(fillValue(item, values, condition)))
   if (isObject(value)) return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => (item === undefined ? [] : ((filled) => (filled === undefined ? [] : [[key, filled]]))(fillValue(item, values, condition)))))
   return value
 }
@@ -81,7 +114,7 @@ export const fillChildren = (children: readonly LayoutChild[], values: TreeValue
     if (typeof child !== 'string') return [fillNode(child, values)]
     const name = whole.exec(child)?.[1]
     if (name === undefined) return [fillText(child, values)]
-    const value = values[name]
+    const value = valueOf(values, name)
     if (value === undefined || value === null) return []
     if (isLayoutNode(value)) return [value]
     if (Array.isArray(value)) return value.flatMap((item): LayoutChild[] => (isLayoutNode(item) || typeof item === 'string' ? [item] : []))
@@ -124,7 +157,7 @@ export const bodyPropProblems = (children: readonly LayoutChild[], props: NamedT
   for (const { text: source, condition } of bodyStrings(children)) {
     for (const match of source.matchAll(anyReference)) {
       const name = match[1]!
-      const declared = props[name]
+      const declared = Object.hasOwn(props, name) ? props[name] : undefined
       if (!declared) problems.add(`reads @props.${name}, which it does not declare`)
       else if (declared.kind === 'elements' && (condition || !whole.test(source))) problems.add(`reads the elements of @props.${name} inside text or a condition; place them as a whole child or prop, {{@props.${name}}}`)
     }
@@ -157,7 +190,7 @@ export const valueProblems = (model: NamedTreeModel, values: TreeValues): string
   return [
     ...unknown.map((name) => `${model.name} has no prop "${name}"; ${takes.length > 0 ? `it takes ${takes.join(', ')}` : 'it takes none'}`),
     ...Object.entries(model.props).flatMap(([name, { kind, optional }]) => {
-      const value = values[name]
+      const value = valueOf(values, name)
       if (value === undefined) return optional ? [] : [`${model.name} needs the prop "${name}"`]
       return isKind(kind, value) ? [] : [`${model.name}'s prop "${name}" must be ${kindNames[kind]}, not ${JSON.stringify(value)}`]
     }),

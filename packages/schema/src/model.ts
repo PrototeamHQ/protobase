@@ -526,10 +526,9 @@ export type ListDisplayModel =
       /** The component that draws each card's content instead of the built-in card. */
       card?: string
       /**
-       * The tree of layout blocks that draws each card's content, once per record with that record as `@root`: the
-       * view's own, or the default tree of the slots, which the server makes as it starts. It reads only the record's own
-       * fields, its relations' names and its lookups, which the list's read selects. See
-       * [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees).
+       * A tree of layout blocks for each card's content, once per record with that record as `@root`. It reads only the
+       * record's own fields, its relations' names and its lookups. The server checks it against the resource as it
+       * starts; `/meta` does not carry it.
        */
       cardTree?: BlockElementModel
       /** Where the card's further photos come from. */
@@ -586,7 +585,7 @@ export type ListDisplayModel =
       badge?: string
       /** A few small fields, such as dates, each shown when it has a value. */
       meta?: string[]
-      /** The tree of layout blocks that draws each card's content, as a cards display's `cardTree` does. */
+      /** A tree of layout blocks for each card's content, as a cards display's `cardTree` is. */
       cardTree?: BlockElementModel
     }
   | {
@@ -1897,13 +1896,13 @@ export type ViewModel = {
   /** Other lists of the resource, each with its own sidebar entry and address. */
   lists?: NamedListModel[]
   /**
-   * The tree of layout blocks its list page draws: a `ListPage` root and the list's blocks inside it. The server serves
-   * the default page (`defaultListPage`) for a view without one, so each client draws `/<resource>` from /meta.
+   * A tree of layout blocks for its list page: a `ListPage` root and the list's blocks inside it. The server checks it
+   * as it starts; `/meta` does not carry it.
    */
   listPage?: BlockElementModel
   /**
-   * The tree of layout blocks its standard record page draws: a `RecordPage` root and the record page's blocks inside
-   * it. The server serves the default page (`defaultRecordPage`) for a view without one.
+   * A tree of layout blocks for its standard record page: a `RecordPage` root and the record page's blocks inside it.
+   * The server checks it as it starts; `/meta` does not carry it.
    */
   recordPage?: BlockElementModel
 }

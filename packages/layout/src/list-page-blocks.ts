@@ -17,29 +17,29 @@ export const ListPage = defineBlock<ListPageProps>('ListPage', false)
  * The page's title, the line under it, and the list's actions the caller may use, as the view declares them: the
  * display switch (unless the page places a `DisplaySwitch` of its own), Reorder, Save search, Import, Export and New.
  */
-export const ListHeader = block<Record<string, never>>('ListHeader')
+export const ListHeader = block<unknown>('ListHeader')
 /** The search box, when the resource is searchable. `ListFilters` leaves it out when the page places one. */
-export const ListSearch = block<Record<string, never>>('ListSearch')
+export const ListSearch = block<unknown>('ListSearch')
 /**
  * The view's filters: a bar on a desktop, with the sort before them and the search after unless the page places those
  * itself; with the filters as a side panel (`?layout=panel`), the sort and the search in a row, and the panel beside
  * the `ListDisplay`; a Filters button that opens them in a sheet on a phone, with the search and the active filters.
  */
-export const ListFilters = block<Record<string, never>>('ListFilters')
+export const ListFilters = block<unknown>('ListFilters')
 /** The active filters as chips, each removable. `ListFilters` leaves them out on a phone when the page places them. */
-export const FilterChips = block<Record<string, never>>('FilterChips')
+export const FilterChips = block<unknown>('FilterChips')
 /** The sort of the display shown, when it has one. `ListFilters` leaves it out when the page places one. */
-export const SortMenu = block<Record<string, never>>('SortMenu')
+export const SortMenu = block<unknown>('SortMenu')
 /** The choice between the list's table and its displays, a menu on a phone. `ListHeader` leaves it out when the page places one. */
-export const DisplaySwitch = block<Record<string, never>>('DisplaySwitch')
+export const DisplaySwitch = block<unknown>('DisplaySwitch')
 /** The view's chart over the records the list's filter finds, nothing without one. */
-export const ListChart = block<Record<string, never>>('ListChart')
+export const ListChart = block<unknown>('ListChart')
 /** The display the address picks: the table, the cards, a board, a map, a calendar or a timeline, or the records in their hand order. */
-export const ListDisplay = block<Record<string, never>>('ListDisplay')
+export const ListDisplay = block<unknown>('ListDisplay')
 /** The list's table, whichever display the address picks. */
-export const ListTable = block<Record<string, never>>('ListTable')
+export const ListTable = block<unknown>('ListTable')
 /** The list's first cards display, whichever display the address picks; nothing when the view has none. */
-export const ListCards = block<Record<string, never>>('ListCards')
+export const ListCards = block<unknown>('ListCards')
 
 /** Every block that draws only in a list page, its root included. */
 export const listPageBlockTypes: ReadonlySet<string> = new Set(['ListPage', 'ListHeader', 'ListSearch', 'ListFilters', 'FilterChips', 'SortMenu', 'DisplaySwitch', 'ListChart', 'ListDisplay', 'ListTable', 'ListCards'])

@@ -1,4 +1,5 @@
 import { blockSpecs, propProblems } from './block-specs'
+import { linkProblems, textProblems } from './check-structure'
 import type { LayoutNode } from './node'
 import { label, walkTree } from './walk'
 
@@ -22,6 +23,9 @@ export const pageTreeProblems = (tree: LayoutNode, root: string, blocks: Readonl
     if (node.type === root && node !== tree) report(`<${root}> is only allowed as the root`)
     if (!blocks.has(node.type) && !arranging.has(node.type)) return report(`<${node.type}> cannot sit in a ${screen}: it holds the ${screen}'s blocks and ${[...arranging].join(', ')}`)
     propProblems(blockSpecs[node.type]!, node.props, node.children.length).forEach(report)
+    // A link holds no link and a text runs inline, as everywhere else
+    if (node.type === 'Link') linkProblems(node).forEach(report)
+    if (node.type === 'Text') textProblems(node).forEach(report)
     if (typeof node.props.className === 'string' && scrollsInside.test(node.props.className)) report('scrolls inside (overflow-auto or overflow-scroll): the page itself scrolls')
   })
   return problems

@@ -6,7 +6,7 @@ import { fillText, valueText } from '@protobase/schema/internal'
 import { fillProps, scopeValue } from '../scope-values'
 import { formatMessage, formatText, isTrans } from '../translations'
 import { selectOf } from '../select-blocks'
-import { childScope, pageScope, propScope } from '../walk'
+import { childScope, pageScope, propScope, walkTree } from '../walk'
 import { textForms } from './forms'
 import { itemRecord, listOf, referencedRecord } from './list-records'
 import { blocks, escapeMarkdown } from './markdown'
@@ -123,4 +123,13 @@ const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | 
  * `options.forms` adds or replaces forms by block type; `options.params` are the parameters the page's address gives,
  * which its `SelectInput`s hold to their choices.
  */
-export const renderText = (node: LayoutNode, options: TextOptions = {}): string => render(node, { ...options, params: pageParamValues(node, options.params) }, undefined, '')
+// The built-in block types a tree holds anywhere
+const placedTypes = (node: LayoutNode): ReadonlySet<string> => {
+  const types = new Set<string>()
+  walkTree(node, (element) => {
+    if (!element.custom) types.add(element.type)
+  })
+  return types
+}
+
+export const renderText = (node: LayoutNode, options: TextOptions = {}): string => render(node, { ...options, params: pageParamValues(node, options.params), placed: placedTypes(node) }, undefined, '')

@@ -44,5 +44,8 @@ describe('view.recordPage', () => {
     expect(() => view<typeof tickets>('tickets').recordPage(el('RecordPage', {}, [el('History')])).toModel()).toThrow('View "tickets" recordPage › <RecordPage> › <History>: <History> is one of the record\'s items, which sit in the RecordMain')
     expect(() => view<typeof tickets>('tickets').recordPage(main(el('RecordTitle'))).toModel()).toThrow('a RecordMain holds the record\'s items, such as RecordSection, Related and RecordTabs, not <RecordTitle>')
     expect(() => view<typeof tickets>('tickets').recordPage(main(el('RecordTab', { title: 'A' }))).toModel()).toThrow('a RecordTab sits in a RecordTabs')
+    // Its tabs are checked as the layout's are
+    const tab = () => el('RecordTab', { title: 'Details' }, [el('RecordSection', { title: 'x', fields: ['title'] })])
+    expect(() => view<typeof tickets>('tickets').recordPage(main(el('RecordTabs', {}, [tab(), tab()]))).toModel()).toThrow('two tabs are titled "Details"')
   })
 })

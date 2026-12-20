@@ -3,6 +3,8 @@ import { blocks, escapeMarkdown, heading, labelled, list, valueText } from './ma
 import { recordValue } from './record-value'
 import type { RecordScreenText } from './screen-text'
 import { tableMarkdown } from './table-text'
+import type { LayoutNode } from '../node'
+import { renderText } from './render-text'
 import type { TextForm, TextOptions } from './text-form'
 
 // Text forms of a record page's blocks, from the record and the page's state in the text's `screen`: the title, the
@@ -33,9 +35,16 @@ const itemText = (item: LayoutItemModel, screen: RecordScreenText, options: Text
       return screen.comments ? blocks([heading(level, title), screen.comments.length > 0 ? list(screen.comments) : 'No comments yet.']) : ''
     case 'sidebar':
       return ''
+    // A component reads as what a client without it shows, its fallback
     case 'custom':
+      return item.sidebar ? '' : blocks([heading(level, title), inner(item.fallback ?? [])])
     case 'map':
       return item.sidebar ? '' : heading(level, title)
+    // Blocks of the record read as their own text, in the record; their reads are their own plan's, not the page's
+    case 'blocks': {
+      const { planned: _, placed: __, ...rest } = options
+      return renderText(item.tree as LayoutNode, rest)
+    }
     default:
       return heading(level, title)
   }
@@ -53,7 +62,7 @@ const RecordSummary: TextForm = ({ options }) => {
   return fields.length > 0 ? blocks([heading(2, 'Summary'), fieldLines(fields, options)]) : ''
 }
 
-const Timestamps: TextForm = ({ options }) => (options.screen?.record?.timestamps ?? []).map(({ label, value }) => labelled(escapeMarkdown(label), value)).join('\n')
+const Timestamps: TextForm = ({ options }) => (options.screen?.record?.timestamps ?? []).map(({ label, value }) => labelled(escapeMarkdown(label), escapeMarkdown(value))).join('\n')
 
 const RecordActions: TextForm = ({ options }) => {
   const actions = options.screen?.record?.actions ?? []

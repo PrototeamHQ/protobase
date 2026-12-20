@@ -20,7 +20,9 @@ const label = (name: string, options: TextOptions) => escapeMarkdown(options.fie
 const one: TextForm = ({ node, options }) => filled(cardBlockFields(node), options)[0]?.text ?? ''
 
 const CardTitle: TextForm = ({ node, options }) => {
-  const [title, badge] = filled([String(node.props.source)], options).concat(typeof node.props.badge === 'string' ? filled([node.props.badge], options) : [])
+  // Each read by itself, so an empty title leaves the badge a badge
+  const [title] = filled([String(node.props.source)], options)
+  const [badge] = typeof node.props.badge === 'string' ? filled([node.props.badge], options) : []
   return blocks([strong(title?.text ?? ''), badge?.text ?? ''])
 }
 

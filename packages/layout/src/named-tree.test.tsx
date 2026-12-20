@@ -163,4 +163,20 @@ describe('treeRegistry', () => {
     const use = { type: 'Component', props: { name: 'Twice', props: {} }, children: [], tree: other }
     expect(() => treeRegistry([<Card><One /></Card>, <Card>{use}</Card>])).toThrow(/Two named trees are called "Twice": one in .*named-tree\.test\.tsx, one in \/app\/config\/other\.tsx/)
   })
+
+  it('keeps children given as none, takes a number among elements, nests a wrapper in itself, and expands a use in plain data', () => {
+    const Wrapper = tree('Wrapper', { props: { children: 'elements' } }, ({ props }) => <Card title="Box">{props.children}</Card>)
+    expect(Wrapper({ children: [] })).toMatchObject({ props: { props: { children: [] } } })
+    const Labelled = tree('Labelled', { props: { content: 'elements' } }, ({ props }) => <Card title="Labelled">{props.content}</Card>)
+    expect(expand(<Page title="Home"><Labelled content={3} /></Page>).problems).toEqual([])
+    const nested = expand(<Page title="Home"><Wrapper><Wrapper>Inner</Wrapper></Wrapper></Page>)
+    expect(nested.problems).toEqual([])
+    expect(JSON.stringify(nested.tree)).toContain('Inner')
+    expect(JSON.stringify(nested.tree)).not.toContain('"Component"')
+    const Mark = tree('Mark', {}, <Text>Mark</Text>)
+    // A block's plain data holding a use, as a custom component's options may
+    const holder = { type: 'Card', props: { title: 'x', options: { content: <Mark /> } }, children: [] }
+    const data = expand(<Page title="Home">{holder}</Page>)
+    expect(JSON.stringify(data.tree)).not.toContain('"Component"')
+  })
 })

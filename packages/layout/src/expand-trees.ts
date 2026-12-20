@@ -91,8 +91,10 @@ const expandChild = (node: LayoutNode, at: Location, state: Expansion): LayoutCh
     state.problems.push(...problems.map((problem) => `${at.path}: ${problem}`))
     return []
   }
+  // The elements the caller gives are the caller's, expanded where it stands, so a wrapper may hold a use of itself
+  const given = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, key === 'children' || (Object.hasOwn(model.props, key) && model.props[key]!.kind === 'elements') ? expandValue(value, at, state) : value])) as TreeValues
   const inner = { ...state, using: [...state.using, name] }
-  return fillChildren(model.body, values).flatMap((child) => {
+  return fillChildren(model.body, given).flatMap((child) => {
     if (typeof child === 'string') return [child]
     return expandChild(child, { path: `${at.path} › ${label(child)}`, scope: at.scope }, inner).map((expanded) => (typeof expanded === 'string' ? expanded : { ...expanded, from: name }))
   })
@@ -105,6 +107,15 @@ const one = (children: LayoutChild[]): LayoutNode | undefined => {
   return children.length === 1 && typeof only === 'object' ? only : { type: 'Box', props: {}, children }
 }
 
+// A prop's value with the uses anywhere in it expanded, its lists and objects kept as they are: a use among a list's
+// items gives its elements in its place, and one standing alone its one element, or a Box of several
+const expandValue = (value: LayoutValue | undefined, at: Location, state: Expansion): LayoutValue | undefined => {
+  if (value === undefined || value === null || typeof value !== 'object') return value
+  if (isLayoutNode(value)) return isUse(value) ? one(expandChild(value, at, state)) : expandElement(value, at, state)
+  if (Array.isArray(value)) return value.flatMap((item): LayoutValue[] => (isLayoutNode(item) && isUse(item) ? expandChild(item, at, state) : [expandValue(item, at, state) ?? null]))
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expandValue(item, at, state) ?? null]))
+}
+
 // An element with the uses in its children, element props and fallback expanded; itself when it holds none
 const expandElement = (node: LayoutNode, at: Location, state: Expansion): LayoutNode => {
   if (!holdsUse(node)) return node
@@ -114,7 +125,8 @@ const expandElement = (node: LayoutNode, at: Location, state: Expansion): Layout
     items.flatMap((child) => (typeof child === 'string' ? [child] : expandChild(child, { path: place(child), scope }, state)))
   const props = Object.fromEntries(
     Object.entries(node.props).flatMap(([name, value]): Array<[string, LayoutValue]> => {
-      if (!isElements(value)) return [[name, value]]
+      // Plain data may hold uses too, such as a component's options={{ content: <Named /> }}
+      if (!isElements(value)) return [[name, expandValue(value, { path: `${at.path} ${name}`, scope: slot }, state) ?? null]]
       const expanded = list(Array.isArray(value) ? value : [value], slot, (element) => `${at.path} ${name}={${label(element)}}`)
       const elements = expanded.filter((child): child is LayoutNode => typeof child !== 'string')
       if (Array.isArray(value)) return elements.length > 0 ? [[name, elements]] : []

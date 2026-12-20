@@ -50,12 +50,11 @@ export const displays = {
    * the card's bottom of its fields with a value, joined by bullets. `flags` are boolean fields shown as small badges of their labels when true, such as a garden or parking.
    * `dots` are related columns of the list (`c.related`), each a line of its dots under the rest of the card, with the
    * colours, order and hover cards they have in the table; a column with no records for the row shows no line.
-   * With `card`, a tree of layout blocks draws each card's content instead, once per record with that record as
-   * `@root`, such as `<Column><Field source="title" label={false} /><ChipField source="status" /></Column>`: it holds
-   * only blocks that read nothing of their own, and reads only the record's own fields, its relations' names and its
-   * lookups, which the list's read selects; the server checks it against the resource when it starts and prunes it
-   * for each caller (see [Card trees](docs/website/src/content/docs/reference/ui-config.mdx#card-trees)). `card` may
-   * instead be a component of the project or a plugin, which draws each card's content from the row of those fields
+   * With `card`, a tree of layout blocks for each card's content, once per record with that record as `@root`, such
+   * as `<Column><Field source="title" label={false} /><ChipField source="status" /></Column>`: it holds only blocks
+   * that read nothing of their own, and reads only the record's own fields, its relations' names and its lookups. The
+   * server checks it against the resource when it starts; `/meta` does not carry it, so the card stays the built-in
+   * one. `card` may instead be a component of the project or a plugin, which draws each card's content from the row of those fields
    * (`{ row }`); without either, or when the component throws, the card is the built-in one. With `photos`, the built-in card's
    * picture gets arrows through the `image` of the records of another resource that point at the card's record, after
    * its own `image`, ten pictures at most; they come with the list's records, so its dots mark the one shown from the

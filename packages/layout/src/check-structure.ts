@@ -67,7 +67,7 @@ const nestedLinkProblems = ({ children }: LayoutNode): string[] => {
 }
 
 // A link goes `to` an address in the app, or to an `href` that leaves it.
-const linkProblems = (node: LayoutNode): string[] => {
+export const linkProblems = (node: LayoutNode): string[] => {
   const { props } = node
   if ((props.to === undefined) === (props.href === undefined)) return ['takes exactly one of "to" (an address in the app) and "href" (a link that leaves it)']
   const error = typeof props.href === 'string' ? appHrefError(props.href) : undefined
@@ -87,7 +87,7 @@ const imageProblems = ({ props }: LayoutNode): string[] => {
 }
 
 // A `Text` is one line of text: what sits in it runs inline.
-const textProblems = ({ children }: LayoutNode): string[] =>
+export const textProblems = ({ children }: LayoutNode): string[] =>
   children.every(isInlineChild) ? [] : ['holds text, <Link>s, <Text as="span">s and field components such as <TextField> only; put other elements beside it in a <Row> or <Column>']
 
 const stringsIn = (value: unknown): string[] => {
