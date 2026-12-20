@@ -7,7 +7,7 @@ import { compileReadPlan } from './compile-read-plan'
 import { CodeBlock, CopyButton } from './copy-blocks'
 import { Text } from './elements'
 import { RelatedList, RecordRepeater } from './list-blocks'
-import { Menu } from './menu'
+import { Menu, MenuDivider } from './menu'
 import type { LayoutChildren } from './node'
 import { pruneTree } from './prune-page'
 import { models } from './testing/models'
@@ -46,14 +46,14 @@ describe('Menu', () => {
   const menu = (children: LayoutChildren) => Menu({ label: 'More', children })
 
   it('holds links and actions on one record', () => {
-    expect(structureProblems(inInvoice(menu([Link({ href: 'https://example.com', children: 'Docs' }), Action({ name: 'send' })])))).toEqual([])
+    expect(structureProblems(inInvoice(menu([Link({ href: 'https://example.com', children: 'Docs' }), MenuDivider({}), Action({ name: 'send' })])))).toEqual([])
     expect(pageProblems({ name: 'x', title: 'x', tree: inInvoice(menu(Action({ name: 'send' }))) }, input)).toEqual([])
   })
 
   it('refuses text, other blocks and an action that would run on each record of a list', () => {
     expect(structureProblems(page(menu(['Hello', Text({ children: 'x' })])))).toEqual([
-      '<Page> › <Menu>: holds <Link>s and <Action>s only, not text; give the text a <Link>',
-      '<Page> › <Menu>: holds <Link>s and <Action>s only, not a <Text>',
+      '<Page> › <Menu>: holds <Link>s, <Action>s and <MenuDivider>s only, not text; give the text a <Link>',
+      '<Page> › <Menu>: holds <Link>s, <Action>s and <MenuDivider>s only, not a <Text>',
     ])
     const inList = inInvoice(RelatedList({ reference: 'invoices', target: 'id', children: RecordRepeater({ children: [] }) }))
     expect(structureProblems(inList)).toEqual([])

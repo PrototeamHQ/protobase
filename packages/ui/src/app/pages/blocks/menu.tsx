@@ -5,7 +5,8 @@ import { Button } from '../../../primitives/button'
 import { MenuSurface } from '../../../primitives/menu-surface'
 import { usePopoverMenu } from '../../../primitives/popover-menu'
 import { propsOf, type BlockProps } from './block-props'
-import { MenuItemsProvider } from './menu-items'
+import { createPortal } from 'react-dom'
+import { MenuItemsProvider, useMenuItems } from './menu-items'
 
 /**
  * A button that opens its `Link`s and `Action`s as a menu beside it, or in the sheet that rises from the bottom on a
@@ -38,4 +39,11 @@ export const MenuBlock = ({ node, children, className }: BlockProps) => {
       <MenuItemsProvider value={{ list: open ? list : null, close: () => setOpen(false) }}>{children}</MenuItemsProvider>
     </>
   )
+}
+
+/** A `MenuDivider`: a line across the open menu's list between its groups of items; nothing outside a menu. */
+export const MenuDividerBlock = ({ className }: BlockProps) => {
+  const menu = useMenuItems()
+  if (!menu?.list) return null
+  return createPortal(<li role="separator" className={className ?? 'my-1 border-t border-border'} />, menu.list)
 }
