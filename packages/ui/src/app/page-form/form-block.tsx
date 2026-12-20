@@ -295,7 +295,8 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             {failure !== 'line' && <DefaultErrors />}
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}
             {/* In one row, the inputs share its width and the button keeps its own, level with their foot */}
-            <div className={row === true ? 'flex flex-col gap-4 sm:flex-row sm:items-end' : 'contents'}>
+            {/* A compact form keeps its 12px between fields under classes of its own, which reach no input in a contents box */}
+            <div className={row === true ? 'flex flex-col gap-4 sm:flex-row sm:items-end' : compact ? 'flex flex-col gap-3' : 'contents'}>
               {row === true ? <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-end [&>*]:min-w-0 sm:[&>*]:flex-1">{inputs}</div> : inputs}
               {!row && failure === 'line' && <FormErrorLines />}
               {/* Its button, and what sits beside it, such as a link back */}

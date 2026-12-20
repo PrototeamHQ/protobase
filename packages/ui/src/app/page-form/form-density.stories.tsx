@@ -20,9 +20,11 @@ const login = page(
       submit: 'Add device',
       call: 'add-device',
       density: 'compact',
+      className: 'max-w-md',
       beside: Link({ to: { kind: 'page', page: 'network-login' }, children: 'Cancel' }),
       children: [
         Input({ name: 'name', label: 'Name', help: 'What the device is called.' }),
+        Input({ name: 'note', label: 'Note' }),
         Select({ name: 'workspace', label: 'Workspace', cards: 'radio', choices: [{ id: 'lab', name: 'Lab', description: 'Joins at once.' }, { id: 'acme', name: 'Acme', description: 'Waits for approval.' }] }),
       ],
     }),
@@ -55,6 +57,10 @@ export const Compact: StoryObj = {
     expect(px(radio, 'width')).toBe(13)
     const [lab, acme] = canvas.getAllByRole('radio').map((input) => input.closest('label')!)
     expect(acme!.getBoundingClientRect().top - lab!.getBoundingClientRect().bottom).toBe(8)
+    // 12px between its fields, though the form takes classes of its own
+    const nameBottom = canvas.getByText('What the device is called.').getBoundingClientRect().bottom
+    const noteTop = canvas.getByText('Note', { selector: 'label' }).getBoundingClientRect().top
+    expect(Math.round(noteTop - nameBottom)).toBe(12)
     const save = canvas.getByRole('button', { name: 'Add device' })
     expect(canvas.getByRole('link', { name: 'Cancel' }).getBoundingClientRect().left - save.getBoundingClientRect().right).toBe(8)
   },
