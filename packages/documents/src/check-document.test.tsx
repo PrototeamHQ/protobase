@@ -34,6 +34,13 @@ describe('documentProblems', () => {
     expect(documentProblems(<Document resource="invoices"><Page><Action name="send" /></Page></Document>)).toEqual([expect.stringMatching(/^<Document> › <Page> › <Action>: <Action> does not draw in a document, which takes Page, Box/)])
   })
 
+  it('refuses the state a page holds in the browser, which the server draws it without', () => {
+    expect(documentProblems(<Document resource="invoices" title="{{@theme.dark}}"><Show when="@read.lines.loading = true"><Page /></Show></Document>)).toEqual([
+      '<Document>: "@theme.dark" is state a page holds in the browser, which a document or an email drawn on the server has none of',
+      '<Document>: "@read.lines.loading" is state a page holds in the browser, which a document or an email drawn on the server has none of',
+    ])
+  })
+
   it('refuses drawing outside a page, a page in a page, and text outside a Text', () => {
     expect(documentProblems(<Document resource="invoices"><Box /></Document>)).toEqual(['<Document> › <Box>: <Box> draws only on a page: put it in a <Page>'])
     expect(documentProblems(<Document resource="invoices"><Page><Page /></Page></Document>)).toEqual(['<Document> › <Page> › <Page>: <Page> holds no page; put each page directly in the <Document>'])

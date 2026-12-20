@@ -109,8 +109,8 @@ export type FlowFormHandle = {
 /** How a form's last send went: `sending` while its calls run, then `failed` or `sent` until an answer changes. */
 export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
-
-
+// Two answers are the same when both are empty, such as a cleared text and none at all, or when they hold the same
+const sameAnswer = (one: unknown, other: unknown) => (!isAnswer(one) && !isAnswer(other)) || JSON.stringify(one) === JSON.stringify(other)
 /**
  * The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it
  * opened, by input. With `keepRefusal`, a call's refusal stays while answers change, until the next send.
@@ -190,7 +190,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, keepRefusal = false,
     answered: [...drawn.keys()].every((name) => isAnswer(values[name])),
     has: Object.fromEntries([...drawn.keys()].map((name) => [name, isAnswer(values[name])])),
     valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
-    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && JSON.stringify(chosen[name] ?? null) !== JSON.stringify((given && Object.hasOwn(given, name) ? given[name] : inputs.get(name)?.fallback) ?? null)),
+    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && !sameAnswer(chosen[name], given && Object.hasOwn(given, name) ? given[name] : inputs.get(name)?.fallback)),
     sending: send === 'sending',
     failed: send === 'failed',
     sent: send === 'sent',
