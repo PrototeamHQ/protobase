@@ -910,6 +910,7 @@
     "yes": "Ja",
     "no": "Nee",
     "inputPattern": "Vul het in zoals aangegeven",
+    "inputTooShort": "Gebruik ten minste {count} tekens",
     "inputUnchanged": "Wijzig het eerst"
   },
   "app/displays": {
