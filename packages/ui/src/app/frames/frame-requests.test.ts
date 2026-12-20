@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@protobase/client'
 import type { FrameSpec } from '@protobase/layout'
 import { handleFrameRequest, type FrameHandlers } from './frame-requests'
 import type { HostSend } from './frame-session'
@@ -50,7 +51,34 @@ describe('handleFrameRequest', () => {
     const given = handlers()
     handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console' }, { ...spec, sockets: ['console'] }, given, (message) => sent.push(message))
     await vi.waitFor(() => expect(sent).toEqual([{ kind: 'ticket.done', id: 'r1', ok: true, ticket: 't-1' }]))
-    expect(given.ticket).toHaveBeenCalledWith('console', undefined)
+    expect(given.ticket).toHaveBeenCalledWith('console', undefined, undefined)
+  })
+
+  it("passes a socket's params on to seal into its ticket, and refuses params to a ticket function of the frame's", async () => {
+    const sent: HostSend[] = []
+    const given = handlers()
+    handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console', params: { vm_id: 'vm-1' } }, { ...spec, sockets: ['console'] }, given, (message) => sent.push(message))
+    handleFrameRequest({ kind: 'ticket', id: 'r2', function: 'console_ticket', params: { vm_id: 'vm-1' } }, spec, given, (message) => sent.push(message))
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(given.ticket).toHaveBeenCalledTimes(1)
+    expect(given.ticket).toHaveBeenCalledWith('console', undefined, { vm_id: 'vm-1' })
+    expect(sent).toEqual([
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: 'console_ticket is a ticket function, which takes a body, not params' },
+      { kind: 'ticket.done', id: 'r1', ok: true, ticket: 't-1' },
+    ])
+  })
+
+  it('passes on the problem a ticket function refused with', async () => {
+    const sent: unknown[] = []
+    const refused = new ApiError({ type: 'urn:problem:conflict', title: 'Conflict', status: 409, detail: 'The machine is stopped' })
+    const untitled = new ApiError({ type: 'urn:problem:conflict', title: 'Conflict', status: 409 })
+    handleFrameRequest({ kind: 'ticket', id: 'r1', function: 'console_ticket' }, spec, handlers({ ticket: async () => Promise.reject(refused) }), (message) => sent.push(message))
+    handleFrameRequest({ kind: 'ticket', id: 'r2', function: 'console_ticket' }, spec, handlers({ ticket: async () => Promise.reject(untitled) }), (message) => sent.push(message))
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent).toEqual([
+      { kind: 'ticket.done', id: 'r1', ok: false, problem: 'The machine is stopped' },
+      { kind: 'ticket.done', id: 'r2', ok: false, problem: 'Conflict' },
+    ])
   })
 
   it('hands out a declared ticket, and says when none came', async () => {
