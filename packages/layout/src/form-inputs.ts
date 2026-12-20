@@ -140,8 +140,8 @@ export type FunctionDataProps = {
   failed?: Shown
   /** Outside a form, `line`: a read that fails says only what the server said, in a red line, in place of a box with a title. */
   failure?: 'line'
-  /** The line it shows while it first reads, such as "Loading…", in place of a spinner. */
-  loading?: Shown
+  /** The line it shows while it first reads, such as "Loading…", in place of a spinner; `false` shows nothing, so the whole answer appears at once. */
+  loading?: Shown | false
   children?: LayoutChildren
 }
 

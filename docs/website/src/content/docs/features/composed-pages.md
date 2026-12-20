@@ -79,3 +79,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Pages in their address's organization](/reference/blocks/#page): A page opened from a link that names an organization, such as an app's Upgrade link, works in it at once, or says it is not one of the person's.
 - [Rows as a table](/reference/blocks/#datatable-and-datacolumn): A function's rows, or any list on a page, can be drawn as a real table, with each row's own actions.
 - [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and each block draws again only when a value it names changes.
+- [Reads that show nothing first](/reference/dialogs/#function-reads): A function read can draw nothing while it first reads, and other blocks wait on it with `NOT @read.<name>.loading`.
