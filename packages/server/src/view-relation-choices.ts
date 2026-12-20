@@ -29,9 +29,11 @@ export const relationChoicesErrors = (view: ViewModel, model: ResourceModel, mod
       if (slot === undefined) return `"{{${path}}}" is no form value; choices read the form as {{@form.<field>}}`
       return Object.hasOwn(model.fields, slot) ? undefined : `"{{${path}}}" names no field of ${model.name}`
     }
-    const { detail = [], ...list } = choices
+    const { detail = [], none, ...list } = choices
     const to = { kind: 'list' as const, resource: field.relation.resource, ...list }
     const target = models[field.relation.resource]
     const detailErrors = target ? detail.flatMap((shown) => detailError(shown, target)) : []
-    return [...addressErrors(to, { models, placeholderError }), ...detailErrors].map((error) => `choices of "${name}": ${error}`)
+    // Leaving it empty is a choice only where the field may be empty
+    const noneErrors = none && !field.nullable ? [`none leaves "${name}" empty, and it cannot be: make it .optional()`] : []
+    return [...addressErrors(to, { models, placeholderError }), ...detailErrors, ...noneErrors].map((error) => `choices of "${name}": ${error}`)
   })
