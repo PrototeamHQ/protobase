@@ -21,6 +21,7 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   const own = childScope(node, scope).form
   if (call !== undefined) {
     if (functions && !functions.has(String(call))) problems.push(`no function "${call}"; add functions/${call}.ts`)
+    if (node.props.madeWith !== undefined) problems.push('madeWith names a field of the records the form makes; it goes with create')
     if (each !== undefined) problems.push('each goes with create, one record for each item; a call sends its body once')
   }
   if (create !== undefined) {
@@ -29,6 +30,8 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
     else if (isObject(body)) problems.push(...Object.keys(body).filter((field) => !Object.hasOwn(target.fields, field)).map((field) => `body: "${field}" is no field of ${target.name}`))
     if (body === undefined) problems.push('create takes a body: the fields of the records it makes')
     if (each !== undefined && !own?.inputs.has(String(each))) problems.push(`each: "${each}" names no input of the form`)
+    const madeWith = node.props.madeWith
+    if (target && typeof madeWith === 'string' && target.fields[madeWith]?.type !== 'relation') problems.push(`madeWith: "${madeWith}" is no relation field of ${target.name}`)
   }
   if (functions && typeof node.props.validate === 'string' && !functions.has(node.props.validate)) problems.push(`validate: no function "${node.props.validate}"; add functions/${node.props.validate}.ts`)
   if (oneByOne === true && each === undefined) problems.push('oneByOne makes the records of each item one after another; name the input with each')
