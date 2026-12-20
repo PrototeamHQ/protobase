@@ -39,6 +39,8 @@ describe('renderText', () => {
 
   it('escapes what Markdown would take as markup in plain text', () => {
     expect(renderText(Text({ children: '# not a *heading*' }))).toBe('\\# not a \\*heading\\*')
+    // Preformatted text, such as a step's output, keeps its lines as they are in a fence
+    expect(renderText(Text({ as: 'pre', children: 'npm ERR! *missing*\n  at build.js:4' }))).toBe('```\nnpm ERR! *missing*\n  at build.js:4\n```')
   })
 
   it('fills a link to an address from the record, and keeps it as written without one', () => {
