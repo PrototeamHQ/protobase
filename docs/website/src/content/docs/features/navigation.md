@@ -13,6 +13,7 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [User menu](/reference/user-menu/): Account pages, help links, security settings, setting a status, the theme switch and Sign out, which asks first and tells a host app around the page.
 - [Bottom bar](/reference/bottom-bar/): On phones, tabs along the bottom for each role's main screens.
 - [App shell](/reference/shell/): The app and its server plugins add trees to the top bar and a banner below it, shown or left out per reader on the server, such as a note only guests see.
+- [Empty shell trees take no room](/reference/shell/): A top-bar tree that draws nothing, such as notices none of which applies, leaves no gap in the bar, and an empty banner shows no strip.
 - [Shell actions](/reference/shell/#actions): The top bar holds the app's own links and flows, such as "Sign in to keep this app" for a guest, which calls the server and goes where it answers.
 - [Shell dialogs and function reads](/reference/shell/#function-reads): The top bar's flows open dialogs, such as a plan to choose before a checkout or steps to copy, and show only for the readers a function's answer picks, such as Upgrade for whoever pays for the workspace.
 - [Shell menus](/reference/shell/#a-menu-of-the-shells-actions): A top-bar menu holds the shell's own links and flows, each with its app's logo, and links built from what the shell reads, such as a Connect AI menu.
