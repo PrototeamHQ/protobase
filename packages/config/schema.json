@@ -281,6 +281,27 @@
         }
       ]
     },
+    "linkSchemes": {
+      "description": "The schemes of other apps a `Link`'s `href` may open, besides `https:`, `http:`, `mailto:` and `tel:`, such as\n`['cursor']` for an editor's `cursor://` install links. A link with another scheme stops startup, and one whose\nhref a record fills shows as text. `javascript`, `data` and the like cannot be declared.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
+        },
+        {
+          "$ref": "#/definitions/EnvValue"
+        }
+      ]
+    },
     "cors": {
       "description": "The websites whose browser code may call the API (`/api/*` but `/api/auth/*`) besides the app's own origins (see\n`auth.origins`): a list of origins, or `*` for any. Defaults to the one the platform passes in\n`PROTOBASE_CORS_ORIGINS` (`*` or comma separated), when set. A `mobile` section adds the app's Capacitor origins\n(`capacitor://localhost`, `https://localhost`). With none of these nor other origins, the API sends no CORS headers.",
       "anyOf": [
@@ -1181,6 +1202,29 @@
               "$ref": "#/definitions/EnvValue"
             }
           ]
+        },
+        "release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/EnvValue"
+            }
+          ]
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/EnvValue"
+              }
+            ]
+          }
         }
       },
       "additionalProperties": false
