@@ -91,6 +91,7 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
     case 'FunctionCall':
     case 'FileInput':
     case 'Connect':
+    case 'Created':
     case 'Answered':
       return pushed(scope, { repeated: false, item: true, answer: true, block })
     case 'ShownFile':
