@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
+import { useDensity } from './density'
 
 /** `pictures` draw under the label and description, such as screenshots of what the option makes. */
 export type ChoiceOption<T extends string> = { value: T; label: string; description?: ReactNode; details?: string[]; pictures?: ReactNode; disabled?: boolean }
@@ -52,18 +53,22 @@ const Details = ({ lines }: { lines: string[] | undefined }) =>
 
 // Each card's radio before its name, the line under the name; the chosen card looks as the others but for its radio,
 // or with `ringed` a ring around it
-const RadioCards = <T extends string>({ name, label, options, value, onChange, ringed = false }: Omit<ChoicesProps<T>, 'look'> & { ringed?: boolean }) => (
-  <div role="radiogroup" aria-label={label} className="flex flex-col gap-3">
+const RadioCards = <T extends string>({ name, label, options, value, onChange, ringed = false }: Omit<ChoicesProps<T>, 'look'> & { ringed?: boolean }) => {
+  // In a compact form, shorter cards closer together, and a smaller radio
+  const compact = useDensity() === 'compact'
+  return (
+  <div role="radiogroup" aria-label={label} className={cn('flex flex-col', compact ? 'gap-2' : 'gap-3')}>
     {options.map((option) => (
       <label
         key={option.value}
         className={cn(
-          'flex items-start gap-3 rounded-lg border bg-background p-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+          'flex items-start gap-3 rounded-lg border bg-background has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
           option.disabled ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-surface',
           ringed && option.value === value && 'border-primary ring-2 ring-primary',
+          compact ? 'px-4 py-3' : 'p-4',
         )}
       >
-        <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={option.disabled} onChange={() => onChange(option.value)} className="mt-1 size-4 shrink-0 accent-primary" />
+        <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={option.disabled} onChange={() => onChange(option.value)} className={cn('mt-1 shrink-0 accent-primary', compact ? 'size-[13px]' : 'size-4')} />
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{option.label}</span>
           {option.description && <span className="mt-0.5 block text-muted-foreground">{option.description}</span>}
@@ -74,3 +79,4 @@ const RadioCards = <T extends string>({ name, label, options, value, onChange, r
     ))}
   </div>
 )
+}
