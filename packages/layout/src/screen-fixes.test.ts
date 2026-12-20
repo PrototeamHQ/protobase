@@ -22,6 +22,8 @@ describe('cards, their batches and the screens as text', () => {
     expect(cardTreeFields(Stat({ label: 'Score', field: 'score' }), models.tickets)).toContain('score')
     const input = { models, actions: () => new Set<string>() }
     expect(cardTreeFindings(Stat({ label: 'Notes', resource: 'notes', filter: 'ticket_id =' }), 'tickets', input).problems.join('\n')).toContain('is no valid filter')
+    // The API's own functions pass, as the API reads the filter
+    expect(cardTreeFindings(Stat({ label: 'Urgent', resource: 'notes', filter: 'ticket_id = {{id}} AND regex(body, "urgent")' }), 'tickets', input).problems.join('\n')).not.toContain('is no valid filter')
   })
 
   it("batch a list in a Show's fallback, and tie a count by a boolean", () => {

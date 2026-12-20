@@ -1,6 +1,6 @@
 /** @jsxImportSource @protobase/layout */
 import { describe, expect, it } from 'vitest'
-import { Card, Page, Show } from './blocks'
+import { Card, Page, RecordCard, Show } from './blocks'
 import { Text } from './elements'
 import { expandTrees, treeRegistry } from './expand-trees'
 import { ChipField, DateField } from './inline-fields'
@@ -178,5 +178,16 @@ describe('treeRegistry', () => {
     const holder = { type: 'Card', props: { title: 'x', options: { content: <Mark /> } }, children: [] }
     const data = expand(<Page title="Home">{holder}</Page>)
     expect(JSON.stringify(data.tree)).not.toContain('"Component"')
+  })
+
+  it("expands a caller's elements in the record the body puts around them, and forwards children through another tree", () => {
+    const InCard = tree('InCard', { props: { children: 'elements' } }, ({ props }) => <RecordCard resource="tickets" recordKey="1">{props.children}</RecordCard>)
+    const TicketTitle = tree('TicketTitle', { needs: 'record', fields: ['title'] }, <Text>{'{{title}}'}</Text>)
+    expect(expand(<Page title="Home"><InCard><TicketTitle /></InCard></Page>).problems).toEqual([])
+    const Inner = tree('Inner', { props: { children: 'elements' } }, ({ props }) => <Card title="Inner">{props.children}</Card>)
+    const Outer = tree('Outer', { props: { children: 'elements' } }, ({ props }) => <Inner>{props.children}</Inner>)
+    const forwarded = expand(<Page title="Home"><Outer>Forwarded</Outer></Page>)
+    expect(forwarded.problems).toEqual([])
+    expect(JSON.stringify(forwarded.tree)).toContain('"Forwarded"')
   })
 })

@@ -102,8 +102,14 @@ const fillValue = (value: LayoutValue, values: TreeValues, condition: boolean): 
     return condition ? fillCondition(value, values) : fillText(value, values)
   }
   if (isLayoutNode(value)) return fillNode(value, values)
-  // A list keeps its nesting and its nulls; only an item that is a whole slot left out goes
-  if (Array.isArray(value)) return value.flatMap((item) => ((filled) => (filled === undefined ? [] : [filled]))(fillValue(item, values, condition)))
+  // A list keeps its nesting and its nulls; an item that is a whole slot of a list, such as forwarded children, gives
+  // its items in its place, and one left out goes
+  if (Array.isArray(value))
+    return value.flatMap((item) => {
+      const filled = fillValue(item, values, condition)
+      if (filled === undefined) return []
+      return typeof item === 'string' && whole.test(item) && Array.isArray(filled) ? filled : [filled]
+    })
   if (isObject(value)) return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => (item === undefined ? [] : ((filled) => (filled === undefined ? [] : [[key, filled]]))(fillValue(item, values, condition)))))
   return value
 }

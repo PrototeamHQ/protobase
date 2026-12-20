@@ -1,5 +1,5 @@
 import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type TreeRegistry } from '@protobase/layout'
-import type { BlockElementModel, LayoutItemModel, ResourceModel, ViewModel } from '@protobase/schema'
+import type { BlockElementModel, LayoutItemModel, ListModel, ResourceModel, ViewModel } from '@protobase/schema'
 
 // The app's named trees (`tree()`) are gathered from every tree of the config as the server starts and expanded in
 // place, before any check, read plan or pruning sees the config, so /meta serves built-in blocks only. A use is checked
@@ -31,10 +31,20 @@ const withTrees = <T extends LayoutItemModel>(layout: readonly T[], expand: (tre
     return item
   })
 
+// The lists of a view, its own and its named ones
+const listsOf = (view: ViewModel): ListModel[] => [...(view.list ? [view.list] : []), ...(view.lists ?? []).flatMap((named) => (named.list ? [named.list] : []))]
+
+// The card trees of a view's cards and board displays
+const cardTrees = (view: ViewModel): BlockElementModel[] => listsOf(view).flatMap((list) => (list.displays ?? []).flatMap((display) => ((display.kind === 'cards' || display.kind === 'board') && display.cardTree ? [display.cardTree] : [])))
+
+// A list with each of its displays' card trees expanded
+const withCardTrees = (list: ListModel, expand: (tree: BlockElementModel) => BlockElementModel): ListModel =>
+  list.displays ? { ...list, displays: list.displays.map((display) => ((display.kind === 'cards' || display.kind === 'board') && display.cardTree ? { ...display, cardTree: expand(display.cardTree) } : display)) } : list
+
 const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...[...config.pages, config.account].map((page) => page.tree),
   ...config.dialogs.map((dialog) => dialog.tree),
-  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : [])] as LayoutNode[]),
+  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...cardTrees(view)] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
 ]
 
@@ -73,8 +83,11 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     // A list page holds no record of its own, so its named trees sit in the page
     const listPage = entry.listPage && { listPage: expand(`View "${entry.resource}" listPage`, entry.listPage) }
     const recordPage = entry.recordPage && { recordPage: expand(`View "${entry.resource}" recordPage`, entry.recordPage, entry.resource) }
-    if (!row) return { ...entry, layout, ...listPage, ...recordPage }
-    return { ...entry, layout, ...listPage, ...recordPage, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
+    // A card's tree draws in the card's record
+    const card = (tree: BlockElementModel) => expand(`View "${entry.resource}" card`, tree, entry.resource)
+    const lists = { ...(entry.list && { list: withCardTrees(entry.list, card) }), ...(entry.lists && { lists: entry.lists.map((named) => (named.list ? { ...named, list: withCardTrees(named.list, card) } : named)) }) }
+    if (!row) return { ...entry, layout, ...listPage, ...recordPage, ...lists }
+    return { ...entry, layout, ...listPage, ...recordPage, ...lists, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
   }
   const expanded: ConfigTrees = {
     pages: config.pages.map(page),

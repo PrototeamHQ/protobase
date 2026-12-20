@@ -74,10 +74,13 @@ const useProblems = (model: NamedTreeModel, values: TreeValues, scope: Scope, mo
   return problems
 }
 
-type Expansion = { input: ExpandInput; problems: string[]; using: readonly string[] }
+// `origin` holds the elements a use's caller gave it, each with the trees in use where the caller stands, so they expand
+// in the place the body puts them, its record around them, yet count no tree of that body as their own
+type Expansion = { input: ExpandInput; problems: string[]; using: readonly string[]; origin: Map<LayoutNode, readonly string[]> }
 
 // One element, or what a use expands to: its body's elements and text, the first element marked with the tree's name
-const expandChild = (node: LayoutNode, at: Location, state: Expansion): LayoutChild[] => {
+const expandChild = (node: LayoutNode, at: Location, given: Expansion): LayoutChild[] => {
+  const state = given.origin.has(node) ? { ...given, using: given.origin.get(node)! } : given
   if (!isUse(node)) return [expandElement(node, at, state)]
   const name = typeof node.props.name === 'string' ? node.props.name : node.tree!.name
   const model = state.input.trees.get(name) ?? node.tree!
@@ -91,10 +94,10 @@ const expandChild = (node: LayoutNode, at: Location, state: Expansion): LayoutCh
     state.problems.push(...problems.map((problem) => `${at.path}: ${problem}`))
     return []
   }
-  // The elements the caller gives are the caller's, expanded where it stands, so a wrapper may hold a use of itself
-  const given = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, key === 'children' || (Object.hasOwn(model.props, key) && model.props[key]!.kind === 'elements') ? expandValue(value, at, state) : value])) as TreeValues
+  // The elements the caller gives are the caller's: a wrapper may hold a use of itself
+  for (const value of Object.values(values)) for (const item of [value].flat()) if (isLayoutNode(item)) state.origin.set(item, state.using)
   const inner = { ...state, using: [...state.using, name] }
-  return fillChildren(model.body, given).flatMap((child) => {
+  return fillChildren(model.body, values).flatMap((child) => {
     if (typeof child === 'string') return [child]
     return expandChild(child, { path: `${at.path} › ${label(child)}`, scope: at.scope }, inner).map((expanded) => (typeof expanded === 'string' ? expanded : { ...expanded, from: name }))
   })
@@ -145,7 +148,7 @@ const expandElement = (node: LayoutNode, at: Location, state: Expansion): Layout
  */
 export const expandTrees = (tree: LayoutNode, input: ExpandInput): { tree: LayoutNode; problems: string[] } => {
   if (!holdsUse(tree)) return { tree, problems: [] }
-  const state: Expansion = { input, problems: [], using: [] }
+  const state: Expansion = { input, problems: [], using: [], origin: new Map() }
   const expanded = one(expandChild(tree, { path: label(tree), scope: treeScope(tree, input.root) }, state))
   return { tree: expanded ?? { type: 'Box', props: {}, children: [] }, problems: state.problems }
 }

@@ -1,4 +1,4 @@
-import type { ResourceModel } from '@protobase/schema'
+import { parseFilter, type ResourceModel } from '@protobase/schema'
 import { parseTemplatePath } from '@protobase/schema/internal'
 import { cardBlockTypes } from './card-blocks'
 import { cardListLimit, cardPageSize, countTie } from './card-batches'
@@ -13,7 +13,6 @@ import { pruneRecordBlocks } from './record-blocks'
 import { renderText } from './text/render-text'
 import type { TextOptions } from './text/text-form'
 import { walkTree } from './walk'
-import { parseCondition } from './condition'
 import { sampleSlots } from './filter-slots'
 
 // A card's block tree (`d.cards(fields, { card: <tree> })`, `d.board(fields, { card: <tree> })`) is drawn once per
@@ -41,7 +40,8 @@ const listProblems = (node: LayoutNode, nested: boolean): string[] => {
   if (node.type !== 'Stat' || props.resource === undefined) return []
   if (nested) return ['a card counts once for its page of cards, so a counting <Stat> sits in no list']
   // A filter that does not parse says so here, before its tie is read
-  if (typeof props.filter === 'string' && !parseCondition(sampleSlots(props.filter).text).ok) return [`a <Stat>'s filter "${props.filter}" is no valid filter`]
+  // As the API reads it, so its own functions, such as regex(), pass
+  if (typeof props.filter === 'string' && !parseFilter(sampleSlots(props.filter).text).ok) return [`a <Stat>'s filter "${props.filter}" is no valid filter`]
   return countTie(typeof props.filter === 'string' ? props.filter : undefined) ? [] : ["a <Stat> in a card counts the records tied to the card's record, so its filter is one `field = {{name}}` of the card's own field, and terms without `{{…}}`"]
 }
 

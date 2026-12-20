@@ -100,6 +100,12 @@ describe('named trees', () => {
     expect(JSON.stringify(body)).not.toContain('margin')
   })
 
+  it("expands a named tree in a card tree, in the card's record", () => {
+    const Number = tree('Number', { needs: 'record', fields: ['number'] }, Field({ source: 'number' }))
+    const withCard = view<typeof orders>('orders').list((r, d) => ({ columns: [r.number], displays: [d.cards({ title: r.number }, { card: Number({}) })] }))
+    expect(() => createAdmin({ resources: [orders], views: [withCard], db: db(), authenticate: testAuthenticator })).not.toThrow()
+  })
+
   it('stops startup on a card tree that names a field its resource does not have', () => {
     const wrong = view<typeof orders>('orders').list((r, d) => ({ columns: [r.number], displays: [d.cards({ title: r.number }, { card: Field({ source: 'nope' }) })] }))
     expect(() => createAdmin({ resources: [orders], views: [wrong], db: db(), authenticate: testAuthenticator })).toThrow(/The card trees do not match the resources:[\s\S]*display "cards" card/)
