@@ -2867,4 +2867,11 @@ export type OrderByItem = {
 }
 
 /** The app's words for a step-up confirmation, each in place of Protobase's: its title, why it asks, and its other words by name. */
-export type StepUpWording = { title?: string; why?: string; words?: Readonly<Record<string, string>> }
+export type StepUpWording = {
+  /** Its title, such as `Confirm it's you`. */
+  title?: string
+  /** Why it asks, such as `This is good for 15 minutes.` */
+  why?: string
+  /** Its other words by name, as a `StepUp` block's `words` names them, such as `emailNewCode: 'Send another'`. */
+  words?: Readonly<Record<string, string>>
+}
