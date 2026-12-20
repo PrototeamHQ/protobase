@@ -15,7 +15,7 @@ export default meta
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
 const moves = resource('moves').table('moves').fields({ id: f.integer().readOnly().filterable(), name: f.text(), done: f.integer(), total: f.integer(), state: f.enum(['moving', 'failed']) }).primaryKey((r) => r.id)
-const bar = (key: string) => RecordCard({ resource: 'moves', recordKey: key, children: Progress({ value: 'done', max: 'total', label: '{{name}}', failed: "state = 'failed'" }) })
+const bar = (key: string) => RecordCard({ resource: 'moves', recordKey: key, children: Progress({ value: 'done', max: 'total', label: '{{name}}', failed: "state = 'failed'", ...(key === '2' && { show: 'percent' as const }) }) })
 const progress = page('moves', Page({ title: 'Moves', children: [bar('1'), bar('2')] })).toModel()
 
 const Moves = () => {
@@ -39,6 +39,10 @@ export const Checks: StoryObj = {
     expect(failed.firstElementChild!.className).toMatch(/bg-danger/)
     expect(moving.firstElementChild).not.toHaveAttribute('data-failed')
     expect(moving.firstElementChild!.className).toMatch(/bg-primary/)
+    // One that shows its share reads 60% to the eye and to a screen reader, the other 3 / 10
+    expect(failed).toHaveAttribute('aria-valuetext', '60%')
+    expect(canvas.getByText('60%')).toBeVisible()
+    expect(moving).toHaveAttribute('aria-valuetext', '3 / 10')
   },
 }
 

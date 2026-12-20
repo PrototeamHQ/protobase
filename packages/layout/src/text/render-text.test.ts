@@ -75,6 +75,7 @@ describe('renderText', () => {
   it('reads stats and progress bars from fields of the record, through relations', () => {
     expect(renderText(Stat({ label: 'Plan', field: 'plan.seats' }), { record })).toBe('**Plan**: 10')
     expect(renderText(Progress({ label: 'Seats', value: 'seats', max: 'plan.seats' }), { record })).toBe('**Seats**: 3 / 10')
+    expect(renderText(Progress({ label: 'Moved', value: 81, show: 'percent' }), { record })).toBe('**Moved**: 81%')
   })
 
   it('reads a custom component as its fallback, or else as what it holds', () => {
