@@ -1,14 +1,17 @@
+import { lazy, Suspense } from 'react'
 import type { ButtonVariant } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button, buttonClass } from '../../../primitives/button'
 import { RouteLink } from '../../../primitives/route-link'
 import { cn } from '../../../lib/cn'
-import { FlowDialog } from '../../dialogs/flow-dialog'
 import { useShellFlow } from '../../shell-slots/use-shell-action'
 import { useAppAddress } from '../../use-app-address'
 import { actionLink } from '../action-link'
 import { useScopeStack, valueScopeOf } from '../record-scope'
 import { useStackConditions } from '../use-conditions'
+
+// Loaded with its first dialog, as a record's actions load it
+const FlowDialog = lazy(() => import('../../dialogs/flow-dialog').then((module) => ({ default: module.FlowDialog })))
 
 type PageActionProps = { action: ActionModel; label?: string; variant?: ButtonVariant; className?: string }
 
@@ -27,7 +30,11 @@ const PageFlow = ({ action, label, variant, className }: PageActionProps) => {
       <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
         {label ?? action.label}
       </Button>
-      {flow.dialog && <FlowDialog action={action} label={label ?? action.label} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />}
+      {flow.dialog && (
+        <Suspense>
+          <FlowDialog action={action} label={label ?? action.label} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />
+        </Suspense>
+      )}
     </>
   )
 }
