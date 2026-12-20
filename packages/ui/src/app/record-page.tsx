@@ -31,7 +31,7 @@ import { RecordActions } from './pages/record-actions'
 import { RootRecordScope, type LayoutRecord } from './pages/record-scope'
 import { FieldEditor, showsValue } from './field-editor'
 import { groupOpen, toggledOpen } from './group-open'
-import { attentionTab, shownTab, splitTabs } from './record-tabs'
+import { attentionTab, shownTab, splitTabs, tabAt, type TabAt } from './record-tabs'
 import { isWideField, shownWidget } from './field-types/shown-widget'
 import { WidgetPart } from './field-types/widget-part'
 import { useProjectUi } from './pages/project-ui'
@@ -101,7 +101,7 @@ export const RecordPage = ({ resource, recordKey }: { resource: string; recordKe
   // opens a file or a document, or the view's record page is another
   const at = address?.kind === 'record' ? address : undefined
   const standardPage = at?.file === undefined && at?.document === undefined && (at?.standard === true || (views[resource]?.record === undefined && views[resource]?.recordOpens === undefined))
-  useRecordPageReads(standardPage ? model : undefined, { recordKey, ...(at?.tab !== undefined && { tab: at.tab }), ...(at?.open && { open: at.open }) })
+  useRecordPageReads(standardPage ? model : undefined, { recordKey, ...(at?.tab !== undefined && { tab: at.tab }), ...(at?.params && { params: at.params }), ...(at?.open && { open: at.open }) })
   if (!model) return <Notice title={appText('notFound')}>{appText('noResource', { name: resource })}</Notice>
   if (record.isPending) return <RecordSkeleton />
   if (record.error) return <div className="p-8">{isApiError(record.error) && record.error.status === 404 ? <RecordNotFound model={model} recordKey={recordKey} /> : <ErrorBanner title={text('couldNotLoad')} error={record.error} />}</div>
@@ -186,11 +186,12 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   usePauseFocusRefresh(editor.dirty)
   const openGroups = address?.kind === 'record' ? address.open : undefined
   const atEdit = address?.kind === 'record' && address.edit === true
-  const addressedTab = address?.kind === 'record' ? address.tab : undefined
+  // The tab the address opens, by its title or a parameter the view names for it, with the page's other parameters
+  const addressedTab: TabAt = address?.kind === 'record' ? { ...(address.tab && { tab: address.tab }), ...(address.params && { params: address.params }) } : {}
   // The standard page of a view whose record page is the app's own component stays the standard page as it changes
   const standard = address?.kind === 'record' && address.standard === true
-  const recordAt = (open: readonly string[] = [], edit = false, tab?: string) =>
-    ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...(tab && { tab }), ...(standard && { standard }) })
+  const recordAt = (open: readonly string[] = [], edit = false, at: TabAt = {}) =>
+    ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...at, ...(standard && { standard }) })
   // Edit, Cancel and the save keep the groups the person opened and the tab they are on
   const readAddress = recordAt(openGroups, false, addressedTab)
   const editAddress = recordAt(openGroups, true, addressedTab)
@@ -235,7 +236,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   useEffect(() => {
     if (editor.rejections === 0) return
     const target = attentionTab(tabs, tab, needsAttention)
-    if (target) go(recordAt(openGroups, atEdit, target === tabs[0] ? undefined : target.title), { replace: true })
+    if (target) go(recordAt(openGroups, atEdit, tabAt(tabs, target, addressedTab)), { replace: true })
   }, [editor.rejections])
   const sidebarFields = layout.flatMap((item) => (item.kind === 'sidebar' ? item.fields : []))
   const updatedAt = auditField(model, 'updated')
@@ -487,7 +488,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
       <>
         {before.flatMap(mainItem)}
         {tab && (
-          <RecordTabs tabs={tabs.map((each, index) => ({ title: each.title, to: recordAt(openGroups, atEdit, index === 0 ? undefined : each.title), current: each === tab }))} />
+          <RecordTabs tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
         )}
         {tab && (
           <div key={`tab:${tab.title}`} className="divide-y divide-border">

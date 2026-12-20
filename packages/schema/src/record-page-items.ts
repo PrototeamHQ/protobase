@@ -65,7 +65,7 @@ const itemsOf = (node: BlockElementModel, at: string): LayoutItemModel[] => {
       })
     case 'RecordTab':
       if (!at.endsWith('<RecordTabs>')) throw new Error(`${where}: a RecordTab sits in a RecordTabs`)
-      return [l.tab(textOf(props, 'title', where), inner())]
+      return [l.tab(textOf(props, 'title', where), inner(), rest(props, 'title'))]
     case 'RecordMap':
       return [l.map(textOf(props, 'title', where), { ...rest(props, 'title', 'latitude', 'longitude'), latitude: fieldOf(props, 'latitude', where), longitude: fieldOf(props, 'longitude', where) })]
     case 'RecordChart':

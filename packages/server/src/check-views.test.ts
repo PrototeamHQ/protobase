@@ -20,6 +20,13 @@ describe('checkViews', () => {
     expect(() => checkViews(registry, [conditioned('nope = 1')])).toThrow('View "payments": section "Bank": unknown field "nope" on payments')
   })
 
+  it("checks a tab's record condition, and refuses two tabs that open at one address", () => {
+    const tabs = (when: string, value = 'bank') => view<typeof payments>('payments').layout((r) => [l.tab('Payment', [l.section('Payment', [r.method])]), l.tab('Bank', [l.section('Bank', [r.reference])], { when, param: 'view', value }), l.tab('Again', [l.section('Again', [r.reference])], { param: 'view', value: 'again' })]).toModel()
+    expect(() => checkViews(registry, [tabs("method = 'bank_transfer'")])).not.toThrow()
+    expect(() => checkViews(registry, [tabs('nope = 1')])).toThrow('View "payments": tab "Bank": unknown field "nope" on payments')
+    expect(() => checkViews(registry, [tabs("method = 'ideal'", 'again')])).toThrow('View "payments": tab "Again" opens at ?view=again, as another tab does')
+  })
+
   it('takes labels for values of an enum', () => {
     const labelled = view<typeof payments>('payments').fields((r) => ({ method: r.method.valueLabels({ ideal: 'iDEAL' }) }))
     expect(() => checkViews(registry, [labelled.toModel()])).not.toThrow()

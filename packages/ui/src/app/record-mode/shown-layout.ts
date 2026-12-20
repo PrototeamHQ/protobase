@@ -8,8 +8,8 @@ const innerItems = (item: LayoutItemModel): LayoutItemModel[] => {
   return []
 }
 
-// A tab has no condition: it shows while any of its items does.
-export const whenOf = (item: LayoutItemModel) => (item.kind === 'tab' ? undefined : item.when)
+// A tab shows while its own condition holds, if it has one, and while any of its items does.
+export const whenOf = (item: LayoutItemModel) => item.when
 
 /** The items with a record condition in `when`, those inside tabs, groups and fallbacks too, whose conditions the page evaluates: a group before its items. */
 export const conditionalItems = (items: LayoutItemModel[]): LayoutItemModel[] =>

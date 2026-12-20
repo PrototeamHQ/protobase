@@ -40,4 +40,8 @@ describe('tabs', () => {
     expect(problems(Page({ title: 'x', children: RecordCard({ resource: 'plans', children: Tabs({ children: tab('a') }) }) }))).toEqual(['<Page> › <RecordCard resource="plans"> › <Tabs>: <Tabs> only sits directly in the <Page>'])
     expect(problems(Page({ title: 'x', children: [Tabs({ children: tab('a') }), Tabs({ children: tab('b') })] }))).toEqual(["<Page> › <Tabs>: a page holds one <Tabs>, as its tabs take the page's address"])
   })
+
+  it("refuses a page's Tabs that names a parameter, which is for a record page's blocks", () => {
+    expect(problems(Page({ title: 'x', children: Tabs({ param: 'view', children: [tab('one')] }) }))).toEqual([`<Page> › <Tabs>: a page's <Tabs> takes the page's address, its path: "param" is for tabs in a record page's blocks`])
+  })
 })

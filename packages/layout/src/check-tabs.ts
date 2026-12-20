@@ -29,8 +29,30 @@ export const tabsProblems = (tree: LayoutNode): string[] => {
     if (node.custom) return
     if (node.type === 'Tabs') {
       count += 1
+      if (node.props.param !== undefined) problems.push(`${path}: a page's <Tabs> takes the page's address, its path: "param" is for tabs in a record page's blocks`)
       if (!tree.children.includes(node)) problems.push(`${path}: <Tabs> only sits directly in the <Page>`)
       if (count === 2) problems.push(`${path}: a page holds one <Tabs>, as its tabs take the page's address`)
+      for (const child of node.children) if (isBuiltIn(child, 'Tab')) placed.add(child)
+      ownProblems(node).forEach((problem) => problems.push(`${path}: ${problem}`))
+    }
+    if (node.type === 'Tab' && !placed.has(node)) problems.push(`${path}: <Tab> only sits directly in a <Tabs>`)
+  })
+  return problems
+}
+
+/**
+ * Problems with the tabs of a record page's block tree: each `Tabs` keeps its tab in the parameter it names, which no
+ * other `Tabs` of the tree takes, each `Tab` sits directly in one, and every tab has a name of its own.
+ */
+export const recordTabsProblems = (tree: LayoutNode): string[] => {
+  const problems: string[] = []
+  const placed = new Set<LayoutNode>()
+  const params = new Set<unknown>()
+  walkTree(tree, (node, { path }) => {
+    if (node.custom) return
+    if (node.type === 'Tabs') {
+      if (node.props.param !== undefined && params.has(node.props.param)) problems.push(`${path}: another <Tabs> keeps its tab in "${String(node.props.param)}"`)
+      params.add(node.props.param)
       for (const child of node.children) if (isBuiltIn(child, 'Tab')) placed.add(child)
       ownProblems(node).forEach((problem) => problems.push(`${path}: ${problem}`))
     }

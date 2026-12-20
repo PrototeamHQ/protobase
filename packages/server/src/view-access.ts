@@ -236,7 +236,8 @@ const layoutShape = (resource: string, model: ResourceModel, models: Record<stri
   return s.oneOf<LayoutItemModel>({
     ...main,
     sidebar: s.object<Of<LayoutItemModel, 'sidebar'>>({ kind: s.data, fields: s.list(s.field, { nonEmpty: true }), when }, { requires: ['fields', 'when'] }),
-    tab: s.object<TabModel>({ kind: s.data, title: s.data, items: s.list(s.oneOf<TabItemModel>(main), { nonEmpty: true }) }, { requires: ['items'] }),
+    // A tab whose record condition names what the caller cannot see goes, as a section does
+    tab: s.object<TabModel>({ kind: s.data, title: s.data, items: s.list(s.oneOf<TabItemModel>(main), { nonEmpty: true }), when, param: s.data, value: s.data }, { requires: ['items', 'when'] }),
   })
 }
 
