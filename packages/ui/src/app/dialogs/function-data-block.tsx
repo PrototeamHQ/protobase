@@ -28,7 +28,7 @@ const failureMessage = (error: unknown) => (isApiError(error) ? (error.errors[0]
  * read shows its problem in the form's errors, or outside a form in place of what it holds.
  */
 export const FunctionDataBlock = ({ node, children, className }: BlockProps) => {
-  const { name, function: called, query = {}, failed, failure, loading } = propsOf<FunctionDataProps>(node)
+  const { name, function: called, query = {}, failed, failure, loading, loadingClassName, failureClassName } = propsOf<FunctionDataProps>(node)
   const form = useFlowForm()
   const scope = useValueScope()
   // The function of the resource the dialog opens on, from the API that serves it
@@ -46,7 +46,7 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   // hears it before the dialog paints, its answer before it stops reading, so the button never takes an older answer.
   const busy = read.isFetching || read.isPlaceholderData
   // How it stands, which `@read.<name>` reads on the page
-  useReportRead(name, { loading: read.isPending, refreshing: read.isFetching && !read.isPending, failed: read.isError, value: current })
+  useReportRead(name, { loading: read.isPending, refreshing: read.isFetching && !read.isPending, failed: read.isError, ...(read.error && { error: failureMessage(read.error) }), value: current })
   useLayoutEffect(() => {
     if (current !== undefined && !read.error) answered?.(name, current)
   }, [answered, name, current, read.error])
@@ -66,9 +66,9 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   )
 
   // Outside a form, whose errors show it, a failed read says so where its block would draw
-  if (read.error && !form && failure === 'line') return <p role="alert" className="text-body text-danger-text">{failureMessage(read.error)}</p>
+  if (read.error && !form && failure === 'line') return <p role="alert" className={failureClassName ?? 'text-body text-danger-text'}>{failureMessage(read.error)}</p>
   if (read.error && !form) return <ErrorBanner title={typeof failed === 'string' ? failed : text('couldNotLoad')} error={read.error} />
-  if (read.data === undefined && read.isPending && typeof loading === 'string') return <p role="status" className="text-body text-muted-foreground">{loading}</p>
+  if (read.data === undefined && read.isPending && typeof loading === 'string') return <p role="status" className={loadingClassName ?? 'text-body text-muted-foreground'}>{loading}</p>
   // One that shows nothing while it first reads draws its whole answer at once
   if (read.data === undefined && read.isPending && loading === false) return null
   if (read.data === undefined) return read.isPending ? <Spinner /> : null

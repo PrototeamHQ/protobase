@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { FormButton } from '../state/form-button'
 import type { DialogProps } from '@protobase/layout'
 import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
+import { fillText, valueText } from '@protobase/schema/internal'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
 import { AnchoredAsk } from '../../primitives/anchored-ask'
@@ -85,6 +86,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const [running, setRunning] = useState(false)
   // The button beside the dialog's own whose calls run, by its place
   const [pressing, setPressing] = useState<number>()
+  // What a button beside the dialog's own said once its calls succeeded, in place of a toast
+  const [pressed, setPressed] = useState<string>()
   // What a confirmed step-up presses again: the button that was refused
   const refused = useRef<() => void>(undefined)
   const toast = useToast()
@@ -166,15 +169,22 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           const button = part.buttons[at]!
           refused.current = () => void press(at)
           setFailure(undefined)
+          setPressed(undefined)
           if (form.busy || !form.check()) return
           setPressing(at)
+          // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
+          form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(button.calls, reached, false).then(
             () => {
-              if (open.current) toast.show({ state: 'success', title: text('done', { label: button.label }) })
+              if (!open.current) return
+              form.report('sent')
+              if (button.ran === undefined) return toast.show({ state: 'success', title: text('done', { label: button.label }) })
+              setPressed(fillText(button.ran, (path) => valueText(scopeValue({ stack: [], form: withoutSecrets(reached.form, new Set(secretInputNames(model.tree as LayoutNode))), data: reached.data }, path))))
             },
             (error: unknown) => {
               if (!open.current) return
+              form.report('failed')
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
               setFailure(error)
             },
@@ -219,6 +229,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               }}
             >
               <DefaultErrors />
+              {pressed !== undefined && (
+                <p role="status" className="text-body text-muted-foreground">
+                  {pressed}
+                </p>
+              )}
               {mailbox.notice}
               <PlanReadsProvider tree={model.tree as LayoutNode} plan={model.reads as ReadPlan | undefined}>
                 <RenderNode node={model.tree as LayoutNode} at="" />

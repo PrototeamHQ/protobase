@@ -36,7 +36,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   const runner = useActionRunner(model.name, undefined)
   const look = useActionLook()
   const titleOf = useRecordTitle()
-  const scope = useValueScope()
+  const scope = useValueScope(disable)
   const [asking, setAsking] = useState(false)
   const action = views[model.name]?.actions?.find((entry) => entry.name === name)
   // A flow's dialog opens on one record, not on each of a list's
@@ -53,7 +53,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
       const verdict = runner.verdictOn(action, record)
       const runs = all ? verdict === 'run' : verdict !== 'skip'
       const why = runs ? undefined : `${nameOf(record)}: ${runner.blockedOn(action, record) ?? pageText('doesNotApply')}`
-      return { record, runs, ...(why !== undefined && { why }), held: heldDisables(disable, record.record) }
+      return { record, runs, ...(why !== undefined && { why }), held: heldDisables(disable, record.record, (path) => scopeValue(scope, path)) }
     }),
     all,
   )

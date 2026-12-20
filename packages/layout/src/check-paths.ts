@@ -112,6 +112,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     }
   }
   if (node.type === 'Input' && typeof node.props.disabled === 'string') condition('disabled', node.props.disabled)
+  if (node.type === 'Answered' && typeof node.props.focus === 'string') condition('focus', node.props.focus)
   if (formBlocks.has(node.type)) {
     lines('value', node.props.value, false)
     lines('help', node.props.help, false)

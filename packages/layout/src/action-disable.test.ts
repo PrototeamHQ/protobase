@@ -50,3 +50,18 @@ describe('disableProblems', () => {
     ])
   })
 })
+
+describe('disable conditions over the scope', () => {
+  const merging = [{ when: '@action.merge.running', reason: 'Merging {{title}}…' }]
+
+  it('hold while what they read of the scope holds, the reason filled from the record', () => {
+    const around = (running: boolean) => (path: string) => (path === '@action.merge.running' ? running : undefined)
+    expect(heldDisables(merging, { title: 'v2' }, around(true))).toEqual([{ reason: 'Merging v2…' }])
+    expect(heldDisables(merging, { title: 'v2' }, around(false))).toEqual([])
+  })
+  it('are checked at startup as other conditions over the scope are', () => {
+    const check = { models, resource: 'paymentMethods', actions: new Set<string>() }
+    expect(disableProblems([{ when: '@action.merge.running', reason: 'Merging…' }], check)).toEqual([])
+    expect(disableProblems([{ when: '@action.merge', reason: 'x' }], check).join('\n')).toMatch(/@action takes an action's name/)
+  })
+})

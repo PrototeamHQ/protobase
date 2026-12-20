@@ -1,19 +1,19 @@
 // The state Protobase owns that a block tree reads in its conditions and `{{…}}` slots, beside the records around it:
 // a form's own (`@form.valid`), an action's run (`@action.<name>.running`), a read's (`@read.<name>.loading`), whether a
-// dialog is open (`@dialog.open`) and the theme (`@theme.dark`). The app draws each through a store, so a block reading
+// `Reveal` shows its secret (`@reveal.<name>.shown`), whether a dialog is open (`@dialog.open`) and the theme (`@theme.dark`). The app draws each through a store, so a block reading
 // one draws again when that value alone changes.
 
 /** What `@form.<state>` reads of the form around it, next to `@form.<input>`; no input may take one of these names. */
-export const formStates = ['filled', 'valid', 'dirty', 'sending', 'failed', 'sent', 'errors'] as const
+export const formStates = ['filled', 'answered', 'valid', 'dirty', 'sending', 'failed', 'sent', 'errors', 'has'] as const
 
 /** What `@action.<name>.<state>` reads of an action's runs since the page opened. */
 export const actionStates = ['running', 'failed', 'error', 'ran', 'answer'] as const
 
 /** What `@read.<name>.<state>` reads of a named function read. */
-export const readStates = ['loading', 'refreshing', 'failed', 'value'] as const
+export const readStates = ['loading', 'refreshing', 'failed', 'error', 'value'] as const
 
 /** The variables whose values are state the app holds, not data the page read. */
-export const stateVariables = ['action', 'read', 'dialog', 'theme'] as const
+export const stateVariables = ['action', 'read', 'reveal', 'dialog', 'theme'] as const
 
 const formStateSet: ReadonlySet<string> = new Set(formStates)
 
@@ -36,8 +36,8 @@ const listed = (names: readonly string[]) => names.join(', ')
 export const statePathProblem = (variable: string, names: readonly string[], text: string): string | undefined => {
   const [first, second] = names
   if (variable === 'form') {
-    if (first !== 'errors') return names.length === 1 ? undefined : `"${text}": @form.${first} is the form's own state and has no parts`
-    return names.length === 2 ? undefined : `"${text}": @form.errors takes one input's name, such as @form.errors.email`
+    if (first !== 'errors' && first !== 'has') return names.length === 1 ? undefined : `"${text}": @form.${first} is the form's own state and has no parts`
+    return names.length === 2 ? undefined : `"${text}": @form.${first} takes one input's name, such as @form.${first}.email`
   }
   if (variable === 'action') {
     if (first === undefined || second === undefined) return `"${text}": @action takes an action's name and one of ${listed(actionStates)}, such as @action.merge.running`
@@ -50,12 +50,13 @@ export const statePathProblem = (variable: string, names: readonly string[], tex
     if (!(readStates as readonly string[]).includes(second)) return `"${text}": "${second}" is not one of ${listed(readStates)}; a read's rows are @read.${first}.value.<list>`
     return second === 'value' || names.length === 2 ? undefined : `"${text}": @read.${first}.${second} has no parts`
   }
+  if (variable === 'reveal') return first !== undefined && second === 'shown' && names.length === 2 ? undefined : `"${text}": @reveal takes a Reveal's field or reveal and shown, such as @reveal.api_key.shown`
   if (variable === 'dialog') return names.length === 1 && first === 'open' ? undefined : `"${text}": @dialog reads @dialog.open, whether a dialog is open over the page`
   if (variable === 'theme') return names.length === 1 && first === 'dark' ? undefined : `"${text}": @theme reads @theme.dark, whether the app is drawn dark`
   return `"${text}": @${variable} is no state the app holds`
 }
 
-const stateReference = /@(action|read)\.([A-Za-z_][A-Za-z0-9_]*)/g
+const stateReference = /@(action|read|reveal)\.([A-Za-z_][A-Za-z0-9_]*)/g
 
 // Every text of an element's props, nested lists and objects included, but the elements in them, which draw on their own
 const propTexts = (value: unknown): string[] => {
@@ -73,13 +74,14 @@ type Named = { type: string; custom?: boolean; props: Record<string, unknown>; c
  * `actions` false skips the actions, as a dialog's are on the page that opens it.
  */
 export const stateNameProblems = (tree: Named, { actions = true }: { actions?: boolean } = {}): string[] => {
-  const held = { action: new Set<string>(), read: new Set<string>() }
-  const used: Array<{ variable: 'action' | 'read'; name: string }> = []
+  const held = { action: new Set<string>(), read: new Set<string>(), reveal: new Set<string>() }
+  const used: Array<{ variable: 'action' | 'read' | 'reveal'; name: string }> = []
   const visit = (node: Named) => {
     if (!node.custom && node.type === 'Action' && typeof node.props.name === 'string') held.action.add(node.props.name)
     if (!node.custom && node.type === 'FunctionData' && typeof node.props.name === 'string') held.read.add(node.props.name)
+    if (!node.custom && node.type === 'Reveal') held.reveal.add(String(node.props.field ?? node.props.reveal))
     const texts = [...propTexts(node.props), ...node.children.filter((child): child is string => typeof child === 'string')]
-    for (const text of texts) for (const [, variable, name] of text.matchAll(stateReference)) used.push({ variable: variable as 'action' | 'read', name: name! })
+    for (const text of texts) for (const [, variable, name] of text.matchAll(stateReference)) used.push({ variable: variable as 'action' | 'read' | 'reveal', name: name! })
     for (const value of Object.values(node.props)) for (const element of [value].flat()) if (typeof element === 'object' && element !== null && 'type' in element && 'props' in element) visit(element as Named)
     for (const child of node.children) if (typeof child !== 'string') visit(child)
   }
@@ -89,13 +91,13 @@ export const stateNameProblems = (tree: Named, { actions = true }: { actions?: b
     const key = `${variable}.${name}`
     if (seen.has(key) || held[variable].has(name) || (variable === 'action' && !actions)) return []
     seen.add(key)
-    return variable === 'action'
-      ? [`"@action.${name}": no <Action name="${name}"> on the page runs it, whose runs it reads`]
-      : [`"@read.${name}": no <FunctionData name="${name}"> on the page reads it`]
+    if (variable === 'action') return [`"@action.${name}": no <Action name="${name}"> on the page runs it, whose runs it reads`]
+    if (variable === 'reveal') return [`"@reveal.${name}": no <Reveal field="${name}"> or <Reveal reveal="${name}"> on the page shows it`]
+    return [`"@read.${name}": no <FunctionData name="${name}"> on the page reads it`]
   })
 }
 
-const statePathText = /@(?:form|action|read|dialog|theme)(?:\.[A-Za-z_][A-Za-z0-9_]*)+/g
+const statePathText = /@(?:form|action|read|reveal|dialog|theme)(?:\.[A-Za-z_][A-Za-z0-9_]*)+/g
 
 /**
  * The state paths `value` names anywhere in its texts, such as a block's props or a condition: what a reader of them
