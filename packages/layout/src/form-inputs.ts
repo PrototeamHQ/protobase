@@ -4,6 +4,7 @@ import type { LayoutChildren, LayoutNode } from './node'
 import { createPageDataTypes } from './create-page'
 import { formInputTypes } from './form-input-types'
 import { walkTree, type Scope } from './walk'
+import { walkOwnForm } from './items-input'
 
 // A dialog's form: the inputs it asks for, read as `@form.<name>`; the API functions it reads, each answer the record
 // its children read and `@data.<name>` elsewhere; and where the errors no input claims show.
@@ -32,7 +33,7 @@ export type InputProps = InputBase & { type?: 'text' | 'multiline' | 'email' | '
 /** The names of a tree's secret inputs, whose values only the calls of its dialog's button get. */
 export const secretInputNames = (tree: LayoutNode) => {
   const names: string[] = []
-  walkTree(tree, (node) => {
+  walkOwnForm(tree, (node) => {
     if (!node.custom && node.type === 'Input' && node.props.type === 'secret' && typeof node.props.name === 'string') names.push(node.props.name)
   })
   return names
@@ -144,7 +145,7 @@ export const dialogOnlyTypes = new Set(['Dialog', 'FunctionData', 'FunctionCall'
 export const formNames = (tree: LayoutNode) => {
   const inputs: string[] = []
   const data: string[] = []
-  walkTree(tree, (node) => {
+  walkOwnForm(tree, (node) => {
     if (node.custom || typeof node.props.name !== 'string') return
     if (formInputTypes.has(node.type)) inputs.push(node.props.name)
     if (node.type === 'FunctionData' || node.type === 'FunctionCall') data.push(node.props.name)

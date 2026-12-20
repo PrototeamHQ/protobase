@@ -893,7 +893,12 @@
     "inputNotAllTicked": "Vink elk vakje aan om verder te gaan.",
     "searchChoices": "{label} zoeken",
     "moreChoices": "Meer",
-    "outsideForm": "{type} staat alleen in een dialoog of in een formulier op een pagina."
+    "outsideForm": "{type} staat alleen in een dialoog of in een formulier op een pagina.",
+    "itemsShown": "{count, plural, one {# getoond} other {# getoond}}",
+    "itemsOf": "{count} van {total}",
+    "includeItem": "Meenemen",
+    "yes": "Ja",
+    "no": "Nee"
   },
   "app/displays": {
     "table": "Tabel",
