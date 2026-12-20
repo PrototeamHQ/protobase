@@ -12,7 +12,7 @@ import { SearchPicker } from '../search-picker'
 import { ShownFile } from '../shown-file'
 import { Banner } from '../banner'
 import { CodeBlock, CopyButton } from '../copy-blocks'
-import { Menu } from '../menu'
+import { Menu, MenuDivider } from '../menu'
 import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
 import { StepUp } from '../step-up'
@@ -160,6 +160,7 @@ const samples: Record<string, LayoutNode> = {
   CodeBlock: CodeBlock({ source: 'title' }),
   CopyButton: CopyButton({ value: 'npx protobase init' }),
   Menu: Menu({ label: 'Connect', children: built.Link({ href: 'https://example.com', children: 'Docs' }) }),
+  MenuDivider: MenuDivider({}),
   Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
   Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),
@@ -176,8 +177,8 @@ const samples: Record<string, LayoutNode> = {
 
 // Errors are those a form collects as someone answers it, which a text has none of; a card's picture, favourite button
 // and dots have no text either, nor a list page's or a record page's blocks, which draw the page's state, and a focus
-// page's bar actions are the record's, which its text lists elsewhere
-const drawn = Object.entries(samples).filter(([type]) => !['Errors', 'CardPicture', 'CardFavorite', 'CardDots', 'FocusActions'].includes(type) && !listPageBlockTypes.has(type) && !recordPageBlockTypes.has(type))
+// page's bar actions are the record's, which its text lists elsewhere; a menu's divider parts its list on screen alone
+const drawn = Object.entries(samples).filter(([type]) => !['Errors', 'CardPicture', 'CardFavorite', 'CardDots', 'FocusActions', 'MenuDivider'].includes(type) && !listPageBlockTypes.has(type) && !recordPageBlockTypes.has(type))
 
 // The record field components and a FieldItems read, which the text has where the tree sits in one
 const record = { title: 'Fix the brakes', hours: 3, due_on: '2026-02-15', done: true, website: 'https://example.com', state: 'open', labels: ['urgent'], patch: '@@ -1 +1 @@\n-open\n+done' }
