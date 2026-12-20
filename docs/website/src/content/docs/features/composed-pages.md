@@ -54,6 +54,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Starting again beside the links](/reference/blocks/#answered): A form's answer can place its button to start again wherever it likes, such as beside a link back to the app.
 - [Preformatted text](/reference/blocks/#box-row-column-and-text): A text can keep its spaces and lines as printed, such as a step's output, without a Copy button.
 - [A form opened from a link](/reference/blocks/#open-and-close): A page can open a form in place of a link, such as "Change address", which Cancel or Save closes back to the link.
+- [A live log in a box of its own](/reference/blocks/#logstream): A followed log can scroll in a box of its own that keeps to its newest line, unless the reader scrolls up.
 - [Log lines with their time and step](/reference/blocks/#logstream): A followed log can show each line's time and step in grey before what it says.
 - [A bar that failed](/reference/blocks/#progress): A progress bar turns red while a condition says what it measures failed, such as a move that stopped.
 - [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.

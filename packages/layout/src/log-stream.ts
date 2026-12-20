@@ -22,6 +22,11 @@ export type LogStreamProps = Styled & {
   every?: number
   title?: string | LayoutNode
   emptyText?: string | LayoutNode
+  /**
+   * Draws the log in a box of its own, capped in height, that scrolls by itself and follows its newest line unless the
+   * reader scrolled up: a live log the page scrolls would jump on every new line. Off, the page grows with the log.
+   */
+  box?: boolean
 }
 
 export const LogStream = defineBlock<LogStreamProps>('LogStream', false)
