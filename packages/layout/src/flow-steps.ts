@@ -1,3 +1,4 @@
+import { parseCondition } from './condition'
 import type { FlowStep, ResourceModel } from '@protobase/schema'
 import { bodyPaths, parseTemplatePath, stepPaths } from '@protobase/schema/internal'
 import type { DialogModel } from './dialog'
@@ -59,11 +60,20 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
     const found = 'dialog' in step ? dialogs.find((dialog) => dialog.name === step.dialog) : undefined
     for (const name of found ? formNames(found.tree).data : []) reads.add(name)
   }
+  // A step's condition reads what came before it: the record, the inputs of the dialogs before and the named calls' answers
+  const whenErrors = (when: string | undefined) => {
+    if (when === undefined) return []
+    const parsed = parseCondition(when)
+    if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
+    return parsed.paths.flatMap((path) => pathError(path, model, inputs, data, spent, items) ?? []).map((error) => `"when": ${error}`)
+  }
   return steps.flatMap((step, index) => {
     const at = `step ${index + 1}`
     if ('dialog' in step) {
       const found = dialogs.find((dialog) => dialog.name === step.dialog)
       if (!found) return [`${at}: no dialog "${step.dialog}"; export dialog('${step.dialog}', <Dialog>...</Dialog>) from config/index.ts`]
+      const condition = whenErrors(step.when).map((error) => `${at}: ${error}`)
+      if (condition.length > 0) return condition
       const names = formNames(found.tree)
       for (const name of secrets) spent.add(name)
       secrets = secretInputNames(found.tree)
@@ -80,7 +90,7 @@ export const flowStepProblems = (steps: readonly FlowStep[], model: ResourceMode
     if ('go' in step || 'switchOrganization' in step) for (const name of secrets) spent.add(name)
     const slots = stepPaths(step).flatMap((path) => pathError(path, model, inputs, data, spent, items) ?? []).map((error) => `${at}: ${error}`)
     if ('go' in step || 'switchOrganization' in step) return slots
-    const missing = called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]
+    const missing = [...(called(step.call) ? [] : [`${at}: no function "${step.call}"; add functions/${step.call}.ts`]), ...whenErrors(step.when).map((error) => `${at}: ${error}`)]
     const clash = step.name !== undefined && reads.has(step.name) ? [`${at}: the call is named "${step.name}", as a <FunctionData> of the flow's dialogs is; name it otherwise`] : []
     if (step.name !== undefined) data.add(step.name)
     return [...missing, ...clash, ...slots]

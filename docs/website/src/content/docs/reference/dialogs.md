@@ -164,12 +164,30 @@ A flow that opens a dialog runs on one record's button only, not on a list's sel
 
 | Step | Does |
 | --- | --- |
-| `{ dialog: '<name>', buttons? }` | Opens that dialog and waits for its button; `buttons` are [more buttons](#more-buttons) beside it. |
-| `{ call: '<function>', body?, name? }` | Posts `body` to that API function; with `name`, the steps after it read its answer as `{{@data.<name>.<key>}}`. |
+| `{ dialog: '<name>', buttons?, when? }` | Opens that dialog and waits for its button; `buttons` are [more buttons](#more-buttons) beside it. |
+| `{ call: '<function>', body?, name?, when? }` | Posts `body` to that API function; with `name`, the steps after it read its answer as `{{@data.<name>.<key>}}`. |
 | `{ switchOrganization }` | The session works in that organization from now on, such as `'{{organization_id}}'`; see [Switching the organization](#switching-the-organization). |
 | `{ go, newTab? }` | Ends the flow by going where `go` says; see [Going where a call says](#going-where-a-call-says). |
 
 A call's `body` takes `{{field}}` of the record, `{{@form.<input>}}` of the dialogs before it, `{{@data.<name>.<key>}}` of their function reads and the answers of the named calls before it. A call's `name` is not a function read's of the flow's dialogs, nor another call's. The dialogs' own blocks do not read it, except a dialog that opens on no record, of the [shell](/reference/shell/#actions) or a [page's own action](/reference/layouts/#a-pages-own-actions), which shows what the calls before it answered, such as a key made once. A value that is one whole slot keeps its type, so `'{{id}}'` stays a number; a value that is one whole slot without a value leaves its key out, so a `null` From is not sent, while a slot inside longer text is filled as text, an empty one as nothing. The calls before the first dialog run as the flow's button is pressed, before that dialog opens; a call's problem shows as a failing action's does, and the flow stops. The calls after a dialog run as its button is pressed, with the dialog open: a call's problem shows in it, and the dialog stays. Pressing the button again runs all of that dialog's calls again, those that succeeded before included, so make them safe to repeat. After the last, the flow ends as an action does, and a toast says it is done. As its calls may change anything their functions reach, the page then reads again everything it shows, records, related lists and function reads alike, so nothing on it stays as it was before them, with no reload of the page. A flow without a dialog runs its calls as soon as its button is pressed, after its `confirm` question when it has one.
+
+### Steps that run while a condition holds
+
+A dialog step or a call step with `when` runs only while that [condition](/reference/layouts/#conditions) holds on what came before it: the record's fields by name, the inputs of the dialogs before as `@form.<input>` and the named calls' answers as `@data.<name>.<key>`. A call whose `when` fails is not posted, and its `name` holds nothing. A dialog whose `when` fails does not open: the calls after it run with the button before, and when it was the last, the flow ends there, going where its go step says. So one flow asks a question only of some, such as which app is production for Pro and Business plans and not for Starter:
+
+```ts
+a.flow('upgrade', {
+  label: 'Upgrade',
+  steps: [
+    { dialog: 'plans' },
+    { dialog: 'production', when: "@form.plan != 'starter'" },
+    { call: 'app-checkout', name: 'checkout', body: { plan: '{{@form.plan}}', production: '{{@form.production}}' } },
+    { go: '{{@data.checkout.path}}' },
+  ],
+})
+```
+
+A flow's first dialog always opens, so it takes no `when`; the server stops at startup on one, and on a condition that names an input no dialog before asks for, or an answer no call before names. Over MCP, `run_action` skips the same steps, and checks a conditional dialog's answers only once it opens.
 
 ### More buttons
 
