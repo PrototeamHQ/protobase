@@ -56,6 +56,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [A form opened from a link](/reference/blocks/#open-and-close): A page can open a form in place of a link, such as "Change address", which Cancel or Save closes back to the link.
 - [A live log in a box of its own](/reference/blocks/#logstream): A followed log can scroll in a box of its own that keeps to its newest line, unless the reader scrolls up.
 - [Log lines with their time and step](/reference/blocks/#logstream): A followed log can show each line's time and step in grey before what it says.
+- [Progress as a percentage](/reference/blocks/#progress): A progress bar can say how far it is as `81%` rather than `81 / 100`.
 - [A bar that failed](/reference/blocks/#progress): A progress bar turns red while a condition says what it measures failed, such as a move that stopped.
 - [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.
 - [An enum in words](/reference/blocks/#field): A field can show an enum's value as capitalised words in place of its badge, such as a workspace's status on a card.
