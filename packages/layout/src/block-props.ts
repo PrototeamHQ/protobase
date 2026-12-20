@@ -97,8 +97,12 @@ export type CardRowLayout = 'row' | 'list'
 export type CardRowProps = DataProps &
   Heading & {
     layout?: CardRowLayout
-    /** With `layout="list"`, `false` parts its lines by space alone, with no rule between them, for lines that read as one group. */
-    rules?: boolean
+    /**
+     * With `layout="list"`, where rules part its lines: `false` parts them by space alone, for lines that read as one
+     * group, and a condition over each line's record draws the rule above that line only while it holds, such as
+     * `"kind != 'waiting'"` for no rule above a last line of what waits.
+     */
+    rules?: boolean | string
     limit?: number
     empty?: string
     span?: GridSpan
