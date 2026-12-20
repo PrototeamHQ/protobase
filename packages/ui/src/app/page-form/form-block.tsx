@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useState } from 'react'
-import { formAnswerName, isLayoutNode, scopeValue, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
+import { countedText, formAnswerName, isLayoutNode, scopeValue, type AnsweredProps, type FormProps, type LayoutNode } from '@protobase/layout'
 import type { AppAddress } from '@protobase/schema'
 import { flowBody } from '@protobase/schema/internal'
 import { Button } from '../../primitives/button'
@@ -50,6 +50,8 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
   const [running, setRunning] = useState(false)
   const [sent, setSent] = useState<Sent>()
   const name = formAnswerName(node)
+  // How many records it makes: one for each item of `each`, which its button may say
+  const eachCount = (values: Readonly<Record<string, unknown>>) => (each === undefined ? 1 : Array.isArray(values[String(each)]) ? (values[String(each)] as unknown[]).length : 0)
   // The part it shows once sent sits directly in it, as its check makes sure
   const answeredAt = node.children.findIndex((child) => isLayoutNode(child) && !child.custom && child.type === 'Answered')
 
@@ -116,7 +118,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
             {children.filter((_, index) => index !== answeredAt)}
             <div>
               <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy}>
-                {String(submit ?? '')}
+                {countedText(submit, eachCount(form.values)) ?? ''}
               </Button>
             </div>
           </form>

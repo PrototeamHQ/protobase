@@ -1,6 +1,7 @@
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutChildren, LayoutNode } from './node'
+import type { CountedText } from './counted-text'
 
 // A resource's create form as a tree (`view.createPage(<CreatePage>...</CreatePage>)`): the root holds the form, its
 // `FieldInput`s draw the fields by their field types' own editors and `@form.<field>` reads what they hold. `Steps`
@@ -20,7 +21,12 @@ type Query = Record<string, string | number | boolean | null>
  */
 export type CreatePageProps = {
   title?: Shown
-  submit?: Shown
+  /** The button that creates; with `{ one, other }`, the text for how many it makes, `#` the number: `{ one: 'Create VM', other: 'Create # VMs' }`. */
+  submit?: Shown | CountedText
+  /** The title over a failure that belongs to no field, such as "The VM was not created". */
+  errorTitle?: Shown
+  /** `false` leaves out Cancel, for a form whose page is left by the app's own links. */
+  cancel?: boolean
   defaults?: string
   defaultsQuery?: Query
   /**

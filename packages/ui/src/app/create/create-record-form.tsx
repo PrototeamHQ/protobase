@@ -21,15 +21,18 @@ export type CreateFormFrameProps = {
   saving: boolean
   /** A failure that belongs to no field. */
   message?: string
+  /** The failure's title, "Not created" by default. */
+  errorTitle?: string
   onSubmit: () => void
-  onCancel: () => void
+  /** Cancel, beside the submit button; none without it. */
+  onCancel?: () => void
   ref?: Ref<HTMLFormElement>
   /** The form's sections. */
   children: ReactNode
 }
 
 /** "New <thing>" around what the form asks: the heading, Create and Cancel, and a failure that belongs to no field. */
-export const CreateFormFrame = ({ noun, collection, title, submit, width, saving, message, onSubmit, onCancel, ref, children }: CreateFormFrameProps) => (
+export const CreateFormFrame = ({ noun, collection, title, submit, width, saving, message, errorTitle, onSubmit, onCancel, ref, children }: CreateFormFrameProps) => (
   <Form
     ref={ref}
     title={title ?? text('title', { noun })}
@@ -38,9 +41,9 @@ export const CreateFormFrame = ({ noun, collection, title, submit, width, saving
     submit={submit ?? text('submit', { noun })}
     saving={saving}
     error={message ? new Error(message) : undefined}
-    errorTitle={text('notCreated')}
+    errorTitle={errorTitle ?? text('notCreated')}
     onSubmit={onSubmit}
-    onCancel={onCancel}
+    {...(onCancel && { onCancel })}
   >
     {children}
   </Form>
