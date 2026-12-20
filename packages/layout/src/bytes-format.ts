@@ -13,7 +13,7 @@ const byteCount = (value: unknown) => {
 const inBytes = (count: bigint, locale: string | undefined) => new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(count)
 
 /**
- * A count of bytes in the largest binary unit it fills, such as `1.5 GiB`: one decimal below 10 of the unit, none from
+ * A count of bytes in the largest binary unit it fills, such as `1.5 GiB`: one decimal below 10 of the unit, `1.0 GiB` too, none from
  * 10 on, and the count in words below 1 KiB, such as `512 bytes`, in `locale`, the runtime's own when omitted. A value
  * that is no whole number is written as it is.
  */
@@ -28,7 +28,9 @@ export const bytesText = (value: unknown, locale?: string) => {
     unit++
   }
   if (unit < 0) return inBytes(count, locale)
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: amount < 10 ? 1 : 0 }).format(sign * amount)} ${units[unit]}`
+  // One decimal below 10, kept when it is 0, so `1.0 GiB` reads as precise as `1.5 GiB`
+  const decimals = amount < 10 ? 1 : 0
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(sign * amount)} ${units[unit]}`
 }
 
 /** The exact count of bytes in words, such as `1,610,612,736 bytes`, which the `bytes` format shows on hover; `undefined` for a value that is no whole number. */

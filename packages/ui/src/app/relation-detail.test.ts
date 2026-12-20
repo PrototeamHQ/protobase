@@ -13,7 +13,7 @@ const networksView = view<typeof networks>('networks')
 describe('relationDetail', () => {
   it('writes the fields that hold a value as the view names them, a true flag by its label', () => {
     const row = { id: 1, name: 'lan', kind: 'bridge', bridge: 'br0', vm_default: true, size: 2048 }
-    expect(relationDetail(networks.toModel(), networksView, ['vm_default', 'kind', 'bridge', 'size'], row)).toBe('Default for new VMs · Host bridge · br0 · 2 KiB')
+    expect(relationDetail(networks.toModel(), networksView, ['vm_default', 'kind', 'bridge', 'size'], row)).toBe('Default for new VMs · Host bridge · br0 · 2.0 KiB')
   })
 
   it('leaves out an empty value and a false flag', () => {
