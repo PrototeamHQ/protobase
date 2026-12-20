@@ -46,7 +46,7 @@ export const useAppAddress = () => {
 
   // The shell's links carry the base path, as hrefs must; the router takes the path below it.
   const below = useCallback((target: string) => (target.startsWith(`${basePath}/`) ? target.slice(basePath.length) : target), [basePath])
-  const open = useCallback((target: string) => navigate(below(target)), [below, navigate])
+  const open = useCallback((target: string, options?: NavigateOptions) => navigate(below(target), options), [below, navigate])
   const back = useCallback((target: string) => backTo(below(target)), [below, backTo])
   const backIsHistory = useCallback((target: string) => isHistory(below(target)), [below, isHistory])
 
