@@ -191,7 +191,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
                 <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined || (waits && !form.complete)}>
-                  {label}
+                  {running && typeof root.props.sending === 'string' ? root.props.sending : label}
                 </Button>
               </>
               )

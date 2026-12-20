@@ -1760,6 +1760,8 @@ export type ActionModel = {
    * instead of running while none is linked.
    */
   mailbox?: boolean
+  /** A flow that ends without the done toast (`quiet: true`), such as a rename whose dialog closes as the page reads again. */
+  quiet?: boolean
 }
 
 /**

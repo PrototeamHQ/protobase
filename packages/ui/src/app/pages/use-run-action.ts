@@ -154,7 +154,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (action.run?.kind === 'link') return
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
-    if (!outcome.ran()) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (!outcome.ran() && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     if (made) go(made)
   }
@@ -214,7 +214,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (!last) return reached
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
-    if (!outcome.ran()) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (!outcome.ran() && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     return reached
   }
