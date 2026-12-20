@@ -11,7 +11,8 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'ana', email: 'ana@lab.example', name: 'Ana', role: 'admin' })
 
-// A device's name on the network: small letters as it is typed, a valid name, and Save held until it is one and new
+// A device's name on the network, its box named Name to a screen reader with no label shown: small letters as it is
+// typed, a valid name, and Save held until it is one and new
 const rename = page(
   'rename',
   Page({
@@ -20,7 +21,7 @@ const rename = page(
       submit: 'Save',
       call: 'rename',
       submitDisabled: 'NOT @form.valid',
-      children: Input({ name: 'name', label: false, defaultValue: 'mac-mini', required: true, transform: 'lowercase', pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$', patternText: 'Use small letters, digits and -, not at the ends', changed: true }),
+      children: Input({ name: 'name', label: 'Name', labelHidden: true, defaultValue: 'mac-mini', required: true, transform: 'lowercase', pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$', patternText: 'Use small letters, digits and -, not at the ends', changed: true }),
     }),
   }),
 )
@@ -45,7 +46,9 @@ export const RenameChecks: StoryObj = {
   tags: ['play', '!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const box = await canvas.findByRole('textbox')
+    const box = await canvas.findByRole('textbox', { name: 'Name' })
+    // Named, yet drawn with no label of its own
+    expect(canvas.getByText('Name', { selector: 'label' })).toHaveClass('sr-only')
     const save = canvas.getByRole('button', { name: 'Save' })
     // Held while the name is as it was
     expect(save).toBeDisabled()

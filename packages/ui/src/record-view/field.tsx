@@ -23,6 +23,8 @@ export type FieldProps = {
   readOnly?: boolean
   /** Shows no label, nor its required mark, for a control whose own content names it, such as a list of boxes. */
   labelHidden?: boolean
+  /** With `labelHidden`, the label still names the control to a screen reader, drawn for nobody else. */
+  labelForReaders?: boolean
   children: ReactNode
 }
 
@@ -30,11 +32,17 @@ export type FieldProps = {
  * A labelled form field. The `Input` or `Textarea` inside takes its label, its name, the help and error that describe
  * it and whether it is invalid or required from the field; another control uses `useFieldControl`.
  */
-export const Field = ({ name, label, required, help, example, error, conflict, wide, readOnly, labelHidden, children }: FieldProps) => {
+export const Field = ({ name, label, required, help, example, error, conflict, wide, readOnly, labelHidden, labelForReaders, children }: FieldProps) => {
   const id = useId()
   const describedBy = [help && `${id}-help`, example && `${id}-example`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
+      {/* A label for screen readers alone names the control without showing */}
+      {labelForReaders && !readOnly && label !== '' && (
+        <label htmlFor={id} className="sr-only">
+          {label}
+        </label>
+      )}
       {!labelHidden && <div className="mb-1.5 flex items-center gap-2">
         {readOnly ? (
           <span className="font-medium text-foreground">{label}</span>

@@ -29,7 +29,7 @@ const reads: BlockReads = { resource: 'resource', filter: 'filter', sort: 'sort'
 const listShape = { sort: optional('sort'), filter: optional('filter'), perPage: optional('integer') }
 const inlineField = { source: required('text'), emptyText: optional('text') }
 const intl = { locales: optional('locales'), options: optional('intlOptions') }
-const formInput = { name: required('text'), label: required('inputLabel'), help: optional('shownLines'), required: optional('boolean'), defaultValue: optional('scalar') }
+const formInput = { name: required('text'), label: required('inputLabel'), labelHidden: optional('boolean'), help: optional('shownLines'), required: optional('boolean'), defaultValue: optional('scalar') }
 
 const specs: Record<string, BlockSpec> = {
   Page: { children: true, props: { title: required('shown'), description: optional('shown'), actions: optional('elements'), width: optional('pageWidth'), params: optional('texts'), organization: optional('pageOrganization') } },
