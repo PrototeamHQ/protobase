@@ -2246,7 +2246,13 @@
     "minutesAgo": "{count} min geleden",
     "hoursAgo": "{count} u geleden",
     "daysAgo": "{count} d geleden",
-    "justNow": "zojuist"
+    "justNow": "zojuist",
+    "agoYesterday": "gisteren",
+    "agoDays": "{count, plural, one {# dag geleden} other {# dagen geleden}}",
+    "inMinutes": "over {count} min",
+    "inHours": "over {count} u",
+    "agoTomorrow": "morgen",
+    "inDays": "{count, plural, one {over # dag} other {over # dagen}}"
   },
   "forms": {
     "loading": "Laden",
