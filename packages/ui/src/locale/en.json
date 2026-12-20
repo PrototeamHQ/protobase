@@ -831,6 +831,8 @@
     "connectNoUrl": "The function {function} gave no https: address to connect with.",
     "notConnected": "Not connected",
     "connectedClosing": "Connected. This window closes now.",
+    "connectPopupBlocked": "Your browser blocked the window to connect in. Allow pop-ups for this site, then try again.",
+    "outsideConnect": "{type} draws only in a create page, a dialog, a form or a record page.",
     "defaultsNotRead": "Defaults not read",
     "created": "{count, plural, one {{noun} created} other {# <lower>{collection}</lower> created}}",
     "open": "Open {title}",
