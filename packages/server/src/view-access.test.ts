@@ -97,6 +97,15 @@ describe('pruneView', () => {
     expect(opens(without({ repairs: ['customerId', 'number'] }))).toBeUndefined()
   })
 
+  it("leaves a caller who cannot read the condition under which a record's page opens elsewhere the record's own page", () => {
+    const customer = { kind: 'record' as const, resource: 'customers', key: '{{customerId}}' }
+    const repairsView = view<typeof repairs>('repairs').recordOpens(customer, { when: 'paid = true' }).toModel()
+    const opened = (models: Record<string, ResourceModel>) => pruneView(repairsView, models.repairs!, models)
+    expect([opened(all).recordOpens, opened(all).recordOpensWhen]).toEqual([[customer], 'paid = true'])
+    expect([opened(without({ repairs: ['paid'] })).recordOpens, opened(without({ repairs: ['paid'] })).recordOpensWhen]).toEqual([undefined, undefined])
+    expect([opened(without({}, ['customers'])).recordOpens, opened(without({}, ['customers'])).recordOpensWhen]).toEqual([undefined, undefined])
+  })
+
   it('keeps a create link with values beyond the fields only when the resource opens a create page', () => {
     const customersView = view<typeof customers>('customers')
       .actions((a) => [a.link('book', { label: 'Book a repair', to: { kind: 'create', resource: 'repairs', values: { owner_id: '{{id}}' } } })])
