@@ -24,6 +24,7 @@ The root of every page, and only the root.
 | `actions` | Elements beside the title, such as a `ModalForm`. |
 | `width` | `column`, the default, keeps the page in a centred column about 1200px wide; `full` fills the content pane beside the sidebar, for a dashboard with many blocks. On a phone both look the same. |
 | `params` | Query parameters of the page's address it reads without drawing them, as `@params.<name>`; see [Reading the address without drawing it](/reference/layouts/#reading-the-address-without-drawing-it). |
+| `organization` | `{ param, notMember }`: as the page opens, switches the session to the organization its address names in `param`, one of its `params`, by its id or slug, such as an app's Upgrade link with `?workspace=acme`, and reads afresh, with a spinner meanwhile; for one the person is no member of, it shows `notMember` in place of what it holds. Without the parameter, or without the app's own sign-in, it draws as it is. |
 
 ```tsx
 <Page title="Today" width="full">
