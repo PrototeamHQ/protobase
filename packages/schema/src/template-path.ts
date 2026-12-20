@@ -3,7 +3,7 @@
 
 const name = '[A-Za-z_][A-Za-z0-9_]*'
 const segments = `${name}(?:\\.${name})*`
-const pathSource = `@(?:root|params|form|data)(?:\\.${segments})?|@now\\.(?:date|time|datetime|iso)|@local\\.(?:date|time|datetime)\\.${segments}|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
+const pathSource = `@(?:root|params|form|data)(?:\\.${segments})?|@now\\.(?:date|time|datetime|iso|short)|@local\\.(?:date|time|datetime|short)\\.${segments}|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
 
 const wholePath = new RegExp(`^(?:${pathSource})$`)
 
