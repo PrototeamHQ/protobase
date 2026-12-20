@@ -178,7 +178,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (error: unknown) => {
               if (!open.current) return
               form.report('failed')
-              reportFlowFailure(action, error)
+              reportFlowFailure(action, error, lookupIn(answers))
               // A call that ends the flow in the app's words said so already: the dialog closes on it
               if (error instanceof FlowEnded) return onDone()
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
@@ -209,7 +209,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (error: unknown) => {
               if (!open.current) return
               form.report('failed')
-              reportFlowFailure(action, error)
+              reportFlowFailure(action, error, lookupIn(answers))
               setFailure(error)
               if (strongSignInMinutes(error) !== undefined) return
               const errors = failureErrors(error)

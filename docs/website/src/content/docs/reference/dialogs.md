@@ -200,6 +200,16 @@ With `quiet: true` a flow ends without the done toast: its last dialog closes an
 
 With `report` a flow's failure goes to the app's error tracker (`PROTOBASE_SENTRY_DSN`, see [the CLI](/reference/cli/)) too, wherever its button is and however the failure is shown: `report: true`, or `report: { tags: { button: 'open_button' } }` to tag it as its own beside the app's tags. A step-up the person closes, or one the server asks for before the call goes again, is no failure.
 
+A refusal that is no fault, such as a signed-out person or an ended trial, is shown but left out of the report when `except` names it by its problem's slug or HTTP status, and `contexts` sends named sets of keys that describe the failure, their `{{field}}` slots filled from the record the flow runs on:
+
+```ts
+a.flow('open', {
+  label: 'Open',
+  steps: [{ call: 'open-app', body: { app: '{{id}}' } }],
+  report: { except: ['unauthenticated', 'trial-ended', '409'], contexts: { open: { app: '{{id}}', button: 'app-list' } } },
+})
+```
+
 With `reload: true` a flow ends by loading the page in full once its last call answered, in place of reading it again and the done toast, such as Cancel plan on a page whose own code keeps the plan it shows. It takes no go step, which ends the flow elsewhere; together they stop startup; a go step's own `reload` loads its place in full instead.
 
 `a.flow(name, { label, steps, icon?, mailbox?, quiet?, reload?, report?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:

@@ -90,7 +90,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const fail = (error: unknown) => {
     if (error instanceof StepUpDeclined) return
     // A flow that asks for it reports its failure, however it is then shown
-    reportFlowFailure(action, error)
+    reportFlowFailure(action, error, (path) => scopeValue({ ...around, form: {}, data: {} }, path))
     report.failed(action.name, error)
     if (error instanceof FlowEnded || outcome.failed(error)) return
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) })
