@@ -64,6 +64,7 @@ The server checks each dialog when it starts, inside the record of every resourc
 - **It reads again** when a value its `query` holds changes, such as an input's `{{@form.from}}`. An answer to an earlier query that comes in late is dropped, and the dialog shows the last answer while the next one loads.
 - **A slot without a value leaves its parameter out**, so `?from=` is not sent until an address is chosen.
 - **A failed read** shows its problem in the form's errors, as a failed call does.
+- **One answer serves every read of it.** Reads of one function with one query from one API share their answer, wherever they sit: one in a record page's part that the [shell](/reference/shell/)'s `data` reads too, such as the workspace's billing in the top bar, draws at once from what the page holds, with no spinner or `loading` line first, while it reads again behind it.
 
 ### Outside a dialog
 
