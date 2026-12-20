@@ -111,9 +111,28 @@ export type StepProps = { name: string; label: Shown; children?: LayoutChildren 
 
 /**
  * A file someone picks, sent as it is to the API function `function`; its answer is `@data.<name>`, and its children draw
- * with it, to preview what the file holds. The answer's `values`, an object by field, fill the form's fields.
+ * with it, to preview what the file holds. On a create page the answer's `values`, an object by field, fill the form's
+ * fields. In a page's `Form` the form keeps the file: it reads it again with `query` as that changes, such as for
+ * another sheet picked under it, and with `send` posts it once more after the form's call answered.
  */
-export type FileInputProps = { name: string; function: string; label: Shown; help?: Shown; accept?: string; children?: LayoutChildren }
+export type FileInputProps = {
+  name: string
+  function: string
+  label: Shown
+  help?: Shown
+  accept?: string
+  /** In a page's `Form`, the query it reads the file with, its slots filled from the form, such as `{ sheet: '{{@form.sheet}}' }`. */
+  query?: Query
+  /** In a page's `Form`, holds the form's button until a file is picked and read. */
+  required?: boolean
+  /**
+   * In a page's `Form`, the API function the kept file is posted to, as it is, once the form's call answered: `path` and
+   * `query` slots read that answer as `@data.<answer>` and the form, such as `path: '/{{@data.answer.id}}'`. The form
+   * then goes on, or says the file was not sent and offers to send it again.
+   */
+  send?: { function: string; path?: string; query?: Query }
+  children?: LayoutChildren
+}
 
 /**
  * Connects another site, such as an app installed on a code host: the API function `function`, read with `query` and the

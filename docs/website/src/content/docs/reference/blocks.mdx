@@ -1239,12 +1239,33 @@ A file the person picks, sent as it is to an API function: the file is the reque
 | `label` | Required. |
 | `help` | Text under the input. |
 | `accept` | The types the picker offers, as the HTML attribute takes them, such as `.csv,.xlsx`. |
+| `query` | In a page's `Form`: the query the file is read with, its slots filled from the form, read again with the same file as they change. |
+| `required` | In a page's `Form`: holds the form's button until a file is picked and read. |
+| `send` | In a page's `Form`: `{ function, path?, query? }`, where the form posts the file, as it is, once its call answered. |
 
 ```tsx
 <FileInput name="import" function="read_machine_export" label="From an export" accept=".xml">
   <Text>{'{{count}} machines in {{file}}'}</Text>
 </FileInput>
 ```
+
+#### In a page's form
+
+A `FileInput` sits in a page's [`Form`](#form) too. The form keeps the file picked: it reads it with `query`, again whenever a value the query holds changes, such as a sheet picked under it, and with `send` it posts the file to that function once the form's call answered, as the request's body again. The slots of `send`'s `path` and `query` read that answer as `@data.<answer>` and the form, as the form's `go` does, filled as it is sent and unchecked at startup. Its `go` or `Answered` part follows once every file went. A file that does not go shows its problem with a button that sends it again, without calling the form's function twice. A caller who may not call `function` or `send`'s function gets no input.
+
+```tsx
+<Form submit="Create" call="create-app">
+  <Input name="name" label="Name" required />
+  <FileInput name="preview" function="preview-sheet" label="Spreadsheet" accept=".xlsx,.csv" required
+    query={{ sheet: '{{@form.sheet}}' }}
+    send={{ function: 'app-spreadsheet', path: '/{{@data.answer.id}}', query: { sheet: '{{@form.sheet}}' } }}>
+    <Select name="sheet" label="Sheet" choices="{{sheets}}" />
+    <Text>{'{{rows}} rows in {{sheet}}'}</Text>
+  </FileInput>
+</Form>
+```
+
+<gap>A create page's `FileInput` cannot keep its file and send it after the record is made, because `send` there is not implemented; the server stops at startup on `query`, `required` or `send` there.</gap>
 
 ### Connect
 

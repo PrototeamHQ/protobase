@@ -262,7 +262,8 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (node.type === 'Form' && (dialog || create || inForm)) report('<Form> sits on a page, not in a dialog, a create page or another <Form>')
     if (node.type === 'Answered' && !inForm) report('<Answered> sits only in a page\'s <Form>, as what it shows once sent')
     if (node.type === 'CreatePage' && node !== tree) report("<CreatePage> is only allowed as the root of a view's createPage(...)")
-    if (!create && createPageOnlyTypes.has(node.type) && node.type !== 'CreatePage') report(`<${node.type}> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)`)
+    if (node.type === 'FileInput' && create && ['query', 'required', 'send'].some((prop) => node.props[prop] !== undefined)) report('<FileInput> takes query, required and send in a page\'s <Form>, which keeps the file; a create page reads it once')
+    if (!create && createPageOnlyTypes.has(node.type) && node.type !== 'CreatePage' && !(node.type === 'FileInput' && inForm)) report(`<${node.type}> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)`)
     // A connection's answer goes to the form around it, or to the record page whose address the site returns to
     if (node.type === 'Connect' && !create && !dialog && !inForm && !record) report("<Connect> sits in a create page, a dialog, a page's <Form> or a record page's blocks, whose form or record keeps what the site answers")
     if (node.type === 'Connect' && record && !create && typeof node.props.name === 'string') {
