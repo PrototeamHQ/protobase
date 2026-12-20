@@ -10,6 +10,7 @@ import { useFlowForm } from './flow-form'
 import { failureErrors } from './form-errors'
 import { filledValue } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
+import { useFunctionApi } from './function-api'
 import { text } from './messages'
 
 /** How long the person may pause typing before the function is asked again. */
@@ -25,6 +26,7 @@ export const searchPauseMs = 300
 export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: ValueScope, label: string) => {
   const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
+  const api = useFunctionApi(resource)
   const form = useFlowForm()
   const [typed, setTyped] = useState('')
   const [searched, setSearched] = useState('')
@@ -38,7 +40,7 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
     () => queryText({ ...Object.fromEntries(Object.entries(choices?.query ?? {}).map(([name, value]) => [name, filledValue(scope, value, wholePlaceholder)])), ...(search !== undefined && searched !== '' && { [search]: searched }) }),
     [JSON.stringify(choices?.query ?? {}), scope, search, searched],
   )
-  const read = useQuery({ queryKey: functionReadKey(resource, called, query), queryFn: () => client.invoke<unknown>(called, { query }), enabled: choices !== undefined, placeholderData: keepPreviousData, retry: false })
+  const read = useQuery({ queryKey: functionReadKey(api, called, query), queryFn: () => client.invoke<unknown>(called, { query }), enabled: choices !== undefined, placeholderData: keepPreviousData, retry: false })
   // The form holds its problem as a read's, named apart from the dialog's own function reads
   const name = `choices:${called}`
   const readFailed = form?.readFailed
@@ -74,11 +76,12 @@ const pageOf = (answer: unknown): { choices: FormChoice[]; next?: string } => {
 export const usePagedFunctionChoices = (choices: Omit<FunctionChoices, 'search'> | undefined, scope: ValueScope) => {
   const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
+  const api = useFunctionApi(resource)
   const form = useFlowForm()
   const called = choices?.function ?? ''
   const query = useMemo(() => queryText(Object.fromEntries(Object.entries(choices?.query ?? {}).map(([name, value]) => [name, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(choices?.query ?? {}), scope])
   const read = useInfiniteQuery({
-    queryKey: [...functionReadKey(resource, called, query), 'pages'],
+    queryKey: [...functionReadKey(api, called, query), 'pages'],
     queryFn: async ({ pageParam }) => pageOf(await client.invoke<unknown>(called, { query: { ...query, ...(pageParam !== undefined && { page_token: pageParam }) } })),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,

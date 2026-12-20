@@ -15,6 +15,7 @@ import { failureErrors } from './form-errors'
 import { useFlowForm } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
+import { useFunctionApi } from './function-api'
 
 // What the server said of a failed read, alone: its problem's detail, or the failure's own words
 const failureMessage = (error: unknown) => (isApiError(error) ? (error.errors[0]?.message ?? error.message) : error instanceof Error ? error.message : text('couldNotLoad'))
@@ -32,8 +33,9 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   // The function of the resource the dialog opens on, from the API that serves it
   const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
+  const api = useFunctionApi(resource)
   const filled = useMemo(() => queryText(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(query), scope])
-  const read = useQuery({ queryKey: functionReadKey(resource, called, filled), queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
+  const read = useQuery({ queryKey: functionReadKey(api, called, filled), queryFn: () => client.invoke<unknown>(called, { query: filled }), placeholderData: keepPreviousData, retry: false })
   const current = read.isPlaceholderData ? undefined : read.data
 
   const answered = form?.answered

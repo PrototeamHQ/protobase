@@ -51,6 +51,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [A failed read in your words](/reference/dialogs/#outside-a-dialog): A part that reads from a function says in the app's own sentence that it could not read, over what the server said.
 - [A read that loads in your words](/reference/dialogs/#outside-a-dialog): A part that reads from a function can say Loading… in the app's words while it reads, and show a refusal as the server's words alone.
 - [Moments in the reader's time zone](/reference/layouts/#paths-and-scopes): A form's starting value or a link can hold today's date and time, or a record's moment, as the reader's own clock reads it, such as a snapshot's name.
+- [Reads the page already holds](/reference/dialogs/#function-reads): A function read in a page's part draws at once from the same read the top bar made, with no spinner first.
 - [Moments in words](/reference/layouts/#paths-and-scopes): A form's starting value or a link can write a moment as `20 Dec, 14:02`, in the reader's time zone.
 - [A record page that reads again](/reference/ui-config/#arranging-the-record-page): A view's own record page holds a `Refresh` around its blocks, so the record and what its main column shows read again every few seconds while a condition on the record holds.
 - [Log streams](/reference/blocks/#logstream): A log an API function serves, such as a build's output, followed line by line by a cursor until the function says it ended.
