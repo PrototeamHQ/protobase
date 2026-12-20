@@ -390,6 +390,13 @@ export type ActionProps = {
   inputs?: Record<string, ActionInputWording>
   /** Holds its dialog's button until every input it shows is answered as its checks want, such as Approve until each box is ticked. */
   waitsForAnswers?: boolean
+  /**
+   * Where a failure of its button's run shows: `below`, under the button until it runs again, in place of a toast. A
+   * failure in its dialog stays the dialog's to show. Not in a list, whose toast counts the records.
+   */
+  failure?: 'below'
+  /** Sends each failure of its button's run to the app's error tracking too, such as a call that should never fail. */
+  report?: boolean
 }
 /** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
 export type ActionInputWording = {

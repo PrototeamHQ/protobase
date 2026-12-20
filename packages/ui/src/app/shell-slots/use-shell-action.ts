@@ -4,6 +4,7 @@ import { scopeValue, type ValueScope } from '@protobase/layout'
 import { flowBody } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
+import { useActionFailure } from '../pages/action-failure'
 import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
@@ -28,6 +29,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const goFlow = useFlowGo()
   const switchOrganization = useSwitchOrganization()
   const toast = useToast()
+  const takeFailure = useActionFailure()
   const refreshPage = useRefreshPage()
   const stepUp = useStepUp()
   const [running, setRunning] = useState(false)
@@ -64,7 +66,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   }
 
   // Someone who closed the step-up chose not to go on; nothing failed
-  const fail = (error: unknown) => (error instanceof StepUpDeclined ? undefined : toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
+  // An `Action` block that shows its own failure takes it
+  const fail = (error: unknown) => (error instanceof StepUpDeclined || takeFailure(error) ? undefined : toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
 
   // The calls before its first dialog, with none open around them, ask the person to confirm it's them over the page when the server wants it
   const run = async () => {
