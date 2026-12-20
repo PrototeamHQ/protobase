@@ -1670,6 +1670,12 @@ export type FlowStep =
       dialog: string
       /** Buttons beside the dialog's own, which run calls and leave it open. */
       buttons?: DialogButton[]
+      /**
+       * Opens only while this condition holds on what came before, such as `@data.choice.asks_production = true` or
+       * `@form.plan = 'pro'`, else it is skipped and the calls after it run with the button before; a flow's first
+       * dialog takes none.
+       */
+      when?: string
     }
   | {
       /** The API function it posts to, as in `functions/<call>.ts`. */
@@ -1678,6 +1684,8 @@ export type FlowStep =
       body?: Record<string, unknown>
       /** The name its answer goes by for the steps after it, as `{{@data.<name>.<key>}}`. */
       name?: string
+      /** Runs only while this condition holds on the record and what came before, else it is skipped and its answer is none. */
+      when?: string
     }
   | {
       /**

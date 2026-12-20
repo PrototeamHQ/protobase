@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { fillProps, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
+import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
 import { ResponsiveDialog } from '../../primitives/responsive-dialog'
@@ -18,7 +18,7 @@ import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
 import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
-import { flowParts, type CallStep, type FlowAnswers } from './flow-steps'
+import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 
 type FlowDialogProps = {
   action: ActionModel
@@ -83,6 +83,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
       open.current = false
     }
   }, [])
+  // How a step's condition reads what came before: the record, the inputs so far and the answers
+  const lookupIn = (held: FlowAnswers) => (path: string) => scopeValue({ stack: [], ...(scope && { root: scope.record }), form: held.form, data: held.data }, flowPath(path))
   const part = parts[index]
   const model = dialogs.find((dialog) => dialog.name === part?.dialog && dialog.resource === scope?.model.name)
   // Its title and description, filled from the record and in the reader's language
@@ -103,13 +105,26 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           if (form.busy || !form.check() || mailbox.blocked) return
           setRunning(true)
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
-          await onCalls(part.calls, reached, last).then(
-            (called) => {
+          await onCalls(part.calls, reached, last)
+            .then(async (called) => {
+              if (last) return { called, at: parts.length }
+              // A dialog whose condition fails on what came before is skipped, its calls running with this button; the
+              // last one's end the flow, going where its go step says
+              let held = called
+              let at = index + 1
+              while (at < parts.length && !holdsOn(parts[at]!.when, lookupIn(held))) {
+                held = await onCalls(parts[at]!.calls, held, at === parts.length - 1)
+                at += 1
+              }
+              return { called: held, at }
+            })
+            .then(
+            ({ called, at }) => {
               if (!open.current) return
-              if (last) return onDone()
+              if (at >= parts.length) return onDone()
               // A secret went to this button's calls alone: the later steps never hold it
               setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
-              setIndex(index + 1)
+              setIndex(at)
             },
             (error: unknown) => {
               if (!open.current) return

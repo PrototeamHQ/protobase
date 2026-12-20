@@ -22,7 +22,7 @@ import { recordKey } from '../../live/model-helpers'
 import { useRefreshPage, useRefreshResource } from './use-layout-data'
 import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
-import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
+import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
@@ -105,6 +105,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     let reached = answers
     for (const step of calls) {
       const scope = flowScope(on, reached)
+      // A call whose condition fails on the record and what came before it is skipped
+      if ('call' in step && !holdsOn(step.when, (path) => scopeValue(scope, flowPath(path)))) continue
       if ('switchOrganization' in step) {
         await switchOrganization(flowBody({ id: step.switchOrganization }, (path) => scopeValue(scope, path)).id)
         continue

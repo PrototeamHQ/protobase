@@ -4,7 +4,7 @@ import { scopeValue, type ValueScope } from '@protobase/layout'
 import { flowBody } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
-import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
+import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
 import { text } from '../pages/messages'
@@ -42,6 +42,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     let reached = answers
     for (const step of calls) {
       const lookup = (path: string) => scopeValue({ ...around, form: reached.form, data: reached.data }, path)
+      // A call whose condition fails on what came before it is skipped
+      if ('call' in step && !holdsOn(step.when, lookup)) continue
       if ('switchOrganization' in step) {
         await switchOrganization(flowBody({ id: step.switchOrganization }, lookup).id)
         continue
