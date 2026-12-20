@@ -1,16 +1,21 @@
 import { useQueries } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { evaluateCondition, parseCondition, scopeValue, type ShellRead, type ShellReadPoll } from '@protobase/layout'
-import { fillText } from '@protobase/schema/internal'
+import { wholePlaceholder } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { functionReadKey, queryText } from '../dialogs/flow-steps'
+import { filledValue } from '../dialogs/form-scope'
 import { useRouter } from '../router'
 
 type Address = Readonly<Record<string, string>>
 
-/** A read's query with `{{@params.<name>}}` filled from the page's address, empty for a parameter it does not have. */
+/**
+ * A read's query with `{{@params.<name>}}` filled from the page's address, as a `FunctionData` fills its own: a whole
+ * slot without a value leaves its parameter out, so a part reading the same function with the same query shares the
+ * shell's answer, and draws at once from it.
+ */
 export const filledShellQuery = (query: ShellRead['query'], address: Address): Record<string, string> =>
-  queryText(Object.fromEntries(Object.entries(query ?? {}).map(([key, value]) => [key, typeof value === 'string' ? fillText(value, (path) => String(scopeValue({ stack: [], params: address }, path) ?? '')) : value])))
+  queryText(Object.fromEntries(Object.entries(query ?? {}).map(([key, value]) => [key, filledValue({ stack: [], params: address }, value, wholePlaceholder)])))
 
 /** Whether `when` holds of the page's address and, for a poll's `until`, of the read's answer. */
 export const shellConditionHolds = (when: string, address: Address, data: Readonly<Record<string, unknown>> = {}) => {
