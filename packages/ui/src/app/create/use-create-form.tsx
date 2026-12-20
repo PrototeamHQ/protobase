@@ -18,13 +18,15 @@ import { useAdminMeta } from '../meta-gate'
 import { useProjectUi } from '../pages/project-ui'
 import { useFocusFirstInvalid } from '../use-focus-first-invalid'
 import { nothingSaved, useLiveSave, type SaveMode } from '../use-live-save'
-import { createBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, type Draft } from './create-values'
+import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, type Draft } from './create-values'
 import type { CreateFormField } from './create-record-form'
 import type { FieldShown, RecordForm } from './record-form'
 import { text } from './messages'
 
 // A value a required field may not be sent with: none, empty text, or a chosen record with no key
 const isEmptyValue = (value: unknown) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (isChosen(value) && value.key === '')
+
+const noFields: ReadonlySet<string> = new Set()
 
 const without = <V,>(source: Record<string, V>, name: string): Record<string, V> => Object.fromEntries(Object.entries(source).filter(([key]) => key !== name))
 
@@ -53,6 +55,10 @@ export type CreateFormOptions = {
    * `onAnswered` its answer with what it sent; a refusal shows under the fields it names, as a create's does.
    */
   call?: { function: string; onAnswered: (answer: unknown, sent: Record<string, unknown>) => void }
+  /** The fields each field empties when the person changes it, as a create page's `FieldInput`s' `clears` say. */
+  clears?: Readonly<Record<string, readonly string[]>>
+  /** The fields no condition lets show, which a create page that clears what it hides sends empty. */
+  hidden?: ReadonlySet<string>
 }
 
 /** A record a create made: what the server answered, and the answers it was sent. */
@@ -85,7 +91,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -113,6 +119,12 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     setRequired((known) => new Map(known).set(name, (known.get(name) ?? 0) + 1))
     return () => setRequired((known) => new Map(known).set(name, (known.get(name) ?? 1) - 1))
   }, [])
+  // The fields a `FieldInput` shows disabled, by how many say so, sent empty
+  const [disabled, setDisabled] = useState<ReadonlyMap<string, number>>(new Map())
+  const disable = useCallback((name: string) => {
+    setDisabled((known) => new Map(known).set(name, (known.get(name) ?? 0) + 1))
+    return () => setDisabled((known) => new Map(known).set(name, (known.get(name) ?? 1) - 1))
+  }, [])
   // How many records it makes: one unless the form asks, or the address says how many it asked for
   const [count, setCount] = useState(() => givenCount(counted, values))
   // A create under way, whatever the feedback shows: a second press sends nothing, so it never makes two records
@@ -131,11 +143,14 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   })
   const answer = defaultsRead.data
   const answered = typeof answer === 'object' && answer !== null && !Array.isArray(answer) ? (answer as Record<string, unknown>) : {}
-  // What the form holds: what was given, else the function's default, else the record's own literal default
+  // What the form holds: what was given, else the function's default, else the record's own literal default; a
+  // disabled field holds nothing
   const current: Draft = { ...draft }
+  const emptied = new Set([...hidden, ...[...disabled].flatMap(([name, count]) => (count > 0 ? [name] : []))])
   for (const name of names) {
     const field = model.fields[name]
     if (field && !given.has(name) && Object.hasOwn(answered, name)) current[name] = answerValue(field, answered[name])
+    if (field && (disabled.get(name) ?? 0) > 0) current[name] = field.type === 'boolean' ? false : ''
   }
 
   // A relation given by its key, by the address or an answer, shows the name of the record it points at once that has loaded.
@@ -156,11 +171,13 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }, [unnamedKey, meta, model, client, queryClient])
   const labelled = (name: string, value: unknown) => (isChosen(value) ? { ...value, label: labels[`${name}:${value.key}`] ?? value.label } : value)
 
+  // A change empties the fields it rules out, which go back to what fills them by default
   const set = (name: string, value: unknown) => {
-    setErrors((known) => without(known, name))
+    const cleared = (clears[name] ?? []).filter((other) => other !== name)
+    setErrors((known) => [name, ...cleared].reduce((left, field) => without(left, field), known))
     setTouched(true)
-    setGiven((known) => new Set(known).add(name))
-    setDraft((known) => ({ ...known, [name]: value }))
+    setGiven((known) => new Set([...known].filter((field) => !cleared.includes(field))).add(name))
+    setDraft((known) => ({ ...Object.fromEntries(Object.entries(known).filter(([field]) => !cleared.includes(field))), [name]: value }))
   }
 
   const fill = (filled: Readonly<Record<string, unknown>>) => {
@@ -185,14 +202,14 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
 
   const send = (extra: Record<string, unknown>) => {
     // A required field left empty is refused before anything is sent, under the field, as the server would refuse it
-    const missing = [...required].flatMap(([name, count]) => (count > 0 && isEmptyValue(current[name]) ? [name] : []))
+    const missing = [...required].flatMap(([name, count]) => (count > 0 && !emptied.has(name) && isEmptyValue(current[name]) ? [name] : []))
     if (missing.length > 0) {
       setErrors((known) => ({ ...known, ...Object.fromEntries(missing.map((name) => [name, { code: 'required', field: name, message: text('requiredField') }])) }))
       setRejections((count) => count + 1)
       return Promise.resolve(false)
     }
     return feedback.run(async () => {
-      const bodies = numberedBodies({ ...createBody(model, meta.resources, current), ...extra }, counted ? count : 1, counted?.numbered ?? [])
+      const bodies = numberedBodies({ ...emptiedBody(model, createBody(model, meta.resources, current), emptied), ...extra }, counted ? count : 1, counted?.numbered ?? [])
       let made: MadeRecord[] = []
       try {
         if (call) {
@@ -225,7 +242,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }
 
   // One field as the form draws it: its label, help, whether it is required, the server's problem with it, and its editor
-  const fieldOf = (name: string, control?: FieldControl, required?: boolean): CreateFormField | undefined => {
+  const fieldOf = (name: string, control?: FieldControl, required?: boolean, off?: boolean): CreateFormField | undefined => {
     const field = model.fields[name]
     if (!field) return
     const value = labelled(name, current[name])
@@ -244,7 +261,8 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
           field={field}
           hints={view?.fields[name]}
           value={isChosen(value) ? value.key : (value ?? (field.type === 'boolean' ? false : ''))}
-          stored={undefined}
+          stored={off ? (field.type === 'boolean' ? false : null) : undefined}
+          {...(off && { locked: true })}
           relationLabel={isChosen(value) ? value.label : undefined}
           placeholder={hasDatabaseDefault(field) ? text('setByDatabase') : numberDefault(field)}
           relationPicker={target ? { target, view: meta.views[target.name], form: (other) => current[other] } : undefined}
@@ -258,7 +276,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }
 
   const input = (name: string, shown: FieldShown = {}): ReactNode => {
-    const field = fieldOf(name, shown.control, shown.required)
+    const field = fieldOf(name, shown.control, shown.required, shown.disabled)
     if (!field) return null
     return (
       <Field name={field.name} label={shown.label ?? field.label} required={field.required} help={shown.help ?? field.help} error={field.error} wide={field.wide}>
@@ -272,7 +290,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const counting = counted ? { [counted.name]: count } : {}
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
   const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
-  const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require }
+  const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable }
 
   return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }

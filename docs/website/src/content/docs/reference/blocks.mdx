@@ -1112,6 +1112,7 @@ The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a fai
 | `answer` | What `@data` reads the function's answer under. Default `answer`. |
 | `go` | Where the person goes once the function answers: an address, such as `{ kind: 'record', resource: 'apps', key: '{{@data.answer.id}}' }`, or an `https:` or `mailto:` URL, its slots reading the answer and the form. |
 | `newTab` | Opens `go` in a new tab. |
+| `clearHidden` | Sends a field no `Show` or `Switch` lets show when **Create** is pressed as empty, `null`, or `false` for a boolean, rather than what it held when it was hidden, such as a cloud-init user once cloud-init is off again; a field that cannot be empty is left out, so its default applies. A field in a step not shown, with no condition over it, is sent as it is. |
 | `keepAnswers` | Keeps what the person gives in the page's address as they give it, `/<resource>/new?name=web&vcpus=4`, and how many it makes, so a reload, a step's link or a copied link opens the form as it stood. A default the server fills in stays out, so it keeps following the form, and so does a sensitive field's value. |
 
 ### FieldInput
@@ -1124,6 +1125,8 @@ One field of the record the form makes, labelled, drawn by its field type's own 
 | `label` | Default: the view's label for the field. |
 | `help` | Default: the view's help for the field. |
 | `required` | On a create page, refuses the field empty when **Create** is pressed, under the field, while it shows: always with `true`, or while a condition over the form holds, such as `"@form.os_type = 'windows11'"` for an installer only Windows needs. Its label is marked required while it is. A record page's `FieldInput` keeps the field's own rules and takes none. |
+| `clears` | On a create page, the fields this one empties when the person changes it, back to what fills them by default, such as a template and a VM to copy, which each rule the other out: `clears={['source_vm_id']}`. Each must be asked by a `FieldInput` of the form. |
+| `disabled` | On a create page, a condition over the form while which the field shows its empty value, with no control, and is sent empty, `false` for a boolean: Secure Boot with `disabled="@form.firmware != 'uefi'"`. |
 | `control` | `segmented` offers an enum's values side by side in one row of buttons, in their value labels, and a boolean as **Yes** and **No**, instead of a select or a switch, for a choice of two or three short values. The server refuses it on a field of another type. |
 
 ### Section

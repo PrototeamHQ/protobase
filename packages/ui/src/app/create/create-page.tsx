@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createFormNames, defaultCreatePage, drawsDefaultForm, isLayoutNode, scopeValue, type LayoutNode } from '@protobase/layout'
 import { useFlowGo } from '../dialogs/flow-go'
 import type { GoStep } from '../dialogs/flow-steps'
@@ -15,6 +15,7 @@ import { createCalls } from './create-offered'
 import { CreatedPage } from './created-page'
 import { useCreateForm, type CreateDefaults, type MadeRecord } from './use-create-form'
 import { keptAnswers, valuesText } from './kept-answers'
+import { fieldClears, HiddenFields } from './hidden-fields'
 import { text as appText } from '../messages'
 import { text } from './messages'
 
@@ -95,8 +96,14 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
       : undefined
   // Where the answer says to go, once the guard below has let go: what was typed is sent, so leaving asks nothing
   const [leaving, setLeaving] = useState<{ answer: unknown; sent: Record<string, unknown> }>()
+  // What a page that clears what it hides finds hidden, and what each field empties when it changes
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const clearHidden = tree.props.clearHidden === true
+  const clears = useMemo(() => fieldClears(tree), [tree])
   const form = useCreateForm({
     resource,
+    clears,
+    ...(clearHidden && { hidden }),
     values,
     // A field asked in two branches is one value
     fields: [...new Set(createFormNames(tree).inputs)],
@@ -143,6 +150,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   return (
     <CreateSessionProvider value={session}>
       <RecordFormProvider value={form.form}>
+        {clearHidden && <HiddenFields tree={tree} onHidden={setHidden} />}
         <RenderNode node={tree} />
       </RecordFormProvider>
     </CreateSessionProvider>

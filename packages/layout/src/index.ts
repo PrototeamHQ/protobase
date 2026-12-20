@@ -231,5 +231,6 @@ export { Answered, Form, formAnswerName, isFormNode, type AnsweredProps, type Fo
 export { CreatePage, FieldInput, Section, Steps, Step, FileInput, Connect, CreateCount, Created, createPageOnlyTypes, isCreatePageTree, type CreatePageProps, type FieldInputProps, type FieldControl, type SectionProps, type StepsProps, type StepProps, type FileInputProps, type ConnectProps, type CreateCountProps, type CreatedProps } from './create-page'
 export { createSections, isCreatable, isEditable, type CreateSection, type CreateSectionTitles } from './create-sections'
 export { defaultCreatePage } from './default-create-page'
+export { fieldPlaces, hiddenEverywhere, type FieldPlace } from './form-branches'
 export { createPageFindings, createPageProblems, drawsDefaultForm, servedCreatePage } from './check-create-page'
 export { createFormNames } from './form-inputs'
