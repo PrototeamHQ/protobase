@@ -27,7 +27,7 @@ const addDevice = page(
       sending: 'Adding…',
       call: 'add-device',
       beside: Link({ to: { kind: 'page', page: 'network' }, children: 'Cancel' }),
-      children: [Input({ name: 'name', label: 'Name', required: true }), Answered({ title: 'Added', again: 'Add another device', children: Text({ children: 'The device can join now.' }) })],
+      children: [Input({ name: 'name', label: 'Name', required: true }), Answered({ title: 'Added', again: 'Add another device', focus: true, children: Text({ children: 'The device can join now.' }) })],
     }),
   }),
 )
@@ -199,5 +199,20 @@ export const StartAgain: StoryObj = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Add another device' }))
     expect(await canvas.findByRole('textbox', { name: 'Name' })).toHaveValue('')
     expect(canvas.queryByText('The device can join now.')).toBeNull()
+  },
+}
+
+export const FocusToResult: StoryObj = {
+  name: 'Once sent, the focus moves to what it says (checks)',
+  render: () => <Console />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), 'laptop')
+    await userEvent.click(canvas.getByRole('button', { name: 'Add device' }))
+    await canvas.findByRole('button', { name: /Adding…/ })
+    answer()
+    const heading = await canvas.findByRole('heading', { name: 'Added' })
+    await waitFor(() => expect(heading).toHaveFocus())
   },
 }

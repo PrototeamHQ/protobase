@@ -96,6 +96,8 @@ export type AnsweredProps = {
   title?: Shown
   /** A button under it that starts the form again, its inputs empty, such as "Add another user". */
   again?: Shown
+  /** Moves the focus to its title as it shows, so a screen reader reads what the form did first. */
+  focus?: boolean
   children?: LayoutChildren
 }
 
