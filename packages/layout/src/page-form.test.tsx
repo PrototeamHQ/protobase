@@ -7,9 +7,10 @@ import { pageFindings } from './check-page'
 import { structureProblems } from './check-structure'
 import { createPageFindings } from './check-create-page'
 import { CreatePage, FieldInput } from './create-page'
-import { Checklist, FunctionCall, Input } from './form-inputs'
+import { Checklist, FunctionCall, Input, RecordInput } from './form-inputs'
 import type { LayoutNode } from './node'
 import { Answered, Form } from './page-form'
+import { renderText } from './text/render-text'
 import { prunePage, type CallerAccess } from './prune-page'
 import { field, model } from './testing/models'
 import type { ViewModel } from '@protobase/schema'
@@ -64,6 +65,20 @@ describe('a page form', () => {
     expect(problems(<Form submit="Add" create="operations" oneByOne body={{ kind: 'pool' }}>{hosts}</Form>)).toEqual([expect.stringContaining('oneByOne makes the records of each item one after another; name the input with each')])
     expect(problems(<Form submit="Ask" call="invite_user" openMade>{hosts}</Form>)).toEqual([expect.stringContaining('openMade opens the records the form made; it goes with create')])
     expect(problems(<Form submit="Add" create="operations" openMade go="https://example.com/done" body={{ kind: 'pool' }}>{hosts}</Form>)).toEqual([expect.stringContaining('openMade and go both say where the form goes once sent; keep one')])
+  })
+
+  it('picks records of a resource the app has, by one key, and is left out for a caller who may not read them', () => {
+    const form = (
+      <Form submit="Add" create="operations" each="host_ids" body={{ kind: 'pool', host_id: '{{@form.host_ids}}' }}>
+        <RecordInput name="host_ids" label="Hosts" resource="hosts" multiple required />
+      </Form>
+    )
+    expect(problems(form)).toEqual([])
+    expect(problems(<Form submit="Add" call="invite_user"><RecordInput name="who" label="Who" resource="people" /></Form>)).toEqual(['<Page> › <Form> › <RecordInput resource="people" name="who">: unknown resource "people"'])
+    expect(renderText(<RecordInput name="host_ids" label="Hosts" resource="hosts" />)).toContain('Hosts')
+    const reader = (models: CallerAccess['models']): CallerAccess => ({ models, permissions: { operations: { create: true, update: true } }, actions: () => new Set() })
+    expect(JSON.stringify(prunePage(page(form), [], reader(models))?.tree)).toContain('RecordInput')
+    expect(JSON.stringify(prunePage(page(form), [], reader({ operations: models.operations }))?.tree)).not.toContain('RecordInput')
   })
 
   it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {

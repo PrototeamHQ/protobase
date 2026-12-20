@@ -1,4 +1,4 @@
-import { formChoices, functionChoicesOf, scopeValue, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
+import { formChoices, functionChoicesOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
 import { SecretInput } from '../pages/action-inputs/secret-input'
@@ -15,6 +15,9 @@ import { useFormInput } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { useFunctionChoices, usePagedFunctionChoices } from './function-choices'
 import { Button } from '../../primitives/button'
+import { RecordPicker } from '../record-picker'
+import { keyValue } from '../create/create-values'
+import { useAdminMeta } from '../meta-gate'
 import { text } from './messages'
 
 // The form inputs of a dialog, drawn as the record form draws its fields: a label, the control, its help, and the
@@ -28,7 +31,7 @@ const filledText = (scope: ValueScope, value: unknown) => (typeof value === 'str
 type Rules = { matches?: string; every?: Array<string | number> }
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
-  const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps>(node)
+  const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
   const scope = useValueScope()
   const texts = useAppTexts()
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder)
@@ -160,6 +163,30 @@ export const ChecklistBlock = ({ node, className }: BlockProps) => {
           <Button type="button" variant="secondary" size="sm" className="mt-2" loading={paged.loading} onClick={paged.more}>
             {text('moreChoices')}
           </Button>
+        )}
+      </Field>
+    </div>
+  )
+}
+
+/**
+ * A `RecordInput` block: a record of its resource, or with `multiple` several, picked with the relation picker's search,
+ * its form value the key as text or the list of keys.
+ */
+export const RecordInputBlock = ({ node, className }: BlockProps) => {
+  const { props, input, field } = useInput(node)
+  const { resource, multiple } = props as RecordInputProps
+  // The keys as the resource has them, a number for an integer key, so a body slot sends them as the API takes them
+  const target = useAdminMeta().resources[resource]
+  const typed = (key: string) => keyValue(target, key)
+  const keys = Array.isArray(input.value) ? input.value.map(String) : input.value === undefined || input.value === null || input.value === '' ? [] : [String(input.value)]
+  return (
+    <div className={className}>
+      <Field {...field}>
+        {multiple ? (
+          <RecordPicker resource={resource} multiple value={keys} invalid={Boolean(field.error)} onChange={(picked) => input.choose(picked.map(typed))} />
+        ) : (
+          <RecordPicker resource={resource} value={keys[0]} invalid={Boolean(field.error)} onChange={(picked) => input.choose(typed(picked))} />
         )}
       </Field>
     </div>

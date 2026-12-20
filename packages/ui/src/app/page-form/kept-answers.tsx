@@ -11,7 +11,7 @@ const keptInputs = (tree: LayoutNode) => {
   const inputs = new Map<string, boolean>()
   walkTree(tree, (node) => {
     if (node.custom || !formInputTypes.has(node.type) || typeof node.props.name !== 'string' || secrets.has(node.props.name)) return
-    inputs.set(node.props.name, node.type === 'Checklist')
+    inputs.set(node.props.name, node.type === 'Checklist' || (node.type === 'RecordInput' && node.props.multiple === true))
   })
   return inputs
 }

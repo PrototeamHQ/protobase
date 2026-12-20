@@ -253,6 +253,12 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (node.type === 'Checklist' && from !== undefined && node.props.all === true) problems.push('all: a checklist whose boxes come in pages cannot ask for every box')
       break
     }
+    case 'RecordInput': {
+      // An unknown resource is named as every block's is
+      const target = models[String(node.props.resource)]
+      if (target && target.primaryKey.length !== 1) problems.push(`resource: "${target.name}" has a key of several fields, which a picker cannot name`)
+      break
+    }
     case 'FunctionCall':
       if (functions && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
       break
