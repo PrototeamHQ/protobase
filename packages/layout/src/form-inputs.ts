@@ -49,6 +49,11 @@ export type InputProps = InputBase & {
   type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'checkbox' | 'secret' | 'secret-multiline' | 'password'
   /** With `type` `password`, what the browser may save or fill in it: `new-password` (default), `current-password` or `off`. */
   autoComplete?: 'new-password' | 'current-password' | 'off'
+  /**
+   * The fewest characters it takes, such as 10 for a reason, refused with the browser's own message for a field too
+   * short, as a field with `minlength` says it.
+   */
+  minLength?: number
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
   placeholder?: string
   /** Fixed text after what is typed, inside the box, such as `.{{@data.domain.name}}` after an app's address; never sent. */
@@ -112,7 +117,17 @@ export const isDateText = (value: string) => {
  * where the input draws, read again when a value in it changes. With `search`, the input has a search box, whose text
  * the function gets as that query parameter, read again as the person types.
  */
-export type FunctionChoices = { function: string; query?: Record<string, string | number | boolean | null>; search?: string }
+export type FunctionChoices = {
+  function: string
+  query?: Record<string, string | number | boolean | null>
+  search?: string
+  /** With `search`, the fewest characters typed before it searches, such as 2; until then it offers nothing. Default 1. */
+  searchFrom?: number
+  /** With `search`, what a screen reader calls the search box, such as "Their email or name", in place of Protobase's. */
+  searchLabel?: string
+  /** With `search`, the hint in its empty search box, such as "Type their email or name". */
+  searchPlaceholder?: string
+}
 
 /**
  * One of `choices`: a constant list, one slot holding a list of them, such as `"{{senders}}"`, or, for a `Select`, the
@@ -129,6 +144,8 @@ export type ChoiceInputProps = InputBase & {
   emptyText?: Shown
   /** A `Select`'s sentence in place of its choices once it has none, such as "No user matches" after a search, or "No other server can take it". */
   none?: Shown
+  /** With `required`, what it says when nothing is picked, such as "Pick the person from the app's users", in place of Protobase's. */
+  requiredText?: string
   /**
    * In a `Select`, offers its choices as cards, one under another, even those of their name alone, in place of a
    * dropdown; `radio` draws a radio button before each card's name, its line under it, and marks the chosen card by
@@ -170,7 +187,7 @@ export type TypedConfirmProps = Omit<InputBase, 'defaultValue'> & { value: strin
  * ticked, its `defaultValue` the ids ticked to start with, as a list or one slot holding one. `required` refuses it with
  * none ticked, and `all` until every box is: a sign-off that covers each detail.
  */
-export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<FormChoice | string> | string | Omit<FunctionChoices, 'search'>; all?: boolean; defaultValue?: Array<string | number> | string }
+export type ChecklistProps = Omit<InputBase, 'defaultValue'> & { choices: Array<FormChoice | string> | string | Omit<FunctionChoices, 'search' | 'searchFrom' | 'searchLabel' | 'searchPlaceholder'>; all?: boolean; defaultValue?: Array<string | number> | string }
 
 /**
  * Posts `body` to the API function `function` when its button, `label`, is pressed, its `{{@form.<input>}}` slots filled,
