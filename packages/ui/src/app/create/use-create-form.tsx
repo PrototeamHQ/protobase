@@ -44,7 +44,7 @@ export type CreateFormOptions = {
   /** Fills the fields nobody gave from an API function's answer, as a create page's `defaults` read it, again when `query` changes. */
   defaults?: CreateDefaults
   /** How many records it makes at once, as a create page's `CreateCount` asks: `@form.<name>`, and the text fields that end in each one's number. */
-  count?: { name: string; numbered: readonly string[] }
+  count?: { name: string; numbered: readonly string[]; max?: number }
   /**
    * Posts the fields to this API function instead of creating the record, as a create page's `call` says, and hands
    * `onAnswered` its answer with what it sent; a refusal shows under the fields it names, as a create's does.
@@ -62,6 +62,12 @@ export const numberedBodies = (body: Record<string, unknown>, count: number, num
     ...body,
     ...Object.fromEntries(numbered.flatMap((name) => (typeof body[name] === 'string' && body[name] !== '' ? [[name, `${body[name]}-${index + 1}`]] : []))),
   }))
+}
+
+// How many the address says a form that asks makes, when that is a whole number from 2 to its most
+const givenCount = (counted: CreateFormOptions['count'], values: CreateFormOptions['values']) => {
+  const given = counted ? Number(values?.[counted.name]) : Number.NaN
+  return Number.isInteger(given) && given > 1 && given <= (counted?.max ?? Number.POSITIVE_INFINITY) ? given : 1
 }
 
 // A value an answer gives a field, as the form holds a value the address gives: text, a boolean, a chosen record
@@ -98,8 +104,8 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const [rejections, setRejections] = useState(0)
   const ref = useFocusFirstInvalid<HTMLFormElement>(rejections)
   const [touched, setTouched] = useState(false)
-  // How many records it makes: one unless the form asks
-  const [count, setCount] = useState(1)
+  // How many records it makes: one unless the form asks, or the address says how many it asked for
+  const [count, setCount] = useState(() => givenCount(counted, values))
   // A create under way, whatever the feedback shows: a second press sends nothing, so it never makes two records
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -250,7 +256,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
   const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill }
 
-  return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form, count, setCount }
+  return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }
 
 export type CreateForm = ReturnType<typeof useCreateForm>

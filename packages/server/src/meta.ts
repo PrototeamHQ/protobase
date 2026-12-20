@@ -88,6 +88,8 @@ export type CallerMeta = {
   runtime?: { url: string }
   /** Where the admin app sends its errors, when the app reports them: the DSN is public, as in any browser app. */
   errorReporting?: ErrorReportingSettings
+  /** The schemes of other apps a link may open, such as `cursor`, when the app declares any. */
+  linkSchemes?: readonly string[]
   /**
    * Session recording, for a signed-in caller when the app records the sessions of people who consented
    * (`auth.analytics`): the PostHog project, whose key is public as in any browser app, and the deployment's consent
@@ -246,6 +248,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       ...(deps.assistant && seesAssistant(session.user.roles) && { assistant: { url: deps.assistant } }),
       ...(deps.runtime && seesRuntime(session.user.roles) && { runtime: { url: deps.runtime } }),
       ...(deps.errorReporting && { errorReporting: deps.errorReporting }),
+      ...(deps.linkSchemes && deps.linkSchemes.length > 0 && { linkSchemes: deps.linkSchemes }),
       ...(deps.analytics && !session.anonymous && { analytics: browserAnalytics(deps.analytics) }),
       ...(deps.maps && { maps: deps.maps }),
       ...((deps.bell || deps.webPushKey) && { notifications: { ...(deps.bell && { bell: true as const }), ...(deps.webPushKey && { webPushKey: deps.webPushKey }) } }),

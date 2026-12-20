@@ -79,6 +79,8 @@ export type Deps = {
   runtime?: string
   /** Where the admin app sends its errors, which `/meta` names to everyone. */
   errorReporting?: ErrorReportingSettings
+  /** The schemes of other apps a link may open, which the app declares (`AdminOptions['linkSchemes']`). */
+  linkSchemes?: readonly string[]
   /** Session recording for people who consented (`auth.analytics`), which `/meta` names to signed-in callers. */
   analytics?: AnalyticsSettings
   /** The map style the admin app draws maps with and the layers they may switch to, which `/meta` names to everyone. */

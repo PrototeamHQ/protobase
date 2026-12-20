@@ -1,4 +1,4 @@
-import { appHrefError, parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
+import { linkHrefError, parseTemplatePath, templatePlaceholders } from '@protobase/schema/internal'
 import { blockSpecs, propProblems } from './block-specs'
 import { cardBlockFields, cardBlockTypes } from './card-blocks'
 import { listPageBlockTypes } from './list-page-blocks'
@@ -79,11 +79,11 @@ const nestedLinkProblems = ({ children }: LayoutNode): string[] => {
   return problems
 }
 
-// A link goes `to` an address in the app, or to an `href` that leaves it.
+// A link goes `to` an address in the app, or to an `href` that leaves it or loads a path the server serves outside it.
 const linkProblems = (node: LayoutNode): string[] => {
   const { props } = node
   if ((props.to === undefined) === (props.href === undefined)) return ['takes exactly one of "to" (an address in the app) and "href" (a link that leaves it)']
-  const error = typeof props.href === 'string' ? appHrefError(props.href) : undefined
+  const error = typeof props.href === 'string' ? linkHrefError(props.href) : undefined
   return [...(error ? [error] : []), ...nestedLinkProblems(node)]
 }
 

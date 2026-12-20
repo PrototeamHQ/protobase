@@ -32,6 +32,11 @@ export type CreatePageProps = {
   answer?: string
   go?: string | Record<string, unknown>
   newTab?: boolean
+  /**
+   * Keeps what the person gives in the page's address as they give it, each field's value and how many it makes, so a
+   * reload or a copied link opens the form as it stood. A sensitive field's value never goes there.
+   */
+  keepAnswers?: boolean
   children?: LayoutChildren
 }
 
