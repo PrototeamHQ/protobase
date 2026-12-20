@@ -92,7 +92,12 @@ export type FormProps = {
  * What a form shows once it is sent, in place of its inputs: its children, in the answer as `FunctionData`'s are, so a
  * bare name such as `{{command}}` or a `CodeBlock`'s `source` reads a key of it; `@data.<answer>` reads it too.
  */
-export type AnsweredProps = { title?: Shown; children?: LayoutChildren }
+export type AnsweredProps = {
+  title?: Shown
+  /** A button under it that starts the form again, its inputs empty, such as "Add another user". */
+  again?: Shown
+  children?: LayoutChildren
+}
 
 export const Form = defineBlock<FormProps & Styled>('Form', false)
 export const Answered = defineBlock<AnsweredProps & Styled>('Answered', false)

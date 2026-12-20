@@ -24,8 +24,8 @@ import { ErrorBanner } from '../error-banner'
 import { text as createText } from '../create/messages'
 import { KeptFilesProvider, useKeptFileStore, type KeptFile } from './kept-files'
 
-// The form whose answer an `Answered` inside it shows
-const AnsweringForm = createContext<LayoutNode | undefined>(undefined)
+// The form whose answer an `Answered` inside it shows, and how it starts again, empty
+const AnsweringForm = createContext<{ node: LayoutNode; startAgain: () => void } | undefined>(undefined)
 const useAnsweringForm = () => useContext(AnsweringForm)
 
 const DefaultErrors = () => (useFlowForm()?.errorsPlaced ? null : <FormErrors />)
@@ -149,7 +149,10 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   }
 
   return (
-    <AnsweringForm.Provider value={node}>
+    <AnsweringForm.Provider value={{ node, startAgain: () => {
+      setSent(undefined)
+      setRound((count) => count + 1)
+    } }}>
     <KeptFilesProvider value={kept.value}>
     <FlowFormProvider key={round} tree={node} {...(given && round === 0 && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
       {(form) => {
@@ -242,12 +245,18 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
 
 /** A form's `Answered` part: its title over its children, one under another, in the answer, which its form draws once it is sent. */
 export const AnsweredBlock = ({ node, children, className }: BlockProps) => {
-  const { title } = propsOf<AnsweredProps>(node)
-  const answer = useFlowForm()?.data[formAnswerName(useAnsweringForm() ?? node)]
+  const { title, again } = propsOf<AnsweredProps>(node)
+  const answering = useAnsweringForm()
+  const answer = useFlowForm()?.data[formAnswerName(answering?.node ?? node)]
   return (
     <div className={className ?? 'flex flex-col gap-4'}>
       {typeof title === 'string' && <h2 className="text-base font-semibold text-foreground">{title}</h2>}
       <RecordScope value={{ item: answer }}>{children}</RecordScope>
+      {typeof again === 'string' && answering && (
+        <div>
+          <Button onClick={answering.startAgain}>{again}</Button>
+        </div>
+      )}
     </div>
   )
 }
