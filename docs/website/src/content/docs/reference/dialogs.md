@@ -115,6 +115,15 @@ Before the flow goes on, the browser refuses a required input left empty (`requi
 
 ### Secrets
 
+`held` greys an `Input` while a condition over the form's answers holds: it shows and sends another value, its `{{…}}` filled where it draws, with its own help, and what was typed comes back once it stops holding. While "Add yourself" is ticked, the address is the person's own:
+
+```tsx
+<Input name="myself" type="checkbox" label="Add yourself" />
+<Input name="email" label="Email" help="Who gets the invitation." held={{ when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own console address.' }} />
+```
+
+The server stops at startup on a condition that is none or names what the form does not have.
+
 `<Input name="value" type="secret" />` asks for a secret, such as an API key: the box shows discs, and browsers and password managers do not offer to save or fill it. Its value goes only to the calls of its own dialog's buttons, its [more buttons](#more-buttons) included, such as `{ call: 'set-secret', body: { value: '{{@form.value}}' } }`, and to a [`FunctionCall`](#calls-before-the-button)'s body; in a page's `Form`, to its `body` too. A text, condition or function read of the dialog, a later dialog or call, or a go step that reads it stops the config from loading, and the steps after its button do not hold it. It takes no `defaultValue`, and a dialog closed and opened again starts it empty. `type="secret-multiline"` is the same for a secret of several lines, such as a `.env` file's variables: a box that grows with them, every character a disc, its line breaks kept in `@form.<name>` for the call.
 
 ### Choices from a function

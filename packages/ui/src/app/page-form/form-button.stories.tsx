@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { ApiError, createStaticSession } from '@protobase/client'
-import { Answered, Form, Input, Link, Page, Text, page } from '@protobase/layout'
+import { ApiError, createStaticSession, type InvokeOptions } from '@protobase/client'
+import { Answered, Form, FunctionData, Input, Link, Page, Text, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -50,10 +50,20 @@ const addUser = page(
       submit: 'Add user',
       submitWhen: [{ when: '@form.myself = true', submit: 'Add yourself' }],
       call: 'add-user',
-      children: [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Input({ name: 'email', label: 'Email' })],
+      children: [
+        Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }),
+        FunctionData({
+          name: 'me',
+          function: 'whoami',
+          children: Input({ name: 'email', label: 'Email', help: 'Who gets the invitation.', held: { when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own console address.' } }),
+        }),
+      ],
     }),
   }),
 )
+
+/** What the add-user call was sent. */
+let added: unknown
 
 /** Lets the story's call answer when the play says so. */
 let answer: () => void = () => undefined
@@ -61,10 +71,15 @@ let answer: () => void = () => undefined
 const Console = ({ url = '/add-device' }: { url?: string }) => {
   const [client] = useState(() => {
     const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel(), addUser.toModel()], rows: { notes: [] } }).client
-    const invoke = (name: string) =>
-      name === 'join-device'
-        ? Promise.reject(new ApiError({ type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'This login link has expired.' }))
-        : new Promise((resolve) => (answer = () => resolve({ ok: true })))
+    const invoke = (name: string, options?: InvokeOptions) => {
+      if (name === 'whoami') return Promise.resolve({ email: 'story@example.test' })
+      if (name === 'add-user') {
+        added = options?.body
+        return Promise.resolve({ ok: true })
+      }
+      if (name === 'join-device') return Promise.reject(new ApiError({ type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'This login link has expired.' }))
+      return new Promise((resolve) => (answer = () => resolve({ ok: true })))
+    }
     return { ...base, invoke } as unknown as typeof base
   })
   return (
@@ -133,5 +148,40 @@ export const WordsFollowABox: StoryObj = {
     expect(canvas.queryByRole('button', { name: 'Add user' })).toBeNull()
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Add yourself' }))
     expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
+  },
+}
+
+export const HeldWhileTicked: StoryObj = {
+  name: 'An input shows and sends another value, greyed, while a box is ticked (checks)',
+  render: () => <Console url="/add-user" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const email = await canvas.findByRole('textbox', { name: 'Email' })
+    await userEvent.type(email, 'ana@shop.example')
+    expect(canvas.getByText('Who gets the invitation.')).toBeVisible()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Add yourself' }))
+    await waitFor(() => expect(email).toHaveValue('story@example.test'))
+    expect(email).toBeDisabled()
+    expect(canvas.getByText('Your own console address.')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Add yourself' }))
+    await waitFor(() => expect(added).toEqual({ myself: true, email: 'story@example.test' }))
+  },
+}
+
+export const HeldThenFreed: StoryObj = {
+  name: 'What was typed comes back once the box is unticked (checks)',
+  render: () => <Console url="/add-user" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const email = await canvas.findByRole('textbox', { name: 'Email' })
+    await userEvent.type(email, 'ana@shop.example')
+    const box = canvas.getByRole('checkbox', { name: 'Add yourself' })
+    await userEvent.click(box)
+    await waitFor(() => expect(email).toHaveValue('story@example.test'))
+    await userEvent.click(box)
+    await waitFor(() => expect(email).toHaveValue('ana@shop.example'))
+    expect(email).toBeEnabled()
   },
 }
