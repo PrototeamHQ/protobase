@@ -28,6 +28,7 @@ import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from '.
 import { useFlowGo } from '../dialogs/flow-go'
 import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
+import { useReloadPage } from '../dialogs/reload-page'
 
 /** A record's title, quoted, to name it inside a sentence. */
 export const quoted = (title: string) => `“${title}”`
@@ -66,6 +67,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refreshAfter = (action: ActionModel) => (action.run?.kind === 'flow' ? Promise.all([refresh(), refreshPage()]) : refresh())
   const { go } = useAppAddress()
   const goFlow = useFlowGo()
+  const reloadPage = useReloadPage()
   const switchOrganization = useSwitchOrganization()
   // A call with no dialog around it asks the person to confirm it's them over the page, when the server wants it
   const stepUp = useStepUp()
@@ -160,6 +162,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const perform = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
     const made = await execute(action, on, values)
     if (action.run?.kind === 'link') return
+    // A flow that ends by loading the page in full has nothing left to read again nor to say
+    if (action.reload) return reloadPage()
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
     if (!outcome.ran(action.label) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
@@ -222,6 +226,10 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     setRunning(action.name)
     const reached = await callThenGo(action, calls, scope, answers, last).finally(() => setRunning(undefined))
     if (!last) return reached
+    if (action.reload) {
+      reloadPage()
+      return reached
+    }
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
     if (!outcome.ran(action.label) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
