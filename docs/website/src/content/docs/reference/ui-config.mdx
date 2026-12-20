@@ -1151,7 +1151,7 @@ view<typeof listings>('listings').layout((r) => [
 ])
 ```
 
-`l.tab(title, items, { when, param, value })` shows the tab only while `when` holds, a condition on the record written as for [conditional sections](#form-and-read-view), such as `development_branch_id:*`, or `'editing'` or `'reading'`; without it a tab shows while any of its items does, and a caller who cannot read what the condition names gets no such tab. `param` opens it at a query parameter of the record's address the view names instead of `?tab=`, at `value`, its title by default, such as `?branch=development`, the address other links already give; opening another tab takes the parameter out again. The first tab shown is the default, at no parameter. `param` is lowercase words joined by `_`, and no word of the record's address such as `tab` or `edit`; two tabs that open at the same address, and a condition on a field the record does not have, stop the server at startup.
+`l.tab(title, items, { when, param, value, gone })` shows the tab only while `when` holds, a condition on the record written as for [conditional sections](#form-and-read-view), such as `development_branch_id:*`, or `'editing'` or `'reading'`; without it a tab shows while any of its items does, and a caller who cannot read what the condition names gets no such tab. `param` opens it at a query parameter of the record's address the view names instead of `?tab=`, at `value`, its title by default, such as `?branch=development`, the address other links already give; opening another tab takes the parameter out again. The first tab shown is the default, at no parameter. `param` is lowercase words joined by `_`, and no word of the record's address such as `tab` or `edit`; two tabs that open at the same address, and a condition on a field the record does not have, stop the server at startup.
 
 ```ts
 view<typeof apps>('apps').layout((r) => [
@@ -1159,6 +1159,8 @@ view<typeof apps>('apps').layout((r) => [
   l.tab('Development', [l.related('Builds', { resource: 'builds', field: 'app_id' })], { when: 'development_branch_id:*', param: 'branch', value: 'development' }),
 ])
 ```
+
+With `param`, `gone` is what the page says over the first tab when the address names a value no tab shows, such as a branch since deleted or one whose `when` fails: `{ param: 'branch', value: 'development', gone: '{{value}} is gone.' }` says `feature-x is gone.` at `?branch=feature-x`, and shows the first tab under it. Without `gone`, such an address opens the first tab and says nothing.
 
 <StoryFrame id="record-page-tabs--reading" title="A record page with tabs" height={520} />
 

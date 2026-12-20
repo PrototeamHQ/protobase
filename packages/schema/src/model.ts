@@ -1504,6 +1504,11 @@ export type TabModel = {
   param?: string
   /** With `param`, the value that opens it; its title by default. */
   value?: string
+  /**
+   * With `param`, what the page says over the first tab when the address's parameter names no tab of it, such as a
+   * branch since deleted: `{{value}}` is the value it names, as in `{{value}} is gone.`.
+   */
+  gone?: string
 }
 
 /** An item a tab may hold: any of the main column. */

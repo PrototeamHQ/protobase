@@ -88,7 +88,7 @@ export const EditingChecks: StoryObj = {
 const partsTree = Tabs({ param: 'part', children: [Tab({ name: 'first', label: 'First part', children: Text({ children: 'What comes first' }) }), Tab({ name: 'second', label: 'Second part', children: Text({ children: 'What comes next' }) })] })
 const named: LayoutItemModel[] = [
   { kind: 'tab', title: 'Objective', items: [{ kind: 'section', title: 'Objective', fields: ['title'] }] },
-  { kind: 'tab', title: 'Plan', when: "quarter = '2026 Q4'", param: 'view', value: 'plan', items: [{ kind: 'section', title: 'Planning', fields: ['quarter'] }] },
+  { kind: 'tab', title: 'Plan', when: "quarter = '2026 Q4'", param: 'view', value: 'plan', gone: 'The {{value}} view is gone.', items: [{ kind: 'section', title: 'Planning', fields: ['quarter'] }] },
   { kind: 'tab', title: 'Parts', param: 'view', value: 'parts', items: [{ kind: 'blocks', tree: partsTree as unknown as BlockElementModel, reads: compileReadPlan(partsTree, { models: {}, root: 'objectives' }).plan }] },
 ]
 const namedViews = objectiveViews.map((view) => (view.resource === 'objectives' ? { ...view, layout: named, recordMode: 'read' as const } : view))
@@ -131,6 +131,21 @@ export const ConditionFails: StoryObj = {
     const canvas = within(canvasElement)
     expect(await canvas.findByRole('link', { name: 'Parts' })).toBeVisible()
     expect(canvas.queryByRole('link', { name: 'Plan' })).toBeNull()
+  },
+}
+
+/** An address naming a tab the record no longer has says so over the first tab, which it shows. */
+export const TabGone: StoryObj = {
+  name: 'A tab the address names that is gone says so (checks)',
+  render: () => <NamedTabs path="/objectives/3?view=plan" />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('The plan view is gone.')).toHaveAttribute('role', 'status')
+    expect(canvas.getByRole('link', { name: 'Objective' })).toHaveAttribute('aria-current', 'page')
+    // A tab it has says nothing of the sort
+    await userEvent.click(canvas.getByRole('link', { name: 'Parts' }))
+    await waitFor(() => expect(canvas.queryByText('The plan view is gone.')).toBeNull())
   },
 }
 
