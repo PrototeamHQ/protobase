@@ -8,8 +8,12 @@ import type { LayoutNode } from './node'
  */
 export type LogLine = string | { text: string; tone?: 'error' | 'muted'; time?: string; step?: string }
 
-/** What a log's function answers each time it is read: the lines after the cursor, the next cursor, and whether the log ended. */
-export type LogPage = { lines: LogLine[]; next?: string | number; done?: boolean }
+/**
+ * What a log's function answers each time it is read: the lines after the cursor, the next cursor, and whether the log
+ * ended; `emptyText`, the words for a log that ended with no line in place of the block's own, such as "No log is kept
+ * for this build any more.".
+ */
+export type LogPage = { lines: LogLine[]; next?: string | number; done?: boolean; emptyText?: string }
 
 /**
  * A log an API function serves, tailed: `GET /api/functions/<function>` with `query`, then again every `every` seconds
@@ -22,6 +26,8 @@ export type LogStreamProps = Styled & {
   every?: number
   title?: string | LayoutNode
   emptyText?: string | LayoutNode
+  /** A line under the log while it has not ended, such as "Building: new lines appear as they come." */
+  runningText?: string | LayoutNode
   /**
    * Draws the log in a box of its own, capped in height, that scrolls by itself and follows its newest line unless the
    * reader scrolled up: a live log the page scrolls would jump on every new line. Off, the page grows with the log.
