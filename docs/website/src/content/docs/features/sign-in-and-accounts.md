@@ -5,6 +5,7 @@ description: Sign-in methods, users, roles, organizations and tokens.
 
 - [Built-in sign-in](/reference/auth/): Password sign-in, sessions and short-lived tokens, with no separate identity service.
 - [Sign-in page](/reference/client/#the-admin-app): The app signs people in at its own address, where the browser's Back returns to the step before, and signing in comes back to the page they were on.
+- [Back to a server page after signing in](/reference/client/#the-admin-app): Signing in comes back to a page the server serves outside the app, such as an identity provider's that sent the person to sign in, with a full page load.
 - [First admin](/reference/auth/#first-run): No account can be made over the web while the app has no users. You create the first admin from the terminal, and the last active admin cannot be deleted, demoted or blocked.
 - [Users from a script](/reference/auth/#first-run): A seed or another script of the project creates and lists users, and mints their tokens, on the app's own sign-in.
 - [Versioned sign-in tables](/reference/auth/#migrations): The sign-in tables come from numbered steps that ship with Protobase, one chain per sign-in module, which the project's snapshot records and `protobase migrate` applies. Turning a feature off keeps, archives or deletes its tables, as you choose, and turning it on again goes on from kept ones.

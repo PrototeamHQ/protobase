@@ -53,6 +53,7 @@ import { PluginGate, usePluginsOff } from '../plugins/plugin-gate'
 import { PluginSourceProvider, type PluginSource } from '../plugins/plugin-source'
 import { PluginNotice } from '../plugins/plugin-notice'
 import { RefreshMark } from './refresh-mark'
+import { useLeaveForServerPath } from './server-path-return'
 import { RecordTitles, useRecordTitle } from './titles/record-titles'
 import { SourceNotice } from './source-notice'
 import { sourceStatusOf } from '../data/with-sources'
@@ -196,6 +197,10 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const view = resource ? viewOfList(meta.views[resource], address?.kind === 'list' ? address.list : undefined) : undefined
   const group = groups.find((entry) => entry.items.some((item) => item.id === place))
   const model = resource ? meta.resources[resource] : undefined
+  // Signing in may come back to a path the server serves outside the app's routes: the root, the app's own pages under
+  // `/-/`, its pages and its resources are the app's; any other path it loads in full
+  const held = path === '/' || path.startsWith('/-/') || (address !== undefined && (address.kind === 'page' ? page !== undefined : model !== undefined))
+  const leaving = useLeaveForServerPath(held)
   const record = useOpenedRecord(shown?.resource ?? '', shown?.key ?? '', Boolean(model && shown))
   const titleOf = useRecordTitle()
   const title = model && shown && record.data ? titleOf(model, view, record.data.record, shown.key) : undefined
@@ -291,7 +296,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const pageTitle = page ? { title: page.title, ...(pageTab && { tab: pageTab.label }) } : accountAddress && account && { title: account.title, ...(accountTab && { tab: accountTab.label }) }
   useDocumentTitle(documentTitle(titleParts({ address, page: pageTitle, accountPage, resourceLabel, singular, recordTitle: title, recordLoading: titleLoading }), meta.appName))
   const content =
-    accountAddress ? (
+    leaving ? null : accountAddress ? (
       <AccountPage {...accountAddress} />
     ) : user && path === signInPolicyPath ? (
       admin ? <SignInPolicyPage /> : <Notice title={appText('adminsOnly')}>{appText('onlyAdminPolicy')}</Notice>
