@@ -61,6 +61,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.
 - [An enum in words](/reference/blocks/#field): A field can show an enum's value as capitalised words in place of its badge, such as a workspace's status on a card.
 - [Notes with a tooltip](/reference/blocks/#box-row-column-and-text): A box can be a note named in the app's words, with a tooltip saying what it means, such as a test-payments mark in the top bar.
+- [A refusal that stays](/reference/blocks/#forms-on-a-page): A page form can keep the server's refusal in view while the person corrects their answers, until they send again.
 - [A form in one row](/reference/blocks/#forms-on-a-page): A page form can lay out its inputs and its button in one row, such as NAME, a value and Save, and Ctrl or Cmd with Enter in a box of several lines sends it.
 - [Reads the page already holds](/reference/dialogs/#function-reads): A function read in a page's part draws at once from the same read the top bar made, its query filled the same way, with no spinner first.
 - [Moments in words](/reference/layouts/#paths-and-scopes): A form's starting value or a link can write a moment as `20 Dec, 14:02`, in the reader's time zone.
