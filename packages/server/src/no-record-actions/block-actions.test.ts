@@ -13,6 +13,12 @@ describe('checkBlockActions', () => {
     expect(() => checkBlockActions([written], input)).not.toThrow()
   })
 
+  it("reads the record page's own record as @root, its fields checked, as the docs write it", () => {
+    const written = (body: Record<string, string>) => view<typeof apps>('apps').layout(() => [l.blocks(tree, { actions: (a) => [a.flow('cancel_plan', { label: 'Cancel plan', steps: [{ call: 'cancel-plan', body }] })] })]).toModel()
+    expect(() => checkBlockActions([written({ app: '{{@root.id}}', name: '{{name}}' })], input)).not.toThrow()
+    expect(() => checkBlockActions([written({ app: '{{@root.nope}}' })], input)).toThrow('"{{@root.nope}}": "nope" is no field of apps')
+  })
+
   it('refuses one that calls a function the app does not have, or asks first', () => {
     const written = view<typeof apps>('apps')
       .layout(() => [l.blocks(tree, { actions: (a) => [a.flow('cancel_plan', { label: 'Cancel plan', confirm: 'Sure?', steps: [{ call: 'stop-plan' }] })] })])
