@@ -1,14 +1,17 @@
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
-import type { LayoutNode } from './node'
+import type { LayoutChildren, LayoutNode } from './node'
 
 /**
  * A secret of the record around it behind a button: its sensitive `field`, or a computed `reveal` of its resource
  * (`.reveals()`), asked for only when the button is pressed, once per press, each reveal audited, and after the person
  * confirms it's them where it needs a recent strong sign-in. It then shows with Copy and Hide, and is kept nowhere.
- * `label` is the button's text.
+ * `label` is the button's text; `masked` what it shows while hidden, its `{{…}}` filled from the record, such as
+ * `sb_secret_••••`, in place of a row of dots, or `''` for the button alone. Its children show with the secret, between
+ * it and Hide, such as a hint on where it goes. Once it showed the secret the page reads again, its function reads
+ * too, so a line of when it was last revealed reads the reveal it audited.
  */
-export type RevealProps = Styled & { label?: string | LayoutNode } & ({ field: string; reveal?: never } | { reveal: string; field?: never })
+export type RevealProps = Styled & { label?: string | LayoutNode; masked?: string; children?: LayoutChildren } & ({ field: string; reveal?: never } | { reveal: string; field?: never })
 
 export const Reveal = defineBlock<RevealProps>('Reveal', false)
 
