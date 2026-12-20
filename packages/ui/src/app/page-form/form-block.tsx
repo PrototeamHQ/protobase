@@ -179,6 +179,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           setPressed(true)
           if (form.busy || !form.check() || problems > 0 || kept.missing) return
           setRunning(true)
+          form.report('sending')
           const done = await send(form).then(
             (outcome) => outcome,
             (error: unknown) => {
@@ -187,6 +188,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             },
           )
           setRunning(false)
+          form.report(done ? 'sent' : 'failed')
           if (!done) return
           await afterCall(done, [...kept.files.values()])
         }

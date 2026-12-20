@@ -94,3 +94,14 @@ export const stateNameProblems = (tree: Named, { actions = true }: { actions?: b
       : [`"@read.${name}": no <FunctionData name="${name}"> on the page reads it`]
   })
 }
+
+const statePathText = /@(?:form|action|read|dialog|theme)(?:\.[A-Za-z_][A-Za-z0-9_]*)+/g
+
+/**
+ * The state paths `value` names anywhere in its texts, such as a block's props or a condition: what a reader of them
+ * subscribes to, known before it draws.
+ */
+export const statePathsIn = (value: unknown): string[] => {
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? null)
+  return [...new Set(text.match(statePathText) ?? [])].filter(isStatePath)
+}
