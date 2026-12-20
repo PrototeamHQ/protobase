@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { logCursorParam, type LogLine, type LogPage, type LogStreamProps } from '@protobase/layout'
 import { wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../../data/api-provider'
@@ -53,12 +53,28 @@ const useLog = (resource: string, called: string, query: Record<string, string>,
   return read
 }
 
+// A box that follows its newest line while the reader is at its end, and stays where they scrolled up to otherwise
+const useFollowEnd = (on: boolean, lines: number) => {
+  const ref = useRef<HTMLPreElement>(null)
+  const atEnd = useRef(true)
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (on && box && atEnd.current) box.scrollTop = box.scrollHeight
+  }, [on, lines])
+  const onScroll = () => {
+    const box = ref.current
+    if (box) atEnd.current = box.scrollTop + box.clientHeight >= box.scrollHeight - 8
+  }
+  return { ref, onScroll }
+}
+
 /**
  * A log an API function serves, followed as it grows: its lines in a code font that wraps, toned as the function
- * says, under its title; the page scrolls as it grows, never a box of its own. `emptyText` while it has no line.
+ * says, under its title; the page scrolls as it grows, or with `box` a box of its own capped in height scrolls, following
+ * the newest line while the reader stays at its end. `emptyText` while it has no line.
  */
 export const LogStreamBlock = ({ node, className }: BlockProps) => {
-  const { function: called, query = {}, every = 2, title, emptyText } = propsOf<LogStreamProps>(node)
+  const { function: called, query = {}, every = 2, title, emptyText, box } = propsOf<LogStreamProps>(node)
   const scope = useValueScope()
   const resource = useLayoutRecord()?.model.name ?? ''
   const filled = useMemo(
@@ -72,13 +88,19 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
     [JSON.stringify(query), scope],
   )
   const log = useLog(resource, called, filled, every)
+  const follow = useFollowEnd(box === true, log.lines.length)
   const heading = title === undefined ? undefined : String(title)
   return (
     <section aria-label={heading} className={cn('flex flex-col gap-2', className)}>
       {heading && <h3 className="text-sm font-medium">{heading}</h3>}
       {log.error !== undefined && <ErrorBanner title={text('readFailed', { name: heading ?? called })} error={log.error} />}
       {log.lines.length > 0 ? (
-        <pre role="log" aria-busy={!log.done} className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-muted/60 px-3 py-2 font-mono text-xs text-foreground">
+        <pre
+          role="log"
+          aria-busy={!log.done}
+          {...(box && { ref: follow.ref, onScroll: follow.onScroll, tabIndex: 0, 'aria-label': heading ?? called })}
+          className={cn('whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-muted/60 px-3 py-2 font-mono text-xs text-foreground', box && 'max-h-96 overflow-y-auto overscroll-contain')}
+        >
           {log.lines.map(lineOf).map((line, index) => (
             // The log only grows, so a line's place is its identity
             <div key={index} className={line.tone ? tones[line.tone] : undefined}>

@@ -652,7 +652,7 @@ The [call](/reference/calls/) of the record around it, with no component of the 
 A reader who may not call the function gets the page without the block. The call view fits a phone's width as a desktop's, its people stacked under a shared screen on a phone. In the [text form](/reference/layouts/#text-form) it reads as **Call** alone: a text cannot join a call, nor follow whether one goes on.
 ### LogStream
 
-A log an [API function](/guides/api-functions/) serves, followed as it grows, such as a build's output: the block calls `GET /api/functions/<function>` with `query` and the reader's token, then again every `every` seconds while the browser tab is in view, each time with `after` set to the cursor the answer before gave, and adds the lines it answers, until one answers `done: true`. The lines show in a code font that wraps, under its `title`, and the page grows with them, never a box that scrolls on its own; on a phone they wrap the same way.
+A log an [API function](/guides/api-functions/) serves, followed as it grows, such as a build's output: the block calls `GET /api/functions/<function>` with `query` and the reader's token, then again every `every` seconds while the browser tab is in view, each time with `after` set to the cursor the answer before gave, and adds the lines it answers, until one answers `done: true`. The lines show in a code font that wraps, under its `title`, and the page grows with them; on a phone they wrap the same way. With `box`, they sit in a box of their own instead: the one place a block scrolls inside the page, as a live log the page scrolled would jump on every new line. The box takes focus, so the keyboard scrolls it too.
 
 | Prop | |
 | --- | --- |
@@ -661,6 +661,7 @@ A log an [API function](/guides/api-functions/) serves, followed as it grows, su
 | `every` | Every how many seconds it asks for more, 2 by default. |
 | `title` | The log's title, above it. |
 | `emptyText` | Shown when the log ended without a line. |
+| `box` | `true` draws the lines in a box of their own, capped in height, that scrolls by itself and follows the newest line, unless the reader scrolled up, where it stays. |
 
 The function answers JSON: `lines`, each a text or `{ text, tone?, time?, step? }` with `tone` `error` or `muted`, and `time` and `step` the moment and the step it came at, such as `12:04:31` and `install`, drawn grey before its text; `next`, the cursor the next request sends as `after`; and `done`, true once the log has ended, such as when the build finished.
 
