@@ -5,6 +5,7 @@ import { flowBody } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from '../pages/action-outcome'
+import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
 import { flowParts, holdsOn, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
@@ -30,6 +31,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const switchOrganization = useSwitchOrganization()
   const toast = useToast()
   const outcome = useActionOutcome()
+  const endOnFailure = useFlowEnding()
   const refreshPage = useRefreshPage()
   const stepUp = useStepUp()
   const [running, setRunningState] = useState(false)
@@ -56,7 +58,8 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
         continue
       }
       const send = () => client.invoke(step.call, { method: 'POST', body: flowBody(step.body, lookup) })
-      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send())
+      // A call that says how the flow ends when it fails ends it so, in the app's words
+      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send()).catch((error: unknown) => (error instanceof StepUpDeclined ? Promise.reject(error) : endOnFailure(step, lookup, error)))
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached
@@ -73,7 +76,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
 
   // Someone who closed the step-up chose not to go on; nothing failed
   // An `Action` block that shows its own failure takes it
-  const fail = (error: unknown) => (error instanceof StepUpDeclined || outcome.failed(error) ? undefined : toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
+  const fail = (error: unknown) => (error instanceof StepUpDeclined || error instanceof FlowEnded || outcome.failed(error) ? undefined : toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error) }))
 
   // The calls before its first dialog, with none open around them, ask the person to confirm it's them over the page when the server wants it
   const run = async () => {

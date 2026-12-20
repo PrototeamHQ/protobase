@@ -212,6 +212,20 @@ a.flow('upgrade', {
 
 A flow's first dialog always opens, so it takes no `when`; the server stops at startup on one, and on a condition that names an input no dialog before asks for, or an answer no call before names. Over MCP, `run_action` skips the same steps, and checks a conditional dialog's answers only once it opens.
 
+### A call that ends the flow in the app's words
+
+A call step's `failed`, `{ text, link?, to? }`, says how the flow ends when that call fails, such as one after the call that made the record: the flow stops, its dialog closes, and a notice says `text`, its slots filled as the call's body is, over what the server said, with a link `link` to `to`, an address in the app. Over MCP, `run_flow` answers the same words, as `ended`, and where the link leads.
+
+```ts
+steps: [
+  { dialog: 'new_app' },
+  { call: 'create-app', name: 'app', body: { name: '{{@form.name}}' } },
+  { call: 'connect-repo', body: { app: '{{@data.app.id}}' }, failed: { text: '{{@form.name}} is created, but its repository was not connected', link: 'Open its page', to: { kind: 'record', resource: 'apps', key: '{{@data.app.id}}' } } },
+]
+```
+
+The server stops at startup on a `failed` that is not words, or has a link without a place or a place without a link.
+
 ### More buttons
 
 A dialog step's `buttons` are buttons beside the dialog's own, such as one that tries a mail server's settings before the flow saves them. Each is `{ label, calls }`: pressing it checks the inputs as the dialog's own button does, then posts its `calls` in order, their bodies filled as the own button's calls are, with the dialog's inputs, its [secrets](#secrets) included, as it is a button of that dialog. The dialog stays open: a toast says it is done, and a call's problem shows in the dialog, under the input it names, so the person can change what it refused and press again or go on.

@@ -48,6 +48,7 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [A failure under its button](/reference/blocks/#action): An action can say why it failed right under its button instead of in a toast, and send the failure to error tracking.
 - [A line once it ran](/reference/blocks/#action): An action can say beside its button what goes on now that it ran, such as sample data being added, instead of a toast.
 - [Asking from its button](/reference/blocks/#action): An action can ask its question in a small panel dropped from its button, with its own words for the button that keeps things as they are, such as Keep plan.
+- [A step that ends the flow in your words](/reference/dialogs/#a-call-that-ends-the-flow-in-the-apps-words): When a later step fails after a record was made, such as connecting its repository, the flow says so in the app's words with a link to what was made.
 - [Refusals before the button](/reference/blocks/#action): An Action can say why its run failed on its button's left, in the button's line, in place of a toast.
 - [Steps that end with Done](/reference/dialogs/#dialogs): A flow's last dialog that only shows something can name its one button, such as Done.
 - [Inputs that shape what is typed](/reference/dialogs/#inputs): A dialog's or a page form's input can turn what is typed into small letters as it is typed, take a pattern it must match, and refuse an answer left as it started.
