@@ -1,4 +1,5 @@
 import type { AppAddress, FieldFormat, PageWidth, RowButtonModel, ToolCallFields } from '@protobase/schema'
+import type { Ran } from './ran-lines'
 import type { LayoutChildren, LayoutNode, LayoutValue } from './node'
 import type { TableColumn } from './table-columns'
 import type { ActionDisable } from './action-disable'
@@ -412,9 +413,11 @@ export type ActionProps = {
   report?: boolean
   /**
    * A line beside its button once its run succeeded, in place of the done toast, its `{{…}}` filled from the record
-   * around it, such as "Adding the sample data…" for work that goes on after the call; until it is pressed again.
+   * around it and from what its flow's named calls answered, `@data.<name>`, such as "Adding the sample data…" for work
+   * that goes on after the call; until it is pressed again. As lines, the first whose `when` holds, such as one for a
+   * call that answered `merged` and one for one that did not.
    */
-  ran?: string
+  ran?: Ran
   /**
    * `popover` asks its flow's dialogs in a small panel dropped from its button on a wide screen, over the page, instead
    * of a modal, such as a "Cancel plan?" with Cancel plan and Keep plan; a phone keeps its sheet.

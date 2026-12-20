@@ -1,11 +1,12 @@
+import type { FlowAnswers } from '../dialogs/flow-steps'
 import { createContext, useContext } from 'react'
 
 // Where an `Action` block that says itself how its run went hears it: its button's runner hands a failure, or a run
 // that succeeded, with the action's label and whether it is `quiet`, here instead of to a toast. Each answers whether the block took it. `busy`
 // hears a run start and end, for an `ActionGroup` that holds its other buttons meanwhile.
 
-/** A run that succeeded: the action's label, and whether it is `quiet`, saying nothing of its success. */
-export type ActionRan = { label: string; quiet: boolean }
+/** A run that succeeded: the action's label, whether it is `quiet`, saying nothing of its success, and what a flow's calls answered. */
+export type ActionRan = { label: string; quiet: boolean; answers?: FlowAnswers }
 
 type ActionOutcome = { failed?: (error: unknown) => boolean; ran?: (run: ActionRan) => boolean; busy?: (running: boolean) => void }
 
