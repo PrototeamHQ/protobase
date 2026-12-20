@@ -14,21 +14,26 @@ const session = createStaticSession('story-token', { id: 'story', email: 'story@
 // Promote is only held while its call runs; Retry keeps the spinner of the default
 const promote = page(
   'promote',
-  Page({ title: 'Promote', children: Row({ children: [Action({ name: 'promote', spinner: false, variant: 'primary' }), Action({ name: 'retry' })] }) }),
+  Page({ title: 'Promote', children: Row({ children: [Action({ name: 'promote', spinner: false, variant: 'primary' }), Action({ name: 'retry' }), Action({ name: 'try_again', pressable: true })] }) }),
   {
     actions: (a) => [
       a.flow('promote', { label: 'Promote to production', quiet: true, steps: [{ call: 'promote' }] }),
       a.flow('retry', { label: 'Retry', quiet: true, steps: [{ call: 'promote' }] }),
+      a.flow('try_again', { label: 'Try again', quiet: true, steps: [{ call: 'promote' }] }),
     ],
   },
 ).toModel()
 
 let release: () => void = () => {}
+let calls = 0
 
 const Promote = () => {
   const [client] = useState(() => {
     const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...promote, reads: compileReadPlan(promote.tree, { models: {} }).plan }] }).client
-    const invoke = () => new Promise((done) => (release = () => done({ ok: true })))
+    const invoke = () => {
+      calls += 1
+      return new Promise((done) => (release = () => done({ ok: true })))
+    }
     return { ...base, invoke } as unknown as typeof base
   })
   return (
@@ -56,5 +61,23 @@ export const Held: StoryObj = {
     await waitFor(() => expect(retry.querySelector('.animate-spin')).not.toBeNull())
     release()
     await waitFor(() => expect(retry).toBeEnabled())
+  },
+}
+
+export const Pressable: StoryObj = {
+  name: 'Pressable while it runs, as a Try again (checks)',
+  render: () => <Promote />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = await canvas.findByRole('button', { name: 'Try again' })
+    calls = 0
+    await userEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+    expect(button).toBeEnabled()
+    // Pressed again before its call answers, it calls again
+    await userEvent.click(button)
+    await waitFor(() => expect(calls).toBe(2))
+    release()
   },
 }
