@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { f, l, resource, view } from '@protobase/schema'
+import { Field, RecordCard, compileReadPlan } from '@protobase/layout'
+import { f, l, resource, view, type BlockElementModel } from '@protobase/schema'
 import { appPath } from '@protobase/schema'
 import { incomingAddress, incomingRelations } from './incoming-relations'
 
@@ -31,6 +32,13 @@ describe('incomingRelations', () => {
     const layout = [l.related('Contacts', { resource: 'people', field: 'company_id' }), l.related('Lines', { resource: 'order_lines', field: 'company_id', lines: true })]
     const found = incomingRelations(company, resources, views, layout, none)
     expect(found.map((relation) => `${relation.resource}.${relation.field}`)).toEqual(['orders.customer_id', 'orders.supplier_id'])
+  })
+
+  it("leaves out what a block tree reads by its relation to the record, such as one record of it around a part", () => {
+    const tree = RecordCard({ resource: 'people', filter: "company_id = '{{@root.id}}'", children: Field({ source: 'id' }) })
+    const blocks = { ...l.blocks(tree as unknown as BlockElementModel), reads: compileReadPlan(tree, { models: resources, root: 'companies' }).plan }
+    const found = incomingRelations(company, resources, views, [blocks], none)
+    expect(found.map((relation) => `${relation.resource}.${relation.field}`)).toEqual(['orders.customer_id', 'orders.supplier_id', 'order_lines.company_id'])
   })
 
   it('keeps what a related section matching a field of the record lists, since its rows do not point here', () => {
