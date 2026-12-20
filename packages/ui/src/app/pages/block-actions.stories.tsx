@@ -11,7 +11,9 @@ import { objectiveResources, objectiveRows, objectiveViews } from '../testing/ob
 // A record page's block tree with actions of its own: one on the record, and one on each row of a function's answer,
 // such as the variables of an app's environment. Neither shows on the record's rail.
 
-const meta = { title: 'Record page/Block actions', parameters: { layout: 'fullscreen' } } satisfies Meta
+const viewports = { mobile360: { name: 'Mobile 360', styles: { width: '360px', height: '740px' }, type: 'mobile' } } as const
+
+const meta = { title: 'Record page/Block actions', parameters: { layout: 'fullscreen', viewport: { options: viewports } } } satisfies Meta
 export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'manager' })
@@ -22,6 +24,7 @@ const tree = Card({
     FunctionData({ name: 'env', function: 'objective-env', query: { objective: '{{@root.id}}' }, children: FieldItems({ source: 'variables', children: RecordRepeater({ children: Row({ className: 'items-center gap-3', children: [TextField({ source: 'name' }), Action({ name: 'remove_variable' })] }) }) }) }),
     Action({ name: 'restart' }),
     Action({ name: 'redeploy', failure: 'below', report: true }),
+    Action({ name: 'cancel_plan', ask: 'popover', keep: 'Keep plan', variant: 'danger' }),
     Action({ name: 'add_samples', ran: 'Adding the sample data to {{title}}…' }),
     Action({ name: 'delete_objective', variant: 'danger' }),
   ],
@@ -29,11 +32,13 @@ const tree = Card({
 
 // A delete that asks first, its dialog titled from the record its button sits on
 const deleteDialog = dialog('delete_objective', Dialog({ title: 'Delete {{title}}?', children: [Text({ children: 'Type {{title}} to delete it.' }), Input({ name: 'typed', label: 'Title', required: true })] })).toModel()
-const dialogs: DialogModel[] = [{ ...deleteDialog, reads: compileReadPlan(deleteDialog.tree, { models: {}, item: true }).plan }]
+const cancelDialog = dialog('cancel_plan', Dialog({ title: 'Cancel the plan of {{title}}?', description: 'It ends at the close of this period.' })).toModel()
+const dialogs: DialogModel[] = [deleteDialog, cancelDialog].map((entry) => ({ ...entry, reads: compileReadPlan(entry.tree, { models: {}, item: true }).plan }))
 const blocks = l.blocks(tree as unknown as BlockElementModel, {
   actions: (a) => [
     a.flow('remove_variable', { label: 'Remove', steps: [{ call: 'remove-variable', body: { objective: '{{@root.id}}', name: '{{name}}' } }] }),
     a.flow('restart', { label: 'Restart', steps: [{ call: 'restart', body: { objective: '{{id}}' } }] }),
+    a.flow('cancel_plan', { label: 'Cancel plan', steps: [{ dialog: 'cancel_plan' }, { call: 'cancel-plan', body: { objective: '{{id}}' } }] }),
     a.flow('add_samples', { label: 'Add sample data', steps: [{ call: 'add-samples', body: { objective: '{{id}}' } }] }),
     a.flow('redeploy', { label: 'Redeploy', steps: [{ call: 'redeploy', body: { objective: '{{id}}' } }] }),
     a.flow('delete_objective', { label: 'Delete objective', steps: [{ dialog: 'delete_objective' }, { call: 'delete-objective', body: { objective: '{{id}}', typed: '{{@form.typed}}' } }] }),
@@ -127,5 +132,43 @@ export const RanLine: StoryObj = {
     // No toast says it is done as well
     await waitFor(() => expect(posts['add-samples']).toEqual({ objective: 1 }))
     expect(within(document.body).queryByText('Add sample data: done')).toBeNull()
+  },
+}
+
+/** A block action that asks in a popover drops its question from its button, over the page, with its own Keep button. */
+export const AsksInAPopover: StoryObj = {
+  name: 'A block action asks in a popover from its button (checks)',
+  render: () => <Objective />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = String(objectiveRows.objectives![0]!.title)
+    const button = await canvas.findByRole('button', { name: 'Cancel plan' })
+    await userEvent.click(button)
+    const asked = await canvas.findByRole('dialog', { name: `Cancel the plan of ${title}?` })
+    // Dropped from the button, over the page, and no modal
+    expect(button.closest('span.relative')).toContainElement(asked)
+    expect(asked).not.toHaveAttribute('aria-modal')
+    expect(within(asked).getByText('It ends at the close of this period.')).toBeVisible()
+    await userEvent.click(within(asked).getByRole('button', { name: 'Keep plan' }))
+    await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
+    expect(posts['cancel-plan']).toBeUndefined()
+    await userEvent.click(button)
+    await userEvent.click(within(await canvas.findByRole('dialog')).getByRole('button', { name: 'Cancel plan' }))
+    await waitFor(() => expect(posts['cancel-plan']).toEqual({ objective: 1 }))
+  },
+}
+
+/** On a phone the same question rises as a sheet, with the same buttons. */
+export const AsksOnAPhone: StoryObj = {
+  name: 'A block action that asks in a popover, on a phone (checks)',
+  render: () => <Objective />,
+  globals: { viewport: { value: 'mobile360' } },
+  tags: ['play', 'phone'],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Cancel plan' }))
+    const sheet = within(await within(document.body).findByRole('dialog'))
+    expect(sheet.getByRole('button', { name: 'Keep plan' })).toBeVisible()
+    expect(sheet.getByRole('button', { name: 'Cancel plan' })).toBeVisible()
   },
 }
