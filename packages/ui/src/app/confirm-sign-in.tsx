@@ -6,6 +6,7 @@ import { Button } from '../primitives/button'
 import { Input } from '../primitives/input'
 import { OtpInput } from '../primitives/otp-input'
 import { text } from './confirm-sign-in-messages'
+import type { StepUpWords } from '@protobase/layout'
 
 export type ConfirmSignInProps = {
   /** How recent the strong sign-in must be, as the refusal says. */
@@ -19,6 +20,8 @@ export type ConfirmSignInProps = {
   /** The app's own words for its title and the line under it, in place of "Confirm it's you" and why. */
   title?: string
   why?: string
+  /** The app's own words for what it asks with and its refusals, each in place of Protobase's (see `StepUpWords`). */
+  words?: StepUpWords
 }
 
 /**
@@ -28,7 +31,9 @@ export type ConfirmSignInProps = {
  * with an emailed second step confirms with that code, and one with neither a passkey nor a second step with a
  * confirmation code emailed on request, or with its password when `withPassword` asks for it.
  */
-export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why }: ConfirmSignInProps) => {
+export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why, words = {} }: ConfirmSignInProps) => {
+  // The app's word where it gives one, `{minutes}` filled in, else Protobase's
+  const say = (key: Exclude<keyof StepUpWords, 'passkeyRefused' | 'codeRefused'>, values?: { minutes: number }) => words[key]?.replaceAll('{minutes}', String(values?.minutes ?? '')) ?? text(key, values)
   const auth = useOptionalAuth()
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -60,6 +65,8 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
     },
   })
   const error = passkey.error ?? authenticator.error ?? passwordCheck.error ?? sendCode.error ?? emailCode.error ?? methods.error
+  // A passkey or a code that did not work, in the app's words when it gives them
+  const refusal = passkey.error ? words.passkeyRefused : authenticator.error || emailCode.error ? words.codeRefused : undefined
 
   return (
     <section aria-label={title ?? text('confirmTitle')} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
@@ -67,7 +74,7 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
       <p className="text-muted-foreground">{why ?? text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>
       {account && account.passkeys > 0 && (
         <Button variant="primary" size="sm" className="self-start" loading={passkey.isPending} onClick={() => passkey.mutate()}>
-          {text('usePasskey')}
+          {say('usePasskey')}
         </Button>
       )}
       {account?.authenticatorApp && (
@@ -79,11 +86,11 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
           }}
         >
           <label className="flex flex-col gap-1.5">
-            {text('authenticatorCode')}
+            {say('authenticatorCode')}
             <OtpInput name="code" required value={code} invalid={authenticator.isError} onChange={setCode} onComplete={(entered) => authenticator.mutate(entered)} />
           </label>
           <Button type="submit" size="sm" loading={authenticator.isPending}>
-            {text('confirm')}
+            {say('confirm')}
           </Button>
         </form>
       )}
@@ -100,13 +107,13 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
             <Input type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
           </label>
           <Button type="submit" size="sm" loading={passwordCheck.isPending}>
-            {text('confirm')}
+            {say('confirm')}
           </Button>
         </form>
       )}
       {byEmail && !sent && (
         <Button variant="primary" size="sm" className="self-start" loading={sendCode.isPending} onClick={() => sendCode.mutate()}>
-          {text('emailCode')}
+          {say('emailCode')}
         </Button>
       )}
       {byEmail && sent && (
@@ -117,17 +124,17 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
             emailCode.mutate(emailed.trim())
           }}
         >
-          <p className="text-muted-foreground">{text('codeSent', { minutes: emailCodeMinutes })}</p>
+          <p className="text-muted-foreground">{say('codeSent', { minutes: emailCodeMinutes })}</p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1.5">
-              {text('emailedCode')}
+              {say('emailedCode')}
               <OtpInput name="code" required value={emailed} invalid={emailCode.isError} onChange={setEmailed} onComplete={(entered) => emailCode.mutate(entered)} />
             </label>
             <Button type="submit" size="sm" loading={emailCode.isPending}>
-              {text('confirm')}
+              {say('confirm')}
             </Button>
             <Button size="sm" variant="ghost" loading={sendCode.isPending} onClick={() => sendCode.mutate()}>
-              {text('emailNewCode')}
+              {say('emailNewCode')}
             </Button>
           </div>
         </form>
@@ -135,7 +142,7 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
       {account && account.passkeys === 0 && !account.authenticatorApp && byEmail === undefined && !byPassword && <p>{text('nothingToConfirmWith')}</p>}
       {error && (
         <p role="alert" className="font-medium text-danger-text">
-          {error.message}
+          {refusal ?? error.message}
         </p>
       )}
     </section>
