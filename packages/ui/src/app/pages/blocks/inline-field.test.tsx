@@ -76,6 +76,11 @@ describe('field components on the web', () => {
     expect(html(node('UrlField', { source: 'manual' }))).toBe('<span>javascript:alert(1)</span>')
   })
 
+  it('open a web address in a new tab, or in this one when the app says so', () => {
+    expect(html(node('Link', { href: 'https://help.example.com' }, ['Help']))).toContain('target="_blank"')
+    expect(html(node('Link', { href: 'https://help.example.com', sameTab: true }, ['Help']))).not.toContain('target=')
+  })
+
   it('draw a Details as HTML’s, closed until opened, its summary one line', () => {
     expect(html(node('Details', {}, [node('Summary', {}, ['Repair ', node('TextField', { source: 'bike' })]), node('Text', {}, ['More'])]))).toBe(
       '<details class="[&amp;[open]&gt;summary]:mb-2"><summary class="cursor-pointer font-medium">Repair <span>Gazelle Tour</span></summary><p>More</p></details>',

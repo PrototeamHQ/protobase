@@ -264,7 +264,7 @@ The field components show one value of the record around them inside a line of t
 | [`DateField`](https://marmelab.com/react-admin/DateField.html) | A date, by default without its time; a date-only value such as `2026-02-15` on its own day in every time zone. | `showDate` (default `true`), `showTime` (default `false`), `locales`, `options`, `format` |
 | `DateRangeField` | A period, from the date of `source` to the date of `to`, each written as a `DateField` writes it. | `to`, `locales`, `options`, `sameYear`, `separator` (default ` – `) |
 | [`BooleanField`](https://marmelab.com/react-admin/BooleanField.html) | A check mark for true and the word for false. | `valueLabelTrue`, `valueLabelFalse` |
-| [`UrlField`](https://marmelab.com/react-admin/UrlField.html) | A link to the address the value holds. | `content`, the link's text instead of the address |
+| [`UrlField`](https://marmelab.com/react-admin/UrlField.html) | A link to the address the value holds, a web address in a new tab. | `content`, the link's text instead of the address; `sameTab`, a web address in this tab |
 | [`ChipField`](https://marmelab.com/react-admin/ChipField.html) | The value as a badge, in the view's value colours. | |
 
 `emptyText` is shown when the value is empty, and nothing is shown without it. `locales` is a locale or a list of them, such as `nl-NL`, and is the reader's language when omitted; `options` are the `Intl` options, such as `{ style: 'currency', currency: 'EUR' }` or `{ dateStyle: 'long' }`, and locales or options `Intl` does not take fail the build.

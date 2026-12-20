@@ -122,7 +122,9 @@ const PlainLink = ({ node, children, className, role }: BlockProps & { role?: 'm
   // opens in a new one. One a record filled with a scheme that could run code, or that the app does not declare, shows as text.
   const href = safeFieldUrl(filledHref(props.href ?? '', scopeLookup(scope)), schemes)
   if (href === undefined) return <span className={className} title={props.title}>{content ?? props.href}</span>
-  return <a href={href} className={style} role={role} title={props.title} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noreferrer' })}>{logo}{content ?? href}</a>
+  // A web address opens in a new tab, unless the app says it goes in this one
+  const newTab = /^https?:/i.test(href) && props.sameTab !== true
+  return <a href={href} className={style} role={role} title={props.title} {...(newTab && { target: '_blank', rel: 'noreferrer' })}>{logo}{content ?? href}</a>
 }
 
 // A link to a page of the app that the browser loads in full, as a new visit, since the router does not follow it

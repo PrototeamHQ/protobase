@@ -69,7 +69,7 @@ export const UrlFieldBlock = inlineField(({ value, props }) => {
   const safe = safeFieldUrl(url)
   if (safe === undefined) return shown
   return (
-    <a href={safe} className="font-medium text-primary-text hover:underline" {...(/^https?:/i.test(safe) && { target: '_blank', rel: 'noreferrer' })}>
+    <a href={safe} className="font-medium text-primary-text hover:underline" {...(/^https?:/i.test(safe) && (props as UrlFieldProps).sameTab !== true && { target: '_blank', rel: 'noreferrer' })}>
       {shown}
     </a>
   )
