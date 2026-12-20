@@ -78,7 +78,7 @@ A tree that names an action the shell does not have stops startup. A link in the
 
 `data` names reads of [API functions](/guides/api-functions/): `{ <name>: { function, query? } }`, each `GET /api/functions/<function>` with `query`, made as the reader once for each page of the app that opens. The shell's trees read the answer as `@data.<name>.<key>`, in a `Show` or a `{{…}}` slot, and its actions' `when` does too, such as "this person pays for the workspace", which the platform's function answers from its own records for whoever asks. As it is an answer of the moment and no fact of the session, the browser decides what reads it, never `/api/meta`.
 
-- A read's name is lowercase words joined by `_`, and its `query` holds fixed values and `{{@params.<name>}}`, the page address's query parameter of that name, empty without one, as no record is around the shell; startup stops on another slot, on a function the app does not have, and on a name two shells hold.
+- A read's name is lowercase words joined by `_`, and its `query` holds fixed values and `{{@params.<name>}}`, the page address's query parameter of that name, as no record is around the shell: a value that is that slot alone leaves the parameter out while the address has none, and one inside longer text is filled with nothing. A [`FunctionData`](/reference/dialogs/#function-reads) on a page that reads the same function with the same query shares the shell's answer and draws at once from it; startup stops on another slot, on a function the app does not have, and on a name two shells hold.
 - `/api/meta` names a caller only the reads whose function they may call, and prunes what reads the others.
 - A read that fails holds nothing, so a condition on it holds for nobody, as one on a missing field.
 

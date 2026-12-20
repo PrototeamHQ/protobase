@@ -6,6 +6,11 @@ describe("the shell's reads", () => {
     expect(filledShellQuery({ upgrade: '{{@params.upgrade}}', app: 'app-{{@params.app}}', full: true }, { upgrade: 'done' })).toEqual({ upgrade: 'done', app: 'app-', full: 'true' })
   })
 
+  it('leave out a parameter whose whole slot has no value, as a FunctionData does, so both read under one key', () => {
+    expect(filledShellQuery({ upgrade: '{{@params.upgrade}}' }, {})).toEqual({})
+    expect(filledShellQuery({ upgrade: '{{@params.upgrade}}', app: 'app-{{@params.app}}' }, {})).toEqual({ app: 'app-' })
+  })
+
   it("decide a poll's conditions on the address and on the read's answer", () => {
     expect(shellConditionHolds("@params.upgrade = 'done'", { upgrade: 'done' })).toBe(true)
     expect(shellConditionHolds("@params.upgrade = 'done'", {})).toBe(false)
