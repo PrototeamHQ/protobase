@@ -55,7 +55,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal } = propsOf<FormProps>(node)
   const compact = density === 'compact'
   // The ActionGroup around it, whose one line a form with failure group says its refusals in
   const group = useActionGroup()
@@ -180,7 +180,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     } }}>
     <KeptFilesProvider value={kept.value}>
     <DensityProvider value={compact ? 'compact' : 'default'}>
-    <FlowFormProvider key={round} tree={node} {...(given && round === 0 && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
+    <FlowFormProvider key={round} tree={node} {...(given && round === 0 && { given })} {...(typeof errorTitle === 'string' && { errorTitle })} keepRefusal={keepRefusal === true}>
       {(form) => {
         // The kept files go after the call, and a failure keeps what it answered, so sending them again calls nothing twice
         const afterCall = async (done: Done, files: readonly KeptFile[]) => {
