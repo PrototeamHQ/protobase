@@ -40,6 +40,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Menus](/reference/blocks/#menu): A button that opens a list of links and actions, a sheet on a phone, each action asking as its own button would.
 - [Banners](/reference/blocks/#banner): A coloured message across the page, such as a notice that payments are tests.
 - [Address notices](/reference/blocks/#address-notices): A one-time banner for someone who comes back to a page with a query parameter, such as from a payment, which then leaves the address so a reload does not show it again.
+- [Tooltips](/reference/blocks/#box-row-column-and-text): A `Text` or a `Link` takes a `title`, a hover hint with the record's values in it, such as what a plan costs beside an Upgrade link.
 - [Refresh](/reference/blocks/#refresh): Part of a page reads its records again every few seconds while a condition holds, such as while a deploy runs, and stops once it no longer does.
 - [A record page that reads again](/reference/ui-config/#arranging-the-record-page): A view's own record page holds a `Refresh` around its blocks, so the record and what its main column shows read again every few seconds while a condition on the record holds.
 - [Log streams](/reference/blocks/#logstream): A log an API function serves, such as a build's output, followed line by line by a cursor until the function says it ended.

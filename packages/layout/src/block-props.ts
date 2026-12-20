@@ -392,6 +392,8 @@ export type MatchProps = { when: string; children?: LayoutChildren }
 export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?: never }) & {
   /** Draws it as a button of this variant, with the button's hover and focus states; `className` then adds to it. */
   variant?: ButtonVariant
+  /** A tooltip shown on hover, `{{path}}` in it filled from the records around it. */
+  title?: string
   children?: LayoutChildren
 }
 
