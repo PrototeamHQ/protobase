@@ -40,6 +40,7 @@ export const listProblems = (node: LayoutNode, scope: Scope): string[] => {
       return [...record, ...pathProblems(node)]
     }
     case 'RecordRepeater':
+    case 'DataTable':
       return scope.list ? [] : [`draws the list around it: put it inside ${contexts}`]
     case 'Table':
       return tableProblems(node, scope)

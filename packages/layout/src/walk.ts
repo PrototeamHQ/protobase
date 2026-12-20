@@ -113,7 +113,9 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
     case 'ShownFile':
       if (scope.list?.items !== false) return scope
       return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: false, block: scope.list.block })
+    // A DataTable's column draws its children once in each row of the list around the table
     case 'RecordRepeater':
+    case 'DataColumn':
       if (!scope.list) return scope
       return pushed(scope, { ...(scope.list.resource !== undefined && { resource: scope.list.resource }), repeated: true, ...(scope.list.items && { item: true as const }), block: scope.list.block })
     default:

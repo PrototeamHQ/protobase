@@ -60,6 +60,20 @@ const iterate = (children: Placed[], options: TextOptions, list: unknown[] | und
   return blocks(list.map((item) => blocks(partsOf(children, { ...options, record: itemRecord(item), fields: undefined }, false))))
 }
 
+// A DataTable reads as a Markdown table: its columns' labels, then a row for each record of the list around it, each
+// cell its column's children in that record on one line; while the text does not have the list, one row without a record
+const dataTable = (node: LayoutNode, at: string, options: TextOptions, list: unknown[] | undefined) => {
+  const columns = placed(node.children, at, 'children').flatMap(({ child, at: column }) => (isLayoutNode(child) && !child.custom && child.type === 'DataColumn' ? [{ node: propTexts(child, options), at: column }] : []))
+  if (columns.length === 0) return ''
+  const cell = (text: string) => text.replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|')
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
+  const rows = (list ?? [undefined]).map((item) => {
+    const inRow = { ...options, record: item === undefined ? undefined : itemRecord(item), fields: undefined }
+    return line(columns.map((column) => cell(partsOf(placed(column.node.children, column.at, 'children'), inRow, true).join(' '))))
+  })
+  return [line(columns.map((column) => cell(escapeMarkdown(String(column.node.props.label))))), line(columns.map(() => '---')), ...rows].join('\n')
+}
+
 // A ShownFile reads as each record of the list around it: its file's name, with its detail, over its children in it,
 // since a text shows every file at once; while the text does not have the list, its children once without a record
 const shownFiles = (node: LayoutNode, children: Placed[], options: TextOptions, list: unknown[] | undefined) => {
@@ -113,6 +127,9 @@ const render = (unfilled: LayoutNode, options: TextOptions, around: unknown[] | 
     return (Array.isArray(formatted) ? formatted : [formatted]).map(plain).join('')
   }
   if (!node.custom && node.type === 'RecordRepeater') return iterate(placed(node.children, at, 'children'), options, around).trim()
+  if (!node.custom && node.type === 'DataTable') return dataTable(node, at, options, around)
+  // A DataTable's column reads in its table; alone, as a RecordRepeater does
+  if (!node.custom && node.type === 'DataColumn') return iterate(placed(node.children, at, 'children'), options, around).trim()
   if (!node.custom && node.type === 'ShownFile') return shownFiles(node, placed(node.children, at, 'children'), options, around).trim()
   // A list context puts its list around its children; other elements pass on the one around them
   const listed = listOf(node, options, at)
