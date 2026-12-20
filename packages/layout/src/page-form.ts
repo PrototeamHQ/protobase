@@ -75,6 +75,8 @@ export type FormProps = {
    * foot, such as NAME, its value and Save; stacked on a phone as without it.
    */
   row?: boolean
+  /** Keeps a refusal of its send, and `@form.failed`, while answers change, until the next send, rather than clearing it on the first. */
+  keepRefusal?: boolean
   /**
    * Once sent, closes the page's `Open` of this name, and the page reads again, such as the form under "Change address"
    * going back to its link over the address it changed; in place of `go`, `openMade` and an `Answered` part.
