@@ -1,6 +1,7 @@
 import { runningProps, useActionLook } from '../action-look'
 import { useState } from 'react'
-import { actionFor, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
+import { actionFor, heldDisables, scopeValue } from '@protobase/layout'
+import type { DrawnActionProps } from './drawn-action'
 import type { ResourceModel } from '@protobase/schema'
 import { valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
@@ -18,7 +19,7 @@ import { ActionButton } from './action-button'
 import { BlockedAction } from './blocked-action'
 import { listReadiness } from './list-readiness'
 
-type ListActionProps = Omit<ActionProps, 'resource'> & { model: ResourceModel; items: readonly unknown[]; className?: string }
+type ListActionProps = Omit<DrawnActionProps, 'resource'> & { model: ResourceModel; items: readonly unknown[]; className?: string }
 
 /**
  * A button for a named action of `model`'s view that runs on each record of the list it sits in, as a list's selection

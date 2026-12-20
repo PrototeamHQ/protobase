@@ -350,7 +350,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   pagination: [(value) => value === 'more', "'more'"],
   referenceLink: [(value) => value === 'edit' || value === 'show' || value === false, "'edit', 'show' or false"],
   text: [(value) => typeof value === 'string', 'text'],
-  shown: [(value) => typeof value === 'string' || isTrans(value), 'text, or a <Trans i18nKey="..." />'],
+  shown: [(value) => typeof value === 'string' || isTrans(value) || (Array.isArray(value) && isTextLines(value)), 'text, a <Trans i18nKey="..." />, or lines of { when?, text }, such as [{ when: \'@action.restore.running\', text: \'Restoring\' }, { text: \'Restore\' }]'],
   transValues: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item)), "values by name, such as { name: '{{title}}', count: 3 }"],
   // A tag's element holds the message's text inside the tag and nothing of its own, so it reads no data
   transComponents: [
@@ -463,7 +463,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     "a list of conditions, such as [{ when: 'NOT isNull(unclear)', reason: 'Too vague: {{unclear}}', offer: 'clearer' }]",
   ],
   intro: [(value) => typeof value === 'string' || value === false, 'text, or false for none'],
-  shownOrNone: [(value) => typeof value === 'string' || isTrans(value) || value === false, 'text, a <Trans i18nKey="..." />, or false for none'],
+  shownOrNone: [(value) => typeof value === 'string' || isTrans(value) || value === false || (Array.isArray(value) && isTextLines(value)), 'text, a <Trans i18nKey="..." />, or false for none'],
   inputWording: [
     (value) =>
       isObject(value) &&
