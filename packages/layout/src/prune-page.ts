@@ -236,9 +236,14 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'LogStream':
       return access.functions?.(String(node.props.function)) ? node : null
     // A form only for who may call its function, or create the records it makes
-    case 'Form':
-      if (node.props.call !== undefined) return access.functions?.(String(node.props.call)) ? node : null
-      return access.permissions[String(node.props.create)]?.create ? node : null
+    case 'Form': {
+      const allowed = node.props.call !== undefined ? access.functions?.(String(node.props.call)) : access.permissions[String(node.props.create)]?.create
+      if (!allowed) return null
+      // Checks the caller may not call leave the form to the server's own when it is sent
+      if (node.props.validate === undefined || access.functions?.(String(node.props.validate))) return node
+      const { validate: _validate, ...props } = node.props
+      return { ...node, props }
+    }
     // Defaults the caller may not read leave the fields as the record's own defaults have them
     case 'CreatePage': {
       // A form that posts to a function the caller may not call has nothing to send
