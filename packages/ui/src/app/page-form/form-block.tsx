@@ -18,6 +18,8 @@ import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
 import { givenAnswers, KeepAnswers } from './kept-answers'
 import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
+import { useRouter } from '../router'
+import { StashProvider, takeStashedAnswers } from './stashed-answers'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useRefreshPage, useRefreshResource } from '../pages/use-layout-data'
@@ -55,7 +57,13 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   // Where a form that keeps its answers holds them, and starts from
   const route = usePageParamsIfAny()
   const keeps = keepAnswers === true && route !== undefined
-  const [given] = useState(() => (keeps ? givenAnswers(node, route.given) : undefined))
+  // Back from another site the form left for, such as a code host's install page, it starts from the answers it kept
+  const { path: pagePath } = useRouter()
+  const [given] = useState(() => {
+    const kept = keeps ? givenAnswers(node, route.given) : undefined
+    const stashed = takeStashedAnswers(pagePath)
+    return stashed ? { ...kept, ...stashed } : kept
+  })
   const goTo = useFlowGo()
   const refresh = useRefreshResource()
   const refreshPage = useRefreshPage()
@@ -150,6 +158,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   }
 
   return (
+    <StashProvider value={{ path: pagePath, secrets }}>
     <AnsweringForm.Provider value={{ node, startAgain: () => {
       setSent(undefined)
       setRound((count) => count + 1)
@@ -261,6 +270,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     </FlowFormProvider>
     </KeptFilesProvider>
     </AnsweringForm.Provider>
+    </StashProvider>
   )
 }
 

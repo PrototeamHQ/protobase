@@ -6,7 +6,8 @@ import { useResourceClient } from '../../../data/api-provider'
 import { Button } from '../../../primitives/button'
 import { ErrorBanner } from '../../error-banner'
 import { queryText } from '../../dialogs/flow-steps'
-import { useFlowForm } from '../../dialogs/flow-form'
+import { useFlowForm, withoutSecrets } from '../../dialogs/flow-form'
+import { stashAnswers, useStashPlace } from '../../page-form/stashed-answers'
 import { filledValue } from '../../dialogs/form-scope'
 import { useAdminMeta } from '../../meta-gate'
 import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
@@ -29,10 +30,11 @@ const popupFeatures = 'popup,width=640,height=760'
  * keeps; a create page's, whose draft goes into the address; or a record page's, which the site returns to as it is.
  * `leaves` says whether a blocked popup opens the site in this tab, and `fills` whether the answer fills the form.
  */
-type Host = { data: Readonly<Record<string, unknown>>; answered: (name: string, answer: unknown) => void; fill?: (values: Readonly<Record<string, unknown>>) => void; resource: string; leaves: boolean; returnTo: (name: string) => string }
+type Host = { data: Readonly<Record<string, unknown>>; answered: (name: string, answer: unknown) => void; fill?: (values: Readonly<Record<string, unknown>>) => void; resource: string; leaves: boolean; beforeLeaving?: () => void; returnTo: (name: string) => string }
 
 const useHost = (): Host | undefined => {
   const flow = useFlowForm()
+  const stash = useStashPlace()
   const session = useCreateSession()
   const form = useRecordForm()
   const page = useRecordPageAround()
@@ -45,6 +47,8 @@ const useHost = (): Host | undefined => {
     query.set(name, connectedMark)
     return new URL(`${basePath}${path}?${query}`, window.location.origin).href
   }
+  // A page's form leaves for the site too, keeping its answers in the tab, not the address, to start from on its return
+  if (flow && stash) return { data: flow.data, answered: flow.answered, resource: page?.scope.model.name ?? session?.resource ?? '', leaves: true, beforeLeaving: () => stashAnswers(stash.path, withoutSecrets(flow.values, stash.secrets)), returnTo: here }
   if (flow) return { data: flow.data, answered: flow.answered, resource: page?.scope.model.name ?? session?.resource ?? '', leaves: false, returnTo: here }
   if (session && form) {
     const model = meta.resources[session.resource]!
@@ -62,8 +66,9 @@ const useHost = (): Host | undefined => {
  * Connects another site, such as an app installed on a code host. Its API function answers the site's `url` for the
  * page's address with a mark of the connection in it, as `return_to`. The site opens in a popup, whose return page hands
  * the address's values back to this one and closes (`ConnectPopupReturn`). On a create page or a record page, a blocked
- * popup opens the site in this tab instead, and the page starts from the values it comes back with; in a dialog or a
- * page's form, which leaving would close, it asks for the popup to be allowed. The values are `@data.<name>` for the
+ * popup opens the site in this tab instead, and the page starts from the values it comes back with; a page's form does
+ * so too, keeping its answers in the tab for its return (`stashAnswers`); in a dialog, which leaving would close, it asks
+ * for the popup to be allowed. The values are `@data.<name>` for the
  * children, which draw once it is connected, and on a create page they fill the form too.
  */
 export const ConnectBlock = ({ node, children, className }: BlockProps) => {
@@ -98,7 +103,10 @@ export const ConnectBlock = ({ node, children, className }: BlockProps) => {
       const answer = await client.invoke<unknown>(called, { query: { ...filled, return_to: host!.returnTo(name) } })
       const url = connectUrl(answer, window.location.origin)
       if (!url) throw new Error(text('connectNoUrl', { function: called }))
-      if (!opened) return leaveFor(url)
+      if (!opened) {
+        host!.beforeLeaving?.()
+        return leaveFor(url)
+      }
       popup.current = opened
       opened.location.href = url
     },
