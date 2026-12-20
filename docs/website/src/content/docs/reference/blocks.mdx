@@ -93,7 +93,7 @@ In the [text form](/reference/layouts/#text-form) a banner reads as a quote unde
 
 ### Link
 
-A link in text: `to` an address in the app, or an `href` that leaves it (`https:` opens in a new tab, `mailto:` in the mail app). It shows its children inline, text, `Text as="span"`s and [field components](#field-components), or without them where it leads. It cannot hold another `Link` or a `UrlField`. With [`className`](/reference/layouts/#tailwind-classes) it drops its own look for those classes.
+A link in text: `to` an address in the app, or an `href` that leaves it (`https:` opens in a new tab, `mailto:` in the mail app) or loads a page the server serves outside the app, such as `/start`, in this tab. It shows its children inline, text, `Text as="span"`s and [field components](#field-components), or without them where it leads. It cannot hold another `Link` or a `UrlField`. With [`className`](/reference/layouts/#tailwind-classes) it drops its own look for those classes.
 
 ```tsx
 <Link to={{ kind: 'list', resource: 'invoices', filter: "status = 'overdue'" }}>Overdue invoices</Link>
@@ -102,7 +102,7 @@ A link in text: `to` an address in the app, or an `href` that leaves it (`https:
 | Prop | |
 | --- | --- |
 | `to` | An [address](/reference/layouts/#addresses). `{{path}}` in it is the value of that [path](/reference/layouts/#paths-and-scopes) through the records around the link, and `{{@params.window}}` a [page parameter](/reference/layouts/#page-parameters), so `{ kind: 'page', page: 'payouts', params: { window: '{{@params.window}}' } }` carries the choice to another page. |
-| `href` | A link that leaves the app. A path in the app is refused when the config loads: give it as `to`. |
+| `href` | A link that leaves the app: an `https:`, `http:`, `mailto:` or `tel:` URL, or one of another app whose scheme the config declares in [`linkSchemes`](/reference/config/admin-app/#linkschemes), such as `cursor://`; or a path on the app's own origin that the server serves outside the app's routes, such as `/start`, which loads in full in the same tab. A path one of the app's pages or resources holds is refused as the server starts, as is a scheme the config does not declare: give a page of the app as `to`. An `href` a record fills shows as text when its scheme is none of these. The check takes the app as served at its origin's root. |
 | `variant` | `primary`, `secondary`, `danger` or `ghost`: drawn as a button of that variant, still a link. `className` adds to it, such as `w-full`. |
 | `title` | A tooltip, shown as the pointer rests on the link, such as what a plan costs beside an Upgrade link. `{{path}}` in it is filled as in `to`. |
 

@@ -185,13 +185,13 @@ describe('page', () => {
       children: [
         Link({ to: { kind: 'list', resource: 'invoices' }, children: 'Invoices' }),
         Link({ href: 'mailto:billing@example.com' }),
-        Link({ href: '/invoices?filter=x' }),
+        Link({ href: 'invoices?filter=x' }),
         { type: 'Link', props: {}, children: [] },
         { type: 'Link', props: { to: 'invoices' }, children: [] },
       ],
     })
     expect(problems(tree)).toEqual([
-      expect.stringMatching(/^<Page> › <Link>: href "\/invoices\?filter=x" points inside the app; give the link `to` instead/),
+      expect.stringMatching(/^<Page> › <Link>: href "invoices\?filter=x" is neither a URL nor a path on the app's own origin such as \/start; give a page of the app as `to`/),
       '<Page> › <Link>: takes exactly one of "to" (an address in the app) and "href" (a link that leaves it)',
       "<Page> › <Link>: \"to\" must be an address, such as { kind: 'list', resource: 'orders' }",
     ])
