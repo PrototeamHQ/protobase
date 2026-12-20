@@ -11,6 +11,7 @@ import { useAdminMeta } from '../meta-gate'
 import { useAppTexts, withPropTexts } from '../pages/app-texts'
 import { text } from '../pages/messages'
 import { PlanReadsProvider } from '../pages/plan-reads'
+import { ReadData } from '../pages/read-data'
 import { RootRecordScope, valueScopeOf, type LayoutRecord } from '../pages/record-scope'
 import { RenderNode } from '../pages/render-node'
 import { InResource } from '../pages/in-resource'
@@ -188,5 +189,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
       }}
     </FlowFormProvider>
   )
-  return scope ? <RootRecordScope value={scope}>{body}</RootRecordScope> : body
+  // What the calls before it answered, such as a key made once, which it may show as @data.<name>
+  const held = <ReadData answers={answers.data}>{body}</ReadData>
+  return scope ? <RootRecordScope value={scope}>{held}</RootRecordScope> : held
 }

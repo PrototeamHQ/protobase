@@ -1,4 +1,5 @@
-import type { NavModel } from '@protobase/schema'
+import type { ActionModel, NavModel } from '@protobase/schema'
+import { viewActions } from '@protobase/schema/internal'
 import { accountBlockProblems } from './check-account'
 import { structureProblems } from './check-structure'
 import { isLayoutNode, type LayoutNode } from './node'
@@ -17,9 +18,16 @@ export type PageModel = {
   tree: LayoutNode
   /** The reads that draw `tree`, as the build plans them; `/api/meta` sends each caller the plan of their own page. */
   reads?: ReadPlan
+  /** The page's own actions, which its `<Action name>`s place: links and flows on no record, or on the item around them. */
+  actions?: ActionModel[]
 }
 
-export type PageOptions = Pick<PageModel, 'icon' | 'nav' | 'roles'>
+/** The actions a page may have: a link, or a flow of dialogs and API calls that may end by going where a call's answer says. */
+export type PageActions = Pick<typeof viewActions, 'link' | 'flow'>
+
+const pageActions: PageActions = { link: viewActions.link, flow: viewActions.flow }
+
+export type PageOptions = Pick<PageModel, 'icon' | 'nav' | 'roles'> & { actions?: (a: PageActions) => ActionModel[] }
 
 export type PageDefinition = { readonly kind: 'page'; readonly name: string; toModel(): PageModel }
 
@@ -31,11 +39,13 @@ const pageName = /^[a-z][a-zA-Z0-9-]*$/
  */
 export const page = (name: string, tree: LayoutNode, options: PageOptions = {}): PageDefinition => {
   if (!pageName.test(name)) throw new Error(`Page name "${name}" must start with a lowercase letter and hold only letters, digits and dashes`)
-  const problems = [...structureProblems(tree), ...accountBlockProblems(name, tree)]
+  const { actions: declare, ...rest } = options
+  const actions = declare?.(pageActions) ?? []
+  const problems = [...structureProblems(tree, undefined, { pageActions: new Set(actions.map((action) => action.name)) }), ...accountBlockProblems(name, tree)]
   if (problems.length > 0) throw new Error(`Page "${name}" is not a valid layout:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   // A <Trans> title is its key until the server gives each reader the text in their language
   const title = tree.props.title
-  const model: PageModel = { name, title: isLayoutNode(title) ? String(title.props.i18nKey) : String(title), tree, ...options }
+  const model: PageModel = { name, title: isLayoutNode(title) ? String(title.props.i18nKey) : String(title), tree, ...rest, ...(actions.length > 0 && { actions }) }
   return { kind: 'page', name, toModel: () => structuredClone(model) }
 }
 
