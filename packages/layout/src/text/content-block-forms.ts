@@ -39,4 +39,7 @@ const Banner: TextForm = ({ node, children }) => {
   return text.split('\n').map((line) => (line === '' ? '>' : `> ${line}`)).join('\n')
 }
 
-export const contentBlockForms: Record<string, TextForm> = { CodeBlock, CopyButton, Menu, Banner }
+// A menu's divider parts its items on screen; the list in the text needs none
+const MenuDivider: TextForm = () => ''
+
+export const contentBlockForms: Record<string, TextForm> = { CodeBlock, CopyButton, Menu, MenuDivider, Banner }

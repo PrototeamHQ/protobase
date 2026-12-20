@@ -66,3 +66,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Lists without rules](/reference/blocks/#cardrow): A card row drawn as a list can part its lines by space alone, or draw a rule only above the lines a condition picks.
 - [What a form made, and where](/reference/blocks/#form): A page form's screen after can link each record it made with the record it is about, such as each operation and the host it runs on.
 - [Records the server works out](/reference/blocks/#form): A page form that makes a record for each item picked can have an API function work out each record's fields from the item and the answers, in one call.
+- [Menus in groups](/reference/blocks/#menu): A menu's links and actions can be parted into groups by lines, such as chat apps, editors and the menu's own settings.
