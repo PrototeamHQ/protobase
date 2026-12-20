@@ -24,6 +24,7 @@ import { recordPageResources } from './record-page-resources'
 import { text } from './messages'
 import { flowParts, type CallStep, type FlowAnswers } from '../dialogs/flow-steps'
 import { useFlowGo } from '../dialogs/flow-go'
+import { StepUpDeclined, useStepUp, withStepUp } from '../step-up-prompt'
 import { useSwitchOrganization } from '../dialogs/flow-switch'
 
 /** A record's title, quoted, to name it inside a sentence. */
@@ -62,6 +63,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const { go } = useAppAddress()
   const goFlow = useFlowGo()
   const switchOrganization = useSwitchOrganization()
+  // A call with no dialog around it asks the person to confirm it's them over the page, when the server wants it
+  const stepUp = useStepUp()
   const titleOf = useRecordTitle()
   const [running, setRunning] = useState<string>()
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
@@ -96,8 +99,9 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const flowScope = (on: LayoutRecord | undefined, answers: FlowAnswers) => ({ stack: [], ...(on && { root: on.record }), form: answers.form, data: answers.data })
 
   // Posts each call of a flow in turn, its body filled from the record, the dialogs' answers and the named calls' answers
-  // before it; a failure stops it. Resolves to the answers with those of its named calls.
-  const callFlow = async (calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers): Promise<FlowAnswers> => {
+  // before it; a failure stops it. `outside`: no dialog is open around the calls, so one the server refuses for want of a
+  // strong sign-in asks over the page, then is sent again.
+  const callFlow = async (action: ActionModel, calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers, outside = false): Promise<FlowAnswers> => {
     let reached = answers
     for (const step of calls) {
       const scope = flowScope(on, reached)
@@ -105,15 +109,16 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
         await switchOrganization(flowBody({ id: step.switchOrganization }, (path) => scopeValue(scope, path)).id)
         continue
       }
-      const answer = await handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+      const send = () => handlerClient.invoke(step.call, { method: 'POST', body: flowBody(step.body, (path) => scopeValue(scope, path)) })
+      const answer = await (outside ? withStepUp(stepUp, action.label, send) : send())
       if (step.name !== undefined) reached = { ...reached, data: { ...reached.data, [step.name]: answer } }
     }
     return reached
   }
 
   // Runs a flow's calls from `calls` on, then its go step when `last` holds it.
-  const callThenGo = async (action: ActionModel, calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers, last: boolean) => {
-    const reached = await callFlow(calls, on, answers)
+  const callThenGo = async (action: ActionModel, calls: CallStep[], on: LayoutRecord | undefined, answers: FlowAnswers, last: boolean, outside = false) => {
+    const reached = await callFlow(action, calls, on, answers, outside)
     const ending = action.run?.kind === 'flow' && last ? flowParts(action.run.steps).go : undefined
     if (ending) goFlow(ending, (path) => scopeValue(flowScope(on, reached), path))
     return reached
@@ -135,7 +140,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
       if (run.open && model) return { kind: 'record', resource: run.resource, key: recordKey(model, created.record) } satisfies AppAddress
     }
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
-    else if (run?.kind === 'flow') await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true)
+    else if (run?.kind === 'flow') await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true, true)
     else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })
   }
 
@@ -151,6 +156,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
 
   // A failure for want of a mailbox offers to connect one.
   const fail = (action: ActionModel, error: unknown) => {
+    // Someone who closed the step-up chose not to go on; nothing failed
+    if (error instanceof StepUpDeclined) return
     const connect = mailboxAction(error)
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error), ...(connect && { action: connect }) })
   }
@@ -173,7 +180,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (parts.length === 0 || calls.length === 0) return none
     if (blocked(action)) return
     setRunning(action.name)
-    const led = await callFlow(calls, scope, none).then(
+    const led = await callFlow(action, calls, scope, none, true).then(
       (reached) => refresh().then(() => reached),
       (error: unknown) => {
         fail(action, error)

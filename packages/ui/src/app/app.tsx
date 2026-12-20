@@ -53,6 +53,7 @@ import { PluginGate, usePluginsOff } from '../plugins/plugin-gate'
 import { PluginSourceProvider, type PluginSource } from '../plugins/plugin-source'
 import { PluginNotice } from '../plugins/plugin-notice'
 import { RefreshMark } from './refresh-mark'
+import { StepUpPrompt } from './step-up-prompt'
 import { ConnectPopupReturn } from './create/blocks/connect-popup-return'
 import { useLeaveForServerPath } from './server-path-return'
 import { RecordTitles, useRecordTitle } from './titles/record-titles'
@@ -459,7 +460,9 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
                   <RelayProvider>
                     <RecordTitles>
                       <ShellFrames>
-                        <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                        <StepUpPrompt>
+                          <Routes workspace={workspace} sidebarMode={sidebarMode} assistant={assistant} runtime={runtime} />
+                        </StepUpPrompt>
                       </ShellFrames>
                     </RecordTitles>
                   </RelayProvider>
