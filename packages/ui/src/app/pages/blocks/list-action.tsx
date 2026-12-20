@@ -1,4 +1,4 @@
-import { useActionLook } from '../action-look'
+import { runningProps, useActionLook } from '../action-look'
 import { useState } from 'react'
 import { actionFor, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
@@ -84,7 +84,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   const start = () => (asksFirst(action) ? setAsking(true) : void run())
   return (
     <>
-      <Button size={look.size} variant={shownVariant} className={className} loading={runner.running === name} onClick={start}>
+      <Button size={look.size} variant={shownVariant} className={className} {...runningProps(look, runner.running === name)} onClick={start}>
         {shown}
       </Button>
       {asking && (

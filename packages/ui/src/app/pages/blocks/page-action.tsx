@@ -1,4 +1,4 @@
-import { useActionLook } from '../action-look'
+import { runningProps, useActionLook } from '../action-look'
 import { lazy, Suspense } from 'react'
 import type { ButtonVariant } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
@@ -46,7 +46,7 @@ const PageFlow = ({ action, label, variant, logo, logoTint, className }: PageAct
           </button>,
         )
       ) : (
-        <Button size={look.size} variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
+        <Button size={look.size} variant={variant ?? action.variant ?? 'secondary'} className={className} {...runningProps(look, flow.running)} onClick={() => void flow.run()}>
           <ItemLogo src={logo} tint={logoTint} />
           {shown}
         </Button>
