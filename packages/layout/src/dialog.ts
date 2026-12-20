@@ -19,6 +19,8 @@ export type DialogProps = {
    * pressed, such as Approve until each box of a sign-off checklist with `all` is ticked.
    */
   waitsForAnswers?: boolean
+  /** The button that closes a last dialog that only shows something, such as steps to copy: "Close" by default, such as "Done". */
+  close?: string
   children?: LayoutChildren
 }
 
