@@ -16,6 +16,7 @@ import { useFlowForm } from './flow-form'
 import { filledValue, useValueScope } from './form-scope'
 import { functionReadKey, queryText } from './flow-steps'
 import { useFunctionApi } from './function-api'
+import { useReportRead } from '../state/read-states'
 
 // What the server said of a failed read, alone: its problem's detail, or the failure's own words
 const failureMessage = (error: unknown) => (isApiError(error) ? (error.errors[0]?.message ?? error.message) : error instanceof Error ? error.message : text('couldNotLoad'))
@@ -44,6 +45,8 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   // While it reads, what it shows may answer an earlier query, which the form must not send with the inputs. The form
   // hears it before the dialog paints, its answer before it stops reading, so the button never takes an older answer.
   const busy = read.isFetching || read.isPlaceholderData
+  // How it stands, which `@read.<name>` reads on the page
+  useReportRead(name, { loading: read.isPending, refreshing: read.isFetching && !read.isPending, failed: read.isError, value: current })
   useLayoutEffect(() => {
     if (current !== undefined && !read.error) answered?.(name, current)
   }, [answered, name, current, read.error])

@@ -21,6 +21,7 @@ import { RenderNode } from '../pages/render-node'
 import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
 import { failureErrors } from './form-errors'
+import { useDialogOpen } from '../state/page-state'
 import { FlowFormProvider, useFlowForm, withoutSecrets } from './flow-form'
 import { flowParts, flowPath, holdsOn, type CallStep, type FlowAnswers } from './flow-steps'
 
@@ -64,6 +65,8 @@ export const FlowDialog = (props: FlowDialogProps) =>
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
 const AskSurface = ({ anchor, title, description, onClose, actions, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; children: ReactNode }) => {
   const desktop = useIsDesktop()
+  // Open over the page, which `@dialog.open` reads
+  useDialogOpen()
   if (anchor?.element && desktop) return <AnchoredAsk anchor={anchor.element} title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</AnchoredAsk>
   return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions}>{children}</ResponsiveDialog>
 }
@@ -119,6 +122,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           setFailure(undefined)
           if (form.busy || !form.check() || mailbox.blocked) return
           setRunning(true)
+          form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(part.calls, reached, last)
             .then(async (called) => {
@@ -136,6 +140,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             .then(
             ({ called, at }) => {
               if (!open.current) return
+              form.report('sent')
               if (at >= parts.length) return onDone()
               // A secret went to this button's calls alone: the later steps never hold it
               setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
@@ -143,6 +148,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             },
             (error: unknown) => {
               if (!open.current) return
+              form.report('failed')
               // A call that ends the flow in the app's words said so already: the dialog closes on it
               if (error instanceof FlowEnded) return onDone()
               if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))

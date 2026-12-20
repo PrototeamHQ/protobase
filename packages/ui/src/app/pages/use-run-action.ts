@@ -8,6 +8,7 @@ import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
 import { useActionOutcome } from './action-outcome'
+import { useReportRun } from '../state/action-runs'
 import { FlowEnded, useFlowEnding } from '../dialogs/flow-ended'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
@@ -73,8 +74,12 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const stepUp = useStepUp()
   const titleOf = useRecordTitle()
   const [running, setRunningName] = useState<string>()
-  // A run's start and end, which an `ActionGroup` around the button hears too
+  // How its runs go, which `@action.<name>` reads
+  const report = useReportRun()
+  // A run's start and end, which an `ActionGroup` around the button hears too, and the page's `@action.<name>.running`
   const setRunning = (name: string | undefined) => {
+    if (name !== undefined) report.started(name)
+    else if (running !== undefined) report.stopped(running)
     setRunningName(name)
     outcome.busy(name !== undefined)
   }
@@ -168,6 +173,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     if (action.reload) return reloadPage()
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
+    report.ran(action.name, answers?.data)
     if (!outcome.ran({ label: action.label, quiet: action.quiet === true, ...(answers && { answers }) }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     if (made) go(made)
@@ -177,6 +183,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const fail = (action: ActionModel, error: unknown) => {
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
+    report.failed(action.name, error)
     // A flow a failed call ended has said so in the app's words
     if (error instanceof FlowEnded) return
     // An `Action` block that shows its own failure takes it
@@ -234,6 +241,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     }
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
+    report.ran(action.name, reached.data)
     if (!outcome.ran({ label: action.label, quiet: action.quiet === true, answers: reached }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     return reached
