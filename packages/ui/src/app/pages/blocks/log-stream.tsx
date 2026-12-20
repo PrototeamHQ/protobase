@@ -4,6 +4,7 @@ import { wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../../data/api-provider'
 import { cn } from '../../../lib/cn'
 import { Spinner } from '../../../primitives/spinner'
+import { failureMessage } from '../../dialogs/failure-message'
 import { filledValue, useValueScope } from '../../dialogs/form-scope'
 import { ErrorBanner } from '../../error-banner'
 import { text } from '../messages'
@@ -71,10 +72,11 @@ const useFollowEnd = (on: boolean, lines: number) => {
 /**
  * A log an API function serves, followed as it grows: its lines in a code font that wraps, toned as the function
  * says, under its title; the page scrolls as it grows, or with `box` a box of its own capped in height scrolls, following
- * the newest line while the reader stays at its end. `emptyText` while it has no line.
+ * the newest line while the reader stays at its end. `emptyText` while it has no line. A failed read shows in a box
+ * titled after the log, or with `failure: 'line'` as what the server said alone, in red.
  */
 export const LogStreamBlock = ({ node, className }: BlockProps) => {
-  const { function: called, query = {}, every = 2, title, emptyText, box } = propsOf<LogStreamProps>(node)
+  const { function: called, query = {}, every = 2, title, emptyText, box, failure } = propsOf<LogStreamProps>(node)
   const scope = useValueScope()
   const resource = useLayoutRecord()?.model.name ?? ''
   const filled = useMemo(
@@ -93,7 +95,14 @@ export const LogStreamBlock = ({ node, className }: BlockProps) => {
   return (
     <section aria-label={heading} className={cn('flex flex-col gap-2', className)}>
       {heading && <h3 className="text-sm font-medium">{heading}</h3>}
-      {log.error !== undefined && <ErrorBanner title={text('readFailed', { name: heading ?? called })} error={log.error} />}
+      {log.error !== undefined &&
+        (failure === 'line' ? (
+          <p role="alert" className="text-body text-danger-text">
+            {failureMessage(log.error)}
+          </p>
+        ) : (
+          <ErrorBanner title={text('readFailed', { name: heading ?? called })} error={log.error} />
+        ))}
       {log.lines.length > 0 ? (
         <pre
           role="log"
