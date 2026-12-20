@@ -269,7 +269,7 @@ const specs: Record<string, BlockSpec> = {
   Errors: { children: false, props: {} },
   ItemsInput: {
     children: true,
-    props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), items: required('items'), heading: optional('text'), detail: optional('text'), tick: optional('shown'), blocked: optional('text'), blockedText: optional('text'), ticked: optional('boolean'), more: optional('shown') },
+    props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), items: required('items'), heading: optional('text'), detail: optional('text'), tick: optional('shown'), blocked: optional('text'), blockedText: optional('text'), ticked: optional('boolean'), pick: optional('boolean'), more: optional('shown') },
   },
   RecordInput: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), resource: required('text'), multiple: optional('boolean'), defaultValue: optional('recordDefault') } },
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
