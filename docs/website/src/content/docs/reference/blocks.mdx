@@ -522,6 +522,8 @@ A button that copies a value: a field of the record around it, or a text of the 
 | `source` | The field to copy, a [path](/reference/layouts/#paths-and-scopes). |
 | `value` | A text to copy instead, such as `npx protobase link {{slug}}`. One of `source` and `value` is required. |
 | `label` | The button's text, **Copy** by default. |
+| `name` | What a screen reader calls it, longer than what it shows, such as `Copy the message` beside a **Copy** it reads. |
+| `variant` | The button's look: `secondary` (default), `primary`, `danger` or `ghost`. |
 
 ```tsx
 <Row>
