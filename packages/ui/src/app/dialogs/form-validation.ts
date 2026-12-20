@@ -27,7 +27,8 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     const params = { label: rule.label }
     if (rule.matches !== undefined) return String(value ?? '').trim() === rule.matches ? [] : [{ field, code: 'not-typed', params: { ...params, text: rule.matches }, message: text('inputNotTyped', { text: rule.matches }) }]
     if (rule.every && rule.every.some((id) => !ids(value).has(String(id)))) return [{ field, code: 'not-all-ticked', params, message: text('inputNotAllTicked') }]
-    if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: text('inputRequired', params) }] : []
+    // An input that shows no label is named by nothing in its message
+    if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: rule.label === '' ? text('inputRequiredUnnamed') : text('inputRequired', params) }] : []
     if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: text('inputEmail') }]
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]
     if (rule.type === 'date' && !isDateText(String(value))) return [{ field, code: 'invalid-date', params, message: text('inputDate') }]

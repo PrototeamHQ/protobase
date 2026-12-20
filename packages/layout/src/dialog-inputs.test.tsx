@@ -61,4 +61,9 @@ describe('the confirm, checklist and function choice inputs', () => {
     expect(dialogProblems(<Dialog title="x"><Select name="type" label="Kind" choices={[{ id: 'dir', name: 'Dir', note: 'x' }] as never} /></Dialog>)[0]).toContain('"choices" must be')
     expect(formChoices(kinds)).toEqual(kinds)
   })
+
+  it('take false for a label, showing none, as a checklist whose boxes name it', () => {
+    expect(dialogProblems(<Dialog title="x"><Checklist name="boxes" label={false} choices={['Tests pass']} required /></Dialog>)).toEqual([])
+    expect(dialogProblems(<Dialog title="x"><Checklist name="boxes" label={true as never} choices={['Tests pass']} /></Dialog>)[0]).toContain('"label" must be')
+  })
 })
