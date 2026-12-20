@@ -14,6 +14,7 @@ import { enumLabel, type AppAddress, type FieldModel, type FieldViewModel, type 
 import { RelationPicker } from './relation-picker'
 import type { FormValue } from './relation-choices'
 import { SensitiveField } from './sensitive-field'
+import { sensitiveMark } from './session-recording/recording-options'
 import { FileField } from './file-field'
 import { MailSenderSelect } from '../mailbox/mail-sender-select'
 import { fromDraft, isEditable, toFieldDraft } from '../live/field-values'
@@ -59,6 +60,8 @@ export type FieldEditorProps = {
   linkText?: string
   /** How an enum or a boolean is offered instead of its usual control: `segmented`, side by side, a boolean as Yes and No. */
   control?: FieldControl
+  /** A text typed in a plain monospace box, a sensitive one unmasked, never offered to save or check for spelling. */
+  plain?: boolean
   onChange: (value: unknown) => void
 }
 
@@ -76,7 +79,15 @@ const SegmentedEditor = ({ field, hints, value, onChange }: Pick<FieldEditorProp
 // An HTML field's preview shows its source sanitised, as its record page does
 const htmlPreview = (source: string) => <Html source={source} />
 
-const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo, relationPicker, invalid, locked, placeholder, reveal, resource, record, linkText, control, onChange }: FieldEditorProps) => {
+const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo, relationPicker, invalid, locked, placeholder, reveal, resource, record, linkText, control, plain, onChange }: FieldEditorProps) => {
+  if (plain && field.type === 'text' && !locked && !field.readOnly) {
+    // A sensitive value still never goes into a session recording
+    return (
+      <div {...(field.sensitive && sensitiveMark)}>
+        <Input invalid={invalid} className="font-mono" autoComplete="off" spellCheck={false} data-1p-ignore="" placeholder={placeholder} value={String(value ?? '')} onChange={(event) => onChange(event.target.value)} />
+      </div>
+    )
+  }
   if (field.type === 'file') return <FileField field={field} hints={hints} resource={resource ?? ''} record={record} value={value} locked={locked || !resource} invalid={invalid} onChange={onChange} />
   if (field.sensitive) return <SensitiveField field={field} hints={hints} value={value} reveal={reveal} locked={locked || field.readOnly} invalid={invalid} placeholder={placeholder} onChange={onChange} />
   if (field.type === 'relation' && relationPicker && !field.readOnly && !locked) {

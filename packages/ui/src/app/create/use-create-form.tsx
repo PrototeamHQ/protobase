@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Button } from '../../primitives/button'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isApiError, type ProblemError } from '@protobase/client'
 import { createSections, type FieldControl } from '@protobase/layout'
@@ -30,10 +31,30 @@ const isEmptyValue = (value: unknown) => value === undefined || value === null |
 
 const noFields: ReadonlySet<string> = new Set()
 
+const seedAlphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
+
+/** A random text of 16 letters and digits, from the browser's CSPRNG. */
+export const randomSeed = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => seedAlphabet[byte % seedAlphabet.length]).join('')
+
+// A button beside a field that asks the form's defaults for a new value, busy while it asks
+const RegenerateButton = ({ label, onPress }: { label: string; onPress: () => Promise<void> }) => {
+  const asked = useMutation({ mutationFn: onPress })
+  return (
+    <Button type="button" variant="secondary" className="max-sm:min-h-11" loading={asked.isPending} onClick={() => asked.mutate()}>
+      {label}
+    </Button>
+  )
+}
+
 const without = <V,>(source: Record<string, V>, name: string): Record<string, V> => Object.fromEntries(Object.entries(source).filter(([key]) => key !== name))
 
 /** An API function whose answer fills the fields nobody gave, read with `query`, whose `{{@form.<field>}}` slots read the form. */
-export type CreateDefaults = { function: string; query?: Readonly<Record<string, string | number | boolean | null>> }
+export type CreateDefaults = {
+  function: string
+  query?: Readonly<Record<string, string | number | boolean | null>>
+  /** The query parameter that carries a random text made once per visit, as a create page's `defaultsSeed` names it. */
+  seed?: string
+}
 
 export type CreateFormOptions = {
   resource: string
@@ -145,7 +166,11 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
 
   // Read again when a value its query reads changes: what was given or the record's own default, never what it answered
   const draftValues = Object.fromEntries(Object.entries(draft).map(([name, value]) => [name, formValue(value)]))
-  const defaultsQuery = defaults && queryText(Object.fromEntries(Object.entries(defaults.query ?? {}).map(([key, value]) => [key, filledValue({ stack: [], form: draftValues }, value, wholePlaceholder)])))
+  // A random text made once per visit, so what the function makes up from it stays the same as the query changes
+  const [seed] = useState(randomSeed)
+  const defaultsText = (extra: Record<string, string>) =>
+    defaults && queryText({ ...Object.fromEntries(Object.entries(defaults.query ?? {}).map(([key, value]) => [key, filledValue({ stack: [], form: draftValues }, value, wholePlaceholder)])), ...(defaults.seed !== undefined && { [defaults.seed]: seed }), ...extra })
+  const defaultsQuery = defaultsText({})
   const defaultsRead = useQuery({
     queryKey: ['create-defaults', resource, defaults?.function, defaultsQuery],
     queryFn: () => resourceClient.invoke<unknown>(defaults!.function, { query: defaultsQuery! }),
@@ -201,6 +226,15 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     setTouched(true)
     setGiven((known) => new Set([...known].filter((field) => !cleared.includes(field))).add(name))
     setDraft((known) => ({ ...Object.fromEntries(Object.entries(known).filter(([field]) => !cleared.includes(field))), [name]: value }))
+  }
+
+  // A new value the function makes up for one field, with a new seed, which the field then keeps as if it were typed
+  const regenerate = async (name: string) => {
+    const query = defaultsText({ regenerate: name, ...(defaults?.seed !== undefined && { [defaults.seed]: randomSeed() }) })
+    if (!defaults || !query) return
+    const fresh = await resourceClient.invoke<unknown>(defaults.function, { query })
+    const field = model.fields[name]
+    if (field && typeof fresh === 'object' && fresh !== null && Object.hasOwn(fresh, name)) set(name, answerValue(field, (fresh as Record<string, unknown>)[name]))
   }
 
   const fill = (filled: Readonly<Record<string, unknown>>) => {
@@ -272,7 +306,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }
 
   // One field as the form draws it: its label, help, whether it is required, the server's problem with it, and its editor
-  const fieldOf = (name: string, control?: FieldControl, required?: boolean, off?: boolean): CreateFormField | undefined => {
+  const fieldOf = (name: string, control?: FieldControl, required?: boolean, off?: boolean, plain?: boolean): CreateFormField | undefined => {
     const field = model.fields[name]
     if (!field) return
     const value = labelled(name, current[name])
@@ -293,6 +327,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
           value={isChosen(value) ? value.key : (value ?? (field.type === 'boolean' ? false : ''))}
           stored={off ? (field.type === 'boolean' ? false : null) : undefined}
           {...(off && { locked: true })}
+          {...(plain && { plain: true })}
           relationLabel={isChosen(value) ? value.label : undefined}
           placeholder={hasDatabaseDefault(field) ? text('setByDatabase') : numberDefault(field)}
           relationPicker={target ? { target, view: meta.views[target.name], form: (other) => current[other] } : undefined}
@@ -306,11 +341,19 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }
 
   const input = (name: string, shown: FieldShown = {}): ReactNode => {
-    const field = fieldOf(name, shown.control, shown.required, shown.disabled)
+    const field = fieldOf(name, shown.control, shown.required, shown.disabled, shown.plain)
     if (!field) return null
+    const again = shown.regenerate !== undefined && defaults !== undefined && !shown.disabled ? <RegenerateButton label={shown.regenerate} onPress={() => regenerate(name)} /> : null
     return (
       <Field name={field.name} label={shown.label ?? field.label} required={field.required} help={shown.help ?? field.help} error={field.error} wide={field.wide}>
-        {field.editor}
+        {again ? (
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">{field.editor}</div>
+            {again}
+          </div>
+        ) : (
+          field.editor
+        )}
       </Field>
     )
   }

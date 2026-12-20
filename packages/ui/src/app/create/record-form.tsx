@@ -6,7 +6,7 @@ import type { FieldControl } from '@protobase/layout'
 // connected site's answer is `@data.<name>`.
 
 /** What a `FieldInput` may say of its field over the view: its own label and help, and how it offers its values. */
-export type FieldShown = { label?: string; help?: string; control?: FieldControl; required?: boolean; disabled?: boolean }
+export type FieldShown = { label?: string; help?: string; control?: FieldControl; required?: boolean; disabled?: boolean; regenerate?: string; plain?: boolean }
 
 export type RecordForm = {
   /** Each field's value as `@form.<field>` reads it: what the form holds, a chosen record as its key. */

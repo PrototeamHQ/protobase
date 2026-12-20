@@ -24,6 +24,12 @@ export type CreatePageProps = {
   defaults?: string
   defaultsQuery?: Query
   /**
+   * The query parameter of `defaults` that carries a random text the page makes once per visit, so a function that
+   * derives what it makes up from it, such as a password or a name's random end, answers the same however often the
+   * query changes, until the person asks for a new one.
+   */
+  defaultsSeed?: string
+  /**
    * An API function the form posts its fields to instead of creating the record, such as one that sets an app up: its
    * answer is `@data.<answer>` (`answer` by default), which a `Created` part shows, or `go`, an address or an `https:` URL
    * whose slots read it, follows, in a new tab with `newTab`. A `422` answer's `errors` show under the fields they name.
@@ -79,6 +85,13 @@ export type FieldInputProps = {
    * boolean, such as Secure Boot while the firmware rules it out.
    */
   disabled?: string
+  /**
+   * On a create page whose `defaults` make the field up, such as a password, a button of this text beside it that asks
+   * the function for a new one: it is read with `regenerate` set to the field's name, and a new `defaultsSeed`.
+   */
+  regenerate?: Shown
+  /** A text, a sensitive one too, typed in a plain monospace box, shown as it is and never offered to save, such as a password made up for someone. */
+  plain?: boolean
 }
 
 /** A titled part of a form, its `FieldInput`s in `columns` (2, the default, beside each other on a wide screen). */
