@@ -15,7 +15,8 @@ import { text } from '../messages'
 
 /**
  * An Action block: its button, on the record around it, or, directly in a list of records and naming no other resource,
- * on each record of that list. With `failure` or `ran`, it says itself how its button's run went, beside the button.
+ * on each record of that list. With `failure` or `ran`, it says itself how its button's run went, beside the button:
+ * a failure under it, or before it on its left.
  */
 export const ActionBlock = (block: BlockProps) => {
   const { failure, report, ran, ask, keep } = propsOf<ActionProps>(block.node)
@@ -28,7 +29,7 @@ export const ActionBlock = (block: BlockProps) => {
     ...((failure !== undefined || report === true) && {
       failed: (error: unknown) => {
         if (report === true) reportError(error)
-        if (failure !== 'below') return false
+        if (failure !== 'below' && failure !== 'before') return false
         setFailed(error)
         return true
       },
@@ -52,7 +53,12 @@ export const ActionBlock = (block: BlockProps) => {
     ) : (
       <AskAnchorProvider value={keep === undefined ? undefined : { keep }}>{button}</AskAnchorProvider>
     )
-  if (failure !== 'below' && ran === undefined) return shown
+  if (failure !== 'below' && failure !== 'before' && ran === undefined) return shown
+  const said = failed !== undefined && (
+    <span role="alert" className="text-xs text-danger-text">
+      {failed instanceof Error ? failed.message : text('somethingWrong')}
+    </span>
+  )
   return (
     // A new press clears what the last run said, which this run says again
     <span
@@ -63,6 +69,7 @@ export const ActionBlock = (block: BlockProps) => {
       }}
     >
       <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+        {failure === 'before' && said}
         {shown}
         {done !== undefined && (
           <span role="status" className="text-sm text-muted-foreground">
@@ -70,11 +77,7 @@ export const ActionBlock = (block: BlockProps) => {
           </span>
         )}
       </span>
-      {failed !== undefined && (
-        <span role="alert" className="text-xs text-danger-text">
-          {failed instanceof Error ? failed.message : text('somethingWrong')}
-        </span>
-      )}
+      {failure === 'below' && said}
     </span>
   )
 }
