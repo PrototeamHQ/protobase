@@ -28,8 +28,12 @@ export type RowProps = Styled & { children?: LayoutChildren }
 /** Its children one under another, in a column. */
 export type ColumnProps = Styled & { children?: LayoutChildren }
 
-/** What a `Text` is: a paragraph, a piece of a line, plain, strong or emphasised, or a heading of a level. */
-export type TextAs = 'p' | 'span' | 'strong' | 'em' | 'h1' | 'h2' | 'h3' | 'h4'
+/**
+ * What a `Text` is: a paragraph, a piece of a line, plain, strong or emphasised, a heading of a level, or `pre`,
+ * preformatted text that keeps its spaces and line breaks in a code font, such as a failed step's output, with no Copy
+ * as a `CodeBlock` has.
+ */
+export type TextAs = 'p' | 'span' | 'strong' | 'em' | 'h1' | 'h2' | 'h3' | 'h4' | 'pre'
 /**
  * Text, and `Link`s and `Text as="span"`s in it: a paragraph unless `as` says otherwise. `title` is a tooltip shown on
  * hover, `{{path}}` in it filled as in the text.
