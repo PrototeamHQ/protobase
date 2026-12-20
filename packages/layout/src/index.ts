@@ -227,6 +227,7 @@ export { blockProblems, mailOnlyBlocks, mailTreeProblems } from './check-structu
 export { documentDefinition, documentName, isDocumentDefinition, type DocumentDefinition, type DocumentModel } from './document'
 export { defineBlock } from './create-node'
 export { inlineFieldProblems } from './check-inline-fields'
+export { ItemsInput, functionItemsOf, isItemsInput, walkOwnForm, type FunctionItems, type ItemsInputProps } from './items-input'
 export { countedText, isCountedText, type CountedText } from './counted-text'
 export { Answered, Form, formAnswerName, isFormNode, type AnsweredProps, type FormProps } from './page-form'
 export { CreatePage, FieldInput, Section, Steps, Step, FileInput, Connect, CreateCount, Created, createPageOnlyTypes, isCreatePageTree, type CreatePageProps, type FieldInputProps, type FieldControl, type SectionProps, type StepsProps, type StepProps, type FileInputProps, type ConnectProps, type CreateCountProps, type CreatedProps } from './create-page'

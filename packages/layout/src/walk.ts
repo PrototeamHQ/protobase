@@ -46,6 +46,8 @@ const pageFormScope = (node: LayoutNode): FormScope => {
         if (formInputTypes.has(child.type)) inputs.add(child.props.name)
         if (child.type === 'FunctionData' || child.type === 'FunctionCall') data.add(child.props.name)
       }
+      // An item's inputs are its own, not the form's
+      if (!child.custom && child.type === 'ItemsInput') continue
       visit(child)
     }
   }
@@ -87,6 +89,20 @@ export const childScope = (node: LayoutNode, scope: Scope): Scope => {
       const name = text(node.props.name)
       if (!name || scope.form?.data.has(name)) return answered
       return { ...answered, form: { ...scope.form, inputs: scope.form?.inputs ?? new Set(), data: new Set([...(scope.form?.data ?? []), name]) } }
+    }
+    case 'ItemsInput': {
+      // Each item is the record its children read, and its own inputs are what `@form` reads inside it
+      const item = pushed(scope, { repeated: true, item: true, block })
+      const own = new Set<string>()
+      const visit = (at: LayoutNode) => {
+        for (const child of at.children) {
+          if (!isLayoutNode(child) || child.custom) continue
+          if (formInputTypes.has(child.type) && typeof child.props.name === 'string') own.add(child.props.name)
+          if (child.type !== 'ItemsInput') visit(child)
+        }
+      }
+      visit(node)
+      return { ...item, form: { ...scope.form, inputs: new Set([...(scope.form?.inputs ?? []), ...own]), data: scope.form?.data ?? new Set() } }
     }
     case 'FunctionCall':
     case 'FileInput':

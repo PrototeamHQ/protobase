@@ -28,4 +28,4 @@ const Checklist: TextForm = ({ node }) => {
   return blocks([escapeMarkdown(typeof label === 'string' ? label : name), list(boxes)])
 }
 
-export const dialogForms: Record<string, TextForm> = { Dialog, Input: asked, Select: asked, Segmented: asked, TypedConfirm: asked, RecordInput: asked, Checklist, Errors: () => '', FunctionCall: ({ node, children }) => blocks([`**${typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : ''}**`, ...children]) }
+export const dialogForms: Record<string, TextForm> = { Dialog, Input: asked, Select: asked, Segmented: asked, TypedConfirm: asked, RecordInput: asked, ItemsInput: ({ node, children }) => blocks([labelled(typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : '', ''), ...children]), Checklist, Errors: () => '', FunctionCall: ({ node, children }) => blocks([`**${typeof node.props.label === 'string' ? escapeMarkdown(node.props.label) : ''}**`, ...children]) }

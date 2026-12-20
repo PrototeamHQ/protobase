@@ -895,7 +895,12 @@
     "inputNotAllTicked": "Tick every box to go on.",
     "searchChoices": "Search {label}",
     "moreChoices": "More",
-    "outsideForm": "{type} draws only in a dialog or a page's form."
+    "outsideForm": "{type} draws only in a dialog or a page's form.",
+    "itemsShown": "{count, plural, one {# shown} other {# shown}}",
+    "itemsOf": "{count} of {total}",
+    "includeItem": "Include it",
+    "yes": "Yes",
+    "no": "No"
   },
   "app/displays": {
     "table": "Table",

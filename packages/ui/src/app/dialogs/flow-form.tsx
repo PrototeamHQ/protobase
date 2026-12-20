@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { formInputTypes, secretInputNames, walkTree, type LayoutNode } from '@protobase/layout'
+import { formInputTypes, secretInputNames, walkOwnForm, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 import { useRecordForm } from '../create/record-form'
@@ -37,7 +37,7 @@ type FlowForm = {
 // gets it once it draws
 const treeInputs = (tree: LayoutNode) => {
   const inputs = new Map<string, Registered>()
-  walkTree(tree, (node) => {
+  walkOwnForm(tree, (node) => {
     if (node.custom || !formInputTypes.has(node.type)) return
     const { name, label, required, type, defaultValue } = node.props
     const fixed = defaultValue !== undefined && !String(defaultValue).includes('{{')
@@ -51,6 +51,15 @@ export const withoutSecrets = (values: Readonly<Record<string, unknown>>, secret
   secrets.size === 0 ? values : Object.fromEntries(Object.entries(values).filter(([name]) => !secrets.has(name)))
 
 const FlowFormContext = createContext<FlowForm | undefined>(undefined)
+
+/** An item of an `ItemsInput`, whose inputs go by its prefix in the form, `<name>.<index>.`, and are what `@form` reads inside it. */
+const ItemFormContext = createContext<{ prefix: string } | undefined>(undefined)
+
+export const ItemFormProvider = ItemFormContext.Provider
+
+/** The values of one item's inputs, by their own names, from the form's values under its prefix. */
+export const itemValues = (values: Readonly<Record<string, unknown>>, prefix: string) =>
+  Object.fromEntries(Object.entries(values).flatMap(([name, value]) => (name.startsWith(prefix) ? [[name.slice(prefix.length), value]] : [])))
 
 /** The dialog's form around a block, or `undefined` outside a dialog. */
 export const useFlowForm = () => useContext(FlowFormContext)
@@ -138,8 +147,10 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
  * An input of the form while it draws: its value, a way to choose another and its errors. `fallback` is its form value
  * until it is changed, its `defaultValue` filled where it draws.
  */
-export const useFormInput = (name: string, input: Omit<Registered, 'drawn'>) => {
+export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
   const form = useFlowForm()
+  // An item's input goes by its item's prefix in the form, so each item's are its own
+  const name = `${useContext(ItemFormContext)?.prefix ?? ''}${own}`
   if (!form) throw new Error(`The input "${name}" draws only in a dialog`)
   const { register } = form
   const { fallback, label, required, type, matches, every } = input
@@ -162,6 +173,8 @@ export const useFormScope = () => {
   const record = useRecordForm()
   // `@data.<name>` reads the function reads around it too, the shell's or a page's, which the form's own of one name hide
   const around = useReadData()
-  const form = flow ? { values: flow.shown, data: flow.data } : record
+  const item = useContext(ItemFormContext)
+  const shown = useMemo(() => (flow && item ? { ...flow.shown, ...itemValues(flow.values, item.prefix) } : flow?.shown), [flow?.shown, flow?.values, item?.prefix])
+  const form = flow ? { values: shown, data: flow.data } : record
   return useMemo(() => (form || around ? { ...(form?.values && { form: form.values }), data: { ...around, ...form?.data } } : {}), [form?.values, form?.data, around])
 }

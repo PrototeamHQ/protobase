@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { formInputTypes, secretInputNames, walkTree, type LayoutNode } from '@protobase/layout'
+import { formInputTypes, secretInputNames, walkOwnForm, type LayoutNode } from '@protobase/layout'
 import type { ParamChange } from '../pages/page-params'
 
 // A page's form that keeps its answers (`keepAnswers`) holds its inputs' values in the page's address, as text: a
@@ -9,8 +9,9 @@ import type { ParamChange } from '../pages/page-params'
 const keptInputs = (tree: LayoutNode) => {
   const secrets = new Set(secretInputNames(tree))
   const inputs = new Map<string, boolean>()
-  walkTree(tree, (node) => {
-    if (node.custom || !formInputTypes.has(node.type) || typeof node.props.name !== 'string' || secrets.has(node.props.name)) return
+  walkOwnForm(tree, (node) => {
+    // A list of items keeps none: they come from a read, not from the address
+    if (node.custom || !formInputTypes.has(node.type) || node.type === 'ItemsInput' || typeof node.props.name !== 'string' || secrets.has(node.props.name)) return
     inputs.set(node.props.name, node.type === 'Checklist' || (node.type === 'RecordInput' && node.props.multiple === true))
   })
   return inputs
