@@ -46,13 +46,13 @@ export const checkRecordBlocks = (views: readonly ViewModel[], input: PageCheckI
  * is left, and gone when nothing is, as is a tab left with nothing in it; its focus tree pruned the same way. `served`
  * gives a block tree's own actions the caller may use.
  */
-export const withRecordBlocks = (view: ViewModel, access: CallerAccess, served: (actions: readonly ActionModel[]) => ActionModel[] = () => []): ViewModel => {
+export const withRecordBlocks = (view: ViewModel, access: CallerAccess, served: (actions: readonly ActionModel[], resource: string) => ActionModel[] = () => []): ViewModel => {
   const items = <T extends LayoutItemModel>(list: readonly T[]): T[] =>
     list.flatMap((item): T[] => {
       if (item.kind === 'blocks') {
         // Its own actions the caller may use, which the Actions placing them keep
         const { actions: declared, ...block } = item
-        const own = declared ? served(declared) : []
+        const own = declared ? served(declared, view.resource) : []
         const pruned = pruneRecordBlocks(item.tree as LayoutNode, view.resource, access, own.map((action) => action.name))
         return pruned ? [{ ...block, tree: pruned.tree, reads: pruned.reads, ...(own.length > 0 && { actions: own }) } as T] : []
       }
