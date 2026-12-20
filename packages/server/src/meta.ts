@@ -1,7 +1,7 @@
 import { namespaceTexts, readerTexts, textsLanguage, translatedPage, translatedResource, translatedView } from './meta-texts'
 import type { ReaderTexts } from '@protobase/layout'
 import { prunePage, type DialogModel, type PageModel } from '@protobase/layout'
-import { pickView, type BottomBarItemModel, type ReaderValues, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
+import { pickView, type ActionModel, type BottomBarItemModel, type ReaderValues, type ResourceModel, type SignInViewModel, type UserMenuItemModel, type UserMenuModel, type ViewModel } from '@protobase/schema'
 import { bottomBarFor, pickLocale, type Locale } from '@protobase/schema/internal'
 import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
@@ -198,7 +198,13 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
       return pruned ? [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)] : []
     })
-    const withBlocks = views.map((view) => withCardTrees(withNavRow(withRecordBlocks(view, callerAccess), callerAccess), callerAccess))
+    // A block tree's own actions the caller may use, and the dialogs they open on no record
+    const blockActions = (actions: readonly ActionModel[]) => {
+      const served = servedNoRecordActions(actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true)
+      for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
+      return served.actions
+    }
+    const withBlocks = views.map((view) => withCardTrees(withNavRow(withRecordBlocks(view, callerAccess, blockActions), callerAccess), callerAccess))
     const pageNames = new Set(pages.map((page) => page.name))
     // Only someone signed in has an account to show
     const account = deps.account && !session.anonymous ? prunePage(deps.account, session.user.roles, callerAccess) : undefined

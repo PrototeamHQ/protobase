@@ -547,7 +547,17 @@ export const network = page(
 
 After the flow, the page reads everything it shows again, the function read's rows included.
 
-<gap>A page's own action cannot run on a record page's blocks, or show a row's values in its dialog, because actions of record pages' trees and slots of a dialog that read the row are not implemented; a record page's own flows read the record.</gap>
+A record page's [block tree](#record-pages) has actions of its own the same way, `l.blocks(tree, { actions: (a) => [...] })`, for what belongs in one place of the page and not on the record's rail, such as "Cancel plan" beside the plan it cancels, or a Remove on each row of a function read's answer. Its `<Action name>`s place them on the record or on a row; their slots and `when` read the row, then the record, and `@root.<field>` the record alone, such as `body: { app: '{{@root.id}}', name: '{{name}}' }`. They are checked, served and pruned as a page's own are, and the rail shows the view's actions alone.
+
+```ts
+view<typeof apps>('apps').layout(() => [
+  l.blocks(environment, {
+    actions: (a) => [a.flow('remove_variable', { label: 'Remove', steps: [{ call: 'remove-variable', body: { app: '{{@root.id}}', name: '{{name}}' } }] })],
+  }),
+])
+```
+
+<gap>A page's own action cannot show a row's values in its dialog because slots of a dialog that read the row are not implemented.</gap>
 
 ### Links to a record's URL
 

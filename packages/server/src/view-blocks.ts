@@ -1,5 +1,5 @@
 import { isFrameNode, pruneRecordBlocks, recordBlocksFindings, type CallerAccess, type Findings, type LayoutNode, type PageCheckInput } from '@protobase/layout'
-import type { LayoutItemModel, TabItemModel, ViewModel } from '@protobase/schema'
+import type { ActionModel, LayoutItemModel, TabItemModel, ViewModel } from '@protobase/schema'
 import { layoutItems } from '@protobase/schema/internal'
 
 // A record page's block trees (`l.blocks`), its focus tree (`.record({ focus: true, tree })`) and its frame
@@ -13,7 +13,7 @@ export const recordBlocksOf = (views: readonly ViewModel[], input: PageCheckInpu
   for (const view of views) {
     for (const item of layoutItems(view.layout)) {
       if (item.kind !== 'blocks') continue
-      const found = recordBlocksFindings(item.tree as LayoutNode, view.resource, input)
+      const found = recordBlocksFindings(item.tree as LayoutNode, view.resource, input, { own: (item.actions ?? []).map((action) => action.name) })
       problems.push(...found.problems.map((problem) => `View "${view.resource}" blocks: ${problem}`))
       warnings.push(...found.warnings.map((warning) => `View "${view.resource}" blocks: ${warning}`))
     }
@@ -43,14 +43,18 @@ export const checkRecordBlocks = (views: readonly ViewModel[], input: PageCheckI
 
 /**
  * A view's record page as one caller sees it: each block tree pruned to what they may use, with the read plan of what
- * is left, and gone when nothing is, as is a tab left with nothing in it; its focus tree pruned the same way.
+ * is left, and gone when nothing is, as is a tab left with nothing in it; its focus tree pruned the same way. `served`
+ * gives a block tree's own actions the caller may use.
  */
-export const withRecordBlocks = (view: ViewModel, access: CallerAccess): ViewModel => {
+export const withRecordBlocks = (view: ViewModel, access: CallerAccess, served: (actions: readonly ActionModel[]) => ActionModel[] = () => []): ViewModel => {
   const items = <T extends LayoutItemModel>(list: readonly T[]): T[] =>
     list.flatMap((item): T[] => {
       if (item.kind === 'blocks') {
-        const pruned = pruneRecordBlocks(item.tree as LayoutNode, view.resource, access)
-        return pruned ? [{ ...item, tree: pruned.tree, reads: pruned.reads }] : []
+        // Its own actions the caller may use, which the Actions placing them keep
+        const { actions: declared, ...block } = item
+        const own = declared ? served(declared) : []
+        const pruned = pruneRecordBlocks(item.tree as LayoutNode, view.resource, access, own.map((action) => action.name))
+        return pruned ? [{ ...block, tree: pruned.tree, reads: pruned.reads, ...(own.length > 0 && { actions: own }) } as T] : []
       }
       if (item.kind === 'tab') {
         const kept = items<TabItemModel>(item.items)

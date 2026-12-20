@@ -18,11 +18,13 @@ const FlowDialog = lazy(() => import('../../dialogs/flow-dialog').then((module) 
 
 type PageActionProps = { action: ActionModel; label?: string; variant?: ButtonVariant; logo?: string; className?: string }
 
-// The item around the button, such as a row of a function's answer, which the action's slots and `when` read
+// The item around the button, such as a row of a function's answer, which the action's slots and `when` read; on a
+// record page's blocks with no item around it, the record
 const useItem = () => {
   const stack = useScopeStack()
   const top = stack.at(-1)
-  return { stack, item: top && 'item' in top && typeof top.item === 'object' && top.item !== null ? (top.item as Record<string, unknown>) : undefined }
+  if (top && 'item' in top) return { stack, item: typeof top.item === 'object' && top.item !== null ? (top.item as Record<string, unknown>) : undefined }
+  return { stack, item: top && 'record' in top ? top.record : undefined }
 }
 
 const PageFlow = ({ action, label, variant, logo, className }: PageActionProps) => {
