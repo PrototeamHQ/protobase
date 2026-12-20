@@ -379,10 +379,12 @@ export type ActionProps = {
   intro?: string | false
   /** Its dialog's wording of the action's inputs, by input name. */
   inputs?: Record<string, ActionInputWording>
+  /** Holds its dialog's button until every input it shows is answered as its checks want, such as Approve until each box is ticked. */
+  waitsForAnswers?: boolean
 }
-/** How an `Action` block's dialog words one of its action's inputs, over what the action declares. */
+/** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
 export type ActionInputWording = {
-  label?: string
+  label?: string | false
   help?: string
   /** For a checklist, the note it shows when the records hold nothing to tick. */
   empty?: string

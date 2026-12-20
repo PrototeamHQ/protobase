@@ -152,7 +152,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), waitsForAnswers: optional('boolean') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
@@ -407,8 +407,8 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     (value) =>
       isObject(value) &&
       !isLayoutNode(value) &&
-      Object.values(value).every((item) => isObject(item) && !isLayoutNode(item) && Object.entries(item).every(([name, text]) => ['label', 'help', 'empty'].includes(name) && typeof text === 'string')),
-    "wording by input name, such as { checked: { label: 'What you checked', help: '...', empty: 'Nothing to tick.' } }",
+      Object.values(value).every((item) => isObject(item) && !isLayoutNode(item) && Object.entries(item).every(([name, text]) => ['label', 'help', 'empty'].includes(name) && (typeof text === 'string' || (name === 'label' && text === false)))),
+    "wording by input name, such as { checked: { label: 'What you checked', help: '...', empty: 'Nothing to tick.' } }, a label false for none shown",
   ],
   rowButton: [
     (value) => (Array.isArray(value) ? value.length > 0 && value.every(isRowButtonChoice) : isRowButtonChoice(value)),
