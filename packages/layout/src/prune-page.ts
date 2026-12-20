@@ -313,12 +313,12 @@ export const prunePage = (page: PageModel, roles: readonly string[], access: Cal
  * A tree as one caller may see it, as `prunePage` leaves it, inside the page's own record of resource `root` on a
  * record page, with the read plan of what is left; `undefined` when nothing is.
  */
-export const pruneTree = (tree: LayoutNode, access: CallerAccess, root?: string, data?: readonly string[]): { tree: LayoutNode; reads: ReadPlan } | undefined => {
+export const pruneTree = (tree: LayoutNode, access: CallerAccess, root?: string, data?: readonly string[], item = false): { tree: LayoutNode; reads: ReadPlan } | undefined => {
   const params = pageParams(tree)
   const chosen = chosenParams(tree)
-  const scope = treeScope(tree, root, data)
+  const scope = treeScope(tree, root, data, item)
   const kept = mapTree(tree, (node, { scope }) => prune(node, scope, access, params, chosen), { path: label(tree), scope })
   // Planned from what is left, so no read names a resource, field or block the caller cannot use; the page check
   // already reported what keeps the whole page from being planned
-  return kept ? { tree: kept, reads: compileReadPlan(kept, { models: access.models, ...(root !== undefined && { root }), ...(data && { data }) }).plan } : undefined
+  return kept ? { tree: kept, reads: compileReadPlan(kept, { models: access.models, ...(root !== undefined && { root }), ...(data && { data }), ...(item && { item }) }).plan } : undefined
 }

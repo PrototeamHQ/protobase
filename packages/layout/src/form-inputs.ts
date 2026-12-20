@@ -221,8 +221,9 @@ export const createFormNames = (tree: LayoutNode) => {
  * page the names its inputs and function reads go by. `data` names reads around the tree, such as the shell's, which
  * `@data.<name>` reads too.
  */
-export const treeScope = (tree: LayoutNode, root?: string, data: readonly string[] = []): Scope => {
-  const scope: Scope = { stack: [], ...(root !== undefined && { root }) }
+export const treeScope = (tree: LayoutNode, root?: string, data: readonly string[] = [], item = false): Scope => {
+  // A dialog a page's action opens on a row of a function read's answer sits in that row, which no model describes
+  const scope: Scope = { stack: item ? [{ repeated: false, item: true, block: 'the row its action sits in' }] : [], ...(root !== undefined && { root }) }
   const own = tree.custom || (tree.type !== 'Dialog' && tree.type !== 'CreatePage') ? undefined : tree.type === 'Dialog' ? formNames(tree) : createFormNames(tree)
   if (!own && data.length === 0) return scope
   const counts: readonly string[] = tree.type === 'CreatePage' && !tree.custom ? createFormNames(tree).counts : []

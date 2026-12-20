@@ -16,7 +16,7 @@ export const checkBlockActions = (views: readonly ViewModel[], input: NoRecordCh
       if (item.kind !== 'blocks' || !item.actions) continue
       const at = `View "${view.resource}" blocks`
       for (const action of item.actions) problems.push(...noRecordActionProblems(action, input, new Set(), blockKind).map((problem) => `${at}: action "${action.name}": ${problem}`))
-      problems.push(...noRecordDialogFindings(item.actions, input, `${at}' actions`).problems)
+      problems.push(...noRecordDialogFindings(item.actions, input, `${at}' actions`, true).problems)
     }
   }
   if (problems.length > 0) throw new Error(`The record pages' block actions do not match the app:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)

@@ -44,7 +44,7 @@ export const checkPageActions = (pages: readonly PageModel[], input: NoRecordChe
     const at = `Page "${page.name}"`
     for (const action of actions) problems.push(...noRecordActionProblems(action, input, new Set(), pageKind).map((problem) => `${at}: action "${action.name}": ${problem}`))
     problems.push(...placementProblems(page, new Map(actions.map((action) => [action.name, action]))).map((problem) => `${at}: ${problem}`))
-    problems.push(...noRecordDialogFindings(actions, input, `${at}'s actions`).problems)
+    problems.push(...noRecordDialogFindings(actions, input, `${at}'s actions`, true).problems)
   }
   if (problems.length > 0) throw new Error(`The pages' own actions do not match the app:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
 }
