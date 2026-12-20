@@ -439,12 +439,13 @@ A label over a value of the record, formatted as on the record page: statuses as
 
 ### Progress
 
-A bar for `value` out of `max`, with both numbers. It turns amber from 90%.
+A bar for `value` out of `max`, with both numbers. It turns amber from 90%, and red while its `failed` holds.
 
 | Prop | |
 | --- | --- |
 | `value` | A number, or the name of a field of the record. Required. |
 | `max` | A number or a field; default 100. |
+| `failed` | A [condition](/reference/state/), such as `state = 'failed'`: while it holds the bar is red, as a move that stopped where it failed. |
 | `label`, `span` | |
 
 ```tsx
