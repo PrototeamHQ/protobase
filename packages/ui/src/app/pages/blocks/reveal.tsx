@@ -2,7 +2,10 @@ import { useMutation } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import { useReportReveal } from '../../state/page-state'
-import { revealedName, type RevealProps } from '@protobase/layout'
+import { revealedName, scopeValue, type RevealProps } from '@protobase/layout'
+import { fillText, valueText } from '@protobase/schema/internal'
+import { useValueScope } from '../../dialogs/form-scope'
+import { useRefreshPage } from '../use-layout-data'
 import { CopyField } from '../../../account/copy-field'
 import { useResourceClient } from '../../../data/api-provider'
 import { cn } from '../../../lib/cn'
@@ -24,7 +27,7 @@ const mask = '••••••••••'
  * then asks again. It shows with Copy and Hide, held only while it shows: Hide, or leaving the page, drops it, and the
  * next press asks the server again.
  */
-export const RevealBlock = ({ node, className }: BlockProps) => {
+export const RevealBlock = ({ node, children, className }: BlockProps) => {
   const props = propsOf<RevealProps>(node)
   const record = useLayoutRecord()
   const { views } = useAdminMeta()
@@ -36,13 +39,24 @@ export const RevealBlock = ({ node, className }: BlockProps) => {
   const [shown, setShown] = useState<string>()
   // Whether it shows the secret, which `@reveal.<name>.shown` reads on the page
   useReportReveal(name, shown !== undefined)
-  const reveal = useMutation({ mutationFn: () => client.reveal(record!.model.name, record!.key, name), onSuccess: (value) => setShown(value === null || value === undefined ? '' : String(value)) })
+  // The page reads again once it showed, so a line of when it was last revealed reads this reveal
+  const refreshPage = useRefreshPage()
+  const reveal = useMutation({
+    mutationFn: () => client.reveal(record!.model.name, record!.key, name),
+    onSuccess: (value) => {
+      setShown(value === null || value === undefined ? '' : String(value))
+      void refreshPage()
+    },
+  })
+  const scope = useValueScope()
+  const hidden = props.masked === undefined ? mask : fillText(props.masked, (path) => valueText(scopeValue(scope, path)))
   if (!record) return null
   const minutes = strongSignInMinutes(reveal.error)
   if (shown !== undefined)
     return (
       <div className={cn('flex flex-col items-start gap-2 sm:flex-row sm:items-center', className)}>
         <CopyField value={shown} copyLabel={appText('copy', { label: named })} />
+        {children}
         <Button size="sm" variant="ghost" onClick={() => (setShown(undefined), reveal.reset())}>
           <EyeOff className="size-3.5" aria-hidden />
           {appText('hide', { label: named })}
@@ -52,7 +66,7 @@ export const RevealBlock = ({ node, className }: BlockProps) => {
   return (
     <div className={cn('flex flex-col items-start gap-2', className)}>
       <div className="flex flex-wrap items-center gap-2">
-        <span aria-hidden className="font-mono text-xs text-muted-foreground">{mask}</span>
+        {hidden !== '' && <span aria-hidden className="font-mono text-xs text-muted-foreground">{hidden}</span>}
         <Button size="sm" loading={reveal.isPending} onClick={() => reveal.mutate()}>
           {!reveal.isPending && <Eye className="size-3.5" aria-hidden />}
           {props.label === undefined ? appText('show', { label: named }) : label}
