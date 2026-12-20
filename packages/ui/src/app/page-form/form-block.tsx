@@ -27,6 +27,7 @@ import { useRouter } from '../router'
 import { StashProvider, takeStashedAnswers } from './stashed-answers'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
+import { useSetOpen } from '../state/page-state'
 import { useRefreshPage, useRefreshResource } from '../pages/use-layout-data'
 import { ErrorBanner } from '../error-banner'
 import { text as createText } from '../create/messages'
@@ -54,7 +55,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure, leaveOut, density } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density } = propsOf<FormProps>(node)
   const compact = density === 'compact'
   // The ActionGroup around it, whose one line a form with failure group says its refusals in
   const group = useActionGroup()
@@ -77,6 +78,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   const goTo = useFlowGo()
   const refresh = useRefreshResource()
   const refreshPage = useRefreshPage()
+  const setOpen = useSetOpen()
   // How many times a form that stays for the next entry was sent: each starts it afresh
   const [round, setRound] = useState(0)
   const formId = useId()
@@ -220,6 +222,13 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           await afterCall(done, [...kept.files.values()])
         }
         const finish = (done: Done) => {
+          // A form an Open showed goes back to it once sent, and the page reads again, so what it changed shows there, such as
+          // the address under "Change address"
+          if (closes !== undefined) {
+            setOpen(closes, false)
+            void refreshPage()
+            return
+          }
           // One that stays for the next entry starts afresh, and the page reads again, so what it made shows at once
           if (again === true) {
             void refreshPage()

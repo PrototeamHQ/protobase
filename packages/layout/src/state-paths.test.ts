@@ -8,6 +8,8 @@ import { FunctionData } from './form-inputs'
 import { page, type PageActions } from './page'
 import { Text } from './elements'
 import { isStatePath, statePathProblem } from './state-paths'
+import { Close, Open } from './open-blocks'
+import { Form } from './page-form'
 
 const input = { models, actions: () => new Set<string>(), functions: new Set<string>() }
 
@@ -48,6 +50,22 @@ describe('state paths', () => {
     const tree = Page({ title: 'Promote', children: [Action({ name: 'merge' }), FunctionData({ name: 'devices', function: 'devices' }), Text({ children: '{{@read.devices.loading}} {{@read.device.loading}} {{@action.mege.ran}}' })] })
     expect(() => page('promote', tree, actions)).toThrow(/"@read.device": no <FunctionData name="device"> on the page reads it[\s\S]*"@action.mege": no <Action name="mege"> on the page runs it/)
     expect(() => page('promote', Page({ title: 'Promote', children: [Action({ name: 'merge' }), Text({ children: '{{@action.merge.running}}' })] }), actions)).not.toThrow()
+  })
+
+  it('reads whether an Open is open, and refuses one the page does not have', () => {
+    expect(isStatePath('@open.address')).toBe(true)
+    expect(statePathProblem('open', ['address', 'shown'], '@open.address.shown')).toContain('@open takes an Open')
+    const changing = (closes: string) =>
+      Page({
+        title: 'App',
+        children: [
+          Show({ when: 'NOT @open.address', children: Open({ name: 'address', label: 'Change address' }) }),
+          Show({ when: '@open.address', children: Form({ submit: 'Save', call: 'set-address', closes, children: Input({ name: 'label', label: 'Address' }), beside: Close({ name: 'address', label: 'Cancel' }) }) }),
+        ],
+      })
+    expect(() => page('app', changing('address'))).not.toThrow()
+    expect(() => page('app', changing('adress'))).toThrow('"@open.adress": no <Open name="adress"> on the page opens it')
+    expect(() => page('app', Page({ title: 'App', children: Show({ when: '@open.nothing', children: Text({ children: 'x' }) }) }))).toThrow('no <Open name="nothing">')
   })
 
   it('refuses an input named as the form’s own state', () => {

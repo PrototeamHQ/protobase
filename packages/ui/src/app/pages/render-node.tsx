@@ -94,6 +94,7 @@ import { FieldInputBlock } from '../create/blocks/field-input-block'
 import { EditFieldBlock } from './blocks/edit-field'
 import { FileInputBlock } from '../create/blocks/file-input-block'
 import { CreateCountBlock } from '../create/blocks/create-count-block'
+import { CloseBlock, OpenBlock } from './blocks/open-blocks'
 import { AnswerAgainBlock, AnsweredBlock, FormBlock } from '../page-form/form-block'
 import { ChoiceButtonBlock } from '../dialogs/choice-button-block'
 import { FunctionCallBlock } from '../dialogs/function-call-block'
@@ -131,6 +132,8 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Refresh: RefreshBlock,
   LogStream: LogStreamBlock,
   Reveal: RevealBlock,
+  Open: OpenBlock,
+  Close: CloseBlock,
   StepUp: StepUpBlock,
   Table: TableBlock,
   CardRow: CardRowBlock,

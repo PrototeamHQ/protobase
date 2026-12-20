@@ -85,6 +85,7 @@ The server checks every `@` name as it starts, against the app's own inputs, act
 | `@action.<name>.ran` | It succeeded since the page opened. |
 | `@action.<name>.answer.<call>` | What a named call of its flow answered last, such as `@action.merge.answer.merge.number`. |
 | `@reveal.<name>.shown` | The page's `Reveal` of the field or reveal `<name>` shows its secret. |
+| `@open.<name>` | The page's `Open name="<name>"` was pressed and no `Close` of that name since, nor a `Form` that `closes` it was sent. |
 | `@dialog.open` | A dialog is open over the page. |
 | `@theme.dark` | The app is drawn dark. |
 
