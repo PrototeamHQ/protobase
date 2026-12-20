@@ -32,7 +32,12 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const outcome = useActionOutcome()
   const refreshPage = useRefreshPage()
   const stepUp = useStepUp()
-  const [running, setRunning] = useState(false)
+  const [running, setRunningState] = useState(false)
+  // A run's start and end, which an `ActionGroup` around the button hears too
+  const setRunning = (on: boolean) => {
+    setRunningState(on)
+    outcome.busy(on)
+  }
   // What the calls before the first dialog answered, once that dialog is open
   const [opened, setOpened] = useState<FlowAnswers>()
   if (action.run?.kind !== 'flow') throw new Error(`The shell action "${action.name}" is no flow`)
@@ -63,7 +68,7 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
     if (lastCalls.length > 0 || lead.length > 0) void refreshPage()
     if (go) return goFlow(go, (path) => scopeValue({ ...around, form: answers.form, data: answers.data }, path))
     // An `Action` block that says itself it ran takes the news
-    if (lastCalls.length > 0 && !outcome.ran()) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (lastCalls.length > 0 && !outcome.ran(action.label) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
   }
 
   // Someone who closed the step-up chose not to go on; nothing failed

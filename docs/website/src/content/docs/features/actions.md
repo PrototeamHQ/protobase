@@ -53,3 +53,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Inputs that shape what is typed](/reference/dialogs/#inputs): A dialog's or a page form's input can turn what is typed into small letters as it is typed, take a pattern it must match, and refuse an answer left as it started.
 - [Quiet flows with busy words](/reference/dialogs/#flows): A flow can end without the done toast, and its dialog's button can say what it does while its calls run, such as Saving….
 - [Flows that write the address](/reference/dialogs/#flows): A flow can end by going to an address in place of the page, such as the page's own address with what a call answered, so a reload keeps following it.
+- [Actions as one part](/reference/blocks/#actiongroup): A page's actions can share one line for what they answer, above or below them, and hold each other while one runs, or from the first answer on.

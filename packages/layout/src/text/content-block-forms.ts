@@ -42,4 +42,7 @@ const Banner: TextForm = ({ node, children }) => {
 // A menu's divider parts its items on screen; the list in the text needs none
 const MenuDivider: TextForm = () => ''
 
-export const contentBlockForms: Record<string, TextForm> = { CodeBlock, CopyButton, Menu, MenuDivider, Banner }
+// A group of actions reads as what it holds
+const ActionGroup: TextForm = ({ children }) => blocks(children)
+
+export const contentBlockForms: Record<string, TextForm> = { CodeBlock, CopyButton, Menu, MenuDivider, Banner, ActionGroup }
