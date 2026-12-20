@@ -62,3 +62,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Users block](/reference/blocks/#users): User management on any page: find users, set roles, block them and invite by email.
 - [Lists without rules](/reference/blocks/#cardrow): A card row drawn as a list can part its lines by space alone, or draw a rule only above the lines a condition picks.
 - [What a form made, and where](/reference/blocks/#form): A page form's screen after can link each record it made with the record it is about, such as each operation and the host it runs on.
+- [Records the server works out](/reference/blocks/#form): A page form that makes a record for each item picked can have an API function work out each record's fields from the item and the answers, in one call.

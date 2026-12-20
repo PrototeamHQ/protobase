@@ -62,6 +62,13 @@ export type FormProps = {
    * when it was hidden, such as an NFS server typed before a local directory was picked.
    */
   clearHidden?: boolean
+  /**
+   * With `create` and `each`, an API function that works out the records' fields in place of `body`, for what slots
+   * cannot say, such as a list of a record's NICs or notes added on a condition: it is posted `{ items, answers }`, the
+   * items of `each` and the form's answers but a secret input's, once, and answers `{ bodies }`, one record's fields for
+   * each item, in their order.
+   */
+  bodiesFrom?: string
   children?: LayoutChildren
 }
 
