@@ -52,14 +52,16 @@ export const booleanFieldText = (value: boolean, props: Pick<BooleanFieldProps, 
 const safeSchemes = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
 /**
- * The address `UrlField` links to: one with an `http:`, `https:`, `mailto:` or `tel:` scheme, or a path on the app's
- * own origin; `undefined` for any other, which then shows as text.
+ * The address `UrlField` and a `Link`'s `href` link to: one with an `http:`, `https:`, `mailto:` or `tel:` scheme, one
+ * of the app's declared `schemes` (`cursor`), or a path on the app's own origin; `undefined` for any other, which then
+ * shows as text.
  */
-export const safeFieldUrl = (value: string): string | undefined => {
+export const safeFieldUrl = (value: string, schemes: readonly string[] = []): string | undefined => {
   // Browsers drop leading control characters and spaces, and tabs and newlines anywhere, before reading the scheme
   // eslint-disable-next-line no-control-regex
   const read = value.replace(/^[\u0000- ]+/, '').replace(/[\t\n\r]/g, '')
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(read)?.[1]
   if (scheme === undefined) return read.startsWith('/') || !read.includes(':') ? value : undefined
-  return safeSchemes.has(`${scheme.toLowerCase()}:`) ? value : undefined
+  const lower = scheme.toLowerCase()
+  return safeSchemes.has(`${lower}:`) || schemes.includes(lower) ? value : undefined
 }

@@ -52,6 +52,7 @@ import { expandConfigTrees } from './named-trees'
 import { checkAppShell } from './shell/check-app-shell'
 import { checkPageActions } from './no-record-actions/page-actions'
 import { checkSessionFacts } from './shell/check-session-facts'
+import { checkLinkHrefs } from './link-hrefs'
 import { joinShells, shellTrees } from './shell/join-shells'
 import { statusSignIn } from './shell/status-sign-in'
 import { checkedFacts, type SessionFact } from './shell/session-facts'
@@ -445,6 +446,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkNavRows(viewModels, pageCheck)
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, pageCheck)
   for (const warning of checkAppShell(shellModel, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions: new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : []))) })) console.warn(warning)
+  checkLinkHrefs([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], { routes: new Set([...pageModels.map((entry) => entry.name), ...Object.keys(resourceModels)]), schemes: options.linkSchemes ?? [] })
   checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
   checkCardTrees(viewModels, pageCheck)
   checkListPages(viewModels)
@@ -533,6 +535,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(assistant && { assistant: assistant.kind === 'external' ? assistant.url : `${systemPath}/assistant` }),
     ...(runtime && { runtime }),
     ...(errorReporting && { errorReporting }),
+    ...(options.linkSchemes && { linkSchemes: options.linkSchemes }),
     ...(auth?.analytics && { analytics: auth.analytics }),
     ...(maps && { maps }),
     ...(notifications && notifications.ui !== false && { bell: true }),
