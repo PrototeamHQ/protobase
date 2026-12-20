@@ -1362,6 +1362,12 @@ export type BlocksSectionModel = {
   reads?: unknown
   /** Whether it shows on the form, the read view or both. */
   when?: ShowWhen
+  /**
+   * The tree's own actions, links and flows, which its `<Action name>`s place on the record, or on a row of a function
+   * read's answer in it, and which the record's rail does not show: as a composed page's own, they run on no record of
+   * a view, their slots and `when` reading the row or the record, and open their dialogs on no record.
+   */
+  actions?: ActionModel[]
 }
 
 /**
