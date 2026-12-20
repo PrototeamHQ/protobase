@@ -151,6 +151,14 @@ export type CreatedProps = {
 export const CreatePage = defineBlock<CreatePageProps & Styled>('CreatePage', false)
 export const CreateCount = defineBlock<CreateCountProps & Styled>('CreateCount', false)
 export const Created = defineBlock<CreatedProps & Styled>('Created', false)
+/**
+ * One field of the record around it, edited in place and saved at once with that record's ETag, by its field type's
+ * editor, with the view's label or `label`, and with `control: 'segmented'` an enum's or a boolean's values side by side:
+ * the verdict of the file a `ShownFile` shows, or of each row of a `RecordRepeater`. It follows the field's change rules
+ * (`.onChange([...])`), and shows the value alone to a caller who may not change the record.
+ */
+export type EditFieldProps = { source: string; label?: Shown; control?: FieldControl }
+export const EditField = defineBlock<EditFieldProps & Styled>('EditField', false)
 export const FieldInput = defineBlock<FieldInputProps & Styled>('FieldInput', false)
 export const Section = defineBlock<SectionProps & Styled>('Section', false)
 export const Steps = defineBlock<StepsProps & Styled>('Steps', false)
