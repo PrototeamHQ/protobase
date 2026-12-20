@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Fragment, useEffect, useMemo, type ReactElement } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { isApiError } from '@protobase/client'
 import { defaultRecordPage, type LayoutNode } from '@protobase/layout'
 import { type LayoutItemModel, type ResourceModel, type ViewModel } from '@protobase/schema'
@@ -155,6 +155,8 @@ type LoadedRecordProps = {
 // The record page's state, and the parts of the page its blocks place: what `LoadedRecord` holds for its tree
 const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordProps): RecordPageValue => {
   const meta = useAdminMeta()
+  // What the sites its blocks connect answered, by name, for as long as the page is open
+  const [answers, setAnswers] = useState<Readonly<Record<string, unknown>>>({})
   const { address, go } = useAppAddress()
   const view = meta.views[model.name]
   const title = useRecordTitle()(model, view, stored.record, recordKey)
@@ -344,17 +346,18 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   }
 
   // The record's form, which a `FieldInput` in the page's blocks draws a field of: its value, and its editor while the
-  // record is edited. A file's and a site's answers fill only a create page's form, which alone takes those inputs.
+  // record is edited. A connected site's answer is `@data.<name>` for the blocks; a file's and a site's answers fill
+  // only a create page's form, which alone takes a FileInput.
   const notOnRecordPage = () => {
-    throw new Error('A record page takes no FileInput or Connect: only a create page does')
+    throw new Error('A record page takes no FileInput, and a site it connects fills no field: only a create page does')
   }
   const recordForm: RecordForm = {
     // The record with what is typed into it: the relations chosen, and each field the form edits as the value it stands for
     values: { ...drafted, ...Object.fromEntries(Object.values(model.fields).flatMap((field) => (isEditable(field, hint(field.name)) ? [[field.name, fromDraft(field, editor.value(field.name))]] : []))) },
-    data: {},
+    data: answers,
     refused: new Set(Object.keys(editor.errors)),
     input: fieldView,
-    answered: notOnRecordPage,
+    answered: (name, answer) => setAnswers((current) => ({ ...current, [name]: answer })),
     fill: notOnRecordPage,
   }
 

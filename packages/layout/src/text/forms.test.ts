@@ -24,8 +24,8 @@ import { IncomingRecords, RecordActions, RecordColumns, RecordMain, RecordNotice
 import { SelectInput } from '../page-params'
 import { Dialog } from '../dialog'
 import * as create from '../create-page'
-import { Checklist, Errors, FunctionCall, FunctionData, Input, Segmented, Select, TypedConfirm } from '../form-inputs'
 import { ItemsInput } from '../items-input'
+import { Checklist, Errors, FunctionCall, FunctionData, Input, RecordInput, Segmented, Select, TypedConfirm } from '../form-inputs'
 import * as fields from '../inline-fields'
 import type { LayoutNode } from '../node'
 import { Trans } from '../translations'
@@ -166,6 +166,7 @@ const samples: Record<string, LayoutNode> = {
   FunctionCall: FunctionCall({ name: 'session', function: 'connect', label: 'Connect', body: { password: '{{@form.password}}' }, children: text }),
   Checklist: Checklist({ name: 'checked', label: 'Confirm each', choices: ['Tests pass', 'Docs updated'], defaultValue: ['Tests pass'] }),
   ItemsInput: ItemsInput({ name: 'vms', label: 'VMs', items: '{{vms}}', children: Input({ name: 'name', label: 'Name' }) }),
+  RecordInput: RecordInput({ name: 'host_ids', label: 'Hosts', resource: 'tasks', multiple: true }),
   Reveal: Reveal({ field: 'secret', label: 'Reveal the key' }),
   StepUp: StepUp({ minutes: 10, children: text }),
 }

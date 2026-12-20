@@ -29,13 +29,15 @@ const setKey = dialog(
   }),
 ).toModel().tree
 const saved = dialog('key_saved', Dialog({ title: 'Key saved', children: [Text({ children: 'Saved for {{name}}.' })] })).toModel().tree
+const setEnv = dialog('set_env', Dialog({ title: 'Set the variables', children: [Input({ name: 'env', type: 'secret-multiline', label: 'Variables', required: true })] })).toModel().tree
 const planned = (name: string, tree: DialogModel['tree']): DialogModel => ({ name, resource: 'projects', tree, reads: compileReadPlan(tree, { models: { projects: model }, root: 'projects' }).plan })
-const dialogs = [planned('set_key', setKey), planned('key_saved', saved)]
+const dialogs = [planned('set_key', setKey), planned('key_saved', saved), planned('set_env', setEnv)]
 
 const projectsView = view<typeof projects>('projects')
   .names({ singular: 'Project', plural: 'Projects' })
   .title((r) => r.name)
   .actions((a) => [
+    a.flow('set_env', { label: 'Set the variables', steps: [{ dialog: 'set_env' }, { call: 'set-env', body: { id: '{{id}}', env: '{{@form.env}}' } }] }),
     a.flow('set_key', {
       label: 'Set a key',
       steps: [{ dialog: 'set_key' }, { call: 'set-key', body: { id: '{{id}}', name: '{{@form.key_name}}', value: '{{@form.value}}' } }, { dialog: 'key_saved' }, { call: 'key-noted', body: { name: '{{@form.key_name}}', value: '{{@form.value}}' } }],
@@ -96,5 +98,24 @@ export const Checks: StoryObj = {
     await userEvent.click(next.getByRole('button', { name: 'Set a key' }))
     await waitFor(() => expect(posts['key-noted']).toMatchObject({ name: 'API_KEY' }))
     expect(JSON.stringify(posts['key-noted'])).not.toContain('sk-12345678')
+  },
+}
+
+/** A secret of several lines, such as a `.env` file's: masked line by line, sent with its line breaks to its call alone. */
+export const EnvChecks: StoryObj = {
+  render: () => <ProjectPage />,
+  name: 'A secret of several lines is masked and sent whole to its call (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Set the variables' }))
+    const form = within(await within(document.body).findByRole('dialog', { name: 'Set the variables' }))
+    const box = form.getByRole('textbox', { name: 'Variables' })
+    expect(box.tagName).toBe('TEXTAREA')
+    expect(box).toHaveAttribute('autocomplete', 'off')
+    expect(box).toHaveAttribute('data-1p-ignore')
+    expect(getComputedStyle(box).getPropertyValue('-webkit-text-security')).toBe('disc')
+    await userEvent.type(box, 'API_KEY=abc{Enter}REGION=eu')
+    await userEvent.click(form.getByRole('button', { name: 'Set the variables' }))
+    await waitFor(() => expect(posts['set-env']).toEqual({ id: 4, env: 'API_KEY=abc\nREGION=eu' }))
   },
 }
