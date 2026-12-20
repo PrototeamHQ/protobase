@@ -6,10 +6,10 @@ import { PageActionButton } from './page-action'
 import { usePageAction } from '../page-actions'
 import { useMemo, useRef, useState } from 'react'
 import { ActionLookProvider } from '../action-look'
-import { scopeValue, type ActionProps } from '@protobase/layout'
+import { ranLine, scopeValue, type ActionProps } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { reportError } from '../../error-reporting'
-import { ActionOutcomeProvider, useActionGroup } from '../action-outcome'
+import { ActionOutcomeProvider, useActionGroup, type ActionRan } from '../action-outcome'
 import { AskAnchorProvider } from '../ask-anchor'
 import { useValueScope } from '../../dialogs/form-scope'
 import { text } from '../messages'
@@ -42,8 +42,10 @@ export const ActionBlock = (block: BlockProps) => {
       },
     }),
     ...(ran !== undefined && {
-      ran: () => {
-        setDone(fillText(ran, (path) => valueText(scopeValue(values, path))))
+      // Its slots read the record around it and what the flow's calls answered
+      ran: ({ answers }: ActionRan) => {
+        const line = ranLine(ran, (path) => scopeValue(answers ? { ...values, form: answers.form, data: answers.data } : values, path))
+        setDone(line)
         return true
       },
     }),

@@ -138,35 +138,37 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     return reached
   }
 
-  // Runs the action on `on`, without telling the user how it went; resolves to the record a create action made, when it opens it.
-  const execute = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>): Promise<AppAddress | undefined> => {
+  // Runs the action on `on`, without telling the user how it went; resolves to the record a create action made, when it
+  // opens it, and to what a flow's named calls answered.
+  const execute = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>): Promise<{ made?: AppAddress; answers?: FlowAnswers }> => {
     const { run } = action
     if (run?.kind === 'link') {
       if ('to' in run) go(fillAddress(run.to, on?.record))
       else openLink(linkTarget(run.href, on?.record))
-      return
+      return {}
     }
     if (run?.kind === 'update') await client.updateFrom(resource, on!.key, action.name, values ?? {}, on!.etag ?? '*')
     else if (run?.kind === 'delete') await client.remove(resource, on!.key, { etag: on!.etag })
     else if (run?.kind === 'create') {
       const created = await client.createFrom(resource, on!.key, action.name, values)
       const model = resources[run.resource]
-      if (run.open && model) return { kind: 'record', resource: run.resource, key: recordKey(model, created.record) } satisfies AppAddress
+      if (run.open && model) return { made: { kind: 'record', resource: run.resource, key: recordKey(model, created.record) } }
     }
     else if (run?.kind === 'ai') await client.generate(resource, on!.key, action.name)
-    else if (run?.kind === 'flow') await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true, true)
+    else if (run?.kind === 'flow') return { answers: await callThenGo(action, flowParts(run.steps).lead, on, { form: {}, data: {} }, true, true) }
     else await handlers![action.name]!({ resource, record: on?.record, recordKey: on?.key, etag: on?.etag, client: handlerClient, navigate: go, ...(values && { values }) })
+    return {}
   }
 
   // A create action that opens what it made goes there once the toast says it is done.
   const perform = async (action: ActionModel, on: LayoutRecord | undefined, values?: Record<string, unknown>) => {
-    const made = await execute(action, on, values)
+    const { made, answers } = await execute(action, on, values)
     if (action.run?.kind === 'link') return
     // A flow that ends by loading the page in full has nothing left to read again nor to say
     if (action.reload) return reloadPage()
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
-    if (!outcome.ran({ label: action.label, quiet: action.quiet === true }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (!outcome.ran({ label: action.label, quiet: action.quiet === true, ...(answers && { answers }) }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     if (made) go(made)
   }
@@ -232,7 +234,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     }
     await refreshAfter(action)
     // An `Action` block that says itself it ran takes the news
-    if (!outcome.ran({ label: action.label, quiet: action.quiet === true }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    if (!outcome.ran({ label: action.label, quiet: action.quiet === true, answers: reached }) && action.quiet !== true) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     return reached
   }
