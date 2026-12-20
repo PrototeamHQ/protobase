@@ -180,6 +180,21 @@ describe('createPageFindings', () => {
     expect(createPageFindings(form, view, input).problems[0]).toContain('os_typ')
   })
 
+  it('takes a field that empties others when it changes, and one disabled by a condition, and refuses what they name wrong', () => {
+    const form = (
+      <CreatePage clearHidden>
+        <FieldInput source="os_type" clears={['vcpus']} />
+        <FieldInput source="vcpus" clears={['unattended', 'vcpus']} disabled="@form.os_type = 'windows'" />
+        <FieldInput source="name" disabled="@form.os_typ = 'windows'" />
+      </CreatePage>
+    )
+    expect(createPageFindings(form, view, input).problems).toEqual([
+      '<CreatePage> › <FieldInput source="vcpus">: clears "unattended", which no <FieldInput> asks for',
+      '<CreatePage> › <FieldInput source="vcpus">: clears its own field, which the person just gave',
+      expect.stringContaining('<FieldInput source="name">: disabled: '),
+    ])
+  })
+
   it('makes several machines at once, numbering the names, and shows the password once they are made', () => {
     const form = (
       <CreatePage>

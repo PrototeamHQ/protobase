@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FieldModel, ResourceModel, ViewModel } from '@protobase/schema'
-import { createBody, hasDatabaseDefault, initialDraft, isRequired, numberDefault } from './create-values'
+import { createBody, emptiedBody, hasDatabaseDefault, initialDraft, isRequired, numberDefault } from './create-values'
 
 const field = (name: string, type: FieldModel['type'], extra: Partial<FieldModel> = {}) =>
   ({ name, column: name, type, nullable: false, readOnly: false, filterable: false, sortable: false, aliases: [], ...extra }) as FieldModel
@@ -76,5 +76,11 @@ describe('defaults', () => {
   it('knows which defaults the database supplies', () => {
     expect(hasDatabaseDefault(withDefaults.fields.number!)).toBe(true)
     expect(hasDatabaseDefault(withDefaults.fields.status!)).toBe(false)
+  })
+})
+
+describe('emptiedBody', () => {
+  it('sends an emptied field as null where it may be, false for a boolean, and leaves out one that may not be empty', () => {
+    expect(emptiedBody(orders, { number: 'A-1', notes: 'old', paid: true, total: '5' }, new Set(['notes', 'paid', 'total']))).toEqual({ number: 'A-1', notes: null, paid: false })
   })
 })
