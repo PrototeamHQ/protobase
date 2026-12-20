@@ -187,6 +187,12 @@ const mailProblems = (node: LayoutNode, mail: boolean): string[] => {
  * Wherever it sits in the tree, as another tree that takes built-in blocks, such as a document's, checks them; with
  * `links: false` for one that draws a `LinkedRecord` as no link, so one may sit in another.
  */
+// An action in a list runs on its records, whose toast counts how it went on each, so it shows no failure of its own
+const listFailureProblems = ({ props }: LayoutNode, scope: Scope): string[] => {
+  const inList = scope.list?.resource !== undefined && (props.resource === undefined || props.resource === scope.list.resource)
+  return inList && (props.failure !== undefined || props.report !== undefined) ? ['failure and report are for one button; in a list, its toast says how the action went on each record'] : []
+}
+
 export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pageActions = new Set<string>() }: { links?: boolean; pageActions?: ReadonlySet<string> } = {}): string[] => {
   const spec = blockSpecs[node.type]
   if (node.custom || !spec) return []
@@ -198,6 +204,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pa
     ...(node.type === 'Link' ? linkProblems(node) : []),
     // A link's or an action's logo, such as another app's beside its name in a menu
     ...(node.type === 'Link' || node.type === 'Action' ? pictureProblems('logo', node.props.logo) : []),
+    ...(node.type === 'Action' ? listFailureProblems(node, scope) : []),
     ...(links && node.type === 'LinkedRecord' && isLink(node) ? nestedLinkProblems(node) : []),
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
