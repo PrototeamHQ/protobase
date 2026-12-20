@@ -36,7 +36,7 @@ const buildsView = view<typeof builds>('builds')
 // The log's pages by cursor: the first read has none, each later one the `next` of the one before
 const pages: Record<string, LogPage> = {
   start: { lines: ['Installing packages', { text: 'warning: a peer is missing', tone: 'error' }], next: 2 },
-  '2': { lines: [{ text: 'Built in 4 s', tone: 'muted' }], next: 3, done: true },
+  '2': { lines: [{ text: 'Linking the bundle', time: '12:04:31', step: 'build' }, { text: 'Built in 4 s', tone: 'muted' }], next: 3, done: true },
 }
 
 /** What the page asked the log's function, and the rows the fake server holds, so a play can change them. */
@@ -75,6 +75,10 @@ export const Checks: StoryObj = {
     expect(within(logged).getByText('Installing packages')).toBeVisible()
     expect(within(logged).getByText('warning: a peer is missing')).toHaveClass('text-danger-text')
     expect(await within(logged).findByText('Built in 4 s', undefined, { timeout: 4000 })).toBeVisible()
+    // A line's time and step, grey before what it says
+    const linking = within(logged).getByText('Linking the bundle')
+    expect(within(linking).getByText('12:04:31')).toHaveClass('text-muted-foreground')
+    expect(within(linking).getByText('build')).toHaveClass('text-muted-foreground')
     expect(asked.slice(0, 2)).toEqual([{ build: '4' }, { build: '4', after: '2' }])
     // The server finishes the build: the page reads its status again within a second or so
     expect(await canvas.findByText('building')).toBeVisible()
