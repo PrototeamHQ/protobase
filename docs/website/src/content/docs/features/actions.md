@@ -46,3 +46,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Action dialogs that wait](/reference/blocks/#action): An Action's dialog can show an input with no label and hold its button until every input is answered, such as a sign-off's Approve.
 - [Action dialog wording](/reference/blocks/#action): An Action's dialog can name its own button apart from the one that opens it and open with focus on Cancel.
 - [A failure under its button](/reference/blocks/#action): An action can say why it failed right under its button instead of in a toast, and send the failure to error tracking.
+- [A line once it ran](/reference/blocks/#action): An action can say beside its button what goes on now that it ran, such as sample data being added, instead of a toast.

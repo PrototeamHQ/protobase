@@ -7,7 +7,7 @@ import { useClient, useResourceClient } from '../../data/api-provider'
 import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
-import { useActionFailure } from './action-failure'
+import { useActionOutcome } from './action-outcome'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
@@ -53,7 +53,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // A handler works on the API that serves the resource, functions included: a source's for one drawn from it.
   const handlerClient = useResourceClient(resource)
   const toast = useToast()
-  const takeFailure = useActionFailure()
+  const outcome = useActionOutcome()
   const mailboxAction = useMailboxToastAction()
   const refreshResources = useRefreshResource()
   // A create action's resource reloads too, such as a related list of the records it makes
@@ -153,7 +153,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     const made = await execute(action, on, values)
     if (action.run?.kind === 'link') return
     await refreshAfter(action)
-    toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    // An `Action` block that says itself it ran takes the news
+    if (!outcome.ran()) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     if (made) go(made)
   }
@@ -163,7 +164,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
     // An `Action` block that shows its own failure takes it
-    if (takeFailure(error)) return
+    if (outcome.failed(error)) return
     const connect = mailboxAction(error)
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error), ...(connect && { action: connect }) })
   }
@@ -212,7 +213,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     const reached = await callThenGo(action, calls, scope, answers, last).finally(() => setRunning(undefined))
     if (!last) return reached
     await refreshAfter(action)
-    toast.show({ state: 'success', title: text('done', { label: action.label }) })
+    // An `Action` block that says itself it ran takes the news
+    if (!outcome.ran()) toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
     return reached
   }
