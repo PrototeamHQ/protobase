@@ -15,6 +15,13 @@ const problems = (tree: LayoutNode) => {
 }
 
 describe('page', () => {
+  it('wants the organization a page works in to be one of the parameters it reads', () => {
+    const organization = { param: 'workspace', notMember: 'Not yours' }
+    expect(problems(Page({ title: 'Plans', organization }))).toEqual(['<Page>: organization: its param is one the page reads, so name it in params too'])
+    expect(problems(Page({ title: 'Plans', params: ['workspace'], organization }))).toEqual([])
+    expect(problems(Page({ title: 'Plans', params: ['workspace'], organization: { param: 'workspace' } as never })).length).toBe(1)
+  })
+
   it('compiles a .tsx layout through @protobase/layout/jsx-runtime into a model', () => {
     const model = billing.toModel()
     expect(isPageDefinition(billing)).toBe(true)
