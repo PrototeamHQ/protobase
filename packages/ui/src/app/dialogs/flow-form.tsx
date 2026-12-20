@@ -75,6 +75,8 @@ export type FlowFormHandle = {
   blocked: boolean
   /** Whether a function read is still reading, which holds the button too, so no answer goes out with an older read's. */
   busy: boolean
+  /** Whether every drawn input is answered as its checks want, so a form that waits for its answers lets its button go. */
+  complete: boolean
   check: () => boolean
   fail: (errors: FormError[]) => void
   /** Keeps an answer under its name, which `@data.<name>` reads, such as what a page's form was answered. */
@@ -132,6 +134,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     data,
     blocked: holdsButton(sources, new Set(drawn.keys())),
     busy: busyReads.size > 0,
+    complete: validationErrors(drawn, values).length === 0,
     check: () => {
       const refused = validationErrors(drawn, values)
       setSources((current) => ({ ...current, checks: refused }))

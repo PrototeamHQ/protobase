@@ -36,7 +36,7 @@ type Sent = { made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -137,7 +137,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} />}
             {children.filter((_, index) => index !== answeredAt)}
             <div>
-              <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy}>
+              <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy || (waitsForAnswers === true && !form.complete)}>
                 {countedText(submit, eachCount(form.values)) ?? ''}
               </Button>
             </div>

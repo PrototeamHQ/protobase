@@ -94,7 +94,7 @@ import { FunctionCallBlock } from '../dialogs/function-call-block'
 import { SectionBlock } from '../create/blocks/section-block'
 import { StepBlock, StepsBlock } from '../create/blocks/steps-block'
 import { ItemsInputBlock } from '../dialogs/items-input-block'
-import { ChecklistBlock, InputBlock, RecordInputBlock, SegmentedBlock, SelectBlock, TypedConfirmBlock } from '../dialogs/input-blocks'
+import { ChecklistBlock, ConfirmBlock, InputBlock, RecordInputBlock, SegmentedBlock, SelectBlock, TypedConfirmBlock } from '../dialogs/input-blocks'
 
 const blocks: Record<string, ComponentType<BlockProps>> = {
   Page: PageBlock,
@@ -181,6 +181,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   TypedConfirm: TypedConfirmBlock,
   Checklist: ChecklistBlock,
   RecordInput: RecordInputBlock,
+  Confirm: ConfirmBlock,
   ItemsInput: ItemsInputBlock,
   Errors: ErrorsBlock,
   ...cardBlocks,
