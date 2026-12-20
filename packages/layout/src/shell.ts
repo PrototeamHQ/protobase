@@ -8,8 +8,12 @@ import type { LayoutNode } from './node'
 // bar, and what the sign-in page offers. The app's config module exports one `shell(...)` and each server plugin may add
 // one; the server joins them in that order, checks them as it starts and prunes them per caller in `/meta`.
 
-/** A line above the sign-in form, with `https:` links as buttons under it that open in a new tab, such as "This is a demo: sign in with the account filled in." */
-export type SignInNotice = { text: string; links?: Array<{ label: string; href: string }> }
+/**
+ * A line above the sign-in form, with `https:` links as buttons under it that open in a new tab, such as "This is a demo:
+ * sign in with the account filled in." With `when`, a condition on the sign-in page's reads (`signIn.data`), such as
+ * `@data.demo.open = true`, it shows only once a read answered so.
+ */
+export type SignInNotice = { text: string; links?: Array<{ label: string; href: string }>; when?: string }
 
 /** What the sign-in form comes filled in with, such as a demo app's shared account. What someone types replaces it. */
 export type SignInPrefill = { email?: string; password?: string }
@@ -22,8 +26,11 @@ export type SignInPrefill = { email?: string; password?: string }
  */
 export type SignInRedeem = { param: string; function: string }
 
-/** The sign-in page's options: its form filled in, codes in the address redeemed, and notices above it. */
-export type SignInOptions = { prefill?: SignInPrefill; redeem?: SignInRedeem[]; notices?: SignInNotice[] }
+/**
+ * The sign-in page's options: its form filled in, codes in the address redeemed, notices above it, and the reads of
+ * public API functions it makes before anyone signs in, which the notices' conditions read as `@data.<name>.<key>`.
+ */
+export type SignInOptions = { prefill?: SignInPrefill; redeem?: SignInRedeem[]; notices?: SignInNotice[]; data?: Record<string, ShellRead> }
 
 /**
  * A shell read read again while the page opened at an address `when` holds of, such as `@params.upgrade = 'done'`
@@ -63,7 +70,7 @@ export type ShellOptions = {
   banner?: LayoutNode
   actions?: (a: ShellActions) => ActionModel[]
   data?: Record<string, ShellRead>
-  signIn?: { prefill?: SignInPrefill; redeem?: SignInRedeem | SignInRedeem[]; notice?: SignInNotice }
+  signIn?: { prefill?: SignInPrefill; redeem?: SignInRedeem | SignInRedeem[]; notice?: SignInNotice; data?: Record<string, ShellRead> }
 }
 
 export type ShellSource = { readonly kind: 'shell'; toShellModel(): ShellModel }
@@ -84,6 +91,24 @@ const readProblems = (data: Record<string, ShellRead>) =>
     ),
     ...(read.poll ? pollProblems(name, read.poll).map((problem) => `data "${name}": poll ${problem}`) : []),
   ])
+
+// The sign-in page's reads are made before anyone signs in, with a query of fixed values, and a notice's condition reads
+// only them, as nothing else is known there
+const signInReadProblems = ({ data = {}, notice }: NonNullable<ShellOptions['signIn']>): string[] => [
+  ...Object.entries(data).flatMap(([name, read]) => [
+    ...(readName.test(name) ? [] : [`signIn.data: "${name}" is no read's name, which is lowercase words joined by _, such as demo`]),
+    ...Object.entries(read.query ?? {}).flatMap(([key, value]) => (typeof value === 'string' && value.includes('{{') ? [`signIn.data "${name}": query "${key}" takes no {{…}}, as nobody has signed in`] : [])),
+    ...(read.poll ? [`signIn.data "${name}": takes no poll`] : []),
+  ]),
+  ...(notice?.when === undefined ? [] : noticeWhenProblems(notice.when, new Set(Object.keys(data)))),
+]
+
+const noticeWhenProblems = (when: string, reads: ReadonlySet<string>): string[] => {
+  const parsed = parseCondition(when)
+  if (!parsed.ok) return [`signIn.notice: "when" is not a valid condition: ${parsed.message}`]
+  const other = parsed.paths.find((path) => { const [prefix, name, key] = path.split('.'); return prefix !== '@data' || name === undefined || !reads.has(name) || key === undefined })
+  return other === undefined ? [] : [`signIn.notice: "when" names ${other}, but it reads only signIn.data's reads, as @data.<name>.<key>`]
+}
 
 const isAddressSlot = (path: string) => {
   const parsed = parseTemplatePath(path)
@@ -122,9 +147,9 @@ const pollProblems = (name: string, poll: ShellReadPoll): string[] => {
 export const shell = (options: ShellOptions): ShellSource => {
   const actions = options.actions?.(shellActions) ?? []
   const names = new Set(actions.map((action) => action.name))
-  const problems = [...treeProblems('topBar', options.topBar, names), ...treeProblems('banner', options.banner, names), ...readProblems(options.data ?? {})]
+  const problems = [...treeProblems('topBar', options.topBar, names), ...treeProblems('banner', options.banner, names), ...readProblems(options.data ?? {}), ...signInReadProblems(options.signIn ?? {})]
   if (problems.length > 0) throw new Error(`The shell is not a valid layout:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
-  const { prefill, redeem, notice } = options.signIn ?? {}
+  const { prefill, redeem, notice, data: signInData } = options.signIn ?? {}
   const model: ShellModel = {
     topBar: options.topBar ? [options.topBar] : [],
     banner: options.banner ? [options.banner] : [],
@@ -134,6 +159,7 @@ export const shell = (options: ShellOptions): ShellSource => {
       ...(prefill && { prefill }),
       ...(redeem && { redeem: Array.isArray(redeem) ? redeem : [redeem] }),
       ...(notice && { notices: [notice] }),
+      ...(signInData && Object.keys(signInData).length > 0 && { data: signInData }),
     },
   }
   return { kind: 'shell', toShellModel: () => structuredClone(model) }

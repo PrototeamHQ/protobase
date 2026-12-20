@@ -16,12 +16,14 @@ export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
   const fields = new Map<string, string>()
   const params = new Map<string, string>()
   const reads = new Map<string, string>()
+  const signInReads = new Map<string, string>()
   const joined = emptyShell()
   for (const { shell, label } of shells) {
     for (const action of shell.actions) claim(actions, 'shell action', action.name, label)
     for (const name of Object.keys(shell.data)) claim(reads, 'shell read', name, label)
     for (const field of Object.keys(shell.signIn.prefill ?? {})) claim(fields, 'sign-in field to fill in', field, label)
     for (const redeem of shell.signIn.redeem ?? []) claim(params, 'address parameter to redeem', redeem.param, label)
+    for (const name of Object.keys(shell.signIn.data ?? {})) claim(signInReads, 'sign-in page read', name, label)
     joined.topBar.push(...shell.topBar)
     joined.banner.push(...shell.banner)
     joined.actions.push(...shell.actions)
@@ -31,6 +33,7 @@ export const joinShells = (shells: readonly LabeledShell[]): ShellModel => {
       ...(Object.keys(prefill).length > 0 && { prefill }),
       ...((joined.signIn.redeem || shell.signIn.redeem) && { redeem: [...(joined.signIn.redeem ?? []), ...(shell.signIn.redeem ?? [])] }),
       ...((joined.signIn.notices || shell.signIn.notices) && { notices: [...(joined.signIn.notices ?? []), ...(shell.signIn.notices ?? [])] }),
+      ...((joined.signIn.data || shell.signIn.data) && { data: { ...joined.signIn.data, ...shell.signIn.data } }),
     }
   }
   return joined
