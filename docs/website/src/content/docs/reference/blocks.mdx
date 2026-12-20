@@ -1107,7 +1107,9 @@ The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a fai
 | Prop | |
 | --- | --- |
 | `title` | The heading. Default "New &lt;singular&gt;". |
-| `submit` | The button that creates. Default "Create &lt;singular&gt;". |
+| `submit` | The button that creates. Default "Create &lt;singular&gt;". `{ one, other }` gives a text for one record and one for more, `#` the number its `CreateCount` asks for: `{ one: 'Create VM', other: 'Create # VMs' }`. |
+| `errorTitle` | The title of a failure to create, in its toast or above the form, such as "The VM was not created". Default "Could not save". |
+| `cancel` | `false` leaves out **Cancel**. |
 | `defaults` | An [API function](/guides/api-functions/) the form reads as it opens, whose answer, an object by field, fills each field nobody gave, such as `{ password: 'k3f9-tq8w-zx2p' }`. A value the address or the person gave stays. |
 | `defaultsQuery` | The function's query, read again whenever it changes: `{ os_type: '{{@form.os_type}}' }` gives the OS type's defaults. A slot reads what was given, never what the function answered. |
 | `defaultsSeed` | The query parameter of `defaults` that carries a random text the page makes once per visit, such as `seed`. A function that derives what it makes up from it, a password or a name's random end, answers the same however often the query changes, so they stay for the visit until the person asks a `FieldInput`'s `regenerate` for a new one. |
@@ -1239,7 +1241,7 @@ A form on any page, such as an invitation, an import or a sign-in to another ser
 
 | Prop | |
 | --- | --- |
-| `submit` | The button's text. Required. |
+| `submit` | The button's text. Required. `{ one, other }` gives a text for one record and one for more, `#` the number of items `each` makes one for: `{ one: 'Add storage pool', other: 'Add to # hosts' }`. |
 | `call` | An API function it posts `body` to. |
 | `create` | A resource it makes records of, with `body` as their fields, as the caller, through the resource's access rules. One of `call` and `create` is required. |
 | `body` | What it sends, its `{{@form.<input>}}`, `{{@params.<name>}}` and `{{field}}` slots filled as it is sent: a secret input's value goes to it too, and nowhere else. A call without one sends every input by name. |
