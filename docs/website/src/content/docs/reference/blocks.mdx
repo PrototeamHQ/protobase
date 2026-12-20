@@ -930,6 +930,10 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 | `submit` | Its dialog's own button, the one that runs the action, such as **Done** where the button that opens it says **Mark done**; its label by default. |
 | `initialFocus` | `cancel` puts focus on its dialog's **Cancel** (or **Close**) as it opens, rather than on the first input. |
 | `waitsForAnswers` | Holds its dialog's button until every input it shows is answered as its checks want, such as **Approve** until each box of a sign-off is ticked. |
+| `failure` | `below` shows a failure of its button's run under the button, in place of a toast, until it is pressed again, such as a call the server refuses. A failure inside its dialog stays the dialog's to show. |
+| `report` | Sends each failure of its button's run to the app's [error tracking](/reference/config/api/#errorreporting) too. |
+
+In a list, whose toast says how the action went on each record, the server stops at startup on `failure` or `report`. <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
 
 ### Menu
 

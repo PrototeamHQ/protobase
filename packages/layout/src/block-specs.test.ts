@@ -9,3 +9,10 @@ describe('pictured choices', () => {
     expect(propProblems(blockSpecs.Segmented!, { name: 'start', label: 'Start', choices: [shop] }, 0)[0]).toMatch(/"choices"/)
   })
 })
+
+describe("an action's own failure", () => {
+  it('shows below its button, and is no other place', () => {
+    expect(propProblems(blockSpecs.Action!, { name: 'redeploy', failure: 'below', report: true }, 0)).toEqual([])
+    expect(propProblems(blockSpecs.Action!, { name: 'redeploy', failure: 'toast' }, 0)[0]).toMatch(/"failure"/)
+  })
+})

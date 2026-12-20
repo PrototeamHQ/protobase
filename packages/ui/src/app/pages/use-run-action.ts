@@ -7,6 +7,7 @@ import { useClient, useResourceClient } from '../../data/api-provider'
 import { mailboxProblemText } from '../../mailbox/mailbox-problem'
 import { useMailboxToastAction } from '../../mailbox/use-mailbox-toast-action'
 import { useToast } from '../../toasts'
+import { useActionFailure } from './action-failure'
 import { useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { useAppAddress } from '../use-app-address'
@@ -52,6 +53,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // A handler works on the API that serves the resource, functions included: a source's for one drawn from it.
   const handlerClient = useResourceClient(resource)
   const toast = useToast()
+  const takeFailure = useActionFailure()
   const mailboxAction = useMailboxToastAction()
   const refreshResources = useRefreshResource()
   // A create action's resource reloads too, such as a related list of the records it makes
@@ -160,6 +162,8 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const fail = (action: ActionModel, error: unknown) => {
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
+    // An `Action` block that shows its own failure takes it
+    if (takeFailure(error)) return
     const connect = mailboxAction(error)
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error), ...(connect && { action: connect }) })
   }
