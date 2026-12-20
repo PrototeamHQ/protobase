@@ -36,3 +36,10 @@ describe('shownProblems', () => {
     expect(shownProblems(problems, { name: 'a b' }, true)).toEqual([{ field: 'name', message: 'Use letters' }, { field: 'path', message: 'A full path' }])
   })
 })
+
+describe('kept answers after a call starts over', () => {
+  it('drop an emptied input from the address and keep the default one returns to', () => {
+    const form = Form({ submit: 'Import', call: 'import', keepAnswers: true, children: [Input({ name: 'address', label: 'Host' }), Input({ name: 'user', label: 'User', defaultValue: 'root' })] })
+    expect(keptChange(form, { address: undefined, user: 'root' }, { address: 'esx1', user: 'admin' })).toEqual({ address: undefined, user: 'root' })
+  })
+})

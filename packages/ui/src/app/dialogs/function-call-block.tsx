@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { scopeValue, type FunctionCallProps } from '@protobase/layout'
 import { flowBody } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
@@ -19,26 +19,17 @@ const isEmpty = (value: unknown) => value === undefined || value === null || (ty
  * A `FunctionCall` block: a button that posts its body to an API function, filled from the form as it is then, a secret
  * input's value among it, such as a password that opens a session with another service. The answer is `@data.<name>`,
  * and its children draw in it once it answered; a refusal shows under the inputs it names. Pressing it again asks again.
- * It waits for the inputs it `needs`, empties those it `clears` once answered, and forgets its answer when one of those
- * it resets on changes. With `again`, once answered, its button gives way to one that starts over.
+ * It waits for the inputs it `needs`, takes those it `clears` back to their defaults once answered, and the form forgets
+ * its answer when one of those it resets on changes, a clear included, whether or not it draws then. With `again`, once answered, its button gives way to one that starts over.
  */
 export const FunctionCallBlock = ({ node, children, className }: BlockProps) => {
-  const { name, function: called, label, help, body, needs = [], clears = [], resetOn = [], again } = propsOf<FunctionCallProps>(node)
+  const { name, function: called, label, help, body, needs = [], clears = [], again } = propsOf<FunctionCallProps>(node)
   const form = useFlowForm()
   const stack = useScopeStack()
   const params = usePageParamValues()
   const resource = stack.find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
   const [busy, setBusy] = useState(false)
-  // A change of what its answer was for forgets the answer, and what went wrong with it
-  const resetText = JSON.stringify(resetOn.map((input) => form?.values[input] ?? null))
-  const [lastReset, setLastReset] = useState(resetText)
-  useEffect(() => {
-    if (resetText === lastReset || !form) return
-    setLastReset(resetText)
-    form.answered(name, undefined)
-    form.readFailed(`call:${name}`, [])
-  }, [resetText])
   if (!form) return <Problem>{text('outsideForm', { type: 'FunctionCall' })}</Problem>
   const read = `call:${name}`
   const answer = form.data[name]
@@ -51,7 +42,7 @@ export const FunctionCallBlock = ({ node, children, className }: BlockProps) => 
     await client.invoke<unknown>(String(called), { method: 'POST', body: sent }).then(
       (answered) => {
         form.answered(name, answered)
-        for (const input of clears) form.choose(input, undefined)
+        for (const input of clears) form.clear(input)
       },
       (error: unknown) => form.readFailed(read, failureErrors(error)),
     )
@@ -62,7 +53,7 @@ export const FunctionCallBlock = ({ node, children, className }: BlockProps) => 
   const startOver = () => {
     form.answered(name, undefined)
     form.readFailed(read, [])
-    for (const input of again?.clears ?? []) form.choose(input, undefined)
+    for (const input of again?.clears ?? []) form.clear(input)
   }
 
   if (again && answer !== undefined) {
