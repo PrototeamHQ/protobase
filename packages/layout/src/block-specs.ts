@@ -330,7 +330,8 @@ const isChoice = (value: LayoutValue, pictured = false) =>
   typeof value.name === 'string' &&
   (value.description === undefined || typeof value.description === 'string') &&
   (value.images === undefined || (pictured && Array.isArray(value.images) && value.images.every((image) => typeof image === 'string'))) &&
-  Object.keys(value).every((key) => ['id', 'name', 'description', 'images'].includes(key))
+  (value.details === undefined || (Array.isArray(value.details) && value.details.every((line) => typeof line === 'string'))) &&
+  Object.keys(value).every((key) => ['id', 'name', 'description', 'images', 'details'].includes(key))
 
 // react-admin's `{ field, order }`, or AIP-132 text
 const isSort = (value: LayoutValue) =>
@@ -398,7 +399,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   pageOrganization: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.param === 'string' && typeof value.notMember === 'string' && Object.keys(value).every((key) => key === 'param' || key === 'notMember'), "{ param, notMember }, such as { param: 'workspace', notMember: 'This workspace is not one of yours.' }"],
   groupHold: oneOf(['running', 'answered']),
   groupLine: oneOf(['top', 'bottom', 'replace']),
-  selectCards: [(value) => value === true || value === false || value === 'radio', "true, false or 'radio'"],
+  selectCards: [(value) => value === true || value === false || value === 'radio' || value === 'ring', "true, false, 'radio' or 'ring'"],
   inputTransform: oneOf(['lowercase', 'uppercase']),
   logoTint: oneOf(['text']),
   again: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.label === 'string' && (value.clears === undefined || (Array.isArray(value.clears) && value.clears.every((name) => typeof name === 'string'))) && Object.keys(value).every((key) => key === 'label' || key === 'clears'), "{ label, clears? }, such as { label: 'Connect to another host', clears: ['address'] }"],
