@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type AuthSession } from '@protobase/client'
+import { useState } from 'react'
+import { CopyButton, Dialog, FunctionData, compileReadPlan } from '@protobase/layout'
 import { App } from './app'
 import { fakeClient } from './testing/fake-client'
 
@@ -95,5 +97,49 @@ export const NoNoticeOtherwise: StoryObj = {
     expect(await canvas.findByText('Questions? Mail the team.')).toBeVisible()
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(canvas.queryByText('This is a demo: sign in with the account filled in.')).toBeNull()
+  },
+}
+
+// A template's sign-in page offers "Use this template" above the form, which opens the shell's dialog of steps to copy
+const steps = Dialog({ title: 'Use the Sales template', children: FunctionData({ name: 'steps', function: 'template-steps', children: CopyButton({ value: '{{command}}', label: 'Copy the command' }) }) })
+const templateSignIn = (): AuthSession => {
+  const base = signingIn()
+  return {
+    ...base,
+    status: async () => ({
+      ...(await base.status()),
+      signIn: {
+        notices: [{ text: 'This is the Sales template.', links: [{ label: 'Use this template', action: 'use_template' }] }],
+        actions: [{ name: 'use_template', label: 'Use this template', bulk: false, run: { kind: 'flow', steps: [{ dialog: 'template' }] } }],
+        dialogs: [{ name: 'template', tree: steps, reads: compileReadPlan(steps, { models: {} }).plan }],
+      },
+    }),
+  }
+}
+
+const TemplateSignIn = () => {
+  const [client] = useState(() => {
+    const base = fakeClient({ permissions: { create: true, update: true, delete: true, conditional: [] } })
+    const invoke = async (name: string) => (name === 'template-steps' ? { command: 'npm create protobase my-sales -- --preset sales' } : undefined)
+    return { ...base, invoke } as unknown as typeof base
+  })
+  window.history.replaceState({ protobaseIndex: 0 }, '', '/-/sign-in')
+  return (
+    <div className="h-screen">
+      <App client={client} auth={templateSignIn()} />
+    </div>
+  )
+}
+
+export const ShellDialogOnSignIn: StoryObj = {
+  name: "The sign-in page opens the shell's dialog of a notice's action (checks)",
+  tags: ['play', '!dev'],
+  render: () => <TemplateSignIn />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Use this template' }))
+    const dialog = within(await within(document.body).findByRole('dialog', { name: 'Use the Sales template' }))
+    expect(await dialog.findByRole('button', { name: 'Copy the command' })).toBeVisible()
+    expect(canvas.getByRole('heading', { name: 'Sign in to Protobase' })).toBeVisible()
   },
 }

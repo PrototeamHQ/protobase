@@ -161,7 +161,7 @@ export { settingsFields, settingsResources, withSettingsFields } from './setting
 export { accountPage, accountTabs } from './presets/account-page'
 export { usersPage } from './presets/users-page'
 export { page, isPageDefinition, type PageActions, type PageDefinition, type PageModel, type PageOptions } from './page'
-export { shell, isShellSource, type ShellActions, type ShellModel, type ShellOptions, type ShellRead, type ShellReadPoll, type ShellSource, type SignInNotice, type SignInOptions, type SignInPrefill, type SignInRedeem } from './shell'
+export { shell, isShellSource, type ShellActions, type ShellModel, type ShellOptions, type ShellRead, type ShellReadPoll, type ShellSource, type SignInNotice, type SignInNoticeLink, type SignInOptions, type SignInPrefill, type SignInRedeem } from './shell'
 export { Dialog, dialog, dialogProblems, isDialogDefinition, isDialogTree, type DialogDefinition, type DialogModel, type DialogProps } from './dialog'
 export { ChoiceButton, type ChoiceButtonProps, Checklist, Confirm, Errors, FunctionCall, FunctionData, Input, RecordInput, type ConfirmProps, type RecordInputProps, Segmented, Select, TypedConfirm, formChoices, formInputTypes, formNames, functionChoicesOf, isDateText, secretInputNames, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type FunctionCallProps, type FunctionDataProps, type InputProps, type TypedConfirmProps } from './form-inputs'
 export { checkDialogs, dialogFindings, pruneDialog } from './check-dialog'
