@@ -39,7 +39,8 @@ export const keptChange = (tree: LayoutNode, values: Readonly<Record<string, unk
 /** Writes the form's values into the page's address as they change, in place, leaving no entry in the history. */
 export const KeepAnswers = ({ tree, values, given, replace }: { tree: LayoutNode; values: Readonly<Record<string, unknown>>; given: Readonly<Record<string, string>>; replace: (change: ParamChange) => void }) => {
   const change = keptChange(tree, values, given)
-  const text = JSON.stringify(change)
+  // An emptied answer is a change too: by its entries, as the change of an object would drop its undefined values
+  const text = JSON.stringify(Object.entries(change))
   useEffect(() => {
     if (Object.keys(change).length > 0) replace(change)
   }, [text])
