@@ -60,7 +60,8 @@ import { text } from './messages'
 import { useAppTexts, withPropTexts } from './app-texts'
 import { DialogBlock } from '../dialogs/dialog-block'
 import { ErrorsBlock } from '../dialogs/errors-block'
-import { useFormScope } from '../dialogs/flow-form'
+import { useValueScope } from '../dialogs/form-scope'
+import { PageStateStores } from '../state/page-state'
 import { FunctionDataBlock } from '../dialogs/function-data-block'
 import { InputBlock, SegmentedBlock, SelectBlock } from '../dialogs/input-blocks'
 
@@ -142,9 +143,7 @@ const placed = (children: LayoutChild[], at: string | undefined, ...steps: strin
 
 /** A text child with its `{{path}}`s filled from the records around it and the page's parameters, as a prop's are. */
 const FilledText = ({ text }: { text: string }) => {
-  const stack = useScopeStack()
-  const params = usePageParamValues()
-  const scope = { ...valueScopeOf(stack), params, ...useFormScope() }
+  const scope = useValueScope(text)
   return <>{fillText(text, (path) => valueText(scopeValue(scope, path)))}</>
 }
 
@@ -198,14 +197,20 @@ const transChildren = (node: LayoutNode, texts: ReaderTexts | undefined): Layout
  * `{{path}}`s are filled from the records around it and the page's parameters before it draws. `at` is its place in
  * the page's tree, by which a block finds its planned read.
  */
-export const RenderNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
+export const RenderNode = (props: { node: LayoutNode; at?: string }) => (
+  // The state the tree's conditions and slots read: its actions' runs, its reads, its dialogs and the theme
+  <PageStateStores>
+    <DrawNode {...props} />
+  </PageStateStores>
+)
+
+const DrawNode = ({ node: written, at }: { node: LayoutNode; at?: string }) => {
   const { components } = useProjectUi()
-  const stack = useScopeStack()
-  const params = usePageParamValues()
   const texts = useAppTexts()
-  // In a dialog, `@form` and `@data` read its inputs and function reads
-  const form = useFormScope()
-  const node = useMemo(() => withPropTexts(fillProps(written, { ...valueScopeOf(stack), params, ...form }), texts), [written, stack, params, form, texts])
+  // In a dialog, `@form` and `@data` read its inputs and function reads; the state its own props name, such as
+  // `@form.valid`, draws it again when that changes
+  const scope = useValueScope(written.props)
+  const node = useMemo(() => withPropTexts(fillProps(written, scope), texts), [written, scope, texts])
   if (node.type === 'Trans' && !node.custom) return <>{renderInline(transChildren(node, texts).map((child) => ({ child })))}</>
   if (node.custom) {
     const Custom = components?.[node.type]

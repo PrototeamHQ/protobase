@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { isAnswer, useFormStateStore, type FormState } from '../state/form-state-store'
+import { StateStoresProvider } from '../state/state-stores'
 import { formInputTypes, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
@@ -58,7 +60,12 @@ export type FlowFormHandle = {
   busy: boolean
   check: () => boolean
   fail: (errors: FormError[]) => void
+  /** Says how its send goes, which `@form.sending`, `@form.failed` and `@form.sent` read; a change of an answer clears what it said. */
+  report: (state: SendState) => void
 }
+
+/** How a form's last send went: `sending` while its calls run, then `failed` or `sent` until an answer changes. */
+export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. */
 export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; children: (handle: FlowFormHandle) => ReactNode }) => {
@@ -68,6 +75,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   const [sources, setSources] = useState<ErrorSources>({ checks: [], reads: {}, call: [] })
   const [containers, setContainers] = useState(0)
   const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
+  const [send, setSend] = useState<SendState>('idle')
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
   const drawn = new Map([...inputs].filter(([, input]) => input.drawn))
@@ -77,6 +85,7 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
   // A change clears its input's check and the last call's errors, which were about the answers before it
   const choose = useCallback((name: string, value: unknown) => {
     setChosen((current) => ({ ...current, [name]: value }))
+    setSend((current) => (current === 'sending' ? current : 'idle'))
     setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: [] }))
   }, [])
   // A hidden input keeps the value it last drew with
@@ -103,6 +112,23 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
     })
   }, [])
 
+  // What `@form.<state>` reads: answered, valid, changed from where it started, and how its last send went
+  const refused = validationErrors(drawn, values)
+  const formState: FormState = {
+    filled: !refused.some((error) => error.code === 'required'),
+    answered: [...drawn.keys()].every((name) => isAnswer(values[name])),
+    valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
+    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && JSON.stringify(chosen[name] ?? null) !== JSON.stringify(inputs.get(name)?.fallback ?? null)),
+    sending: send === 'sending',
+    failed: send === 'failed',
+    sent: send === 'sent',
+    ...(errors.rest[0] && { error: errors.rest[0].message }),
+    errors: Object.fromEntries(Object.entries(errors.byInput).flatMap(([name, list]) => (list[0] ? [[name, list[0].message]] : []))),
+    has: Object.fromEntries([...drawn.keys()].map((name) => [name, isAnswer(values[name])])),
+  }
+  // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key
+  const stores = useFormStateStore(formState)
+
   const form: FlowForm = { values, data, errors, errorsPlaced: containers > 0, choose, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
@@ -115,8 +141,13 @@ export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; childre
       return refused.length === 0
     },
     fail: (failed) => setSources((current) => ({ ...current, call: failed })),
+    report: setSend,
   }
-  return <FlowFormContext.Provider value={form}>{children(handle)}</FlowFormContext.Provider>
+  return (
+    <FlowFormContext.Provider value={form}>
+      <StateStoresProvider stores={stores}>{children(handle)}</StateStoresProvider>
+    </FlowFormContext.Provider>
+  )
 }
 
 /**

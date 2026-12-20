@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useReportRun } from '../state/action-runs'
 import { ApiError } from '@protobase/client'
 import type { ActionModel } from '@protobase/schema'
 import { actionApplies, actionFor, scopeValue } from '@protobase/layout'
@@ -53,7 +54,14 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const refresh = () => refreshResources(resource, ...recordPageResources(views[resource]?.layout ?? []))
   const { go } = useAppAddress()
   const titleOf = useRecordTitle()
-  const [running, setRunning] = useState<string>()
+  const [running, setRunningName] = useState<string>()
+  // How its runs go, which `@action.<name>` reads
+  const report = useReportRun()
+  const setRunning = (name: string | undefined) => {
+    if (name !== undefined) report.started(name)
+    else if (running !== undefined) report.stopped(running)
+    setRunningName(name)
+  }
   // An update shows only while it would change the record, a link to a URL the record holds only while it holds one, its label naming the URL's host
   const actions = (views[resource]?.actions ?? []).flatMap((action) => actionFor(action, scope?.record, resources) ?? [])
 
@@ -108,12 +116,14 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
     await execute(action, on, values)
     if (action.run?.kind === 'link') return
     await refresh()
+    report.ran(action.name)
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
   }
 
   // A failure for want of a mailbox offers to connect one.
   const fail = (action: ActionModel, error: unknown) => {
+    report.failed(action.name, error)
     const connect = mailboxAction(error)
     toast.show({ state: 'error', title: text('failed', { label: action.label }), description: message(error), ...(connect && { action: connect }) })
   }
@@ -156,9 +166,13 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   // A flow that started finishes, though its own leading call may have ended its `when`; the API refuses what the person may no longer do.
   const submitFlow = async (action: ActionModel, calls: CallStep[], answers: FlowAnswers, last: boolean) => {
     setRunning(action.name)
-    await callFlow(calls, scope, answers).finally(() => setRunning(undefined))
+    await callFlow(calls, scope, answers).catch((error: unknown) => {
+      report.failed(action.name, error)
+      throw error
+    }).finally(() => setRunning(undefined))
     if (!last) return
     await refresh()
+    report.ran(action.name)
     toast.show({ state: 'success', title: text('done', { label: action.label }) })
     afterRun?.(action)
   }

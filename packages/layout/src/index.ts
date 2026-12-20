@@ -171,3 +171,4 @@ export { blockProblems, mailOnlyBlocks, mailTreeProblems } from './check-structu
 export { documentDefinition, documentName, isDocumentDefinition, type DocumentDefinition, type DocumentModel } from './document'
 export { defineBlock } from './create-node'
 export { inlineFieldProblems } from './check-inline-fields'
+export { actionStates, formStates, isFormState, isStatePath, readStates, stateNameProblems, statePathProblem, statePathsIn, stateVariables } from './state-paths'

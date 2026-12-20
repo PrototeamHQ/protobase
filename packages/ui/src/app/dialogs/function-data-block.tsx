@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useReportRead } from '../state/read-states'
 import { useLayoutEffect, useMemo } from 'react'
 import type { FunctionDataProps } from '@protobase/layout'
 import { wholePlaceholder } from '@protobase/schema/internal'
@@ -33,6 +34,8 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   // While it reads, what it shows may answer an earlier query, which the form must not send with the inputs. The form
   // hears it before the dialog paints, its answer before it stops reading, so the button never takes an older answer.
   const busy = read.isFetching || read.isPlaceholderData
+  // How it stands, which `@read.<name>` reads
+  useReportRead(name, { loading: read.isPending, refreshing: read.isFetching && !read.isPending, failed: read.isError, ...(read.error && { error: read.error instanceof Error ? read.error.message : String(read.error) }), value: current })
   useLayoutEffect(() => {
     if (current !== undefined && !read.error) answered?.(name, current)
   }, [answered, name, current, read.error])
