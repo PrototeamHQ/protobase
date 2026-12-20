@@ -11,7 +11,8 @@ import { walkOwnForm } from './items-input'
 // its children read and `@data.<name>` elsewhere; and where the errors no input claims show.
 
 /** A text, or a `<Trans i18nKey="..." />` in the reader's language. */
-type Shown = string | LayoutNode
+/** A text it shows: a text, a `<Trans>`, or lines of which it shows the first whose `when` holds. */
+type Shown = string | LayoutNode | TextLine[]
 
 /**
  * A choice, `{ id, name }`, as react-admin's and `SelectInput`'s are, with a `description` that says what it means and,

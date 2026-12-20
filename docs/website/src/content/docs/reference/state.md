@@ -96,7 +96,7 @@ The right side of a comparison may be any `@` path too, checked at startup as th
 
 ## Text that follows state
 
-A prop that takes lines, `[{ when, text }, …]`, shows the first whose `when` holds. A line without `when` always holds, so it goes last as the default:
+Every text a block shows, such as a `Page`'s or a `Card`'s `title`, an `Action`'s `label` or a list's `empty` line, may be lines, `[{ when, text }, …]`, of which it shows the first whose `when` holds, such as `label={[{ when: '@action.restore.running', text: 'Restoring' }, { text: 'Restore' }]}`. A line without `when` always holds, so it goes last as the default; the text form reads the line that holds on what it has. These take lines too:
 
 | Block | Props |
 | --- | --- |
