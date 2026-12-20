@@ -812,6 +812,7 @@
     "notSaved": "Niet bewaard",
     "cancel": "Annuleren",
     "setByDatabase": "Ingevuld door de database",
+    "requiredField": "Verplicht",
     "details": "Details",
     "otherFields": "Overige velden",
     "notAllowed": "Niet toegestaan",

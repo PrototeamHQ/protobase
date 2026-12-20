@@ -6,7 +6,7 @@ import type { FieldControl } from '@protobase/layout'
 // connected site's answer is `@data.<name>`.
 
 /** What a `FieldInput` may say of its field over the view: its own label and help, and how it offers its values. */
-export type FieldShown = { label?: string; help?: string; control?: FieldControl }
+export type FieldShown = { label?: string; help?: string; control?: FieldControl; required?: boolean }
 
 export type RecordForm = {
   /** Each field's value as `@form.<field>` reads it: what the form holds, a chosen record as its key. */
@@ -21,6 +21,8 @@ export type RecordForm = {
   answered: (name: string, answer: unknown) => void
   /** Gives fields the values a file's or a site's answer holds, by field, as a create address gives them. */
   fill: (values: Readonly<Record<string, unknown>>) => void
+  /** Refuses a field empty when the form is sent, while it shows and says so; returns how to stop. Only a create form has it. */
+  require?: (name: string) => () => void
 }
 
 const RecordFormContext = createContext<RecordForm | undefined>(undefined)
