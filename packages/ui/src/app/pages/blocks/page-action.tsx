@@ -9,11 +9,14 @@ import { useAppAddress } from '../../use-app-address'
 import { actionLink } from '../action-link'
 import { useScopeStack, valueScopeOf } from '../record-scope'
 import { useStackConditions } from '../use-conditions'
+import { ItemLogo } from '../../../primitives/item-logo'
+import { menuItemClass } from '../../../primitives/menu-item'
+import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
 
 // Loaded with its first dialog, as a record's actions load it
 const FlowDialog = lazy(() => import('../../dialogs/flow-dialog').then((module) => ({ default: module.FlowDialog })))
 
-type PageActionProps = { action: ActionModel; label?: string; variant?: ButtonVariant; className?: string }
+type PageActionProps = { action: ActionModel; label?: string; variant?: ButtonVariant; logo?: string; className?: string }
 
 // The item around the button, such as a row of a function's answer, which the action's slots and `when` read
 const useItem = () => {
@@ -22,18 +25,35 @@ const useItem = () => {
   return { stack, item: top && 'item' in top && typeof top.item === 'object' && top.item !== null ? (top.item as Record<string, unknown>) : undefined }
 }
 
-const PageFlow = ({ action, label, variant, className }: PageActionProps) => {
+const PageFlow = ({ action, label, variant, logo, className }: PageActionProps) => {
   const { stack } = useItem()
+  const menu = useMenuItems()
   const flow = useShellFlow(action, valueScopeOf(stack))
+  const shown = label ?? action.label
   return (
     <>
-      <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
-        {label ?? action.label}
-      </Button>
+      {menu ? (
+        // In a menu, an item of its list; the flow stays here, so its dialog stays open after the menu closes
+        inMenu(
+          menu,
+          <button type="button" role="menuitem" className={menuItemClass} disabled={flow.running} onClick={() => void flow.run()}>
+            <ItemLogo src={logo} />
+            <span className="block font-medium">{shown}</span>
+          </button>,
+        )
+      ) : (
+        <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
+          <ItemLogo src={logo} />
+          {shown}
+        </Button>
+      )}
       {flow.dialog && (
-        <Suspense>
-          <FlowDialog action={action} label={label ?? action.label} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />
-        </Suspense>
+        // What its dialog holds is no item of the menu it opened from
+        <MenuItemsProvider value={undefined}>
+          <Suspense>
+            <FlowDialog action={action} label={shown} scope={undefined} led={flow.dialog} onCancel={flow.close} onCalls={flow.submit} onDone={flow.close} />
+          </Suspense>
+        </MenuItemsProvider>
       )}
     </>
   )
@@ -45,15 +65,19 @@ const PageFlow = ({ action, label, variant, className }: PageActionProps) => {
  * decided here; one that fails leaves it out.
  */
 export const PageActionButton = (props: PageActionProps) => {
-  const { action, label, variant, className } = props
+  const { action, label, variant, logo, className } = props
   const { stack, item } = useItem()
   const app = useAppAddress()
+  const menu = useMenuItems()
   const [holds] = useStackConditions(action.when === undefined ? [] : [action.when], stack)
   if (action.when !== undefined && holds !== true) return null
   const run = action.run
   if (run?.kind === 'link') {
+    const to = actionLink(run, item, app)
+    if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} /><span className="block font-medium">{label ?? action.label}</span></RouteLink>)
     return (
-      <RouteLink to={actionLink(run, item, app)} className={cn(buttonClass({ size: 'sm', variant: variant ?? action.variant ?? 'secondary' }), className)}>
+      <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: variant ?? action.variant ?? 'secondary' }), className)}>
+        <ItemLogo src={logo} />
         {label ?? action.label}
       </RouteLink>
     )

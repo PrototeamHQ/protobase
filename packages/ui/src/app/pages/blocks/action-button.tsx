@@ -15,6 +15,7 @@ import { useLayoutRecord } from '../record-scope'
 import { useActionRan } from '../action-ran'
 import { useRunAction } from '../use-run-action'
 import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
+import { ItemLogo } from '../../../primitives/item-logo'
 import { BlockedAction } from './blocked-action'
 import { filledWording } from '../action-wording'
 
@@ -29,7 +30,7 @@ import { filledWording } from '../action-wording'
  * `disable` holds on the record, it shows disabled with its reasons, and opens a dialog that says why, offering the
  * actions they name. `onRun` hears the label it shows once the action succeeded.
  */
-export const ActionButton = ({ name, resource, label, variant, title, disable, intro, inputs, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
+export const ActionButton = ({ name, resource, logo, label, variant, title, disable, intro, inputs, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   const values = useValueScope()
   const heard = useActionRan()
@@ -66,8 +67,8 @@ export const ActionButton = ({ name, resource, label, variant, title, disable, i
   if (run?.kind === 'link' && !action.blocked) {
     const to = actionLink(run, action.record, app)
     const name = about === undefined ? undefined : `${text}: ${about}`
-    if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><span className={labelClass}>{text}</span></RouteLink>)
-    return <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: shown }), className)} aria-label={name}>{text}</RouteLink>
+    if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} /><span className={labelClass}>{text}</span></RouteLink>)
+    return <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: shown }), className)} aria-label={name}><ItemLogo src={logo} />{text}</RouteLink>
   }
   return (
     <>
@@ -77,6 +78,7 @@ export const ActionButton = ({ name, resource, label, variant, title, disable, i
           inMenu(
             menu,
             <button type="button" role="menuitem" className={menuItemClass} disabled={Boolean(action.blocked) || action.running} title={action.blocked} onClick={() => start(action.action!)}>
+              <ItemLogo src={logo} />
               <span className="min-w-0">
                 <span className={labelClass}>{text}</span>
                 {action.blocked && <span className="block text-xs text-muted-foreground">{action.blocked}</span>}
@@ -85,6 +87,7 @@ export const ActionButton = ({ name, resource, label, variant, title, disable, i
           )
         ) : (
           <Button size="sm" variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
+            <ItemLogo src={logo} />
             {text}
           </Button>
         ))}

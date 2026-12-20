@@ -27,9 +27,11 @@ export const callerShell = (shell: ShellModel, access: CallerAccess, dialogs: re
   const data = Object.fromEntries(Object.entries(shell.data).filter(([, read]) => access.functions?.(read.function) ?? false))
   // A tree that reads a read the caller does not get is pruned as one that reads a field they cannot see
   const names = Object.keys(data)
-  const topBar = trees(shell.topBar, access, names)
-  const banner = trees(shell.banner, access, names)
   const { actions, dialogs: opened } = servedNoRecordActions(shell.actions, access, dialogs, false)
+  // A tree places only the actions the caller gets, as a page's tree does its own
+  const placing = { ...access, pageActions: new Set(actions.map((action) => action.name)) }
+  const topBar = trees(shell.topBar, placing, names)
+  const banner = trees(shell.banner, placing, names)
   if (topBar.length === 0 && banner.length === 0 && actions.length === 0) return { shell: undefined, dialogs: [] }
   return {
     shell: { ...(topBar.length > 0 && { topBar }), ...(banner.length > 0 && { banner }), ...(actions.length > 0 && { actions }), ...(Object.keys(data).length > 0 && { data }) },

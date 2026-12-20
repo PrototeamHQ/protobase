@@ -19,6 +19,6 @@ export const ActionBlock = ({ node, className }: BlockProps) => {
   const model = list?.model
   if (model && (props.resource === undefined || props.resource === model.name)) return <ListActionButton {...props} model={model} items={list.items} className={className} />
   // With no record around it, an action of the page itself, on the item around it if any
-  if (own && props.resource === undefined && !record) return <PageActionButton action={own} {...(props.label !== undefined && { label: props.label })} {...(props.variant !== undefined && { variant: props.variant })} {...(className !== undefined && { className })} />
+  if (own && props.resource === undefined && !record) return <PageActionButton action={own} {...(props.label !== undefined && { label: props.label })} {...(props.variant !== undefined && { variant: props.variant })} {...(props.logo !== undefined && { logo: props.logo })} {...(className !== undefined && { className })} />
   return <ActionButton {...props} className={className} />
 }

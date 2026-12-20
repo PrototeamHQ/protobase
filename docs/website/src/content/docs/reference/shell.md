@@ -55,6 +55,25 @@ export const appShell = shell({
 
 An action's `when` reads the reader, `@user.roles`, `@user.id`, `@user.organization_id` and [session facts](#session-facts), and the shell's [function reads](#function-reads), `@data.<name>.<key>`. One that reads only the reader is decided by the server for each caller, so `/api/meta` gives a caller only the actions whose `when` holds for them, without the condition. One that reads a function read is decided in the browser once the read has answered, so the button shows only then; it is no access rule, as the API decides what its functions allow. `/api/meta` leaves out a flow whose functions the caller may not call or whose dialogs they do not get. A `when` that names a record's field, a count, the time or a read the shell does not have stops startup.
 
+### A menu of the shell's actions
+
+A tree of the shell places the shell's own actions by name, as a page's tree places its own: `<Action name>` with no `resource`, such as in a [`Menu`](/reference/blocks/#menu) of the top bar. An action a tree places is no button of the bar's own any more; it shows where the tree has it, its flow's dialogs over the page, and is left out for a caller who does not get it. Its `logo`, and a `Link`'s, is a small picture before its label, and a `Link`'s `href` reads the shell's reads, such as a link to the workspace in a chat app:
+
+```tsx
+export const appShell = shell({
+  data: { workspace: { function: 'workspace' } },
+  topBar: (
+    <Menu label="Connect AI">
+      <Link href="https://chat.example/new?workspace={{@data.workspace.slug}}" logo="/logos/chat.svg">Chat</Link>
+      <Action name="connect_editor" logo="/logos/editor.svg" />
+    </Menu>
+  ),
+  actions: (a) => [a.flow('connect_editor', { label: 'Editor', steps: [{ dialog: 'editor_steps' }] })],
+})
+```
+
+A tree that names an action the shell does not have stops startup. A link in the steps that opens another app, such as an editor's `cursor://` install link, needs its scheme in [`linkSchemes`](/reference/config/admin-app/#linkschemes).
+
 ## Function reads
 
 `data` names reads of [API functions](/guides/api-functions/): `{ <name>: { function, query? } }`, each `GET /api/functions/<function>` with `query`, made as the reader once for each page of the app that opens. The shell's trees read the answer as `@data.<name>.<key>`, in a `Show` or a `{{…}}` slot, and its actions' `when` does too, such as "this person pays for the workspace", which the platform's function answers from its own records for whoever asks. As it is an answer of the moment and no fact of the session, the browser decides what reads it, never `/api/meta`.
