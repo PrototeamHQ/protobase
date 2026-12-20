@@ -36,6 +36,8 @@ export const appShell = shell({
 
 The trees are the blocks a [composed page](/reference/layouts/) draws outside a record: text, links, counts, lists and [conditions](/reference/layouts/#conditions), and [named trees](/reference/layouts/#named-trees). They draw around every page, so they set no address of their own: a `Page`, `Tabs`, a `SelectInput` or a block's `select` in one stops the config from loading. What a tree names that the app does not have stops startup, as on a page. A `Show` that reads only what the session says of the reader, `@user.*` and `@session.*`, is decided on the server: a reader it fails for never gets what it holds.
 
+A tree that draws nothing takes no room: a tree whose top box is left empty, such as a `Row` whose every `Show` is off, is hidden, so the top bar keeps no gap for it, and the banner strip shows only while one of its trees draws something. Its top box is a `Row`, `Column` or `Box`; another empty element at the top, such as an image, still shows.
+
 The app's shell comes first, then each plugin's, in the order they run. An action name, a field to fill in or an address parameter to redeem that two of them hold stops startup, naming both. With `createAdmin` directly, pass the export as `shell`; `configExports` gives it, and refuses a config that exports two.
 
 ## Actions
