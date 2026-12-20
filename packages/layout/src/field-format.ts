@@ -1,3 +1,5 @@
+import { bytesText, byteUnitsOf } from './bytes-format'
+import { timeSpanText } from './duration-format'
 import type { BooleanFieldProps, DateFieldProps, NumberFieldProps } from './inline-fields'
 
 // How the field components turn a value into text, as react-admin's do (packages/ra-ui-materialui/src/field), shared
@@ -13,8 +15,13 @@ export const isEmptyFieldValue = (type: string, value: unknown) => {
 /** A value as `TextField` shows it: text as it is, anything else as its string; an object as JSON. */
 export const textFieldText = (value: unknown) => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value))
 
-/** A number as `NumberField` shows it, a numeric string read as its number first. */
-export const numberFieldText = (value: unknown, { locales, options }: Pick<NumberFieldProps, 'locales' | 'options'>, locale?: string) => {
+/** A number as `NumberField` shows it, a numeric string read as its number first; with `format`, as that format writes it. */
+export const numberFieldText = (value: unknown, { locales, options, format }: Pick<NumberFieldProps, 'locales' | 'options' | 'format'>, locale?: string) => {
+  const shownIn = Array.isArray(locales) ? locales[0] : (locales ?? locale)
+  const units = byteUnitsOf(format)
+  if (units) return bytesText(value, shownIn, units)
+  const span = timeSpanText(format, value, shownIn)
+  if (span !== undefined) return span
   const number = typeof value === 'string' && value !== '' && !Number.isNaN(Number(value)) ? Number(value) : value
   return typeof number === 'number' ? number.toLocaleString(locales ?? locale, options) : String(number)
 }
