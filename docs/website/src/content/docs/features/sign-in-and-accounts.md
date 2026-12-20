@@ -63,3 +63,4 @@ description: Sign-in methods, users, roles, organizations and tokens.
 - [OAuth tokens for the API](/reference/auth/#oauth-tokens-for-the-api): A phone, watch or other app of your own signs people in through the app's own sign-in and calls the API as them with a bearer token, until they disconnect it.
 - [Several origins](/reference/auth/#several-origins): One app works on several domains, such as its own address and a custom domain.
 - [Sign-in rate limits](/reference/auth/#client-addresses): Sign-in and code requests are limited per client address, also behind a proxy, and every instance serving the app counts the same tries.
+- [Step-up in the app's own words](/reference/blocks/#stepup): A step-up asks in the app's own words, and under what it guards, such as below a Password section.

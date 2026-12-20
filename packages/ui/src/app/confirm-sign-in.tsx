@@ -16,6 +16,9 @@ export type ConfirmSignInProps = {
   withPassword?: boolean
   /** Called once the person confirmed, to ask again. */
   onConfirmed: () => void
+  /** The app's own words for its title and the line under it, in place of "Confirm it's you" and why. */
+  title?: string
+  why?: string
 }
 
 /**
@@ -25,7 +28,7 @@ export type ConfirmSignInProps = {
  * with an emailed second step confirms with that code, and one with neither a passkey nor a second step with a
  * confirmation code emailed on request, or with its password when `withPassword` asks for it.
  */
-export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed }: ConfirmSignInProps) => {
+export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false, onConfirmed, title, why }: ConfirmSignInProps) => {
   const auth = useOptionalAuth()
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -59,9 +62,9 @@ export const ConfirmSignIn = ({ minutes, purpose = 'show', withPassword = false,
   const error = passkey.error ?? authenticator.error ?? passwordCheck.error ?? sendCode.error ?? emailCode.error ?? methods.error
 
   return (
-    <section aria-label={text('confirmTitle')} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
-      <p className="font-medium">{text('confirmTitle')}</p>
-      <p className="text-muted-foreground">{text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>
+    <section aria-label={title ?? text('confirmTitle')} className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
+      <p className="font-medium">{title ?? text('confirmTitle')}</p>
+      <p className="text-muted-foreground">{why ?? text(purpose === 'change' ? 'confirmWhyChange' : purpose === 'following' ? 'confirmWhyFollowing' : 'confirmWhy', { minutes })}</p>
       {account && account.passkeys > 0 && (
         <Button variant="primary" size="sm" className="self-start" loading={passkey.isPending} onClick={() => passkey.mutate()}>
           {text('usePasskey')}
