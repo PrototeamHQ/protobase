@@ -5,6 +5,7 @@ import { menuItemClass } from '../../../primitives/menu-item'
 import { ResponsiveDialog } from '../../../primitives/responsive-dialog'
 import { text } from '../messages'
 import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
+import type { DialogWording } from '../action-wording'
 
 type BlockedActionProps = {
   label: string
@@ -18,15 +19,24 @@ type BlockedActionProps = {
   className?: string
   /** Names the record in the button's accessible name after its label, where the same button repeats for several records. */
   about?: string
-  /** Looks as it does when it may be pressed; its dialog shows Cancel and its own button, disabled, in place of Close. */
+  /**
+   * Looks as it does when it may be pressed; its dialog shows Cancel and its own button, disabled, in place of Close,
+   * unless it offers other actions, which show beside Close.
+   */
   looksEnabled?: boolean
+  /** How its block words its dialog: its own button's text and where focus goes as it opens. */
+  wording?: DialogWording
 }
 
 /**
  * An action an `Action` block's `disable` holds back: drawn disabled, its reasons as its tooltip, but still pressable,
  * to open a dialog that says why, beside the actions it offers instead; in a `Menu`, an item of its list.
  */
-export const BlockedAction = ({ label, variant, reasons, title = label, offers, className, about, looksEnabled = false }: BlockedActionProps) => {
+export const BlockedAction = ({ label, variant, reasons, title = label, offers, className, about, looksEnabled = false, wording }: BlockedActionProps) => {
+  // A held action that offers another way on shows that way beside Close, as one that may not be pressed at all does
+  const offered = Array.isArray(offers) ? offers.length > 0 : Boolean(offers)
+  const held = looksEnabled && !offered
+  const focus = wording?.initialFocus === 'cancel' ? { 'data-autofocus': '' } : {}
   const menu = useMenuItems()
   const [open, setOpen] = useState(false)
   const why = reasons.join(' ')
@@ -56,23 +66,22 @@ export const BlockedAction = ({ label, variant, reasons, title = label, offers, 
             title={title}
             onClose={() => setOpen(false)}
             actions={
-              looksEnabled ? (
+              held ? (
                 <>
-                  <Button onClick={() => setOpen(false)}>{text('cancel')}</Button>
-                  {offers}
+                  <Button onClick={() => setOpen(false)} {...focus}>{text('cancel')}</Button>
                   <Button variant={variant === 'danger' ? 'danger' : 'primary'} disabled>
-                    {label}
+                    {wording?.submit ?? label}
                   </Button>
                 </>
               ) : (
                 <>
-                  <Button onClick={() => setOpen(false)}>{text('close')}</Button>
+                  <Button onClick={() => setOpen(false)} {...focus}>{text('close')}</Button>
                   {offers}
                 </>
               )
             }
           >
-            <div className="flex flex-col gap-2 text-sm">
+            <div className="flex flex-col gap-2 text-sm text-muted-foreground">
               {reasons.map((reason) => (
                 <p key={reason}>{reason}</p>
               ))}
