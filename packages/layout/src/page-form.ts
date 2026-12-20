@@ -77,6 +77,8 @@ export type FormProps = {
   row?: boolean
   /** Keeps a refusal of its send, and `@form.failed`, while answers change, until the next send, rather than clearing it on the first. */
   keepRefusal?: boolean
+  /** Sits in a polite live region, so a screen reader reads its answer, such as its `Answered` part, as it replaces the form. */
+  announce?: boolean
   /**
    * Once sent, closes the page's `Open` of this name, and the page reads again, such as the form under "Change address"
    * going back to its link over the address it changed; in place of `go`, `openMade` and an `Answered` part.
