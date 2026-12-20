@@ -440,6 +440,8 @@ export type ActionProps = {
   size?: 'sm' | 'md'
   /** `false` only holds its button while it runs, greyed, with no spinner. */
   spinner?: boolean
+  /** `true` keeps its button pressable while it runs, with no spinner, such as a Try again pressed again before its call answers. */
+  pressable?: boolean
 }
 /** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
 export type ActionInputWording = {
