@@ -46,6 +46,12 @@ export type FormProps = {
   openMade?: boolean
   /** Holds its button until every input it shows is answered as its checks want, rather than saying what is missing when pressed. */
   waitsForAnswers?: boolean
+  /**
+   * An API function the form posts its answers to as they change, once typing pauses, but a secret input's; its answer's
+   * `errors`, a message by input, show under each input once it holds a value, every one once the button is pressed, and
+   * the button is held while there are any.
+   */
+  validate?: string
   children?: LayoutChildren
 }
 
