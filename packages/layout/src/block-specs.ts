@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -27,7 +27,7 @@ const reads: BlockReads = { resource: 'resource', filter: 'filter', sort: 'sort'
 const listShape = { sort: optional('sort'), filter: optional('filter'), perPage: optional('integer') }
 const inlineField = { source: required('text'), emptyText: optional('text') }
 const intl = { locales: optional('locales'), options: optional('intlOptions') }
-const formInput = { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), defaultValue: optional('scalar') }
+const formInput = { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), defaultValue: optional('scalar') }
 
 const specs: Record<string, BlockSpec> = {
   Page: { children: true, props: { title: required('shown'), description: optional('shown'), actions: optional('elements'), width: optional('pageWidth') } },
@@ -261,17 +261,17 @@ const specs: Record<string, BlockSpec> = {
   Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('functionChoices'), value: optional('scalar'), emptyText: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
-  TypedConfirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
-  Checklist: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
+  TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
+  Checklist: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
   ChoiceButton: { children: false, props: { name: required('text'), value: required('scalar'), label: required('shown'), variant: optional('variant') } },
   FunctionCall: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), body: optional('values'), needs: optional('texts'), clears: optional('texts'), resetOn: optional('texts') } },
   Confirm: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean') } },
   Errors: { children: false, props: {} },
   ItemsInput: {
     children: true,
-    props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), items: required('items'), heading: optional('text'), detail: optional('text'), tick: optional('shown'), blocked: optional('text'), blockedText: optional('text'), ticked: optional('boolean'), pick: optional('boolean'), more: optional('shown') },
+    props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), items: required('items'), heading: optional('text'), detail: optional('text'), tick: optional('shown'), blocked: optional('text'), blockedText: optional('text'), ticked: optional('boolean'), pick: optional('boolean'), more: optional('shown') },
   },
-  RecordInput: { children: false, props: { name: required('text'), label: required('shown'), help: optional('shown'), required: optional('boolean'), resource: required('text'), multiple: optional('boolean'), defaultValue: optional('recordDefault') } },
+  RecordInput: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), resource: required('text'), multiple: optional('boolean'), defaultValue: optional('recordDefault') } },
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
@@ -378,6 +378,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
+  inputLabel: [(value) => value === false || typeof value === 'string' || isTrans(value), 'text, a <Trans i18nKey="..." />, or false for none shown'],
   items: [(value) => (typeof value === 'string' && wholePlaceholder(value) !== undefined) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.query === undefined || isObject(value.query)) && Object.keys(value).every((key) => key === 'function' || key === 'query')), "one slot holding a list, such as '{{@data.file.vms}}', or { function, query? }"],
   recordDefault: [(value) => typeof value === 'string' || (Array.isArray(value) && value.every((item) => typeof item === 'string' || typeof item === 'number')), "a record's key, a list of keys, or one slot holding them, such as '{{host_ids}}'"],
   countedShown: [(value) => typeof value === 'string' || isTrans(value) || isCountedText(value), "text, a <Trans i18nKey=\"...\" />, or a text for one and for any other count, such as { one: 'Import VM', other: 'Import # VMs' }"],

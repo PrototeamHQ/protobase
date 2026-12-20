@@ -21,6 +21,8 @@ export type FieldProps = {
   wide?: boolean
   /** Shows a value rather than a control: the label is text that names no control, read before the value. */
   readOnly?: boolean
+  /** Shows no label, nor its required mark, for a control whose own content names it, such as a list of boxes. */
+  labelHidden?: boolean
   children: ReactNode
 }
 
@@ -28,12 +30,12 @@ export type FieldProps = {
  * A labelled form field. The `Input` or `Textarea` inside takes its label, its name, the help and error that describe
  * it and whether it is invalid or required from the field; another control uses `useFieldControl`.
  */
-export const Field = ({ name, label, required, help, example, error, conflict, wide, readOnly, children }: FieldProps) => {
+export const Field = ({ name, label, required, help, example, error, conflict, wide, readOnly, labelHidden, children }: FieldProps) => {
   const id = useId()
   const describedBy = [help && `${id}-help`, example && `${id}-example`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
-      <div className="mb-1.5 flex items-center gap-2">
+      {!labelHidden && <div className="mb-1.5 flex items-center gap-2">
         {readOnly ? (
           <span className="font-medium text-foreground">{label}</span>
         ) : (
@@ -48,7 +50,7 @@ export const Field = ({ name, label, required, help, example, error, conflict, w
             <Avatar initials={conflict.user.initials} hue={conflict.user.hue} size="xs" />
           </span>
         )}
-      </div>
+      </div>}
       <FieldControlContext value={{ id, name, describedBy, invalid: Boolean(error), required: Boolean(required) }}>{children}</FieldControlContext>
       {help && <p id={`${id}-help`} className="mt-1.5 text-xs text-muted-foreground">{help}</p>}
       {example && <p id={`${id}-example`} className="mt-0.5 text-xs text-faint-foreground">{text('example')} {example}</p>}
