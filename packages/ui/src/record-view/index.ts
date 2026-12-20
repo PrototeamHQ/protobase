@@ -1,7 +1,7 @@
 export { RecordHeader, type RecordHeaderProps } from './record-header'
 export { Section } from './section'
 export { GroupSection } from './group-section'
-export { RecordTabs } from './record-tabs'
+export { RecordTabs, recordTabId } from './record-tabs'
 export { Field, type FieldProps, type FieldConflict } from './field'
 export { SpecTable, type SpecRow } from './spec-table'
 export { KeyFacts, type KeyFact } from './key-facts'
