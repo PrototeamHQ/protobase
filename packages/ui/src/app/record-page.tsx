@@ -31,7 +31,7 @@ import { RecordActions } from './pages/record-actions'
 import { RootRecordScope, type LayoutRecord } from './pages/record-scope'
 import { FieldEditor, showsValue } from './field-editor'
 import { groupOpen, toggledOpen } from './group-open'
-import { attentionTab, shownTab, splitTabs, tabAt, type TabAt } from './record-tabs'
+import { attentionTab, goneTab, shownTab, splitTabs, tabAt, type TabAt } from './record-tabs'
 import { isWideField, shownWidget } from './field-types/shown-widget'
 import { WidgetPart } from './field-types/widget-part'
 import { useProjectUi } from './pages/project-ui'
@@ -230,10 +230,14 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   const { fields: fieldTypes } = useProjectUi()
   // The items and fields meant only for the form, or only for reading the record, show only there
   const scope = useMemo((): LayoutRecord => ({ model, record: stored.record, key: recordKey, etag: stored.etag, permissions: stored.permissions }), [model, stored, recordKey])
-  const layout = useShownLayout(layoutFor(model, view, shown === 'read'), scope, editing, preview)
+  const declared = layoutFor(model, view, shown === 'read')
+  const layout = useShownLayout(declared, scope, editing, preview)
   const reads = useMemo(() => mainReads(layout), [layout])
   const { before, tabs, after } = splitTabs(layout)
   const tab = shownTab(tabs, addressedTab)
+  // A tab the address names that is no longer there, such as a deleted branch or one whose condition fails, is said
+  // over the first tab, in the words of the tabs the view declares
+  const gone = goneTab(splitTabs(declared).tabs, tabs, addressedTab)
   const needsAttention = (name: string) => editing && (editor.errors[name] !== undefined || editor.conflicts[name] !== undefined)
   // A turned-down save moves to the first tab that holds a field to put right, where the form then focuses it
   useEffect(() => {
@@ -491,6 +495,11 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     main: (
       <>
         {before.flatMap(mainItem)}
+        {tab && gone !== undefined && (
+          <p role="status" className="rounded-md border bg-surface px-3 py-2 text-body">
+            {gone}
+          </p>
+        )}
         {tab && (
           <RecordTabs tabs={tabs.map((each) => ({ title: each.title, to: recordAt(openGroups, atEdit, tabAt(tabs, each, addressedTab)), current: each === tab }))} />
         )}

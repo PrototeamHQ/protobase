@@ -23,6 +23,21 @@ const valueOf = (tab: TabModel) => tab.value ?? tab.title
 export const shownTab = (tabs: TabModel[], at: TabAt) => tabs.find((tab) => (tab.param === undefined ? at.tab === tab.title : at.params?.[tab.param] === valueOf(tab))) ?? tabs[0]
 
 /**
+ * What the page says when the address names, in a parameter of its tabs, a value none of the tabs `shown` has: the
+ * first `gone` of the `declared` tabs of that parameter, shown or not, `{{value}}` filled with that value; none when
+ * every named value has its tab.
+ */
+export const goneTab = (declared: TabModel[], shown: TabModel[], at: TabAt): string | undefined => {
+  for (const tab of declared) {
+    if (tab.param === undefined || tab.gone === undefined) continue
+    const named = at.params?.[tab.param]
+    if (named === undefined || shown.some((each) => each.param === tab.param && valueOf(each) === named)) continue
+    return tab.gone.replaceAll('{{value}}', named)
+  }
+  return undefined
+}
+
+/**
  * The address part that opens `target` among `tabs`, from `at`: no tab word for the first, which is the default, its
  * title for one without a `param`, its parameter for one with one; the parameters of the other tabs go, the page's other
  * parameters stay.
