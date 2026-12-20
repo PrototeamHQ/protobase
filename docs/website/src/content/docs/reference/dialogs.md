@@ -91,6 +91,8 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 
 - **`choices`** are `{ id, name }` objects, as `SelectInput` takes them, or texts, each its own `id` and `name`. A choice's `description` is a line under it that says what it means: a `Select` with one offers its choices as a list of cards, each its name over its line, instead of a dropdown. One slot, such as `"{{senders}}"`, holds a list from the answer and keeps it a list. A `Select`'s may also come from a function: see [Choices from a function](#choices-from-a-function).
 - **A checklist's `defaultValue`** is the ids ticked to start with, a list or one slot holding one, such as `defaultValue="{{checked}}"`; `required` refuses it with none ticked.
+- **`placeholder`** on an `Input` is a hint in its empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws, and **`trim`** takes the spaces off both ends of what is typed, such as a host name pasted with a space.
+- **One input in each branch** of a `Show` or a `Switch`, by the same `name`, asks for one answer in other words, such as a storage pool's folder as a directory or as an NFS mount point: it keeps what was typed as the branch changes.
 - **`defaultValue`** is the input's form value until it is changed.
 - **`value`** on a `Select` is the value it shows from a read, such as `"{{from}}"`, without holding it: `@form.from` stays empty, and a query that reads it leaves it out, until another is chosen. A value that is none of the choices is offered first.
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.

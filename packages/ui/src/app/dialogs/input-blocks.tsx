@@ -49,10 +49,15 @@ const controls = {
   date: { type: 'text', autoComplete: 'off' },
 } as const
 
-/** An `Input` block: a line of text, several lines, an email address, a number, a date, or a secret of one line or several, masked and never offered to save. */
+/**
+ * An `Input` block: a line of text, several lines, an email address, a number, a date, or a secret of one line or
+ * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
+ */
 export const InputBlock = ({ node, className }: BlockProps) => {
-  const { props, input, field } = useInput(node)
-  const type = (props as InputProps).type ?? 'text'
+  const { props, scope, input, field } = useInput(node)
+  const { type = 'text', placeholder, trim } = props as InputProps
+  const hint = filledText(scope, placeholder)
+  const typed = (value: string) => input.choose(trim === true ? value.trim() : value)
   return (
     <div className={className}>
       <Field {...field}>
@@ -61,9 +66,9 @@ export const InputBlock = ({ node, className }: BlockProps) => {
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'multiline' ? (
-          <Textarea value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
+          <Textarea value={shown(input.value)} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
         ) : (
-          <Input {...controls[type]} value={shown(input.value)} invalid={Boolean(field.error)} onChange={(event) => input.choose(event.target.value)} />
+          <Input {...controls[type]} value={shown(input.value)} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
         )}
       </Field>
     </div>
