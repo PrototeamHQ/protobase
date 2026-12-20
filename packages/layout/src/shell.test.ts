@@ -15,6 +15,7 @@ describe('shell', () => {
     expect(isShellSource(declared)).toBe(true)
     expect(declared.toShellModel()).toEqual({
       topBar: [{ type: 'Text', props: {}, children: ['Hi'] }],
+      topBarEnd: [],
       banner: [],
       actions: [{ name: 'help', label: 'Help', bulk: false, run: { kind: 'link', href: 'https://help.example.com' } }],
       data: {},

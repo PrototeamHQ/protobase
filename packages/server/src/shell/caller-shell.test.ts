@@ -25,6 +25,12 @@ describe('callerShell', () => {
     expect(callerShell(model, access({ guest: true }, ['member'], () => false)).shell?.actions?.map((action) => action.name)).toEqual(['help'])
   })
 
+  it('serves the tree it keeps last in the bar as its top bar, pruned for the caller', () => {
+    const ending = shell({ topBarEnd: Show({ when: '@session.guest = true', children: Text({ children: 'Keep this app' }) }) }).toShellModel()
+    expect(callerShell(ending, access({ guest: true }, ['member'])).shell?.topBarEnd?.[0]?.tree.children).toHaveLength(1)
+    expect(callerShell(ending, access({ guest: false }, ['member'])).shell?.topBarEnd?.[0]?.tree.children ?? []).toHaveLength(0)
+  })
+
   it('is nothing when nothing is left', () => {
     expect(callerShell(shell({ actions: (a) => [a.link('help', { label: 'Help', href: 'https://help.example.com', when: '@user.roles:"member"' })] }).toShellModel(), access({}, [])).shell).toBeUndefined()
   })

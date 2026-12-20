@@ -39,6 +39,7 @@ const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : []), ...(view.record && 'tree' in view.record ? [view.record.tree] : [])] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
   ...config.shell.topBar,
+  ...(config.shell.topBarEnd ?? []),
   ...config.shell.banner,
 ]
 
@@ -96,6 +97,7 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     shell: {
       ...config.shell,
       topBar: config.shell.topBar.map((tree) => structure('Shell topBar', tree, expand('Shell topBar', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
+      topBarEnd: (config.shell.topBarEnd ?? []).map((tree) => structure('Shell topBarEnd', tree, expand('Shell topBarEnd', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
       banner: config.shell.banner.map((tree) => structure('Shell banner', tree, expand('Shell banner', tree), (tree) => structureProblems(tree, undefined, { slot: true, pageActions: shellActions }))),
     },
   }

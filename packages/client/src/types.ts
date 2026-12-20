@@ -240,7 +240,7 @@ export type DeleteBlockers = { pointing: Array<{ resource: string; field: string
  * caller already left out.
  */
 /** The shell as `/meta` gives it to the caller: its trees, its actions, and its function reads, which they read as `@data.<name>`. */
-export type MetaShell = { topBar?: Array<{ tree: LayoutNode; reads: ReadPlan }>; banner?: Array<{ tree: LayoutNode; reads: ReadPlan }>; actions?: ActionModel[]; data?: Record<string, ShellRead> }
+export type MetaShell = { topBar?: Array<{ tree: LayoutNode; reads: ReadPlan }>; topBarEnd?: Array<{ tree: LayoutNode; reads: ReadPlan }>; banner?: Array<{ tree: LayoutNode; reads: ReadPlan }>; actions?: ActionModel[]; data?: Record<string, ShellRead> }
 
 /** Where a frame element's page lies on the app's origin, and the SHA-256 it is checked by before it draws, when built. */
 export type MetaFrame = { src: string; sha256?: string }
