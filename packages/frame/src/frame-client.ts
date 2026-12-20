@@ -51,10 +51,26 @@ export type FrameClient = {
   focus: (take: boolean) => void
   /** Asks the host for a ticket from one of its declared ticket functions, to connect one of its sockets with. */
   ticket: (fn: string, body?: Record<string, unknown>) => Promise<string>
-  /** Opens the socket of one of its declared socket functions with a ticket, as the URL's `ticket` parameter. */
-  socket: (fn: string, ticket: string, protocols?: string | string[]) => WebSocket
+  /**
+   * Opens the socket of one of its declared socket functions: with a ticket of one of its ticket functions, as the URL's
+   * `ticket` parameter, or, given options, with the app's own socket ticket, which seals its `params`, such as the record
+   * it is about, as the socket's query, checked against the function's declared query schema.
+   */
+  socket: SocketOpener
   /** Reads the content of a sibling of the file it opened (`context.file.siblings`), by its name, as the app reads files. */
   readFile: (name: string) => Promise<Blob>
+}
+
+/** Opens a declared socket with a ticket of the frame's own, or with the app's socket ticket and its params. */
+export type SocketOpener = {
+  (fn: string, ticket: string, protocols?: string | string[]): WebSocket
+  (fn: string, options?: SocketOptions): Promise<WebSocket>
+}
+
+export type SocketOptions = {
+  /** The socket's parameters by name, which it gets as its query, fixed once the app gave the ticket. */
+  params?: Record<string, string>
+  protocols?: string | string[]
 }
 
 /**
@@ -121,6 +137,19 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
   reportHeight((height) => send({ kind: 'height', height }))
   followLinks(linked, navigate)
 
+  const ticketOf = async (fn: string, body?: Record<string, unknown>, params?: Record<string, string>) => {
+    const id = tickets.id()
+    send({ kind: 'ticket', id, function: fn, ...(body && { body }), ...(params && { params }) })
+    const answer = await tickets.wait(id)
+    if (!answer.ok || answer.ticket === undefined) throw new Error(answer.problem ?? `The app gave no ticket from ${fn}`)
+    return answer.ticket
+  }
+  const openSocket = (url: string, ticket: string, protocols?: string | string[]) => {
+    const address = new URL(url)
+    address.searchParams.set('ticket', ticket)
+    return new WebSocket(address, protocols)
+  }
+
   return {
     props: state.props,
     locale: state.locale,
@@ -167,20 +196,13 @@ export const connect = async (windows: { host?: Window; own?: Pick<Window, 'addE
     },
     navigate: (destination, options = {}) => navigate(destination, options.newTab ?? false),
     focus: (take) => send({ kind: 'focus', take }),
-    ticket: async (fn, body) => {
-      const id = tickets.id()
-      send({ kind: 'ticket', id, function: fn, ...(body && { body }) })
-      const answer = await tickets.wait(id)
-      if (!answer.ok || answer.ticket === undefined) throw new Error(answer.problem ?? `The app gave no ticket from ${fn}`)
-      return answer.ticket
-    },
-    socket: (fn, ticket, protocols) => {
+    ticket: (fn, body) => ticketOf(fn, body),
+    socket: ((fn: string, ticket?: string | SocketOptions, protocols?: string | string[]) => {
       const url = state.sockets?.[fn]
       if (url === undefined) throw new Error(`"${fn}" is not one of the frame's declared sockets`)
-      const address = new URL(url)
-      address.searchParams.set('ticket', ticket)
-      return new WebSocket(address, protocols)
-    },
+      if (typeof ticket === 'string') return openSocket(url, ticket, protocols)
+      return ticketOf(fn, undefined, ticket?.params).then((given) => openSocket(url, given, ticket?.protocols))
+    }) as SocketOpener,
     readFile: async (name) => {
       const id = files.id()
       send({ kind: 'file.read', id, name })
