@@ -403,7 +403,14 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     "a list of choices, such as [{ id: 'sender', name: 'Own' }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
   ],
   fileSend: [
-    (value) => isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.path === undefined || typeof value.path === 'string') && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((key) => ['function', 'path', 'query'].includes(key)),
+    (value) =>
+      isObject(value) &&
+      !isLayoutNode(value) &&
+      typeof value.function === 'string' &&
+      (value.path === undefined || typeof value.path === 'string') &&
+      (value.query === undefined || checks.query[0](value.query)) &&
+      (value.failed === undefined || (isObject(value.failed) && typeof value.failed.text === 'string' && (value.failed.link === undefined || typeof value.failed.link === 'string') && (value.failed.to === undefined || checks.address[0](value.failed.to)) && (value.failed.link === undefined) === (value.failed.to === undefined))) &&
+      Object.keys(value).every((key) => ['function', 'path', 'query', 'failed'].includes(key)),
     "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
   actionFailure: oneOf(['below', 'before']),
