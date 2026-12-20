@@ -13,6 +13,8 @@ describe('@now and @local in a slot', () => {
     expect(resolveScopePath('@local.date.sentOn', input('messages'))).toMatchObject({ ok: true, kind: 'moment' })
     expect(resolveScopePath('@local.time.body', input('messages'))).toMatchObject({ ok: false, message: expect.stringContaining('body is text') })
     expect(resolveScopePath('@local.time.sentOn', input('messages'))).toMatchObject({ ok: false, message: expect.stringContaining('has no time of day') })
+    expect(resolveScopePath('@local.short.sentAt', input('messages'))).toMatchObject({ ok: true, kind: 'moment', format: 'short' })
+    expect(resolveScopePath('@local.short.sentOn', input('messages'))).toMatchObject({ ok: false, message: expect.stringContaining('has no time of day') })
     expect(resolveScopePath('@local.date.sentAt', input())).toMatchObject({ ok: false })
     expect(resolveScopePath('@now.week', input())).toMatchObject({ ok: false })
     expect(resolveScopePath('@local.iso.sentAt', input('messages'))).toMatchObject({ ok: false })
@@ -26,6 +28,8 @@ describe('@now and @local in a slot', () => {
     expect(scopeValue(scope, '@local.datetime.sentAt')).toBe('2026-07-02 00:00')
     expect(scopeValue({ ...scope, clock: { ...clock, timeZone: 'America/New_York' } }, '@local.time.sentAt')).toBe('18:00')
     expect(scopeValue(scope, '@local.date.sentOn')).toBe('2026-07-01')
+    expect(scopeValue(scope, '@now.short')).toBe('20 Dec, 14:30')
+    expect(scopeValue(scope, '@local.short.sentAt')).toBe('2 Jul, 00:00')
   })
 })
 
