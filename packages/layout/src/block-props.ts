@@ -446,6 +446,8 @@ export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?:
   logo?: string
   /** `text` draws the logo in the text's colour, as a mask of its shape, so a one-colour mark follows dark mode. */
   logoTint?: 'text'
+  /** Shows the logo alone, as wide as it is, such as an app's wordmark, its children naming the link only for screen readers. */
+  logoAlone?: boolean
   children?: LayoutChildren
 }
 
