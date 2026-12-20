@@ -306,8 +306,8 @@ A `RecordCard`, a `LinkedRecord`, each card of a `CardRow` and each entry of a [
 | `@root.id` | The page's own record, in a [block tree on a record page](#record-pages). |
 | `@params.window` | The [page parameter](#page-parameters) `window`, which a `SelectInput source="window"` on the page sets, or which the `Page` reads from its address with `params`. |
 | `@form.from`, `@data.preview.number` | In a [dialog](/reference/dialogs/), its input `from`, and the answer of its function read `preview`. |
-| `@now.date`, `@now.time`, `@now.datetime`, `@now.iso` | The moment the slot is filled, as the reader's clock reads it in their time zone: `2026-12-20`, `14:30`, `2026-12-20 14:30`, `2026-12-20T14:30:05+01:00`. |
-| `@local.datetime.taken_at` | A date or timestamp field of a record around it, as `@now` writes a moment, but `iso`, which the field already is: `date`, `time` or `datetime` of a timestamp, `date` alone of a date, which has no time of day. |
+| `@now.date`, `@now.time`, `@now.datetime`, `@now.iso`, `@now.short` | The moment the slot is filled, as the reader's clock reads it in their time zone: `2026-12-20`, `14:30`, `2026-12-20 14:30`, `2026-12-20T14:30:05+01:00`, and in words `20 Dec, 14:30`, the month in its three English letters in any language. |
+| `@local.datetime.taken_at` | A date or timestamp field of a record around it, as `@now` writes a moment, but `iso`, which the field already is: `date`, `time`, `datetime` or `short` of a timestamp, `date` alone of a date, which has no time of day. |
 
 `Field source`, a field component's `source`, `Diff source`, `Stat field`, `Progress`, and the names in a [condition](#conditions) take a path. A string prop takes `{{path}}` placeholders in double braces, filled with the path's value where the element draws, and empty when it has none:
 
