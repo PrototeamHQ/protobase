@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useState } from 'react'
 import { walkTree, type LayoutNode, type RefreshProps } from '@protobase/layout'
 import { useLayoutRecord, useScopeStack } from '../record-scope'
 import { useStackConditions } from '../use-conditions'
@@ -9,6 +9,7 @@ import type { MainReads } from '../../record-page-blocks/main-reads'
 import { useRecordPageAround } from '../../record-page-blocks/record-page-context'
 import { useFunctionsAround } from '../functions-around'
 import { propsOf, type BlockProps } from './block-props'
+import { useRefreshStatus } from '../refresh-status'
 import { refreshedFunctions, refreshedResources } from './refreshed-reads'
 
 // Whether the element holds the record page's main column, whose items' reads it then reads again too
@@ -75,6 +76,15 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
     // The resources are named by their key, so a new list of the same ones keeps the timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, every, times, focusRefresh, queryClient, key])
+  // A corner notice around it hears how it stands
+  const status = useRefreshStatus()
+  const id = useId()
+  const state = !bounded ? undefined : run.ended ?? (run.started ? 'reading' : undefined)
+  useEffect(() => {
+    if (!status) return
+    status.report(id, state)
+    return () => status.report(id, undefined)
+  }, [status, id, state])
   const shown = (
     <>
       {children}
