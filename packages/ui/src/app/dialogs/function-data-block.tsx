@@ -22,7 +22,7 @@ import { functionReadKey, queryText } from './flow-steps'
  * read shows its problem in the form's errors, or outside a form in place of what it holds.
  */
 export const FunctionDataBlock = ({ node, children, className }: BlockProps) => {
-  const { name, function: called, query = {} } = propsOf<FunctionDataProps>(node)
+  const { name, function: called, query = {}, failed } = propsOf<FunctionDataProps>(node)
   const form = useFlowForm()
   const scope = useValueScope()
   // The function of the resource the dialog opens on, from the API that serves it
@@ -57,7 +57,7 @@ export const FunctionDataBlock = ({ node, children, className }: BlockProps) => 
   )
 
   // Outside a form, whose errors show it, a failed read says so where its block would draw
-  if (read.error && !form) return <ErrorBanner title={text('couldNotLoad')} error={read.error} />
+  if (read.error && !form) return <ErrorBanner title={typeof failed === 'string' ? failed : text('couldNotLoad')} error={read.error} />
   if (read.data === undefined) return read.isPending ? <Spinner /> : null
   return (
     <div className={className ?? 'flex flex-col gap-3'} aria-busy={read.isFetching}>
