@@ -1,9 +1,9 @@
 import type { LayoutNode } from './node'
 
 // A text that says how many, such as a button that reads "Import VM" for one and "Import 3 VMs" for several: one text
-// for one, another for any other number, its `#` the number.
+// for one, or none yet, another for several, its `#` the number.
 
-/** A text for one and one for any other count, `#` in it standing for the count: `{ one: 'Import VM', other: 'Import # VMs' }`. */
+/** A text for one, or none yet, and one for several, `#` in it standing for the count: `{ one: 'Import VM', other: 'Import # VMs' }`. */
 export type CountedText = { one: string; other: string }
 
 /** Whether `value` is a text that says how many. */
@@ -14,5 +14,5 @@ export const isCountedText = (value: unknown): value is CountedText =>
 export const countedText = (value: string | CountedText | LayoutNode | undefined, count: number): string | undefined => {
   if (typeof value === 'string') return value
   if (!isCountedText(value)) return
-  return (count === 1 ? value.one : value.other).replaceAll('#', String(count))
+  return (count > 1 ? value.other : value.one).replaceAll('#', String(count))
 }
