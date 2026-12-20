@@ -103,6 +103,18 @@ describe('frame', () => {
     expect(prunePage(tree, [], access(restricted({}, {}, ['plans'])))?.tree.children[0]).toMatchObject({ children: [] })
   })
 
+  it('keeps the frame with an optional read empty for a caller who cannot read it, and leaves it out over a required one', () => {
+    const Map = frame('WorkMap', { bundle: './a.tsx', reads: { invoices: { resource: 'invoices', fields: ['id'] }, plans: { resource: 'plans', fields: ['id'], optional: true } } })
+    expect(Map({}).frame).toMatchObject({ reads: ['invoices', 'plans'], optional: ['plans'] })
+    const tree = page(Page({ title: 'Work', children: [Card({ title: 'Map', children: Map({}) })] }))
+    const kept = prunePage(tree, [], access(restricted({}, {}, ['plans'])))?.tree.children[0] as LayoutNode
+    const map = kept.children[0] as LayoutNode
+    expect(map).toMatchObject({ type: 'WorkMap', frame: { reads: ['invoices', 'plans'] }, props: { invoices: 'invoices' } })
+    expect(map.props).not.toHaveProperty('plans')
+    expect(compileReadPlan(kept, { models: restricted({}, {}, ['plans']) }).plan.reads.map((read) => read.resource)).toEqual(['invoices'])
+    expect(prunePage(tree, [], access(restricted({}, {}, ['invoices'])))?.tree.children[0]).toMatchObject({ children: [] })
+  })
+
   it('stops startup on a read the API would refuse, naming the frame and the read', () => {
     const Bad = frame('Bad', { bundle: './a.tsx', reads: { open: { resource: 'subscriptions', filter: 'related(plan, prices.id)', sort: ['nope desc'] } } })
     expect(pageProblems(page(Page({ title: 'x', children: Bad({}) })), input)).toEqual([
