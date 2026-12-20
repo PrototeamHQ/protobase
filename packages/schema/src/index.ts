@@ -25,6 +25,7 @@ export type {
   ListQuery,
   FieldFormat,
   FieldViewModel,
+  FieldChangeRule,
   RelationChoicesModel,
   FieldWidgetModel,
   BadgeShape,

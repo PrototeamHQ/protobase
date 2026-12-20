@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest'
+import { f, resource, view, type FieldChangeRule } from '@protobase/schema'
+import { checkChangeRules } from './view-change-rules'
+
+const files = resource('files')
+  .table('files')
+  .fields({ id: f.integer().readOnly(), verdict: f.enum(['pending', 'approved', 'changes_requested']), review_note: f.text().optional(), name: f.text() })
+  .primaryKey((r) => r.id)
+const models = { files: files.toModel() }
+const functions = new Set(['notify-author'])
+
+const withRule = (rule: FieldChangeRule, field: 'verdict' | 'name' = 'verdict') => view<typeof files>('files').fields((r) => ({ [field]: r[field].onChange([rule]) })).toModel()
+
+describe('checkChangeRules', () => {
+  it("takes a choice field's rule whose condition, fields and calls the app has", () => {
+    const written = withRule({ label: 'Request changes', when: "verdict = 'changes_requested'", fields: ['review_note'], then: [{ call: 'notify-author', body: { id: '{{id}}', note: '{{review_note}}' } }] })
+    expect(() => checkChangeRules([written], { models, functions })).not.toThrow()
+  })
+
+  it('refuses a rule on a field that is no choice, and one naming what the app does not have', () => {
+    expect(() => checkChangeRules([withRule({ label: 'Rename' }, 'name')], { models, functions })).toThrow('View "files" field "name" onChange rule 1: "name" is text, but a change rule takes a choice field')
+    expect(() => checkChangeRules([withRule({ label: 'Ask', fields: ['nope', 'id'] })], { models, functions })).toThrow(/fields: "nope" is no field of files[\s\S]*fields: "id" is read-only/)
+    expect(() => checkChangeRules([withRule({ label: 'Tell', when: 'stage = 1', then: [{ call: 'missing' }] })], { models, functions })).toThrow(/unknown field "stage" on files[\s\S]*then: .*missing/)
+  })
+})

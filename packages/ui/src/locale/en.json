@@ -691,6 +691,7 @@
     "mail.feedback.layout.1.title": "Message"
   },
   "app/change-confirm": {
+    "failed": "{label} did not finish",
     "title": "Change {label}?",
     "change": "Change",
     "cancel": "Cancel"

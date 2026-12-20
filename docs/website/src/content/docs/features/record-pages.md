@@ -50,6 +50,7 @@ description: The page of one record, with its sections, related records, galleri
 - [Read-only values and a title badge](/reference/ui-config/#read-only-values-and-a-title-badge): Read-only fields show as values, and one field can show as a badge beside the title.
 - [Key facts](/reference/ui-config/#key-facts): A section shows its values side by side with icons.
 - [Confirming a change](/reference/ui-config/#confirming-a-change): A field that is easy to set by mistake asks a question before a person changes it in a form or a list cell, and Cancel keeps its value.
+- [Changes that ask first](/reference/ui-config/#changes-that-ask-first): A choice field's change follows rules declared like an action, such as Changes requested asking for a note that saves with it and then telling the author, and Cancel keeps the value.
 - [Fields only once a record exists](/reference/ui-config/#names-and-columns): A view leaves a field off the create form, such as a choice among records added after it, and the record page shows it as usual.
 - [Help while editing](/reference/ui-config/#help-while-editing): Help lines meant for whoever changes a record show only on its form.
 - [Conditional sections](/reference/ui-config/#form-and-read-view): Sections and fields show only while editing, only while reading, or only when a condition on the record holds.

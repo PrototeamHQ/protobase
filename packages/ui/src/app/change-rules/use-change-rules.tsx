@@ -1,0 +1,73 @@
+import { useState, type ComponentType } from 'react'
+import type { FieldChangeRule, FieldModel, FieldViewModel } from '@protobase/schema'
+import { Button } from '../../primitives/button'
+import { Dialog } from '../../primitives/dialog'
+import { text } from '../change-confirm/messages'
+import { toFieldDraft } from '../../live/field-values'
+import { humanize } from '../../live/naming'
+import { useChangeHost } from './change-host'
+import { asksFirst, pickRule } from './pick-rule'
+
+/** What draws one of the fields a rule's dialog asks for: the form's own field editor. */
+export type RuleFieldEditor = ComponentType<{ field: FieldModel; hints?: FieldViewModel; value: unknown; stored: unknown; resource: string; record: Record<string, unknown>; onChange: (value: unknown) => void }>
+
+type ChangeRulesParams = { field: FieldModel; hints?: FieldViewModel; onChange: (value: unknown) => void; editor: RuleFieldEditor; hintsOf: (name: string) => FieldViewModel | undefined }
+
+/**
+ * The field's `onChange` with its change rules (`.onChange([...])`): a change the first holding rule asks about opens
+ * its dialog, whose submit writes the new value and its fields together where the field's record is edited, and Cancel
+ * drops, keeping the field's value; a rule that asks nothing writes at once. The host runs the rule's calls and go step
+ * once the write saved. Without a rule that holds, or outside a record's form or list, the change goes on as it is.
+ */
+export const useChangeRules = ({ field, hints, onChange, editor: FieldEditor, hintsOf }: ChangeRulesParams) => {
+  const host = useChangeHost()
+  const [asking, setAsking] = useState<{ rule: FieldChangeRule; next: unknown; drafts: Record<string, unknown> }>()
+
+  const change = (next: unknown) => {
+    const rule = host && pickRule(hints?.onChange, host.record, field.name, next)
+    if (!rule) return onChange(next)
+    if (!asksFirst(rule)) return void host.write({ [field.name]: next }, rule)
+    setAsking({ rule, next, drafts: Object.fromEntries((rule.fields ?? []).map((name) => [name, toFieldDraft(host.model.fields[name]!, host.record[name])])) })
+  }
+
+  const cancel = () => setAsking(undefined)
+  const submit = () => {
+    const { rule, next, drafts } = asking!
+    setAsking(undefined)
+    void host!.write({ ...drafts, [field.name]: next }, rule)
+  }
+
+  const dialog = asking && host && (
+    <Dialog
+      name="change-confirm"
+      title={asking.rule.label}
+      {...(asking.rule.confirm !== undefined && { description: asking.rule.confirm })}
+      onClose={cancel}
+      actions={
+        <>
+          <Button onClick={cancel}>{text('cancel')}</Button>
+          <Button variant="primary" onClick={submit}>
+            {asking.rule.label}
+          </Button>
+        </>
+      }
+    >
+      {(asking.rule.fields ?? []).length > 0 && (
+        <div className="flex flex-col gap-3">
+          {asking.rule.fields!.map((name) => {
+            const asked = host.model.fields[name]!
+            const shown = hintsOf(name)
+            return (
+              <label key={name} className="flex flex-col gap-1">
+                <span className="font-medium">{shown?.label ?? humanize(name)}</span>
+                <FieldEditor field={asked} {...(shown && { hints: shown })} value={asking.drafts[name]} stored={host.record[name]} resource={host.model.name} record={{ ...host.record }} onChange={(value) => setAsking((current) => current && { ...current, drafts: { ...current.drafts, [name]: value } })} />
+              </label>
+            )
+          })}
+        </div>
+      )}
+    </Dialog>
+  )
+
+  return { onChange: change, dialog }
+}

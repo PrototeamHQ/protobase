@@ -186,12 +186,19 @@ const readableDetail = (model: ResourceModel, models: Record<string, ResourceMod
   return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }) } }
 }
 
+// A change rule whose condition or fields the caller cannot read goes, leaving them the plain change it would ask about
+const keptChangeRules = (model: ResourceModel, models: Record<string, ResourceModel>, { onChange, ...hints }: FieldViewModel): FieldViewModel => {
+  if (!onChange) return hints
+  const kept = onChange.filter((rule) => (rule.when === undefined || conditionReadable(rule.when, model.name, models)) && (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)))
+  return { ...hints, ...(kept.length > 0 && { onChange: kept }) }
+}
+
 const fieldHints = (model: ResourceModel, models: Record<string, ResourceModel>, writeOnly: ReadonlySet<string>) =>
   s.map<Record<string, FieldViewModel>>((hints) =>
     Object.fromEntries(
       Object.entries(hints)
         .filter(([name]) => formFields(model, writeOnly)(name))
-        .map(([name, hint]) => [name, readableDetail(model, models, name, readableLinkText(model, hint))]),
+        .map(([name, hint]) => [name, keptChangeRules(model, models, readableDetail(model, models, name, readableLinkText(model, hint)))]),
     ),
   )
 
