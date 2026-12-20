@@ -52,6 +52,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [A read that loads in your words](/reference/dialogs/#outside-a-dialog): A part that reads from a function can say Loading… in the app's words while it reads, and show a refusal as the server's words alone.
 - [Moments in the reader's time zone](/reference/layouts/#paths-and-scopes): A form's starting value or a link can hold today's date and time, or a record's moment, as the reader's own clock reads it, such as a snapshot's name.
 - [Starting again beside the links](/reference/blocks/#answered): A form's answer can place its button to start again wherever it likes, such as beside a link back to the app.
+- [Log lines with their time and step](/reference/blocks/#logstream): A followed log can show each line's time and step in grey before what it says.
 - [A bar that failed](/reference/blocks/#progress): A progress bar turns red while a condition says what it measures failed, such as a move that stopped.
 - [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.
 - [An enum in words](/reference/blocks/#field): A field can show an enum's value as capitalised words in place of its badge, such as a workspace's status on a card.

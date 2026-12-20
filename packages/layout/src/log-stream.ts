@@ -2,8 +2,11 @@ import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutNode } from './node'
 
-/** A line of a log as a function answers it: its text, and `error` or `muted` to tone it. */
-export type LogLine = string | { text: string; tone?: 'error' | 'muted' }
+/**
+ * A line of a log as a function answers it: its text, `error` or `muted` to tone it, and the `time` and `step` it came
+ * at, such as `12:04:31` and `install`, drawn grey before its text.
+ */
+export type LogLine = string | { text: string; tone?: 'error' | 'muted'; time?: string; step?: string }
 
 /** What a log's function answers each time it is read: the lines after the cursor, the next cursor, and whether the log ended. */
 export type LogPage = { lines: LogLine[]; next?: string | number; done?: boolean }
