@@ -30,7 +30,7 @@ export const ProgressBlock = (props: BlockProps) => {
 const FailingProgress = ({ when, ...props }: BlockProps & { when: string }) => <ProgressBar {...props} failed={useHolds(when)} />
 
 const ProgressBar = ({ node, className, failed }: BlockProps & { failed: boolean }) => {
-  const { value, max, label, show } = propsOf<ProgressProps>(node)
+  const { value, max, label, barLabel, show } = propsOf<ProgressProps>(node)
   const current = useAmount(value, 0)
   const total = useAmount(max, 100)
   if (current === undefined || total === undefined) return <Skeleton className="h-6 w-full" />
@@ -44,7 +44,7 @@ const ProgressBar = ({ node, className, failed }: BlockProps & { failed: boolean
         <span className="text-muted-foreground">{label}</span>
         <span className="tabular-nums">{shownAmount}</span>
       </div>
-      <div role="progressbar" aria-label={label} aria-valuenow={current} aria-valuemin={0} aria-valuemax={total} aria-valuetext={shownAmount} className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+      <div role="progressbar" aria-label={barLabel ?? label} aria-valuenow={current} aria-valuemin={0} aria-valuemax={total} aria-valuetext={shownAmount} className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
         <div data-failed={failed || undefined} className={failed ? 'h-full rounded-full bg-danger' : share >= 0.9 ? 'h-full rounded-full bg-warning' : 'h-full rounded-full bg-primary'} style={{ width: `${share * 100}%` }} />
       </div>
     </div>

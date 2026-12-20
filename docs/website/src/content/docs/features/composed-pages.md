@@ -58,6 +58,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Log lines with their time and step](/reference/blocks/#logstream): A followed log can show each line's time and step in grey before what it says.
 - [Progress as a percentage](/reference/blocks/#progress): A progress bar can say how far it is as `81%` rather than `81 / 100`.
 - [A bar that failed](/reference/blocks/#progress): A progress bar turns red while a condition says what it measures failed, such as a move that stopped.
+- [A bar named apart from its text](/reference/blocks/#progress): A progress bar can show one text over it, such as a move's phase, while a screen reader hears it by another name, such as Move progress.
 - [A span of time in words](/reference/ui-config/#names-and-columns): A number of milliseconds can read as a person says it, such as a pause `for 1.8 s`.
 - [Seconds and decimal sizes](/reference/ui-config/#names-and-columns): A span of time can read in seconds alone, such as `125.0 s`, and a size in bytes in decimal units, such as `12 MB`.
 - [An enum in words](/reference/blocks/#field): A field can show an enum's value as capitalised words in place of its badge, such as a workspace's status on a card.

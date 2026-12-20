@@ -291,6 +291,11 @@ export type ProgressProps = {
   /** A number or a field; default 100. */
   max?: number | string
   label?: string
+  /**
+   * The bar's name to a screen reader in place of `label`, which then shows only as text over it, such as `Move progress`
+   * while the label is the move's phase; with no label it names the bar alone.
+   */
+  barLabel?: string
   /** A condition on the scope, such as `state = 'failed'`: while it holds the bar is red, as a failed move's. */
   failed?: string
   /** `percent` writes how far it is as a share, `81%`, in place of `81 / 100`. */

@@ -143,7 +143,7 @@ const specs: Record<string, BlockSpec> = {
       empty: optional('shown'),
     },
   },
-  Progress: { children: false, props: { value: required('amount'), max: optional('amount'), label: optional('shown'), failed: optional('condition'), show: optional('progressShow'), span: optional('span') } },
+  Progress: { children: false, props: { value: required('amount'), max: optional('amount'), label: optional('shown'), barLabel: optional('shown'), failed: optional('condition'), show: optional('progressShow'), span: optional('span') } },
   ModalForm: {
     children: false,
     props: { mode: required('mode'), label: required('shown'), fields: required('texts'), resource: optional('text'), recordKey: optional('text'), title: optional('shown'), values: optional('values'), variant: optional('variant') },
