@@ -40,6 +40,8 @@ export type FormProps = {
    * a later one is refused: the form then shows the refusal under `errorTitle` with a link to each record made.
    */
   oneByOne?: boolean
+  /** Its button's words while it sends, such as "Adding…", in place of its submit text, with the spinner. */
+  sending?: Shown
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */
   errorTitle?: Shown
   /** Once sent, opens the record it made, or its resource's list when it made several, in place of `go` or `Answered`. */
