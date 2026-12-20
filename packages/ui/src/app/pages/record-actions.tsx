@@ -39,7 +39,7 @@ export const useRecordActions = ({ model, stored, recordKey, edit, onDelete }: R
   const named = runner.actions.map((action): RailAction => {
     const blocked = runner.blocked(action)
     // A link that can be followed is a link, looking as the rail's buttons do; a disabled one stays a disabled button
-    const link = action.run?.kind === 'link' && !blocked ? actionLink(action.run, stored.record, app) : undefined
+    const link = action.run?.kind === 'link' && !blocked ? actionLink(action.run, stored.record, app, action.reload === true) : undefined
     return {
       name: action.label,
       declared: action.name,
