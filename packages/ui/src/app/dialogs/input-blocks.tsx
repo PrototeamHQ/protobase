@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { formChoices, functionChoicesOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
 import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { ChecklistInput } from '../pages/action-inputs/checklist-input'
@@ -111,13 +111,22 @@ export const InputBlock = ({ node, className }: BlockProps) => {
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'multiline' ? (
-          <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
+          <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
         ) : (
           <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
         )}
       </Field>
     </div>
   )
+}
+
+// Ctrl or Cmd with Enter in a box of several lines sends the form it is in, as its button does; Enter alone starts a line
+const sendOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
+  const form = event.currentTarget.form
+  if (!form) return
+  event.preventDefault()
+  form.requestSubmit()
 }
 
 const isFunctionChoices = (choices: ChoiceInputProps['choices']): choices is FunctionChoices => typeof choices === 'object' && !Array.isArray(choices)
