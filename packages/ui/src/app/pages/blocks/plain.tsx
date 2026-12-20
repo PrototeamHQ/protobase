@@ -8,11 +8,16 @@ import { propsOf, type BlockProps } from './block-props'
 
 /**
  * An element of its own, such as a panel or a banner: marked current while its `current` holds, and read out as its
- * `label` alone, one line, where it has one.
+ * `label` alone, one line, where it has one; a `note` is a note named by its `label`, whose texts are read too. `title`
+ * is its tooltip.
  */
 export const BoxBlock = ({ node, children, className }: BlockProps) => {
-  const { current, label } = propsOf<BoxProps>(node)
-  const read: Record<string, string> = label === undefined ? {} : { role: 'img', 'aria-label': label }
+  const { current, label, note, title } = propsOf<BoxProps>(node)
+  const read: Record<string, string> = {
+    ...(note === true ? { role: 'note' } : label !== undefined && { role: 'img' }),
+    ...(label !== undefined && { 'aria-label': label }),
+    ...(title !== undefined && { title }),
+  }
   // Only one that may be current reads its condition, so a plain box draws anywhere, such as in a mail
   if (current === undefined) return <div className={className} {...read}>{children}</div>
   return <CurrentBox when={current} className={className} read={read}>{children}</CurrentBox>

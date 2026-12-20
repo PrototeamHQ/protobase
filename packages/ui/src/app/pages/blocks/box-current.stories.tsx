@@ -22,6 +22,8 @@ const plans = page(
       children: [
         FieldItems({ source: 'plans', children: RecordRepeater({ children: Box({ className: 'rounded border p-3 aria-[current]:ring-2', current: 'own', children: Text({ children: '{{name}}' }) }) }) }),
         Box({ className: 'rounded bg-muted p-3', label: '{{card.brand}} ending in {{card.last4}}, expires {{card.expires}}', children: [Text({ children: '•••• {{card.last4}}' }), Text({ children: '{{card.expires}}' })] }),
+        // A note in its own words, with what it means on hover
+        Box({ className: 'rounded border px-2 py-1 text-xs', note: true, label: 'Test payments', title: 'No card is charged while {{current}} pays in test mode', children: Text({ as: 'span', children: 'Test mode' }) }),
       ],
     }),
   }),
@@ -50,5 +52,9 @@ export const Current: StoryObj = {
     expect(canvas.getByText('Pro').closest('[aria-current]')).toHaveAttribute('aria-current', 'true')
     expect(canvas.getByText('Starter').closest('[aria-current]')).toBeNull()
     expect(canvas.getByRole('img', { name: 'Visa ending in 4242, expires 12/2030' })).toBeVisible()
+    // A note keeps its own text, named by its label, its tooltip filled
+    const note = canvas.getByRole('note', { name: 'Test payments' })
+    expect(within(note).getByText('Test mode')).toBeVisible()
+    expect(note).toHaveAttribute('title', 'No card is charged while pro pays in test mode')
   },
 }
