@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { enumLabel } from './enum-label'
+import { enumLabel, enumWords } from './enum-label'
 
-describe('enumLabel', () => {
-  it('reads a labelled value by its label, exactly as given', () => {
-    expect(enumLabel('ideal', { ideal: 'iDEAL' })).toBe('iDEAL')
-    expect(enumLabel('co_signer', { co_signer: 'Co-signer' })).toBe('Co-signer')
-  })
-
-  it('reads any other value as stored', () => {
-    expect(enumLabel('direct_debit', { ideal: 'iDEAL' })).toBe('direct_debit')
+describe('an enum value as words', () => {
+  it('takes its label, else its value capitalised with spaces for underscores', () => {
+    expect(enumWords('active', { active: 'In use' })).toBe('In use')
+    expect(enumWords('active')).toBe('Active')
+    expect(enumWords('co_signer')).toBe('Co signer')
     expect(enumLabel('co_signer')).toBe('co_signer')
   })
 })

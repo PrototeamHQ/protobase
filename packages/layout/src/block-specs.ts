@@ -292,7 +292,7 @@ const specs: Record<string, BlockSpec> = {
 // Every built-in element takes Tailwind classes for its outer element.
 export const blockSpecs: Record<string, BlockSpec> = Object.fromEntries(Object.entries(specs).map(([name, spec]) => [name, { ...spec, props: { ...spec.props, className: optional('text') } }]))
 
-const formats = ['relative', 'absolute', 'compact', 'percent', 'bytes', 'badge', 'code']
+const formats = ['relative', 'absolute', 'compact', 'percent', 'bytes', 'badge', 'code', 'text']
 const variants = ['primary', 'secondary', 'danger', 'ghost']
 const chartTypes = ['bar', 'line', 'donut']
 const buckets = ['hour', 'day', 'week', 'month', 'year']

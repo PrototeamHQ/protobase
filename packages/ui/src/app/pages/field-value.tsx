@@ -1,4 +1,4 @@
-import type { FieldFormat, FieldModel, FieldViewModel, ResourceModel } from '@protobase/schema'
+import { enumWords, type FieldFormat, type FieldModel, type FieldViewModel, type ResourceModel } from '@protobase/schema'
 import { displayValue, valueTitle } from '../../live/display-value'
 import { FileImage } from '../../live/file-image'
 import { fileShown, shownImage } from '../../live/file-values'
@@ -109,6 +109,8 @@ export const ShownValue = ({ field, value, hints, relationLabel, linkText, model
   const text = displayValue(field, value, hints)
   const contact = field.type === 'text' ? contactFormat(hints) : undefined
   if (contact) return <ContactLink format={contact} value={text} label={linkText} />
+  // As words in a sentence, the console's capitalised text, rather than a badge
+  if (field.type === 'enum' && hints.format === 'text') return <span>{enumWords(String(value), hints.valueLabels)}</span>
   if (field.type === 'enum' || hints.format === 'badge') return <ValueBadge value={value} hints={hints}>{text}</ValueBadge>
   if (field.type === 'timestamp' || field.type === 'date') return <time dateTime={String(value)} title={valueTitle(field, value, undefined, hints)}>{text}</time>
   return <span title={valueTitle(field, value, undefined, hints)} className={cn(hints.format === 'code' && 'font-mono text-xs', (field.type === 'decimal' || field.type === 'integer') && 'tabular-nums', hints.multiline && 'whitespace-pre-line break-words')}>{text}</span>
