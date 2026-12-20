@@ -105,7 +105,7 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
   // Choices that say or show what they mean are offered as cards, each with its line and its pictures
-  if (offered.some((entry) => entry.description !== undefined || entry.images !== undefined)) {
+  if (choice.cards === true || offered.some((entry) => entry.description !== undefined || entry.images !== undefined)) {
     return (
       <div className={className}>
         <Field {...field}>
