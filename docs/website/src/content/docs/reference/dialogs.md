@@ -47,6 +47,7 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | `title` | The dialog's title. Required. |
 | `description` | The text above what it asks, as an action's `confirm` is. |
 | `close` | The button of a last dialog that only shows something, such as **Done**; **Close** by default. |
+| `sending` | What its button reads while its calls run, such as **Saving…** or **Making…**; its own text, with a spinner, by default. |
 
 Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone, or the `Dialog`'s own `close` text, such as **Done**.
 
@@ -173,7 +174,9 @@ An error is worded by the app's texts under `errors.<code>`, formatted with its 
 
 A flow that opens a dialog runs on one record's button only, not on a list's selection or row menu.
 
-`a.flow(name, { label, steps, icon?, mailbox?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
+With `quiet: true` a flow ends without the done toast: its last dialog closes and the page reads again, such as a rename whose new name the page then shows.
+
+`a.flow(name, { label, steps, icon?, mailbox?, quiet?, when?, otherwise?, reason?, variant? })` is a button of the view that runs `steps` in order on the record:
 
 | Step | Does |
 | --- | --- |
