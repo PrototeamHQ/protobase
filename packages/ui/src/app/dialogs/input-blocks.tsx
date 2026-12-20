@@ -199,3 +199,20 @@ export const RecordInputBlock = ({ node, className }: BlockProps) => {
     </div>
   )
 }
+
+/** A `Confirm` block: a button whose press is its answer, `true`, which then shows no more until something empties it. */
+export const ConfirmBlock = ({ node, className }: BlockProps) => {
+  const { input, field } = useInput(node)
+  if (input.value === true) return null
+  return (
+    <div className={className}>
+      <div className="flex flex-col items-start gap-1">
+        <Button type="button" variant="primary" className="max-sm:min-h-11" onClick={() => input.choose(true)}>
+          {field.label}
+        </Button>
+        {field.help !== undefined && <p className="text-muted-foreground">{field.help}</p>}
+        {field.error !== undefined && <p className="text-danger">{field.error}</p>}
+      </div>
+    </div>
+  )
+}

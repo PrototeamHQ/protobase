@@ -271,9 +271,15 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (target && target.primaryKey.length !== 1) problems.push(`resource: "${target.name}" has a key of several fields, which a picker cannot name`)
       break
     }
-    case 'FunctionCall':
+    case 'FunctionCall': {
       if (functions && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
+      // What it waits for, empties and forgets its answer on are inputs of its form
+      for (const prop of ['needs', 'clears', 'resetOn']) {
+        const named = Array.isArray(node.props[prop]) ? (node.props[prop] as unknown[]).map(String) : []
+        problems.push(...named.filter((input) => !scope.form?.inputs.has(input)).map((input) => `${prop}: "${input}" names no input of the form`))
+      }
       break
+    }
     case 'Link':
       if (node.props.to !== undefined && !anyLinks) problems.push(...addressErrors(node.props.to as AppAddress, { models, pages, placeholderError: linkPlaceholderError(models, scope, params), createPages }).map((error) => `to: ${error}`))
       break
