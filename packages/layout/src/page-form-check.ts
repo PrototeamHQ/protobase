@@ -30,6 +30,7 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
     if (body === undefined) problems.push('create takes a body: the fields of the records it makes')
     if (each !== undefined && !own?.inputs.has(String(each))) problems.push(`each: "${each}" names no input of the form`)
   }
+  if (functions && typeof node.props.validate === 'string' && !functions.has(node.props.validate)) problems.push(`validate: no function "${node.props.validate}"; add functions/${node.props.validate}.ts`)
   if (oneByOne === true && each === undefined) problems.push('oneByOne makes the records of each item one after another; name the input with each')
   if (openMade === true && create === undefined) problems.push('openMade opens the records the form made; it goes with create')
   if (openMade === true && go !== undefined) problems.push('openMade and go both say where the form goes once sent; keep one')

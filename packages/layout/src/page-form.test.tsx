@@ -81,6 +81,15 @@ describe('a page form', () => {
     expect(JSON.stringify(prunePage(page(form), [], reader({ operations: models.operations }))?.tree)).not.toContain('RecordInput')
   })
 
+  it('is checked by a function the app has, and loses the checks for a caller who may not call them', () => {
+    const checked = <Form submit="Invite" call="invite_user" validate="set_up_app"><Input name="email" label="Email" /></Form>
+    expect(problems(checked)).toEqual([])
+    expect(problems(<Form submit="Invite" call="invite_user" validate="check_invite"><Input name="email" label="Email" /></Form>)).toEqual([expect.stringContaining('validate: no function "check_invite"')])
+    const only = (functions: string[]): CallerAccess => ({ models, permissions: {}, actions: () => new Set(), functions: (name) => functions.includes(name) })
+    expect(JSON.stringify(prunePage(page(checked), [], only(['invite_user', 'set_up_app'])))).toContain('"validate"')
+    expect(JSON.stringify(prunePage(page(checked), [], only(['invite_user'])))).not.toContain('"validate"')
+  })
+
   it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {
     const form = (text: string) => (
       <Form submit="Connect" call="invite_user" body={{ password: '{{@form.password}}' }}>
