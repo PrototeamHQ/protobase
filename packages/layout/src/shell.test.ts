@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { Page } from './blocks'
+import { Action, Page } from './blocks'
+import { Menu } from './menu'
 import { SelectInput } from './page-params'
 import { Text } from './elements'
-import { isShellSource, shell } from './shell'
+import { isShellSource, shell, type ShellActions } from './shell'
 
 describe('shell', () => {
   it('holds its trees, actions and sign-in options as data', () => {
@@ -47,5 +48,12 @@ describe('shell', () => {
   it('refuses a tree that is a page, or sets the address around every page', () => {
     expect(() => shell({ banner: Page({ title: 'No', children: Text({ children: 'x' }) }) })).toThrow('banner: <Page>: <Page> is a composed page of its own')
     expect(() => shell({ topBar: SelectInput({ source: 'team', label: 'Team', choices: [{ id: 'a', name: 'A' }] }) })).toThrow('sets the page\'s address, and a shell tree is around every page')
+  })
+
+  it("places its own actions by name in its trees, such as in a menu, and refuses another's", () => {
+    const actions = (a: ShellActions) => [a.link('docs', { label: 'Docs', href: 'https://example.com/docs' })]
+    expect(() => shell({ topBar: Menu({ label: 'Help', children: Action({ name: 'docs', logo: '/logos/docs.svg' }) }), actions })).not.toThrow()
+    expect(() => shell({ topBar: Menu({ label: 'Help', children: Action({ name: 'other' }) }), actions })).toThrow('topBar: <Menu> › <Action name="other">: needs a record')
+    expect(() => shell({ topBar: Menu({ label: 'Help', children: Action({ name: 'docs', logo: 'logo.svg' }) }), actions })).toThrow('"logo" must be an https: URL or a path on the app\'s own origin, such as /logo.svg')
   })
 })

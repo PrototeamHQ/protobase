@@ -6,6 +6,7 @@ import { InResource, ResourceOriginContext } from '../in-resource'
 import { ToastProvider } from '../../../toasts/toast-provider'
 import { PageParamsProvider } from '../page-params'
 import { RenderNode } from '../render-node'
+import { filledHref } from './link'
 import { MetaContext } from '../../../data/meta-context'
 import type { MetaData } from '../../../data/meta-data'
 
@@ -53,6 +54,15 @@ describe('LinkBlock', () => {
   it("shows as text an href a record filled with a scheme that could run code, or that the app does not declare", () => {
     expect(html(node('Link', { href: 'javascript:alert(1)' }, ['Open']))).toBe('<span>Open</span>')
     expect(html(node('Link', { href: 'cursor://install' }, ['Cursor']))).toBe('<span>Cursor</span>')
+  })
+
+  it("fills its href from what is around it: a lone slot is the URL it holds, another's value is encoded into it", () => {
+    const values: Record<string, unknown> = { '@data.workspace.slug': 'veld huis', install_url: 'https://editor.example/install?a=1' }
+    const lookup = (path: string) => values[path]
+    expect(filledHref('https://chat.example/new?workspace={{@data.workspace.slug}}', lookup)).toBe('https://chat.example/new?workspace=veld%20huis')
+    expect(filledHref('{{install_url}}', lookup)).toBe('https://editor.example/install?a=1')
+    expect(filledHref('{{missing}}', lookup)).toBe('')
+    expect(filledHref('https://example.com', lookup)).toBe('https://example.com')
   })
 
   it('opens a scheme the app declares', () => {

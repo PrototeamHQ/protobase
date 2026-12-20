@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Dialog, Input, Show, Text, dialog, shell, type CallerAccess } from '@protobase/layout'
+import { Action, Dialog, Input, Link, Menu, Show, Text, dialog, shell, type CallerAccess } from '@protobase/layout'
 import { callerShell } from './caller-shell'
 
 const model = shell({
@@ -46,5 +46,19 @@ describe('callerShell', () => {
     expect(served.dialogs.map((entry) => [entry.name, entry.resource])).toEqual([['plans', undefined]])
     expect(served.shell?.actions?.map((action) => action.name)).toEqual(['upgrade'])
     expect(callerShell(opens, access({}, ['member'], (name) => name === 'checkout'), []).shell).toBeUndefined()
+  })
+
+  it("places the shell's own actions its menu names, and leaves out of it those the caller does not get", () => {
+    const menu = shell({
+      data: { workspace: { function: 'workspace' } },
+      topBar: Menu({ label: 'Connect AI', children: [Link({ href: 'https://chat.example/new?workspace={{@data.workspace.slug}}', logo: '/logos/chat.svg', children: 'Chat' }), Action({ name: 'editor', logo: '/logos/editor.svg' }), Action({ name: 'staff_tool' })] }),
+      actions: (a) => [
+        a.flow('editor', { label: 'Editor', steps: [{ call: 'editor-steps' }] }),
+        a.flow('staff_tool', { label: 'Staff tool', steps: [{ call: 'staff-only' }] }),
+      ],
+    }).toShellModel()
+    const shown = callerShell(menu, access({}, ['member'], (name) => name !== 'staff-only')).shell
+    expect(shown?.actions?.map((action) => action.name)).toEqual(['editor'])
+    expect(shown?.topBar?.[0]?.tree.children.map((child) => (typeof child === 'string' ? child : child.type))).toEqual(['Link', 'Action'])
   })
 })
