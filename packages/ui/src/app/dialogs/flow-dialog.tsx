@@ -12,7 +12,7 @@ import { useAppTexts, withPropTexts } from '../pages/app-texts'
 import { text } from '../pages/messages'
 import { PlanReadsProvider } from '../pages/plan-reads'
 import { ReadData } from '../pages/read-data'
-import { RootRecordScope, valueScopeOf, type LayoutRecord } from '../pages/record-scope'
+import { RootRecordScope, useScopeStack, valueScopeOf, type LayoutRecord } from '../pages/record-scope'
 import { RenderNode } from '../pages/render-node'
 import { InResource } from '../pages/in-resource'
 import { FormErrors } from './errors-block'
@@ -87,8 +87,10 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const lookupIn = (held: FlowAnswers) => (path: string) => scopeValue({ stack: [], ...(scope && { root: scope.record }), form: held.form, data: held.data }, flowPath(path))
   const part = parts[index]
   const model = dialogs.find((dialog) => dialog.name === part?.dialog && dialog.resource === scope?.model.name)
-  // Its title and description, filled from the record and in the reader's language
-  const root = useMemo(() => model && withPropTexts(fillProps(model.tree as LayoutNode, valueScopeOf(scope ? [{ ...scope, root: true }] : [])), texts), [model, scope, texts])
+  // Its title and description, filled from the record and in the reader's language; on no record, from the row of a
+  // function read's answer its action sits in, if any, as its body is
+  const around = useScopeStack()
+  const root = useMemo(() => model && withPropTexts(fillProps(model.tree as LayoutNode, valueScopeOf(scope ? [{ ...scope, root: true }] : around)), texts), [model, scope, around, texts])
   if (!part || !model || !root) throw new Error(`The flow "${action.name}" opens dialog "${part?.dialog}", which /meta did not send for ${scope?.model.name}`)
   const last = index === parts.length - 1
   // A last dialog whose button would run nothing only shows something, such as steps to follow: it has Close alone
