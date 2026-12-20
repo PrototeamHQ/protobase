@@ -203,4 +203,9 @@ describe('readAppPath', () => {
   it('reads nothing at the root, under /-/, below a tab, deeper than a record, or from broken encoding', () => {
     for (const path of ['/', '/-/account', '/-', '/overview/x/y', '/repairs/1/notes', '/repairs/%E0%A4%A']) expect(readAppPath(path, pages)).toBeUndefined()
   })
+
+  it('puts the account page and its tabs under /-/, where the app draws it', () => {
+    expect(appPath({ kind: 'page', page: 'account' })).toBe('/-/account')
+    expect(appPath({ kind: 'page', page: 'account', tab: 'preferences' }, '/admin')).toBe('/admin/-/account/preferences')
+  })
 })

@@ -1,3 +1,4 @@
+import { accountPageName } from './app-address'
 import { addressPlaceholders, embeddedFilterFields, filterField, resourceField } from './address-template'
 import { checkFilter, checkOrderBy, parseFilter, parseOrderBy } from './filter'
 import type { AppAddress, FilterErrorCode, ResourceModel } from './model'
@@ -67,7 +68,8 @@ export const addressErrors = (to: AppAddress, { models, pages, source, placehold
   }
   switch (to.kind) {
     case 'page':
-      return pages && !pages.has(to.page) ? [...placeholders, `unknown page "${to.page}"`] : placeholders
+      // Every app has the account page, whether it gives its own or not
+      return pages && to.page !== accountPageName && !pages.has(to.page) ? [...placeholders, `unknown page "${to.page}"`] : placeholders
     case 'list':
     case 'record':
     case 'create': {

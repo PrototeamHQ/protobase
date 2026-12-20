@@ -122,11 +122,20 @@ const recordQuery = (address: Extract<AppAddress, { kind: 'record' }>) => {
 /** The words a record's address holds of its own, which no parameter of the page may take. */
 export const recordWords: ReadonlySet<string> = new Set(Object.values(addressWords))
 
+/** The page that holds the signed-in person's own account, which every app has, its own or the standard one. */
+export const accountPageName = 'account'
+
+/**
+ * Where the account page sits, under `/-/` beside the app's own pages: a page name starts with a letter, and a resource
+ * would need a table named `-`. Its tabs sit below it, `/-/account/preferences`.
+ */
+export const accountPath = '/-/account'
+
 /** The path of `address` below `basePath` (such as `/admin`), every name and key encoded the one way the app reads them. */
 export const appPath = (address: AppAddress, basePath = ''): string => {
   switch (address.kind) {
     case 'page':
-      return `${basePath}/${encodeURIComponent(address.page)}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
+      return `${basePath}${address.page === accountPageName ? accountPath : `/${encodeURIComponent(address.page)}`}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
     case 'create':
       return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${address.step ? `/${encodeURIComponent(address.step)}` : ''}${valuesQuery(address.values)}`
     case 'record':

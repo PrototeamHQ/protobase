@@ -166,7 +166,7 @@ export { bottomBar, maxBottomBarItems, type BottomBarSource } from './bottom-bar
 export { bottomBarErrors, type BottomBarNames } from './bottom-bar-errors'
 export { layout as l, type BlockActions } from './layout'
 export { fitsKeyType, keyTypes } from './keys'
-export { addressWords, appPath, readAppPath, recordWords } from './app-address'
+export { accountPageName, accountPath, addressWords, appPath, readAppPath, recordWords } from './app-address'
 export { formPath, formRoute, readFormAddress, type FormAddress } from './form-address'
 export { connectParams, connectPath, connectRoute, readConnectAddress, type ConnectAddress } from './connect-address'
 export { readSignInAddress, signInParams, signInPath, signInRoute, signInSteps, type SignInAddress, type SignInStep } from './sign-in-address'
