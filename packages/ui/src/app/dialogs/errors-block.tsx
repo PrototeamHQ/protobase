@@ -13,7 +13,8 @@ export const FormErrors = ({ className }: { className?: string }) => {
   if (rest.length === 0) return null
   // A failure that is no API problem, such as a lost connection, is worded by the banner itself
   const failure = rest.find((error) => error.failure !== undefined)
-  return <div className={className}>{failure ? <ErrorBanner error={failure.failure} /> : <ErrorBanner messages={rest.map((error) => errorText(error, texts))} />}</div>
+  const title = form?.errorTitle
+  return <div className={className}>{failure ? <ErrorBanner error={failure.failure} {...(title !== undefined && { title })} /> : <ErrorBanner messages={rest.map((error) => errorText(error, texts))} {...(title !== undefined && { title })} />}</div>
 }
 
 /** An `<Errors />` block: where the dialog's form shows the errors no input claims, in place of its first child. */

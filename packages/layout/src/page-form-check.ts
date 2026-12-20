@@ -10,10 +10,11 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /**
  * What is wrong with a page's `Form`: it calls a function or creates records, one of the two; a function the app does
  * not have; a resource it does not have, or a body of fields it does not have, or none; an `each` that names no input
- * of the form, or comes without `create`; and a `go` that is no address or `https:` or `mailto:` URL.
+ * of the form, or comes without `create`; a `oneByOne` without `each`, an `openMade` without `create` or beside `go`; and
+ * a `go` that is no address or `https:` or `mailto:` URL.
  */
 export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, functions }: { models: Record<string, ResourceModel>; functions?: ReadonlySet<string> }): string[] => {
-  const { call, create, body, each, go, newTab } = node.props
+  const { call, create, body, each, go, newTab, oneByOne, openMade } = node.props
   if ((call === undefined) === (create === undefined)) return ['a <Form> either calls a function (call) or creates records (create): give one of them']
   const problems: string[] = []
   // What its own inputs are named, as the elements inside it read them
@@ -29,6 +30,9 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
     if (body === undefined) problems.push('create takes a body: the fields of the records it makes')
     if (each !== undefined && !own?.inputs.has(String(each))) problems.push(`each: "${each}" names no input of the form`)
   }
+  if (oneByOne === true && each === undefined) problems.push('oneByOne makes the records of each item one after another; name the input with each')
+  if (openMade === true && create === undefined) problems.push('openMade opens the records the form made; it goes with create')
+  if (openMade === true && go !== undefined) problems.push('openMade and go both say where the form goes once sent; keep one')
   if (go !== undefined) {
     const error = goError(go, newTab)
     if (error) problems.push(`go: ${error}`)

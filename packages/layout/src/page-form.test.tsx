@@ -53,6 +53,19 @@ describe('a page form', () => {
     expect(problems(<Form submit="x" call="invite_user" go="/apps" />)[0]).toContain('go: go "/apps" is no https: or mailto: URL')
   })
 
+  it('makes its records one by one and opens them, only with each and create', () => {
+    const hosts = <Checklist name="host_ids" label="Hosts" choices={['1', '2']} />
+    const oneByOne = (
+      <Form submit={{ one: 'Add', other: 'Add to # hosts' }} create="operations" each="host_ids" oneByOne openMade errorTitle="Not every host was asked" body={{ kind: 'pool', host_id: '{{@form.host_ids}}' }}>
+        {hosts}
+      </Form>
+    )
+    expect(problems(oneByOne)).toEqual([])
+    expect(problems(<Form submit="Add" create="operations" oneByOne body={{ kind: 'pool' }}>{hosts}</Form>)).toEqual([expect.stringContaining('oneByOne makes the records of each item one after another; name the input with each')])
+    expect(problems(<Form submit="Ask" call="invite_user" openMade>{hosts}</Form>)).toEqual([expect.stringContaining('openMade opens the records the form made; it goes with create')])
+    expect(problems(<Form submit="Add" create="operations" openMade go="https://example.com/done" body={{ kind: 'pool' }}>{hosts}</Form>)).toEqual([expect.stringContaining('openMade and go both say where the form goes once sent; keep one')])
+  })
+
   it("sends a secret input's value only in its body and a FunctionCall's, and shows it nowhere", () => {
     const form = (text: string) => (
       <Form submit="Connect" call="invite_user" body={{ password: '{{@form.password}}' }}>

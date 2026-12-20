@@ -6,6 +6,7 @@ import { Button } from '../../primitives/button'
 import { useClient } from '../../data/api-provider'
 import { useAdminMeta } from '../meta-gate'
 import { MadeLinks } from '../create/made-links'
+import { recordKey } from '../../live/model-helpers'
 import { FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
@@ -35,7 +36,7 @@ type Sent = { made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -49,7 +50,10 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
   const formId = useId()
   const [running, setRunning] = useState(false)
   const [sent, setSent] = useState<Sent>()
+  // The records a form that makes them one by one made before one was refused
+  const [partly, setPartly] = useState<ReadonlyArray<Record<string, unknown>>>([])
   const name = formAnswerName(node)
+  const target = create === undefined ? undefined : resources[String(create)]
   // How many records it makes: one for each item of `each`, which its button may say
   const eachCount = (values: Readonly<Record<string, unknown>>) => (each === undefined ? 1 : Array.isArray(values[String(each)]) ? (values[String(each)] as unknown[]).length : 0)
   // The part it shows once sent sits directly in it, as its check makes sure
@@ -66,17 +70,32 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
     // One record for each item of `each`, its slot reading that item, all in one transaction
     const items = each === undefined ? [undefined] : Array.isArray(form.values[String(each)]) ? (form.values[String(each)] as unknown[]) : []
     const bodies = items.map((item) => filled(each === undefined ? { ...form.values } : { ...form.values, [String(each)]: item }))
-    const made =
-      bodies.length === 1
+    const made = oneByOne === true ? await oneAfterAnother(resource, bodies) : bodies.length === 1
         ? [(await client.create(resource, bodies[0]!)).record]
         : (await client.batchWrite(bodies.map((data) => ({ op: 'create' as const, resource, data })))).results.flatMap((result) => (result.op === 'create' ? [result.record] : []))
     void refresh(resource)
     return { answer: made.length === 1 ? made[0] : made, made }
   }
 
+  // Each record on its own, so those made stay when a later one is refused, which then fails the form with them
+  const oneAfterAnother = async (resource: string, bodies: Record<string, unknown>[]) => {
+    const made: Record<string, unknown>[] = []
+    setPartly([])
+    for (const data of bodies) {
+      try {
+        made.push((await client.create(resource, data)).record)
+      } catch (error) {
+        setPartly(made)
+        if (made.length > 0) void refresh(resource)
+        throw error
+      }
+    }
+    return made
+  }
+
   return (
     <AnsweringForm.Provider value={node}>
-    <FlowFormProvider tree={node} {...(given && { given })}>
+    <FlowFormProvider tree={node} {...(given && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
       {(form) => {
         const onSubmit = async () => {
           if (form.busy || !form.check()) return
@@ -90,12 +109,12 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
           )
           setRunning(false)
           if (!done) return
+          if (openMade === true && target) return goTo({ go: done.made.length === 1 ? { kind: 'record', resource: target.name, key: recordKey(target, done.made[0]!) } : { kind: 'list', resource: target.name } }, () => undefined)
           if (go !== undefined) return goTo({ go: go as string | AppAddress, ...(newTab === true && { newTab: true }) }, (path) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path))
           form.answer(name, done.answer)
           setSent({ made: done.made })
         }
         if (sent) {
-          const target = create === undefined ? undefined : resources[String(create)]
           return (
             <div className={className ?? 'flex flex-col gap-4'}>
               {answeredAt >= 0 && children[answeredAt]}
@@ -115,6 +134,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
           >
             {keeps && <KeepAnswers tree={node} values={form.values} given={route.given} replace={route.replace} />}
             <DefaultErrors />
+            {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} />}
             {children.filter((_, index) => index !== answeredAt)}
             <div>
               <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy}>
