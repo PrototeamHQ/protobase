@@ -281,8 +281,17 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       const called = functionChoicesOf(node)?.function
       return called === undefined || access.functions?.(called) ? node : null
     }
-    case 'Link':
-      return node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0 ? node : null
+    case 'Link': {
+      const follows = node.props.to === undefined || access.anyLinks || addressErrors(node.props.to as AppAddress, { models, placeholderError: linkPlaceholderError(models, scope, params), createPages: access.createPages }).length === 0
+      if (!follows) return null
+      // A call the caller may not make is left out, and the link goes where it leads by itself
+      const via = node.props.via as { function?: unknown } | undefined
+      if (via && !access.functions?.(String(via.function))) {
+        const { via: _, ...props } = node.props
+        return { ...node, props }
+      }
+      return node
+    }
     // A condition the caller cannot read leaves out what it decides; a Switch goes whole, so no later branch stands in
     case 'Show':
       if (!conditionFits(node.props.when)) return null
