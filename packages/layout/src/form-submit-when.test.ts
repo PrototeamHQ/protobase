@@ -30,3 +30,15 @@ describe('an input held to another value', () => {
     expect(problems('myself =').join('\n')).toMatch(/held: not a valid condition/)
   })
 })
+
+describe("an input's typed help", () => {
+  it('reads the form as it is typed, and nothing it does not have', async () => {
+    const { pageProblems } = await import('./check-page')
+    const { Page } = await import('./blocks')
+    const { FunctionData } = await import('./form-inputs')
+    const tree = (typedHelp: string) => Page({ title: 'x', children: Form({ submit: 'Create', call: 'create-app', children: [FunctionData({ name: 'slug', function: 'app-slug', query: { name: '{{@form.name}}' } }), Input({ name: 'name', label: 'Name', typedHelp })] }) })
+    const problems = (typedHelp: string) => pageProblems({ name: 'x', title: 'x', tree: tree(typedHelp) }, { models: {}, actions: () => new Set(), functions: new Set(['create-app', 'app-slug']) })
+    expect(problems('Its address: {{@data.slug.slug}}')).toEqual([])
+    expect(problems('Its address: {{@data.address.slug}}').join('\n')).toMatch(/typedHelp: .*no <FunctionData> or input of the form is named "address"/)
+  })
+})

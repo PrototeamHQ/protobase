@@ -66,7 +66,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(patternText !== undefined && { patternText }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, trim, held, transform } = props as InputProps
+  const { type = 'text', placeholder, trim, held, transform, typedHelp } = props as InputProps
   const hint = filledText(scope, placeholder)
   const typed = (value: string) => {
     const cased = transform === 'lowercase' ? value.toLowerCase() : transform === 'uppercase' ? value.toUpperCase() : value
@@ -85,7 +85,9 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     // Only a change of whether it holds, or of the value it holds, moves the value
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heldValue])
-  const shownField = holds && held.help !== undefined ? { ...field, help: filledText(scope, held.help) } : field
+  // Once it holds a value, its typed help says what that value becomes, in place of its own
+  const typedField = typedHelp !== undefined && shown(input.value) !== '' ? { ...field, help: filledText(scope, typedHelp) } : field
+  const shownField = holds && held.help !== undefined ? { ...typedField, help: filledText(scope, held.help) } : typedField
   // A box to tick holds true or false, its label beside it rather than over it
   if (type === 'checkbox') {
     return (
