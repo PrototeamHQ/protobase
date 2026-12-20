@@ -1,4 +1,4 @@
-import { fillFilter, fillText, parseTemplatePath, templatePlaceholders, valueText, wholePlaceholder, type PathLookup } from '@protobase/schema/internal'
+import { fillFilter, fillText, formatFieldMoment, formatMoment, parseTemplatePath, readerTimeZone, templatePlaceholders, valueText, wholePlaceholder, type MomentFormat, type PathLookup } from '@protobase/schema/internal'
 import { intlProps } from './inline-fields'
 import { intlTakes } from './intl-options'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
@@ -17,7 +17,15 @@ export type ValueFrame = { record: unknown; row?: { index: number; count: number
  * The records around an element, outermost first, the page's own record, and the page's parameters; in a dialog, its
  * inputs' values (`@form`) and its function reads' answers (`@data`), by name.
  */
-export type ValueScope = { stack: readonly ValueFrame[]; root?: Record<string, unknown>; params?: Readonly<Record<string, string>>; form?: Readonly<Record<string, unknown>>; data?: Readonly<Record<string, unknown>> }
+export type ValueScope = {
+  stack: readonly ValueFrame[]
+  root?: Record<string, unknown>
+  params?: Readonly<Record<string, string>>
+  form?: Readonly<Record<string, unknown>>
+  data?: Readonly<Record<string, unknown>>
+  /** The moment and time zone `@now` and `@local` fill in; the browser's clock and zone without it. */
+  clock?: { now: () => Date; timeZone: string }
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -36,6 +44,14 @@ export const scopeValue = (scope: ValueScope, path: string): unknown => {
       const values = scope[parsed.variable]
       const [name, ...rest] = parsed.names
       return values && Object.hasOwn(values, name!) ? readRest(values[name!], rest) : undefined
+    }
+    if (parsed.variable === 'now') return formatMoment(scope.clock?.now() ?? new Date(), parsed.names[0] as MomentFormat, scope.clock?.timeZone ?? readerTimeZone())
+    if (parsed.variable === 'local') {
+      const [format, ...field] = parsed.names
+      const value = scopeValue(scope, field.join('.'))
+      // A timestamp holds its offset, a date its day alone: the startup check made sure it is one of the two
+      const type = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : 'timestamp'
+      return formatFieldMoment(value, type, format as 'date' | 'time' | 'datetime', scope.clock?.timeZone ?? readerTimeZone())
     }
     const row = scope.stack.findLast((frame) => frame.row !== undefined)?.row
     if (!row) return

@@ -29,6 +29,8 @@ const pathError = (path: string, model: ResourceModel | undefined, inputs: Reado
     return parsed.names.length > 1 ? `"{{${path}}}" reads into the input "${name}", whose value is no record` : undefined
   }
   if (parsed.variable === 'data') return name !== undefined && data.has(name) ? undefined : `"{{${path}}}" names no <FunctionData> of the dialogs before it nor a named call before it`
+  // A flow may also run on the server, over MCP, which knows no reader's time zone: a dialog's input holds the moment
+  if (parsed.variable === 'now' || parsed.variable === 'local') return `"{{${path}}}" is a moment in the reader's time zone, which a flow run over MCP does not know; give a dialog's input it as its defaultValue and send {{@form.<input>}}`
   return `"{{${path}}}" reads @${parsed.variable}, which a flow does not have`
 }
 
