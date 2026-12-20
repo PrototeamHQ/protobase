@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { BadgeTone } from '../primitives/badge'
 import type { ContactFormat } from '../live/contact-links'
+import type { ByteUnits } from '@protobase/layout'
 
 export type ColumnKind =
   | 'text' | 'id' | 'money' | 'date' | 'datetime' | 'status' | 'relation'
@@ -33,6 +34,8 @@ export type ColumnSpec = {
   highlight?: boolean
   /** For a `boolean` column: the icon a true value shows instead of the check mark, named by `label`, and nothing for a false one. */
   mark?: { icon: LucideIcon; label: string }
+  /** For a `bytes` column: decimal units of 1000, such as `GB`, instead of binary ones, such as `GiB`. */
+  byteUnits?: ByteUnits
   /** For a `datetime` column: shows how long ago each value is, its exact time on hover. */
   relative?: boolean
   /** The ISO 4217 code of a `money` column's currency, which it needs. */

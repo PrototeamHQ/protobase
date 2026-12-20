@@ -11,6 +11,11 @@ describe('field formats in the text form', () => {
     expect(renderText(Field({ source: 'size' }), { record, fields, locale: 'en' })).toBe('**Size**: 1.5 GiB')
   })
 
+  it('reads decimal bytes and seconds as the web shows them', () => {
+    expect(renderText(Field({ source: 'lag', label: 'Lag', format: 'decimal-bytes' }), { record: { lag: 1_500 }, locale: 'en' })).toBe('**Lag**: 1.5 KB')
+    expect(renderText(Field({ source: 'paused', label: 'Paused', format: 'seconds' }), { record: { paused: 125_000 }, locale: 'en' })).toBe('**Paused**: 125.0 s')
+  })
+
   it("reads a true icon as its label, and a false one as nothing", () => {
     expect(renderText(Field({ source: 'unshaped' }), { record, fields })).toBe('**Unshaped**: Not shaped yet')
     expect(renderText(Field({ source: 'shaped' }), { record, fields })).toBe('')
