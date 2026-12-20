@@ -62,7 +62,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
         <ActionButton name={offer} variant="primary" {...(several && { about: nameOf(record) })} />
       </RecordScope>
     ))
-    return <BlockedAction label={named} variant={shownVariant} reasons={readiness.blocked.reasons} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} />
+    return <BlockedAction label={named} variant={shownVariant} reasons={readiness.blocked.reasons} looksEnabled={readiness.blocked.looksEnabled === true} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} />
   }
   const on = readiness.on
   if (on.length === 0) {

@@ -28,4 +28,11 @@ describe('listReadiness', () => {
     const twice: ListEntry<string> = { record: 'other', runs: true, held: [{ reason: 'Too vague to sign.', offer: 'clearer' }, { reason: 'No owner.', offer: 'clearer' }] }
     expect(listReadiness([vague, twice], false).blocked).toEqual({ reasons: ['Too vague to sign.', 'No owner.'], offers: [{ offer: 'clearer', record: 'key' }, { offer: 'clearer', record: 'other' }] })
   })
+
+  it('looks enabled only when every reason is a disable that only explains', () => {
+    const unlisted: ListEntry<string> = { record: 'aliases', runs: true, held: [{ reason: 'Not written yet.', looksEnabled: true }] }
+    expect(listReadiness([ready, unlisted], true).blocked).toEqual({ reasons: ['Not written yet.'], offers: [], looksEnabled: true })
+    expect(listReadiness([unlisted, vague], true).blocked?.looksEnabled).toBeUndefined()
+    expect(listReadiness([unlisted, signed], true).blocked?.looksEnabled).toBeUndefined()
+  })
 })
