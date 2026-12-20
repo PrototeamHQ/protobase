@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -260,7 +260,7 @@ const specs: Record<string, BlockSpec> = {
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query') } },
   Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean') } },
-  Select: { children: false, props: { ...formInput, choices: required('functionChoices'), value: optional('scalar'), emptyText: optional('shown') } },
+  Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
   Checklist: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), choices: required('functionChoices'), all: optional('boolean'), defaultValue: optional('idList') } },
@@ -315,8 +315,15 @@ const isTableColumn = (value: LayoutValue) =>
   (isObject(value) && !isLayoutNode(value) && typeof value.name === 'string' && typeof value.priority === 'number' && Number.isInteger(value.priority) && value.priority > 0 && Object.keys(value).every((name) => name === 'name' || name === 'priority'))
 
 // react-admin's choice, `{ id, name }`
-const isChoice = (value: LayoutValue) =>
-  isObject(value) && !isLayoutNode(value) && (typeof value.id === 'string' || typeof value.id === 'number') && typeof value.name === 'string' && (value.description === undefined || typeof value.description === 'string') && Object.keys(value).every((key) => ['id', 'name', 'description'].includes(key))
+// With `pictured`, a choice may hold the links of its pictures too, which only a `Select`'s cards draw
+const isChoice = (value: LayoutValue, pictured = false) =>
+  isObject(value) &&
+  !isLayoutNode(value) &&
+  (typeof value.id === 'string' || typeof value.id === 'number') &&
+  typeof value.name === 'string' &&
+  (value.description === undefined || typeof value.description === 'string') &&
+  (value.images === undefined || (pictured && Array.isArray(value.images) && value.images.every((image) => typeof image === 'string'))) &&
+  Object.keys(value).every((key) => ['id', 'name', 'description', 'images'].includes(key))
 
 // react-admin's `{ field, order }`, or AIP-132 text
 const isSort = (value: LayoutValue) =>
@@ -328,7 +335,7 @@ const isTrans = (value: LayoutValue) => isLayoutNode(value) && value.type === 'T
 const isFilter = (value: LayoutValue) => typeof value === 'string' || (isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item)))
 
 const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: string]> = {
-  choices: [(value) => Array.isArray(value) && value.every(isChoice), "a list of choices, such as [{ id: '7d', name: 'Last 7 days' }]"],
+  choices: [(value) => Array.isArray(value) && value.every((item) => isChoice(item)), "a list of choices, such as [{ id: '7d', name: 'Last 7 days' }]"],
   sort: [isSort, "an AIP-132 order such as 'created_at desc', or { field, order: 'ASC' | 'DESC' }"],
   filter: [isFilter, "an AIP-160 filter such as 'status = \"open\"', or an object of field values such as { status: 'open' }"],
   pagination: [(value) => value === 'more', "'more'"],
@@ -389,6 +396,10 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   functionChoices: [
     (value) => checks.formChoices[0](value) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.search === undefined || typeof value.search === 'string') && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((name) => ['function', 'query', 'search'].includes(name))),
     "a list of choices, such as [{ id: 'sender', name: 'Own' }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
+  ],
+  selectChoices: [
+    (value) => checks.functionChoices[0](value) || (Array.isArray(value) && value.every((item) => isChoice(item, true) || typeof item === 'string')),
+    "a list of choices, such as [{ id: 'sender', name: 'Own' }] or with pictures, such as [{ id: 'shop', name: 'Shop', images: ['/shots/shop.png'] }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
   ],
   idList: [(value) => (Array.isArray(value) && value.every((item) => typeof item === 'string' || typeof item === 'number')) || (typeof value === 'string' && wholePlaceholder(value) !== undefined), "a list of ids, such as ['signed'], or one slot holding one, such as '{{checked}}'"],
   inputType: oneOf(inputTypes),

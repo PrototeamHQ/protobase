@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { cn } from '../lib/cn'
 
-export type ChoiceOption<T extends string> = { value: T; label: string; description?: ReactNode; disabled?: boolean }
+/** `pictures` draw under the label and description, such as screenshots of what the option makes. */
+export type ChoiceOption<T extends string> = { value: T; label: string; description?: ReactNode; pictures?: ReactNode; disabled?: boolean }
 
 /**
  * `name` groups the radio buttons, so that the arrow keys move between them; `label` names the group for screen
@@ -23,6 +24,7 @@ export const Choices = <T extends string>({ name, label, options, value, onChang
         <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={option.disabled} onChange={() => onChange(option.value)} className="sr-only" />
         <span className={cn('block font-medium', option.value === value && 'text-primary-text')}>{option.label}</span>
         {option.description && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{option.description}</span>}
+        {option.pictures && <span className="mt-2 block">{option.pictures}</span>}
       </label>
     ))}
   </div>

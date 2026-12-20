@@ -6,6 +6,7 @@ import { Input } from '../../primitives/input'
 import { Textarea } from '../../primitives/textarea'
 import { Segmented } from '../../primitives/segmented'
 import { Select } from '../../primitives/select'
+import { Carousel } from '../../carousel/carousel'
 import { Choices } from '../../primitives/choices'
 import { Field } from '../../record-view'
 import { useAppTexts } from '../pages/app-texts'
@@ -84,10 +85,16 @@ const fixedChoices = (choices: ChoiceInputProps['choices'], scope: ValueScope) =
 // The choice of `value`, by its text, so a number chosen by its text stays the choice's own id
 const choiceOf = (choices: FormChoice[], value: string) => choices.find((choice) => String(choice.id) === value)
 
+// A card's pictures, each named by its choice and its place, so a reader of the screen hears which one is in view
+const ChoicePictures = ({ name, images }: { name: string; images: readonly string[] }) => (
+  <Carousel label={name} images={images.map((src, at) => ({ src, alt: images.length === 1 ? name : `${name}, ${at + 1} of ${images.length}` }))} className="aspect-video rounded-md border bg-surface" />
+)
+
 /**
  * A `Select` block: one of its choices. Its value is its form value, else its `value` from a read, which it shows
  * without holding it; a value that is none of the choices is offered first, and the empty choice, named `emptyText`, while
- * the value is empty. Choices with a `description` are offered as a list of cards, each with its description.
+ * the value is empty. Choices with a `description` or `images` are offered as a list of cards, each with its description
+ * and its images, which step one by one.
  */
 export const SelectBlock = ({ node, className }: BlockProps) => {
   const { props, scope, input, field } = useInput(node)
@@ -97,13 +104,13 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
-  // Choices that say what they mean are offered as cards, each with its line
-  if (offered.some((entry) => entry.description !== undefined)) {
+  // Choices that say or show what they mean are offered as cards, each with its line and its pictures
+  if (offered.some((entry) => entry.description !== undefined || entry.images !== undefined)) {
     return (
       <div className={className}>
         <Field {...field}>
           {fromFunction?.search}
-          <Choices name={props.name} label={field.label} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
+          <Choices name={props.name} label={field.label} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }), ...(entry.images && { pictures: <ChoicePictures name={entry.name} images={entry.images} /> }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
         </Field>
       </div>
     )
