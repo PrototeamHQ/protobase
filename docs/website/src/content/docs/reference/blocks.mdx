@@ -1352,6 +1352,7 @@ A form on any page, such as an invitation, an import or a sign-in to another ser
 | --- | --- |
 | `submit` | The button's text. Required. `{ one, other }` gives a text for one record and one for more, `one` also while nothing is picked, `#` the number of items `each` makes one for: `{ one: 'Add storage pool', other: 'Add to # hosts' }`. As lines, the first whose `when` holds over its answers and its [state](/reference/state/): `[{ when: '@form.sending', text: 'Adding…' }, { when: '@form.myself = true', text: 'Add yourself' }, { text: 'Add user' }]`. |
 | `submitDisabled` | A condition while which its button is held, rather than saying what is missing when pressed, such as `NOT @form.valid`, or `NOT @form.dirty` for one that sends nothing unchanged. |
+| `leaveOut` | Keys of `body` it leaves out while a [condition](/reference/state/) holds, by key: `{ email: '@form.myself = true', self: 'NOT @form.myself = true' }` sends `{ self: true, role }` for the person themself and `{ email, role }` for anyone else. A key that is not in `body` stops the server at startup. |
 | `call` | An API function it posts `body` to. |
 | `create` | A resource it makes records of, with `body` as their fields, as the caller, through the resource's access rules. One of `call` and `create` is required. |
 | `body` | What it sends, its `{{@form.<input>}}`, `{{@params.<name>}}` and `{{field}}` slots filled as it is sent: a secret input's value goes to it too, and nowhere else. A call without one sends every input by name. |
