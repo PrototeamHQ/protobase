@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { FormButton } from '../state/form-button'
 import { useStateValues } from '../state/use-state-values'
 import type { DialogProps } from '@protobase/layout'
-import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
+import { fillProps, lineOf, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
@@ -134,6 +134,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   // the form too, such as `@form.sending`
   const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
   const holdsWhen = submitDisabled === undefined ? {} : { disabledWhen: submitDisabled }
+  // One that must not close mid-save holds Cancel while its calls run
+  const holdsCancel = (model.tree as LayoutNode).props.holdCancel === true
   // One that stays open once its calls ran shows what they answered, with Close alone
   const stays = (model.tree as LayoutNode).props.stays as boolean | string | undefined
 
@@ -200,11 +202,19 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(button.calls, reached, false).then(
-            () => {
+            (called) => {
               if (!open.current) return
+              // Its lines read the form, its secrets left out, and what its named calls answered
+              const lookup = (path: string) => scopeValue({ stack: [], form: withoutSecrets(reached.form, new Set(secretInputNames(model.tree as LayoutNode))), data: called.data }, path)
+              const said = button.refused === undefined ? undefined : lineOf(button.refused, lookup)
+              // A call that answered yet refused shows as the dialog's red line, as a failure does
+              if (said !== undefined) {
+                form.report('failed')
+                return setPressFailed(said)
+              }
               form.report('sent')
               if (button.ran === undefined) return toast.show({ state: 'success', title: text('done', { label: button.label }) })
-              setPressed(fillText(button.ran, (path) => valueText(scopeValue({ stack: [], form: withoutSecrets(reached.form, new Set(secretInputNames(model.tree as LayoutNode))), data: reached.data }, path))))
+              setPressed(lineOf(button.ran, lookup) ?? '')
             },
             (error: unknown) => {
               if (!open.current) return
@@ -236,7 +246,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             anchor={anchor}
             title={String(root.props.title)}
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
-            onClose={onCancel}
+            onClose={holdsCancel && (running || pressing !== undefined) ? () => undefined : onCancel}
             actions={
               stayed ? (
                 <Button onClick={onDone}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
@@ -258,7 +268,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 }
               >
                 {leading}
-                <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
+                <Button onClick={onCancel} disabled={holdsCancel && busy}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
                 <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
               </OwnButtonWhen>

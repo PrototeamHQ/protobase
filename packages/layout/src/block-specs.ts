@@ -12,7 +12,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow' | 'stepUpWords'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'passwordFill' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow' | 'stepUpWords'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -45,7 +45,7 @@ const specs: Record<string, BlockSpec> = {
   Field: { children: false, props: { source: required('text'), label: optional('label'), format: optional('format'), emptyText: optional('shown') } },
   Diff: { children: false, props: { ...inlineField, notes: optional('diffNotes') } },
   CodeBlock: { children: false, props: inlineField },
-  CopyButton: { children: false, props: { source: optional('text'), value: optional('text'), label: optional('shown'), name: optional('text'), variant: optional('variant') } },
+  CopyButton: { children: false, props: { source: optional('text'), value: optional('text'), label: optional('shown'), name: optional('text'), variant: optional('variant'), copied: optional('text'), refused: optional('text') } },
   ProgressSteps: { children: false, props: { source: required('text'), label: optional('text'), state: optional('text') } },
   ActionGroup: { children: true, props: { hold: optional('groupHold'), line: optional('groupLine'), lineClassName: optional('text') } },
   Menu: { children: true, props: { label: required('shown'), variant: optional('variant'), chevron: optional('boolean'), sheet: optional('boolean') } },
@@ -158,7 +158,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown'), box: optional('boolean') } },
   Open: { children: false, props: { name: required('text'), label: required('text') } },
   Close: { children: false, props: { name: required('text'), label: required('text') } },
-  Reveal: { children: true, props: { field: optional('text'), reveal: optional('text'), label: optional('shown'), masked: optional('text') } },
+  Reveal: { children: true, props: { field: optional('text'), reveal: optional('text'), label: optional('shown'), masked: optional('text'), busy: optional('text') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
   Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), submitDisabled: optional('condition'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('lines'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('lines'), initialFocus: optional('initialFocus'), size: optional('actionSize'), spinner: optional('boolean') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
@@ -257,7 +257,7 @@ const specs: Record<string, BlockSpec> = {
   UrlField: { children: false, props: { ...inlineField, content: optional('text'), sameTab: optional('boolean') } },
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
-  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text'), button: optional('noButton'), stays: optional('focusWhen') } },
+  Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text'), button: optional('noButton'), stays: optional('focusWhen'), holdCancel: optional('boolean') } },
   CreatePage: { children: true, props: { title: optional('shown'), submit: optional('countedShown'), errorTitle: optional('shown'), cancel: optional('boolean'), defaults: optional('text'), defaultsQuery: optional('query'), defaultsSeed: optional('text'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean'), clearHidden: optional('boolean'), validate: optional('text') } },
   EditField: { children: false, props: { source: required('text'), label: optional('shown'), control: optional('fieldControl') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown'), control: optional('fieldControl'), required: optional('requiredWhen'), clears: optional('texts'), disabled: optional('text'), regenerate: optional('shown'), plain: optional('boolean') } },
@@ -269,7 +269,7 @@ const specs: Record<string, BlockSpec> = {
   FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text'), query: optional('query'), required: optional('boolean'), send: optional('fileSend') } },
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shownOrNone'), loadingClassName: optional('text'), failureClassName: optional('text') } },
-  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), suffix: optional('text'), trim: optional('boolean'), disabled: optional('condition'), value: optional('textLines'), look: optional('checkboxLook'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
+  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), suffix: optional('text'), autoComplete: optional('passwordFill'), trim: optional('boolean'), disabled: optional('condition'), value: optional('textLines'), look: optional('checkboxLook'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('selectCards'), none: optional('shown') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },
@@ -304,7 +304,7 @@ const cardsLayouts = ['stack', 'carousel']
 const cardRowLayouts = ['row', 'list']
 const cardWidths = ['1/4', '1/3', '1/2', '2/3']
 const pageWidths = ['column', 'full']
-const inputTypes = ['text', 'multiline', 'email', 'number', 'date', 'checkbox', 'secret', 'secret-multiline']
+const inputTypes = ['text', 'multiline', 'email', 'number', 'date', 'checkbox', 'secret', 'secret-multiline', 'password']
 const textTags = ['p', 'span', 'strong', 'em', 'h1', 'h2', 'h3', 'h4', 'pre']
 
 const oneOf = (values: readonly string[]): [test: (value: LayoutValue) => boolean, expected: string] => [(value) => typeof value === 'string' && values.includes(value), values.join(', ')]
@@ -398,6 +398,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
+  passwordFill: oneOf(['new-password', 'current-password', 'off']),
   density: oneOf(['compact']),
   stepUpPlace: oneOf(['after']),
   leaveOut: [(value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((when) => typeof when === 'string' && parseCondition(when).ok), "keys of body and the condition that leaves each out, such as { email: '@form.myself' }"],

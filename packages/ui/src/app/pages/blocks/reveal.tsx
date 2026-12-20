@@ -67,7 +67,7 @@ export const RevealBlock = ({ node, children, className }: BlockProps) => {
     <div className={cn('flex flex-col items-start gap-2', className)}>
       <div className="flex flex-wrap items-center gap-2">
         {hidden !== '' && <span aria-hidden className="font-mono text-xs text-muted-foreground">{hidden}</span>}
-        <Button size="sm" loading={reveal.isPending} onClick={() => reveal.mutate()}>
+        <Button size="sm" loading={reveal.isPending} {...(props.busy !== undefined && { busyLabel: props.busy })} onClick={() => reveal.mutate()}>
           {!reveal.isPending && <Eye className="size-3.5" aria-hidden />}
           {props.label === undefined ? appText('show', { label: named }) : label}
         </Button>

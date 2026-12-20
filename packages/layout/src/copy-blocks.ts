@@ -17,7 +17,15 @@ export type CodeBlockProps = InlineFieldProps
  * `label` is its text, Copy by default; `name` what a screen reader calls it, longer than what it shows, such as "Copy
  * the message"; `variant` its look, secondary by default, such as `ghost` for a button beside a text.
  */
-export type CopyButtonProps = Styled & { label?: string | LayoutNode; name?: string; variant?: ButtonVariant } & ({ source: string; value?: never } | { value: string; source?: never })
+export type CopyButtonProps = Styled & {
+  label?: string | LayoutNode
+  name?: string
+  variant?: ButtonVariant
+  /** Its text for a moment once it copied, Copied by default. */
+  copied?: string
+  /** Its text where the browser refuses the clipboard, such as "Select it to copy" beside a value already shown, in place of showing the value to select. */
+  refused?: string
+} & ({ source: string; value?: never } | { value: string; source?: never })
 
 export const CodeBlock = defineBlock<CodeBlockProps>('CodeBlock', false)
 export const CopyButton = defineBlock<CopyButtonProps>('CopyButton', false)
