@@ -45,7 +45,8 @@ export type DateRangeFieldProps = InlineFieldProps & { to: string; locales?: str
 /** A mark for true and for false, with `valueLabelTrue` and `valueLabelFalse` as its words. https://marmelab.com/react-admin/BooleanField.html */
 export type BooleanFieldProps = InlineFieldProps & { valueLabelTrue?: string; valueLabelFalse?: string }
 /** A link to the address the value holds, showing `content` or the address. https://marmelab.com/react-admin/UrlField.html */
-export type UrlFieldProps = InlineFieldProps & { content?: string }
+/** `sameTab` opens a web address in this tab, as the app's own pages open, instead of a new one. */
+export type UrlFieldProps = InlineFieldProps & { content?: string; sameTab?: boolean }
 /** The value as a chip. https://marmelab.com/react-admin/ChipField.html */
 export type ChipFieldProps = InlineFieldProps
 

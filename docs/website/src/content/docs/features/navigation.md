@@ -28,6 +28,7 @@ description: The sidebar, the user menu, the bottom bar on phones and the global
 - [Tab titles](/reference/ui-config/#names-and-columns): Browser tabs name the record, list or page they show, then the app.
 - [Update notice](/reference/versioning/#a-new-version-under-an-open-page): When the server runs a newer Protobase version, open pages offer a reload so the user can save their work first.
 - [A link to the app itself](/reference/layouts/#addresses): A link can lead to the app's root, which opens the first page each reader may see, such as a Cancel that suits members and staff alike.
+- [Web links in the same tab](/reference/blocks/#link): A link to a web address can open in the app's own tab rather than a new one.
 - [An item kept last in the top bar](/reference/shell/): The app's shell can keep an item at the end of the top bar, after its plugins' own top-bar actions.
 - [Links to the account page](/reference/auth/#account-page): A link on any page or in a dialog opens the account page or one of its tabs, such as where to turn a setting back on.
 - [A link that tells the server first](/reference/blocks/#link): A link can record that it was followed and go where the server answers, such as an app's own signed-in address, and still go where it leads when the server refuses.

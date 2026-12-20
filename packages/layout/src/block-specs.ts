@@ -186,7 +186,7 @@ const specs: Record<string, BlockSpec> = {
   StepUp: { children: true, props: { minutes: optional('integer'), title: optional('text'), why: optional('text'), confirmed: optional('text'), place: optional('stepUpPlace'), words: optional('stepUpWords') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
-  Link: { children: true, props: { via: optional('linkVia'), href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean') } },
+  Link: { children: true, props: { via: optional('linkVia'), href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean'), sameTab: optional('boolean') } },
   Tabs: { children: true, props: { param: optional('text') } },
   Tab: { children: true, props: { name: required('text'), label: required('shown') } },
   Settings: { children: false, props: { resource: required('text'), fields: optional('texts'), title: optional('shown'), description: optional('shown'), span: optional('span') } },
@@ -254,7 +254,7 @@ const specs: Record<string, BlockSpec> = {
   DateField: { children: false, props: { ...inlineField, ...intl, showDate: optional('boolean'), showTime: optional('boolean'), format: optional('dateFormat') } },
   DateRangeField: { children: false, props: { ...inlineField, ...intl, to: required('text'), sameYear: optional('intlOptions'), separator: optional('text') } },
   BooleanField: { children: false, props: { ...inlineField, valueLabelTrue: optional('text'), valueLabelFalse: optional('text') } },
-  UrlField: { children: false, props: { ...inlineField, content: optional('text') } },
+  UrlField: { children: false, props: { ...inlineField, content: optional('text'), sameTab: optional('boolean') } },
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
   Dialog: { children: true, props: { title: required('shown'), description: optional('shown'), submit: optional('textLines'), submitDisabled: optional('condition'), close: optional('text'), button: optional('noButton'), stays: optional('focusWhen') } },
