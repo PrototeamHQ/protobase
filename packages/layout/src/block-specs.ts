@@ -173,6 +173,8 @@ const specs: Record<string, BlockSpec> = {
   LinkedRecords: { children: true, reads: { resource: 'reference', filter: 'filter', sort: 'sort' }, props: { source: required('text'), reference: required('text'), ...listShape, empty: optional('shown') } },
   FieldItems: { children: true, props: { source: required('text') } },
   RecordRepeater: { children: true, props: {} },
+  DataTable: { children: true, props: {} },
+  DataColumn: { children: true, props: { label: required('shown') } },
   LinkedRecord: { children: true, reads: { resource: 'reference' }, props: { source: required('text'), reference: required('text'), link: optional('referenceLink'), empty: optional('shown') } },
   Show: { children: true, props: { when: required('text'), fallback: optional('content') } },
   Refresh: { children: true, props: { every: required('integer'), when: optional('text'), until: optional('text'), times: optional('integer'), ranOut: optional('elements') } },

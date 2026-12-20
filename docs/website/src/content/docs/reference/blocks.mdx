@@ -965,6 +965,20 @@ Its `Action`s as one part, such as a pull request's **Merge and promote** and **
 </ActionGroup>
 ```
 
+### DataTable and DataColumn
+
+The list around it, such as the rows of a function's answer that a `FieldItems` gives, or a `RelatedList`'s records, as an HTML table: a row each, with a column for each `DataColumn`. The table keeps its own column widths, and a screen reader moves through it as a table. Each `DataColumn` has a `label` over it, and its children draw once in each row, as a `RecordRepeater`'s do, such as a field and the row's own actions. On a phone each row is a block of its columns' labels beside their values. Its text form is a Markdown table.
+
+```tsx
+<FieldItems source="devices">
+  <DataTable>
+    <DataColumn label="Name"><TextField source="name" /></DataColumn>
+    <DataColumn label="Status"><ChipField source="status" /></DataColumn>
+    <DataColumn label="Actions"><Action name="revoke" label="Revoke {{name}}" /></DataColumn>
+  </DataTable>
+</FieldItems>
+```
+
 ### Menu
 
 A button labelled `label` that opens a list of `Link`s and `Action`s beside it, or in the sheet that rises from the bottom on a phone, as the record's own menu does. Each link is a real link, which opens in a new tab and shows where it leads; each action runs on the record around the menu, or names its `resource`, and asks first as its button would, its dialog over the page once the menu has closed. An action the person cannot run is left out, or shown disabled with its reason, as on the record page; a menu left with no item is left out. A `<MenuDivider />` among them is a line across the list that parts its items into groups, such as the chat apps from the editors; the text form leaves it out.
