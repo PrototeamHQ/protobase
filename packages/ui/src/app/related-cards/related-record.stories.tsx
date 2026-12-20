@@ -108,7 +108,7 @@ export const Checks: StoryObj = {
     expect(review.getByRole('link', { name: 'Open review' }).getAttribute('href')).toBe('/objective_reviews/2')
     expect(review.getByRole('link', { name: 'View all reviews' }).getAttribute('href')).toBe(`/objective_reviews?${new URLSearchParams({ filter: 'objective_id = "1"', order_by: 'id desc' })}`)
 
-    await userEvent.click(within(canvas.getByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Notes' }))
+    await userEvent.click(within(canvas.getByRole('navigation', { name: 'Tabs' })).getByRole('tab', { name: 'Notes' }))
     const section = within((await canvas.findByRole('heading', { name: 'Coordinator notes' })).closest('section')!)
     expect(await section.findByText('The last line of the notes.')).toBeVisible()
     // The note's own heading sits under the section's, smaller than it
@@ -134,7 +134,7 @@ export const NoNotes: StoryObj = {
   render: () => <Objective path="/objectives/2" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(within(await canvas.findByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Notes' }))
+    await userEvent.click(within(await canvas.findByRole('navigation', { name: 'Tabs' })).getByRole('tab', { name: 'Notes' }))
     const section = within((await canvas.findByRole('heading', { name: 'Coordinator notes' })).closest('section')!)
     expect(await section.findByText('No notes yet.')).toBeVisible()
     expect(section.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([appPath({ kind: 'create', resource: 'objective_notes', values: { objective_id: '2' } })])
@@ -151,7 +151,7 @@ export const NoNotesReadOnly: StoryObj = {
   render: () => <Objective path="/objectives/2" permissions={{ objective_notes: readOnly }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(within(await canvas.findByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Notes' }))
+    await userEvent.click(within(await canvas.findByRole('navigation', { name: 'Tabs' })).getByRole('tab', { name: 'Notes' }))
     const section = within((await canvas.findByRole('heading', { name: 'Coordinator notes' })).closest('section')!)
     expect(await section.findByText('No notes yet.')).toBeVisible()
     expect(section.queryByRole('link')).toBeNull()
