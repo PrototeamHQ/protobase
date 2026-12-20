@@ -39,3 +39,12 @@ describe('the check of an input that shows no label', () => {
     expect(error?.message).toBe('Required')
   })
 })
+
+describe('the checks of a pattern and of an answer that must change', () => {
+  it('refuse an answer that does not match the pattern, in its own words, and one left as it started', () => {
+    const name = { label: 'Name', required: true, pattern: '^[a-z0-9-]+$', patternText: 'Use small letters, digits and -', unchanged: 'mac-mini' }
+    expect(validationErrors(new Map([['field', name]]), { field: 'Mac Mini' })).toEqual([expect.objectContaining({ code: 'invalid-pattern', message: 'Use small letters, digits and -' })])
+    expect(check(name, 'mac-mini')).toEqual(['unchanged'])
+    expect(check(name, 'mac-mini-2')).toEqual([])
+  })
+})

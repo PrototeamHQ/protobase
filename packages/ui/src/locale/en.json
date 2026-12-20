@@ -908,7 +908,9 @@
     "itemsOf": "{count} of {total}",
     "includeItem": "Include it",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "inputPattern": "Enter it as shown",
+    "inputUnchanged": "Change it first"
   },
   "app/displays": {
     "table": "Table",

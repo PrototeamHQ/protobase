@@ -6,7 +6,18 @@ import type { FormError } from './form-errors'
  * What a drawn input asks for, as the form checks it before the flow goes on: `matches` the text a `TypedConfirm`
  * takes, and `every` the ids a `Checklist` with `all` must hold.
  */
-export type InputRule = { label: string; required: boolean; type?: 'text' | 'email' | 'number' | 'date'; matches?: string; every?: readonly (string | number)[] }
+export type InputRule = {
+  label: string
+  required: boolean
+  type?: 'text' | 'email' | 'number' | 'date'
+  matches?: string
+  every?: readonly (string | number)[]
+  /** A regular expression the whole answer must match, and what its refusal says. */
+  pattern?: string
+  patternText?: string
+  /** The starting value an answer must differ from. */
+  unchanged?: unknown
+}
 
 const isEmpty = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
 
@@ -32,5 +43,7 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: text('inputEmail') }]
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]
     if (rule.type === 'date' && !isDateText(String(value))) return [{ field, code: 'invalid-date', params, message: text('inputDate') }]
+    if (rule.pattern !== undefined && !new RegExp(rule.pattern, 'u').test(String(value))) return [{ field, code: 'invalid-pattern', params, message: rule.patternText ?? text('inputPattern') }]
+    if (Object.hasOwn(rule, 'unchanged') && String(value) === String(rule.unchanged ?? '')) return [{ field, code: 'unchanged', params, message: text('inputUnchanged') }]
     return []
   })

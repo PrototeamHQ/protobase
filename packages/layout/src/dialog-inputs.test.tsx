@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { dialogFindings, pruneDialog } from './check-dialog'
 import { Dialog, dialog, dialogProblems } from './dialog'
-import { Checklist, Segmented, Select, TypedConfirm, formChoices, formNames } from './form-inputs'
+import { Checklist, Input, Segmented, Select, TypedConfirm, formChoices, formNames } from './form-inputs'
 import { renderText } from './text/render-text'
 import { models } from './testing/models'
 
@@ -69,5 +69,10 @@ describe('the confirm, checklist and function choice inputs', () => {
 
   it('take a dialog that waits for its answers', () => {
     expect(dialogProblems(<Dialog title="Sign off" waitsForAnswers><Checklist name="checked" label="Each" choices={['a']} all /></Dialog>)).toEqual([])
+  })
+
+  it('take a pattern that is a regular expression, and refuse one that is not', () => {
+    expect(dialogProblems(<Dialog title="x"><Input name="n" label="Name" pattern="^[a-z]+$" transform="lowercase" changed /></Dialog>)).toEqual([])
+    expect(dialogProblems(<Dialog title="x"><Input name="n" label="Name" pattern="[a-" /></Dialog>)[0]).toContain('pattern is no regular expression')
   })
 })
