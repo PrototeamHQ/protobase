@@ -51,6 +51,8 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | `submitDisabled` | A condition over the form while which its buttons are held, rather than saying what is missing when pressed, such as `NOT @form.valid`. |
 | `button` | `false` draws no button of its own, as its `ChoiceButton`s answer it: **Close**, or `close`, alone beside theirs. A [condition](/reference/state/) draws its button only while it holds, such as `@data.servers.any = true`, with **Close** alone otherwise, as when a sentence takes the whole form's place because a read found nothing to choose. |
 | `holdCancel` | `true` holds **Cancel** while its calls run, for a dialog that must not close mid-save; by default it stays usable. |
+| `closeButton` | `true` draws an × in its header that closes it, named **Close**, as a phone's sheet has. |
+| `initialFocus` | `close` puts focus on that × as it opens, in place of its first input, and draws the × too. |
 | `stays` | Stays open once its calls ran, with **Close** alone, so what it holds can say how they went, such as `<Show when="@form.sent">The move is on its way.</Show>`. A condition over what the flow's calls answered stays only while it holds, such as `stays="@data.change.unchanged = true"` for a plan change that left the app as it was, and the dialog reads the answer as `@action.<flow>.answer.<call>`, such as `{{@action.upgrade.answer.change.reason}}`; else the flow ends as without it. |
 
 Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone, or the `Dialog`'s own `close` text, such as **Done**.

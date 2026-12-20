@@ -42,6 +42,10 @@ export type DialogProps = {
   stays?: boolean | string
   /** Holds Cancel while its calls run, as a dialog that must not close mid-save does; it stays usable by default. */
   holdCancel?: boolean
+  /** An × in its header that closes it, named Close, as a phone's sheet has. */
+  closeButton?: boolean
+  /** `close` puts focus on that × as it opens, in place of its first input; it draws the × too. */
+  initialFocus?: 'close'
   children?: LayoutChildren
 }
 
