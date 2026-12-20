@@ -1,7 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
+import { AnchoredAsk } from '../../primitives/anchored-ask'
+import { useIsDesktop } from '../../lib/use-media-query'
+import { AskAnchorProvider, useAskAnchor, type AskAnchor } from '../pages/ask-anchor'
 import { ResponsiveDialog } from '../../primitives/responsive-dialog'
 import { useActionMailbox } from '../../mailbox/use-action-mailbox'
 import { ConfirmSignIn } from '../confirm-sign-in'
@@ -57,6 +60,13 @@ export const FlowDialog = (props: FlowDialogProps) =>
     <FlowDialogs {...props} />
   )
 
+// The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
+const AskSurface = ({ anchor, title, description, onClose, actions, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; children: ReactNode }) => {
+  const desktop = useIsDesktop()
+  if (anchor?.element && desktop) return <AnchoredAsk anchor={anchor.element} title={title} {...(description !== undefined && { description })} onClose={onClose} actions={actions}>{children}</AnchoredAsk>
+  return <ResponsiveDialog title={title} {...(description !== undefined && { description })} open onClose={onClose} actions={actions}>{children}</ResponsiveDialog>
+}
+
 const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onDone }: FlowDialogProps) => {
   const { dialogs = [] } = useAdminMeta()
   const texts = useAppTexts()
@@ -72,6 +82,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   // What a confirmed step-up presses again: the button that was refused
   const refused = useRef<() => void>(undefined)
   const toast = useToast()
+  // An Action that asks in a popover drops the dialog from its button; what the dialog holds asks in its own way again
+  const anchor = useAskAnchor()
   const mailbox = useActionMailbox(action, failure)
   // A call the server refused for want of a recent strong sign-in: the dialog asks the person to confirm it's them, then calls again
   const stepUp = strongSignInMinutes(failure)
@@ -163,10 +175,10 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           </Button>
         ))
         return (
-          <ResponsiveDialog
+          <AskSurface
+            anchor={anchor}
             title={String(root.props.title)}
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
-            open
             onClose={onCancel}
             actions={
               shows ? (
@@ -176,7 +188,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 </>
               ) : (
               <>
-                <Button onClick={onCancel}>{text('cancel')}</Button>
+                <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
                 <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined || (waits && !form.complete)}>
                   {label}
@@ -203,12 +215,16 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                 <RenderNode node={model.tree as LayoutNode} at="" />
               </PlanReadsProvider>
             </form>
-          </ResponsiveDialog>
+          </AskSurface>
         )
       }}
     </FlowFormProvider>
   )
   // What the calls before it answered, such as a key made once, which it may show as @data.<name>
-  const held = <ReadData answers={answers.data}>{body}</ReadData>
+  const held = (
+    <AskAnchorProvider value={undefined}>
+      <ReadData answers={answers.data}>{body}</ReadData>
+    </AskAnchorProvider>
+  )
   return scope ? <RootRecordScope value={scope}>{held}</RootRecordScope> : held
 }

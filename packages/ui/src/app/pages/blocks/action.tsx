@@ -4,11 +4,12 @@ import { ActionButton } from './action-button'
 import { ListActionButton } from './list-action'
 import { PageActionButton } from './page-action'
 import { usePageAction } from '../page-actions'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { scopeValue, type ActionProps } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { reportError } from '../../error-reporting'
 import { ActionOutcomeProvider } from '../action-outcome'
+import { AskAnchorProvider } from '../ask-anchor'
 import { useValueScope } from '../../dialogs/form-scope'
 import { text } from '../messages'
 
@@ -17,7 +18,8 @@ import { text } from '../messages'
  * on each record of that list. With `failure` or `ran`, it says itself how its button's run went, beside the button.
  */
 export const ActionBlock = (block: BlockProps) => {
-  const { failure, report, ran } = propsOf<ActionProps>(block.node)
+  const { failure, report, ran, ask, keep } = propsOf<ActionProps>(block.node)
+  const anchor = useRef<HTMLSpanElement>(null)
   const values = useValueScope()
   const [failed, setFailed] = useState<unknown>()
   const [done, setDone] = useState<string>()
@@ -38,7 +40,18 @@ export const ActionBlock = (block: BlockProps) => {
       },
     }),
   }
-  const shown = <ActionOutcomeProvider value={outcome}><OneAction {...block} /></ActionOutcomeProvider>
+  const button = <ActionOutcomeProvider value={outcome}><OneAction {...block} /></ActionOutcomeProvider>
+  // One that asks in a popover drops it from the span around its button, which places it
+  const shown =
+    ask === 'popover' ? (
+      <AskAnchorProvider value={{ element: anchor, ...(keep !== undefined && { keep }) }}>
+        <span ref={anchor} className="relative inline-flex">
+          {button}
+        </span>
+      </AskAnchorProvider>
+    ) : (
+      <AskAnchorProvider value={keep === undefined ? undefined : { keep }}>{button}</AskAnchorProvider>
+    )
   if (failure !== 'below' && ran === undefined) return shown
   return (
     // A new press clears what the last run said, which this run says again
