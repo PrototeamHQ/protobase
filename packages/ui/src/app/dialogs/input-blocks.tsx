@@ -45,7 +45,7 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   // Its help, or the first of its help's lines that holds, such as one once it holds a value
   const help = Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help)
-  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help, error, ...(props.label === false && { labelHidden: true }) }
+  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help, error, ...(props.label === false && { labelHidden: true }), ...(props.label !== false && props.labelHidden === true && { labelHidden: true, labelForReaders: true }) }
   return { props, scope, input, field }
 }
 
