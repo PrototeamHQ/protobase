@@ -49,7 +49,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending, failure, submitWhen } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, row, sending, failure, submitWhen } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -241,6 +241,7 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             </div>
           )
         }
+        const inputs = children.filter((_, index) => index !== answeredAt)
         return (
           <form
             id={formId}
@@ -255,15 +256,19 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             {keeps && <KeepAnswers tree={node} values={form.values} given={route.given} replace={route.replace} />}
             {failure !== 'line' && <DefaultErrors />}
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}
-            {children.filter((_, index) => index !== answeredAt)}
-            {failure === 'line' && <FormErrorLines />}
-            {/* Its button, and what sits beside it, such as a link back */}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
-                {buttonWords(form)}
-              </Button>
-              {slots.beside}
+            {/* In one row, the inputs share its width and the button keeps its own, level with their foot */}
+            <div className={row === true ? 'flex flex-col gap-4 sm:flex-row sm:items-end' : 'contents'}>
+              {row === true ? <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-end [&>*]:min-w-0 sm:[&>*]:flex-1">{inputs}</div> : inputs}
+              {!row && failure === 'line' && <FormErrorLines />}
+              {/* Its button, and what sits beside it, such as a link back */}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
+                  {buttonWords(form)}
+                </Button>
+                {slots.beside}
+              </div>
             </div>
+            {row === true && failure === 'line' && <FormErrorLines />}
           </form>
         )
       }}

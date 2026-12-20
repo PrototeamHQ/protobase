@@ -60,6 +60,11 @@ export type FormProps = {
    * such as a list of variables a NAME, value and Save add to; in place of `go`, `openMade` and an `Answered` part.
    */
   again?: boolean
+  /**
+   * Its inputs and its button side by side in one row from the `sm` breakpoint up, the button level with the inputs'
+   * foot, such as NAME, its value and Save; stacked on a phone as without it.
+   */
+  row?: boolean
   /** Holds its button until every input it shows is answered as its checks want, rather than saying what is missing when pressed. */
   waitsForAnswers?: boolean
   /**
