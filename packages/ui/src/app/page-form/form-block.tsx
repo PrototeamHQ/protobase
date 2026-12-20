@@ -45,7 +45,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -75,7 +75,9 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
   const kept = useKeptFileStore()
   const [unsent, setUnsent] = useState<{ done: Done; files: readonly KeptFile[]; error: unknown }>()
 
-  const send = async (form: FlowFormHandle) => {
+  const send = async (handle: FlowFormHandle) => {
+    // A form that clears what it hides sends only the inputs that show
+    const form = clearHidden === true ? { ...handle, values: Object.fromEntries(Object.entries(handle.values).filter(([input]) => handle.drawn.has(input))) } : handle
     const scope = (formValues: Record<string, unknown>, data: Record<string, unknown>) => ({ ...valueScopeOf(stack), params, form: formValues, data })
     const filled = (formValues: Record<string, unknown>) => flowBody(isObject(body) ? body : formValues, (path) => scopeValue(scope(formValues, form.data), path))
     if (call !== undefined) {
