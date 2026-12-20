@@ -27,8 +27,12 @@ export type DialogProps = {
   submit?: TextLine[]
   /** The button that closes a last dialog that only shows something, such as steps to copy: "Close" by default, such as "Done". */
   close?: string
-  /** `false` draws no button of its own, its `ChoiceButton`s answering it, such as a plan's tiles; Cancel is then Close, or `close`. */
-  button?: false
+  /**
+   * `false` draws no button of its own, its `ChoiceButton`s answering it, such as a plan's tiles; Cancel is then Close, or
+   * `close`. A condition draws its button only while it holds, such as `@read.servers.value.count > 0`, with Close alone
+   * otherwise, as when a sentence takes the form's place.
+   */
+  button?: false | string
   /**
    * Stays open once its calls ran, with Close alone, its children reading what they answered as `@data.<name>` and
    * `@form.sent`, such as "The move is on its way" under a `Show when="@form.sent"`; a condition over what its calls

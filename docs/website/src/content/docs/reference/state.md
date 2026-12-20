@@ -102,7 +102,7 @@ Every text a block shows, such as a `Page`'s or a `Card`'s `title`, an `Action`'
 | Block | Props |
 | --- | --- |
 | `Form` | `submit` lines, and `submitDisabled`, a condition that holds its button |
-| `Dialog` | `submit` lines, and `submitDisabled` |
+| `Dialog` | `submit` lines, `submitDisabled`, and `button`, a condition while which it has its button |
 | `Action` | `submit` lines and `submitDisabled` for its dialog; `ran` lines for its success; `disable` entries whose `when` reads the scope, such as `{ when: '@action.merge.running', reason: 'Merging…' }` |
 | `Answered` | `focus`, a condition |
 | `Box` | `current`, a condition |
