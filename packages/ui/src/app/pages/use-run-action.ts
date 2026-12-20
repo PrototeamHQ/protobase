@@ -183,9 +183,9 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   }
 
   // A failure for want of a mailbox offers to connect one.
-  const fail = (action: ActionModel, error: unknown) => {
-    // A flow that asks for it reports its failure, however it is then shown
-    reportFlowFailure(action, error)
+  const fail = (action: ActionModel, error: unknown, on = scope) => {
+    // A flow that asks for it reports its failure, however it is then shown, its contexts read from the record it ran on
+    reportFlowFailure(action, error, (path) => scopeValue(flowScope(on, { form: {}, data: {} }), flowPath(path)))
     // Someone who closed the step-up chose not to go on; nothing failed
     if (error instanceof StepUpDeclined) return
     report.failed(action.name, error)
@@ -201,7 +201,7 @@ export const useActionRunner = (resource: string, scope: LayoutRecord | undefine
   const run = async (action: ActionModel, on = scope) => {
     if (blockedOn(action, on)) return
     setRunning(action.name)
-    await perform(action, on).catch((error: unknown) => fail(action, error))
+    await perform(action, on).catch((error: unknown) => fail(action, error, on))
     setRunning(undefined)
   }
 

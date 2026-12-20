@@ -79,10 +79,11 @@ export const actions = {
    * With `mailbox: true`, it sends from the person's own mailbox, and its dialog offers to connect one while none is linked.
    * With `quiet: true`, it ends without the done toast: its dialog closes and the page reads again. With `reload: true`,
    * it ends by loading the page in full once its last call answered, and takes no go step. With `report`, its failure is
-   * reported to the app's error tracking too, with `tags` of its own, such as `{ tags: { button: 'open_button' } }`.
+   * reported to the app's error tracking too, with `tags` of its own, such as `{ tags: { button: 'open_button' } }`,
+   * leaving out the refusals `except` names by slug or status and carrying `contexts`.
    * See [Flows](docs/website/src/content/docs/reference/dialogs.md#flows).
    */
-  flow: (name: string, o: ActionOptions & MailboxOption & { steps: FlowStep[]; quiet?: boolean; reload?: boolean; report?: true | { tags: Record<string, string> } }): ActionModel => {
+  flow: (name: string, o: ActionOptions & MailboxOption & { steps: FlowStep[]; quiet?: boolean; reload?: boolean; report?: ActionModel['report'] }): ActionModel => {
     const errors = flowStepErrors(o.steps)
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
     // Loading the page in full is how the flow ends, as a go step is
