@@ -446,6 +446,7 @@ A bar for `value` out of `max`, with both numbers. It turns amber from 90%, and 
 | `value` | A number, or the name of a field of the record. Required. |
 | `max` | A number or a field; default 100. |
 | `failed` | A [condition](/reference/state/), such as `state = 'failed'`: while it holds the bar is red, as a move that stopped where it failed. |
+| `show` | `percent` writes how far it is as a share, `81%`, beside the bar and to a screen reader, in place of `81 / 100`; its text form says the same. |
 | `label`, `span` | |
 
 ```tsx

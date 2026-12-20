@@ -51,10 +51,14 @@ const amount = (value: unknown, options: TextOptions) => {
   return typeof read === 'number' ? read : undefined
 }
 
+// How far a value is towards its max, as a whole share of a hundred, kept from 0 to 100
+export const percentOf = (value: number, max: number) => (max > 0 ? Math.round(Math.min(1, Math.max(0, value / max)) * 100) : 0)
+
 const Progress: TextForm = ({ node, options }) => {
   const value = amount(node.props.value, options)
   const max = node.props.max === undefined ? 100 : amount(node.props.max, options)
-  return labelled(textOf(node.props.label), value === undefined || max === undefined ? '' : `${value} / ${max}`)
+  if (value === undefined || max === undefined) return labelled(textOf(node.props.label), '')
+  return labelled(textOf(node.props.label), node.props.show === 'percent' ? `${percentOf(value, max)}%` : `${value} / ${max}`)
 }
 
 const Text: TextForm = ({ node, children }) => {

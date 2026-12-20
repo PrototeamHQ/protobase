@@ -11,7 +11,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'pageFormFailure' | 'density' | 'stepUpPlace' | 'leaveOut' | 'noButton' | 'checkboxLook' | 'focusWhen' | 'shownOrNone' | 'lines' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'condition' | 'shownLines' | 'textLines' | 'submitLines' | 'linkVia' | 'selectCards' | 'progressShow'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -142,7 +142,7 @@ const specs: Record<string, BlockSpec> = {
       empty: optional('shown'),
     },
   },
-  Progress: { children: false, props: { value: required('amount'), max: optional('amount'), label: optional('shown'), failed: optional('condition'), span: optional('span') } },
+  Progress: { children: false, props: { value: required('amount'), max: optional('amount'), label: optional('shown'), failed: optional('condition'), show: optional('progressShow'), span: optional('span') } },
   ModalForm: {
     children: false,
     props: { mode: required('mode'), label: required('shown'), fields: required('texts'), resource: optional('text'), recordKey: optional('text'), title: optional('shown'), values: optional('values'), variant: optional('variant') },
@@ -407,6 +407,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   pageOrganization: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.param === 'string' && typeof value.notMember === 'string' && Object.keys(value).every((key) => key === 'param' || key === 'notMember'), "{ param, notMember }, such as { param: 'workspace', notMember: 'This workspace is not one of yours.' }"],
   groupHold: oneOf(['running', 'answered']),
   groupLine: oneOf(['top', 'bottom', 'replace']),
+  progressShow: oneOf(['percent']),
   selectCards: [(value) => value === true || value === false || value === 'radio' || value === 'ring', "true, false, 'radio' or 'ring'"],
   inputTransform: oneOf(['lowercase', 'uppercase']),
   logoTint: oneOf(['text']),

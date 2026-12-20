@@ -293,6 +293,8 @@ export type ProgressProps = {
   label?: string
   /** A condition on the scope, such as `state = 'failed'`: while it holds the bar is red, as a failed move's. */
   failed?: string
+  /** `percent` writes how far it is as a share, `81%`, in place of `81 / 100`. */
+  show?: 'percent'
   span?: GridSpan
 }
 export type ModalFormProps = {
