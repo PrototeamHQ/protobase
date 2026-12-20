@@ -100,7 +100,7 @@ export type SignInStatus = {
   prefill?: { email?: string; password?: string }
   redeem?: Array<{ param: string; path: string }>
   /** Each link opens `href` in a new tab, or runs the shell's own action `action` for someone not signed in. */
-  notices?: Array<{ text: string; links?: Array<{ label: string; href?: string; action?: string }>; when?: string }>
+  notices?: Array<{ text: string; links?: Array<{ label: string; href?: string; action?: string }>; when?: string; place?: 'bar' }>
   /** The shell's actions the notices run, as someone not signed in gets them, and the dialogs they open. */
   actions?: ActionModel[]
   dialogs?: DialogModel[]
