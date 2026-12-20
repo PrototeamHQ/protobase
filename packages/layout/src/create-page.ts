@@ -117,9 +117,11 @@ export type FileInputProps = { name: string; function: string; label: Shown; hel
 
 /**
  * Connects another site, such as an app installed on a code host: the API function `function`, read with `query` and the
- * form's address as `return_to`, answers `{ url }`, an `https:` address opened in a popup, or in the page when the
- * browser blocks one. The site sends the person back to `return_to`, the form's address with what it adds, whose values
- * fill the form; `@data.<name>` holds them, and its children draw once it is connected.
+ * page's address as `return_to`, answers `{ url }`, an `https:` address opened in a popup. The site sends the person back
+ * to `return_to` with what it adds, whose values `@data.<name>` holds, and its children draw once it is connected. In a
+ * create page they fill the form too, and a blocked popup opens the site in the page, with the draft in `return_to`; on
+ * a record page a blocked popup opens it in the page as well, back to the record; in a dialog or a page's `Form`, which
+ * leaving the page would close, it asks for the popup to be allowed.
  */
 export type ConnectProps = { name: string; function: string; label: Shown; help?: Shown; query?: Query; children?: LayoutChildren }
 
@@ -157,7 +159,7 @@ export const FileInput = defineBlock<FileInputProps & Styled>('FileInput', false
 export const Connect = defineBlock<ConnectProps & Styled>('Connect', false)
 
 /** The blocks only a create page takes: its root, its steps, the inputs that fill it from elsewhere, how many it makes and what it shows once made. */
-export const createPageOnlyTypes: ReadonlySet<string> = new Set(['CreatePage', 'Steps', 'Step', 'FileInput', 'Connect', 'CreateCount', 'Created'])
+export const createPageOnlyTypes: ReadonlySet<string> = new Set(['CreatePage', 'Steps', 'Step', 'FileInput', 'CreateCount', 'Created'])
 
 /** The blocks whose answer `@data.<name>` reads in a create page. */
 export const createPageDataTypes: ReadonlySet<string> = new Set(['FileInput', 'Connect', 'FunctionData'])

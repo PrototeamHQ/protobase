@@ -41,6 +41,7 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Banners](/reference/blocks/#banner): A coloured message across the page, such as a notice that payments are tests.
 - [Address notices](/reference/blocks/#address-notices): A one-time banner for someone who comes back to a page with a query parameter, such as from a payment, which then leaves the address so a reload does not show it again.
 - [Links to server pages and other apps](/reference/blocks/#link): A `Link` loads a page the server serves outside the app, such as `/start`, in the same tab, and opens another app's links, such as an editor's `cursor://` install link, once the config declares its scheme.
+- [Connecting another site anywhere](/reference/blocks/#connect): A Connect button, such as for installing an app on a code host, works on a record page and in a dialog as well as on a create page.
 - [Tabs on a record page's blocks](/reference/blocks/#tabs-and-tab): A block tree on a record page holds tabs, their tab in a parameter of the record's address they name.
 - [Tooltips](/reference/blocks/#box-row-column-and-text): A `Text` or a `Link` takes a `title`, a hover hint with the record's values in it, such as what a plan costs beside an Upgrade link.
 - [Refresh](/reference/blocks/#refresh): Part of a page reads its records again every few seconds while a condition holds, such as while a deploy runs, and stops once it no longer does.
