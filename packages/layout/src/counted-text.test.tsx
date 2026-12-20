@@ -10,10 +10,10 @@ import { renderText } from './text/render-text'
 describe('countedText', () => {
   const button = { one: 'Import VM', other: 'Import # VMs' }
 
-  it('says one, or the count for any other number', () => {
+  it('says one for one or none yet, and the count for several', () => {
     expect(countedText(button, 1)).toBe('Import VM')
     expect(countedText(button, 3)).toBe('Import 3 VMs')
-    expect(countedText(button, 0)).toBe('Import 0 VMs')
+    expect(countedText(button, 0)).toBe('Import VM')
     expect(countedText('Add', 4)).toBe('Add')
   })
 
