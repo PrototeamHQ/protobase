@@ -57,3 +57,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Flows that write the address](/reference/dialogs/#flows): A flow can end by going to an address in place of the page, such as the page's own address with what a call answered, so a reload keeps following it.
 - [Actions as one part](/reference/blocks/#actiongroup): A page's actions can share one line for what they answer, above or below them, and hold each other while one runs, or from the first answer on.
 - [Action labels from the row](/reference/blocks/#action): An action's label can name the row it acts on, such as Approve route 10.0.0.0/24.
+- [Full-size actions](/reference/blocks/#action): An action's button can be drawn full size, such as a page's main action.

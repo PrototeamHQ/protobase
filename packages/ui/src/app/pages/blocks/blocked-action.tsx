@@ -1,3 +1,4 @@
+import { useActionLook } from '../action-look'
 import { useState, type ReactNode } from 'react'
 import type { ButtonVariant } from '@protobase/layout'
 import { Button } from '../../../primitives/button'
@@ -38,6 +39,7 @@ export const BlockedAction = ({ label, variant, reasons, title = label, offers, 
   const held = looksEnabled && !offered
   const focus = wording?.initialFocus === 'cancel' ? { 'data-autofocus': '' } : {}
   const menu = useMenuItems()
+  const look = useActionLook()
   const [open, setOpen] = useState(false)
   const why = reasons.join(' ')
   const labelClass = variant === 'danger' ? 'block font-medium text-danger-text' : 'block font-medium'
@@ -54,7 +56,7 @@ export const BlockedAction = ({ label, variant, reasons, title = label, offers, 
           </button>,
         )
       ) : (
-        <Button size="sm" variant={variant} className={className} {...(!looksEnabled && { 'aria-disabled': 'true' as const })} title={why} aria-label={about === undefined ? undefined : `${label}: ${about}`} onClick={() => setOpen(true)}>
+        <Button size={look.size} variant={variant} className={className} {...(!looksEnabled && { 'aria-disabled': 'true' as const })} title={why} aria-label={about === undefined ? undefined : `${label}: ${about}`} onClick={() => setOpen(true)}>
           {label}
         </Button>
       )}

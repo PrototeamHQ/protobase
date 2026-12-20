@@ -1,3 +1,4 @@
+import { useActionLook } from '../action-look'
 import { useState } from 'react'
 import { actionFor, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
@@ -33,6 +34,7 @@ type ListActionProps = Omit<ActionProps, 'resource'> & { model: ResourceModel; i
 export const ListActionButton = ({ model, items, name, label, variant, count, title, disable, all = false, intro, inputs, waitsForAnswers, submit, initialFocus, className }: ListActionProps) => {
   const { views, resources } = useAdminMeta()
   const runner = useActionRunner(model.name, undefined)
+  const look = useActionLook()
   const titleOf = useRecordTitle()
   const scope = useValueScope()
   const [asking, setAsking] = useState(false)
@@ -71,7 +73,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
     const reason = disabled && runner.blockedOn(action, disabled)
     if (!reason) return null
     return (
-      <Button size="sm" variant={shownVariant} className={className} disabled title={reason}>
+      <Button size={look.size} variant={shownVariant} className={className} disabled title={reason}>
         {named}
       </Button>
     )
@@ -82,7 +84,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   const start = () => (asksFirst(action) ? setAsking(true) : void run())
   return (
     <>
-      <Button size="sm" variant={shownVariant} className={className} loading={runner.running === name} onClick={start}>
+      <Button size={look.size} variant={shownVariant} className={className} loading={runner.running === name} onClick={start}>
         {shown}
       </Button>
       {asking && (
