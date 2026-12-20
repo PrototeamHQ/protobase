@@ -150,7 +150,8 @@ export type FileInputProps = {
  * page's address as `return_to`, answers `{ url }`, an `https:` address opened in a popup. The site sends the person back
  * to `return_to` with what it adds, whose values `@data.<name>` holds, and its children draw once it is connected. In a
  * create page they fill the form too, and a blocked popup opens the site in the page, with the draft in `return_to`; on
- * a record page a blocked popup opens it in the page as well, back to the record; in a dialog or a page's `Form`, which
+ * a record page a blocked popup opens it in the page as well, back to the record; in a page's `Form` too, which keeps
+ * its answers but its secrets in the tab, not the address, and starts from them on its return; in a dialog, which
  * leaving the page would close, it asks for the popup to be allowed.
  */
 export type ConnectProps = { name: string; function: string; label: Shown; help?: Shown; query?: Query; children?: LayoutChildren }
