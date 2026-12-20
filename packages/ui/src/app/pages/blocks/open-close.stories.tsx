@@ -14,28 +14,31 @@ export default meta
 
 const session = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'admin' })
 
-const address = page(
-  'address',
-  Page({
-    title: 'Address',
-    children: FunctionData({
-      name: 'app',
-      function: 'app-address',
-      children: [
-        Text({ children: '{{label}}.example.app' }),
-        Show({ when: 'NOT @open.address', children: Open({ name: 'address', label: 'Change address' }) }),
-        Show({
-          when: '@open.address',
-          children: Form({ submit: 'Save', call: 'set-address', closes: 'address', body: { label: '{{@form.label}}' }, children: Input({ name: 'label', label: 'Address', required: true }), beside: Close({ name: 'address', label: 'Cancel' }) }),
-        }),
-      ],
+// The link gives way to the form, so with `expanded: false` it says nothing of being open
+const addressPage = (expanded?: false) =>
+  page(
+    'address',
+    Page({
+      title: 'Address',
+      children: FunctionData({
+        name: 'app',
+        function: 'app-address',
+        children: [
+          Text({ children: '{{label}}.example.app' }),
+          Show({ when: 'NOT @open.address', children: Open({ name: 'address', label: 'Change address', ...(expanded === false && { expanded }) }) }),
+          Show({
+            when: '@open.address',
+            children: Form({ submit: 'Save', call: 'set-address', closes: 'address', body: { label: '{{@form.label}}' }, children: Input({ name: 'label', label: 'Address', required: true }), beside: Close({ name: 'address', label: 'Cancel' }) }),
+          }),
+        ],
+      }),
     }),
-  }),
-).toModel()
+  ).toModel()
 
-const Address = () => {
+const Address = ({ expanded }: { expanded?: false }) => {
   const [client] = useState(() => {
     let label = 'shop'
+    const address = addressPage(expanded)
     const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...address, reads: compileReadPlan(address.tree, { models: {} }).plan }] }).client
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name === 'set-address') label = (options?.body as { label: string }).label
@@ -76,3 +79,16 @@ export const Checks: StoryObj = {
 }
 
 export const OnAPhone: StoryObj = { ...Checks, name: 'A form opened from a link on a phone', tags: ['play', 'phone'] }
+
+export const NotExpanded: StoryObj = {
+  name: 'A link that gives way to its form says nothing of being open (checks)',
+  render: () => <Address expanded={false} />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const change = await canvas.findByRole('button', { name: 'Change address' })
+    expect(change).not.toHaveAttribute('aria-expanded')
+    await userEvent.click(change)
+    expect(await canvas.findByRole('textbox', { name: 'Address' })).toBeVisible()
+  },
+}

@@ -156,7 +156,7 @@ const specs: Record<string, BlockSpec> = {
   Composer: { children: false, props: { resource: required('text'), field: required('text'), values: optional('values'), placeholder: optional('text'), span: optional('span') } },
   Call: { children: false, props: { function: required('text'), query: optional('query'), names: optional('names'), others: optional('text') } },
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown'), box: optional('boolean') } },
-  Open: { children: false, props: { name: required('text'), label: required('text') } },
+  Open: { children: false, props: { name: required('text'), label: required('text'), expanded: optional('boolean') } },
   Close: { children: false, props: { name: required('text'), label: required('text') } },
   Reveal: { children: true, props: { field: optional('text'), reveal: optional('text'), label: optional('shown'), masked: optional('text'), busy: optional('text') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
