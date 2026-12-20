@@ -426,8 +426,10 @@ export type AppAddress =
  * `email`, `phone` and `url` as a link that writes, calls or opens it, edited with the keyboard for it. `relative`,
  * `absolute` and `compact` are carried in `/meta` for apps that render their own lists. `text` shows an enum as plain
  * words instead of its badge: its label, else its value with its first letter capitalised, `active` as `Active`.
+ * `duration` shows a number of milliseconds in its largest unit, such as `850 ms`, `1.8 s` or `2 min 5 s`, after the
+ * view's prefix, `for 1.8 s` with `.prefix('for ')`.
  */
-export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url' | 'text'
+export type FieldFormat = 'relative' | 'absolute' | 'compact' | 'percent' | 'signed' | 'bytes' | 'icon' | 'badge' | 'code' | 'email' | 'phone' | 'url' | 'text' | 'duration'
 
 /**
  * The records a relation's picker offers in forms: those `filter` matches, an AIP-160 filter over the resource it points

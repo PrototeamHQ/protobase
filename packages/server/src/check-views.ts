@@ -94,7 +94,9 @@ const numberHintErrors = (view: ViewModel, model: ResourceModel) =>
     if (!field) return []
     const currency = hints.currency !== undefined && field.type !== 'decimal' ? [`currency of "${name}" needs a decimal field, not ${field.type}`] : []
     const whole = (hints.format === 'signed' || hints.format === 'bytes') && field.type !== 'integer' && field.type !== 'bigint' ? [`format('${hints.format}') of "${name}" needs an integer field, not ${field.type}`] : []
-    return [...currency, ...whole]
+    // A span of time is a count of milliseconds, whole or not
+    const duration = hints.format === 'duration' && !['integer', 'bigint', 'decimal'].includes(field.type) ? [`format('duration') of "${name}" needs a number field of milliseconds, not ${field.type}`] : []
+    return [...currency, ...whole, ...duration]
   })
 
 // Only text runs over several lines, holds markdown or HTML or is an address to write, call or open, so a box that

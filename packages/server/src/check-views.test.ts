@@ -76,6 +76,13 @@ describe('checkViews', () => {
     expect(() => checkViews(prices, [wrong.toModel()])).toThrow(`format('signed') of "note" needs an integer field, not text`)
   })
 
+  it('takes the duration format on a number field of milliseconds only', () => {
+    const moves = resource('moves').table('moves').fields({ id: f.integer(), paused_ms: f.integer(), took: f.decimal({ precision: 10, scale: 1 }), note: f.text() }).primaryKey((r) => r.id)
+    const registry = { entries: [{ name: 'moves', model: moves.toModel() }] } as unknown as Registry
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ paused_ms: r.paused_ms.prefix('for ').format('duration'), took: r.took.format('duration') })).toModel()])).not.toThrow()
+    expect(() => checkViews(registry, [view<typeof moves>('moves').fields((r) => ({ note: r.note.format('duration') })).toModel()])).toThrow(`format('duration') of "note" needs a number field of milliseconds, not text`)
+  })
+
   it('leaves an optional field off the create form, and refuses that for a field a create needs', () => {
     const notes = resource('notes').table('notes').fields({ id: f.integer(), title: f.text(), pinned: f.boolean(), starred: f.boolean().default(false), topic: f.text().optional() }).primaryKey((r) => r.id)
     const noteRegistry = { entries: [{ name: 'notes', model: notes.toModel() }] } as unknown as Registry
