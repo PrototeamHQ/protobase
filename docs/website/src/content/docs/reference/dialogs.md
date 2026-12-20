@@ -70,7 +70,8 @@ A `FunctionData` draws on a [composed page](/reference/layouts/), in a record pa
 - **It is read once for its block**, as the block draws, never once per row: one in a row of a `CardRow`, a `RecordRepeater` or a graph's nodes stops the config from loading; put it around them.
 - **It is no part of `/api/meta`**, which only prunes it: a caller who may not call its function gets the page without it and what it holds.
 - **It takes no input**: inputs and `Errors` stay a dialog's.
-- **A failed read says so where it would draw**, under "Could not load" over what the server said, or under `failed`, the app's own sentence, such as `failed="Could not read what would be promoted"`.
+- **A failed read says so where it would draw**, under "Could not load" over what the server said, or under `failed`, the app's own sentence, such as `failed="Could not read what would be promoted"`. With `failure="line"` it says only what the server said, in a red line.
+- **While it first reads** it shows a spinner, or `loading`, a line of its own such as `loading="Loading…"`.
 
 <gap>A page's text form, and `page_text` over MCP, cannot show what a function read outside a dialog answers because calling functions for a page's text is not implemented; they show what it holds without the answer.</gap>
 
