@@ -444,6 +444,15 @@ export type RelationChoicesModel = {
   none?: { label: string; detail?: string }
 }
 
+/**
+ * What changing a choice field does, as a record's action would, for the first rule whose `when` holds on the record
+ * with the field's new value, such as `verdict = 'changes_requested'`: with `confirm` or `fields`, a dialog titled `label`
+ * asks `confirm` and for the record's `fields`, such as a note, and its submit writes the new value and those fields
+ * together, while Cancel keeps the value the field had; `then` are calls and a go step that run once the change is
+ * saved, their slots reading the record as saved, the dialog's fields included. No rule holding is a plain change.
+ */
+export type FieldChangeRule = { label: string; when?: string; confirm?: string; fields?: string[]; then?: FlowStep[] }
+
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
 export type FieldViewModel = {
   /** What the field is called, instead of its name in words. */
@@ -458,6 +467,8 @@ export type FieldViewModel = {
   notOnCreate?: true
   /** The question a form or a list cell asks before the field's value first changes; cancelling keeps the value. */
   confirm?: string
+  /** What a change of the field does, by the first rule whose `when` holds for its new value (`FieldChangeRule`). */
+  onChange?: FieldChangeRule[]
   /** How the value is shown. */
   format?: FieldFormat
   /** What the `icon` format's icon says, as its hover text and to a screen reader, such as `Not shaped yet`. */

@@ -533,6 +533,15 @@ describe('pruneView', () => {
     expect(pruneView(written, hidden.repairs!, hidden).layout).toEqual([])
   })
 
+  it("keeps a field's change rules the caller can read, and drops one whose condition or fields they cannot", () => {
+    const written = view<typeof repairs>('repairs')
+      .fields((r) => ({ status: r.status.onChange([{ label: 'Paid?', when: 'paid = true', fields: ['number'] }, { label: 'Note', fields: ['estimate'] }]) }))
+      .toModel()
+    expect(pruneView(written, all.repairs, all).fields.status?.onChange?.map((rule) => rule.label)).toEqual(['Paid?', 'Note'])
+    const hidden = without({ repairs: ['paid'] })
+    expect(pruneView(written, hidden.repairs!, hidden).fields.status?.onChange?.map((rule) => rule.label)).toEqual(['Note'])
+  })
+
   it('prunes a group by what it holds, and drops one left empty', () => {
     const written = view<typeof customers>('customers')
       .layout(() => [l.group('More', [l.related('Repairs', { resource: 'customer_repairs', field: 'customerId' })], { collapsed: true })])

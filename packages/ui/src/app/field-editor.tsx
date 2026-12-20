@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react'
+import { useContext } from 'react'
 import { Switch } from '../primitives/switch'
 import { buttonClass } from '../primitives/button'
 import { Input } from '../primitives/input'
@@ -29,6 +30,8 @@ import { numeric, numericInputProps } from './numeric-input'
 import { contactFormat, contactInputProps } from '../live/contact-links'
 import { text as appText } from './messages'
 import { useChangeConfirm } from './change-confirm/use-change-confirm'
+import { useChangeRules } from './change-rules/use-change-rules'
+import { MetaContext } from '../data/meta-context'
 
 export type FieldEditorProps = {
   field: FieldModel
@@ -184,14 +187,19 @@ const ChosenEditor = (props: FieldEditorProps) => {
 /**
  * A field on a form: its field type's editor when the view chooses one that has an editor and the field may change,
  * its display when it may not, and the built-in input or value otherwise, and when the field type throws. A field with
- * `.confirm()` asks its question before its value first changes.
+ * `.confirm()` asks its question before its value first changes, and its change rules (`.onChange([...])`) follow.
  */
 export const FieldEditor = (props: FieldEditorProps) => {
-  const confirm = useChangeConfirm(props)
+  // A change rule's dialog asks for the record's other fields with this same editor, in their own hints
+  const views = useContext(MetaContext)?.views
+  const hintsOf = (name: string) => (props.resource === undefined ? undefined : views?.[props.resource]?.fields[name])
+  const rules = useChangeRules({ field: props.field, ...(props.hints && { hints: props.hints }), onChange: props.onChange, editor: FieldEditor, hintsOf })
+  const confirm = useChangeConfirm({ ...props, onChange: rules.onChange })
   return (
     <>
       <ChosenEditor {...props} onChange={confirm.onChange} />
       {confirm.dialog}
+      {rules.dialog}
     </>
   )
 }
