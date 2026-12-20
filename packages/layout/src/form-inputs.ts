@@ -17,7 +17,7 @@ type Shown = string | LayoutNode
  * A choice, `{ id, name }`, as react-admin's and `SelectInput`'s are, with a `description` that says what it means and,
  * in a `Select`, the links of `images` that show it, such as screenshots of what a start choice makes.
  */
-export type FormChoice = { id: string | number; name: string; description?: string; images?: string[] }
+export type FormChoice = { id: string | number; name: string; description?: string; images?: string[]; /** Lines a card shows under its description, each of its own, such as the hosts a choice gives. */ details?: string[] }
 
 /**
  * What every input takes: `name`, which `@form.<name>` reads and a problem's `field` names; its `label` and `help`;
@@ -122,9 +122,9 @@ export type ChoiceInputProps = InputBase & {
   /**
    * In a `Select`, offers its choices as cards, one under another, even those of their name alone, in place of a
    * dropdown; `radio` draws a radio button before each card's name, its line under it, and marks the chosen card by
-   * its radio alone.
+   * its radio alone; `ring` draws the radio too, and rings the chosen card.
    */
-  cards?: boolean | 'radio'
+  cards?: boolean | 'radio' | 'ring'
 }
 
 /**
@@ -230,7 +230,8 @@ export const formChoices = (value: unknown): FormChoice[] =>
         const choice = item as Partial<FormChoice> | null
         if (!choice || (typeof choice.id !== 'string' && typeof choice.id !== 'number')) return []
         const images = Array.isArray(choice.images) ? choice.images.filter((image): image is string => typeof image === 'string') : []
-        return [{ id: choice.id, name: typeof choice.name === 'string' ? choice.name : String(choice.id), ...(typeof choice.description === 'string' && { description: choice.description }), ...(images.length > 0 && { images }) }]
+        const details = Array.isArray(choice.details) ? choice.details.filter((line): line is string => typeof line === 'string') : []
+        return [{ id: choice.id, name: typeof choice.name === 'string' ? choice.name : String(choice.id), ...(typeof choice.description === 'string' && { description: choice.description }), ...(images.length > 0 && { images }), ...(details.length > 0 && { details }) }]
       })
     : []
 

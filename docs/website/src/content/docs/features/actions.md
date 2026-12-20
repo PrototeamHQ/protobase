@@ -65,3 +65,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Quiet action groups](/reference/blocks/#actiongroup): A group of actions says nothing when a quiet flow succeeds, and its line can take the app's own look.
 - [Action lines from the answer](/reference/blocks/#action): An action's success line can say what its call answered, and pick one of several lines by it.
 - [Inputs named for screen readers alone](/reference/dialogs/#inputs): An input can show no label yet still be named to a screen reader.
+- [Choice cards of several lines](/reference/dialogs/#inputs): A choice card can hold lines under its description, and ring the one chosen.
