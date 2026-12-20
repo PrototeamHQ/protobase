@@ -14,7 +14,7 @@ import { MenuItemsProvider, useMenuItems } from './menu-items'
  * action's dialog stays open after the menu closes.
  */
 export const MenuBlock = ({ node, children, className }: BlockProps) => {
-  const { label, variant = 'secondary' } = propsOf<MenuProps>(node)
+  const { label, variant = 'secondary', chevron = true, sheet = true } = propsOf<MenuProps>(node)
   const shown = String(label)
   const [list, setList] = useState<HTMLUListElement | null>(null)
   // Measured again once its items are drawn into it, as they are only after it opens
@@ -27,13 +27,14 @@ export const MenuBlock = ({ node, children, className }: BlockProps) => {
     <>
       <Button ref={button} size="sm" variant={variant} className={className} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {shown}
-        <ChevronDown className="size-3.5" aria-hidden />
+        {chevron && <ChevronDown className="size-3.5" aria-hidden />}
       </Button>
       {/* A menu taller than the screen scrolls inside, since it floats over the page, as the record's "…" menu does */}
       <MenuSurface
         open={open}
         title={shown}
         onClose={() => setOpen(false)}
+        besideOnPhone={!sheet}
         menu={<ul ref={attach} role="menu" aria-label={shown} style={place ?? { visibility: 'hidden' }} className="fixed z-50 max-h-[calc(100dvh-1rem)] min-w-48 overflow-y-auto rounded-md border bg-background py-1 shadow-pop" />}
       />
       <MenuItemsProvider value={{ list: open ? list : null, close: () => setOpen(false) }}>{children}</MenuItemsProvider>
