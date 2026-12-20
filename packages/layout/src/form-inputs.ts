@@ -94,7 +94,14 @@ export type ChoiceInputProps = InputBase & {
  * changes. Its answer is the record its children read; `@data.<name>` reads it anywhere else in the dialog and in the
  * flow's later steps.
  */
-export type FunctionDataProps = { name: string; function: string; query?: Record<string, string | number | boolean | null>; children?: LayoutChildren }
+export type FunctionDataProps = {
+  name: string
+  function: string
+  query?: Record<string, string | number | boolean | null>
+  /** Outside a form, the app's own sentence over a read that fails, such as "Could not read what would be promoted", in place of "Could not load". */
+  failed?: Shown
+  children?: LayoutChildren
+}
 
 /**
  * A box to type `value` into, such as the name of what a flow deletes, which it refuses until what is typed is that
