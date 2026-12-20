@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import type { CodeBlockProps, CopyButtonProps } from '@protobase/layout'
+import type { ButtonVariant, CodeBlockProps, CopyButtonProps } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { scopeValue } from '@protobase/layout'
 import { cn } from '../../../lib/cn'
@@ -18,11 +18,11 @@ const shown = (value: unknown) => (value === undefined || value === null ? '' : 
  * A button that copies `value` and says so for a moment; where the browser refuses the clipboard, it shows the value
  * to select and copy by hand, and says so.
  */
-export const CopyValue = ({ value, label, className }: { value: string; label?: string; className?: string }) => {
+export const CopyValue = ({ value, label, name, variant = 'secondary', className }: { value: string; label?: string; name?: string; variant?: ButtonVariant; className?: string }) => {
   const { copied, copy } = useCopy(value)
   return (
     <span className={cn('inline-flex flex-col items-start gap-1.5', className)}>
-      <Button size="sm" variant="secondary" onClick={copy} aria-live="polite">
+      <Button size="sm" variant={variant} onClick={copy} aria-live="polite" {...(name !== undefined && copied !== 'yes' && { 'aria-label': name })}>
         {copied === 'yes' ? <Check className="size-3.5 text-success" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
         {copied === 'yes' ? text('copied') : (label ?? text('copy'))}
       </Button>
@@ -56,10 +56,10 @@ export const CodeBlockBlock = ({ node, className }: BlockProps) => {
 
 /** A button that copies the field `source` of the record around it, or the text `value` with its slots filled; nothing while it has none. */
 export const CopyButtonBlock = ({ node, className }: BlockProps) => {
-  const { source, value, label } = propsOf<CopyButtonProps>(node)
+  const { source, value, label, name, variant } = propsOf<CopyButtonProps>(node)
   const scope = useValueScope()
   const read = useScopedPathValue(source ?? '')
   const copied = source === undefined ? fillText(value ?? '', (path) => valueText(scopeValue(scope, path))) : read.state === 'missing' || read.state === 'loading' ? '' : shown(read.value)
   if (copied === '') return null
-  return <CopyValue value={copied} {...(typeof label === 'string' && { label })} className={className} />
+  return <CopyValue value={copied} {...(typeof label === 'string' && { label })} {...(name !== undefined && { name })} {...(variant !== undefined && { variant })} className={className} />
 }
