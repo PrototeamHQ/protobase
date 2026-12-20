@@ -37,6 +37,11 @@ export type CreatePageProps = {
    * reload or a copied link opens the form as it stood. A sensitive field's value never goes there.
    */
   keepAnswers?: boolean
+  /**
+   * Sends a field that no `Show` or `Switch` lets show when Create is pressed as empty, `null` or `false` for a boolean,
+   * rather than what it held when it was hidden; a field that cannot be empty is left out, so its default applies.
+   */
+  clearHidden?: boolean
   children?: LayoutChildren
 }
 
@@ -58,6 +63,16 @@ export type FieldInputProps = {
    * condition over the form holds, such as `"@form.os_type = 'windows11'"`.
    */
   required?: boolean | string
+  /**
+   * On a create page, the fields this one empties when the person changes it, back to what fills them by default, such as
+   * a template and the VM a machine copies, which each rule the other out.
+   */
+  clears?: string[]
+  /**
+   * On a create page, a condition over the form while which the field is shown disabled and sent empty, `false` for a
+   * boolean, such as Secure Boot while the firmware rules it out.
+   */
+  disabled?: string
 }
 
 /** A titled part of a form, its `FieldInput`s in `columns` (2, the default, beside each other on a wide screen). */

@@ -82,6 +82,11 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
     else if (!isCreatable(model, field, view.fields[name])) problems.push(`${path}: a new ${model.name} record takes no "${name}": it is read-only, its tenant, left off the create form, or JSON without a field type`)
     const control = fieldControlProblem(node.props.control, field?.type)
     if (control) problems.push(`${path}: ${control}`)
+    for (const cleared of Array.isArray(node.props.clears) ? node.props.clears.map(String) : []) {
+      if (!asked.includes(cleared)) problems.push(`${path}: clears "${cleared}", which no <FieldInput> asks for`)
+      else if (cleared === name) problems.push(`${path}: clears its own field, which the person just gave`)
+    }
+    if (typeof node.props.disabled === 'string') problems.push(...conditionFindings(node.props.disabled, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: disabled: ${problem}`))
     // A field required only while a condition over the form holds, such as an installer only for Windows
     if (typeof node.props.required === 'string') problems.push(...conditionFindings(node.props.required, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: required: ${problem}`))
   }, { path: label(tree), scope: treeScope(tree) })
