@@ -105,6 +105,7 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`label={false}`** shows no label, and no lone required mark, for an input whose own content names it, such as a checklist whose boxes say what each covers; a required one left empty says only that it is required.
 - **`defaultValue`** is the input's form value until it is changed.
 - **`look="card"`** on an `Input` of `type="checkbox"` draws it as a bordered card, the box beside its label in bold over its help, all of it one label, so a press anywhere on the card ticks the box, such as a new auth key's **Reusable** and **Pre-approved**.
+- **`suffix`** on an `Input` is fixed text inside its box after what is typed, its `{{…}}` filled where it draws, such as `.{{@data.domain.name}}` after an app's address; it is shown and never sent.
 - **`labelHidden`** shows no label over an input, as `label={false}` does, yet names it by its `label` to a screen reader, such as a rename's box whose dialog title already says what it is.
 - **`value`** on a `Select` is the value it shows from a read, such as `"{{from}}"`, without holding it: `@form.from` stays empty, and a query that reads it leaves it out, until another is chosen. A value that is none of the choices is offered first.
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.

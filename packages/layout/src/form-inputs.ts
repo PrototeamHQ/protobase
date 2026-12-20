@@ -47,6 +47,8 @@ export type InputProps = InputBase & {
   type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'checkbox' | 'secret' | 'secret-multiline'
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
   placeholder?: string
+  /** Fixed text after what is typed, inside the box, such as `.{{@data.domain.name}}` after an app's address; never sent. */
+  suffix?: string
   /** Takes the spaces off both ends as it is typed, such as a host name pasted with a space. */
   trim?: boolean
   /** Changes what is typed as it is typed: `lowercase` or `uppercase`, such as a name that may hold small letters only. */

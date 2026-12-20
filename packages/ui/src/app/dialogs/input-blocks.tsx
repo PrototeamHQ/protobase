@@ -70,8 +70,9 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(patternText !== undefined && { patternText }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, trim, disabled, value, transform, look } = props as InputProps
+  const { type = 'text', placeholder, suffix, trim, disabled, value, transform, look } = props as InputProps
   const hint = filledText(scope, placeholder)
+  const after = filledText(scope, suffix)
   const typed = (value: string) => {
     const cased = transform === 'lowercase' ? value.toLowerCase() : transform === 'uppercase' ? value.toUpperCase() : value
     input.choose(trim === true ? cased.trim() : cased)
@@ -129,7 +130,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
         ) : type === 'multiline' ? (
           <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
         ) : (
-          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} />
+          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => typed(event.target.value)} />
         )}
       </Field>
     </div>
