@@ -22,6 +22,7 @@ const tree = Card({
     FunctionData({ name: 'env', function: 'objective-env', query: { objective: '{{@root.id}}' }, children: FieldItems({ source: 'variables', children: RecordRepeater({ children: Row({ className: 'items-center gap-3', children: [TextField({ source: 'name' }), Action({ name: 'remove_variable' })] }) }) }) }),
     Action({ name: 'restart' }),
     Action({ name: 'redeploy', failure: 'below', report: true }),
+    Action({ name: 'add_samples', ran: 'Adding the sample data to {{title}}…' }),
     Action({ name: 'delete_objective', variant: 'danger' }),
   ],
 })
@@ -33,6 +34,7 @@ const blocks = l.blocks(tree as unknown as BlockElementModel, {
   actions: (a) => [
     a.flow('remove_variable', { label: 'Remove', steps: [{ call: 'remove-variable', body: { objective: '{{@root.id}}', name: '{{name}}' } }] }),
     a.flow('restart', { label: 'Restart', steps: [{ call: 'restart', body: { objective: '{{id}}' } }] }),
+    a.flow('add_samples', { label: 'Add sample data', steps: [{ call: 'add-samples', body: { objective: '{{id}}' } }] }),
     a.flow('redeploy', { label: 'Redeploy', steps: [{ call: 'redeploy', body: { objective: '{{id}}' } }] }),
     a.flow('delete_objective', { label: 'Delete objective', steps: [{ dialog: 'delete_objective' }, { call: 'delete-objective', body: { objective: '{{id}}', typed: '{{@form.typed}}' } }] }),
   ],
@@ -107,7 +109,23 @@ export const FailureBelow: StoryObj = {
     await userEvent.click(redeploy)
     const said = await canvas.findByRole('alert')
     expect(said).toHaveTextContent('The build server did not answer')
-    expect(redeploy.parentElement).toContainElement(said)
+    expect(redeploy.parentElement!.parentElement).toContainElement(said)
     expect(within(document.body).queryByText('Redeploy did not finish')).toBeNull()
+  },
+}
+
+/** A block action that says itself it ran shows its own line beside its button, not the done toast. */
+export const RanLine: StoryObj = {
+  name: 'A block action says beside its button that it ran (checks)',
+  render: () => <Objective />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add sample data' }))
+    const title = String(objectiveRows.objectives![0]!.title)
+    expect(await canvas.findByText(`Adding the sample data to ${title}…`)).toHaveAttribute('role', 'status')
+    // No toast says it is done as well
+    await waitFor(() => expect(posts['add-samples']).toEqual({ objective: 1 }))
+    expect(within(document.body).queryByText('Add sample data: done')).toBeNull()
   },
 }

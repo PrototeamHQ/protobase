@@ -932,8 +932,9 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 | `waitsForAnswers` | Holds its dialog's button until every input it shows is answered as its checks want, such as **Approve** until each box of a sign-off is ticked. |
 | `failure` | `below` shows a failure of its button's run under the button, in place of a toast, until it is pressed again, such as a call the server refuses. A failure inside its dialog stays the dialog's to show. |
 | `report` | Sends each failure of its button's run to the app's [error tracking](/reference/config/api/#errorreporting) too. |
+| `ran` | A line beside its button once its run succeeded, in place of the done toast, its `{{…}}` filled from the record around it, such as `Adding the sample data…` for work that goes on after the call; until it is pressed again. |
 
-In a list, whose toast says how the action went on each record, the server stops at startup on `failure` or `report`. <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
+In a list, whose toast says how the action went on each record, the server stops at startup on `failure`, `report` or `ran`. <gap>A failure cannot show in place of the part its button belongs to, such as a whole section, because a failure that replaces a block other than the button is not implemented.</gap>
 
 ### Menu
 
