@@ -56,6 +56,7 @@ description: The page of one record, with its sections, related records, galleri
 - [A form for one entry after another](/reference/blocks/#form): A form on a page stays for the next entry once sent, and what it added shows at once, such as a record's variables added one by one.
 - [A button that says what it does](/reference/blocks/#form): A form's button can say what it is doing while it sends, such as Adding….
 - [A refusal above the button](/reference/blocks/#form): A form can say why the server refused it in one red line right above its button.
+- [A link beside the button](/reference/blocks/#form): A form can have a link beside its button, such as Cancel back to where the person came from.
 - [A tab that is gone](/reference/ui-config/#tabs): A link to a record's tab that is no longer there, such as a deleted branch, says so in the app's words and opens the first tab.
 - [Underlined tabs](/reference/ui-config/#tabs): A record page can draw its tabs as underlined words, as a composed page's tabs are, instead of pills.
 - [Another record around a part](/reference/ui-config/#related-records): A part of a record page can show another record, such as an app's development branch and its key, without that record's resource also showing under Related records.

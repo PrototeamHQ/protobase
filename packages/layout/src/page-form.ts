@@ -42,6 +42,8 @@ export type FormProps = {
   oneByOne?: boolean
   /** `line`: a refusal that names no input shows as a red line right above its button, the server's words alone, in place of a box at its top. */
   failure?: 'line'
+  /** What sits beside its button, after it in its row, such as a `Link` back: Cancel to the Network page. */
+  beside?: LayoutChildren
   /** Its button's words while it sends, such as "Adding…", in place of its submit text, with the spinner. */
   sending?: Shown
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */
