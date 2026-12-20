@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isApiError, type ProblemError } from '@protobase/client'
 import { createSections, type FieldControl } from '@protobase/layout'
 import { wholePlaceholder } from '@protobase/schema/internal'
@@ -22,6 +22,9 @@ import { createBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isR
 import type { CreateFormField } from './create-record-form'
 import type { FieldShown, RecordForm } from './record-form'
 import { text } from './messages'
+
+// A value a required field may not be sent with: none, empty text, or a chosen record with no key
+const isEmptyValue = (value: unknown) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (isChosen(value) && value.key === '')
 
 const without = <V,>(source: Record<string, V>, name: string): Record<string, V> => Object.fromEntries(Object.entries(source).filter(([key]) => key !== name))
 
@@ -104,6 +107,12 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const [rejections, setRejections] = useState(0)
   const ref = useFocusFirstInvalid<HTMLFormElement>(rejections)
   const [touched, setTouched] = useState(false)
+  // The fields a `FieldInput` that shows says are required, by how many say so, refused empty when the form is sent
+  const [required, setRequired] = useState<ReadonlyMap<string, number>>(new Map())
+  const require = useCallback((name: string) => {
+    setRequired((known) => new Map(known).set(name, (known.get(name) ?? 0) + 1))
+    return () => setRequired((known) => new Map(known).set(name, (known.get(name) ?? 1) - 1))
+  }, [])
   // How many records it makes: one unless the form asks, or the address says how many it asked for
   const [count, setCount] = useState(() => givenCount(counted, values))
   // A create under way, whatever the feedback shows: a second press sends nothing, so it never makes two records
@@ -174,8 +183,15 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
     }
   }
 
-  const send = (extra: Record<string, unknown>) =>
-    feedback.run(async () => {
+  const send = (extra: Record<string, unknown>) => {
+    // A required field left empty is refused before anything is sent, under the field, as the server would refuse it
+    const missing = [...required].flatMap(([name, count]) => (count > 0 && isEmptyValue(current[name]) ? [name] : []))
+    if (missing.length > 0) {
+      setErrors((known) => ({ ...known, ...Object.fromEntries(missing.map((name) => [name, { code: 'required', field: name, message: text('requiredField') }])) }))
+      setRejections((count) => count + 1)
+      return Promise.resolve(false)
+    }
+    return feedback.run(async () => {
       const bodies = numberedBodies({ ...createBody(model, meta.resources, current), ...extra }, counted ? count : 1, counted?.numbered ?? [])
       let made: MadeRecord[] = []
       try {
@@ -206,9 +222,10 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
       const opens: AppAddress = made.length === 1 ? { kind: 'record', resource, key: recordKey(model, first!.record) } : { kind: 'list', resource }
       onCreated(first?.record, opens, made)
     })
+  }
 
   // One field as the form draws it: its label, help, whether it is required, the server's problem with it, and its editor
-  const fieldOf = (name: string, control?: FieldControl): CreateFormField | undefined => {
+  const fieldOf = (name: string, control?: FieldControl, required?: boolean): CreateFormField | undefined => {
     const field = model.fields[name]
     if (!field) return
     const value = labelled(name, current[name])
@@ -219,7 +236,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
       name,
       label,
       help: view?.fields[name]?.help,
-      required: isRequired(field),
+      required: required ?? isRequired(field),
       error: problem && fieldMessage(field, label, problem),
       wide: isWideField(fieldTypes, field, view?.fields[name]),
       editor: (
@@ -241,7 +258,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   }
 
   const input = (name: string, shown: FieldShown = {}): ReactNode => {
-    const field = fieldOf(name, shown.control)
+    const field = fieldOf(name, shown.control, shown.required)
     if (!field) return null
     return (
       <Field name={field.name} label={shown.label ?? field.label} required={field.required} help={shown.help ?? field.help} error={field.error} wide={field.wide}>
@@ -255,7 +272,7 @@ export const useCreateForm = ({ resource, values, onCreated, feedback: mode, fie
   const counting = counted ? { [counted.name]: count } : {}
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
   const refused = useMemo(() => new Set(Object.keys(errors)), [errors])
-  const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill }
+  const form: RecordForm = { values: formValues, data, refused, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require }
 
   return { ref, sections, set, fill, submit, touched, saving: busy, message: feedback.message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }

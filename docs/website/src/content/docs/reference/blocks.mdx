@@ -1116,13 +1116,14 @@ The create form's root: "New &lt;singular&gt;", **Create** and **Cancel**, a fai
 
 ### FieldInput
 
-One field of the record the form makes, labelled, drawn by its field type's own editor, as the default form draws it: a relation as its picker, an enum as its choices, a file as its upload. `@form.<field>` reads what it holds. On a record page's blocks it shows the field's value, and its editor while the record is edited, saved with the page's **Save**. The server refuses a field a new record cannot take, read-only, the tenant, left off with `.notOnCreate()`, or JSON without a field type, and leaves out of a caller's form a field they may not create, with what reads it. Its text form is its label, with its value where the text has a record.
+One field of the record the form makes, labelled, drawn by its field type's own editor, as the default form draws it: a relation as its picker, an enum as its choices, a file as its upload. `@form.<field>` reads what it holds. A field may be asked in two places that never show together, the branches of a `Show` (its children and its `fallback`) or of a `Switch`, such as with other help for each OS type: it stays one value, which shows in either. On a record page's blocks it shows the field's value, and its editor while the record is edited, saved with the page's **Save**. The server refuses a field a new record cannot take, read-only, the tenant, left off with `.notOnCreate()`, or JSON without a field type, and leaves out of a caller's form a field they may not create, with what reads it. Its text form is its label, with its value where the text has a record.
 
 | Prop | |
 | --- | --- |
 | `source` | The field's name. Required. |
 | `label` | Default: the view's label for the field. |
 | `help` | Default: the view's help for the field. |
+| `required` | On a create page, refuses the field empty when **Create** is pressed, under the field, while it shows: always with `true`, or while a condition over the form holds, such as `"@form.os_type = 'windows11'"` for an installer only Windows needs. Its label is marked required while it is. A record page's `FieldInput` keeps the field's own rules and takes none. |
 | `control` | `segmented` offers an enum's values side by side in one row of buttons, in their value labels, and a boolean as **Yes** and **No**, instead of a select or a switch, for a choice of two or three short values. The server refuses it on a field of another type. |
 
 ### Section
