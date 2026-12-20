@@ -13,12 +13,17 @@ export type ErrorReportingOptions = { dsn?: string; environment?: string; releas
 /**
  * Where the admin app's errors go when not to the server's project: `dsn`, falling back to
  * `PROTOBASE_BROWSER_SENTRY_DSN`, then to the server's DSN; `tags` go on them besides the shared ones, such as
- * `{ page: 'console' }`. `false` keeps the browser from reporting while the server does.
+ * `{ page: 'console' }`. `false` keeps the browser from reporting while the server does. Its reports leave out every
+ * URL's query and fragment, which can hold an OAuth code or a one-time code; `urlQueries: true` keeps them, their
+ * credential parameters still filtered by name.
  */
-export type BrowserReportingOptions = { dsn?: string; tags?: Record<string, string> }
+export type BrowserReportingOptions = { dsn?: string; tags?: Record<string, string>; urlQueries?: boolean }
 
 /** Error reporting that is on: the server's and the admin app's errors go to `dsn`, with the release and tags. */
 export type ErrorReportingSettings = { dsn: string; environment?: string; release?: string; tags?: Record<string, string> }
+
+/** The admin app's error reporting, as `/api/meta` names it: with `urlQueries`, its URLs keep their queries, filtered by name. */
+export type BrowserReportingSettings = ErrorReportingSettings & { urlQueries?: true }
 
 export const errorReportingVariable = 'PROTOBASE_SENTRY_DSN'
 

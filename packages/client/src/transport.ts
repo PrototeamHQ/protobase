@@ -1,4 +1,5 @@
 import type { SocketLike } from './channel-connection'
+import { failedCallOn, withFailingReaders } from './failed-call'
 import { readProblem } from './problem'
 
 export type ClientOptions = {
@@ -56,6 +57,8 @@ export const createTransport = (options: ClientOptions = {}) => {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init))
 
   return async ({ method, path, query = '', body, headers, accept = [], system, raw, via, signal, cache }: Request) => {
+    // Made before anything waits, so a network failure carries the caller's stack, and its method and path alone
+    const failed = failedCallOn(method, `${system ? systemUrl : baseUrl}${path}`)
     const attempt = async (refresh: boolean) => {
       const token = await options.token?.({ refresh })
       return (via ?? doFetch)(`${system ? systemUrl : baseUrl}${path}${query}`, {
@@ -69,7 +72,7 @@ export const createTransport = (options: ClientOptions = {}) => {
         body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
         ...(signal && { signal }),
         ...(cache && { cache }),
-      })
+      }).then((response) => withFailingReaders(response, failed), failed)
     }
     let response = await attempt(false)
     if (response.status === 401 && options.token) {
