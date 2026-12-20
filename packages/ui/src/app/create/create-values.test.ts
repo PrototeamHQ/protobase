@@ -84,3 +84,9 @@ describe('emptiedBody', () => {
     expect(emptiedBody(orders, { number: 'A-1', notes: 'old', paid: true, total: '5' }, new Set(['notes', 'paid', 'total']))).toEqual({ number: 'A-1', notes: null, paid: false })
   })
 })
+
+describe('a relation left empty by choice', () => {
+  it('is sent as null, where a default would fill it otherwise', () => {
+    expect(createBody(orders, { users }, { ownerId: { key: '', label: 'Nobody' } })).toEqual({ ownerId: null })
+  })
+})

@@ -23,7 +23,8 @@ export const createBody = (model: ResourceModel, resources: Record<string, Resou
     Object.entries(draft).flatMap(([name, value]) => {
       const field = model.fields[name]
       if (!field) return []
-      if (isChosen(value)) return [[name, keyValue(resources[field.relation?.resource ?? ''], value.key)]]
+      // A relation left empty by choice goes as such, where a default would fill it otherwise
+      if (isChosen(value)) return [[name, value.key === '' ? null : keyValue(resources[field.relation?.resource ?? ''], value.key)]]
       if (field.type === 'boolean') return [[name, Boolean(value)]]
       if (field.type === 'file') return value ? [[name, toPatchValue(field, value)]] : []
       if (String(value).trim() === '') return []

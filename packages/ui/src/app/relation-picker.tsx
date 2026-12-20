@@ -66,10 +66,14 @@ export const RelationPicker = ({ target, view, value, label, chosen = [value], s
   return (
     <PickerCombobox
       search={search}
-      options={items.map((item) => ({ key: String(item[keyField]), label: nameOf(item), ...(detail.length > 0 && { detail: relationDetail(target, view, detail, item) }) }))}
+      options={[
+        // Leaving it empty, offered first while the search is empty, the choice when nothing else is
+        ...(choices?.none && search.text.trim() === '' ? [{ key: '', label: choices.none.label, ...(choices.none.detail !== undefined && { detail: choices.none.detail }) }] : []),
+        ...items.map((item) => ({ key: String(item[keyField]), label: nameOf(item), ...(detail.length > 0 && { detail: relationDetail(target, view, detail, item) }) })),
+      ]}
       chosen={chosen}
       several={several}
-      closedText={label ?? value}
+      closedText={label ?? (value === '' && choices?.none ? choices.none.label : value)}
       placeholder={appText('searchPlural', { plural: (view?.names?.plural ?? humanize(target.name)).toLowerCase() })}
       invalid={invalid}
       paging={{ more: Boolean(rows.hasNextPage), loaded: rows.items.length, loadMore }}

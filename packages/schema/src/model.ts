@@ -437,6 +437,11 @@ export type RelationChoicesModel = {
    * label while it is true.
    */
   detail?: string[]
+  /**
+   * A choice offered first that leaves the field empty, with what it means in a line under it, such as `{ label: 'No
+   * network', detail: 'The VM has no NIC.' }`: picked, the field is sent empty, where a default would fill it otherwise.
+   */
+  none?: { label: string; detail?: string }
 }
 
 /** A view's hints for one field (`.fields((r) => ...)`); see [Names and columns](docs/website/src/content/docs/reference/ui-config.mdx#names-and-columns). */
