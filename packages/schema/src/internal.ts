@@ -82,3 +82,4 @@ export { isUserTableName, maxLabelLength, maxNameBytes, maxOrganizationNameBytes
 export { reorderSpan, type ReorderSpan } from './reorder-span'
 export { movePlan, type MovePlan, type Ranked } from './move-plan'
 export { keptMeasure, measureFieldName } from './buckets/buckets-of'
+export { tabAddressProblem } from './tab-address'

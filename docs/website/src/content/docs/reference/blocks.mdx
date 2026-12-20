@@ -180,6 +180,8 @@ A line that opens to show the rest and closes again, drawn as HTML's [`<details>
 </Page>
 ```
 
+In a [record page's block tree](/reference/layouts/#record-pages) the address is the record's, so `Tabs` names the query parameter of it that holds the shown tab, `param`: `<Tabs param="view">` shows its `history` tab at `/apps/7?view=history`, the first at the record's address without it, and keeps the address's other parameters, such as the record page's own tab. There it may sit anywhere in the tree, more than once, each with a parameter of its own, which no word of the record's address such as `tab` or `edit` may be.
+
 A tab whose every element a user may not see is left out of their page, and so are tabs left with none. An address with a tab name the page has no tab for (or not for this user) shows the tabs and says so.
 
 ## Data
