@@ -105,6 +105,7 @@ A prop that takes lines, `[{ when, text }, …]`, shows the first whose `when` h
 | `Action` | `submit` lines and `submitDisabled` for its dialog; `ran` lines for its success; `disable` entries whose `when` reads the scope, such as `{ when: '@action.merge.running', reason: 'Merging…' }` |
 | `Answered` | `focus`, a condition |
 | `Box` | `current`, a condition |
+| `Progress` | `failed`, a condition that turns its bar red |
 | `Input` | `help` lines, `value` lines that it shows and sends while one holds, and `disabled`, a condition |
 
 ```tsx
