@@ -17,6 +17,7 @@ import { BannerBlock } from './blocks/banner'
 import { CodeBlockBlock, CopyButtonBlock } from './blocks/copy-blocks'
 import { MenuBlock, MenuDividerBlock } from './blocks/menu'
 import { ActionGroupBlock } from './blocks/action-group'
+import { ProgressStepsBlock } from './blocks/progress-steps'
 import { DataColumnBlock, DataTableBlock } from './blocks/data-table'
 import { LogStreamBlock } from './blocks/log-stream'
 import { RefreshBlock } from './blocks/refresh'
@@ -123,6 +124,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Menu: MenuBlock,
   MenuDivider: MenuDividerBlock,
   ActionGroup: ActionGroupBlock,
+  ProgressSteps: ProgressStepsBlock,
   DataTable: DataTableBlock,
   DataColumn: DataColumnBlock,
   Banner: BannerBlock,

@@ -15,6 +15,7 @@ import { Banner } from '../banner'
 import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu, MenuDivider } from '../menu'
 import { ActionGroup } from '../action-group'
+import { ProgressSteps } from '../progress-steps'
 import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
 import { StepUp } from '../step-up'
@@ -167,6 +168,7 @@ const samples: Record<string, LayoutNode> = {
   Menu: Menu({ label: 'Connect', children: built.Link({ href: 'https://example.com', children: 'Docs' }) }),
   MenuDivider: MenuDivider({}),
   ActionGroup: ActionGroup({ children: text }),
+  ProgressSteps: ProgressSteps({ source: 'labels' }),
   Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
   Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),

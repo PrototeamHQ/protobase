@@ -1,5 +1,6 @@
 import { fillText, valueText } from '@protobase/schema/internal'
 import type { BannerProps } from '../banner'
+import { stepState, type ProgressStepsProps } from '../progress-steps'
 import { scopeValue } from '../scope-values'
 import type { CodeBlockProps, CopyButtonProps } from '../copy-blocks'
 import { sourceValue } from './field-forms'
@@ -45,4 +46,15 @@ const MenuDivider: TextForm = () => ''
 // A group of actions reads as what it holds
 const ActionGroup: TextForm = ({ children }) => blocks(children)
 
-export const contentBlockForms: Record<string, TextForm> = { CodeBlock, CopyButton, Menu, MenuDivider, Banner, ActionGroup }
+// A list of steps reads as each step's label and how far it is, from the record around it
+const ProgressSteps: TextForm = ({ node, options }) => {
+  const { source, label = 'label', state = 'state' } = node.props as ProgressStepsProps
+  const rows = options.record ? scopeValue({ stack: [{ record: options.record }] }, source) : undefined
+  if (!Array.isArray(rows)) return ''
+  return list(rows.map((row) => {
+    const step = typeof row === 'object' && row !== null ? (row as Record<string, unknown>) : {}
+    return `${escapeMarkdown(valueText(step[label]))} (${stepState(step[state])})`
+  }))
+}
+
+export const contentBlockForms: Record<string, TextForm> = { CodeBlock, CopyButton, Menu, MenuDivider, Banner, ActionGroup, ProgressSteps }
