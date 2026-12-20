@@ -831,6 +831,8 @@
     "connectNoUrl": "De functie {function} gaf geen https:-adres om mee te verbinden.",
     "notConnected": "Niet verbonden",
     "connectedClosing": "Verbonden. Dit venster sluit nu.",
+    "connectPopupBlocked": "Je browser hield het venster om te verbinden tegen. Sta pop-ups toe voor deze site en probeer het opnieuw.",
+    "outsideConnect": "{type} staat alleen op een pagina die iets aanmaakt, in een dialoog, een formulier of op de pagina van een record.",
     "defaultsNotRead": "Standaardwaarden niet gelezen",
     "created": "{count, plural, one {{noun} aangemaakt} other {# {collection} aangemaakt}}",
     "open": "{title} openen",

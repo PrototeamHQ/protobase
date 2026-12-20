@@ -98,10 +98,17 @@ describe('createPageProblems', () => {
       expect.arrayContaining([
         '<Page> › <FieldInput source="name">: <FieldInput> sits only in a create page or a record page\'s blocks, which have a record\'s form',
         "<Page> › <Steps>: <Steps> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)",
-        `<Page> › <Connect name="code">: <Connect> sits only in a create page: write it in view('<resource>').createPage(<CreatePage>...</CreatePage>)`,
+        `<Page> › <Connect name="code">: <Connect> sits in a create page, a dialog, a page's <Form> or a record page's blocks, whose form or record keeps what the site answers`,
       ]),
     )
     expect(structureProblems(<FieldInput source="name" />, { stack: [], root: 'machines' })).toEqual([])
+  })
+
+  it("takes a Connect in a record page's blocks and a page's form, its name no word of the record's address there", () => {
+    expect(structureProblems(<Connect name="code_host" function="install_url" label="Connect" />, { stack: [], root: 'machines' })).toEqual([])
+    const form = { type: 'Page', props: { title: 'Home' }, children: [{ type: 'Form', props: { submit: 'Link', call: 'link_host' }, children: [<Connect name="code_host" function="install_url" label="Connect" />] }] }
+    expect(structureProblems(form)).toEqual([])
+    expect(structureProblems(<Connect name="tab" function="install_url" label="Connect" />, { stack: [], root: 'machines' })).toEqual([`<Connect name="tab">: "name" "tab" is a word of the record's own address; name another, such as branch, as it marks the record's address the site returns to`])
   })
 })
 

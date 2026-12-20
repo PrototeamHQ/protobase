@@ -38,6 +38,13 @@ const send = dialog(
 ).toModel()
 
 describe('dialog()', () => {
+  it('keeps a secret of several lines as it keeps one of one line', () => {
+    const lines = (children: LayoutChildren, defaultValue?: string) => () => dialog('set_env', <Dialog title="Set the env"><Input name="env" type="secret-multiline" label="Variables" {...(defaultValue !== undefined && { defaultValue })} />{children}</Dialog>)
+    expect(lines(<Text>Typed, kept from view.</Text>)).not.toThrow()
+    expect(lines(<Text>{'You typed {{@form.env}}'}</Text>)).toThrow('@form.env reads the secret input "env", whose value only the calls of the dialog\'s button get')
+    expect(lines(<Text>Typed</Text>, 'A=1')).toThrow('the secret input "env" takes no defaultValue')
+  })
+
   it('refuses a secret input with a default, or whose value the dialog shows or reads', () => {
     const secret = (children: LayoutChildren) => () => dialog('set_key', <Dialog title="Set the key"><Input name="value" type="secret" label="Value" />{children}</Dialog>)
     expect(secret(<Text>Typed, kept from view.</Text>)).not.toThrow()
