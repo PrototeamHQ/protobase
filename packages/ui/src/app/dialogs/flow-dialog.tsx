@@ -1,3 +1,4 @@
+import { useHolds } from '../state/state-reads'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FormButton } from '../state/form-button'
 import { useStateValues } from '../state/use-state-values'
@@ -67,6 +68,10 @@ export const FlowDialog = (props: FlowDialogProps) =>
     <FlowDialogs {...props} />
   )
 
+// The dialog's buttons while `when` holds where it draws, else `without`, such as Close alone; always without one
+const OwnButtonWhen = ({ when, without, children }: { when: string | undefined; without: ReactNode; children: ReactNode }) => (when === undefined ? <>{children}</> : <HoldsOr when={when} without={without}>{children}</HoldsOr>)
+const HoldsOr = ({ when, without, children }: { when: string; without: ReactNode; children: ReactNode }) => <>{useHolds(when) ? children : without}</>
+
 // The dialog, or on a wide screen the popover of an Action that asks in one, dropped from its button; a phone's sheet either way
 const AskSurface = ({ anchor, title, description, onClose, actions, children }: { anchor: AskAnchor | undefined; title: string; description: string | undefined; onClose: () => void; actions: ReactNode; children: ReactNode }) => {
   const desktop = useIsDesktop()
@@ -123,6 +128,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const shows = last && part.calls.length === 0 && !go
   // One its ChoiceButtons answer has no button of its own, Close beside theirs
   const answeredByChoices = (model.tree as LayoutNode).props.button === false
+  // A condition draws its button only while it holds, such as while a read found something to choose
+  const buttonWhen = typeof (model.tree as LayoutNode).props.button === 'string' ? ((model.tree as LayoutNode).props.button as string) : undefined
   // A condition over its form, such as `NOT @form.valid`, holds its buttons while it holds; its button's words may read
   // the form too, such as `@form.sending`
   const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
@@ -240,12 +247,21 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
                   {buttons}
                 </>
               ) : (
-              <>
+              <OwnButtonWhen
+                when={buttonWhen}
+                without={
+                  <>
+                    {leading}
+                    <Button onClick={onCancel}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
+                    {buttons}
+                  </>
+                }
+              >
                 {leading}
                 <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
                 <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
-              </>
+              </OwnButtonWhen>
               )
             }
           >
