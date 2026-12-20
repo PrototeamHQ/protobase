@@ -27,8 +27,8 @@ export const OrderSpread = frame<{ label: string }>('OrderSpread', {
 | `needs` | What it sits in: `page` (the default), `record` (the record around it), `list`, `form` or `file`, the last three in [their own slots](#a-list-display). |
 | `reads` | Records the app reads for it, by name: `resource`, and `filter`, `sort`, `fields` and `limit` as a list's, or `all: true` instead of `limit` for every record the read finds. They are planned with the page's other reads, one read each, and a filter may take `{{path}}`s of the record around it and [`related()`](/reference/api/#filtering-through-related-records) terms as a list's filter does. |
 | `actions` | Named actions of the view it may ask the app to run. |
-| `tickets` | API functions it may ask the app to call for a ticket. |
-| `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a ticket. |
+| `tickets` | API functions it may ask the app to call for a ticket of the app's own making, which its socket checks itself. |
+| `sockets` | API functions whose socket (`/api/functions/<name>`) it may connect to, with a [socket ticket](#socket-tickets) or one of `tickets`. |
 | `changes` | `.live()` resources whose changes it hears as they happen: which record changed and how, never its values. |
 | `sandbox` | `allow-pointer-lock` or `allow-downloads`, besides scripts. |
 | `fullscreen` | `true` lets it show itself on the whole screen with `requestFullscreen()`, such as a console's Full screen button; its iframe allows nothing of the kind otherwise. |
@@ -72,7 +72,7 @@ canvas.onclick = () => frame.navigate({ to: { kind: 'record', resource: 'orders'
 | `navigate(destination, { newTab })` | Goes to an address of the app (`{ to }`), which the app checks, or to a web or mail link (`{ href }`). |
 | `links(destinations)` | The real addresses of places to link to, in order, for `<a href>`s: see [links and activity](#links-and-activity). |
 | `focus(take)` | Takes the keyboard, or gives it back. |
-| `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket from a declared function, and opens a declared function's socket with it as the URL's `ticket`. |
+| `ticket(fn, body)`, `socket(fn, ticket)` | Asks for a ticket, the app's [socket ticket](#socket-tickets) for one of its `sockets` or one from a declared ticket function, and opens a declared function's socket with it as the URL's `ticket`. |
 | `readFile(name)` | In a [file's viewer](#a-field-or-a-file): the content of one of its siblings, by name, as a Blob. |
 | `form`, `setValue`, `setValidity` | In a [field's editor](#a-field-or-a-file): the value, whether it is read-only, refused or changed, and setting it and saying whether it can be saved. |
 
@@ -114,6 +114,12 @@ The app reads the frame's page from its own origin, checks it against the SHA-25
 
 `protobase build` writes each page to `public/frames/<name>.<hash>.html`, which the signed `release.json` of a mobile app lists with every other file. `protobase serve` answers them as immutable and as a page that runs nothing when opened by itself (`Content-Security-Policy: sandbox; default-src 'none'`). A host that serves `public/` itself should send the same headers for `frames/`. `protobase dev` builds a frame's page each time the app asks for it, so reloading the app draws the latest code.
 
+## Socket tickets
+
+A frame holds no credential of the person's, so its socket cannot sign in with their cookie. It asks the app for a ticket of one of its `sockets` instead, `frame.ticket('console')`, and opens the socket with it, `frame.socket('console', ticket)`; the function sees the signed-in person and their roles, as for a socket the app's own page opens. The app makes the ticket at `POST /api/socket-tickets/<function>`, for a caller that function lets call it: it holds the page's own session credential, sealed with the app's secret, so the frame can neither read it nor use it for anything but opening that function's socket within a minute.
+
+The socket stays bound to that session. The framework's check of an open socket each minute signs in with it again, so the socket closes with `1008` within a minute once the session ends, as signing out ends it, or the person is banned, or their roles or organization change; the function's own `recheck` runs after it. A ticket of another function, one older than a minute or one the app did not seal opens nothing (`401`). A frame's own ticket function, under `tickets`, still works for a socket that checks its tickets itself.
+
 ## Sleep and limits
 
 A frame runs while it is near the screen, and a page runs at most four at once, in the order they came into view; one past them, or out of view, sleeps and shows its fallback until it runs again with a fresh start.
@@ -127,7 +133,7 @@ A frame runs while it is near the screen, and a page runs at most four at once, 
 `.record({ frame: <Console /> })` on a view makes the record page at `/<resource>/<key>` a frame declared with `needs: 'record'` (or `'page'`), such as a virtual machine's remote console. The frame fills the content area beside the sidebar, as tall as the area, which does not scroll while it shows; the top bar's breadcrumb names the record, since the page has no heading. It gets the record as its `context`, plans its reads with the page and runs the view's actions on the record. The record's standard page stays at its address with `standard: true`, where the frame can link with `links`:
 
 ```tsx
-export const Console = frame('Console', { bundle: './console/main.ts', needs: 'record', tickets: ['console_ticket'], sockets: ['console'], sandbox: ['allow-pointer-lock'], fullscreen: true, fallback: [<Link to={{ kind: 'record', resource: 'vms', key: '{{id}}', standard: true }}>VM details</Link>] })
+export const Console = frame('Console', { bundle: './console/main.ts', needs: 'record', sockets: ['console'], sandbox: ['allow-pointer-lock'], fullscreen: true, fallback: [<Link to={{ kind: 'record', resource: 'vms', key: '{{id}}', standard: true }}>VM details</Link>] })
 
 view<typeof vms>('vms').record({ frame: <Console /> })
 ```

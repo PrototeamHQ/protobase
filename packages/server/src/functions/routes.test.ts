@@ -11,6 +11,7 @@ import type { FieldReader } from '../encryption/decrypt-field-types'
 import type { FunctionRecords } from './records'
 import { appScope } from '../organization-scope/app-scope'
 import { resolveNames } from '../better-auth/names/resolve-names'
+import { sealSocketTicket } from './socket-ticket'
 import { functionRoutes } from './routes'
 
 const scope = appScope({ organizations: true, names: resolveNames({ schema: 'auth', modules: ['auth', 'organizations'] }) })
@@ -263,6 +264,8 @@ describe('functionRoutes WebSocket upgrades', () => {
     return user ? authenticate(new Request(request, { headers: { authorization: `Bearer ${user}` } })) : authenticate(request)
   }
 
+  const ticketSecret = 'test-secret-test-secret-test-secret-1234'
+
   const serveSockets = (functions: Record<string, ApiFunction>) => {
     const upgrades: WSEvents[] = []
     const upgradeWebSocket = vi.fn(async (_c: unknown, events: WSEvents) => {
@@ -270,7 +273,7 @@ describe('functionRoutes WebSocket upgrades', () => {
       return new Response(null, { status: 299 })
     }) as unknown as UpgradeWebSocket
     const onUnhandledError = vi.fn()
-    const app = functionRoutes({ basePath: '/api/functions', functions, authenticate, access: {}, db, scope, records, channels, decryptField, onError: createErrorHandler(onUnhandledError), wake: vi.fn(), report: onUnhandledError, upgradeWebSocket, upgradeAuthenticate })
+    const app = functionRoutes({ basePath: '/api/functions', functions, authenticate, access: {}, db, scope, records, channels, decryptField, onError: createErrorHandler(onUnhandledError), wake: vi.fn(), report: onUnhandledError, upgradeWebSocket, upgradeAuthenticate, socketTicketSecret: ticketSecret })
     return { app, upgrades }
   }
 
@@ -418,5 +421,30 @@ describe('functionRoutes WebSocket upgrades', () => {
     visible = false
     await vi.advanceTimersByTimeAsync(60_000)
     expect(watch.raw.close).toHaveBeenCalledWith(1008, 'Not Found')
+  })
+
+  it("opens a frame's socket by the framework's ticket as the page's session, from the sandbox's null origin, and closes it within a minute once that session ends", async () => {
+    vi.useFakeTimers()
+    const handler = vi.fn((_request: Request, context: FunctionContext) => context.acceptWebSocket({}))
+    const { app, upgrades } = serveSockets({ console: defineFunction(handler) })
+    sessions.gus = { user: { id: 'gus', roles: ['sales'] } }
+    const ticket = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'gus' }))
+    const frame = await openSocket(app, upgrades, `/api/functions/console?ticket=${ticket}`, { origin: 'null' })
+    expect(handler.mock.calls[0]![1].session).toEqual(sessions.gus)
+    // Another function's socket, or a ticket of the frame's own making, does not open
+    expect((await app.request(`/api/functions/chat?ticket=${ticket}`, upgrade({ origin: 'null' }))).status).toBe(404)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(frame.raw.close).not.toHaveBeenCalled()
+    delete sessions.gus
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(frame.raw.close).toHaveBeenCalledWith(1008, 'Unauthorized')
+  })
+
+  it('refuses a ticket too old to open a socket, or for another function', async () => {
+    const { app } = serveSockets({ console: defineFunction((_request, context) => context.acceptWebSocket({})), logs: defineFunction((_request, context) => context.acceptWebSocket({})) })
+    const old = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }), Date.now() - 120_000)
+    expect((await app.request(`/api/functions/console?ticket=${old}`, upgrade({ origin: 'null' }))).status).toBe(401)
+    const other = await sealSocketTicket(ticketSecret, 'console', new Headers({ cookie: 'ann' }))
+    expect((await app.request(`/api/functions/logs?ticket=${other}`, upgrade({ origin: 'null' }))).status).toBe(401)
   })
 })

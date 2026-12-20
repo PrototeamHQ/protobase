@@ -56,9 +56,10 @@ export const handleFrameRequest = (request: FrameRequest, spec: FrameSpec, handl
     case 'focus':
       return handlers.focus(request.take)
     case 'ticket': {
-      if (!(spec.tickets ?? []).includes(request.function)) {
+      // A ticket function of its own, or one of its sockets, which the app's own ticket opens
+      if (![...(spec.tickets ?? []), ...(spec.sockets ?? [])].includes(request.function)) {
         send({ kind: 'error', code: 'undeclared-ticket', about: request.function })
-        return send({ kind: 'ticket.done', id: request.id, ok: false, problem: `"${request.function}" is not one of the frame's ticket functions` })
+        return send({ kind: 'ticket.done', id: request.id, ok: false, problem: `"${request.function}" is none of the frame's ticket functions or sockets` })
       }
       return void handlers.ticket(request.function, request.body).then(
         (ticket) => send({ kind: 'ticket.done', id: request.id, ok: true, ticket }),
