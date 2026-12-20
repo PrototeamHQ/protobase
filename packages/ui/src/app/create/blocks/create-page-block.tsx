@@ -17,7 +17,7 @@ export const CreatePageBlock = ({ node, children }: BlockProps) => {
   const session = useCreateSession()
   if (!session) return <Problem>{text('outsideCreate', { type: 'CreatePage' })}</Problem>
   const { title, submit, errorTitle, cancel } = propsOf<CreatePageProps>(node)
-  const { resource: _resource, values: _values, defaultsFailure, count, onCancel, ...frame } = session
+  const { resource: _resource, values: _values, defaultsFailure, count, onCancel, opened: _opened, ...frame } = session
   // The button says how many it makes, when it says it for one and for several
   const button = countedText(submit, count?.value ?? 1)
   return (

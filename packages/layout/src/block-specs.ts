@@ -237,8 +237,8 @@ const specs: Record<string, BlockSpec> = {
   Text: { children: true, props: { as: optional('textAs'), title: optional('text') } },
   // A text in the reader's language: its message by key, the values it formats and the elements its tags become
   Trans: { children: false, props: { i18nKey: required('text'), values: optional('transValues'), components: optional('transComponents') } },
-  Details: { children: true, props: { open: optional('boolean') } },
-  Summary: { children: true, props: {} },
+  Details: { children: true, props: { open: optional('boolean'), name: optional('text') } },
+  Summary: { children: true, props: { openText: optional('text') } },
   TextField: { children: false, props: { ...inlineField, format: optional('textFormat'), locales: optional('locales') } },
   NumberField: { children: false, props: { ...inlineField, ...intl } },
   DateField: { children: false, props: { ...inlineField, ...intl, showDate: optional('boolean'), showTime: optional('boolean'), format: optional('dateFormat') } },
