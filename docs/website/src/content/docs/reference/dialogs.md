@@ -46,8 +46,9 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | --- | --- |
 | `title` | The dialog's title. Required. |
 | `description` | The text above what it asks, as an action's `confirm` is. |
+| `close` | The button of a last dialog that only shows something, such as **Done**; **Close** by default. |
 
-Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone.
+Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone, or the `Dialog`'s own `close` text, such as **Done**.
 
 A dialog opens on the record its flow runs on, which is its `@root`: `{{id}}` and `{{@root.title}}` read that record, as a [record page's blocks](/reference/layouts/#record-pages) do. A dialog of a [shell action](/reference/shell/#actions) opens on no record, and reads only its inputs, its function reads and what the calls before it answered. It holds any block a record page's tree takes, `<Trans>` included, besides its own: `FunctionData`, the inputs and `Errors`, which only a dialog takes. An `Action` in it runs any of the caller's actions on the record but a flow, since a dialog opens no other dialog.
 

@@ -49,3 +49,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [A line once it ran](/reference/blocks/#action): An action can say beside its button what goes on now that it ran, such as sample data being added, instead of a toast.
 - [Asking from its button](/reference/blocks/#action): An action can ask its question in a small panel dropped from its button, with its own words for the button that keeps things as they are, such as Keep plan.
 - [Refusals before the button](/reference/blocks/#action): An Action can say why its run failed on its button's left, in the button's line, in place of a toast.
+- [Steps that end with Done](/reference/dialogs/#dialogs): A flow's last dialog that only shows something can name its one button, such as Done.
