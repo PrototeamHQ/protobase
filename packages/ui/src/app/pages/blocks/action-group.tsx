@@ -10,7 +10,8 @@ type Said = { failed: boolean; line: string }
 /**
  * An `ActionGroup`: its `Action`s as one part. While one runs every button of it is held, or from the first answer on
  * with `hold` `answered`; what they say none of themselves shows in one line they share, under the part or above it,
- * a `quiet` flow's success none. `lineClassName` gives the line its own look in place of the default.
+ * a `quiet` flow's success none; with `line` `replace` a failure takes the place of the part, its buttons too.
+ * `lineClassName` gives the line its own look in place of the default.
  */
 export const ActionGroupBlock = ({ node, children, className }: BlockProps) => {
   const { hold = 'running', line = 'bottom', lineClassName } = propsOf<ActionGroupProps>(node)
@@ -36,6 +37,8 @@ export const ActionGroupBlock = ({ node, children, className }: BlockProps) => {
       {said.line}
     </p>
   )
+  // A failure that takes the part's place leaves nothing to press again, as Try again's refusal does
+  if (line === 'replace' && said?.failed) return <div className={cn('flex flex-col gap-2', className)}>{shown}</div>
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       {line === 'top' && shown}
@@ -43,7 +46,7 @@ export const ActionGroupBlock = ({ node, children, className }: BlockProps) => {
       <fieldset disabled={held} className="contents">
         <ActionGroupProvider value={group}>{children}</ActionGroupProvider>
       </fieldset>
-      {line === 'bottom' && shown}
+      {line !== 'top' && shown}
     </div>
   )
 }
