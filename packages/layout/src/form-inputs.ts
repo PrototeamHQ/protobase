@@ -142,6 +142,10 @@ export type FunctionDataProps = {
   failure?: 'line'
   /** The line it shows while it first reads, such as "Loading…", in place of a spinner; `false` shows nothing, so the whole answer appears at once. */
   loading?: Shown | false
+  /** Tailwind classes for its `loading` line in place of its own look, such as `text-[13px] text-muted-foreground`. */
+  loadingClassName?: string
+  /** Tailwind classes for its `failure="line"` line in place of its own look, such as `text-[13px] text-danger-text`. */
+  failureClassName?: string
   children?: LayoutChildren
 }
 

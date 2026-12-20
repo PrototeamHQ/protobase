@@ -25,6 +25,25 @@ describe("a page form's button", () => {
   })
 })
 
+describe("a form's state over its inputs' answers", () => {
+  it('reads whether a secret holds text, never the text, and whether every input it shows is answered', () => {
+    const inputs = [Input({ name: 'base', label: 'Base' }), Input({ name: 'token', label: 'Token', type: 'secret' })]
+    expect(problems({ submitDisabled: 'NOT (@form.valid AND @form.has.base AND @form.has.token)' }, inputs)).toEqual([])
+    expect(problems({ submitDisabled: 'NOT @form.answered' }, inputs)).toEqual([])
+    expect(problems({ submitDisabled: 'NOT @form.has.tokn' }, inputs).join('\n')).toMatch(/no input of the form is named "tokn"; did you mean token\?/)
+    expect(problems({ submitDisabled: '@form.token:*' }, inputs).join('\n')).toMatch(/secret/)
+  })
+})
+
+describe("an Answered part's focus", () => {
+  it('moves by a condition over what was answered, checked as any', async () => {
+    const { Answered } = await import('./page-form')
+    const answered = (focus: string) => [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Answered({ title: 'Added', focus, children: 'Done' })]
+    expect(problems({}, answered('@data.answer.self = true'))).toEqual([])
+    expect(problems({}, answered('@data.answr.self = true')).join('\n')).toMatch(/focus: .*"answr"/)
+  })
+})
+
 describe('an input held to another value', () => {
   const email = (props: Partial<Parameters<typeof Input>[0]>) => [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Input({ name: 'email', label: 'Email', ...props })]
   it('takes a condition over the form, and its value as a slot', () => {

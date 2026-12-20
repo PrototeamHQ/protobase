@@ -43,7 +43,7 @@ export const scopeValue = (scope: ValueScope, path: string): unknown => {
     if (parsed.variable === 'root') return scope.root === undefined ? undefined : readRest(scope.root, parsed.names)
     // Its own values only, so a parameter named `constructor` with no value reads none, not the object's
     if (parsed.variable === 'params') return scope.params && Object.hasOwn(scope.params, parsed.names[0]!) ? scope.params[parsed.names[0]!] : undefined
-    if (parsed.variable === 'action' || parsed.variable === 'read' || parsed.variable === 'dialog' || parsed.variable === 'theme' || (parsed.variable === 'form' && isFormState(parsed.names[0]))) return scope.state?.(path)
+    if (parsed.variable === 'action' || parsed.variable === 'read' || parsed.variable === 'reveal' || parsed.variable === 'dialog' || parsed.variable === 'theme' || (parsed.variable === 'form' && isFormState(parsed.names[0]))) return scope.state?.(path)
     if (parsed.variable === 'form' || parsed.variable === 'data') {
       const values = scope[parsed.variable]
       const [name, ...rest] = parsed.names

@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
+import { useReportReveal } from '../../state/page-state'
 import { revealedName, type RevealProps } from '@protobase/layout'
 import { CopyField } from '../../../account/copy-field'
 import { useResourceClient } from '../../../data/api-provider'
@@ -33,6 +34,8 @@ export const RevealBlock = ({ node, className }: BlockProps) => {
   const named = (record && views[record.model.name]?.fields[name]?.label) ?? humanize(name)
   const label = typeof props.label === 'string' ? props.label : named
   const [shown, setShown] = useState<string>()
+  // Whether it shows the secret, which `@reveal.<name>.shown` reads on the page
+  useReportReveal(name, shown !== undefined)
   const reveal = useMutation({ mutationFn: () => client.reveal(record!.model.name, record!.key, name), onSuccess: (value) => setShown(value === null || value === undefined ? '' : String(value)) })
   if (!record) return null
   const minutes = strongSignInMinutes(reveal.error)

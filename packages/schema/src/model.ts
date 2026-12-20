@@ -1687,6 +1687,11 @@ export type ActionRun =
 export type DialogButton = {
   /** Its text. */
   label: string
+  /**
+   * The line the dialog shows once its calls succeeded, in place of the done toast, its `{{…}}` filled from the form,
+   * such as "The server took the test email: it is on its way to you."; until a button is pressed again.
+   */
+  ran?: string
   /** The API functions it posts to, in order, their bodies filled as the dialog's own button's calls are. */
   calls: Array<{
     /** The API function it posts to, as in `functions/<call>.ts`. */
