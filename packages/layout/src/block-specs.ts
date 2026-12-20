@@ -4,12 +4,13 @@ import { cardGapRange, cardGridErrors, cardMinWidthRange, wholePlaceholder } fro
 import { isDiffNotes } from './diff-notes'
 import { focusNoticeLevels, focusZones } from './focus'
 import { isActionDisableList } from './action-disable'
+import { isRan } from './ran-lines'
 import { isCountedText } from './counted-text'
 
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld' | 'linkVia'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'actionFailure' | 'formFailure' | 'actionAsk' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'ran' | 'actionSize' | 'pageOrganization' | 'groupHold' | 'groupLine' | 'inputTransform' | 'logoTint' | 'again' | 'initialFocus' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen' | 'submitWhen' | 'inputHeld' | 'linkVia'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -154,7 +155,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), waitsForAnswers: optional('boolean'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('text'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('text'), initialFocus: optional('initialFocus'), size: optional('actionSize'), spinner: optional('boolean') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording'), waitsForAnswers: optional('boolean'), failure: optional('actionFailure'), report: optional('boolean'), ran: optional('ran'), ask: optional('actionAsk'), keep: optional('text'), submit: optional('text'), initialFocus: optional('initialFocus'), size: optional('actionSize'), spinner: optional('boolean') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
@@ -388,6 +389,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   graphDirection: oneOf(['down', 'right']),
   diffNotes: [isDiffNotes, "the fields of a note, such as { path: 'path', line: 'line', text: 'body' }, also taking side and author"],
   fieldControl: oneOf(['segmented']),
+  ran: [isRan, 'text, or lines of { when?, text }, such as [{ when: "@data.merge.merged", text: "Merged" }, { text: "Not merged" }]'],
   actionSize: oneOf(['sm', 'md']),
   pageOrganization: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.param === 'string' && typeof value.notMember === 'string' && Object.keys(value).every((key) => key === 'param' || key === 'notMember'), "{ param, notMember }, such as { param: 'workspace', notMember: 'This workspace is not one of yours.' }"],
   groupHold: oneOf(['running', 'answered']),

@@ -60,3 +60,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Full-size actions](/reference/blocks/#action): An action's button can be drawn full size, such as a page's main action.
 - [Actions held with no spinner](/reference/blocks/#action): An action's button can be only held while it runs, with no spinner.
 - [Quiet action groups](/reference/blocks/#actiongroup): A group of actions says nothing when a quiet flow succeeds, and its line can take the app's own look.
+- [Action lines from the answer](/reference/blocks/#action): An action's success line can say what its call answered, and pick one of several lines by it.
