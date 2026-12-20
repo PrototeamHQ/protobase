@@ -236,6 +236,18 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (node.props.call === undefined && (node.props.go !== undefined || node.props.answer !== undefined)) problems.push('answer and go follow a call: name the function it posts to with call')
       break
     }
+    // It edits a field of the record around it, the nearest one: its own, of no relation, that the record can change
+    case 'EditField': {
+      const around = innermost(scope)?.resource ?? scope.root
+      const name = String(node.props.source)
+      const field = around === undefined ? undefined : models[around]?.fields[name]
+      if (around === undefined) problems.push('sits in no record: put it in a record around it, such as a RecordCard, a RecordRepeater or a ShownFile, or on a record page')
+      else if (!field) problems.push(`"${name}" is no field of ${around}, the record around it`)
+      else if (field.readOnly) problems.push(`"${name}" is read-only on ${around}, so it cannot be edited in place`)
+      const control = fieldControlProblem(node.props.control, field?.type)
+      if (control) problems.push(control)
+      break
+    }
     // A create page's are checked against the resource it creates; a record page's show and edit the page's own record
     case 'FieldInput': {
       if (scope.root === undefined) break
