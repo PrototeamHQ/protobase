@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { booleanFieldText, dateFieldText, isEmptyFieldValue, numberFieldText, safeFieldUrl, textFieldText } from './field-format'
 
 const now = Date.parse('2026-11-14T12:00:00Z')
-const relative = (seconds: number) => `${seconds}s`
+const relative = (seconds: number, style?: 'short') => `${seconds}s${style ? ` ${style}` : ''}`
 const date = (value: unknown, props = {}) => dateFieldText(value, props, { locale: 'en-US', now, relative })
 
 describe('field values as react-admin formats them', () => {
@@ -22,6 +22,7 @@ describe('field values as react-admin formats them', () => {
 
   it('counts a relative date from now', () => {
     expect(date('2026-11-14T11:00:00Z', { format: 'relative' })).toBe('3600s')
+    expect(date('2026-11-14T11:00:00Z', { format: 'relative-short' })).toBe('3600s short')
   })
 
   it('shows nothing for a value that is no date', () => {

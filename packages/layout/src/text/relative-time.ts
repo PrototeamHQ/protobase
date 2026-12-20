@@ -8,9 +8,12 @@ const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['minute', 60],
 ]
 
-/** "5 minutes ago", "yesterday", "in 3 hours"; `seconds` is how long ago it was, negative for a time to come. */
-export const relativeTimeText = (seconds: number, locale?: string) => {
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+/**
+ * "5 minutes ago", "yesterday", "in 3 hours", or with `style` `short` the locale's short words, "5 min. ago"; `seconds` is
+ * how long ago it was, negative for a time to come.
+ */
+export const relativeTimeText = (seconds: number, locale?: string, style?: 'short') => {
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', ...(style && { style }) })
   const away = Math.abs(seconds)
   const [unit, size] = units.find(([, size]) => away >= size) ?? ['second', 1]
   if (unit === 'second' && away < 45) return format.format(0, 'second')

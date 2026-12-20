@@ -70,3 +70,4 @@ description: The page of one record, with its sections, related records, galleri
 - [Fresh data on return](/reference/ui-config/#the-record-page): Records and lists reload when the browser tab is focused again, keeping unsaved edits.
 - [Safe deletes](/reference/ui-config/#deleting-a-record): Deleting asks first, or offers Undo for a soft delete, offers a review when the record changed since it was opened, and names the records that still point at it.
 - [Deleting with what points at it](/reference/ui-config/#deleting-a-record): A record other records point at shows them, and those pointing at them, as links with a checkbox each, and deletes them all in one transaction once every box is checked, or none when the user may not delete them all.
+- [Short relative times](/reference/layouts/#field-values): A date can read how long ago it was in short words, such as 5 min. ago, for a narrow line.
