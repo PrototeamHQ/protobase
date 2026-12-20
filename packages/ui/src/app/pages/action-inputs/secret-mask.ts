@@ -1,5 +1,6 @@
 import { ApiError, isApiError } from '@protobase/client'
 import type { ActionInputModel } from '@protobase/schema'
+import type { FormError } from '../../dialogs/form-errors'
 
 const mask = '••••••'
 
@@ -32,7 +33,7 @@ export const maskSecrets = (text: string, secrets: string[]) => {
 
 /**
  * A failure as the dialog may show it: one whose message or problem holds a secret answer comes back with each masked,
- * so a handler that echoes the value never draws it on screen.
+ * so a call that echoes the value never draws it on screen.
  */
 export const maskedFailure = (error: unknown, secrets: string[]) => {
   if (secrets.length === 0) return error
@@ -50,3 +51,14 @@ export const maskedFailure = (error: unknown, secrets: string[]) => {
 /** Messages by input name, each with the secret answers masked. */
 export const maskedMessages = (messages: Record<string, string>, secrets: string[]) =>
   Object.fromEntries(Object.entries(messages).map(([name, message]) => [name, maskSecrets(message, secrets)]))
+
+/** A form's errors with the secret answers masked in their messages, text params and failures. */
+export const maskedFormErrors = (errors: FormError[], secrets: string[]): FormError[] => {
+  if (secrets.length === 0) return errors
+  return errors.map((error) => ({
+    ...error,
+    message: maskSecrets(error.message, secrets),
+    ...(error.params && { params: Object.fromEntries(Object.entries(error.params).map(([key, value]) => [key, typeof value === 'string' ? maskSecrets(value, secrets) : value])) }),
+    ...(error.failure !== undefined && { failure: maskedFailure(error.failure, secrets) }),
+  }))
+}

@@ -51,7 +51,7 @@ const functions = async (name: string, options?: InvokeOptions) => {
   sent.push({ name, ...(options && { options }) })
   if (name === 'source_connect') {
     const body = options?.body as Record<string, unknown>
-    if (body.password !== 'hunter22') throw new ApiError({ type: 'urn:protobase:problem:invalid-input', title: 'Unprocessable Entity', status: 422, detail: 'Not connected', errors: [{ field: 'password', message: 'The host refused that password' }] })
+    if (body.password !== 'hunter22') throw new ApiError({ type: 'urn:protobase:problem:invalid-input', title: 'Unprocessable Entity', status: 422, detail: 'Not connected', errors: [{ field: 'password', message: `The host refused ${String(body.password)}` }] })
     return { id: 's-1' }
   }
   if (name === 'source_vms') {
@@ -94,7 +94,8 @@ export const OpensASessionThenImportsEach: StoryObj = {
     const password = canvas.getAllByLabelText(/Root password/)[0]!
     await userEvent.type(password, 'wrong')
     await userEvent.click(canvas.getByRole('button', { name: 'Connect' }))
-    expect(await canvas.findByText('The host refused that password')).toBeVisible()
+    // The refusal repeats the password, which shows as discs
+    expect(await canvas.findByText('The host refused ••••••')).toBeVisible()
     await userEvent.clear(password)
     await userEvent.type(password, 'hunter22')
     await userEvent.click(canvas.getByRole('button', { name: 'Connect' }))
