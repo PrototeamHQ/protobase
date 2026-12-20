@@ -68,7 +68,7 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
     if (strings(node.props[prop]).some((text) => templatePlaceholders(text).length > 0)) problems.push(`"${prop}" shapes the read and takes no {{…}}; ${waits}`)
   }
   // A slot inside a longer quoted value would be filled unescaped, so only one quoted alone is taken, as in a link's filter
-  for (const prop of ['filter', 'edgeFilter', 'when', 'working']) {
+  for (const prop of ['filter', 'edgeFilter', 'when', 'working', 'until']) {
     const value = node.props[prop]
     if (typeof value !== 'string') continue
     for (const path of embeddedFilterFields(value)) problems.push(`${prop}: "{{${path}}}" sits inside a longer quoted value; quote it alone, such as title = '{{${path}}}'`)
