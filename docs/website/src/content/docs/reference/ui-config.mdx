@@ -1220,6 +1220,14 @@ view<typeof files>('files').fields((r) => ({
 
 In a list's editable cell the dialog's button saves the field and the dialog's fields in one write, then runs `then`. On the record page's form it sets them in the form, which Save sends. <gap>A rule's `then` cannot run from the record page's form because running calls after the form's Save is not implemented; it runs from a list cell.</gap> The server checks at startup that the field is a choice, the condition and the fields are the record's, the fields are writable, and each call's function exists; a caller who cannot read what a rule's condition or fields name gets the plain change. It only asks: the API writes the fields as any other.
 
+A rule's `when` may read the record page's own record too, as `@root.<field>`, when it names that page's resource with `root`: the go a file belongs to, such as its count of files still undecided, so the approval that starts the go asks first. Where the field is edited on no record page of `root`, `@root` reads empty.
+
+```ts
+verdict: r.verdict.onChange([
+  { label: 'Approve the last file', root: 'gos', when: "verdict = 'approved' AND @root.undecided = 1", confirm: 'Approving the last file starts the go.' },
+]),
+```
+
 ### Form and read view
 
 The read view and the form share the layout, so every item and field shows on both by default. `when` on an item, `l.related(title, { ..., when })` included, shows it only on one of them, and a field's `.when(...)` does so for the field wherever the record page shows it:

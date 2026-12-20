@@ -1,4 +1,4 @@
-import { conditionReadable, recordPageForCaller, resolveFieldPath, type LayoutNode } from '@protobase/layout'
+import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, CustomFallbackItemModel, CustomSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, textPlaceholders, type RefShape } from '@protobase/schema/internal'
@@ -189,7 +189,7 @@ const readableDetail = (model: ResourceModel, models: Record<string, ResourceMod
 // A change rule whose condition or fields the caller cannot read goes, leaving them the plain change it would ask about
 const keptChangeRules = (model: ResourceModel, models: Record<string, ResourceModel>, { onChange, ...hints }: FieldViewModel): FieldViewModel => {
   if (!onChange) return hints
-  const kept = onChange.filter((rule) => (rule.when === undefined || conditionReadable(rule.when, model.name, models)) && (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)))
+  const kept = onChange.filter((rule) => (rule.when === undefined || rootedConditionProblems(rule.when, model.name, rule.root, models).length === 0) && (rule.fields ?? []).every((name) => Object.hasOwn(model.fields, name)))
   return { ...hints, ...(kept.length > 0 && { onChange: kept }) }
 }
 

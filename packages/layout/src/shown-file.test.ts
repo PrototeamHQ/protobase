@@ -4,6 +4,7 @@ import { FocusPage, FocusSlot } from './focus'
 import { RelatedList } from './list-blocks'
 import { pruneRecordBlocks, recordBlocksFindings } from './record-blocks'
 import { ShownFile } from './shown-file'
+import { compileReadPlan } from './compile-read-plan'
 import { field, model } from './testing/models'
 import { renderText } from './text/render-text'
 
@@ -11,7 +12,7 @@ import { renderText } from './text/render-text'
 
 const models = {
   gos: model('gos', [field('id', 'integer', { readOnly: true }), field('item', 'text')]),
-  go_files: model('go_files', [field('id', 'integer', { readOnly: true }), field('go_id', 'integer'), field('file', 'file'), field('title', 'text'), field('verdict', 'text', { nullable: true }), field('size', 'integer')]),
+  go_files: model('go_files', [field('id', 'integer', { readOnly: true }), field('go_id', 'integer'), field('task_id', 'relation', { relation: { resource: 'gos', field: 'id' } } as never), field('owner_id', 'relation', { filterable: false, relation: { resource: 'gos', field: 'id' } } as never), field('file', 'file'), field('title', 'text'), field('verdict', 'text', { nullable: true }), field('size', 'integer')]),
 }
 
 const input = { models, actions: (resource: string) => new Set(resource === 'go_files' ? ['approve_file'] : []) }
@@ -58,5 +59,12 @@ describe('ShownFile', () => {
     expect(text).toContain('The plan')
     expect(text).toContain('preview.html\n')
     expect(text).toContain('The preview')
+  })
+
+  it("reads the relations its siblings are found by, and takes only filterable relations", () => {
+    expect(findings(ShownFile({ source: 'file', siblings: ['task_id'] })).problems).toEqual([])
+    expect(findings(ShownFile({ source: 'file', siblings: ['title', 'owner_id', 'nope'] })).problems.join('\n')).toMatch(/siblings: "title" is text, not a relation[\s\S]*siblings: "owner_id" is not filterable[\s\S]*siblings: "nope" is no field of go_files/)
+    const plan = compileReadPlan(FocusPage({ children: RelatedList({ reference: 'go_files', target: 'go_id', sort: ['id asc'], children: ShownFile({ source: 'file', siblings: ['task_id'] }) }) }), { models, root: 'gos' }).plan
+    expect(plan.reads.flatMap((read) => read.fields ?? [])).toContain('task_id')
   })
 })

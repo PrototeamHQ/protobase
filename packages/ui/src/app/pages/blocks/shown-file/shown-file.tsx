@@ -27,7 +27,7 @@ const shownValue = (value: unknown, labels: Readonly<Record<string, string>> | u
  * one after it where `next` holds, saying so in a notice until the next action; nothing moves when none other is left.
  */
 export const ShownFileBlock = ({ node, children }: BlockProps) => {
-  const { source, label, detail, next } = propsOf<ShownFileProps>(node)
+  const { source, label, detail, next, siblings } = propsOf<ShownFileProps>(node)
   const list = useLayoutList()
   const { address, go } = useAppAddress()
   const { views } = useAdminMeta()
@@ -62,7 +62,8 @@ export const ShownFileBlock = ({ node, children }: BlockProps) => {
     go(to(target.key), { replace: true })
   }
 
-  const viewed = viewedField(ui, model, shown.record, source, hints?.[source])
+  // Its own sibling order wins over the view's
+  const viewed = viewedField(ui, model, shown.record, source, siblings ? { ...hints?.[source], siblings } : hints?.[source])
   return (
     <ActionRanContext.Provider value={ran}>
       <FocusSlot zone="mode" thumb>
