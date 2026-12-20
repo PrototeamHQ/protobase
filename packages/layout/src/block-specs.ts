@@ -372,7 +372,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     (value) => isObject(value) && !isLayoutNode(value) && Object.values(value).every((item) => typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean'),
     "Intl options, such as { style: 'currency', currency: 'EUR' }",
   ],
-  dateFormat: oneOf(['relative']),
+  dateFormat: oneOf(['relative', 'relative-short']),
   textFormat: oneOf(['country', 'currencySign']),
   graphLayout: oneOf(['layered', 'force']),
   graphDirection: oneOf(['down', 'right']),

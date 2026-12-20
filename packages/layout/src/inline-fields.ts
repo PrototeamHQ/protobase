@@ -34,7 +34,7 @@ export type NumberFieldProps = InlineFieldProps & { locales?: string | string[];
  * `format="relative"`, which react-admin does not have, shows how long ago or ahead it is, such as "3 hours ago".
  * https://marmelab.com/react-admin/DateField.html
  */
-export type DateFieldProps = InlineFieldProps & { showDate?: boolean; showTime?: boolean; locales?: string | string[]; options?: IntlOptions; format?: 'relative' }
+export type DateFieldProps = InlineFieldProps & { showDate?: boolean; showTime?: boolean; locales?: string | string[]; options?: IntlOptions; format?: 'relative' | 'relative-short' }
 /**
  * A period from the date `source` reads to the date `to` reads, each formatted as a `DateField` formats it with
  * `locales` and `options`, joined by `separator` (default " – "). A period of one day shows that day once; with
