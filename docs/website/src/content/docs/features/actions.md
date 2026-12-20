@@ -59,3 +59,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Action labels from the row](/reference/blocks/#action): An action's label can name the row it acts on, such as Approve route 10.0.0.0/24.
 - [Full-size actions](/reference/blocks/#action): An action's button can be drawn full size, such as a page's main action.
 - [Actions held with no spinner](/reference/blocks/#action): An action's button can be only held while it runs, with no spinner.
+- [Quiet action groups](/reference/blocks/#actiongroup): A group of actions says nothing when a quiet flow succeeds, and its line can take the app's own look.
