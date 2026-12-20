@@ -95,12 +95,12 @@ export const layout = {
    * address names another; items before and after them show on every tab. Throws on a sidebar item or another tab. See
    * [Tabs](docs/website/src/content/docs/reference/ui-config.mdx#tabs).
    */
-  tab: (title: string, items: LayoutItemModel[], o: { when?: RecordWhen; param?: string; value?: string } = {}): LayoutItemModel => {
+  tab: (title: string, items: LayoutItemModel[], o: { when?: RecordWhen; param?: string; value?: string; gone?: string } = {}): LayoutItemModel => {
     const wrong = items.find((item) => item.kind === 'sidebar' || item.kind === 'tab' || ((item.kind === 'custom' || item.kind === 'map') && item.sidebar))
     if (wrong) throw new Error(`l.tab "${title}" holds main-column items, not ${wrong.kind === 'sidebar' || wrong.kind === 'tab' ? wrong.kind : `a sidebar ${wrong.kind}`}`)
     const problem = tabAddressProblem(o)
     if (problem) throw new Error(`l.tab "${title}": ${problem}`)
-    return { kind: 'tab', title, items: items as TabItemModel[], ...(o.when !== undefined && { when: o.when }), ...(o.param !== undefined && { param: o.param }), ...(o.value !== undefined && { value: o.value }) }
+    return { kind: 'tab', title, items: items as TabItemModel[], ...(o.when !== undefined && { when: o.when }), ...(o.param !== undefined && { param: o.param }), ...(o.value !== undefined && { value: o.value }), ...(o.gone !== undefined && { gone: o.gone }) }
   },
   /** A table of the records of another resource that point at this one, directly or through a join table. */
   related: (title: string, o: Omit<RelatedModel, 'kind' | 'title'>): LayoutItemModel => ({ kind: 'related', title, ...structuredClone(o) }),
