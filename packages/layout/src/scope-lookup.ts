@@ -23,7 +23,9 @@ type Context = ScopeContext & { label: string; item?: true; answer?: true }
 export type ScopeResolution =
   | { ok: true; kind: 'field'; context: ScopeContext; names: string[]; shadows?: string }
   | { ok: true; kind: 'record'; context: ScopeContext }
-  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'index' | 'first' | 'last'; names: string[] }
+  | { ok: true; kind: 'data'; variable: 'params' | 'form' | 'data' | 'now' | 'index' | 'first' | 'last'; names: string[] }
+  /** `@local.<format>.<field>`: a date or timestamp field, in a format in the reader's time zone. */
+  | { ok: true; kind: 'moment'; format: string; field: Extract<ScopeResolution, { kind: 'field' }> }
   /** A `FieldItems` item, or a key of one (`names`), which no model describes. */
   | { ok: true; kind: 'item'; names: string[] }
   | { ok: false; message: string }
@@ -80,6 +82,13 @@ const suggestion = (name: string, names: string[]) => {
   return distance(name, near) <= Math.max(2, Math.floor(name.length / 3)) ? `; did you mean ${near}?` : ''
 }
 
+// The type of the field a resolved path ends on: the last of its names, through the relations it goes through
+const fieldTypeOf = (models: Models, resolved: Extract<ScopeResolution, { kind: 'field' }>) => {
+  if (resolved.names.length === 1) return models[resolved.context.resource]?.fields[resolved.names[0]!]?.type
+  const through = resolveFieldPath(models, resolved.context.resource, resolved.names.join('.'))
+  return through.ok ? through.steps.at(-1)?.field.type : undefined
+}
+
 const outside = 'needs a record around it: put it inside a RecordCard, a CardRow or a RecordRepeater'
 
 const dataVariable = (path: { variable: TemplateVariable; names: string[] }, text: string, input: LookupInput): ScopeResolution => {
@@ -108,6 +117,17 @@ const dataVariable = (path: { variable: TemplateVariable; names: string[] }, tex
     if (!scope.form) return { ok: false, message: `"${text}": @data reads the function reads of a dialog or a create page, and this is neither` }
     if (name === undefined) return { ok: false, message: `"${text}": @data takes a function read's name, such as @data.preview.number` }
     return scope.form.data.has(name) ? { ok: true, kind: 'data', variable: 'data', names: path.names } : { ok: false, message: `"${text}": no <FunctionData> or input of the form is named "${name}"${suggestion(name, [...scope.form.data])}` }
+  }
+  if (path.variable === 'now') return { ok: true, kind: 'data', variable: 'now', names: path.names }
+  if (path.variable === 'local') {
+    const [format, ...field] = path.names
+    const inner = resolveScopePath(field.join('.'), input)
+    if (!inner.ok) return { ok: false, message: `"${text}": ${inner.message}` }
+    if (inner.kind !== 'field') return { ok: false, message: `"${text}": @local writes a date or timestamp field of a record around it in the reader's time zone, and ${field.join('.')} is none` }
+    const type = fieldTypeOf(models, inner)
+    if (type !== 'date' && type !== 'timestamp') return { ok: false, message: `"${text}": @local writes a date or timestamp field in the reader's time zone, and ${field.join('.')} is ${type ?? 'no field'}` }
+    if (type === 'date' && format !== 'date') return { ok: false, message: `"${text}": ${field.join('.')} is a date, which has no time of day; write @local.date.${field.join('.')}` }
+    return { ok: true, kind: 'moment', format: format!, field: inner }
   }
   if (!scope.stack.some((frame) => frame.repeated)) return { ok: false, message: `"${text}": @${path.variable} counts the rows of a CardRow or RecordRepeater, and this sits in none` }
   return { ok: true, kind: 'data', variable: path.variable, names: [] }

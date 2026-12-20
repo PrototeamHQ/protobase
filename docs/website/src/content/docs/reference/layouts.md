@@ -306,6 +306,8 @@ A `RecordCard`, a `LinkedRecord`, each card of a `CardRow` and each entry of a [
 | `@root.id` | The page's own record, in a [block tree on a record page](#record-pages). |
 | `@params.window` | The [page parameter](#page-parameters) `window`, which a `SelectInput source="window"` on the page sets, or which the `Page` reads from its address with `params`. |
 | `@form.from`, `@data.preview.number` | In a [dialog](/reference/dialogs/), its input `from`, and the answer of its function read `preview`. |
+| `@now.date`, `@now.time`, `@now.datetime`, `@now.iso` | The moment the slot is filled, as the reader's clock reads it in their time zone: `2026-12-20`, `14:30`, `2026-12-20 14:30`, `2026-12-20T14:30:05+01:00`. |
+| `@local.datetime.taken_at` | A date or timestamp field of a record around it, as `@now` writes a moment, but `iso`, which the field already is: `date`, `time` or `datetime` of a timestamp, `date` alone of a date, which has no time of day. |
 
 `Field source`, a field component's `source`, `Diff source`, `Stat field`, `Progress`, and the names in a [condition](#conditions) take a path. A string prop takes `{{path}}` placeholders in double braces, filled with the path's value where the element draws, and empty when it has none:
 
@@ -313,6 +315,7 @@ A `RecordCard`, a `LinkedRecord`, each card of a `CardRow` and each entry of a [
 - `filter`, `recordKey` and `values` read a field of a record around them. A filter takes one only as a top-level `AND` equality, `claim_id = {{id}} AND done = false`, the shape a read can take for every row at once with a [`related()`](/reference/api/#filtering-through-related-records) filter. A filter takes a page parameter anywhere.
 - `when` takes them where a name cannot go, such as `this.status = '{{../status}}'`, since a name in AIP-160 cannot start with `../` or `@`.
 - A [link's address](#addresses) takes them in its resource, key, tab, filter, order and values.
+- `@now` and `@local` go where the browser fills the slot, such as an input's `defaultValue`, `Snapshot {{@now.date}} {{@now.time}}`, a link's values and a page form's body. The build refuses them in a read's filter, which the server plans, and in a flow's calls and go step, which may also run over MCP, which knows no reader's time zone: give a dialog's input the moment as its `defaultValue` and send `{{@form.<input>}}`. A `@local` path on a field that is no date or timestamp fails too. A page's [text form](#text-form), which the server writes, fills them in the server's time zone.
 
 A placeholder quoted on its own in a filter or condition, `title = '{{title}}'`, is filled with its quotes and backslashes escaped, so any text stays one value: a placeholder is escaped for the string it lands in, not for HTML. One inside a longer quoted value, `title = 'about {{title}}'`, fails the build, as it would be filled unescaped. Paths are all a placeholder holds: no helpers, subexpressions, literals, `@key` or `{{{triple braces}}}`. A `{{…}}` that holds anything else fails as soon as the layout loads, before its names are checked.
 
