@@ -6,6 +6,7 @@ import { Input } from '../../primitives/input'
 import { Textarea } from '../../primitives/textarea'
 import { Segmented } from '../../primitives/segmented'
 import { Select } from '../../primitives/select'
+import { Choices } from '../../primitives/choices'
 import { Field } from '../../record-view'
 import { useAppTexts } from '../pages/app-texts'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
@@ -76,7 +77,7 @@ const choiceOf = (choices: FormChoice[], value: string) => choices.find((choice)
 /**
  * A `Select` block: one of its choices. Its value is its form value, else its `value` from a read, which it shows
  * without holding it; a value that is none of the choices is offered first, and the empty choice, named `emptyText`, while
- * the value is empty.
+ * the value is empty. Choices with a `description` are offered as a list of cards, each with its description.
  */
 export const SelectBlock = ({ node, className }: BlockProps) => {
   const { props, scope, input, field } = useInput(node)
@@ -86,6 +87,17 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   const value = shown(input.value ?? filledValue(scope, choice.value, wholePlaceholder))
   const offered = value === '' || choiceOf(choices, value) ? choices : [{ id: value, name: value }, ...choices]
   const empty = value === ''
+  // Choices that say what they mean are offered as cards, each with its line
+  if (offered.some((entry) => entry.description !== undefined)) {
+    return (
+      <div className={className}>
+        <Field {...field}>
+          {fromFunction?.search}
+          <Choices name={props.name} label={field.label} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
+        </Field>
+      </div>
+    )
+  }
   return (
     <div className={className}>
       <Field {...field}>

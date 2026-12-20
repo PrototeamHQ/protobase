@@ -481,6 +481,11 @@ export type FieldViewModel = {
   /** What an enum value reads as wherever it is shown; a value without one reads as itself in words (`enumLabel`). */
   valueLabels?: Record<string, string>
   /**
+   * A line under an enum value where a form offers it, saying what it means, such as `{ windows11: 'UEFI with Secure
+   * Boot and a TPM 2.0' }`: a form offers an enum whose values have one as a list of cards, each with its line.
+   */
+  valueDescriptions?: Record<string, string>
+  /**
    * A badge tone or a hex colour per enum value, such as `{ paid: 'green', a: '#00a651' }`; a hex colour fills the badge.
    * A value without one is `neutral`.
    */
