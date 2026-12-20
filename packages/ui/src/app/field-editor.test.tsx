@@ -121,3 +121,15 @@ describe('a field offered side by side', () => {
     expect(html).not.toContain('role="switch"')
   })
 })
+
+describe('a text typed plain', () => {
+  it('is a monospace box showing the value, a sensitive one too, kept out of recordings and never offered to save', () => {
+    const password: FieldModel = { ...base, name: 'password', type: 'text', readOnly: false, sensitive: true }
+    const html = renderToStaticMarkup(<FieldEditor field={password} value="k3f9tq8wzx2p" stored={undefined} plain onChange={() => {}} />)
+    expect(html).toContain('value="k3f9tq8wzx2p"')
+    expect(html).toContain('font-mono')
+    expect(html).toContain('autoComplete="off"')
+    expect(html).not.toContain('type="password"')
+    expect(html).toContain('data-sensitive')
+  })
+})

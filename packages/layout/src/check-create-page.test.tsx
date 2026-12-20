@@ -195,6 +195,25 @@ describe('createPageFindings', () => {
     ])
   })
 
+  it('asks the defaults for a new value only where it has defaults, and types only a text plain', () => {
+    const without = (
+      <CreatePage>
+        <FieldInput source="password" regenerate="New password" plain />
+        <FieldInput source="vcpus" plain />
+      </CreatePage>
+    )
+    expect(createPageFindings(without, view, input).problems).toEqual([
+      '<CreatePage> › <FieldInput source="password">: regenerate asks the form\'s defaults for a new value; name the function that makes it with the CreatePage\'s defaults',
+      '<CreatePage> › <FieldInput source="vcpus">: plain types a text, and this field is integer',
+    ])
+    const made = (
+      <CreatePage defaults="machine_defaults" defaultsSeed="seed">
+        <FieldInput source="password" regenerate="New password" plain />
+      </CreatePage>
+    )
+    expect(createPageFindings(made, view, input).problems).toEqual([])
+  })
+
   it('makes several machines at once, numbering the names, and shows the password once they are made', () => {
     const form = (
       <CreatePage>
