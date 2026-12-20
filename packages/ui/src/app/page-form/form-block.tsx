@@ -51,7 +51,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure, leaveOut } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -94,7 +94,13 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     // A form that clears what it hides sends only the inputs that show
     const form = clearHidden === true ? { ...handle, values: Object.fromEntries(Object.entries(handle.values).filter(([input]) => handle.drawn.has(input))) } : handle
     const scope = (formValues: Record<string, unknown>, data: Record<string, unknown>) => ({ ...valueScopeOf(stack), params, form: formValues, data })
-    const filled = (formValues: Record<string, unknown>) => flowBody(isObject(body) ? body : formValues, (path) => scopeValue(scope(formValues, form.data), path))
+    // Its body as written, without each key whose leaveOut condition holds on the answers
+    const filled = (formValues: Record<string, unknown>) => {
+      const lookup = (path: string) => scopeValue(scope(formValues, form.data), path)
+      const sent = flowBody(isObject(body) ? body : formValues, lookup)
+      if (!leaveOut) return sent
+      return Object.fromEntries(Object.entries(sent).filter(([key]) => leaveOut[key] === undefined || !holdsOn(leaveOut[key], lookup)))
+    }
     if (call !== undefined) {
       const answer = await client.invoke<unknown>(String(call), { method: 'POST', body: filled({ ...form.values }) })
       return { answer, made: [] }
