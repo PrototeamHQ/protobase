@@ -11,7 +11,18 @@ import type { LayoutChildren } from './node'
  * a screen reader while it holds, such as the plan the app is on, `id = @params.plan`; `label` reads it out as that one
  * line, its `{{…}}` filled, in place of the texts it draws, such as a card drawn as "Visa ending in 4242, expires 12/2030".
  */
-export type BoxProps = Styled & { current?: string; label?: string; children?: LayoutChildren }
+export type BoxProps = Styled & {
+  current?: string
+  label?: string
+  /**
+   * A note beside what the page shows, such as "Test payments" in the top bar: read as a note named by `label`, its own
+   * texts still read, rather than as `label` alone.
+   */
+  note?: boolean
+  /** A tooltip shown on hover, its `{{…}}` filled, such as what the note means. */
+  title?: string
+  children?: LayoutChildren
+}
 /** Its children side by side, in a row. */
 export type RowProps = Styled & { children?: LayoutChildren }
 /** Its children one under another, in a column. */
