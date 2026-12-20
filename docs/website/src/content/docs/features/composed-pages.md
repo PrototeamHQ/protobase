@@ -97,3 +97,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Plain menus](/reference/blocks/#menu): A menu's button can go without its chevron, and a short menu can open beside it on a phone instead of as a sheet.
 - [Every text follows state](/reference/state/#text-that-follows-state): Every text a block shows, such as a button's label or a card's title, can say one thing while an action runs and another after.
 - [Copy buttons named in full](/reference/blocks/#copybutton): A short Copy button can tell a screen reader what it copies.
+- [Copy and reveal in the app's words](/reference/blocks/#copybutton): A copy button can say Copied and a refused copy in the app's own words, keeping its screen-reader name, and a reveal its busy word, such as Revealing.

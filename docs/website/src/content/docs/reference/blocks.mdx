@@ -524,8 +524,10 @@ A button that copies a value: a field of the record around it, or a text of the 
 | `source` | The field to copy, a [path](/reference/layouts/#paths-and-scopes). |
 | `value` | A text to copy instead, such as `npx protobase link {{slug}}`. One of `source` and `value` is required. |
 | `label` | The button's text, **Copy** by default. |
-| `name` | What a screen reader calls it, longer than what it shows, such as `Copy the message` beside a **Copy** it reads. |
+| `name` | What a screen reader calls it, longer than what it shows, such as `Copy the message` beside a **Copy** it reads; it keeps that name once it copied. |
 | `variant` | The button's look: `secondary` (default), `primary`, `danger` or `ghost`. |
+| `copied` | Its text for a moment once it copied, **Copied** by default. |
+| `refused` | Its text where the browser refuses the clipboard, such as `Select it to copy` beside a value the page shows already, in place of showing the value to select. |
 
 ```tsx
 <Row>
@@ -545,6 +547,7 @@ A secret of the record around it behind a button, such as an app's API key or se
 | `reveal` | A computed reveal of its resource instead; the server stops at startup when the resource has no such reveal. One of `field` and `reveal` is required. |
 | `label` | The button's text; by default "Show" and the field's label. |
 | `masked` | What it shows before the press, its `{{…}}` filled from the record, such as `{{key_prefix}}••••`, in place of a row of dots; `""` shows the button alone. |
+| `busy` | Its button's text while it asks the server, such as `Revealing`, beside the spinner. |
 
 Its children show with the secret, between it and **Hide**, such as a hint on where it goes. Once it shows, the page reads again, its function reads too, so a line of when it was last revealed reads the reveal just audited; `@reveal.<name>.shown` follows it in the page's [state](/reference/state/).
 

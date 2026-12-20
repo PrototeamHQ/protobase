@@ -64,3 +64,79 @@ export const SaysItRan: StoryObj = {
     expect(body.getByRole('dialog')).toBeVisible()
   },
 }
+
+// Set mail server as the console has it: a password field, Cancel held while it saves, and a test the server takes
+// yet refuses, `{ delivered: false, error }`, shown as the dialog's red line
+const strict = page(
+  'strict',
+  Page({ title: 'Settings', children: Action({ name: 'set_mail' }) }),
+  {
+    actions: (a) => [
+      a.flow('set_mail', {
+        label: 'Set mail server',
+        steps: [
+          {
+            dialog: 'strict_mail',
+            buttons: [
+              {
+                label: 'Send test email',
+                calls: [{ call: 'test-mail', name: 'test' }],
+                ran: [{ text: 'The test email is on its way.' }],
+                refused: [{ when: '@data.test.delivered = false', text: '{{@data.test.error}}' }],
+              },
+            ],
+          },
+          { call: 'set-mail', body: { password: '{{@form.password}}' } },
+        ],
+      }),
+    ],
+  },
+).toModel()
+
+const strictTree = dialog('strict_mail', Dialog({ title: 'Set mail server', holdCancel: true, children: [Input({ name: 'password', label: 'Password', type: 'password' })] })).toModel().tree
+const strictDialogs: DialogModel[] = [{ name: 'strict_mail', tree: strictTree, reads: compileReadPlan(strictTree as LayoutNode, { models: {} }).plan }]
+
+let delivered = false
+let saved: () => void = () => {}
+
+const StrictSettings = () => {
+  const [client] = useState(() => {
+    const base = fakeApi({ resources: [], views: [], rows: {}, pages: [{ ...strict, reads: compileReadPlan(strict.tree, { models: {} }).plan }], dialogs: strictDialogs }).client
+    const invoke = (name: string) => (name === 'test-mail' ? Promise.resolve(delivered ? { delivered: true } : { delivered: false, error: 'The relay refused the sender address.' }) : new Promise((done) => (saved = () => done({ ok: true }))))
+    return { ...base, invoke } as unknown as typeof base
+  })
+  return (
+    <div className="min-h-screen">
+      <App client={client} auth={session} initialUrl="/strict" />
+    </div>
+  )
+}
+
+export const RefusedByItsAnswer: StoryObj = {
+  name: 'A password field, a test its answer refuses, and Cancel held while it saves (checks)',
+  render: () => <StrictSettings />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    delivered = false
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Set mail server' }))
+    const body = within(await within(document.body).findByRole('dialog', { name: 'Set mail server' }))
+    // The browser's own password field, which a screen reader announces as one
+    const password = body.getByLabelText('Password')
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveAttribute('autocomplete', 'new-password')
+    await userEvent.type(password, 'hunter2hunter2')
+    await userEvent.click(body.getByRole('button', { name: 'Send test email' }))
+    await waitFor(() => expect(body.getByText('The relay refused the sender address.')).toBeVisible())
+    expect(body.queryByText('The test email is on its way.')).toBeNull()
+    delivered = true
+    await userEvent.click(body.getByRole('button', { name: 'Send test email' }))
+    await waitFor(() => expect(body.getByText('The test email is on its way.')).toBeVisible())
+    expect(body.queryByText('The relay refused the sender address.')).toBeNull()
+    expect(body.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    await userEvent.click(body.getByRole('button', { name: 'Set mail server' }))
+    await waitFor(() => expect(body.getByRole('button', { name: 'Cancel' })).toBeDisabled())
+    saved()
+    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Set mail server' })).toBeNull())
+  },
+}
