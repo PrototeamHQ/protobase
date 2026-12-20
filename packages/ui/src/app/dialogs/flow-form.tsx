@@ -239,7 +239,7 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
   const name = `${useContext(ItemFormContext)?.prefix ?? ''}${own}`
   if (!form) throw new Error(`The input "${name}" draws only in a dialog`)
   const { register } = form
-  const { fallback, label, required, type, matches, every, pattern, patternText } = input
+  const { fallback, label, required, type, matches, every, pattern, patternText, minLength, minLengthText, requiredText } = input
   const unchanged = Object.hasOwn(input, 'unchanged') ? { unchanged: input.unchanged } : undefined
   // The ids a checklist must hold, by their text, so a new list of the same ones registers nothing new
   const all = every === undefined ? undefined : JSON.stringify(every)
@@ -255,9 +255,12 @@ export const useFormInput = (own: string, input: Omit<Registered, 'drawn'>) => {
         ...(all !== undefined && { every: JSON.parse(all) as Array<string | number> }),
         ...(pattern !== undefined && { pattern }),
         ...(patternText !== undefined && { patternText }),
+        ...(minLength !== undefined && { minLength }),
+        ...(minLengthText !== undefined && { minLengthText }),
+        ...(requiredText !== undefined && { requiredText }),
         ...(starting !== undefined && { unchanged: JSON.parse(starting) as unknown }),
       }),
-    [register, name, fallback, label, required, type, matches, all, pattern, patternText, starting],
+    [register, name, fallback, label, required, type, matches, all, pattern, patternText, minLength, minLengthText, requiredText, starting],
   )
   return { value: Object.hasOwn(form.values, name) ? form.values[name] : fallback, choose: (value: unknown) => form.choose(name, value), errors: form.errors.byInput[name] ?? [] }
 }

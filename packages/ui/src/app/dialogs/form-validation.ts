@@ -15,6 +15,11 @@ export type InputRule = {
   /** A regular expression the whole answer must match, and what its refusal says. */
   pattern?: string
   patternText?: string
+  /** The fewest characters an answer takes, and what its refusal says, the browser's own words where it gave them. */
+  minLength?: number
+  minLengthText?: string
+  /** What a required answer left empty says, in place of Protobase's. */
+  requiredText?: string
   /** The starting value an answer must differ from. */
   unchanged?: unknown
 }
@@ -39,10 +44,11 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     if (rule.matches !== undefined) return String(value ?? '').trim() === rule.matches ? [] : [{ field, code: 'not-typed', params: { ...params, text: rule.matches }, message: text('inputNotTyped', { text: rule.matches }) }]
     if (rule.every && rule.every.some((id) => !ids(value).has(String(id)))) return [{ field, code: 'not-all-ticked', params, message: text('inputNotAllTicked') }]
     // An input that shows no label is named by nothing in its message
-    if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: rule.label === '' ? text('inputRequiredUnnamed') : text('inputRequired', params) }] : []
+    if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: rule.requiredText ?? (rule.label === '' ? text('inputRequiredUnnamed') : text('inputRequired', params)) }] : []
     if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: text('inputEmail') }]
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]
     if (rule.type === 'date' && !isDateText(String(value))) return [{ field, code: 'invalid-date', params, message: text('inputDate') }]
+    if (rule.minLength !== undefined && String(value).length < rule.minLength) return [{ field, code: 'too-short', params: { ...params, count: rule.minLength }, message: rule.minLengthText ?? text('inputTooShort', { count: rule.minLength }) }]
     if (rule.pattern !== undefined && !new RegExp(rule.pattern, 'u').test(String(value))) return [{ field, code: 'invalid-pattern', params, message: rule.patternText ?? text('inputPattern') }]
     if (Object.hasOwn(rule, 'unchanged') && String(value) === String(rule.unchanged ?? '')) return [{ field, code: 'unchanged', params, message: text('inputUnchanged') }]
     return []

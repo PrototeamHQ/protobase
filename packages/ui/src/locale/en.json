@@ -910,6 +910,7 @@
     "yes": "Yes",
     "no": "No",
     "inputPattern": "Enter it as shown",
+    "inputTooShort": "Use at least {count} characters",
     "inputUnchanged": "Change it first"
   },
   "app/displays": {

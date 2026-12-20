@@ -36,11 +36,14 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
   }, [typed])
   const called = choices?.function ?? ''
   const search = choices?.search
+  // A search that starts from some characters asks nothing, and offers nothing, until they are typed
+  const from = choices?.searchFrom ?? 1
+  const waits = search !== undefined && searched.length < from && from > 1
   const query = useMemo(
     () => queryText({ ...Object.fromEntries(Object.entries(choices?.query ?? {}).map(([name, value]) => [name, filledValue(scope, value, wholePlaceholder)])), ...(search !== undefined && searched !== '' && { [search]: searched }) }),
     [JSON.stringify(choices?.query ?? {}), scope, search, searched],
   )
-  const read = useQuery({ queryKey: functionReadKey(api, called, query), queryFn: () => client.invoke<unknown>(called, { query }), enabled: choices !== undefined, placeholderData: keepPreviousData, retry: false })
+  const read = useQuery({ queryKey: functionReadKey(api, called, query), queryFn: () => client.invoke<unknown>(called, { query }), enabled: choices !== undefined && !waits, placeholderData: keepPreviousData, retry: false })
   // The form holds its problem as a read's, named apart from the dialog's own function reads
   const name = `choices:${called}`
   const readFailed = form?.readFailed
@@ -49,14 +52,14 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
   }, [readFailed, name, read.error, choices])
   if (choices === undefined) return
   return {
-    choices: formChoices(read.data),
-    // Whether it has read its choices at all yet, so a sentence for none waits for the answer
-    pending: read.isPending,
+    choices: waits ? [] : formChoices(read.data),
+    // Whether it has read its choices at all yet, so a sentence for none waits for the answer, and for enough typed
+    pending: waits || read.isPending,
     // The search box is no control of the field: its label names the choice it narrows
     search:
       search === undefined ? undefined : (
         <FieldControlContext.Provider value={undefined}>
-          <Input type="search" aria-label={text('searchChoices', { label })} value={typed} onChange={(event) => setTyped(event.target.value)} wrapperClassName="mb-2" />
+          <Input type="search" aria-label={choices.searchLabel ?? text('searchChoices', { label })} {...(choices.searchPlaceholder !== undefined && { placeholder: choices.searchPlaceholder })} {...(from > 1 && { minLength: from })} value={typed} onChange={(event) => setTyped(event.target.value)} wrapperClassName="mb-2" />
         </FieldControlContext.Provider>
       ),
   }
@@ -75,7 +78,7 @@ const pageOf = (answer: unknown): { choices: FormChoice[]; next?: string } => {
  * when a value in it changes, which starts from the first page; `more` reads the next with `page_token`, while the
  * answer names one. A failed read shows its problem in the form's errors. `undefined` for choices of no function.
  */
-export const usePagedFunctionChoices = (choices: Omit<FunctionChoices, 'search'> | undefined, scope: ValueScope) => {
+export const usePagedFunctionChoices = (choices: Omit<FunctionChoices, 'search' | 'searchFrom' | 'searchLabel' | 'searchPlaceholder'> | undefined, scope: ValueScope) => {
   const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
   const api = useFunctionApi(resource)

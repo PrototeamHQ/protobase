@@ -48,3 +48,14 @@ describe('the checks of a pattern and of an answer that must change', () => {
     expect(check(name, 'mac-mini-2')).toEqual([])
   })
 })
+
+describe('the checks of a fewest length and of a pick left out', () => {
+  it('refuse an answer too short in the browser’s words, or Protobase’s without them, and say a missing pick in the app’s', () => {
+    const reason = { label: 'Reason', required: true, minLength: 10 }
+    expect(validationErrors(new Map([['reason', reason]]), { reason: 'Too short' })).toEqual([expect.objectContaining({ code: 'too-short', message: 'Use at least 10 characters' })])
+    expect(validationErrors(new Map([['reason', { ...reason, minLengthText: 'Please lengthen this text to 10 characters or more.' }]]), { reason: 'Too short' })).toEqual([expect.objectContaining({ message: 'Please lengthen this text to 10 characters or more.' })])
+    expect(check(reason, 'Long enough now')).toEqual([])
+    const person = { label: 'Person', required: true, requiredText: 'Pick the person from the app’s users' }
+    expect(validationErrors(new Map([['person', person]]), {})).toEqual([expect.objectContaining({ code: 'required', message: 'Pick the person from the app’s users' })])
+  })
+})
