@@ -8,7 +8,8 @@ import { pageParamProblems } from './check-page-params'
 import { tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
 import { inlineFieldProblems } from './check-inline-fields'
-import { dialogOnlyTypes } from './form-inputs'
+import { dialogOnlyTypes, formInputTypes } from './form-inputs'
+import { browserStateProblems, isFormState, stateNameProblems } from './state-paths'
 import { inlineFieldTypes, isInlineChild } from './inline-fields'
 import { selectOf } from './select-blocks'
 import { innermost, label, pageScope, walkTree, type Scope } from './walk'
@@ -146,6 +147,8 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true }: 
   return [
     ...propProblems(spec, node.props, node.children.length),
     ...recordProblems(node, scope),
+    // @form.<state> reads the form's own state, so no input takes one of those names
+    ...(formInputTypes.has(node.type) && isFormState(typeof node.props.name === 'string' ? node.props.name : undefined) ? [`"${String(node.props.name)}" is the name of the form's own state, @form.${String(node.props.name)}; give the input another name`] : []),
     ...(node.type === 'Stat' ? statProblems(node) : []),
     ...(node.type === 'Chart' ? chartStructureProblems(node) : []),
     ...(node.type === 'Link' ? linkProblems(node) : []),
@@ -192,8 +195,10 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
     if (!dialog && dialogOnlyTypes.has(node.type)) report(`<${node.type}> sits only in a dialog: write it in a dialog('<name>', <Dialog>...</Dialog>)`)
     blockProblems(node, scope).forEach(report)
   }, { path: label(tree), scope })
+  // The actions and reads its state paths name are its own; a dialog's actions are the page's that opens it
+  problems.push(...stateNameProblems(tree, { actions: !dialog }).map((problem) => `${label(tree)}: ${problem}`))
   return record ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]
 }
 
 /** Checks an email's tree, rooted in an `Email`, as a record page's is checked inside its data: the blocks it draws, their props and conditions. */
-export const mailTreeProblems = (tree: LayoutNode): string[] => structureProblems(tree, { stack: [], root: 'data' })
+export const mailTreeProblems = (tree: LayoutNode): string[] => [...structureProblems(tree, { stack: [], root: 'data' }), ...browserStateProblems(tree).map((problem) => `${label(tree)}: ${problem}`)]

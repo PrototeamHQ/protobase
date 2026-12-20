@@ -9,6 +9,7 @@ import { FieldEditor } from '../../field-editor'
 import { useAdminMeta } from '../../meta-gate'
 import { useActionMailbox } from '../../../mailbox/use-action-mailbox'
 import { useProjectUi } from '../project-ui'
+import { useDialogOpen } from '../../state/page-state'
 import { checklistBoxes } from './checklist-boxes'
 import { ChecklistInput } from './checklist-input'
 import { SecretInput } from './secret-input'
@@ -70,6 +71,8 @@ type ActionInputsDialogProps = {
 
 /** The dialog an action with inputs opens: the inputs that show, edited as on the create form, and the action's button. */
 export const ActionInputsDialog = ({ action, label, danger, records = [], names = [], onCancel, onSubmit }: ActionInputsDialogProps) => {
+  // Open over the page, which `@dialog.open` reads
+  useDialogOpen()
   const [draft, setDraft] = useState<Draft>(() => startingAnswers(action.inputs))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<unknown>()

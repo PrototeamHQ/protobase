@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useDialogOpen } from '../state/page-state'
 import { fillProps, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import type { ActionModel } from '@protobase/schema'
 import { Button } from '../../primitives/button'
@@ -58,6 +59,8 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
   const mailbox = useActionMailbox(action, failure)
+  // Open over the page, which `@dialog.open` reads
+  useDialogOpen()
   // Whether the dialog is still open: one closed while its calls ran leaves what is open now alone when they end
   const open = useRef(true)
   useEffect(() => {
@@ -80,16 +83,20 @@ const FlowDialogs = ({ action, label, danger, scope, onCancel, onCalls, onDone }
           setFailure(undefined)
           if (form.busy || !form.check() || mailbox.blocked) return
           setRunning(true)
+          // Its send, which `@form.sending`, `@form.sent` and `@form.failed` read
+          form.report('sending')
           const reached = { form: { ...answers.form, ...form.values }, data: { ...answers.data, ...form.data } }
           await onCalls(part.calls, reached, last).then(
             () => {
               if (!open.current) return
+              form.report('sent')
               if (last) return onDone()
               setAnswers(reached)
               setIndex(index + 1)
             },
             (error: unknown) => {
               if (!open.current) return
+              form.report('failed')
               form.fail(failureErrors(error))
               setFailure(error)
             },

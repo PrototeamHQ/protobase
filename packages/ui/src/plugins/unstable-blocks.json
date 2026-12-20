@@ -17,7 +17,8 @@
     "relay/use-relay-typing#useRelayTyping": "the conversation page carries its typing over the relay with it; a component reaches the same through useTypers and useTypingSender",
     "typing/typing-names#TypingNames": "the conversation page and its thread panel draw their typing line with it; a component draws the relay's with TypingLine",
     "typing/use-record-typing#useRecordTyping": "the conversation page carries its typing over the record's channel with it without a relay; a component reaches that channel through useClient().channel",
-    "typing/use-typing-box#useTypingBox": "the conversation page and its thread panel send their reader's typing with it; a component sends the relay's with useTypingSender"
+    "typing/use-typing-box#useTypingBox": "the conversation page and its thread panel send their reader's typing with it; a component sends the relay's with useTypingSender",
+    "theme/theme-provider#useThemeIfAny": "a tree's state stores read the theme for @theme.dark without failing where no ThemeProvider is; an app reads the theme with useTheme"
   },
   "pending": [
     "account/account-section#AccountSection",

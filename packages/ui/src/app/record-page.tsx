@@ -82,6 +82,7 @@ import { ComposerSection, RecordLines } from './record-sections'
 import { FileViewerPage, viewedField } from './file-viewers/file-viewer-page'
 import { DocumentPage } from './file-viewers/document-page'
 import { viewedDocument } from './file-viewers/viewed-document'
+import { PageStateStores } from './state/page-state'
 
 const hidden = (model: ResourceModel, name: string) => name === model.tenant || model.primaryKey.includes(name)
 
@@ -99,7 +100,17 @@ const layoutFor = (model: ResourceModel, view: ViewModel | undefined, read: bool
   return [{ kind: 'section', title: text('details'), fields }, ...(model.history ? [{ kind: 'history' as const, title: text('history') }] : []), ...(model.comments ? [{ kind: 'comments' as const, title: text('comments') }] : [])]
 }
 
-export const RecordPage = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
+/**
+ * A record's page. The state its blocks read, `@action`, `@read` and `@dialog`, is held around the whole page, so the
+ * actions of its rail and the dialogs they open report there too.
+ */
+export const RecordPage = (props: { resource: string; recordKey: string }) => (
+  <PageStateStores>
+    <RecordPageContent {...props} />
+  </PageStateStores>
+)
+
+const RecordPageContent = ({ resource, recordKey }: { resource: string; recordKey: string }) => {
   const { resources, views, documents } = useAdminMeta()
   const { address } = useAppAddress()
   const ui = useProjectUi()

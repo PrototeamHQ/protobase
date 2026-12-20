@@ -3,7 +3,7 @@
 
 const name = '[A-Za-z_][A-Za-z0-9_]*'
 const segments = `${name}(?:\\.${name})*`
-const pathSource = `@(?:root|params|form|data)(?:\\.${segments})?|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
+const pathSource = `@(?:root|params|form|data|action|read|dialog|theme)(?:\\.${segments})?|@index|@first|@last|(?:\\.\\./)*(?:this(?:\\.${segments})?|\\./${segments}|${segments})`
 
 const wholePath = new RegExp(`^(?:${pathSource})$`)
 
@@ -11,7 +11,7 @@ const wholePath = new RegExp(`^(?:${pathSource})$`)
 const placeholder = /\{\{\s*([^{}]*?)\s*\}\}/g
 
 /** The data variables a path may start with, after `@`. */
-export type TemplateVariable = 'root' | 'params' | 'form' | 'data' | 'index' | 'first' | 'last'
+export type TemplateVariable = 'root' | 'params' | 'form' | 'data' | 'action' | 'read' | 'dialog' | 'theme' | 'index' | 'first' | 'last'
 
 /**
  * A data variable the renderer supplies (`@root`, `@params`, a dialog's `@form` and `@data`, `@index`, `@first`, `@last`),

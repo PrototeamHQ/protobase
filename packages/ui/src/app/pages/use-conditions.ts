@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { countedResource, evaluateCondition, parseCondition } from '@protobase/layout'
+import { countedResource, evaluateCondition, isStatePath, parseCondition } from '@protobase/layout'
+import { useStateValues } from '../state/use-state-values'
 import { useClient } from '../../data/api-provider'
 import { useAdminMeta } from '../meta-gate'
 import { frameFor, type LayoutRecord, type ScopeFrame } from './record-scope'
@@ -22,7 +23,9 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   const key = JSON.stringify(whens)
   const parsed = useMemo(() => (JSON.parse(key) as string[]).map(parseCondition), [key])
   const isField = (name: string) => stack.some((frame) => ('item' in frame ? typeof frame.item === 'object' && frame.item !== null && Object.hasOwn(frame.item, name) : Object.hasOwn(frame.model.fields, name)))
-  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths : [])))]
+  const paths = [...new Set(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter((path) => !isStatePath(path)) : [])))]
+  // The state the conditions name, such as `@form.valid` or `@action.merge.running`, which draws them again as it changes
+  const state = useStateValues(parsed.flatMap((condition) => (condition.ok ? condition.paths.filter(isStatePath) : [])))
   const counted = new Map(paths.flatMap((path) => {
     const resource = countedResource(path, isField)
     return resource === undefined ? [] : [[path, resource] as const]
@@ -39,7 +42,8 @@ export const useStackConditions = (whens: string[], stack: readonly ScopeFrame[]
   return parsed.map((condition) => {
     if (!condition.ok) return false
     const values: Record<string, unknown> = {}
-    for (const path of condition.paths) {
+    for (const path of condition.paths.filter(isStatePath)) values[path] = state(path)
+    for (const path of condition.paths.filter((path) => !isStatePath(path))) {
       const resource = counted.get(path)
       if (resource === undefined) {
         const index = fieldPaths.indexOf(path)

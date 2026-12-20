@@ -3,6 +3,7 @@ import { countedResource, parseCondition } from './condition'
 import { resolveFieldPath } from './field-path'
 import { sampleSlots } from './filter-slots'
 import { resolveScopePath } from './scope-lookup'
+import { isStatePath } from './state-paths'
 import type { Scope } from './walk'
 
 type Models = Record<string, ResourceModel>
@@ -24,6 +25,8 @@ export const conditionProblems = (when: string, resource: string | undefined, mo
   const parsed = parseCondition(when)
   if (!parsed.ok) return [`"when" is not a valid condition: ${parsed.message}`]
   return parsed.paths.flatMap((name) => {
+    // A view's condition reads records: state the app holds is the blocks', which read it where they draw
+    if (isStatePath(name)) return [`"when" names "${name}", state the blocks of a page read; a view's condition reads its record`]
     const counted = countedBy(models, resource, name)
     if (counted !== undefined) return models[counted] ? [] : [`"when" counts "${counted}", which is not a resource`]
     if (resource === undefined) return [`"when" names "${name}", but outside a record it can only count records, as "<resource>.count"`]
@@ -53,6 +56,11 @@ export const conditionFindings = (when: string, input: ConditionInput): { proble
   }
   for (const slot of slots) lookup(slot.path, 'stored')
   for (const name of parsed.paths) {
+    // State the app holds, such as `@form.valid` or `@action.merge.running`, is no record's
+    if (isStatePath(name)) {
+      lookup(name, 'relations')
+      continue
+    }
     const counted = countedResource(name, isScopeField(input))
     if (counted !== undefined) {
       if (!input.models[counted]) problems.push(`"when" counts "${counted}", which is not a resource`)
