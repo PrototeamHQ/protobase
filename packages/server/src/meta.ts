@@ -7,7 +7,7 @@ import { activeRole } from './active-role'
 import { seesAssistant } from './assistant/assistant-settings'
 import type { Deps } from './deps'
 import { browserAnalytics, type BrowserAnalytics } from './consent/browser-analytics'
-import type { ErrorReportingSettings } from './error-reporting/error-reporting-settings'
+import type { BrowserReportingSettings } from './error-reporting/error-reporting-settings'
 import { sha256Hex, stableJson } from './hash'
 import type { MapSettings } from './maps/map-settings'
 import { pluginsFor, type PluginRef } from './plugins/plugin-settings'
@@ -87,7 +87,7 @@ export type CallerMeta = {
   /** The runtime updates endpoint, for a caller with the `admin` role when the app has one. */
   runtime?: { url: string }
   /** Where the admin app sends its errors, when the app reports them: the DSN is public, as in any browser app. */
-  errorReporting?: ErrorReportingSettings
+  errorReporting?: BrowserReportingSettings
   /** The schemes of other apps a link may open, such as `cursor`, when the app declares any. */
   linkSchemes?: readonly string[]
   /**
