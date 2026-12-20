@@ -16,7 +16,7 @@ import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
 // Loaded with its first dialog, as a record's actions load it
 const FlowDialog = lazy(() => import('../../dialogs/flow-dialog').then((module) => ({ default: module.FlowDialog })))
 
-type PageActionProps = { action: ActionModel; label?: string; variant?: ButtonVariant; logo?: string; className?: string }
+type PageActionProps = { action: ActionModel; label?: string; variant?: ButtonVariant; logo?: string; logoTint?: 'text'; className?: string }
 
 // The item around the button, such as a row of a function's answer, which the action's slots and `when` read; on a
 // record page's blocks with no item around it, the record
@@ -27,7 +27,7 @@ const useItem = () => {
   return { stack, item: top && 'record' in top ? top.record : undefined }
 }
 
-const PageFlow = ({ action, label, variant, logo, className }: PageActionProps) => {
+const PageFlow = ({ action, label, variant, logo, logoTint, className }: PageActionProps) => {
   const { stack } = useItem()
   const menu = useMenuItems()
   const flow = useShellFlow(action, valueScopeOf(stack))
@@ -39,13 +39,13 @@ const PageFlow = ({ action, label, variant, logo, className }: PageActionProps) 
         inMenu(
           menu,
           <button type="button" role="menuitem" className={menuItemClass} disabled={flow.running} onClick={() => void flow.run()}>
-            <ItemLogo src={logo} />
+            <ItemLogo src={logo} tint={logoTint} />
             <span className="block font-medium">{shown}</span>
           </button>,
         )
       ) : (
         <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} loading={flow.running} onClick={() => void flow.run()}>
-          <ItemLogo src={logo} />
+          <ItemLogo src={logo} tint={logoTint} />
           {shown}
         </Button>
       )}
@@ -67,7 +67,7 @@ const PageFlow = ({ action, label, variant, logo, className }: PageActionProps) 
  * decided here; one that fails leaves it out.
  */
 export const PageActionButton = (props: PageActionProps) => {
-  const { action, label, variant, logo, className } = props
+  const { action, label, variant, logo, logoTint, className } = props
   const { stack, item } = useItem()
   const app = useAppAddress()
   const menu = useMenuItems()
@@ -76,10 +76,10 @@ export const PageActionButton = (props: PageActionProps) => {
   const run = action.run
   if (run?.kind === 'link') {
     const to = actionLink(run, item, app)
-    if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} /><span className="block font-medium">{label ?? action.label}</span></RouteLink>)
+    if (menu) return inMenu(menu, <RouteLink to={to} role="menuitem" className={menuItemClass}><ItemLogo src={logo} tint={logoTint} /><span className="block font-medium">{label ?? action.label}</span></RouteLink>)
     return (
       <RouteLink to={to} className={cn(buttonClass({ size: 'sm', variant: variant ?? action.variant ?? 'secondary' }), className)}>
-        <ItemLogo src={logo} />
+        <ItemLogo src={logo} tint={logoTint} />
         {label ?? action.label}
       </RouteLink>
     )
