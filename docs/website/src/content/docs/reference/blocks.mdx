@@ -102,9 +102,10 @@ A link in text: `to` an address in the app, or an `href` that leaves it (`https:
 | Prop | |
 | --- | --- |
 | `to` | An [address](/reference/layouts/#addresses). `{{path}}` in it is the value of that [path](/reference/layouts/#paths-and-scopes) through the records around the link, and `{{@params.window}}` a [page parameter](/reference/layouts/#page-parameters), so `{ kind: 'page', page: 'payouts', params: { window: '{{@params.window}}' } }` carries the choice to another page. |
-| `href` | A link that leaves the app: an `https:`, `http:`, `mailto:` or `tel:` URL, or one of another app whose scheme the config declares in [`linkSchemes`](/reference/config/admin-app/#linkschemes), such as `cursor://`; or a path on the app's own origin that the server serves outside the app's routes, such as `/start`, which loads in full in the same tab. A path one of the app's pages or resources holds is refused as the server starts, as is a scheme the config does not declare: give a page of the app as `to`. An `href` a record fills shows as text when its scheme is none of these. The check takes the app as served at its origin's root. |
+| `href` | A link that leaves the app: an `https:`, `http:`, `mailto:` or `tel:` URL, or one of another app whose scheme the config declares in [`linkSchemes`](/reference/config/admin-app/#linkschemes), such as `cursor://`; or a path on the app's own origin that the server serves outside the app's routes, such as `/start`, which loads in full in the same tab. A path one of the app's pages or resources holds is refused as the server starts, as is a scheme the config does not declare: give a page of the app as `to`. `{{path}}` in an `href` is filled from the records around the link, a dialog's inputs and answers, and the [shell's reads](/reference/shell/#function-reads), each value percent-encoded into it, such as `https://chat.example/new?workspace={{@data.workspace.slug}}`; an `href` that is a lone `{{path}}` is the URL that value holds, as it is. An `href` a record fills shows as text when its scheme is none of these. The check takes the app as served at its origin's root. |
 | `variant` | `primary`, `secondary`, `danger` or `ghost`: drawn as a button of that variant, still a link. `className` adds to it, such as `w-full`. |
 | `title` | A tooltip, shown as the pointer rests on the link, such as what a plan costs beside an Upgrade link. `{{path}}` in it is filled as in `to`. |
+| `logo` | A small picture before what it shows, such as another app's logo in a [`Menu`](#menu): an `https:` URL or a path on the app's own origin. |
 
 One of the two is required. A link to a resource or field the user cannot see is left out of their page.
 
@@ -913,6 +914,7 @@ A button for a [named action](/reference/layouts/#named-actions) of the view, on
 | `resource` | Outside a record and a list: the resource whose view declares it. |
 | `label` | Default: the action's label. |
 | `variant` | `primary`, `secondary` (default), `danger` or `ghost`. |
+| `logo` | A small picture before its label, such as another app's logo in a [`Menu`](#menu): an `https:` URL or a path on the app's own origin. |
 | `count` | In a list, `false` for its label alone, **Approve**, instead of counting the records it applies to, **Approve (3)**. |
 | `title` | The title of the dialog it opens, its `{{…}}` read from the record around it, such as `title="{{text}}"` for the step a list of records sits on. Default: its label. |
 | `disable` | Conditions under which this button shows its action disabled, whatever the view allows: a list of `{ when, reason, offer? }`, `when` an AIP-160 condition over the record it runs on, `reason` why, its `{{field}}` slots filled from that record, and `offer` another action of the view to do instead. See [disabled on the block](/reference/layouts/#disabled-on-the-block). |
@@ -937,7 +939,7 @@ A button labelled `label` that opens a list of `Link`s and `Action`s beside it, 
 </Menu>
 ```
 
-It holds only `Link`s and `Action`s; the config does not load with anything else in it, or with an action that would run on each record of a list around it. In the [text form](/reference/layouts/#text-form) it reads as its label in bold over a list of its items.
+In the [shell's](/reference/shell/#a-menu-of-the-shells-actions) top bar its `Action`s are the shell's own. It holds only `Link`s and `Action`s; the config does not load with anything else in it, or with an action that would run on each record of a list around it. In the [text form](/reference/layouts/#text-form) it reads as its label in bold over a list of its items.
 
 ### ModalForm
 

@@ -95,6 +95,7 @@ import { useStatuses } from '../status/use-statuses'
 import { ShellFrames } from './frames/shell-frames'
 import { ShellDataProvider } from './shell-slots/shell-data'
 import { useShellReads } from './shell-slots/shell-reads'
+import { barActions } from './shell-slots/bar-actions'
 import { ShellActions } from './shell-slots/shell-actions'
 import { ShellTrees, ShellTreesBanner } from './shell-slots/shell-trees'
 
@@ -216,14 +217,16 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const shellAnswers = useShellReads(meta.shell?.data)
   // The app's own shell from `/meta`: its top bar's trees and actions, and the banner's trees below the bar
   // and the shell's function reads, which both regions read as `@data.<name>`
+  // An action a tree of the shell places, such as in a menu, is no button of the bar's own
+  const shellBar = meta.shell?.actions && barActions(meta.shell.actions, [...(meta.shell.topBar ?? []), ...(meta.shell.banner ?? [])])
   const shellTop = (meta.shell?.topBar || meta.shell?.actions) && (
-    <ShellDataProvider answers={shellAnswers}>
+    <ShellDataProvider answers={shellAnswers} {...(meta.shell.actions && { actions: meta.shell.actions })}>
       {meta.shell.topBar && <ShellTrees trees={meta.shell.topBar} />}
-      {meta.shell.actions && <ShellActions actions={meta.shell.actions} />}
+      {shellBar && shellBar.length > 0 && <ShellActions actions={shellBar} />}
     </ShellDataProvider>
   )
   const shellBanner = meta.shell?.banner && (
-    <ShellDataProvider answers={shellAnswers}>
+    <ShellDataProvider answers={shellAnswers} {...(meta.shell.actions && { actions: meta.shell.actions })}>
       <ShellTreesBanner trees={meta.shell.banner} label={meta.appName} />
     </ShellDataProvider>
   )

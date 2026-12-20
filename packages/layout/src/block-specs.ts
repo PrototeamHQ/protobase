@@ -151,7 +151,7 @@ const specs: Record<string, BlockSpec> = {
   LogStream: { children: false, props: { function: required('text'), query: optional('query'), every: optional('integer'), title: optional('shown'), emptyText: optional('shown') } },
   Reveal: { children: false, props: { field: optional('text'), reveal: optional('text'), label: optional('shown') } },
   Image: { children: false, props: { function: optional('text'), src: optional('text'), alt: optional('text'), width: optional('integer'), height: optional('integer'), refresh: optional('integer') } },
-  Action: { children: false, props: { name: required('text'), resource: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording') } },
+  Action: { children: false, props: { name: required('text'), resource: optional('text'), logo: optional('text'), label: optional('shown'), variant: optional('variant'), count: optional('boolean'), title: optional('shown'), disable: optional('actionDisable'), all: optional('boolean'), intro: optional('intro'), inputs: optional('inputWording') } },
   // A record's focus page and the parts that fill it (`focus.ts`); a picker and a create form for its panels
   FocusPage: { children: true, props: { label: optional('text') } },
   FocusSlot: { children: true, props: { zone: required('focusZone'), fallback: optional('boolean') } },
@@ -175,7 +175,7 @@ const specs: Record<string, BlockSpec> = {
   StepUp: { children: true, props: { minutes: optional('integer') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
-  Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text') } },
+  Link: { children: true, props: { href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text') } },
   Tabs: { children: true, props: {} },
   Tab: { children: true, props: { name: required('text'), label: required('shown') } },
   Settings: { children: false, props: { resource: required('text'), fields: optional('texts'), title: optional('shown'), description: optional('shown'), span: optional('span') } },
