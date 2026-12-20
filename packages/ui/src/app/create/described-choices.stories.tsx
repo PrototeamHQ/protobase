@@ -41,8 +41,34 @@ const addPool = page(
   }),
 )
 
+// A screenshot stand-in: a header bar and a body in its own colour, as an SVG
+const screenshot = (hue: number) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="hsl(${hue} 50% 92%)"/><rect width="320" height="28" fill="hsl(${hue} 45% 45%)"/></svg>`)}`
+
+// What a new lab starts from, each with screenshots of what it sets up
+const newLab = page(
+  'new-lab',
+  Page({
+    title: 'New lab',
+    children: Form({
+      submit: 'Create',
+      call: 'create_lab',
+      children: Select({
+        name: 'start',
+        label: 'Start from',
+        required: true,
+        choices: [
+          { id: 'blank', name: 'Blank', description: 'An empty lab you fill yourself.' },
+          { id: 'cluster', name: 'Three-host cluster', description: 'Three hosts sharing one storage pool.', images: [screenshot(210), screenshot(130)] },
+          { id: 'desktop', name: 'Desktops', images: [screenshot(30)] },
+        ],
+      }),
+    }),
+  }),
+)
+
 const Lab = ({ start }: { start: string }) => {
-  const [api] = useState(() => fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], pages: [addPool.toModel()], rows: { machines: [] } }))
+  const [api] = useState(() => fakeApi({ resources: [machines.toModel()], views: [machinesView.toModel()], pages: [addPool.toModel(), newLab.toModel()], rows: { machines: [] } }))
   return (
     <div className="h-screen">
       <App client={api.client} auth={session} initialUrl={start} workspace="Ana's lab" />
@@ -82,3 +108,24 @@ export const PageSelectChecks: StoryObj = {
 }
 
 export const OnAPhone: StoryObj = { ...EnumFieldChecks, name: 'On a phone', tags: ['play', 'phone'] }
+
+export const Pictured: StoryObj = { name: 'Choices with screenshots', render: () => <Lab start="/new-lab" /> }
+
+/** Each start choice shows its screenshots in its card, stepping one by one, and a click on a picture chooses it. */
+export const PicturedChecks: StoryObj = {
+  ...Pictured,
+  name: 'Choices with screenshots (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const cluster = await canvas.findByRole('radio', { name: /Three-host cluster/ })
+    const pictures = canvas.getByRole('group', { name: 'Three-host cluster' })
+    expect(within(pictures).getByRole('img', { name: 'Three-host cluster, 1 of 2' })).toBeInTheDocument()
+    expect(canvas.getByRole('img', { name: 'Desktops' })).toBeInTheDocument()
+    expect(canvas.queryByRole('group', { name: 'Blank' })).toBeNull()
+    await userEvent.click(within(pictures).getByRole('img', { name: 'Three-host cluster, 1 of 2' }))
+    expect(cluster).toBeChecked()
+  },
+}
+
+export const PicturedOnAPhone: StoryObj = { ...PicturedChecks, name: 'Choices with screenshots on a phone', tags: ['play', 'phone'] }
