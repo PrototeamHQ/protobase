@@ -29,6 +29,11 @@ export type DialogProps = {
   close?: string
   /** `false` draws no button of its own, its `ChoiceButton`s answering it, such as a plan's tiles; Cancel is then Close, or `close`. */
   button?: false
+  /**
+   * Stays open once its calls ran, with Close alone, its children reading what they answered as `@data.<name>` and
+   * `@form.sent`, such as "The move is on its way" under a `Show when="@form.sent"`.
+   */
+  stays?: boolean
   children?: LayoutChildren
 }
 

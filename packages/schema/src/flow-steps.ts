@@ -26,14 +26,14 @@ export const stepPaths = (step: FlowStep) => {
 
 const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when?, failed? }, { switchOrganization } or { go, newTab?, replace?, reload? }"
 
-const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }], ran? }"
+const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }], ran?, sending?, failure?: 'line', place?: 'start' }"
 
 // A button beside a dialog's own: its text, and at least one call, each a function and a body; its calls are named nothing, as no step reads them
 const buttonErrors = (buttons: unknown): string[] => {
   if (!Array.isArray(buttons)) return ['"buttons" is a list of { label, calls }']
   return buttons.flatMap((button, index) => {
     const at = `button ${index + 1}`
-    if (!isObject(button) || typeof button.label !== 'string' || button.label === '' || (button.ran !== undefined && typeof button.ran !== 'string') || Object.keys(button).some((key) => key !== 'label' && key !== 'calls' && key !== 'ran')) return [`${at}: ${buttonShape}`]
+    if (!isObject(button) || typeof button.label !== 'string' || button.label === '' || (button.ran !== undefined && typeof button.ran !== 'string') || (button.sending !== undefined && typeof button.sending !== 'string') || (button.failure !== undefined && button.failure !== 'line') || (button.place !== undefined && button.place !== 'start') || Object.keys(button).some((key) => !['label', 'calls', 'ran', 'sending', 'failure', 'place'].includes(key))) return [`${at}: ${buttonShape}`]
     if (!Array.isArray(button.calls) || button.calls.length === 0) return [`${at} "${button.label}": ${buttonShape}, with at least one call`]
     return button.calls.flatMap((call: unknown) =>
       !isObject(call) || typeof call.call !== 'string' || call.call === '' || Object.keys(call).some((key) => key !== 'call' && key !== 'body') || (call.body !== undefined && !isObject(call.body)) ? [`${at} "${button.label}": ${buttonShape}`] : [],

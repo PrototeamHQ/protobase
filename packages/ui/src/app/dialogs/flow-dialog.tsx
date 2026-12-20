@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FormButton } from '../state/form-button'
+import { useStateValues } from '../state/use-state-values'
 import type { DialogProps } from '@protobase/layout'
 import { fillProps, scopeValue, secretInputNames, type LayoutNode, type ReadPlan } from '@protobase/layout'
 import { fillText, valueText } from '@protobase/schema/internal'
@@ -88,6 +89,9 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const [pressing, setPressing] = useState<number>()
   // What a button beside the dialog's own said once its calls succeeded, in place of a toast
   const [pressed, setPressed] = useState<string>()
+  // A more button's refusal as its own red line, and whether a dialog that stays open after its calls ran them
+  const [pressFailed, setPressFailed] = useState<string>()
+  const [stayed, setStayed] = useState(false)
   // What a confirmed step-up presses again: the button that was refused
   const refused = useRef<() => void>(undefined)
   const toast = useToast()
@@ -122,6 +126,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   // the form too, such as `@form.sending`
   const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
   const holdsWhen = submitDisabled === undefined ? {} : { disabledWhen: submitDisabled }
+  // One that stays open once its calls ran shows what they answered, with Close alone
+  const stays = (model.tree as LayoutNode).props.stays === true
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -150,6 +156,11 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             ({ called, at }) => {
               if (!open.current) return
               form.report('sent')
+              if (at >= parts.length && stays) {
+                // It stays open on what its calls answered, which its children read as @data.<name>, with Close alone
+                for (const [name, answer] of Object.entries(called.data)) form.answer(name, answer)
+                return setStayed(true)
+              }
               if (at >= parts.length) return onDone()
               // A secret went to this button's calls alone: the later steps never hold it
               setAnswers({ ...called, form: withoutSecrets(called.form, new Set(secretInputNames(model.tree as LayoutNode))) })
@@ -172,6 +183,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
           refused.current = () => void press(at)
           setFailure(undefined)
           setPressed(undefined)
+          setPressFailed(undefined)
           if (form.busy || !form.check()) return
           setPressing(at)
           // Its run is the form's send too, which `@form.sending`, `@form.sent` and `@form.failed` read
@@ -187,16 +199,27 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             (error: unknown) => {
               if (!open.current) return
               form.report('failed')
-              if (strongSignInMinutes(error) === undefined) form.fail(failureErrors(error))
               setFailure(error)
+              if (strongSignInMinutes(error) !== undefined) return
+              const errors = failureErrors(error)
+              if (button.failure !== 'line') return form.fail(errors)
+              // As a line of its own: what names an input stays under it, the rest is the server's words in red
+              form.fail(errors.filter((entry) => entry.field !== undefined))
+              const said = errors.filter((entry) => entry.field === undefined).map((entry) => entry.message).join(' ')
+              if (said !== '') setPressFailed(said)
             },
           )
           setPressing(undefined)
         }
         const busy = running || pressing !== undefined
-        const buttons = part.buttons.map((button, at) => (
-          <FormButton key={at} loading={pressing === at} fallback={button.label} {...holdsWhen} held={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)} />
-        ))
+        const drawButton = (at: number) => {
+          const button = part.buttons[at]!
+          return <FormButton key={at} loading={pressing === at} fallback={pressing === at && button.sending !== undefined ? button.sending : button.label} {...holdsWhen} held={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)} />
+        }
+        // Those that sit at its start come before Cancel, the others beside its own button
+        const first = part.buttons.flatMap((button, at) => (button.place === 'start' ? [drawButton(at)] : []))
+        const buttons = part.buttons.flatMap((button, at) => (button.place === 'start' ? [] : [drawButton(at)]))
+        const leading = first.length > 0 && <span className="flex flex-wrap gap-2 sm:mr-auto">{first}</span>
         return (
           <AskSurface
             anchor={anchor}
@@ -204,13 +227,17 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             description={typeof root.props.description === 'string' ? root.props.description : undefined}
             onClose={onCancel}
             actions={
-              shows || answeredByChoices ? (
+              stayed ? (
+                <Button onClick={onDone}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
+              ) : shows || answeredByChoices ? (
                 <>
+                  {leading}
                   <Button onClick={onCancel}>{typeof root.props.close === 'string' ? root.props.close : text('close')}</Button>
                   {buttons}
                 </>
               ) : (
               <>
+                {leading}
                 <Button onClick={onCancel}>{anchor?.keep ?? text('cancel')}</Button>
                 {buttons}
                 <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={words} fallback={label} {...holdsWhen} held={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined} />
@@ -231,15 +258,25 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               }}
             >
               <DefaultErrors />
-              {pressed !== undefined && (
-                <p role="status" className="text-body text-muted-foreground">
-                  {pressed}
-                </p>
-              )}
               {mailbox.notice}
               <PlanReadsProvider tree={model.tree as LayoutNode} plan={model.reads as ReadPlan | undefined}>
                 <RenderNode node={model.tree as LayoutNode} at="" />
               </PlanReadsProvider>
+              {/* What a more button said, under the inputs, until an answer changes */}
+              {pressed !== undefined && (
+                <WhileState path="@form.sent">
+                  <p role="status" className="text-body text-muted-foreground">
+                    {pressed}
+                  </p>
+                </WhileState>
+              )}
+              {pressFailed !== undefined && (
+                <WhileState path="@form.failed">
+                  <p role="alert" className="text-body text-danger-text">
+                    {pressFailed}
+                  </p>
+                </WhileState>
+              )}
             </form>
           </AskSurface>
         )
@@ -254,3 +291,6 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   )
   return scope ? <RootRecordScope value={scope}>{held}</RootRecordScope> : held
 }
+
+// Its children while the form's state `path` holds, such as a more button's line while the form stays as it sent
+const WhileState = ({ path, children }: { path: string; children: ReactNode }) => (useStateValues([path])(path) === true ? <>{children}</> : null)

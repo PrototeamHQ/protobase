@@ -50,6 +50,8 @@ export const useFunctionChoices = (choices: FunctionChoices | undefined, scope: 
   if (choices === undefined) return
   return {
     choices: formChoices(read.data),
+    // Whether it has read its choices at all yet, so a sentence for none waits for the answer
+    pending: read.isPending,
     // The search box is no control of the field: its label names the choice it narrows
     search:
       search === undefined ? undefined : (

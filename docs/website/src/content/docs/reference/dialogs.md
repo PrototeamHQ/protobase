@@ -50,6 +50,7 @@ A dialog asks only for a line of text, an email address, a number, a date, a cho
 | `submit` | Its button's words as lines, the first whose `when` holds, such as `[{ when: '@form.sending', text: 'Saving…' }]` while its calls run, beside the spinner; the flow's label when none holds. Its conditions read the form's [state](/reference/state/). |
 | `submitDisabled` | A condition over the form while which its buttons are held, rather than saying what is missing when pressed, such as `NOT @form.valid`. |
 | `button` | `false` draws no button of its own, as its `ChoiceButton`s answer it: **Close**, or `close`, alone beside theirs. |
+| `stays` | Stays open once its calls ran, with **Close** alone, so what it holds can say how they went, such as `<Show when="@form.sent">The move is on its way.</Show>`. |
 
 Its button reads the flow's label, such as **Send**, next to **Cancel**. The last dialog of a flow whose button would run nothing, no call and no go step after it, only shows something, such as steps to copy: it has **Close** alone, or the `Dialog`'s own `close` text, such as **Done**.
 
@@ -109,6 +110,8 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`labelHidden`** shows no label over an input, as `label={false}` does, yet names it by its `label` to a screen reader, such as a rename's box whose dialog title already says what it is.
 - **`value`** on a `Select` is the value it shows from a read, such as `"{{from}}"`, without holding it: `@form.from` stays empty, and a query that reads it leaves it out, until another is chosen. A value that is none of the choices is offered first.
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
+- **`none`** is a `Select`'s sentence in place of its choices once it read none, under its search box if it has one, such as `none="No user matches"` or `none="No other server can take it."`. A function's choices with a `description` draw as two lines each, such as a person's email over their name.
+- **A dialog that may not be used** says so before anything is typed: a `FunctionData` first in it reads the reason, and `<Show when="NOT @read.may.value.allowed">` with `submitDisabled="NOT @read.may.value.allowed"` says it and holds its button.
 - **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
 A `Dialog` with `submitDisabled="NOT @form.valid"` holds its buttons until every input it shows is answered as these checks want, rather than saying what is missing when pressed, such as **Approve** until each box of a sign-off `Checklist` with `all` is ticked; a page's `Form` and an `Action`'s dialog take it too. `@form.valid`, `@form.filled` and the form's other [state](/reference/state/) read the form as it is now.
@@ -242,7 +245,7 @@ The server stops at startup on a `failed` that is not words, or has a link witho
 
 ### More buttons
 
-A dialog step's `buttons` are buttons beside the dialog's own, such as one that tries a mail server's settings before the flow saves them. Each is `{ label, calls }`: pressing it checks the inputs as the dialog's own button does, then posts its `calls` in order, their bodies filled as the own button's calls are, with the dialog's inputs, its [secrets](#secrets) included, as it is a button of that dialog. The dialog stays open: a toast says it is done, or with `ran` a line in the dialog, its `{{…}}` filled from the form, such as `ran: 'The server took the test email: it is on its way to {{@form.to}}.'`, and its run is the form's send, which `@form.sending`, `@form.sent` and `@form.failed` read. A call's problem shows in the dialog, under the input it names, so the person can change what it refused and press again or go on.
+A dialog step's `buttons` are buttons beside the dialog's own, such as one that tries a mail server's settings before the flow saves them. Each is `{ label, calls }`: pressing it checks the inputs as the dialog's own button does, then posts its `calls` in order, their bodies filled as the own button's calls are, with the dialog's inputs, its [secrets](#secrets) included, as it is a button of that dialog. The dialog stays open: a toast says it is done, or with `ran` a line under the inputs, its `{{…}}` filled from the form, such as `ran: 'The server took the test email: it is on its way to {{@form.to}}.'`, until an answer changes; its run is the form's send, which `@form.sending`, `@form.sent` and `@form.failed` read. `sending` is its text while its calls run, such as **Sending…**; `failure: 'line'` shows a refusal that names no input as a red line under the inputs, the server's words alone, until an answer changes; and `place: 'start'` puts it at the dialog's start, before **Cancel**. A call's problem shows in the dialog, under the input it names, so the person can change what it refused and press again or go on.
 
 ```ts
 a.flow('set_mail_server', {
