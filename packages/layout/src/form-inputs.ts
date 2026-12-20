@@ -27,13 +27,16 @@ type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean;
  * calls of its own dialog's button: no text, condition, function read, later step or go step reads it, and it takes no
  * `defaultValue`.
  */
-export type InputProps = InputBase & { type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'secret' }
+export type InputProps = InputBase & { type?: 'text' | 'multiline' | 'email' | 'number' | 'date' | 'secret' | 'secret-multiline' }
+
+/** Whether a tree's element is a secret input, of one line or of several such as a `.env` file's. */
+export const isSecretInput = (node: LayoutNode) => !node.custom && node.type === 'Input' && (node.props.type === 'secret' || node.props.type === 'secret-multiline')
 
 /** The names of a tree's secret inputs, whose values only the calls of its dialog's button get. */
 export const secretInputNames = (tree: LayoutNode) => {
   const names: string[] = []
   walkTree(tree, (node) => {
-    if (!node.custom && node.type === 'Input' && node.props.type === 'secret' && typeof node.props.name === 'string') names.push(node.props.name)
+    if (isSecretInput(node) && typeof node.props.name === 'string') names.push(node.props.name)
   })
   return names
 }
