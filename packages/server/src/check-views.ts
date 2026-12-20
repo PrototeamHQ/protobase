@@ -96,7 +96,9 @@ const numberHintErrors = (view: ViewModel, model: ResourceModel) =>
     const whole = (hints.format === 'signed' || hints.format === 'bytes') && field.type !== 'integer' && field.type !== 'bigint' ? [`format('${hints.format}') of "${name}" needs an integer field, not ${field.type}`] : []
     // A span of time is a count of milliseconds, whole or not
     const duration = hints.format === 'duration' && !['integer', 'bigint', 'decimal'].includes(field.type) ? [`format('duration') of "${name}" needs a number field of milliseconds, not ${field.type}`] : []
-    return [...currency, ...whole, ...duration]
+    // Words in place of a badge are an enum's
+    const words = hints.format === 'text' && field.type !== 'enum' ? [`format('text') of "${name}" shows an enum in words, and "${name}" is ${field.type}`] : []
+    return [...currency, ...whole, ...duration, ...words]
   })
 
 // Only text runs over several lines, holds markdown or HTML or is an address to write, call or open, so a box that
