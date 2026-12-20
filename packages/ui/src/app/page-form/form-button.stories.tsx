@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession } from '@protobase/client'
-import { Answered, Form, Input, Page, Text, page } from '@protobase/layout'
+import { Answered, Form, Input, Link, Page, Text, page } from '@protobase/layout'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
 import { fakeApi } from '../testing/fake-api'
@@ -16,6 +16,8 @@ const session = createStaticSession('story-token', { id: 'story', email: 'story@
 
 const notes = resource('notes').table('notes').fields({ id: f.integer().readOnly(), body: f.text() }).primaryKey((r) => r.id)
 
+const network = page('network', Page({ title: 'Network', children: Text({ children: 'Your devices' }) }))
+
 const addDevice = page(
   'add-device',
   Page({
@@ -24,6 +26,7 @@ const addDevice = page(
       submit: 'Add device',
       sending: 'Adding…',
       call: 'add-device',
+      beside: Link({ to: { kind: 'page', page: 'network' }, children: 'Cancel' }),
       children: [Input({ name: 'name', label: 'Name', required: true }), Answered({ title: 'Added', children: Text({ children: 'The device can join now.' }) })],
     }),
   }),
@@ -43,7 +46,7 @@ let answer: () => void = () => undefined
 
 const Console = ({ url = '/add-device' }: { url?: string }) => {
   const [client] = useState(() => {
-    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel()], rows: { notes: [] } }).client
+    const base = fakeApi({ resources: [notes.toModel()], views: [view<typeof notes>('notes').toModel()], pages: [addDevice.toModel(), refused.toModel(), network.toModel()], rows: { notes: [] } }).client
     const invoke = (name: string) =>
       name === 'join-device'
         ? Promise.reject(new ApiError({ type: 'about:blank', title: 'Unprocessable Content', status: 422, detail: 'This login link has expired.' }))
@@ -87,5 +90,19 @@ export const RefusalLine: StoryObj = {
     // Right above the button's row, and the only place it shows
     expect(line.nextElementSibling).toContainElement(button)
     expect(canvas.getAllByText('This login link has expired.')).toHaveLength(1)
+  },
+}
+
+export const LinkBeside: StoryObj = {
+  name: 'A link sits beside its button (checks)',
+  render: () => <Console />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const cancel = await canvas.findByRole('link', { name: 'Cancel' })
+    expect(cancel).toHaveAttribute('href', '/network')
+    expect(cancel.closest('div')).toContainElement(canvas.getByRole('button', { name: 'Add device' }))
+    await userEvent.click(cancel)
+    expect(await canvas.findByText('Your devices')).toBeVisible()
   },
 }

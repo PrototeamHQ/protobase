@@ -44,7 +44,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * says, or shows its `Answered` part in place of the inputs, reading the answer as `@data.<answer>`, with a link to each
  * record made.
  */
-export const FormBlock = ({ node, children, className }: BlockProps) => {
+export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending, failure } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
@@ -216,10 +216,12 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}
             {children.filter((_, index) => index !== answeredAt)}
             {failure === 'line' && <FormErrorLines />}
-            <div>
+            {/* Its button, and what sits beside it, such as a link back */}
+            <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
                 {countedText(submit, eachCount(form.values)) ?? ''}
               </Button>
+              {slots.beside}
             </div>
           </form>
         )
