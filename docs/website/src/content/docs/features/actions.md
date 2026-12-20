@@ -38,3 +38,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Named actions](/reference/layouts/#named-actions): An action is declared once in a view and used as a button on lists, record pages and composed pages.
 - [Link actions as links](/reference/layouts/#named-actions): A link action is a real link wherever it shows, on the record page, in a row menu and as an `<Action>` block, so the browser can preview it, copy it or open it in a new tab.
 - [Links to a resource the record names](/reference/layouts/#links-to-a-resource-the-record-names): A link action goes to the list or a record of the resource a field of the record names, and shows once the app serves it.
+- [Inputs without a label](/reference/dialogs/#inputs): A dialog's or a page form's input can show no label, and no lone required mark, where its own content names it, such as a checklist whose boxes say what each covers.

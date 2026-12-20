@@ -31,3 +31,11 @@ describe('the check of a date input', () => {
     expect(check({ label: 'Due on', required: true, type: 'date' }, '')).toEqual(['required'])
   })
 })
+
+describe('the check of an input that shows no label', () => {
+  it('says it is required in words that name no label', () => {
+    const [error] = validationErrors(new Map([['field', { label: '', required: true }]]), { field: [] })
+    expect(error?.code).toBe('required')
+    expect(error?.message).toBe('Required')
+  })
+})

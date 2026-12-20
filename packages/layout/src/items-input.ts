@@ -26,7 +26,7 @@ export type FunctionItems = { function: string; query?: Record<string, string | 
  */
 export type ItemsInputProps = {
   name: string
-  label: Shown
+  label: Shown | false
   help?: Shown
   required?: boolean
   /** A list, one slot holding one, such as `"{{@data.file.vms}}"`, or the pages an API function answers. */

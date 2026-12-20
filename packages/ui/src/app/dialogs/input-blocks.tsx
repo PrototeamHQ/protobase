@@ -35,9 +35,9 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const scope = useValueScope()
   const texts = useAppTexts()
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder)
-  const input = useFormInput(props.name, { label: props.label as string, required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'multiline' && { type: props.type }), ...rules(scope), fallback })
+  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'multiline' && { type: props.type }), ...rules(scope), fallback })
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
-  const field = { name: props.name, label: filledText(scope, props.label) ?? String(props.label ?? ''), required: props.required === true, help: filledText(scope, props.help), error }
+  const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help: filledText(scope, props.help), error, ...(props.label === false && { labelHidden: true }) }
   return { props, scope, input, field }
 }
 

@@ -61,7 +61,7 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   const scope = useValueScope()
   const texts = useAppTexts()
   const form = useFlowForm()
-  const input = useFormInput(props.name, { label: props.label as string, required: props.required === true, fallback: undefined })
+  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, fallback: undefined })
   const { items, total, more, loading, error } = useItems(node, scope)
   // Which items are ticked, by their place, and which cannot be
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set())
@@ -86,7 +86,7 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
   const shown = (value: unknown) => (typeof value === 'string' ? value : undefined)
   return (
     <div className={className ?? 'flex flex-col gap-4'}>
-      <Field name={props.name} label={shown(props.label) ?? props.name} required={props.required === true} help={shown(props.help)} error={fieldError}>
+      <Field name={props.name} label={shown(props.label) ?? ''} labelHidden={props.label === false} required={props.required === true} help={shown(props.help)} error={fieldError}>
         <div className="flex flex-col divide-y divide-border rounded-lg border">
           {items.map((item, index) => (
             <ItemRow

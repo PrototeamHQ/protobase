@@ -20,7 +20,14 @@ export type FormChoice = { id: string | number; name: string; description?: stri
  * `required`, refused empty before the flow goes on; and `defaultValue`, its form value until it is changed, which may
  * hold `{{…}}` slots. An input a `Show` hides keeps its value.
  */
-type InputBase = { name: string; label: Shown; help?: Shown; required?: boolean; defaultValue?: string | number }
+type InputBase = {
+  name: string
+  /** `false` shows none, nor a lone required mark, for an input whose own content names it, such as a checklist's boxes. */
+  label: Shown | false
+  help?: Shown
+  required?: boolean
+  defaultValue?: string | number
+}
 
 /**
  * A line of text; `type` `multiline` takes several lines, which its value keeps, `email` one email address, `number` a number, `date` a date as `YYYY-MM-DD`, and

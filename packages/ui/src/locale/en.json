@@ -889,6 +889,7 @@
   },
   "app/dialogs": {
     "inputRequired": "{label} is required",
+    "inputRequiredUnnamed": "Required",
     "inputEmail": "Enter one email address, such as name@example.com",
     "inputNumber": "Enter a number",
     "inputDate": "Enter a date as YYYY-MM-DD",
