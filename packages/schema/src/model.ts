@@ -1702,6 +1702,12 @@ export type FlowStep =
       name?: string
       /** Runs only while this condition holds on the record and what came before, else it is skipped and its answer is none. */
       when?: string
+      /**
+       * How the flow ends when this call fails, such as one after the call that made the record: in a notice of
+       * `text`, its slots filled as the call's body is, over what the server said, with a link `link` to `to`, such as
+       * `{{@form.name}} is created, but its repository was not connected` and Open its page; any dialog closes.
+       */
+      failed?: { text: string; link?: string; to?: AppAddress }
     }
   | {
       /**
