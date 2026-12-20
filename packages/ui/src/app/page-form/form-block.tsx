@@ -19,6 +19,9 @@ import { withoutSecrets } from '../dialogs/flow-form'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useRefreshResource } from '../pages/use-layout-data'
+import { ErrorBanner } from '../error-banner'
+import { text as createText } from '../create/messages'
+import { KeptFilesProvider, useKeptFileStore, type KeptFile } from './kept-files'
 
 // The form whose answer an `Answered` inside it shows
 const AnsweringForm = createContext<LayoutNode | undefined>(undefined)
@@ -30,6 +33,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** What a sent form shows: the records it made, when it made some. */
 type Sent = { made: ReadonlyArray<Record<string, unknown>> }
+
+/** What the form's call answered, and the records it made. */
+type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
 
 /**
  * A page's form (`<Form>`): a dialog's inputs where it sits, and its submit button. It sends its body, filled from the
@@ -65,6 +71,9 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
   const eachCount = (values: Readonly<Record<string, unknown>>) => (each === undefined ? 1 : Array.isArray(values[String(each)]) ? (values[String(each)] as unknown[]).length : 0)
   // The part it shows once sent sits directly in it, as its check makes sure
   const answeredAt = node.children.findIndex((child) => isLayoutNode(child) && !child.custom && child.type === 'Answered')
+  // The files its `FileInput`s keep, posted once its call answered; a failed one holds what the call answered
+  const kept = useKeptFileStore()
+  const [unsent, setUnsent] = useState<{ done: Done; files: readonly KeptFile[]; error: unknown }>()
 
   const send = async (form: FlowFormHandle) => {
     const scope = (formValues: Record<string, unknown>, data: Record<string, unknown>) => ({ ...valueScopeOf(stack), params, form: formValues, data })
@@ -100,13 +109,41 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
     return made
   }
 
+  // Each kept file to where its `send` says, its slots reading what the call answered as `@data.<answer>`, one after
+  // another; on a failure, the files not yet sent, which the form holds while it no longer draws their inputs
+  const sendFiles = async (form: FlowFormHandle, done: Done, files: readonly KeptFile[]) => {
+    const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path)
+    for (const [at, { file, send: to }] of files.entries()) {
+      if (!file || !to) continue
+      const where = flowBody({ path: to.path ?? '', query: to.query ?? {} }, lookup) as { path: string; query: Record<string, unknown> }
+      const failed = await client
+        .invoke<unknown>(to.function, { method: 'POST', raw: file, ...(where.path !== '' && { path: where.path }), query: Object.fromEntries(Object.entries(where.query).map(([key, value]) => [key, String(value ?? '')])) })
+        .then(
+          () => undefined,
+          (error: unknown) => ({ error }),
+        )
+      if (failed) return { files: files.slice(at), error: failed.error }
+    }
+    return undefined
+  }
+
   return (
     <AnsweringForm.Provider value={node}>
+    <KeptFilesProvider value={kept.value}>
     <FlowFormProvider tree={node} {...(given && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
       {(form) => {
+        // The kept files go after the call, and a failure keeps what it answered, so sending them again calls nothing twice
+        const afterCall = async (done: Done, files: readonly KeptFile[]) => {
+          setRunning(true)
+          const failed = await sendFiles(form, done, files)
+          setRunning(false)
+          if (failed) return setUnsent({ done, ...failed })
+          setUnsent(undefined)
+          finish(done)
+        }
         const onSubmit = async () => {
           setPressed(true)
-          if (form.busy || !form.check() || problems > 0) return
+          if (form.busy || !form.check() || problems > 0 || kept.missing) return
           setRunning(true)
           const done = await send(form).then(
             (outcome) => outcome,
@@ -117,10 +154,25 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
           )
           setRunning(false)
           if (!done) return
+          await afterCall(done, [...kept.files.values()])
+        }
+        const finish = (done: Done) => {
           if (openMade === true && target) return goTo({ go: done.made.length === 1 ? { kind: 'record', resource: target.name, key: recordKey(target, done.made[0]!) } : { kind: 'list', resource: target.name } }, () => undefined)
           if (go !== undefined) return goTo({ go: go as string | AppAddress, ...(newTab === true && { newTab: true }) }, (path) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path))
           form.answer(name, done.answer)
           setSent({ made: done.made })
+        }
+        if (unsent) {
+          return (
+            <div className={className ?? 'flex flex-col gap-4'}>
+              <ErrorBanner title={createText('fileNotSent')} error={unsent.error} />
+              <div>
+                <Button variant="primary" loading={running} onClick={() => void afterCall(unsent.done, unsent.files)}>
+                  {createText('sendFileAgain')}
+                </Button>
+              </div>
+            </div>
+          )
         }
         if (sent) {
           return (
@@ -146,7 +198,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} />}
             {children.filter((_, index) => index !== answeredAt)}
             <div>
-              <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy || problems > 0 || (waitsForAnswers === true && !form.complete)}>
+              <Button variant="primary" type="submit" loading={running} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
                 {countedText(submit, eachCount(form.values)) ?? ''}
               </Button>
             </div>
@@ -154,6 +206,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
         )
       }}
     </FlowFormProvider>
+    </KeptFilesProvider>
     </AnsweringForm.Provider>
   )
 }
