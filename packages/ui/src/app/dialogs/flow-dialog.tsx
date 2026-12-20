@@ -91,6 +91,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const last = index === parts.length - 1
   // A last dialog whose button would run nothing only shows something, such as steps to follow: it has Close alone
   const shows = last && part.calls.length === 0 && !go
+  // A dialog that waits for its answers holds its buttons until every input it shows is answered
+  const waits = (model.tree as LayoutNode).props.waitsForAnswers === true
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -139,7 +141,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
         }
         const busy = running || pressing !== undefined
         const buttons = part.buttons.map((button, at) => (
-          <Button key={at} loading={pressing === at} disabled={form.blocked || form.busy || busy || stepUp !== undefined} onClick={() => void press(at)}>
+          <Button key={at} loading={pressing === at} disabled={form.blocked || form.busy || busy || stepUp !== undefined || (waits && !form.complete)} onClick={() => void press(at)}>
             {button.label}
           </Button>
         ))
@@ -159,7 +161,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
               <>
                 <Button onClick={onCancel}>{text('cancel')}</Button>
                 {buttons}
-                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined}>
+                <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={form.blocked || form.busy || busy || mailbox.blocked || stepUp !== undefined || (waits && !form.complete)}>
                   {label}
                 </Button>
               </>
