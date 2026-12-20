@@ -43,3 +43,42 @@ export const askedTogether = (tree: LayoutNode, ask: (node: LayoutNode) => strin
   })
   return [...twice]
 }
+
+/** When one place of a field shows: while each condition of `must` holds and none of `mustNot`. */
+export type FieldPlace = { must: string[]; mustNot: string[] }
+
+/**
+ * Each place a field is asked, by the field, with the conditions it shows under: a `Show`'s `when` for its children and
+ * not for its `fallback`; a `Match`'s `when`, and none before it in its `Switch`; none of them for the `Switch`'s
+ * `fallback`. A place under no condition always shows.
+ */
+export const fieldPlaces = (tree: LayoutNode, ask: (node: LayoutNode) => string | undefined): Map<string, FieldPlace[]> => {
+  const found = new Map<string, FieldPlace[]>()
+  const visit = (node: LayoutNode, place: FieldPlace) => {
+    const name = node.custom ? undefined : ask(node)
+    if (name !== undefined) found.set(name, [...(found.get(name) ?? []), place])
+    const and = (must: string[], mustNot: string[] = []): FieldPlace => ({ must: [...place.must, ...must], mustNot: [...place.mustNot, ...mustNot] })
+    const show = !node.custom && node.type === 'Show' ? String(node.props.when) : undefined
+    const matches = !node.custom && node.type === 'Switch' ? node.children.filter((child): child is LayoutNode => isLayoutNode(child) && !child.custom && child.type === 'Match').map((match) => String(match.props.when)) : undefined
+    let at = 0
+    for (const child of node.children) {
+      if (!isLayoutNode(child)) continue
+      if (show !== undefined) visit(child, and([show]))
+      else if (matches && !child.custom && child.type === 'Match') {
+        visit(child, and([matches[at]!], matches.slice(0, at)))
+        at += 1
+      } else visit(child, place)
+    }
+    for (const [prop, value] of Object.entries(node.props)) {
+      const fallback = prop === 'fallback' ? (show !== undefined ? and([], [show]) : matches ? and([], matches) : place) : place
+      for (const element of elements(value)) visit(element, fallback)
+    }
+    for (const child of node.fallback ?? []) if (isLayoutNode(child)) visit(child, place)
+  }
+  visit(tree, { must: [], mustNot: [] })
+  return found
+}
+
+/** Whether a field shows in none of its places, by whether each condition holds; a condition still reading hides nothing. */
+export const hiddenEverywhere = (places: readonly FieldPlace[], holds: (when: string) => boolean | undefined) =>
+  places.every((place) => place.must.some((when) => holds(when) === false) || place.mustNot.some((when) => holds(when) === true))

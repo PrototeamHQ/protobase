@@ -74,3 +74,15 @@ export const initialDraft = (model: ResourceModel, fields: readonly string[], gi
   )
 
 export const hasDatabaseDefault = (field: FieldModel) => Boolean(field.default && 'db' in field.default)
+
+/** The body with each field of `emptied` sent empty: `false` for a boolean, `null` where it may be, else left out for its default. */
+export const emptiedBody = (model: ResourceModel, body: Record<string, unknown>, emptied: ReadonlySet<string>) =>
+  Object.fromEntries([
+    ...Object.entries(body).filter(([name]) => !emptied.has(name)),
+    ...[...emptied].flatMap((name): Array<[string, unknown]> => {
+      const field = model.fields[name]
+      if (!field) return []
+      if (field.type === 'boolean') return [[name, false]]
+      return field.nullable ? [[name, null]] : []
+    }),
+  ])

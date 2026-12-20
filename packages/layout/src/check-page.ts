@@ -237,7 +237,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     // A create page's are checked against the resource it creates; a record page's show and edit the page's own record
     case 'FieldInput': {
       if (scope.root === undefined) break
-      if (node.props.required !== undefined) problems.push("required: a record page's FieldInput keeps the field's own rules; required sits on a create page's")
+      for (const prop of ['required', 'clears', 'disabled']) if (node.props[prop] !== undefined) problems.push(`${prop}: a record page's FieldInput keeps the field's own rules; ${prop} sits on a create page's`)
       path(String(node.props.source))
       const control = fieldControlProblem(node.props.control, models[scope.root]?.fields[String(node.props.source)]?.type)
       if (control) problems.push(control)
