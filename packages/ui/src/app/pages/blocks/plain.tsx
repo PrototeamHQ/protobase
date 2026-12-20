@@ -15,6 +15,6 @@ export const ColumnBlock = ({ children, className }: BlockProps) => <div classNa
 
 /** Text and links in it, as a paragraph, a piece of a line or a heading. */
 export const TextBlock = ({ node, children, className }: BlockProps) => {
-  const { as: Tag = 'p' } = propsOf<TextProps>(node)
-  return <Tag className={className}>{children}</Tag>
+  const { as: Tag = 'p', title } = propsOf<TextProps>(node)
+  return <Tag className={className} title={title}>{children}</Tag>
 }

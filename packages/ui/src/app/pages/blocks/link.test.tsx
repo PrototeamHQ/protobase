@@ -30,6 +30,19 @@ describe('LinkBlock', () => {
     expect(html(link)).toBe(`<a href="mailto:a@example.com" ${look}>Mail <span class="font-semibold">Sam</span></a>`)
   })
 
+  it('takes a tooltip, as a Text does, filled from the page parameters', () => {
+    expect(html(node('Link', { href: 'mailto:a@example.com', title: 'Writes to Sam' }, ['Mail']))).toBe(`<a href="mailto:a@example.com" class="font-medium text-primary-text hover:underline" title="Writes to Sam">Mail</a>`)
+    const tree = SelectInput({ source: 'window', choices: [{ id: '7d', name: 'Last 7 days' }, { id: '30d', name: 'Last 30 days' }] })
+    const markup = renderToStaticMarkup(
+      <Router initialUrl="/claims?window=30d">
+        <PageParamsProvider page="claims" tree={tree} given={{ window: '30d' }}>
+          <RenderNode node={node('Text', { title: 'The last {{@params.window}}' }, ['Claims'])} />
+        </PageParamsProvider>
+      </Router>,
+    )
+    expect(markup).toBe('<p title="The last 30d">Claims</p>')
+  })
+
   it('runs inline in the one paragraph of a Text', () => {
     expect(html(node('Text', {}, ['Write to ', node('Link', { href: 'mailto:a@example.com' }, ['Sam'])]))).toBe(`<p>Write to <a href="mailto:a@example.com" ${look}>Sam</a></p>`)
   })

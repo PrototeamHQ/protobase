@@ -104,6 +104,7 @@ A link in text: `to` an address in the app, or an `href` that leaves it (`https:
 | `to` | An [address](/reference/layouts/#addresses). `{{path}}` in it is the value of that [path](/reference/layouts/#paths-and-scopes) through the records around the link, and `{{@params.window}}` a [page parameter](/reference/layouts/#page-parameters), so `{ kind: 'page', page: 'payouts', params: { window: '{{@params.window}}' } }` carries the choice to another page. |
 | `href` | A link that leaves the app. A path in the app is refused when the config loads: give it as `to`. |
 | `variant` | `primary`, `secondary`, `danger` or `ghost`: drawn as a button of that variant, still a link. `className` adds to it, such as `w-full`. |
+| `title` | A tooltip, shown as the pointer rests on the link, such as what a plan costs beside an Upgrade link. `{{path}}` in it is filled as in `to`. |
 
 One of the two is required. A link to a resource or field the user cannot see is left out of their page.
 
@@ -116,7 +117,7 @@ Plain elements for a page too custom for the blocks, drawn by their [Tailwind cl
 | `Box` | An element of its own, such as a panel or a banner. No look of its own. |
 | `Row` | Its children side by side: `flex`. |
 | `Column` | Its children one under another: `flex flex-col`. |
-| `Text` | Text, `Link`s, `Trans`es, inline `Text`s and [field components](#field-components) in it, nothing else, run as one line. `as` makes it `p` (the default), `span`, `strong`, `em`, or a heading `h1` to `h4`; `span`, `strong` and `em` run inline. |
+| `Text` | Text, `Link`s, `Trans`es, inline `Text`s and [field components](#field-components) in it, nothing else, run as one line. `as` makes it `p` (the default), `span`, `strong`, `em`, or a heading `h1` to `h4`; `span`, `strong` and `em` run inline. `title` is a tooltip, shown as the pointer rests on it, with `{{path}}`s filled as in its text. |
 
 ```tsx
 <Row className="items-center gap-3">
@@ -124,6 +125,8 @@ Plain elements for a page too custom for the blocks, drawn by their [Tailwind cl
   <Text as="span" className="font-medium">All systems running</Text>
 </Row>
 ```
+
+A tooltip (`title` on a `Text` or a `Link`) is the browser's own, which a screen reader reads too. A touch screen has no pointer to rest, so on a phone it does not show: what a phone reader needs goes in the text itself. The [text form](/reference/layouts/#text-form) is the text without it.
 
 ### Trans
 
