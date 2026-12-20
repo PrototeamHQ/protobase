@@ -320,6 +320,9 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Match':
       condition(String(node.props.when))
       break
+    case 'Box':
+      if (typeof node.props.current === 'string') condition(node.props.current, 'current: ')
+      break
     case 'Refresh':
       if (node.props.when !== undefined) condition(String(node.props.when))
       if (node.props.until !== undefined) condition(String(node.props.until), 'until: ')

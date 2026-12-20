@@ -80,3 +80,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Rows as a table](/reference/blocks/#datatable-and-datacolumn): A function's rows, or any list on a page, can be drawn as a real table, with each row's own actions.
 - [Blocks that read the app's state](/reference/state/): A block's conditions and texts read a form's state, an action's runs and a read's progress by name, such as a button held until its form is filled, and each block draws again only when a value it names changes.
 - [Reads that show nothing first](/reference/dialogs/#function-reads): A function read can draw nothing while it first reads, and other blocks wait on it with `NOT @read.<name>.loading`.
+- [Boxes marked current, read as one line](/reference/blocks/#box-row-column-and-text): A tile can be marked as the current one, and a drawing of several texts read out as one sentence.

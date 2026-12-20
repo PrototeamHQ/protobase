@@ -1,11 +1,31 @@
-import type { TextProps } from '@protobase/layout'
+import type { ReactNode } from 'react'
+import type { BoxProps, TextProps } from '@protobase/layout'
+import { useHolds } from '../../state/state-reads'
 import { cn } from '../../../lib/cn'
 import { propsOf, type BlockProps } from './block-props'
 
 // The plain elements look like nothing of their own: their classes say how they look.
 
-/** An element of its own, such as a panel or a banner. */
-export const BoxBlock = ({ children, className }: BlockProps) => <div className={className}>{children}</div>
+/**
+ * An element of its own, such as a panel or a banner: marked current while its `current` holds, and read out as its
+ * `label` alone, one line, where it has one.
+ */
+export const BoxBlock = ({ node, children, className }: BlockProps) => {
+  const { current, label } = propsOf<BoxProps>(node)
+  const read = label === undefined ? {} : { role: 'img', 'aria-label': label }
+  // Only one that may be current reads its condition, so a plain box draws anywhere, such as in a mail
+  if (current === undefined) return <div className={className} {...read}>{children}</div>
+  return <CurrentBox when={current} className={className} read={read}>{children}</CurrentBox>
+}
+
+const CurrentBox = ({ when, className, read, children }: { when: string; className: string | undefined; read: Record<string, string>; children: ReactNode }) => {
+  const marked = useHolds(when)
+  return (
+    <div className={className} {...(marked && { 'aria-current': 'true' as const })} {...read}>
+      {children}
+    </div>
+  )
+}
 
 /** Its children side by side. */
 export const RowBlock = ({ children, className }: BlockProps) => <div className={cn('flex', className)}>{children}</div>
