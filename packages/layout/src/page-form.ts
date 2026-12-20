@@ -40,6 +40,8 @@ export type FormProps = {
    * a later one is refused: the form then shows the refusal under `errorTitle` with a link to each record made.
    */
   oneByOne?: boolean
+  /** `line`: a refusal that names no input shows as a red line right above its button, the server's words alone, in place of a box at its top. */
+  failure?: 'line'
   /** Its button's words while it sends, such as "Adding…", in place of its submit text, with the spinner. */
   sending?: Shown
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */

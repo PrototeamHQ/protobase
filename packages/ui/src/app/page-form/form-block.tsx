@@ -7,7 +7,7 @@ import { useClient } from '../../data/api-provider'
 import { useAdminMeta } from '../meta-gate'
 import { MadeLinks } from '../create/made-links'
 import { recordKey } from '../../live/model-helpers'
-import { FormErrors } from '../dialogs/errors-block'
+import { FormErrorLines, FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { useFlowGo } from '../dialogs/flow-go'
@@ -45,7 +45,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again, sending, failure } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -212,9 +212,10 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
           >
             {typeof validate === 'string' && <FormChecks function={validate} values={withoutSecrets(form.values, secrets)} pressed={pressed} show={(errors) => form.readFailed('validate', errors)} onProblems={setProblems} />}
             {keeps && <KeepAnswers tree={node} values={form.values} given={route.given} replace={route.replace} />}
-            <DefaultErrors />
+            {failure !== 'line' && <DefaultErrors />}
             {target && partly.length > 0 && <MadeLinks model={target} view={views[target.name]} records={partly} {...(madeWith !== undefined && { related: madeWith })} />}
             {children.filter((_, index) => index !== answeredAt)}
+            {failure === 'line' && <FormErrorLines />}
             <div>
               <Button variant="primary" type="submit" loading={running} {...(typeof sending === 'string' && { busyLabel: sending })} disabled={form.blocked || form.busy || problems > 0 || kept.missing || (waitsForAnswers === true && !form.complete)}>
                 {countedText(submit, eachCount(form.values)) ?? ''}
