@@ -24,7 +24,7 @@ export type DateTextInput = {
   locale?: string
   /** Now, in milliseconds, which `format="relative"` counts from. */
   now: number
-  /** How long ago a moment was, in seconds (negative for one to come), as the client words it; `short` in its short words, such as "5 min. ago". */
+  /** How long ago a moment was, in seconds (negative for one to come), as the client words it; `short` in its narrow words, such as "12 min ago". */
   relative: (seconds: number, style?: 'short') => string
 }
 

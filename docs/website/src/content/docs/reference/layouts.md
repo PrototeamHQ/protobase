@@ -278,7 +278,7 @@ An `Intl` option may read the records around the field by a [path](#paths-and-sc
 
 Where Protobase differs from react-admin:
 
-- `DateField format="relative"`, which react-admin does not have, shows how long ago or ahead the moment is, such as "3 hours ago", as the lists show relative times, and `format="relative-short"` in the language's short words, such as "5 min. ago", for a narrow line. Neither takes `showDate`, `showTime`, `locales` or `options`.
+- `DateField format="relative"`, which react-admin does not have, shows how long ago or ahead the moment is, such as "3 hours ago", as the lists show relative times, and `format="relative-short"` in narrow words, the same in every browser, "just now", "12 min ago", "3 h ago", "yesterday", "2 days ago", or "in 12 min" for a time to come, for a narrow line. Neither takes `showDate`, `showTime`, `locales` or `options`.
 - `DateRangeField`, which react-admin does not have, shows a period of one day as that day, and one with a single date as that date. With `sameYear`, the first date of a period within one year is written in those options instead of `options`, in the time zone and calendar of `options` unless it names its own, as in "October 26 – October 30, 2026".
 - `TextField format="country"` writes a country code (ISO 3166) as its name, such as `IE` as "Ireland", and `format="currencySign"` a currency code (ISO 4217) as its sign, such as `GBP` as "£". A code that stands for none is written as it is.
 - A `DateField` with `showDate` and `showTime` both false, which react-admin refuses as it draws, fails the build.
