@@ -448,7 +448,12 @@ export type RelationChoicesModel = {
    * A choice offered first that leaves the field empty, with what it means in a line under it, such as `{ label: 'No
    * network', detail: 'The VM has no NIC.' }`: picked, the field is sent empty, where a default would fill it otherwise.
    */
-  none?: { label: string; detail?: string }
+  none?: {
+    /** The choice's name, such as "No network". */
+    label: string
+    /** The line under it that says what choosing it means. */
+    detail?: string
+  }
 }
 
 /**
@@ -459,10 +464,15 @@ export type RelationChoicesModel = {
  * saved, their slots reading the record as saved, the dialog's fields included. No rule holding is a plain change.
  */
 export type FieldChangeRule = {
+  /** The title of the dialog that asks, and the rule's name in the problems startup reports. */
   label: string
+  /** The condition on the record with the field's new value under which the rule applies; every change without it. */
   when?: string
+  /** The question the dialog asks before the change is saved, such as "Ask for changes?". */
   confirm?: string
+  /** Fields of the record the dialog asks for, saved with the new value, such as a note on why. */
   fields?: string[]
+  /** Calls and a go step that run once the change is saved, their slots reading the record as saved. */
   then?: FlowStep[]
   /**
    * The resource of the record page whose own record `when` reads as `@root.<field>`, such as the go a file belongs to
@@ -1714,7 +1724,14 @@ export type FlowStep =
        * `text`, its slots filled as the call's body is, over what the server said, with a link `link` to `to`, such as
        * `{{@form.name}} is created, but its repository was not connected` and Open its page; any dialog closes.
        */
-      failed?: { text: string; link?: string; to?: AppAddress }
+      failed?: {
+        /** The words the flow ends in, its slots filled as the call's body is, over what the server said. */
+        text: string
+        /** The text of the link under them, given with `to`. */
+        link?: string
+        /** Where the link leads in the app, such as the record the flow made. */
+        to?: AppAddress
+      }
     }
   | {
       /**
