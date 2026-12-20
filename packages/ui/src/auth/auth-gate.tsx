@@ -20,6 +20,7 @@ import { SignUpPage } from './sign-up-page'
 import { readStaffLink, withoutStaffLink, type StaffLink } from './staff-link'
 import { StaffSignInPage } from './staff-sign-in-page'
 import { TwoFactorPage } from './two-factor-page'
+import { SignInReturnScope, useSignInReturn } from './sign-in-return'
 import { useSignInAddress } from './use-sign-in-address'
 import { readInvitationLink, withoutInvitationLink } from '../organizations/invitation-link'
 import { InvitationPage } from '../organizations/invitation-page'
@@ -63,6 +64,17 @@ const Redirect = ({ to }: { to: string }) => {
   return null
 }
 
+/** As `Redirect`, after signing in: it marks the page it comes back to, which the app loads in full when no route of its holds it. */
+const SignedInReturn = ({ to }: { to: string }) => {
+  const { navigate } = useRouter()
+  const mark = useSignInReturn()?.mark
+  useEffect(() => {
+    mark?.(to)
+    navigate(to, { replace: true })
+  }, [mark, navigate, to])
+  return null
+}
+
 /**
  * Shows the app when the user is signed in (or the server has no login), or to a visitor when the project lets them
  * browse, and the right page otherwise: the step of the sign-in route the address names, or the page an emailed reset
@@ -72,6 +84,14 @@ const Redirect = ({ to }: { to: string }) => {
  * out sees (see `BeforeSignIn`), while the gate keeps its state. A one-time code the address holds is redeemed first (see `RedeemCode`).
  */
 export const AuthGate = ({ workspace, children }: { workspace?: string; children: ReactNode }) => {
+  return (
+    <SignInReturnScope>
+      <GatedPage workspace={workspace}>{children}</GatedPage>
+    </SignInReturnScope>
+  )
+}
+
+const GatedPage = ({ workspace, children }: { workspace: string | undefined; children: ReactNode }) => {
   const page = useAuthPage(workspace, children)
   return (
     <RedeemCode>
@@ -155,7 +175,7 @@ const useAuthPage = (workspace: string | undefined, children: ReactNode): ReactN
       return <FirstRunPage firstAdminUrl={state.firstAdminUrl} onCheckAgain={recheck} />
   }
   // Signed in on the sign-in route: on to the page it was opened from.
-  if (state.kind === 'signed-in' && address) return <Redirect to={next ?? '/'} />
+  if (state.kind === 'signed-in' && address) return <SignedInReturn to={next ?? '/'} />
   if (page.kind === 'reset-password') {
     return (
       <ResetPasswordPage
