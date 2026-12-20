@@ -401,6 +401,11 @@ export type ActionProps = {
   failure?: 'below'
   /** Sends each failure of its button's run to the app's error tracking too, such as a call that should never fail. */
   report?: boolean
+  /**
+   * A line beside its button once its run succeeded, in place of the done toast, its `{{…}}` filled from the record
+   * around it, such as "Adding the sample data…" for work that goes on after the call; until it is pressed again.
+   */
+  ran?: string
 }
 /** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
 export type ActionInputWording = {
