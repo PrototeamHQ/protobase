@@ -127,7 +127,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const { submitDisabled, submit: words } = (model.tree as LayoutNode).props as Pick<DialogProps, 'submitDisabled' | 'submit'>
   const holdsWhen = submitDisabled === undefined ? {} : { disabledWhen: submitDisabled }
   // One that stays open once its calls ran shows what they answered, with Close alone
-  const stays = (model.tree as LayoutNode).props.stays === true
+  const stays = (model.tree as LayoutNode).props.stays as boolean | string | undefined
 
   const body = (
     <FlowFormProvider key={index} tree={model.tree as LayoutNode}>
@@ -156,7 +156,8 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
             ({ called, at }) => {
               if (!open.current) return
               form.report('sent')
-              if (at >= parts.length && stays) {
+              // A condition over what the calls answered keeps it open only while it holds
+              if (at >= parts.length && (stays === true || (typeof stays === 'string' && holdsOn(stays, lookupIn(called))))) {
                 // It stays open on what its calls answered, which its children read as @data.<name>, with Close alone
                 for (const [name, answer] of Object.entries(called.data)) form.answer(name, answer)
                 return setStayed(true)
