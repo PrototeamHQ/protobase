@@ -44,7 +44,11 @@ export type FormProps = {
    */
   oneByOne?: boolean
   /** `line`: a refusal that names no input shows as a red line right above its button, the server's words alone, in place of a box at its top. */
-  failure?: 'line'
+  /**
+   * `group`: in an `ActionGroup`, such as a part's Save beside its Remove and Deploy, a refusal that names no input
+   * shows in the group's one line, and a send holds the group's other buttons, as its `Action`s do.
+   */
+  failure?: 'line' | 'group'
   /** What sits beside its button, after it in its row, such as a `Link` back: Cancel to the Network page. */
   beside?: LayoutChildren
   /**
