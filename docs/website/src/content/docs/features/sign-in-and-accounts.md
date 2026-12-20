@@ -3,6 +3,7 @@ title: Sign-in and accounts
 description: Sign-in methods, users, roles, organizations and tokens.
 ---
 
+- [A sign-in notice of several lines, or in a bar](/reference/shell/): The sign-in page's notice can run over several lines with parts in bold, or sit in a bar across the top of the page with its button beside it.
 - [Built-in sign-in](/reference/auth/): Password sign-in, sessions and short-lived tokens, with no separate identity service.
 - [Sign-in page](/reference/client/#the-admin-app): The app signs people in at its own address, where the browser's Back returns to the step before, and signing in comes back to the page they were on.
 - [Back to a server page after signing in](/reference/client/#the-admin-app): Signing in comes back to a page the server serves outside the app, such as an identity provider's that sent the person to sign in, with a full page load.

@@ -15,6 +15,8 @@ export type AuthLayoutProps = {
   icon?: string
   /** What the page ends on, below the card and outside it, such as the "Runs on Protobase" note. */
   footer?: ReactNode
+  /** A bar across the top of the page, above its card, such as a demo's line with its button. */
+  bar?: ReactNode
   children: ReactNode
 }
 
@@ -23,10 +25,10 @@ export type AuthLayoutProps = {
  * the tab named for the app, as the setup status names it. On a page as short as a phone's above its keyboard the mark
  * and most of the margins go, so the card still shows whole above the keyboard.
  */
-export const AuthLayout = ({ title, description, size = 'sm', appName, icon, footer, children }: AuthLayoutProps) => {
+export const AuthLayout = ({ title, description, size = 'sm', appName, icon, footer, bar, children }: AuthLayoutProps) => {
   const identity = useOptionalAuth()?.identity
   useDocumentTitle(identity?.appName)
-  return (
+  const page = (
     <div className="flex min-h-full w-full flex-col items-center bg-background px-4 pb-[calc(2.5rem+var(--pb-safe-bottom))] pt-[calc(2.5rem+var(--pb-safe-top))] short:pb-[calc(1rem+var(--pb-safe-bottom))] short:pt-[calc(1rem+var(--pb-safe-top))]">
       <div className="flex w-full flex-1 items-center justify-center">
         <div className={cn('w-full', size === 'sm' ? 'max-w-sm' : 'max-w-lg')}>
@@ -39,6 +41,14 @@ export const AuthLayout = ({ title, description, size = 'sm', appName, icon, foo
         </div>
       </div>
       {footer}
+    </div>
+  )
+  // A bar across the top, such as a demo's line with its button, sits above the page rather than in its card
+  if (!bar) return page
+  return (
+    <div className="flex min-h-full w-full flex-col">
+      {bar}
+      {page}
     </div>
   )
 }
