@@ -11,9 +11,10 @@ type Shown = string | LayoutNode
 /**
  * Items an API function answers, page by page: `GET /api/functions/<function>` with `query`, its slots filled where the
  * input draws, again when a value in it changes, answering `{ items, total?, next_page_token? }`; the next page is read
- * with `page_token`, while the answer names one.
+ * with `page_token`, while the answer names one. With `body` instead, each page is read by `POST` with it, `page_token`
+ * among it, so what it holds, such as a session with another host, never sits in an address or a log of one.
  */
-export type FunctionItems = { function: string; query?: Record<string, string | number | boolean | null> }
+export type FunctionItems = { function: string; query?: Record<string, string | number | boolean | null>; body?: Record<string, unknown> }
 
 /**
  * Each item of `items` under its `heading`, with its `detail` under it, a box to tick it, `tick`, and while it is ticked
@@ -41,6 +42,8 @@ export type ItemsInputProps = {
   pick?: boolean
   /** The button that reads the next page, under "N of M" while there are more; "More" by default. */
   more?: Shown
+  /** What the line over it says of how many show, `{shown}` and `{total}` the numbers, such as `"{shown} of {total} VMs"`. */
+  countText?: string
   children?: LayoutChildren
 }
 

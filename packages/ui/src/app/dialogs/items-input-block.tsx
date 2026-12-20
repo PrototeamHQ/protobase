@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { functionItemsOf, scopeValue, type ItemsInputProps, type ValueScope } from '@protobase/layout'
-import { fillText, valueText, wholePlaceholder } from '@protobase/schema/internal'
+import { fillText, flowBody, valueText, wholePlaceholder } from '@protobase/schema/internal'
 import { useResourceClient } from '../../data/api-provider'
 import { Button } from '../../primitives/button'
 import { Segmented } from '../../primitives/segmented'
@@ -35,9 +35,16 @@ const useItems = (node: BlockProps['node'], scope: ValueScope) => {
   const client = useResourceClient(resource)
   const called = from?.function ?? ''
   const query = useMemo(() => queryText(Object.fromEntries(Object.entries(from?.query ?? {}).map(([name, value]) => [name, filledValue(scope, value, wholePlaceholder)]))), [JSON.stringify(from?.query ?? {}), scope])
+  // A body is posted, a page token among it, so nothing it holds goes into an address
+  const sent = useMemo(() => (from?.body === undefined ? undefined : flowBody(from.body, (path) => scopeValue(scope, path))), [JSON.stringify(from?.body ?? null), scope])
   const read = useInfiniteQuery({
-    queryKey: [...functionReadKey(resource, called, query), 'items'],
-    queryFn: async ({ pageParam }) => pageOf(await client.invoke<unknown>(called, { query: { ...query, ...(pageParam !== undefined && { page_token: pageParam }) } })),
+    queryKey: [...functionReadKey(resource, called, query), 'items', sent ?? null],
+    queryFn: async ({ pageParam }) =>
+      pageOf(
+        sent === undefined
+          ? await client.invoke<unknown>(called, { query: { ...query, ...(pageParam !== undefined && { page_token: pageParam }) } })
+          : await client.invoke<unknown>(called, { method: 'POST', body: { ...sent, ...(pageParam !== undefined && { page_token: pageParam }) } }),
+      ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
     enabled: from !== undefined,
@@ -104,7 +111,7 @@ export const ItemsInputBlock = ({ node, children, className }: BlockProps) => {
         </div>
       </Field>
       {(more !== undefined || error) && (
-        <Field name={`${props.name}-more`} label={total === undefined ? text('itemsShown', { count: items.length }) : text('itemsOf', { count: items.length, total })} error={error ? failureErrors(error).map((entry) => errorText(entry, texts)).join(' ') : undefined}>
+        <Field name={`${props.name}-more`} label={total !== undefined && props.countText !== undefined ? props.countText.replaceAll('{shown}', String(items.length)).replaceAll('{total}', String(total)) : total === undefined ? text('itemsShown', { count: items.length }) : text('itemsOf', { count: items.length, total })} error={error ? failureErrors(error).map((entry) => errorText(entry, texts)).join(' ') : undefined}>
           <div>
             <Button type="button" variant="secondary" className="max-sm:min-h-11" loading={loading} onClick={more}>
               {shown(props.more) ?? text('moreChoices')}

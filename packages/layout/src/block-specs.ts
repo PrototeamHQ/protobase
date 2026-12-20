@@ -270,7 +270,7 @@ const specs: Record<string, BlockSpec> = {
   Errors: { children: false, props: {} },
   ItemsInput: {
     children: true,
-    props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), items: required('items'), heading: optional('text'), detail: optional('text'), tick: optional('shown'), blocked: optional('text'), blockedText: optional('text'), ticked: optional('boolean'), pick: optional('boolean'), more: optional('shown') },
+    props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), items: required('items'), heading: optional('text'), detail: optional('text'), tick: optional('shown'), blocked: optional('text'), blockedText: optional('text'), ticked: optional('boolean'), pick: optional('boolean'), more: optional('shown'), countText: optional('text') },
   },
   RecordInput: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), resource: required('text'), multiple: optional('boolean'), defaultValue: optional('recordDefault') } },
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
@@ -390,7 +390,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   initialFocus: oneOf(['cancel']),
   rules: [(value) => typeof value === 'boolean' || typeof value === 'string', "true, false, or a condition over each line's record, such as \"kind != 'waiting'\""],
   inputLabel: [(value) => value === false || typeof value === 'string' || isTrans(value), 'text, a <Trans i18nKey="..." />, or false for none shown'],
-  items: [(value) => (typeof value === 'string' && wholePlaceholder(value) !== undefined) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.query === undefined || isObject(value.query)) && Object.keys(value).every((key) => key === 'function' || key === 'query')), "one slot holding a list, such as '{{@data.file.vms}}', or { function, query? }"],
+  items: [(value) => (typeof value === 'string' && wholePlaceholder(value) !== undefined) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.query === undefined || isObject(value.query)) && (value.body === undefined || isObject(value.body)) && (value.query === undefined || value.body === undefined) && Object.keys(value).every((key) => key === 'function' || key === 'query' || key === 'body')), "one slot holding a list, such as '{{@data.file.vms}}', or { function, query? } or { function, body? }, not both"],
   recordDefault: [(value) => typeof value === 'string' || (Array.isArray(value) && value.every((item) => typeof item === 'string' || typeof item === 'number')), "a record's key, a list of keys, or one slot holding them, such as '{{host_ids}}'"],
   countedShown: [(value) => typeof value === 'string' || isTrans(value) || isCountedText(value), "text, a <Trans i18nKey=\"...\" />, or a text for one and for any other count, such as { one: 'Import VM', other: 'Import # VMs' }"],
   requiredWhen: [(value) => typeof value === 'boolean' || typeof value === 'string', 'true, or a condition over the form, such as "@form.os_type = \'windows11\'"'],
