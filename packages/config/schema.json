@@ -1264,6 +1264,9 @@
               }
             ]
           }
+        },
+        "urlQueries": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

@@ -22,6 +22,7 @@ export { availabilities, heldStatus, maxStatusText, statusTextProblem } from '@p
 export type { RecordCall, RecordCallsHandlers } from './record-calls'
 export type { CallRing, RingsClient } from './rings'
 export { ApiError, PreconditionFailedError, isApiError, type ProblemDetails, type ProblemError } from './problem'
+export { FailedCall } from './failed-call'
 export { listWire, filterText, type FilterInput, type ListParams, type MapParams } from './query-string'
 export type { ClientOptions } from './transport'
 export { fileUrl } from './file-urls'
