@@ -27,7 +27,7 @@ const importVms = page(
       submit: { one: 'Import VM', other: 'Import # VMs' },
       create: 'vm_imports',
       each: 'vms',
-      waitsForAnswers: true,
+      submitDisabled: 'NOT @form.valid',
       body: { name: '{{@form.vms.name}}' },
       children: [
         Input({ name: 'address', label: 'Host', required: true, trim: true }),

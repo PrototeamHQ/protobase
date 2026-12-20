@@ -1,14 +1,23 @@
-import { scopeValue, type ValueScope } from '@protobase/layout'
+import { scopeValue, statePathsIn, type ValueScope } from '@protobase/layout'
+import { useMemo } from 'react'
+import { useStateValues } from '../state/use-state-values'
 import { fillText, valueText } from '@protobase/schema/internal'
 import { usePageParamValues } from '../pages/page-params'
 import { useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useFormScope } from './flow-form'
 
-/** The values a path reads where a block draws: the records around it, the page's parameters, and the dialog's `@form` and `@data`. */
-export const useValueScope = (): ValueScope => {
+/**
+ * The values a path reads where a block draws: the records around it, the page's parameters, and the dialog's `@form`
+ * and `@data`; with `reads`, what the block fills from, such as its props, the state its paths name too, `@form.valid`
+ * or `@action.merge.running`, so it draws again when one of those changes and for no other state.
+ */
+export const useValueScope = (reads?: unknown): ValueScope => {
   const stack = useScopeStack()
   const params = usePageParamValues()
-  return { ...valueScopeOf(stack), params, ...useFormScope() }
+  const paths = useMemo(() => (reads === undefined ? [] : statePathsIn(reads)), [reads])
+  const state = useStateValues(paths)
+  const form = useFormScope()
+  return useMemo(() => ({ ...valueScopeOf(stack), params, ...form, state }), [stack, params, form, state])
 }
 
 /**

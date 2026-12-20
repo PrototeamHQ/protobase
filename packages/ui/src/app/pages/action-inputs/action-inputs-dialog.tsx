@@ -1,4 +1,7 @@
 import { useId, useState, type ComponentType } from 'react'
+import { FormButton } from '../../state/form-button'
+import { StateStoresProvider } from '../../state/state-stores'
+import { useFormStateStore } from '../../state/form-state-store'
 import type { ActionInputModel, ActionModel, JsonValue } from '@protobase/schema'
 import { Button } from '../../../primitives/button'
 import { ResponsiveDialog } from '../../../primitives/responsive-dialog'
@@ -83,9 +86,22 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
   const [failure, setFailure] = useState<unknown>()
   const [running, setRunning] = useState(false)
   const formId = useId()
+  const [starting] = useState(draft)
   const { shown, values } = answeredValues(action.inputs, draft)
   const mailbox = useActionMailbox(action, failure)
   const boxes = Object.fromEntries(action.inputs.filter((input) => input.kind === 'checklist').map((input) => [input.name, checklistBoxes(input, records)]))
+
+  // What `@form.<state>` reads of its inputs, for its button's words and its submitDisabled
+  const unanswered = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+  const stores = useFormStateStore({
+    filled: action.inputs.every((input) => input.required !== true || !unanswered(values[input.name])),
+    valid: Object.keys(refusedAnswers(action.inputs, values, boxes)).length === 0,
+    dirty: JSON.stringify(draft) !== JSON.stringify(starting),
+    sending: running,
+    failed: failure !== undefined,
+    sent: false,
+    errors,
+  })
 
   const submit = async () => {
     const refused = refusedAnswers(action.inputs, values, boxes)
@@ -112,6 +128,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
   }
 
   return (
+    <StateStoresProvider stores={stores}>
     <ResponsiveDialog
       title={title}
       description={introOf(action, wording)}
@@ -120,9 +137,7 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
       actions={
         <>
           <Button onClick={onCancel} {...(wording?.initialFocus === 'cancel' && { 'data-autofocus': '' })}>{text('cancel')}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} disabled={mailbox.blocked || (wording?.waitsForAnswers === true && Object.keys(refusedAnswers(action.inputs, values, boxes)).length > 0)}>
-            {wording?.submit ?? label}
-          </Button>
+          <FormButton variant={danger ? 'danger' : 'primary'} type="submit" form={formId} loading={running} lines={wording?.submit} fallback={label} {...(wording?.submitDisabled !== undefined && { disabledWhen: wording.submitDisabled })} held={mailbox.blocked} />
         </>
       }
     >
@@ -146,5 +161,6 @@ export const ActionInputsDialog = ({ action, label, title = label, danger, recor
           ))}
       </form>
     </ResponsiveDialog>
+    </StateStoresProvider>
   )
 }

@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { useFormStateStore, type FormState } from '../state/form-state-store'
+import { StateStoresProvider } from '../state/state-stores'
 import { formInputTypes, secretInputNames, walkOwnForm, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
@@ -100,7 +102,14 @@ export type FlowFormHandle = {
   readFailed: (name: string, errors: FormError[]) => void
   /** The inputs that draw now, which a `Show` that hides one leaves out. */
   drawn: ReadonlySet<string>
+  /** Says how its send goes, which `@form.sending`, `@form.failed` and `@form.sent` read; a change of an answer clears what it said. */
+  report: (state: SendState) => void
 }
+
+/** How a form's last send went: `sending` while its calls run, then `failed` or `sent` until an answer changes. */
+export type SendState = 'idle' | 'sending' | 'failed' | 'sent'
+
+
 
 /** The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it opened, by input. */
 export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; errorTitle?: string; children: (handle: FlowFormHandle) => ReactNode }) => {
@@ -110,6 +119,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
   const [sources, setSources] = useState<ErrorSources>({ checks: [], reads: {}, call: [] })
   const [containers, setContainers] = useState(0)
   const [busyReads, setBusyReads] = useState<ReadonlySet<string>>(new Set())
+  const [send, setSend] = useState<SendState>('idle')
 
   const values = useMemo(() => Object.fromEntries([...inputs].map(([name, input]) => [name, Object.hasOwn(chosen, name) ? chosen[name] : input.fallback])), [inputs, chosen])
   const secrets = useMemo(() => new Set(secretInputNames(tree)), [tree])
@@ -124,6 +134,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
   // the answers of the calls it resets, with their problems
   const changed = useCallback(
     (name: string) => {
+      setSend((current) => (current === 'sending' ? current : 'idle'))
       const forgotten = resets.get(name) ?? []
       setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: [], reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => !forgotten.some((call) => read === `call:${call}`))) }))
       if (forgotten.length > 0) setData((current) => (forgotten.some((call) => current[call] !== undefined) ? { ...current, ...Object.fromEntries(forgotten.map((call) => [call, undefined])) } : current))
@@ -168,13 +179,27 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     })
   }, [])
 
+  // What `@form.<state>` reads: answered, valid, changed from where it started, and how its last send went
+  const refused = validationErrors(drawn, values)
+  const formState: FormState = {
+    filled: !refused.some((error) => error.code === 'required'),
+    valid: refused.length === 0 && !holdsButton(sources, new Set(drawn.keys())) && busyReads.size === 0,
+    dirty: [...inputs.keys()].some((name) => Object.hasOwn(chosen, name) && JSON.stringify(chosen[name] ?? null) !== JSON.stringify((given && Object.hasOwn(given, name) ? given[name] : inputs.get(name)?.fallback) ?? null)),
+    sending: send === 'sending',
+    failed: send === 'failed',
+    sent: send === 'sent',
+    errors: Object.fromEntries(Object.entries(errors.byInput).flatMap(([name, list]) => (list[0] ? [[name, list[0].message]] : []))),
+  }
+  // `@form.<state>` reads this store, so a block that reads one draws again when that one changes, not on every key
+  const stores = useFormStateStore(formState)
+
   const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, clear, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     data,
     blocked: holdsButton(sources, new Set(drawn.keys())),
     busy: busyReads.size > 0,
-    complete: validationErrors(drawn, values).length === 0,
+    complete: refused.length === 0,
     check: () => {
       const refused = validationErrors(drawn, values)
       setSources((current) => ({ ...current, checks: refused }))
@@ -184,8 +209,13 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     answer: answered,
     readFailed,
     drawn: new Set(drawn.keys()),
+    report: setSend,
   }
-  return <FlowFormContext.Provider value={form}>{children(handle)}</FlowFormContext.Provider>
+  return (
+    <FlowFormContext.Provider value={form}>
+      <StateStoresProvider stores={stores}>{children(handle)}</StateStoresProvider>
+    </FlowFormContext.Provider>
+  )
 }
 
 /**

@@ -23,8 +23,7 @@ const addDevice = page(
   Page({
     title: 'Add a device',
     children: Form({
-      submit: 'Add device',
-      sending: 'Adding…',
+      submit: [{ when: '@form.sending', text: 'Adding…' }, { text: 'Add device' }],
       call: 'add-device',
       beside: Link({ to: { kind: 'page', page: 'network' }, children: 'Cancel' }),
       children: [Input({ name: 'name', label: 'Name', required: true }), Answered({ title: 'Added', again: 'Add another device', focus: true, children: Text({ children: 'The device can join now.' }) })],
@@ -37,7 +36,7 @@ const refused = page(
   'add-device-refused',
   Page({
     title: 'Add a device',
-    children: Form({ submit: 'Add device', sending: 'Adding…', call: 'join-device', failure: 'line', children: Input({ name: 'name', label: 'Name', required: true }) }),
+    children: Form({ submit: [{ when: '@form.sending', text: 'Adding…' }, { text: 'Add device' }], call: 'join-device', failure: 'line', children: Input({ name: 'name', label: 'Name', required: true }) }),
   }),
 )
 
@@ -47,15 +46,20 @@ const addUser = page(
   Page({
     title: 'Add a user',
     children: Form({
-      submit: 'Add user',
-      submitWhen: [{ when: '@form.myself = true', submit: 'Add yourself' }],
+      submit: [{ when: '@form.myself = true', text: 'Add yourself' }, { text: 'Add user' }],
       call: 'add-user',
       children: [
         Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }),
         FunctionData({
           name: 'me',
           function: 'whoami',
-          children: Input({ name: 'email', label: 'Email', help: 'Who gets the invitation.', held: { when: '@form.myself = true', value: '{{@data.me.email}}', help: 'Your own console address.' } }),
+          children: Input({
+            name: 'email',
+            label: 'Email',
+            help: [{ when: '@form.myself = true', text: 'Your own console address.' }, { text: 'Who gets the invitation.' }],
+            disabled: '@form.myself = true',
+            value: [{ when: '@form.myself = true', text: '{{@data.me.email}}' }],
+          }),
         }),
       ],
     }),
@@ -72,7 +76,7 @@ const newApp = page(
       call: 'create-app',
       children: [
         FunctionData({ name: 'slug', function: 'app-slug', query: { name: '{{@form.name}}' } }),
-        Input({ name: 'name', label: 'Name', help: 'Letters, digits, spaces.', typedHelp: 'Its address: {{@data.slug.slug}}' }),
+        Input({ name: 'name', label: 'Name', help: [{ when: "@form.name:* AND @form.name != ''", text: 'Its address: {{@data.slug.slug}}' }, { text: 'Letters, digits, spaces.' }] }),
       ],
     }),
   }),

@@ -19,7 +19,7 @@ const releases = resource('releases')
   .primaryKey((r) => r.id)
 const model = releases.toModel()
 
-const tree = dialog('sign_off', Dialog({ title: 'Sign off', waitsForAnswers: true, children: Checklist({ name: 'checked', label: false, help: 'Tick each detail you confirm.', choices: ['Tests pass', 'Docs updated'], all: true }) })).toModel().tree
+const tree = dialog('sign_off', Dialog({ title: 'Sign off', submitDisabled: 'NOT @form.valid', children: Checklist({ name: 'checked', label: false, help: 'Tick each detail you confirm.', choices: ['Tests pass', 'Docs updated'], all: true }) })).toModel().tree
 const dialogs: DialogModel[] = [{ name: 'sign_off', resource: 'releases', tree, reads: compileReadPlan(tree, { models: { releases: model }, root: 'releases' }).plan }]
 
 const releasesView = view<typeof releases>('releases')

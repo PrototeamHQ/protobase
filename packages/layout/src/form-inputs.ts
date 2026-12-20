@@ -1,5 +1,6 @@
 import { defineBlock } from './create-node'
 import type { Styled } from './block-props'
+import type { TextLine } from './text-lines'
 import type { LayoutChildren, LayoutNode } from './node'
 import { createPageDataTypes } from './create-page'
 import { formInputTypes } from './form-input-types'
@@ -27,7 +28,8 @@ type InputBase = {
   name: string
   /** `false` shows none, nor a lone required mark, for an input whose own content names it, such as a checklist's boxes. */
   label: Shown | false
-  help?: Shown
+  /** Its help under it; as lines, the first whose `when` holds, such as `[{ when: '@form.name:*', text: 'Its address: {{@data.slug.slug}}' }]`. */
+  help?: Shown | TextLine[]
   required?: boolean
   defaultValue?: string | number
 }
@@ -53,17 +55,13 @@ export type InputProps = InputBase & {
   patternText?: string
   /** Refuses the answer while it is still its starting value, such as a rename that leaves the name as it was. */
   changed?: boolean
+  /** A condition, such as `@form.myself`, while which it is greyed and cannot be typed in. */
+  disabled?: string
   /**
-   * While `when`, a condition over the form's answers, holds, the input is greyed and cannot be typed in: it shows and
-   * sends `value`, its `{{…}}` slots filled where it draws, such as the person's own address while "Add yourself" is
-   * ticked, with `help` in place of its own. What was typed comes back once it stops holding.
+   * While one of its lines holds, the value it shows and sends, greyed, its `{{…}}` slots filled where it draws, such as
+   * `[{ when: '@form.myself', text: '{{@data.me.email}}' }]`; what was typed comes back once none holds.
    */
-  held?: { when: string; value: string; help?: Shown }
-  /**
-   * The help it shows once it holds a value, in place of `help`, its `{{…}}` filled as it is typed, such as `Its address:
-   * {{@data.slug.slug}}` from a `FunctionData` that reads what `{{@form.name}}` becomes.
-   */
-  typedHelp?: Shown
+  value?: TextLine[]
 }
 
 /** Why a `pattern` cannot be one, when it cannot: a regular expression that does not compile. */
