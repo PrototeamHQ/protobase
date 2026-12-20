@@ -18,7 +18,7 @@ import { FormChecks } from './form-checks'
 import { withoutSecrets } from '../dialogs/flow-form'
 import { secretInputNames } from '@protobase/layout'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
-import { useRefreshResource } from '../pages/use-layout-data'
+import { useRefreshPage, useRefreshResource } from '../pages/use-layout-data'
 import { ErrorBanner } from '../error-banner'
 import { text as createText } from '../create/messages'
 import { KeptFilesProvider, useKeptFileStore, type KeptFile } from './kept-files'
@@ -45,7 +45,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, waitsForAnswers, validate, madeWith, clearHidden, bodiesFrom, again } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
@@ -56,6 +56,9 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
   const [given] = useState(() => (keeps ? givenAnswers(node, route.given) : undefined))
   const goTo = useFlowGo()
   const refresh = useRefreshResource()
+  const refreshPage = useRefreshPage()
+  // How many times a form that stays for the next entry was sent: each starts it afresh
+  const [round, setRound] = useState(0)
   const formId = useId()
   const [running, setRunning] = useState(false)
   const [sent, setSent] = useState<Sent>()
@@ -140,7 +143,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
   return (
     <AnsweringForm.Provider value={node}>
     <KeptFilesProvider value={kept.value}>
-    <FlowFormProvider tree={node} {...(given && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
+    <FlowFormProvider key={round} tree={node} {...(given && round === 0 && { given })} {...(typeof errorTitle === 'string' && { errorTitle })}>
       {(form) => {
         // The kept files go after the call, and a failure keeps what it answered, so sending them again calls nothing twice
         const afterCall = async (done: Done, files: readonly KeptFile[]) => {
@@ -167,6 +170,11 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
           await afterCall(done, [...kept.files.values()])
         }
         const finish = (done: Done) => {
+          // One that stays for the next entry starts afresh, and the page reads again, so what it made shows at once
+          if (again === true) {
+            void refreshPage()
+            return setRound((count) => count + 1)
+          }
           if (openMade === true && target) return goTo({ go: done.made.length === 1 ? { kind: 'record', resource: target.name, key: recordKey(target, done.made[0]!) } : { kind: 'list', resource: target.name } }, () => undefined)
           if (go !== undefined) return goTo({ go: go as string | AppAddress, ...(newTab === true && { newTab: true }) }, (path) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path))
           form.answer(name, done.answer)

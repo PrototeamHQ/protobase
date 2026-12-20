@@ -42,6 +42,11 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   if (oneByOne === true && each === undefined) problems.push('oneByOne makes the records of each item one after another; name the input with each')
   if (openMade === true && create === undefined) problems.push('openMade opens the records the form made; it goes with create')
   if (openMade === true && go !== undefined) problems.push('openMade and go both say where the form goes once sent; keep one')
+  // One that stays for the next entry neither goes anywhere nor shows what it was answered
+  if (node.props.again === true) {
+    const answered = node.children.some((child) => typeof child === 'object' && child !== null && !Array.isArray(child) && (child as LayoutNode).type === 'Answered')
+    if (go !== undefined || openMade === true || answered) problems.push('again stays for the next entry, so it takes no go, openMade or <Answered>')
+  }
   if (go !== undefined) {
     const error = goError(go, newTab)
     if (error) problems.push(`go: ${error}`)
