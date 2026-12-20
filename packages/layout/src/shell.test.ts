@@ -56,4 +56,13 @@ describe('shell', () => {
     expect(() => shell({ topBar: Menu({ label: 'Help', children: Action({ name: 'other' }) }), actions })).toThrow('topBar: <Menu> › <Action name="other">: needs a record')
     expect(() => shell({ topBar: Menu({ label: 'Help', children: Action({ name: 'docs', logo: 'logo.svg' }) }), actions })).toThrow('"logo" must be an https: URL or a path on the app\'s own origin, such as /logo.svg')
   })
+
+  it("takes a sign-in notice that reads the sign-in page's public reads, and nothing else", () => {
+    const signIn = (when: string, data = { demo: { function: 'demo-status' } }) => () => shell({ signIn: { notice: { text: 'A demo', when }, data } })
+    expect(signIn('@data.demo.open = true')).not.toThrow()
+    expect(shell({ signIn: { notice: { text: 'A demo', when: '@data.demo.open = true' }, data: { demo: { function: 'demo-status' } } } }).toShellModel().signIn).toEqual({ notices: [{ text: 'A demo', when: '@data.demo.open = true' }], data: { demo: { function: 'demo-status' } } })
+    expect(signIn('@user.id = 1')).toThrow('signIn.notice: "when" names @user.id, but it reads only signIn.data\'s reads, as @data.<name>.<key>')
+    expect(signIn('@data.other.open = true')).toThrow('signIn.notice: "when" names @data.other.open')
+    expect(signIn('@data.demo.open = true', { demo: { function: 'demo-status', query: { app: '{{@params.app}}' } } } as never)).toThrow('signIn.data "demo": query "app" takes no {{…}}, as nobody has signed in')
+  })
 })

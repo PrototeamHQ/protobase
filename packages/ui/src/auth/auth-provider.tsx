@@ -90,6 +90,8 @@ export type AuthApi = {
   signInOptions: SignInStatus
   /** Trades a one-time code from the address with the function at `path`, resolving to where to go next (see `AuthSession['redeem']`). */
   redeem: (path: string, code: string, at: string) => Promise<string>
+  /** Reads a public function the sign-in page reads (`signInOptions.data`), without a session. */
+  readPublic: (path: string, query?: Record<string, string>) => Promise<unknown>
   /** The language the app sets for everyone, as the setup status names it, for the screens before `/meta`. */
   locale?: Locale
   /** The app's name and own icon, and whether the sign-in page ends on the "Runs on Protobase" note, for the screens before `/meta`. */
@@ -300,6 +302,7 @@ export const AuthProvider = ({ session: given, origin, nativeBridge, afterSignIn
       beforeSignIn,
       signInOptions,
       redeem: (path: string, code: string, at: string) => session.redeem(path, code, at),
+      readPublic: (path: string, query?: Record<string, string>) => session.readPublic(path, query),
       locale,
       identity,
       adoptSession: async () => {

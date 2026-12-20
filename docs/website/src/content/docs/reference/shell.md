@@ -110,7 +110,10 @@ Startup stops on a `when` that reads anything but the address, an `until` that r
 | --- | --- |
 | `prefill` | The form's `email` and `password`, filled in as the page opens, such as a demo app's shared account. What someone types replaces them. |
 | `redeem` | `{ param, function }`, or a list of them: a one-time code in the page's address, such as `?access=<code>`. |
-| `notice` | `{ text, links? }`: a line above the form, with `https:` links as buttons under it that open in a new tab. |
+| `notice` | `{ text, links?, when? }`: a line above the form, with `https:` links as buttons under it that open in a new tab; with `when`, only once the page's `data` answered so. |
+| `data` | Reads of public [API functions](/guides/api-functions/) the page makes before anyone signs in, `{ <name>: { function, query? } }`, which a notice's `when` reads as `@data.<name>.<key>`. |
+
+A notice with `when` shows only while the page's reads say so, such as a demo's line while the platform's function says the demo is open: `notice: { text: 'This is a demo.', when: '@data.demo.open = true' }` with `data: { demo: { function: 'demo-status' } }`. The page reads each once as it opens, without a session, so each function must be `public: true`, and its `query` holds fixed values; a read that fails holds nothing, so its notice stays out. Startup stops on a function that is missing or not public, and on a `when` that reads anything but those reads.
 
 With a code to redeem in the address, someone signed out does not see the sign-in page: the page takes the code out of the address and posts `{ code, path }` to the [API function](/guides/api-functions/) `function`, `path` being the page it was opened on without the code. The function answers `{ url }`, an `https:` URL or a path of the app, and the page goes there, such as to the identity provider's sign-in that trades the code. Only the page spends the code, never a link preview, and it does so once. A function that refuses the code says so above the sign-in page. Someone signed in has nothing to trade: the code only leaves the address. The function must be `public: true`, as nobody signed out could call it otherwise, and startup stops on one that is missing or not public.
 
