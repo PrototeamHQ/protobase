@@ -211,9 +211,10 @@ export const SelectBlock = ({ node, className }: BlockProps) => {
   if (choice.cards === true || choice.cards === 'radio' || choice.cards === 'ring' || offered.some((entry) => entry.description !== undefined || entry.images !== undefined || entry.details !== undefined)) {
     return (
       <div className={cn(className, density === 'compact' && 'pt-4')}>
-        <Field {...field}>
+        {/* With `legend`, its label is the legend of the fieldset the cards are */}
+        <Field {...field} {...(choice.legend === true && { labelHidden: true })}>
           {fromFunction?.search}
-          <Choices name={props.name} label={field.label} {...((choice.cards === 'radio' || choice.cards === 'ring') && { look: choice.cards })} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }), ...(entry.details !== undefined && { details: entry.details }), ...(entry.images && { pictures: <ChoicePictures name={entry.name} images={entry.images} /> }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
+          <Choices name={props.name} label={field.label} legend={choice.legend === true} {...((choice.cards === 'radio' || choice.cards === 'ring') && { look: choice.cards })} options={offered.map((entry) => ({ value: String(entry.id), label: entry.name, ...(entry.description !== undefined && { description: entry.description }), ...(entry.details !== undefined && { details: entry.details }), ...(entry.images && { pictures: <ChoicePictures name={entry.name} images={entry.images} /> }) }))} value={value} onChange={(next) => input.choose(choiceOf(offered, next)?.id ?? next)} />
         </Field>
       </div>
     )

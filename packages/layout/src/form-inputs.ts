@@ -144,6 +144,11 @@ export type ChoiceInputProps = InputBase & {
   emptyText?: Shown
   /** A `Select`'s sentence in place of its choices once it has none, such as "No user matches" after a search, or "No other server can take it". */
   none?: Shown
+  /**
+   * With cards, draws them as a fieldset whose legend is its label, which a screen reader calls a group, in place of a
+   * radio group under its label.
+   */
+  legend?: boolean
   /** With `required`, what it says when nothing is picked, such as "Pick the person from the app's users", in place of Protobase's. */
   requiredText?: string
   /**
