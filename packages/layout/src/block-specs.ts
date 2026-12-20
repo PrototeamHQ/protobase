@@ -260,7 +260,7 @@ const specs: Record<string, BlockSpec> = {
   FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text'), query: optional('query'), required: optional('boolean'), send: optional('fileSend') } },
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query'), failed: optional('shown'), failure: optional('formFailure'), loading: optional('shown') } },
-  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), held: optional('inputHeld'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
+  Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean'), held: optional('inputHeld'), typedHelp: optional('shown'), transform: optional('inputTransform'), pattern: optional('text'), patternText: optional('text'), changed: optional('boolean') } },
   Select: { children: false, props: { ...formInput, choices: required('selectChoices'), value: optional('scalar'), emptyText: optional('shown'), cards: optional('boolean') } },
   Segmented: { children: false, props: { ...formInput, choices: required('formChoices') } },
   TypedConfirm: { children: false, props: { name: required('text'), label: required('inputLabel'), help: optional('shown'), required: optional('boolean'), value: required('text') } },

@@ -30,7 +30,7 @@ const shapeProps = ['resource', 'reference', 'target', 'source', 'sort', 'order'
 const displayProps = ['title', 'description', 'empty', 'label', 'emptyText', 'content', 'valueLabelTrue', 'valueLabelFalse', 'filename']
 
 /** The props of a dialog's blocks that take `{{…}}` slots, filled as they draw: a function read's query, an input's choices and default. */
-const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
+const formProps = ['query', 'choices', 'defaultValue', 'value', 'help', 'typedHelp']
 
 const formBlocks = new Set(['FunctionData', 'FileInput', 'Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
 
