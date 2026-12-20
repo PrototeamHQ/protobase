@@ -45,6 +45,26 @@ export type InputProps = InputBase & {
   placeholder?: string
   /** Takes the spaces off both ends as it is typed, such as a host name pasted with a space. */
   trim?: boolean
+  /** Changes what is typed as it is typed: `lowercase` or `uppercase`, such as a name that may hold small letters only. */
+  transform?: 'lowercase' | 'uppercase'
+  /** A regular expression the whole answer must match, such as `^[a-z0-9-]+$`, refused with `patternText` otherwise. */
+  pattern?: string
+  /** What a refusal by `pattern` says under the input. */
+  patternText?: string
+  /** Refuses the answer while it is still its starting value, such as a rename that leaves the name as it was. */
+  changed?: boolean
+}
+
+/** Why a `pattern` cannot be one, when it cannot: a regular expression that does not compile. */
+export const patternProblem = (pattern: unknown) => {
+  if (typeof pattern !== 'string') return
+  try {
+    new RegExp(pattern, 'u')
+    return
+  } catch (error) {
+    if (error instanceof SyntaxError) return `pattern is no regular expression: ${error.message}`
+    throw error
+  }
 }
 
 /** Whether a tree's element is a secret input, of one line or of several such as a `.env` file's. */

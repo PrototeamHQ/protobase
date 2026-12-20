@@ -29,7 +29,7 @@ const shown = (value: unknown) => (value === undefined || value === null ? '' : 
 // A text prop with its `{{path}}`s filled where the input draws, `@form` and `@data` included
 const filledText = (scope: ValueScope, value: unknown) => (typeof value === 'string' ? fillText(value, (path) => valueText(scopeValue(scope, path))) : undefined)
 
-type Rules = { matches?: string; every?: Array<string | number> }
+type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; unchanged?: unknown }
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
@@ -57,10 +57,19 @@ const controls = {
  * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
  */
 export const InputBlock = ({ node, className }: BlockProps) => {
-  const { props, scope, input, field } = useInput(node)
-  const { type = 'text', placeholder, trim } = props as InputProps
+  const { pattern, patternText, changed } = propsOf<InputProps>(node)
+  // A rename that must change its name is refused while it is the name it started from
+  const { props, scope, input, field } = useInput(node, (inner) => ({
+    ...(pattern !== undefined && { pattern }),
+    ...(patternText !== undefined && { patternText }),
+    ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
+  }))
+  const { type = 'text', placeholder, trim, transform } = props as InputProps
   const hint = filledText(scope, placeholder)
-  const typed = (value: string) => input.choose(trim === true ? value.trim() : value)
+  const typed = (value: string) => {
+    const cased = transform === 'lowercase' ? value.toLowerCase() : transform === 'uppercase' ? value.toUpperCase() : value
+    input.choose(trim === true ? cased.trim() : cased)
+  }
   // A box to tick holds true or false, its label beside it rather than over it
   if (type === 'checkbox') {
     return (
