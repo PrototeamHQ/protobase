@@ -70,3 +70,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Logos in the text colour](/reference/blocks/#link): A link's or an action's one-colour logo can be drawn in the text's colour, so it follows dark mode.
 - [Wordmark links](/reference/blocks/#link): A link can show another app's wordmark alone, its name there for screen readers.
 - [Links that load in full](/reference/blocks/#link): A link to a page of the app can load it in full, as a new visit, instead of opening it in place.
+- [Corner notices](/reference/blocks/#banner): A notice for a page opened back from a payment can pass in the corner like a toast, spin while its reads wait, close with its ×, and go by itself once settled.

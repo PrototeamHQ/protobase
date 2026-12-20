@@ -73,6 +73,8 @@ A message across its place, coloured and marked by its `tone`, under its `title`
 | `title` | Its title, above what it says. |
 | `param` | Makes it an address notice: see below. |
 | `value` | With `param`: the value the parameter must have. |
+| `corner` | A passing notice in the page's corner, as the app's toasts are, rather than across its place, such as on a page opened back from a payment: a spinner while a [`Refresh`](#refresh) with `until` or `times` inside it reads again, its line following what each read finds, a × to close it, and gone by itself `closesAfter` seconds after its `Refresh`es end because their `until` held, or after it shows when it holds none. One whose `Refresh` ran out stays, with its `ranOut`, such as advice to reload later. |
+| `closesAfter` | With `corner`, the seconds it stays once settled. Default 6. |
 
 ```tsx
 <Banner tone="warning" title="Test payments">

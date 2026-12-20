@@ -11,7 +11,21 @@ export type BannerTone = 'info' | 'success' | 'warning' | 'danger'
  * `value` when given, such as `?checkout=done` on a payment's return, which it takes out of the address as it shows,
  * so a reload or a shared link does not show it again.
  */
-export type BannerProps = Styled & { tone?: BannerTone; title?: string | LayoutNode; param?: string; value?: string; children?: LayoutChildren }
+export type BannerProps = Styled & {
+  tone?: BannerTone
+  title?: string | LayoutNode
+  param?: string
+  value?: string
+  /**
+   * A passing notice in the page's corner, as the app's toasts are, rather than across its place: a spinner while a
+   * `Refresh` inside it reads again, a × to close it, and gone by itself `closesAfter` seconds (6 by default) after its
+   * `Refresh`es end because their `until` held, or after it shows when it holds none; one whose `Refresh` ran out stays,
+   * with its `ranOut`, such as advice to reload later.
+   */
+  corner?: boolean
+  closesAfter?: number
+  children?: LayoutChildren
+}
 
 export const Banner = defineBlock<BannerProps>('Banner', false)
 
