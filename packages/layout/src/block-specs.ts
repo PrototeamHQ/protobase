@@ -393,7 +393,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   actionSize: oneOf(['sm', 'md']),
   pageOrganization: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.param === 'string' && typeof value.notMember === 'string' && Object.keys(value).every((key) => key === 'param' || key === 'notMember'), "{ param, notMember }, such as { param: 'workspace', notMember: 'This workspace is not one of yours.' }"],
   groupHold: oneOf(['running', 'answered']),
-  groupLine: oneOf(['top', 'bottom']),
+  groupLine: oneOf(['top', 'bottom', 'replace']),
   inputTransform: oneOf(['lowercase', 'uppercase']),
   logoTint: oneOf(['text']),
   again: [(value) => isObject(value) && !isLayoutNode(value) && typeof value.label === 'string' && (value.clears === undefined || (Array.isArray(value.clears) && value.clears.every((name) => typeof name === 'string'))) && Object.keys(value).every((key) => key === 'label' || key === 'clears'), "{ label, clears? }, such as { label: 'Connect to another host', clears: ['address'] }"],
