@@ -53,6 +53,7 @@ import { PluginGate, usePluginsOff } from '../plugins/plugin-gate'
 import { PluginSourceProvider, type PluginSource } from '../plugins/plugin-source'
 import { PluginNotice } from '../plugins/plugin-notice'
 import { RefreshMark } from './refresh-mark'
+import { ConnectPopupReturn } from './create/blocks/connect-popup-return'
 import { useLeaveForServerPath } from './server-path-return'
 import { RecordTitles, useRecordTitle } from './titles/record-titles'
 import { SourceNotice } from './source-notice'
@@ -532,6 +533,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
           <LiveUpdateProvider updater={updater}>
             <AuthProvider session={auth} {...(apiOrigin && { origin: apiOrigin })} {...(nativeBridge && { nativeBridge })} {...(afterSignIn && { afterSignIn })}>
               <Router basePath={basePath} initialUrl={initialUrl}>
+                <ConnectPopupReturn>
                 <LiveUpdateResume />
                 {nativeBridge && apiOrigin && <NativePushTap nativeBridge={nativeBridge} apiOrigin={apiOrigin} />}
                 <PluginSourceProvider {...(pluginLoader && { loader: pluginLoader })} {...(pluginSource && { source: pluginSource })}>
@@ -545,6 +547,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, pluginLoader, plugi
                     </PublicFormGate>
                   </AuthLocale>
                 </PluginSourceProvider>
+                </ConnectPopupReturn>
               </Router>
             </AuthProvider>
           </LiveUpdateProvider>
