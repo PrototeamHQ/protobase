@@ -1,4 +1,4 @@
-import { useActionLook } from '../action-look'
+import { runningProps, useActionLook } from '../action-look'
 import { useState } from 'react'
 import { distinctReasons, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
 import { valueText } from '@protobase/schema/internal'
@@ -88,7 +88,7 @@ export const ActionButton = ({ name, resource, logo, logoTint, label, variant, t
             </button>,
           )
         ) : (
-          <Button size={look.size} variant={shown} className={className} loading={action.running} disabled={Boolean(action.blocked)} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
+          <Button size={look.size} variant={shown} className={className} {...runningProps(look, action.running)} {...(action.blocked && { disabled: true })} title={action.blocked} aria-label={about === undefined ? undefined : `${text}: ${about}`} onClick={() => start(action.action!)}>
             <ItemLogo src={logo} tint={logoTint} />
             {text}
           </Button>
