@@ -8,6 +8,6 @@ import type { AppAddress } from '@protobase/schema'
  */
 export const leadsOutOfSource = (source: SourceRef | undefined, to: AppAddress) => {
   if (!source) return false
-  if (to.kind === 'page') return true
+  if (to.kind === 'page' || to.kind === 'home') return true
   return !source.resources.includes(to.resource)
 }
