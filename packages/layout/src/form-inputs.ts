@@ -53,6 +53,12 @@ export type InputProps = InputBase & {
   patternText?: string
   /** Refuses the answer while it is still its starting value, such as a rename that leaves the name as it was. */
   changed?: boolean
+  /**
+   * While `when`, a condition over the form's answers, holds, the input is greyed and cannot be typed in: it shows and
+   * sends `value`, its `{{…}}` slots filled where it draws, such as the person's own address while "Add yourself" is
+   * ticked, with `help` in place of its own. What was typed comes back once it stops holding.
+   */
+  held?: { when: string; value: string; help?: Shown }
 }
 
 /** Why a `pattern` cannot be one, when it cannot: a regular expression that does not compile. */
