@@ -1720,7 +1720,12 @@ export type DialogButton = {
 }
 
 /** A line of a dialog button's `ran` or `refused`: `text` while `when` holds, or always without it. */
-export type DialogButtonLine = { when?: string; text: string }
+export type DialogButtonLine = {
+  /** A condition on the call's answer and the form, such as `@data.answer.sent = true`; the line shows always without it. */
+  when?: string
+  /** What the line says. */
+  text: string
+}
 
 /** A step of a flow action (`a.flow`): a dialog it opens, an API function it calls, or a page it goes to. */
 export type FlowStep =
