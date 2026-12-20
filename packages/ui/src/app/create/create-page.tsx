@@ -14,19 +14,25 @@ import { RecordFormProvider } from './record-form'
 import { createCalls } from './create-offered'
 import { CreatedPage } from './created-page'
 import { useCreateForm, type CreateDefaults, type MadeRecord } from './use-create-form'
+import { keptAnswers, valuesText } from './kept-answers'
 import { text as appText } from '../messages'
 import { text } from './messages'
 
-type CreatePageProps = { resource: string; values?: Readonly<Record<string, string>> }
+type CreatePageProps = {
+  resource: string
+  values?: Readonly<Record<string, string>>
+  /** Told the address's values the form keeps there before it writes them, so the route knows the change is its own. */
+  onKept?: (text: string) => void
+}
 
 /** `/:resource/new`: the view's create form, a tree, filled in with the address's `values`; on success it opens the new record. */
-export const CreatePage = ({ resource, values }: CreatePageProps) => {
+export const CreatePage = ({ resource, values, onKept }: CreatePageProps) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]
   const permissions = usePermissions(resource)
   if (!model) return <Notice title={appText('notFound')}>{appText('noResource', { name: resource })}</Notice>
   if (!createCalls(meta.views[resource]) && !can(permissions, 'create')) return <Notice title={text('notAllowed')}>{text('cannotCreate', { plural: meta.views[resource]?.names?.plural.toLowerCase() ?? resource })}</Notice>
-  return <LoadedCreate resource={resource} values={values} />
+  return <LoadedCreate resource={resource} values={values} {...(onKept && { onKept })} />
 }
 
 /**
@@ -60,14 +66,14 @@ const countOf = (tree: LayoutNode) => {
   const node = ownBlock(tree, 'CreateCount', true)
   if (!node || typeof node.props.name !== 'string') return
   const numbered = Array.isArray(node.props.numbered) ? node.props.numbered.filter((name): name is string => typeof name === 'string') : []
-  return { name: node.props.name, numbered }
+  return { name: node.props.name, numbered, ...(typeof node.props.max === 'number' && { max: node.props.max }) }
 }
 
-const LoadedCreate = ({ resource, values }: CreatePageProps) => {
+const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
-  const { go } = useAppAddress()
+  const { address, go } = useAppAddress()
   const tree = createTree(model, view)
   // The new record, once created: the page opens it once the guard below has let go
   const [newRecord, setNewRecord] = useState<AppAddress>()
@@ -103,6 +109,15 @@ const LoadedCreate = ({ resource, values }: CreatePageProps) => {
   useEffect(() => {
     if (newRecord) go(newRecord, { replace: true })
   }, [newRecord, go])
+  // What the person gave goes into the address as they give it, when the page keeps its answers there
+  const kept = tree.props.keepAnswers === true ? keptAnswers(model, form.given, form.form.values, count && { name: count.name, value: form.count }) : undefined
+  const keptText = kept && valuesText(kept)
+  useEffect(() => {
+    if (keptText === undefined || newRecord || leaving || keptText === valuesText(values)) return
+    onKept?.(keptText)
+    const step = address?.kind === 'create' ? address.step : undefined
+    go({ kind: 'create', resource, ...(keptText !== '' && { values: kept }), ...(step && { step }) }, { replace: true, keepScroll: true })
+  }, [keptText])
   useEffect(() => {
     if (!leaving) return
     const step = { go: tree.props.go as GoStep['go'], ...(tree.props.newTab === true && { newTab: true }) }
@@ -110,7 +125,7 @@ const LoadedCreate = ({ resource, values }: CreatePageProps) => {
   }, [leaving])
   const session = {
     resource,
-    ...(values && { values }),
+    ...((kept ?? values) && { values: kept ?? values }),
     ref: form.ref,
     noun: view?.names?.singular ?? humanize(resource),
     collection: view?.names?.plural ?? humanize(resource),
