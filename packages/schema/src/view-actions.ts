@@ -85,7 +85,7 @@ export const actions = {
     const errors = flowStepErrors(o.steps)
     if (errors.length > 0) throw new Error(`Action "${name}": ${errors.join('; ')}`)
     // Loading the page in full is how the flow ends, as a go step is
-    if (o.reload && o.steps.some((step) => 'go' in step)) throw new Error(`Action "${name}": reload ends the flow by loading the page in full, and a go step by going elsewhere; keep one`)
+    if (o.reload && o.steps.some((step) => 'go' in step)) throw new Error(`Action "${name}": reload ends the flow by loading this page in full, and a go step by going elsewhere; keep one, or load the go step's place in full with its own reload: true`)
     return { ...named(name, o), run: { kind: 'flow', steps: structuredClone(o.steps) }, ...(o.mailbox && { mailbox: true }), ...(o.quiet && { quiet: true }), ...(o.reload && { reload: true }) }
   },
   /**

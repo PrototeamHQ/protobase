@@ -24,7 +24,7 @@ export const stepPaths = (step: FlowStep) => {
   return [...bodyPaths(step.body), ...(step.failed ? [...templatePlaceholders(step.failed.text), ...(step.failed.to ? addressPlaceholders(step.failed.to) : [])] : [])]
 }
 
-const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when?, failed? }, { switchOrganization } or { go, newTab?, replace? }"
+const stepShape = "a step is { dialog: '<name>', buttons?, when? }, { call: '<function>', body?, name?, when?, failed? }, { switchOrganization } or { go, newTab?, replace?, reload? }"
 
 const buttonShape = "a dialog's button is { label, calls: [{ call: '<function>', body? }], ran? }"
 
@@ -51,6 +51,15 @@ export const goError = (go: unknown, newTab: unknown) => {
   if (typeof go !== 'string' || go === '') return "go is a URL or an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }"
   if (go.startsWith('{{') || /^(https:\/\/|mailto:)/i.test(go)) return undefined
   return `go "${go}" is no https: or mailto: URL; a place in the app goes as an address, such as { kind: 'record', resource: 'orders', key: '{{@data.order.id}}' }`
+}
+
+// A go step that loads its place in full stays in this tab, and loads a place in the app, as a URL elsewhere always is
+const reloadError = (step: { go: unknown; newTab?: unknown; reload?: unknown }) => {
+  if (step.reload === undefined) return undefined
+  if (typeof step.reload !== 'boolean') return '"reload" is true or false'
+  if (step.reload && step.newTab === true) return 'reload loads the place in this tab, newTab in a tab of its own, which loads it in full already; keep one'
+  if (step.reload && typeof step.go === 'string' && /^(https:\/\/|mailto:)/i.test(step.go)) return 'reload loads a place in the app in full; an https: or mailto: URL leaves it, which loads in full already'
+  return undefined
 }
 
 // A go step that goes in place stays in this tab, and goes to a place in the app
@@ -108,7 +117,7 @@ export const flowStepErrors = (steps: readonly FlowStep[]): string[] => {
     }
     const isGo = 'go' in step && !('call' in step)
     const isSwitch = 'switchOrganization' in step
-    const shape = isSwitch ? undefined : isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab' && key !== 'replace') ? stepShape : (goError(step.go, step.newTab) ?? replaceError(step))) : callError(step as Record<string, unknown>, keys, named)
+    const shape = isSwitch ? undefined : isGo ? (keys.some((key) => key !== 'go' && key !== 'newTab' && key !== 'replace' && key !== 'reload') ? stepShape : (goError(step.go, step.newTab) ?? replaceError(step) ?? reloadError(step))) : callError(step as Record<string, unknown>, keys, named)
     if (shape) return [`${at}: ${shape}`]
     const last = isGo && index !== steps.length - 1 ? [`${at}: a go step ends the flow, so it comes last`] : []
     const what = isGo || isSwitch ? 'step' : 'call'

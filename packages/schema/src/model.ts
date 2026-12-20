@@ -1760,6 +1760,11 @@ export type FlowStep =
        * so a reload, or coming back later, keeps following it.
        */
       replace?: boolean
+      /**
+       * Loads the place in the app in full, as the browser does a new address, rather than opening it in the page: a
+       * page whose own code reads the session once, such as a dashboard after a switch of the organization.
+       */
+      reload?: boolean
     }
 
 /** A named action of a view (`.actions((a) => ...)`); see [Named actions](docs/website/src/content/docs/reference/layouts.md#named-actions). */
