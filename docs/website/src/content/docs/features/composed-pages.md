@@ -57,3 +57,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Buttons and forms](/reference/blocks/#behaviour): Buttons for named actions, and create or edit forms in a dialog.
 - [Settings block](/reference/blocks/#settings): Each person's own settings from a resource with one record per person, saved as they change, with defaults until the first save.
 - [Users block](/reference/blocks/#users): User management on any page: find users, set roles, block them and invite by email.
+- [Lists without rules](/reference/blocks/#cardrow): A card row drawn as a list can part its lines by space alone, for lines that read as one group.
