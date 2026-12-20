@@ -70,9 +70,9 @@ export type FlowFormHandle = {
   answer: (name: string, answer: unknown) => void
 }
 
-/** The form of one dialog; `children` gets its handle, for the dialog's button. */
-export const FlowFormProvider = ({ tree, children }: { tree: LayoutNode; children: (handle: FlowFormHandle) => ReactNode }) => {
-  const [chosen, setChosen] = useState<Record<string, unknown>>({})
+/** The form of one dialog; `children` gets its handle, for the dialog's button. `given` are values chosen before it opened, by input. */
+export const FlowFormProvider = ({ tree, given, children }: { tree: LayoutNode; given?: Readonly<Record<string, unknown>>; children: (handle: FlowFormHandle) => ReactNode }) => {
+  const [chosen, setChosen] = useState<Record<string, unknown>>(() => ({ ...given }))
   const [inputs, setInputs] = useState<ReadonlyMap<string, Registered>>(() => treeInputs(tree))
   const [data, setData] = useState<Record<string, unknown>>({})
   const [sources, setSources] = useState<ErrorSources>({ checks: [], reads: {}, call: [] })

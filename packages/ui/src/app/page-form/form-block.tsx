@@ -11,7 +11,8 @@ import { failureErrors } from '../dialogs/form-errors'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
 import { useFlowGo } from '../dialogs/flow-go'
 import { propsOf, type BlockProps } from '../pages/blocks/block-props'
-import { usePageParamValues } from '../pages/page-params'
+import { usePageParamValues, usePageParamsIfAny } from '../pages/page-params'
+import { givenAnswers, KeepAnswers } from './kept-answers'
 import { RecordScope, useScopeStack, valueScopeOf } from '../pages/record-scope'
 import { useRefreshResource } from '../pages/use-layout-data'
 
@@ -34,11 +35,15 @@ type Sent = { made: ReadonlyArray<Record<string, unknown>> }
  * record made.
  */
 export const FormBlock = ({ node, children, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers } = propsOf<FormProps>(node)
   const { resources, views } = useAdminMeta()
   const client = useClient()
   const stack = useScopeStack()
   const params = usePageParamValues()
+  // Where a form that keeps its answers holds them, and starts from
+  const route = usePageParamsIfAny()
+  const keeps = keepAnswers === true && route !== undefined
+  const [given] = useState(() => (keeps ? givenAnswers(node, route.given) : undefined))
   const goTo = useFlowGo()
   const refresh = useRefreshResource()
   const formId = useId()
@@ -69,7 +74,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
 
   return (
     <AnsweringForm.Provider value={node}>
-    <FlowFormProvider tree={node}>
+    <FlowFormProvider tree={node} {...(given && { given })}>
       {(form) => {
         const onSubmit = async () => {
           if (form.busy || !form.check()) return
@@ -106,6 +111,7 @@ export const FormBlock = ({ node, children, className }: BlockProps) => {
               void onSubmit()
             }}
           >
+            {keeps && <KeepAnswers tree={node} values={form.values} given={route.given} replace={route.replace} />}
             <DefaultErrors />
             {children.filter((_, index) => index !== answeredAt)}
             <div>

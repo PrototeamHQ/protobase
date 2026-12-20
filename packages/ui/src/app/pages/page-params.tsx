@@ -7,22 +7,27 @@ import { useAppAddress } from '../use-app-address'
 /** A change of a page's parameters by name; `undefined` takes one out of the address. */
 export type ParamChange = Readonly<Record<string, string | undefined>>
 
-type PageParamsRoute = { page: string; tab?: string; given: Readonly<Record<string, string>>; values: Readonly<Record<string, string>> }
+type PageParamsRoute = { page: string; tab?: string; create?: string; given: Readonly<Record<string, string>>; values: Readonly<Record<string, string>> }
 
 const PageParamsContext = createContext<PageParamsRoute | null>(null)
 
 const noValues: Readonly<Record<string, string>> = {}
 
-/** The page `name`'s address with the parameters `given` changed by `change`, leaving out each one emptied. */
-export const pageAddress = (route: Pick<PageParamsRoute, 'page' | 'tab' | 'given'>, change: ParamChange = {}): AppAddress => {
+/**
+ * The page `name`'s address with the parameters `given` changed by `change`, leaving out each one emptied; for a
+ * resource's create page, `create`, its create address with them as its values.
+ */
+export const pageAddress = (route: Pick<PageParamsRoute, 'page' | 'tab' | 'given' | 'create'>, change: ParamChange = {}): AppAddress => {
   const params = Object.fromEntries(Object.entries({ ...route.given, ...change }).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== ''))
-  return { kind: 'page', page: route.page, ...(route.tab && { tab: route.tab }), ...(Object.keys(params).length > 0 && { params }) }
+  const any = Object.keys(params).length > 0
+  if (route.create !== undefined) return { kind: 'create', resource: route.create, ...(any && { values: params }) }
+  return { kind: 'page', page: route.page, ...(route.tab && { tab: route.tab }), ...(any && { params }) }
 }
 
 /** Puts a composed page's parameters around its tree: those its address `given`, and the values its `SelectInput`s hold. */
-export const PageParamsProvider = ({ page, tab, tree, given = noValues, children }: { page: string; tab?: string; tree: LayoutNode; given?: Readonly<Record<string, string>>; children: ReactNode }) => {
+export const PageParamsProvider = ({ page, tab, create, tree, given = noValues, children }: { page: string; tab?: string; create?: string; tree: LayoutNode; given?: Readonly<Record<string, string>>; children: ReactNode }) => {
   const values = useMemo(() => pageParamValues(tree, given), [tree, given])
-  const route = useMemo(() => ({ page, ...(tab && { tab }), given, values }), [page, tab, given, values])
+  const route = useMemo(() => ({ page, ...(tab && { tab }), ...(create && { create }), given, values }), [page, tab, create, given, values])
   return <PageParamsContext.Provider value={route}>{children}</PageParamsContext.Provider>
 }
 
@@ -34,8 +39,8 @@ export const usePageParamsGiven = () => useContext(PageParamsContext)?.given ?? 
 
 /**
  * A composed page's parameters as logical values, and links that change them: `values` are its `SelectInput`s', `given`
- * what its address holds, such as the key a block's `select` chose, and `linkTo` the page with a change, which keeps
- * where the page is scrolled. Components read and write them through this hook, never the query string.
+ * what its address holds, such as the key a block's `select` chose, `linkTo` the page with a change, which keeps
+ * where the page is scrolled, and `replace` makes a change in place. Components read and write them through this hook, never the query string.
  */
 export const usePageParams = () => {
   const params = usePageParamsIfAny()
@@ -52,5 +57,7 @@ export const usePageParamsIfAny = () => {
     const to = pageAddress(route, change)
     return { href: href(to), onFollow: () => go(to, { keepScroll: true }) }
   }
-  return { values: route.values, given: route.given, linkTo }
+  // A change the page makes in place, such as a form keeping its answers, which leaves no entry in the history
+  const replace = (change: ParamChange) => go(pageAddress(route, change), { replace: true, keepScroll: true })
+  return { values: route.values, given: route.given, linkTo, replace }
 }
