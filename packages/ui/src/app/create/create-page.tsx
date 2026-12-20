@@ -84,7 +84,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   const [newRecord, setNewRecord] = useState<AppAddress>()
   // What the page shows once its records are made, when it says, instead of opening them
   const created = ownBlock(tree, 'Created', false)
-  const [made, setMade] = useState<MadeRecord[]>()
+  const [made, setMade] = useState<{ records: MadeRecord[]; opens: AppAddress }>()
   const defaults = defaultsOf(tree)
   const count = countOf(tree)
   const goTo = useFlowGo()
@@ -116,7 +116,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
     ...(defaults && { defaults }),
     ...(count && { count }),
     ...(call && { call }),
-    onCreated: (_, opens, records) => (created && records && records.length > 0 ? setMade(records) : setNewRecord(opens)),
+    onCreated: (_, opens, records) => (created && records && records.length > 0 ? setMade({ records, opens }) : setNewRecord(opens)),
   })
   // What is typed, or being created, is gone when the page is left; it stays across the form's steps
   useNavigationGuard(!newRecord && !made && !answered && !leaving && (form.touched || form.saving), 'input-lost', { within: appPath({ kind: 'create', resource }) })
@@ -151,8 +151,8 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
     onSubmit: () => void form.submit(),
     onCancel: () => go({ kind: 'list', resource }),
   }
-  if (created && made) return <CreatedPage node={created} model={model} view={view} noun={session.noun} collection={session.collection} made={made} values={form.form.values} />
-  if (answered) return <CreatedPage node={created ?? { type: 'Created', props: {}, children: [] }} model={model} view={view} noun={session.noun} collection={session.collection} made={[]} values={{ ...form.form.values, ...answered.sent }} data={{ ...form.form.data, [answerName]: answered.answer }} />
+  if (created && made) return <CreatedPage node={created} model={model} view={view} noun={session.noun} collection={session.collection} made={made.records} opens={made.opens} values={form.form.values} />
+  if (answered) return <CreatedPage node={created ?? { type: 'Created', props: {}, children: [] }} model={model} view={view} noun={session.noun} collection={session.collection} made={[]} values={{ ...form.form.values, ...answered.sent }} data={{ ...form.form.data, [answerName]: answered.answer }} answer={answered.answer} />
   return (
     <CreateSessionProvider value={session}>
       <RecordFormProvider value={form.form}>
