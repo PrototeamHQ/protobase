@@ -403,7 +403,7 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
     (value) => isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.path === undefined || typeof value.path === 'string') && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((key) => ['function', 'path', 'query'].includes(key)),
     "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
-  actionFailure: oneOf(['below']),
+  actionFailure: oneOf(['below', 'before']),
   formFailure: oneOf(['line']),
   actionAsk: oneOf(['popover']),
   selectChoices: [
