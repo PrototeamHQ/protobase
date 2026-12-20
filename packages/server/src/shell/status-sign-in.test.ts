@@ -10,6 +10,13 @@ describe('statusSignIn', () => {
     })
   })
 
+  it('gives each read the sign-in page makes at its path, with its query as text', () => {
+    expect(statusSignIn({ notices: [{ text: 'A demo', when: '@data.demo.open = true' }], data: { demo: { function: 'demo-status', query: { app: 'sales', full: true } } } }, '/api')).toEqual({
+      notices: [{ text: 'A demo', when: '@data.demo.open = true' }],
+      data: { demo: { path: '/api/functions/demo-status', query: { app: 'sales', full: 'true' } } },
+    })
+  })
+
   it('is nothing without options', () => {
     expect(statusSignIn({}, '/api')).toBeUndefined()
   })

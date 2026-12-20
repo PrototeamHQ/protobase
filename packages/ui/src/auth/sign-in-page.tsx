@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AuthError } from '@protobase/client'
 import { authMessage, signInMessage } from './auth-messages'
 import { useAuth } from './auth-provider'
+import { useSignInNotices } from './sign-in-notices'
 import { buttonProviders } from './provider-link'
 import { SignInForm, type SignInFormProps } from './sign-in-form'
 
@@ -15,7 +16,8 @@ export type SignInPageProps = Pick<SignInFormProps, 'workspace' | 'notice' | 'fo
 }
 
 export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse, onCodeSent, error: initialError }: SignInPageProps) => {
-  const { identity, signInOptions, signIn, signInSocial, signInProviders, signInMethods, signInFirst, passkeyDomains, sendSignInCode, signInWithPasskey } = useAuth()
+  const { identity, signInOptions, signIn, signInSocial, signInProviders, signInMethods, signInFirst, passkeyDomains, sendSignInCode, signInWithPasskey, readPublic } = useAuth()
+  const notices = useSignInNotices(signInOptions, readPublic)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(initialError)
 
@@ -38,7 +40,7 @@ export const SignInPage = ({ workspace, notice, forgotPassword, signUp, onBrowse
       workspace={workspace}
       notice={notice}
       {...(signInOptions.prefill && { prefill: signInOptions.prefill })}
-      {...(signInOptions.notices && { notices: signInOptions.notices })}
+      {...(notices.length > 0 && { notices })}
       methods={signInMethods}
       first={signInFirst}
       forgotPassword={forgotPassword}

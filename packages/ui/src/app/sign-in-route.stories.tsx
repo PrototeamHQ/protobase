@@ -46,3 +46,54 @@ export const SignedOutComesBack: StoryObj = {
     await waitFor(() => expect(address()).toBe('/orders?filter=status%3Dopen'))
   },
 }
+
+// A demo app whose sign-in page says it is a demo only while the platform's public function says the demo is open
+const demoSignIn = (open: boolean): AuthSession => {
+  const base = signingIn()
+  return {
+    ...base,
+    status: async () => ({
+      ...(await base.status()),
+      signIn: {
+        notices: [{ text: 'This is a demo: sign in with the account filled in.', when: '@data.demo.open = true' }, { text: 'Questions? Mail the team.' }],
+        data: { demo: { path: '/api/functions/demo-status', query: { app: 'sales' } } },
+      },
+    }),
+    readPublic: async (path, query) => {
+      expect([path, query]).toEqual(['/api/functions/demo-status', { app: 'sales' }])
+      return { open }
+    },
+  }
+}
+
+const DemoSignIn = ({ open }: { open: boolean }) => {
+  window.history.replaceState({ protobaseIndex: 0 }, '', '/-/sign-in')
+  return (
+    <div className="h-screen">
+      <App client={fakeClient({ permissions: { create: true, update: true, delete: true, conditional: [] } })} auth={demoSignIn(open)} />
+    </div>
+  )
+}
+
+export const NoticeWhileARead: StoryObj = {
+  name: "A sign-in notice shows while a public function's answer says so (checks)",
+  tags: ['play', '!dev'],
+  render: () => <DemoSignIn open />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('This is a demo: sign in with the account filled in.')).toBeVisible()
+    expect(canvas.getByText('Questions? Mail the team.')).toBeVisible()
+  },
+}
+
+export const NoNoticeOtherwise: StoryObj = {
+  name: "A sign-in notice the function's answer does not hold for stays out (checks)",
+  tags: ['play', '!dev'],
+  render: () => <DemoSignIn open={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('Questions? Mail the team.')).toBeVisible()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(canvas.queryByText('This is a demo: sign in with the account filled in.')).toBeNull()
+  },
+}
