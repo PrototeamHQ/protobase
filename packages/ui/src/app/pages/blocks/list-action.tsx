@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { actionFor, scopeValue, type ActionProps } from '@protobase/layout'
+import { actionFor, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
 import type { ResourceModel } from '@protobase/schema'
-import { fillText, valueText } from '@protobase/schema/internal'
+import { valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
 import { Button } from '../../../primitives/button'
 import { text } from '../../list-messages'
@@ -10,6 +10,12 @@ import { useRecordTitle } from '../../titles/record-titles'
 import { ActionPrompt, asksFirst, isDanger, opensDialog } from '../action-prompt'
 import { scopeOf } from '../use-layout-data'
 import { quoted, useActionRunner } from '../use-run-action'
+import { filledWording } from '../action-wording'
+import { RecordScope } from '../record-scope'
+import { text as pageText } from '../messages'
+import { ActionButton } from './action-button'
+import { BlockedAction } from './blocked-action'
+import { listReadiness } from './list-readiness'
 
 type ListActionProps = Omit<ActionProps, 'resource'> & { model: ResourceModel; items: readonly unknown[]; className?: string }
 
@@ -19,9 +25,12 @@ type ListActionProps = Omit<ActionProps, 'resource'> & { model: ResourceModel; i
  * inputs once under `title`, its slots filled from the record around the list, a checklist's boxes shared by several
  * records once, and refusing and naming those the person may not change. When it applies to none of the records, an
  * action that is disabled rather than hidden where its `when` fails (`otherwise: 'disable'`) shows disabled with its
- * reason; nothing otherwise, when the list is empty, when the view has no such action or when it is a link.
+ * reason; nothing otherwise, when the list is empty, when the view has no such action or when it is a link. A record a
+ * condition of the block's `disable` holds on is not ready, and with `all` it runs only once every record is: until
+ * then it shows disabled with why, and opens a dialog that says so, offering the actions those conditions name on their
+ * records. `intro` and `inputs` word its dialog.
  */
-export const ListActionButton = ({ model, items, name, label, variant, count, title, className }: ListActionProps) => {
+export const ListActionButton = ({ model, items, name, label, variant, count, title, disable, all = false, intro, inputs, className }: ListActionProps) => {
   const { views, resources } = useAdminMeta()
   const runner = useActionRunner(model.name, undefined)
   const titleOf = useRecordTitle()
@@ -31,34 +40,57 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   // A flow's dialog opens on one record, not on each of a list's
   if (!action || action.run?.kind === 'link' || opensDialog(action)) return null
   const records = items.map((item) => scopeOf(model, item as Record<string, unknown>))
-  const on = records.filter((record) => runner.verdictOn(action, record) !== 'skip')
   const named = label ?? action.label
+  const shownVariant = variant ?? action.variant ?? 'secondary'
+  const nameOf = (record: (typeof records)[number]) => quoted(titleOf(model, views[model.name], record.record, record.key))
+  const value = (path: string) => valueText(scopeValue(scope, path))
+  const wording = filledWording({ title, intro, inputs }, value)
+  const readiness = listReadiness(
+    records.map((record) => {
+      // All or none takes no record the person may not change, where a run on each refuses it and runs on the rest
+      const verdict = runner.verdictOn(action, record)
+      const runs = all ? verdict === 'run' : verdict !== 'skip'
+      const why = runs ? undefined : `${nameOf(record)}: ${runner.blockedOn(action, record) ?? pageText('doesNotApply')}`
+      return { record, runs, ...(why !== undefined && { why }), held: heldDisables(disable, record.record) }
+    }),
+    all,
+  )
+  if (readiness.blocked) {
+    const several = new Set(readiness.blocked.offers.map((entry) => entry.offer)).size < readiness.blocked.offers.length
+    const offers = readiness.blocked.offers.map(({ offer, record }) => (
+      <RecordScope key={`${offer}:${record.key}`} value={record}>
+        <ActionButton name={offer} variant="primary" {...(several && { about: nameOf(record) })} />
+      </RecordScope>
+    ))
+    return <BlockedAction label={named} variant={shownVariant} reasons={readiness.blocked.reasons} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} />
+  }
+  const on = readiness.on
   if (on.length === 0) {
     // Disabled on a record it shows on, with why: the first such record's reason
     const disabled = action.otherwise === 'disable' ? records.find((record) => actionFor(action, record.record, resources) !== undefined) : undefined
     const reason = disabled && runner.blockedOn(action, disabled)
     if (!reason) return null
     return (
-      <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} disabled title={reason}>
+      <Button size="sm" variant={shownVariant} className={className} disabled title={reason}>
         {named}
       </Button>
     )
   }
   const skipped = records.length - on.length
   const shown = count === false ? named : text('actionCount', { label: named, count: on.length })
-  const asked = title === undefined ? undefined : fillText(title, (path) => valueText(scopeValue(scope, path)))
   const run = (values?: Record<string, unknown>) => runner.runEach(action, on, skipped, values)
   const start = () => (asksFirst(action) ? setAsking(true) : void run())
   return (
     <>
-      <Button size="sm" variant={variant ?? action.variant ?? 'secondary'} className={className} loading={runner.running === name} onClick={start}>
+      <Button size="sm" variant={shownVariant} className={className} loading={runner.running === name} onClick={start}>
         {shown}
       </Button>
       {asking && (
         <ActionPrompt
           action={action}
           label={shown}
-          {...(asked !== undefined && { title: asked })}
+          {...(wording.title !== undefined && { title: wording.title })}
+          wording={wording}
           danger={variant === 'danger' || (variant === undefined && isDanger(action))}
           records={on.map((record) => record.record)}
           names={on.map((record) => quoted(titleOf(model, views[model.name], record.record, record.key)))}

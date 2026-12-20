@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { scopeValue, type ActionProps } from '@protobase/layout'
-import { fillText, valueText } from '@protobase/schema/internal'
+import { distinctReasons, heldDisables, scopeValue, type ActionProps } from '@protobase/layout'
+import { valueText } from '@protobase/schema/internal'
 import { useValueScope } from '../../dialogs/form-scope'
 import type { ActionModel } from '@protobase/schema'
 import { Button, buttonClass } from '../../../primitives/button'
@@ -15,6 +15,8 @@ import { useLayoutRecord } from '../record-scope'
 import { useActionRan } from '../action-ran'
 import { useRunAction } from '../use-run-action'
 import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
+import { BlockedAction } from './blocked-action'
+import { filledWording } from '../action-wording'
 
 /**
  * A button for a named action of `resource`'s view, by default of the record around it, on that record, asking first
@@ -22,11 +24,12 @@ import { inMenu, MenuItemsProvider, useMenuItems } from './menu-items'
  * record. It is drawn as the action's `variant` unless the block names its own. `about` names the record in the
  * button's accessible name after its label, as "Mark clear: <title>", where the same button repeats for several records.
  * A link action that can be followed is a real link looking as the button does, which the browser can preview, copy or
- * open in a new tab; a disabled one stays a disabled button with its reason. Its dialog's title is `title`, its slots
- * filled from the record around it, when it names one. `onRun` hears the label it shows once the
- * action succeeded.
+ * open in a new tab; a disabled one stays a disabled button with its reason. Its dialog's title is `title`, and the line
+ * under it `intro`, their slots filled from the record around it, and `inputs` words its inputs. Where a condition of
+ * `disable` holds on the record, it shows disabled with its reasons, and opens a dialog that says why, offering the
+ * actions they name. `onRun` hears the label it shows once the action succeeded.
  */
-export const ActionButton = ({ name, resource, label, variant, title, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
+export const ActionButton = ({ name, resource, label, variant, title, disable, intro, inputs, className, about, onRun }: ActionProps & { className?: string; about?: string; onRun?: (label: string) => void }) => {
   const scope = useLayoutRecord()
   const values = useValueScope()
   const heard = useActionRan()
@@ -50,6 +53,12 @@ export const ActionButton = ({ name, resource, label, variant, title, className,
     if (!answers) return
     setLed(answers)
     setAsking(started)
+  }
+  const wording = filledWording({ title, intro, inputs }, (path) => valueText(scopeValue(values, path)))
+  const held = action.action ? heldDisables(disable, action.record) : []
+  if (held.length > 0) {
+    const offers = [...new Set(held.flatMap((entry) => entry.offer ?? []))].map((offer) => <ActionButton key={offer} name={offer} {...(resource !== undefined && { resource })} variant="primary" />)
+    return <BlockedAction label={text} variant={shown} reasons={distinctReasons(held)} {...(wording.title !== undefined && { title: wording.title })} offers={offers} {...(className !== undefined && { className })} {...(about !== undefined && { about })} />
   }
   const labelClass = shown === 'danger' ? 'block font-medium text-danger-text' : 'block font-medium'
   const start = (started: ActionModel) => (asksFirst(started) ? void action.lead().then((answers) => ask(started, answers)) : void action.run())
@@ -85,7 +94,8 @@ export const ActionButton = ({ name, resource, label, variant, title, className,
           <ActionPrompt
             action={asking}
             label={text}
-            {...(title !== undefined && { title: fillText(title, (path) => valueText(scopeValue(values, path))) })}
+            {...(wording.title !== undefined && { title: wording.title })}
+            wording={wording}
             danger={shown === 'danger'}
             records={action.record ? [action.record] : []}
             {...(scope && { draftKey: `${scope.model.name}:${JSON.stringify(scope.key)}:${asking.name}` })}

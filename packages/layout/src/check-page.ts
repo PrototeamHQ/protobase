@@ -31,11 +31,14 @@ import { isFrameNode } from './frame-node'
 import { revealProblems } from './check-reveal'
 import { actsOnList, innermost, label, walkTree, type Scope } from './walk'
 import { shownFileProblems } from './shown-file'
+import { actionBlockProblems } from './check-action-block'
 
 export type PageCheckInput = {
   models: Record<string, ResourceModel>
   /** The named actions of a resource, from all of its views. */
   actions: (resource: string) => ReadonlySet<string>
+  /** The names of the inputs of a resource's action, which an `Action` block may word; its wording goes unchecked without them. */
+  actionInputs?: (resource: string, action: string) => ReadonlySet<string>
   /** The composed pages' names, which links may go to; `checkPages` fills them in. */
   pages?: ReadonlySet<string>
   /** The resources whose view opens a create page, which a create link may give values of any name. */
@@ -199,6 +202,7 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
       if (resource !== undefined && !actions(resource).has(String(node.props.name))) {
         problems.push(`no action "${node.props.name}" on ${resource}; declare it with view('${resource}').actions(...)`)
       }
+      problems.push(...actionBlockProblems(node, scope, resource, input))
       break
     case 'ShownFile':
       problems.push(...shownFileProblems(node, scope, models))

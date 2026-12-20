@@ -2,15 +2,22 @@ import { Checkbox } from '../../../primitives/checkbox'
 import { useFieldControl } from '../../../primitives/field-control'
 import { text } from '../messages'
 
-type ChecklistInputProps = { label: string; boxes: string[]; ticked: string[]; onChange: (ticked: string[]) => void }
+type ChecklistInputProps = {
+  label: string
+  boxes: string[]
+  ticked: string[]
+  onChange: (ticked: string[]) => void
+  /** What it says when there is nothing to tick; a plain line by default. */
+  empty?: string
+}
 
 /**
  * A checklist's boxes, each ticked by its checkbox or its text, as a group named by its label and described by the help
- * and error of the `Field` around it; or a line saying there is nothing to tick.
+ * and error of the `Field` around it; or `empty`, a line saying there is nothing to tick.
  */
-export const ChecklistInput = ({ label, boxes, ticked, onChange }: ChecklistInputProps) => {
+export const ChecklistInput = ({ label, boxes, ticked, onChange, empty }: ChecklistInputProps) => {
   const { id, 'aria-describedby': describedBy, 'aria-invalid': invalid } = useFieldControl()
-  if (boxes.length === 0) return <p className="text-sm text-muted-foreground">{text('nothingToTick')}</p>
+  if (boxes.length === 0) return <p className="text-sm text-muted-foreground">{empty ?? text('nothingToTick')}</p>
   const toggle = (box: string, on: boolean) => onChange(on ? [...ticked, box] : ticked.filter((entry) => entry !== box))
   return (
     <div id={id} role="group" aria-label={label} aria-describedby={describedBy} aria-invalid={invalid}>
