@@ -1336,7 +1336,7 @@ A file the person picks, sent as it is to an API function: the file is the reque
 | `accept` | The types the picker offers, as the HTML attribute takes them, such as `.csv,.xlsx`. |
 | `query` | In a page's `Form`: the query the file is read with, its slots filled from the form, read again with the same file as they change. |
 | `required` | In a page's `Form`: holds the form's button until a file is picked and read. |
-| `send` | In a page's `Form`: `{ function, path?, query? }`, where the form posts the file, as it is, once its call answered. |
+| `send` | In a page's `Form`: `{ function, path?, query?, when? }`, where the form posts the file, as it is, once its call answered; with `when`, a condition over that answer, only while it holds, such as an app that is set up. |
 
 ```tsx
 <FileInput name="import" function="read_machine_export" label="From an export" accept=".xml">
@@ -1375,6 +1375,8 @@ It connects outside a create page too. In a [record page's block tree](/referenc
 | `label` | The button. Required. |
 | `help` | Text under it. |
 | `query` | The function's query, its `{{@form.<field>}}` slots filled from the form. |
+| `connected` | A condition while which it is connected already, such as `@read.host.value.connected = true`: its children draw at once, under `connectedLabel` and `connectedHelp` on a quieter button, such as **Add an account or repository**. |
+| `rereads` | `true` reads the page again when the person comes back from the site's window, which may send nothing back, such as a code host's settings where repositories are added. |
 ## Forms on a page
 
 A form on any page, such as an invitation, an import or a sign-in to another service, asks for the inputs a [dialog](/reference/dialogs/) asks for, `Input` (text, email, number, date, several lines or a secret), `Select` (choices of its own or from a function), `Segmented`, `Checklist`, `TypedConfirm` and `RecordInput` (one record or several, searched), with `FunctionData` and `Errors`, and sends them with no code of the app's own.
@@ -1393,6 +1395,7 @@ A form on any page, such as an invitation, an import or a sign-in to another ser
 | `each` | With `create`, the input whose items, such as the boxes ticked in a `Checklist`, each make one record, `{{@form.<each>}}` reading that one item, all in one transaction: either all are made or none. |
 | `answer` | What `@data` reads the function's answer, or the record made, under. Default `answer`. |
 | `go` | Where the person goes once it is sent: an address or an `https:` or `mailto:` URL, its slots reading the answer, in a new tab with `newTab`. |
+| `goWhen` | A condition over what the call answered, such as `@data.answer.plan_ok = true`, while which it goes to `go`; otherwise it stays and shows its `Answered` part, such as an app made whose payment was declined. |
 | `validate` | An [API function](/guides/api-functions/) the form posts its answers to as they change, once typing pauses, a secret input's left out. Its answer's `errors`, `{ name: 'Use letters, digits, ., _ and -' }` or a list of `{ field, message }`, show under each input once it holds a value, and every one once the button is pressed; the button is held while there are any. A caller who may not call the function gets the form without it. |
 | `madeWith` | With `create`, a relation field of the records made whose record each link names too, such as an operation's host: "Add storage pool on rack-1", each a link to its own page. |
 | `clearHidden` | Sends only the inputs that show when it is sent: an input a `Show` hides is left out, rather than sent with what it held when it was hidden, such as an NFS server typed before a local directory was picked. |
@@ -1414,6 +1417,8 @@ A refusal shows under the inputs a `422` answer's `errors` name, the rest at the
 ### Answered
 
 What a `Form` shows once it is sent, in place of its inputs, such as a one-time command to copy: its `title` over its children, which sit in the answer as a `FunctionData`'s children do, so `{{command}}` or a `CodeBlock`'s `source="command"` reads a key of it, and read it as `@data.<answer>` and what was sent as `@form.<input>`. It sits directly in its `Form`. Its text form is its title over its children.
+
+`alert` draws it as an alert, so a screen reader reads it at once as it replaces the form, such as `<Show when="@data.answer.plan_ok = false"><Answered alert>…</Answered></Show>` for an app whose payment was declined.
 
 `again` adds a button under it that starts the form again, its inputs empty, such as `again="Add another user"`. To place that button among its own parts, such as beside a link back in one row, write `<AnswerAgain label="Add another user" />` there instead: it sits anywhere inside the `Answered`, and the server stops at startup on one outside it. Its text form is its label in bold. `focus` moves the focus to its title as it shows, so a screen reader reads what the form did first; a condition does so only while it holds, such as `focus="@data.answer.self = true"` for the person who added themself.
 
