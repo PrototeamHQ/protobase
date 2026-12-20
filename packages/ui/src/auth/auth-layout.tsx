@@ -3,6 +3,8 @@ import { AppMark } from '../app-shell/app-mark'
 import { useDocumentTitle } from '../app/document-title'
 import { cn } from '../lib/cn'
 import { useOptionalAuth } from './auth-provider'
+import { NoticeBars, NoticeCards } from './notice-lines'
+import { useSignedOutNotices } from './signed-out-notices'
 
 export type AuthLayoutProps = {
   title: string
@@ -23,11 +25,15 @@ export type AuthLayoutProps = {
 /**
  * The frame of the sign-in and first-run pages and of public forms: the app's mark (see `AppMark`), title and a card,
  * the tab named for the app, as the setup status names it. On a page as short as a phone's above its keyboard the mark
- * and most of the margins go, so the card still shows whole above the keyboard.
+ * and most of the margins go, so the card still shows whole above the keyboard. For someone signed out it draws the
+ * sign-in notices shown `everywhere` too, in its bar or at the top of its card.
  */
 export const AuthLayout = ({ title, description, size = 'sm', appName, icon, footer, bar, children }: AuthLayoutProps) => {
   const identity = useOptionalAuth()?.identity
   useDocumentTitle(identity?.appName)
+  const held = useSignedOutNotices()
+  const everywhere = held?.notices.filter((line) => line.everywhere === true) ?? []
+  const bars = held && everywhere.some((line) => line.place === 'bar') && <NoticeBars notices={everywhere} actionButton={held.actionButton} />
   const page = (
     <div className="flex min-h-full w-full flex-col items-center bg-background px-4 pb-[calc(2.5rem+var(--pb-safe-bottom))] pt-[calc(2.5rem+var(--pb-safe-top))] short:pb-[calc(1rem+var(--pb-safe-bottom))] short:pt-[calc(1rem+var(--pb-safe-top))]">
       <div className="flex w-full flex-1 items-center justify-center">
@@ -37,16 +43,20 @@ export const AuthLayout = ({ title, description, size = 'sm', appName, icon, foo
             <h1 className="mt-4 text-xl font-semibold tracking-tight short:mt-0">{title}</h1>
             {description && <p className="mt-1 text-muted-foreground">{description}</p>}
           </div>
-          <div className="rounded-lg border bg-background p-5 shadow-sm">{children}</div>
+          <div className="rounded-lg border bg-background p-5 shadow-sm">
+            {held && <NoticeCards notices={everywhere} actionButton={held.actionButton} />}
+            {children}
+          </div>
         </div>
       </div>
       {footer}
     </div>
   )
   // A bar across the top, such as a demo's line with its button, sits above the page rather than in its card
-  if (!bar) return page
+  if (!bar && !bars) return page
   return (
     <div className="flex min-h-full w-full flex-col">
+      {bars}
       {bar}
       {page}
     </div>
