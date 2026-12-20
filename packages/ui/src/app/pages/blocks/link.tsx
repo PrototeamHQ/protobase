@@ -41,12 +41,12 @@ const LinkOf = ({ node, children, className, role }: BlockProps & { role?: 'menu
     const to = fillAddressFrom(props.to, scopeLookup(scope))
     if (leadsOutOfSource(source, to))
       return (
-        <OutOfSourceLink className={style} role={role}>
+        <OutOfSourceLink className={style} role={role} title={props.title}>
           {content ?? appPath(to)}
         </OutOfSourceLink>
       )
-    return <AppLink to={to} className={style} role={role}>{content ?? appPath(to)}</AppLink>
+    return <AppLink to={to} className={style} role={role} title={props.title}>{content ?? appPath(to)}</AppLink>
   }
   const href = props.href ?? ''
-  return <a href={href} className={style} role={role} {...(href.startsWith('http') && { target: '_blank', rel: 'noreferrer' })}>{content ?? href}</a>
+  return <a href={href} className={style} role={role} title={props.title} {...(href.startsWith('http') && { target: '_blank', rel: 'noreferrer' })}>{content ?? href}</a>
 }
