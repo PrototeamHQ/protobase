@@ -104,6 +104,7 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
     resource,
     clears,
     ...(clearHidden && { hidden }),
+    ...(typeof tree.props.validate === 'string' && { validate: tree.props.validate }),
     values,
     // A field asked in two branches is one value
     fields: [...new Set(createFormNames(tree).inputs)],

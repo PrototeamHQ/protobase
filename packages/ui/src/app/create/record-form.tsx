@@ -13,6 +13,8 @@ export type RecordForm = {
   values: Readonly<Record<string, unknown>>
   /** Each answer a `FileInput` or a `Connect` got, by its name, which `@data.<name>` reads. */
   data: Readonly<Record<string, unknown>>
+  /** What is wrong with an answer that is no field's, such as how many it makes, to show under its input; none when nothing is. */
+  problemOf?: (name: string) => string | undefined
   /** The fields the server turned down on the last save, which a step that holds one marks. */
   refused: ReadonlySet<string>
   /** One field, labelled, with its field type's editor bound to the form; `null` for a field the form does not have. */

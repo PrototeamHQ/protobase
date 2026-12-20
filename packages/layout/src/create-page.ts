@@ -42,6 +42,12 @@ export type CreatePageProps = {
    * rather than what it held when it was hidden; a field that cannot be empty is left out, so its default applies.
    */
   clearHidden?: boolean
+  /**
+   * An API function the form posts its answers to as they change, as Create would send them, with how many it makes
+   * under its `CreateCount`'s name; its answer's `errors`, a message by field, show under each field once it was given,
+   * the rest once Create is pressed, and Create sends nothing while there are any.
+   */
+  validate?: string
   children?: LayoutChildren
 }
 

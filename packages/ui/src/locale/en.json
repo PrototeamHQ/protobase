@@ -813,6 +813,7 @@
     "cancel": "Cancel",
     "setByDatabase": "Set by the database",
     "requiredField": "Required",
+    "countRange": "From 1 to {max}",
     "details": "Details",
     "otherFields": "Other fields",
     "notAllowed": "Not allowed",
