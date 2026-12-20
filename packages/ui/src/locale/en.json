@@ -1786,7 +1786,8 @@
     "readFailed": "Could not load {name}",
     "copy": "Copy",
     "copied": "Copied",
-    "copyRefused": "The browser did not let the page copy it: select it and copy it yourself."
+    "copyRefused": "The browser did not let the page copy it: select it and copy it yourself.",
+    "closeNotice": "Close the notice"
   },
   "app/rank-after": {
     "dependsOn": "{record} depends on {other}."
