@@ -1,12 +1,12 @@
 import { KeyRound, Mail } from 'lucide-react'
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import type { SignInMethod } from '@protobase/client'
-import { Button, buttonClass } from '../primitives/button'
+import { Button } from '../primitives/button'
 import { Input } from '../primitives/input'
 import { RouteLink, type RouteTarget } from '../primitives/route-link'
 import { brandName } from '../app-shell/app-mark'
 import { AuthLayout } from './auth-layout'
-import { NoticeText } from './notice-text'
+import { NoticeBars, NoticeCards, type ActionButton, type NoticeLine } from './notice-lines'
 import { ProviderIcon } from './provider-icon'
 import { RunsOnNote } from './runs-on-note'
 import { text } from './messages'
@@ -22,9 +22,9 @@ export type SignInFormProps = {
   /** What the app's shell has the form come filled in with, such as a demo app's shared account; what someone types replaces it. */
   prefill?: { email?: string; password?: string }
   /** The app's lines above the form, each with links under it as buttons, such as a demo app's "sign in with the account filled in". */
-  notices?: ReadonlyArray<{ text: string; links?: ReadonlyArray<{ label: string; href?: string; action?: string }>; place?: 'bar' }>
+  notices?: ReadonlyArray<NoticeLine>
   /** Draws a notice's button that runs one of the shell's actions, by its name; such a button is left out without it. */
-  actionButton?: (action: string, label: string) => ReactNode
+  actionButton?: ActionButton
   /** The ways to sign in the server offers; default a password only. */
   methods?: SignInMethod[]
   /**
@@ -84,35 +84,7 @@ export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, 
     onSendCode?.(email.trim())
   }
 
-  // A notice's buttons: an action of the shell's, or a link that opens in a new tab
-  const noticeLinks = (links: (typeof notices)[number]['links']) =>
-    links && links.length > 0 && (
-      <span className="flex flex-wrap gap-2">
-        {links.map((link) =>
-          link.action !== undefined ? (
-            <Fragment key={`action:${link.action}`}>{actionButton?.(link.action, link.label)}</Fragment>
-          ) : (
-            <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className={buttonClass({ size: 'sm' })}>
-              {link.label}
-            </a>
-          ),
-        )}
-      </span>
-    )
-  // A notice placed in a bar sits across the top of the page, its buttons beside its text
-  const bars = notices.filter((line) => line.place === 'bar')
-  const bar = bars.length > 0 && (
-    <div className="w-full">
-      {bars.map((line, index) => (
-        <div key={index} role="note" className="flex flex-col gap-2 border-b bg-muted px-4 py-2 text-body sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-0.5">
-            <NoticeText text={line.text} />
-          </div>
-          {noticeLinks(line.links)}
-        </div>
-      ))}
-    </div>
-  )
+  const bar = notices.some((line) => line.place === 'bar') && <NoticeBars notices={notices} {...(actionButton && { actionButton })} />
   return (
     <AuthLayout bar={bar} title={text('signInTitle', { name: appName ?? brandName })} description={workspace} appName={appName} footer={runsOnNote && <RunsOnNote />}>
       {notice && (
@@ -120,12 +92,7 @@ export const SignInForm = ({ onSubmit, busy, error, workspace, notice, prefill, 
           {notice}
         </p>
       )}
-      {notices.filter((line) => line.place !== 'bar').map((line, index) => (
-        <div key={index} role="note" className="mb-4 flex flex-col gap-2 rounded-md bg-muted px-3 py-2 text-body">
-          <NoticeText text={line.text} />
-          {noticeLinks(line.links)}
-        </div>
-      ))}
+      <NoticeCards notices={notices} {...(actionButton && { actionButton })} />
       {(offered.length > 0 || withPasskey) && (
         <>
           <div className="flex flex-col gap-2">
