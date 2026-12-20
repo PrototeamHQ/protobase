@@ -34,7 +34,7 @@ const elementsOf = (value: LayoutValue): LayoutNode[] => {
 
 // The read holding the record an element pushes: its own, the row its `select` chose, or one of the list around it
 const pushedRead = (node: LayoutNode, made: BlockDrafts, scope: Scope, list: Draft | undefined) => {
-  if (node.type === 'RecordRepeater' || node.type === 'ShownFile') return scope.list?.items ? undefined : list
+  if (node.type === 'RecordRepeater' || node.type === 'DataColumn' || node.type === 'ShownFile') return scope.list?.items ? undefined : list
   return made.chosen ?? made.own
 }
 

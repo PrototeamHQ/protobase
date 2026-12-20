@@ -5,6 +5,7 @@ import { Text } from '../elements'
 import { FieldItems, RecordRepeater, LinkedRecord, RelatedList } from '../list-blocks'
 import type { LayoutNode } from '../node'
 import { renderText } from './render-text'
+import { DataColumn, DataTable } from '../data-table'
 
 // A task's claims, each with its steps, as the caller read them
 const task = { id: 7, title: 'Ship it', labels: ['urgent', 'small'], checks: [{ name: 'lint' }, { name: 'types' }] }
@@ -43,6 +44,11 @@ describe('text forms of lists', () => {
   it('links to the related records while the text does not have them', () => {
     expect(renderText(nestedList, { record: task })).toBe('[task\\_claims](/task_claims?filter=task_id+%3D+7)')
     expect(renderText(RelatedList({ reference: 'task_claims', target: 'task_id', sort: ['id desc'] }))).toBe('[task\\_claims](/task_claims?order_by=id+desc)')
+  })
+
+  it('reads a DataTable as a Markdown table of its columns, a row for each item', () => {
+    const table = FieldItems({ source: 'checks', children: DataTable({ children: [DataColumn({ label: 'Check', children: Field({ source: 'name', label: false }) }), DataColumn({ label: 'Took | s', children: [Field({ source: 'took', label: false }), ' s'] })] }) })
+    expect(renderText(table, { record: { ...task, checks: [{ name: 'lint', took: 3 }, { name: 'a|b', took: 5 }] } })).toBe('| Check | Took \\| s |\n| --- | --- |\n| lint | 3 s |\n| a\\|b | 5 s |')
   })
 
   it('reads a FieldItems’s text items as this, and its object items by key', () => {

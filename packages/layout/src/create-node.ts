@@ -50,7 +50,7 @@ export const fragmentName = 'Fragment'
 const isBlock = (type: unknown): type is Block<unknown> => typeof type === 'function' && typeof (type as Block<unknown>).blockName === 'string'
 
 /** The blocks that draw their children inside a record of their own, whose children may be a function of that record. */
-export const recordChildBlocks = ['RecordCard', 'CardRow', 'LinkedRecord', 'RecordRepeater', 'ShownFile']
+export const recordChildBlocks = ['RecordCard', 'CardRow', 'LinkedRecord', 'RecordRepeater', 'DataColumn', 'ShownFile']
 
 /** The props that are a condition on a block's own records, which a typed layout writes as an arrow of their fields. */
 const conditionArrows = ['filter', 'edgeFilter', 'animated', 'dashed', 'dotted']
