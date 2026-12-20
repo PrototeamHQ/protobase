@@ -76,6 +76,11 @@ export type FormProps = {
    */
   row?: boolean
   /**
+   * Once sent, closes the page's `Open` of this name, and the page reads again, such as the form under "Change address"
+   * going back to its link over the address it changed; in place of `go`, `openMade` and an `Answered` part.
+   */
+  closes?: string
+  /**
    * A condition over its answers while which its button is held, rather than saying what is missing when pressed, such
    * as `NOT @form.valid`, or `NOT @form.dirty` for a form that sends nothing unchanged.
    */

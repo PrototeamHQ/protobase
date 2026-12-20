@@ -128,6 +128,7 @@ export { Menu, MenuDivider, menuItemTypes, type MenuProps } from './menu'
 export { LogStream, logCursorParam, type LogLine, type LogPage, type LogStreamProps } from './log-stream'
 export { Refresh, type RefreshProps } from './refresh'
 export { Reveal, revealedName, type RevealProps } from './reveal'
+export { Close, Open, type CloseProps, type OpenProps } from './open-blocks'
 export { StepUp, type StepUpProps } from './step-up'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
