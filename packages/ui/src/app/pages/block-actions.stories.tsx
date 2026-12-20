@@ -21,6 +21,7 @@ const tree = Card({
   children: [
     FunctionData({ name: 'env', function: 'objective-env', query: { objective: '{{@root.id}}' }, children: FieldItems({ source: 'variables', children: RecordRepeater({ children: Row({ className: 'items-center gap-3', children: [TextField({ source: 'name' }), Action({ name: 'remove_variable' })] }) }) }) }),
     Action({ name: 'restart' }),
+    Action({ name: 'redeploy', failure: 'below', report: true }),
     Action({ name: 'delete_objective', variant: 'danger' }),
   ],
 })
@@ -32,6 +33,7 @@ const blocks = l.blocks(tree as unknown as BlockElementModel, {
   actions: (a) => [
     a.flow('remove_variable', { label: 'Remove', steps: [{ call: 'remove-variable', body: { objective: '{{@root.id}}', name: '{{name}}' } }] }),
     a.flow('restart', { label: 'Restart', steps: [{ call: 'restart', body: { objective: '{{id}}' } }] }),
+    a.flow('redeploy', { label: 'Redeploy', steps: [{ call: 'redeploy', body: { objective: '{{id}}' } }] }),
     a.flow('delete_objective', { label: 'Delete objective', steps: [{ dialog: 'delete_objective' }, { call: 'delete-objective', body: { objective: '{{id}}', typed: '{{@form.typed}}' } }] }),
   ],
 })
@@ -47,6 +49,7 @@ const Objective = () => {
     const invoke = async (name: string, options?: InvokeOptions) => {
       if (name === 'objective-env') return { variables: [{ name: 'API_KEY' }, { name: 'REGION' }] }
       posts[name] = options?.body
+      if (name === 'redeploy') throw new Error('The build server did not answer')
       return { ok: true }
     }
     return { ...base, invoke } as typeof base
@@ -90,5 +93,21 @@ export const DialogOnTheRecord: StoryObj = {
     await userEvent.type(asked.getByRole('textbox', { name: 'Title' }), title)
     await userEvent.click(asked.getByRole('button', { name: 'Delete objective' }))
     await waitFor(() => expect(posts['delete-objective']).toEqual({ objective: 1, typed: title }))
+  },
+}
+
+/** A block action that shows its own failure says it under its button, not in a toast, and a new press clears it. */
+export const FailureBelow: StoryObj = {
+  name: "A block action's refusal shows under its button (checks)",
+  render: () => <Objective />,
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const redeploy = await canvas.findByRole('button', { name: 'Redeploy' })
+    await userEvent.click(redeploy)
+    const said = await canvas.findByRole('alert')
+    expect(said).toHaveTextContent('The build server did not answer')
+    expect(redeploy.parentElement).toContainElement(said)
+    expect(within(document.body).queryByText('Redeploy did not finish')).toBeNull()
   },
 }

@@ -44,3 +44,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Buttons held until answered](/reference/dialogs/#inputs): A dialog can hold its buttons until every input it shows is answered, such as Approve until each box of a sign-off is ticked.
 - [Held actions that look ready](/reference/blocks/#action): An Action held back only to explain why, such as a sign-off whose checklist is not written yet, can look as usual and show Cancel and its own button, disabled, in its dialog.
 - [Action dialogs that wait](/reference/blocks/#action): An Action's dialog can show an input with no label and hold its button until every input is answered, such as a sign-off's Approve.
+- [A failure under its button](/reference/blocks/#action): An action can say why it failed right under its button instead of in a toast, and send the failure to error tracking.
