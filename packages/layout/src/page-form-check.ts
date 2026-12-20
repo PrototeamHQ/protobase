@@ -22,13 +22,18 @@ export const pageFormProblems = (node: LayoutNode, scope: Scope, { models, funct
   if (call !== undefined) {
     if (functions && !functions.has(String(call))) problems.push(`no function "${call}"; add functions/${call}.ts`)
     if (node.props.madeWith !== undefined) problems.push('madeWith names a field of the records the form makes; it goes with create')
+    if (node.props.bodiesFrom !== undefined) problems.push('bodiesFrom works out the records the form makes; it goes with create')
     if (each !== undefined) problems.push('each goes with create, one record for each item; a call sends its body once')
   }
   if (create !== undefined) {
     const target = models[String(create)]
     if (!target) problems.push(`create: unknown resource "${create}"`)
     else if (isObject(body)) problems.push(...Object.keys(body).filter((field) => !Object.hasOwn(target.fields, field)).map((field) => `body: "${field}" is no field of ${target.name}`))
-    if (body === undefined) problems.push('create takes a body: the fields of the records it makes')
+    const from = node.props.bodiesFrom
+    if (body === undefined && from === undefined) problems.push('create takes a body: the fields of the records it makes')
+    if (body !== undefined && from !== undefined) problems.push('body and bodiesFrom both say what the records hold; keep one')
+    if (from !== undefined && each === undefined) problems.push('bodiesFrom works out a record for each item; name the input with each')
+    if (functions && typeof from === 'string' && !functions.has(from)) problems.push(`bodiesFrom: no function "${from}"; add functions/${from}.ts`)
     if (each !== undefined && !own?.inputs.has(String(each))) problems.push(`each: "${each}" names no input of the form`)
     const madeWith = node.props.madeWith
     if (target && typeof madeWith === 'string' && target.fields[madeWith]?.type !== 'relation') problems.push(`madeWith: "${madeWith}" is no relation field of ${target.name}`)
