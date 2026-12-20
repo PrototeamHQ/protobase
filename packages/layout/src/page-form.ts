@@ -51,6 +51,11 @@ export type FormProps = {
    * @form.myself' }` for a form that sends `{ self: true }` for the person themself and `{ email }` for anyone else.
    */
   leaveOut?: Record<string, string>
+  /**
+   * `compact` draws its fields a step smaller and closer together, its labels and values at 13px, help at 11px and
+   * 12px between fields, a `Select`'s radio cards shorter and closer with a smaller radio, and its button row tighter.
+   */
+  density?: 'compact'
   /** The title over a failure that belongs to no input, such as "Not every VM was imported". */
   errorTitle?: Shown
   /** Once sent, opens the record it made, or its resource's list when it made several, in place of `go` or `Answered`. */
