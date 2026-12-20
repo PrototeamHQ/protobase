@@ -22,7 +22,7 @@ const ShellLink = ({ action }: { action: LinkAction }) => {
   )
 }
 
-const ShellFlow = ({ action }: { action: ActionModel }) => {
+export const ShellFlow = ({ action }: { action: ActionModel }) => {
   const flow = useShellFlow(action)
   return (
     <>

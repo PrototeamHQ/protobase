@@ -1,4 +1,6 @@
 import type { Locale } from '@protobase/schema/internal'
+import type { DialogModel } from '@protobase/layout'
+import type { ActionModel } from '@protobase/schema'
 import type { PluginRef } from './types'
 
 export type AuthUser = { id: string; email: string; name: string; role?: string | null }
@@ -97,7 +99,11 @@ export type SetupStatus = {
 export type SignInStatus = {
   prefill?: { email?: string; password?: string }
   redeem?: Array<{ param: string; path: string }>
-  notices?: Array<{ text: string; links?: Array<{ label: string; href: string }>; when?: string }>
+  /** Each link opens `href` in a new tab, or runs the shell's own action `action` for someone not signed in. */
+  notices?: Array<{ text: string; links?: Array<{ label: string; href?: string; action?: string }>; when?: string }>
+  /** The shell's actions the notices run, as someone not signed in gets them, and the dialogs they open. */
+  actions?: ActionModel[]
+  dialogs?: DialogModel[]
   /** The public functions the page reads before anyone signs in, by name, which a notice's `when` reads as `@data.<name>.<key>`. */
   data?: Record<string, { path: string; query?: Record<string, string> }>
 }

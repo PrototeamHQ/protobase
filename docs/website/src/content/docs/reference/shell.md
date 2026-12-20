@@ -110,8 +110,10 @@ Startup stops on a `when` that reads anything but the address, an `until` that r
 | --- | --- |
 | `prefill` | The form's `email` and `password`, filled in as the page opens, such as a demo app's shared account. What someone types replaces them. |
 | `redeem` | `{ param, function }`, or a list of them: a one-time code in the page's address, such as `?access=<code>`. |
-| `notice` | `{ text, links?, when? }`: a line above the form, with `https:` links as buttons under it that open in a new tab; with `when`, only once the page's `data` answered so. |
+| `notice` | `{ text, links?, when? }`: a line above the form, with buttons under it: an `https:` link `{ label, href }`, which opens in a new tab, or `{ label, action }`, one of the shell's own [actions](#actions), such as a flow whose dialog shows the steps to use a template; with `when`, only once the page's `data` answered so. |
 | `data` | Reads of public [API functions](/guides/api-functions/) the page makes before anyone signs in, `{ <name>: { function, query? } }`, which a notice's `when` reads as `@data.<name>.<key>`. |
+
+A notice's `{ label, action }` runs that action of the shell on the sign-in page for someone not signed in, its dialogs over the page as in the top bar. The sign-in status serves it and the dialogs it opens, so every function its calls and dialogs call or read must be `public: true`, and they read no resource; startup stops on an action the shell does not have, or one that calls or reads another function.
 
 A notice with `when` shows only while the page's reads say so, such as a demo's line while the platform's function says the demo is open: `notice: { text: 'This is a demo.', when: '@data.demo.open = true' }` with `data: { demo: { function: 'demo-status' } }`. The page reads each once as it opens, without a session, so each function must be `public: true`, and its `query` holds fixed values; a read that fails holds nothing, so its notice stays out. Startup stops on a function that is missing or not public, and on a `when` that reads anything but those reads.
 
