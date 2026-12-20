@@ -68,3 +68,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Records the server works out](/reference/blocks/#form): A page form that makes a record for each item picked can have an API function work out each record's fields from the item and the answers, in one call.
 - [Menus in groups](/reference/blocks/#menu): A menu's links and actions can be parted into groups by lines, such as chat apps, editors and the menu's own settings.
 - [Logos in the text colour](/reference/blocks/#link): A link's or an action's one-colour logo can be drawn in the text's colour, so it follows dark mode.
+- [Wordmark links](/reference/blocks/#link): A link can show another app's wordmark alone, its name there for screen readers.
