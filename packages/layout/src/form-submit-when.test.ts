@@ -15,3 +15,18 @@ describe("a page form's button words", () => {
     expect(check('status = ')[0]).toMatch(/submitWhen 1: not a valid condition/)
   })
 })
+
+describe('an input held to another value', () => {
+  const held = (when: string) =>
+    pageFormProblems(Form({ submit: 'Add user', call: 'add-user', children: [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Input({ name: 'email', label: 'Email', held: { when, value: 'me@example.test' } })] }), { stack: [] }, { models: {}, functions: new Set(['add-user']) })
+  it('takes a condition over the form, and its value as a slot', async () => {
+    const { pageProblems } = await import('./check-page')
+    const { Page } = await import('./blocks')
+    const tree = (when: string) => Page({ title: 'x', children: Form({ submit: 'Add user', call: 'add-user', children: [Input({ name: 'myself', type: 'checkbox', label: 'Add yourself' }), Input({ name: 'email', label: 'Email', held: { when, value: '{{@form.myself}}' } })] }) })
+    const problems = (when: string) => pageProblems({ name: 'x', title: 'x', tree: tree(when) }, { models: {}, actions: () => new Set(), functions: new Set(['add-user']) })
+    expect(held('@form.myself = true')).toEqual([])
+    expect(problems('@form.myself = true')).toEqual([])
+    expect(problems('@form.self = true').join('\n')).toMatch(/held: .*no input of the form is named "self"/)
+    expect(problems('myself =').join('\n')).toMatch(/held: not a valid condition/)
+  })
+})

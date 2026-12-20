@@ -1,5 +1,6 @@
 import type { ResourceModel } from '@protobase/schema'
 import { embeddedFilterFields, templatePlaceholders, wholePlaceholder } from '@protobase/schema/internal'
+import { parseCondition } from './condition'
 import { equalitySlots } from './filter-slots'
 import { intlProps } from './inline-fields'
 import { defaultSource } from './list-blocks'
@@ -34,6 +35,8 @@ const formProps = ['query', 'choices', 'defaultValue', 'value', 'help']
 const formBlocks = new Set(['FunctionData', 'FileInput', 'Input', 'Select', 'Segmented', 'TypedConfirm', 'Checklist'])
 
 const waits = 'this would wait for the parent\'s rows'
+
+const isObject = (value: LayoutValue | undefined): value is Record<string, LayoutValue> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const strings = (value: LayoutValue | undefined): string[] => {
   if (typeof value === 'string') return [value]
@@ -84,6 +87,14 @@ export const pathFindings = (node: LayoutNode, scope: Scope, { models, params, c
   for (const prop of formProps) {
     if (!formBlocks.has(node.type)) continue
     for (const text of strings(node.props[prop])) for (const path of templatePlaceholders(text)) resolve(prop, path)
+  }
+  // An input held to another value reads the form's answers in its condition, and fills its value and help where it draws
+  if (node.type === 'Input' && isObject(node.props.held)) {
+    const held = node.props.held
+    const parsed = typeof held.when === 'string' ? parseCondition(held.when) : undefined
+    if (parsed && !parsed.ok) problems.push(`held: not a valid condition: ${parsed.message}`)
+    for (const path of parsed?.ok ? parsed.paths : []) resolve('held', path)
+    for (const text of [...strings(held.value), ...strings(held.help)]) for (const path of templatePlaceholders(text)) resolve('held', path)
   }
   // A call's socket query is filled where it draws, from the records around it
   if (node.type === 'Call') for (const text of strings(node.props.query)) for (const path of templatePlaceholders(text)) resolve('query', path)
