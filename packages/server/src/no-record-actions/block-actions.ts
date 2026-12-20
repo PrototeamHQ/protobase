@@ -15,7 +15,10 @@ export const checkBlockActions = (views: readonly ViewModel[], input: NoRecordCh
     for (const item of layoutItems(view.layout)) {
       if (item.kind !== 'blocks' || !item.actions) continue
       const at = `View "${view.resource}" blocks`
-      for (const action of item.actions) problems.push(...noRecordActionProblems(action, input, new Set(), blockKind).map((problem) => `${at}: action "${action.name}": ${problem}`))
+      // `{{@root.<field>}}` reads the record page's own record
+      const root = input.models[view.resource]
+      const kind = { ...blockKind, ...(root && { root }) }
+      for (const action of item.actions) problems.push(...noRecordActionProblems(action, input, new Set(), kind).map((problem) => `${at}: action "${action.name}": ${problem}`))
       problems.push(...noRecordDialogFindings(item.actions, input, `${at}' actions`, true).problems)
     }
   }

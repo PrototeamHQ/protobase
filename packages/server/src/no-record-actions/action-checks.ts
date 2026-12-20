@@ -1,5 +1,5 @@
 import { dialogFindings, flowStepProblems, isReaderPath, parseCondition, type DialogModel, type PageCheckInput } from '@protobase/layout'
-import type { ActionModel, FlowStep } from '@protobase/schema'
+import type { ActionModel, FlowStep, ResourceModel } from '@protobase/schema'
 import { addressErrors, addressPlaceholders, templatePlaceholders } from '@protobase/schema/internal'
 import { switchStepProblems } from '../switch-steps'
 
@@ -9,8 +9,11 @@ import { switchStepProblems } from '../switch-steps'
 
 export type NoRecordCheck = PageCheckInput & { pages: ReadonlySet<string>; functions: ReadonlySet<string>; dialogs: readonly DialogModel[]; organizations?: boolean }
 
-/** What the actions are: `what` names them in problems; `items` lets them read the item they are placed in. */
-export type NoRecordKind = { what: string; items: boolean }
+/**
+ * What the actions are: `what` names them in problems; `items` lets them read the item they are placed in; `root` is
+ * the record page a block tree's actions sit on, whose fields `{{@root.<field>}}` reads.
+ */
+export type NoRecordKind = { what: string; items: boolean; root?: ResourceModel }
 
 // Whether a condition's path reads one of the function reads around the actions, `@data.<name>.<key>`
 const readsData = (path: string, data: ReadonlySet<string>) => {
@@ -32,7 +35,7 @@ const whenProblems = (when: string | undefined, data: ReadonlySet<string>, kind:
 }
 
 const flowProblems = (steps: readonly FlowStep[], input: NoRecordCheck, kind: NoRecordKind) => {
-  const problems = [...flowStepProblems(steps, undefined, input.dialogs, (name) => input.functions.has(name), { items: kind.items }), ...switchStepProblems(steps, input.organizations ?? false)]
+  const problems = [...flowStepProblems(steps, undefined, input.dialogs, (name) => input.functions.has(name), { items: kind.items, ...(kind.root && { root: kind.root }) }), ...switchStepProblems(steps, input.organizations ?? false)]
   steps.forEach((step, index) => {
     if ('go' in step && typeof step.go === 'object') problems.push(...addressErrors(step.go, { models: input.models, pages: input.pages, ...(input.createPages && { createPages: input.createPages }), placeholderError: () => undefined }).map((error) => `step ${index + 1}: go: ${error}`))
   })

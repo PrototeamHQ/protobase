@@ -199,8 +199,9 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
       return pruned ? [served.actions.length > 0 ? pruned : (({ actions: _, ...rest }) => rest)(pruned)] : []
     })
     // A block tree's own actions the caller may use, and the dialogs they open on no record
-    const blockActions = (actions: readonly ActionModel[]) => {
-      const served = servedNoRecordActions(actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true)
+    // `{{@root.<field>}}` in their calls reads the record page's own record, as the caller sees its resource
+    const blockActions = (actions: readonly ActionModel[], resource: string) => {
+      const served = servedNoRecordActions(actions, callerAccess, (deps.dialogs ?? []).map(({ dialog }) => dialog), true, listed[resource])
       for (const dialog of served.dialogs) if (!dialogs.some((entry) => entry.name === dialog.name && entry.resource === undefined)) dialogs.push(dialog)
       return served.actions
     }
