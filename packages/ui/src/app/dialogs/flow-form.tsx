@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { formInputTypes, secretInputNames, walkOwnForm, type LayoutNode } from '@protobase/layout'
+import { formInputTypes, secretInputNames, walkOwnForm, walkTree, type LayoutNode } from '@protobase/layout'
 import { holdsButton, openErrors, placedErrors, type ErrorSources, type FormError } from './form-errors'
 import { validationErrors, type InputRule } from './form-validation'
 import { useRecordForm } from '../create/record-form'
@@ -25,6 +25,8 @@ type FlowForm = {
   /** The title over the errors no input claims, such as a page form's `errorTitle`. */
   errorTitle?: string
   choose: (name: string, value: unknown) => void
+  /** Takes back what was chosen in an input, which then holds its `defaultValue` again, as a change of it. */
+  clear: (name: string) => void
   register: (name: string, input: Omit<Registered, 'drawn'>) => () => void
   placeErrors: () => () => void
   answered: (name: string, answer: unknown) => void
@@ -44,6 +46,16 @@ const treeInputs = (tree: LayoutNode) => {
     inputs.set(String(name), { label: typeof label === 'string' ? label : label === false ? '' : String(name), required: required === true, ...(type === 'email' || type === 'number' || type === 'date' ? { type } : {}), fallback: fixed ? defaultValue : undefined, drawn: false })
   })
   return inputs
+}
+
+/** The names of the calls (`FunctionCall`s) whose answer a change of each input forgets, by the input. */
+export const callResets = (tree: LayoutNode) => {
+  const resets = new Map<string, string[]>()
+  walkTree(tree, (node) => {
+    if (node.custom || node.type !== 'FunctionCall' || typeof node.props.name !== 'string' || !Array.isArray(node.props.resetOn)) return
+    for (const input of node.props.resetOn.map(String)) resets.set(input, [...(resets.get(input) ?? []), node.props.name])
+  })
+  return resets
 }
 
 /** `values` without those of the inputs named in `secrets`. */
@@ -106,11 +118,32 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
   const all = openErrors(sources, new Set(drawn.keys()))
   const errors = placedErrors(all, new Set(drawn.keys()))
 
-  // A change clears its input's check and the last call's errors, which were about the answers before it
-  const choose = useCallback((name: string, value: unknown) => {
-    setChosen((current) => ({ ...current, [name]: value }))
-    setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: [] }))
-  }, [])
+  // The calls whose answer a change of each input forgets (`resetOn`), whether or not they draw now
+  const resets = useMemo(() => callResets(tree), [tree])
+  // A change clears its input's check and the last call's errors, which were about the answers before it, and forgets
+  // the answers of the calls it resets, with their problems
+  const changed = useCallback(
+    (name: string) => {
+      const forgotten = resets.get(name) ?? []
+      setSources((current) => ({ ...current, checks: current.checks.filter((error) => error.field !== name), call: [], reads: Object.fromEntries(Object.entries(current.reads).filter(([read]) => !forgotten.some((call) => read === `call:${call}`))) }))
+      if (forgotten.length > 0) setData((current) => (forgotten.some((call) => current[call] !== undefined) ? { ...current, ...Object.fromEntries(forgotten.map((call) => [call, undefined])) } : current))
+    },
+    [resets],
+  )
+  const choose = useCallback(
+    (name: string, value: unknown) => {
+      setChosen((current) => ({ ...current, [name]: value }))
+      changed(name)
+    },
+    [changed],
+  )
+  const clear = useCallback(
+    (name: string) => {
+      setChosen(({ [name]: _, ...rest }) => rest)
+      changed(name)
+    },
+    [changed],
+  )
   // A hidden input keeps the value it last drew with
   const register = useCallback((name: string, input: Omit<Registered, 'drawn'>) => {
     setInputs((current) => new Map(current).set(name, { ...input, drawn: true }))
@@ -135,7 +168,7 @@ export const FlowFormProvider = ({ tree, given, errorTitle, children }: { tree: 
     })
   }, [])
 
-  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, register, placeErrors, answered, readFailed, reading }
+  const form: FlowForm = { values, shown, data, errors, errorsPlaced: containers > 0, ...(errorTitle !== undefined && { errorTitle }), choose, clear, register, placeErrors, answered, readFailed, reading }
   const handle: FlowFormHandle = {
     values,
     data,
