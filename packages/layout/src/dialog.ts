@@ -11,7 +11,16 @@ import { walkTree } from './walk'
 // the record it runs on. Its `{{…}}` slots read that record, its inputs `@form` and its function reads `@data`.
 
 /** A dialog's root: its `title`, and `description`, the text above what it asks, as an action's `confirm` is. */
-export type DialogProps = { title: string | LayoutNode; description?: string | LayoutNode; children?: LayoutChildren }
+export type DialogProps = {
+  title: string | LayoutNode
+  description?: string | LayoutNode
+  /**
+   * Holds its button until every input it shows is answered as its checks want, rather than saying what is missing when
+   * pressed, such as Approve until each box of a sign-off checklist with `all` is ticked.
+   */
+  waitsForAnswers?: boolean
+  children?: LayoutChildren
+}
 
 export const Dialog = defineBlock<DialogProps & Styled>('Dialog', false)
 
