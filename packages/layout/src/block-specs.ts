@@ -247,7 +247,7 @@ const specs: Record<string, BlockSpec> = {
   ChipField: { children: false, props: inlineField },
   // A dialog's own: its root, an API function's answer its children read, its inputs and where errors no input claims show
   Dialog: { children: true, props: { title: required('shown'), description: optional('shown') } },
-  CreatePage: { children: true, props: { title: optional('shown'), submit: optional('shown'), defaults: optional('text'), defaultsQuery: optional('query'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean') } },
+  CreatePage: { children: true, props: { title: optional('shown'), submit: optional('shown'), defaults: optional('text'), defaultsQuery: optional('query'), call: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean') } },
   FieldInput: { children: false, props: { source: required('text'), label: optional('shown'), help: optional('shown') } },
   CreateCount: { children: false, props: { name: required('text'), label: required('shown'), max: required('integer'), numbered: optional('texts'), help: optional('shown') } },
   Created: { children: true, props: { title: optional('shown') } },
@@ -267,7 +267,7 @@ const specs: Record<string, BlockSpec> = {
   // A page's form, which takes a dialog's inputs, and what it shows once it is sent
   Form: {
     children: true,
-    props: { submit: required('shown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean') },
+    props: { submit: required('shown'), call: optional('text'), body: optional('values'), create: optional('text'), each: optional('text'), answer: optional('text'), go: optional('go'), newTab: optional('boolean'), keepAnswers: optional('boolean') },
   },
   Answered: { children: true, props: { title: optional('shown') } },
 }

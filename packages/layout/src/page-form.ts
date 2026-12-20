@@ -27,6 +27,12 @@ export type FormProps = {
   answer?: string
   go?: string | AppAddress
   newTab?: boolean
+  /**
+   * Keeps its inputs' values in the page's address as they change, and starts from them, so a reload or a copied link
+   * opens the form as it stood. A secret input's value never goes there; a checklist's ids go as one text, split by
+   * commas.
+   */
+  keepAnswers?: boolean
   children?: LayoutChildren
 }
 
