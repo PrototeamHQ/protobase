@@ -59,6 +59,17 @@ export type InputProps = InputBase & {
    * a field the browser checks says them, such as "Please fill out this field.", in place of Protobase's.
    */
   browserChecks?: boolean
+  /**
+   * Rules the answer must each match, a regular expression with its own words, checked in order, such as
+   * `[{ match: '^[a-z0-9-]+$', text: 'Use lowercase letters, digits and hyphens' }, { match: '^(?!.*--)', text: 'Use one hyphen at a time' }]`.
+   */
+  patterns?: Array<{ match: string; text: string }>
+  /** `trimmed-lowercase` checks the answer trimmed and lowercased, as the call will take it, without changing what is typed. */
+  checkAs?: 'trimmed-lowercase'
+  /** With `required`, what it says when left empty, such as "Choose an address", in place of Protobase's. */
+  requiredText?: string
+  /** Shows its first problem in place of its help as it is typed, an empty answer's too, such as "Choose an address". */
+  live?: boolean
   /** With `type` `number`, the browser's own number field with its arrows, which a screen reader calls a spin button, such as a port. */
   spin?: boolean
   /** A hint shown in the empty box, such as `/srv/vms`, its `{{…}}` slots filled where it draws. */
