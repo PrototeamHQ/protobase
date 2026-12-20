@@ -71,3 +71,4 @@ description: Buttons that change records, ask for input or run your own code, pe
 - [Fixed text after an input](/reference/dialogs/#inputs): An input can show fixed text after what is typed, such as the domain an address sits under.
 - [Bodies that leave a key out](/reference/blocks/#form): A form can leave a key out of what it sends for one answer, such as adding yourself or someone else.
 - [Dialogs that stay open, and their other buttons](/reference/dialogs/#more-buttons): A dialog can stay open to say how its calls went, a select can say why it offers nothing, and a dialog's other button can sit at its start, say it is busy and show its answer or refusal under the inputs.
+- [One refusal line for a part](/reference/blocks/#actiongroup): A part's form and its actions can say their refusals in one line at its foot.

@@ -12,6 +12,7 @@ import { recordKey } from '../../live/model-helpers'
 import { FormErrorLines, FormErrors } from '../dialogs/errors-block'
 import { failureErrors } from '../dialogs/form-errors'
 import { FormButton } from '../state/form-button'
+import { useActionGroup } from '../pages/action-outcome'
 import { DensityProvider } from '../../primitives/density'
 import { useHolds } from '../state/state-reads'
 import { FlowFormProvider, useFlowForm, type FlowFormHandle } from '../dialogs/flow-form'
@@ -55,6 +56,8 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
   const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, failure, leaveOut, density } = propsOf<FormProps>(node)
   const compact = density === 'compact'
+  // The ActionGroup around it, whose one line a form with failure group says its refusals in
+  const group = useActionGroup()
   // Its parts one under another, closer in a compact form, which keeps that room under classes of its own too
   const stacked = compact ? (className ? cn(className, 'space-y-3') : 'flex flex-col gap-3') : (className ?? 'flex flex-col gap-4')
   const { resources, views } = useAdminMeta()
@@ -191,13 +194,26 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
           if (form.busy || !form.check() || problems > 0 || kept.missing) return
           setRunning(true)
           form.report('sending')
+          // In a group that says its refusals in one line, its send holds the group's other buttons
+          const shared = failure === 'group' ? group : undefined
+          shared?.busy?.(true)
           const done = await send(form).then(
             (outcome) => outcome,
             (error: unknown) => {
-              form.fail(failureErrors(error))
+              const errors = failureErrors(error)
+              if (!shared?.failed) {
+                form.fail(errors)
+                return undefined
+              }
+              // What names an input stays under it; the rest is the group's line
+              form.fail(errors.filter((entry) => entry.field !== undefined))
+              if (errors.some((entry) => entry.field === undefined)) shared.failed(error)
               return undefined
             },
           )
+          shared?.busy?.(false)
+          // A send that went through clears what the group said before, and says nothing of its own
+          if (done) shared?.ran?.({ label: '', quiet: true })
           setRunning(false)
           form.report(done ? 'sent' : 'failed')
           if (!done) return
