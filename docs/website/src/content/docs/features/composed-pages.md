@@ -99,3 +99,4 @@ description: Pages of your own, built from blocks in a JSX layout.
 - [Copy buttons named in full](/reference/blocks/#copybutton): A short Copy button can tell a screen reader what it copies.
 - [Copy and reveal in the app's words](/reference/blocks/#copybutton): A copy button can say Copied and a refused copy in the app's own words, keeping its screen-reader name, and a reveal its busy word, such as Revealing.
 - [Forms read out as they answer](/reference/blocks/#form): A form's answer can be read out by a screen reader as it replaces the form, and a choice of cards can be a group named by its legend.
+- [Forms that go for one answer and stay for another](/reference/blocks/#form): A form can open what it made for one answer and stay with an alert for another, send a kept file only for some answers, and a connection already made can show its fields at once and read again on the way back.

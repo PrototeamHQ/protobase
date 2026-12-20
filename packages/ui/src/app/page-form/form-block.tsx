@@ -58,7 +58,7 @@ type Done = { answer: unknown; made: ReadonlyArray<Record<string, unknown>> }
 const Announced = ({ on, children }: { on: boolean; children: ReactNode }) => (on ? <div aria-live="polite">{children}</div> : <>{children}</>)
 
 export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
-  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal, announce } = propsOf<FormProps>(node)
+  const { submit, call, body, create, each, go, newTab, keepAnswers, oneByOne, errorTitle, openMade, submitDisabled, validate, madeWith, clearHidden, bodiesFrom, again, row, closes, failure, leaveOut, density, keepRefusal, announce, goWhen } = propsOf<FormProps>(node)
   const compact = density === 'compact'
   // The ActionGroup around it, whose one line a form with failure group says its refusals in
   const group = useActionGroup()
@@ -159,6 +159,8 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
     const lookup = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path)
     for (const [at, { file, send: to }] of files.entries()) {
       if (!file || !to) continue
+      // A file sent only for some answers stays unsent for the others, such as an app whose payment was declined
+      if (to.when !== undefined && !holdsOn(to.when, lookup)) continue
       const where = flowBody({ path: to.path ?? '', query: to.query ?? {} }, lookup) as { path: string; query: Record<string, unknown> }
       const failed = await client
         .invoke<unknown>(to.function, { method: 'POST', raw: file, ...(where.path !== '' && { path: where.path }), query: Object.fromEntries(Object.entries(where.query).map(([key, value]) => [key, String(value ?? '')])) })
@@ -239,7 +241,9 @@ export const FormBlock = ({ node, children, slots, className }: BlockProps) => {
             return setRound((count) => count + 1)
           }
           if (openMade === true && target) return goTo({ go: done.made.length === 1 ? { kind: 'record', resource: target.name, key: recordKey(target, done.made[0]!) } : { kind: 'list', resource: target.name } }, () => undefined)
-          if (go !== undefined) return goTo({ go: go as string | AppAddress, ...(newTab === true && { newTab: true }) }, (path) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path))
+          // A go for some answers only goes while its condition holds over what was answered, else the form shows its answer
+          const answered = (path: string) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path)
+          if (go !== undefined && (goWhen === undefined || holdsOn(goWhen, answered))) return goTo({ go: go as string | AppAddress, ...(newTab === true && { newTab: true }) }, (path) => scopeValue({ ...valueScopeOf(stack), params, form: form.values, data: { ...form.data, [name]: done.answer } }, path))
           form.answer(name, done.answer)
           setSent({ made: done.made })
         }
@@ -336,7 +340,7 @@ export const AnswerAgainBlock = ({ node, className }: BlockProps) => {
 
 /** A form's `Answered` part: its title over its children, one under another, in the answer, which its form draws once it is sent. */
 export const AnsweredBlock = ({ node, children, className }: BlockProps) => {
-  const { title, again, focus } = propsOf<AnsweredProps>(node)
+  const { title, again, focus, alert } = propsOf<AnsweredProps>(node)
   const heading = useRef<HTMLHeadingElement>(null)
   // A condition over what was answered moves it for some answers only
   const holds = useHolds(typeof focus === 'string' ? focus : undefined)
@@ -348,7 +352,7 @@ export const AnsweredBlock = ({ node, children, className }: BlockProps) => {
   const answering = useAnsweringForm()
   const answer = useFlowForm()?.data[formAnswerName(answering?.node ?? node)]
   return (
-    <div className={className ?? 'flex flex-col gap-4'}>
+    <div className={className ?? 'flex flex-col gap-4'} {...(alert === true && { role: 'alert' })}>
       {typeof title === 'string' && (
         <h2 ref={heading} tabIndex={focus !== undefined && focus !== false ? -1 : undefined} className="text-base font-semibold text-foreground outline-none">
           {title}

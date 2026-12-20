@@ -31,6 +31,11 @@ export type FormProps = {
   each?: string
   answer?: string
   go?: string | AppAddress
+  /**
+   * A condition over what the call answered, `@data.<answer>`, while which it goes to `go`; otherwise it stays and shows
+   * its `Answered` part, such as an app made whose repository could not be set up.
+   */
+  goWhen?: string
   newTab?: boolean
   /**
    * Keeps its inputs' values in the page's address as they change, and starts from them, so a reload or a copied link
@@ -128,6 +133,8 @@ export type AnsweredProps = {
    * only while it holds, such as `@data.answer.self = true` for the person who added themself.
    */
   focus?: boolean | string
+  /** Draws it as an alert, so a screen reader reads it at once as it replaces the form, such as a made app whose payment was declined. */
+  alert?: boolean
   children?: LayoutChildren
 }
 
