@@ -3,6 +3,7 @@ import { intlProps } from './inline-fields'
 import { intlTakes } from './intl-options'
 import { isLayoutNode, type LayoutNode, type LayoutValue } from './node'
 import { readList } from './select-blocks'
+import { isFormState } from './state-paths'
 
 // The records around an element as it draws, and the value a path reads from them, by the same Mustache lookup the
 // build checks with: a bare name from the nearest record that has it, `../` and `this` from one record only.
@@ -25,6 +26,8 @@ export type ValueScope = {
   data?: Readonly<Record<string, unknown>>
   /** The moment and time zone `@now` and `@local` fill in; the browser's clock and zone without it. */
   clock?: { now: () => Date; timeZone: string }
+  /** State the app holds, by its whole path, such as `@form.valid` or `@action.merge.running` (`state-paths.ts`). */
+  state?: (path: string) => unknown
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -40,6 +43,7 @@ export const scopeValue = (scope: ValueScope, path: string): unknown => {
     if (parsed.variable === 'root') return scope.root === undefined ? undefined : readRest(scope.root, parsed.names)
     // Its own values only, so a parameter named `constructor` with no value reads none, not the object's
     if (parsed.variable === 'params') return scope.params && Object.hasOwn(scope.params, parsed.names[0]!) ? scope.params[parsed.names[0]!] : undefined
+    if (parsed.variable === 'action' || parsed.variable === 'read' || parsed.variable === 'dialog' || parsed.variable === 'theme' || (parsed.variable === 'form' && isFormState(parsed.names[0]))) return scope.state?.(path)
     if (parsed.variable === 'form' || parsed.variable === 'data') {
       const values = scope[parsed.variable]
       const [name, ...rest] = parsed.names
