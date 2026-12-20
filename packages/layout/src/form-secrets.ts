@@ -1,4 +1,4 @@
-import { secretInputNames } from './form-inputs'
+import { isSecretInput, secretInputNames } from './form-inputs'
 import { isLayoutNode, type LayoutNode } from './node'
 import { walkTree } from './walk'
 
@@ -7,7 +7,7 @@ import { walkTree } from './walk'
 
 // The text of every prop of the tree but a secret input's own and the bodies that send it, where a `@form.<name>` would show or send its value
 const propTexts = (node: LayoutNode, root: LayoutNode): string[] => {
-  if (!node.custom && node.type === 'Input' && node.props.type === 'secret') return []
+  if (isSecretInput(node)) return []
   const sends = !node.custom && (node.type === 'FunctionCall' || (node.type === 'Form' && node === root))
   const texts: string[] = []
   const collect = (value: unknown): void => {
@@ -31,7 +31,7 @@ export const secretReadProblems = (tree: LayoutNode, sender: string) => {
   const texts = propTexts(tree, tree)
   const defaults: string[] = []
   walkTree(tree, (node) => {
-    if (!node.custom && node.type === 'Input' && node.props.type === 'secret' && node.props.defaultValue !== undefined) defaults.push(String(node.props.name))
+    if (isSecretInput(node) && node.props.defaultValue !== undefined) defaults.push(String(node.props.name))
   })
   return [
     ...defaults.map((name) => `the secret input "${name}" takes no defaultValue`),
