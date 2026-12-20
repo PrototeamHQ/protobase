@@ -33,7 +33,7 @@ const shown = (value: unknown) => (value === undefined || value === null ? '' : 
 // A text prop with its `{{path}}`s filled where the input draws, `@form` and `@data` included
 const filledText = (scope: ValueScope, value: unknown) => (typeof value === 'string' ? fillText(value, (path) => valueText(scopeValue(scope, path))) : undefined)
 
-type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; minLength?: number; minLengthText?: string; requiredText?: string; unchanged?: unknown }
+type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; minLength?: number; minLengthText?: string; requiredText?: string; emailText?: string; unchanged?: unknown }
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
@@ -64,16 +64,29 @@ const controls = {
  * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
  */
 export const InputBlock = ({ node, className }: BlockProps) => {
-  const { pattern, patternText, changed, minLength } = propsOf<InputProps>(node)
-  // What the browser says of an answer too short for `minLength`, in its own words, as it says them
+  const { pattern, patternText, changed, minLength, spin, browserChecks, required, type: kind } = propsOf<InputProps>(node)
+  // What the browser says of an answer too short for `minLength`, and with `browserChecks` of one left out or no email
+  // address, in its own words as it says them, read as it draws and as it changes
   const [tooShort, setTooShort] = useState<string>()
-  const heard = (box: HTMLInputElement | HTMLTextAreaElement) => minLength !== undefined && setTooShort(box.validity.tooShort ? box.validationMessage : undefined)
+  const [missing, setMissing] = useState<string>()
+  const [mismatch, setMismatch] = useState<string>()
+  const native = browserChecks === true
+  const heard = (box: HTMLInputElement | HTMLTextAreaElement | null) => {
+    if (!box) return
+    if (minLength !== undefined) setTooShort(box.validity.tooShort ? box.validationMessage : undefined)
+    if (!native) return
+    setMissing(box.validity.valueMissing ? box.validationMessage : undefined)
+    setMismatch(box.validity.typeMismatch ? box.validationMessage : undefined)
+  }
+  const checked = native ? { ...(required === true && { required: true }), ...(kind === 'email' && { type: 'email' as const }) } : {}
   // A rename that must change its name is refused while it is the name it started from
   const { props, scope, input, field } = useInput(node, (inner) => ({
     ...(pattern !== undefined && { pattern }),
     ...(patternText !== undefined && { patternText }),
     ...(minLength !== undefined && { minLength }),
     ...(tooShort !== undefined && { minLengthText: tooShort }),
+    ...(missing !== undefined && { requiredText: missing }),
+    ...(mismatch !== undefined && { emailText: mismatch }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
   const { type = 'text', placeholder, suffix, trim, disabled, value, transform, look, autoComplete = 'new-password' } = props as InputProps
@@ -137,12 +150,12 @@ export const InputBlock = ({ node, className }: BlockProps) => {
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'multiline' ? (
-          <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => {
+          <Textarea ref={heard} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...checked} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => {
             heard(event.target)
             typed(event.target.value)
           }} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
         ) : (
-          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
+          <Input ref={heard} {...(type === 'number' && spin === true ? { type: 'number' } : controls[type])} {...checked} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
               heard(event.target)
               typed(event.target.value)
             }} />

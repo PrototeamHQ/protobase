@@ -322,6 +322,7 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
       inputs: inputsShape(model, models),
       mailbox: s.data,
       quiet: s.data,
+      stepUp: s.data,
       reload: s.data,
       report: s.data,
     },

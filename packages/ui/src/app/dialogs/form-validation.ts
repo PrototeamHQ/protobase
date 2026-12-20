@@ -20,6 +20,8 @@ export type InputRule = {
   minLengthText?: string
   /** What a required answer left empty says, in place of Protobase's. */
   requiredText?: string
+  /** What an answer that is no email address says, in place of Protobase's. */
+  emailText?: string
   /** The starting value an answer must differ from. */
   unchanged?: unknown
 }
@@ -45,7 +47,7 @@ export const validationErrors = (rules: ReadonlyMap<string, InputRule>, values: 
     if (rule.every && rule.every.some((id) => !ids(value).has(String(id)))) return [{ field, code: 'not-all-ticked', params, message: text('inputNotAllTicked') }]
     // An input that shows no label is named by nothing in its message
     if (isEmpty(value)) return rule.required ? [{ field, code: 'required', params, message: rule.requiredText ?? (rule.label === '' ? text('inputRequiredUnnamed') : text('inputRequired', params)) }] : []
-    if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: text('inputEmail') }]
+    if (rule.type === 'email' && !email.test(String(value))) return [{ field, code: 'invalid-email', params, message: rule.emailText ?? text('inputEmail') }]
     if (rule.type === 'number' && !Number.isFinite(Number(value))) return [{ field, code: 'invalid-number', params, message: text('inputNumber') }]
     if (rule.type === 'date' && !isDateText(String(value))) return [{ field, code: 'invalid-date', params, message: text('inputDate') }]
     if (rule.minLength !== undefined && String(value).length < rule.minLength) return [{ field, code: 'too-short', params: { ...params, count: rule.minLength }, message: rule.minLengthText ?? text('inputTooShort', { count: rule.minLength }) }]

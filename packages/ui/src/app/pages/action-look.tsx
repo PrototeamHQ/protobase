@@ -15,7 +15,8 @@ export const useActionLook = () => useContext(ActionLookContext)
 
 /** A button's props while it runs: busy with a spinner, only held where the block says no spinner, or nothing where it stays pressable. */
 export const runningProps = (look: ActionLook, running: boolean) => {
-  if (look.pressable === true) return running ? { 'aria-busy': true } : {}
+  // One that stays pressable says nothing new while it runs, as a Try again pressed again does not
+  if (look.pressable === true) return {}
   if (look.spinner) return { loading: running }
   return running ? { disabled: true } : {}
 }

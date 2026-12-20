@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
-import { Action, Page, Row, compileReadPlan, page } from '@protobase/layout'
+import { Action, ActionGroup, Page, Row, compileReadPlan, page } from '@protobase/layout'
 import { App } from '../../app'
 import { fakeApi } from '../../testing/fake-api'
 
@@ -14,7 +14,7 @@ const session = createStaticSession('story-token', { id: 'story', email: 'story@
 // Promote is only held while its call runs; Retry keeps the spinner of the default
 const promote = page(
   'promote',
-  Page({ title: 'Promote', children: Row({ children: [Action({ name: 'promote', spinner: false, variant: 'primary' }), Action({ name: 'retry' }), Action({ name: 'try_again', pressable: true })] }) }),
+  Page({ title: 'Promote', children: Row({ children: [Action({ name: 'promote', spinner: false, variant: 'primary' }), Action({ name: 'retry' }), ActionGroup({ hold: 'none', children: Action({ name: 'try_again', pressable: true }) })] }) }),
   {
     actions: (a) => [
       a.flow('promote', { label: 'Promote to production', quiet: true, steps: [{ call: 'promote' }] }),
@@ -73,7 +73,9 @@ export const Pressable: StoryObj = {
     const button = await canvas.findByRole('button', { name: 'Try again' })
     calls = 0
     await userEvent.click(button)
-    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+    await waitFor(() => expect(calls).toBe(1))
+    // It says nothing new while it runs, and stays pressable
+    expect(button).not.toHaveAttribute('aria-busy')
     expect(button).toBeEnabled()
     // Pressed again before its call answers, it calls again
     await userEvent.click(button)
