@@ -1,4 +1,4 @@
-import { errorReportingSettings, frameworkReportingSettings, routedReporter, startErrorReporting, type IsAppFile } from '@protobase/server'
+import { errorReleaseVariable, errorReportingSettings, frameworkReportingSettings, routedReporter, startErrorReporting, type IsAppFile } from '@protobase/server'
 import type { MergedConfig } from '../config/merge-config'
 
 /**
@@ -10,9 +10,11 @@ export const projectErrorReporter = async (config: Pick<MergedConfig, 'errorRepo
   const app = errorReportingSettings(config.errorReporting, env)
   const framework = frameworkReportingSettings(env)
   const environment = config.errorReporting ? config.errorReporting.environment?.trim() : undefined
+  // The framework's errors name the same deployment, but not the app's own tags
+  const release = app?.release ?? env[errorReleaseVariable]?.trim()
   return routedReporter({
     ...(app && { app: await startErrorReporting(app) }),
-    ...(framework && { framework: await startErrorReporting({ dsn: framework.dsn, ...(environment && { environment }) }), frameworkToApp: framework.toApp }),
+    ...(framework && { framework: await startErrorReporting({ dsn: framework.dsn, ...(environment && { environment }), ...(release && { release }) }), frameworkToApp: framework.toApp }),
     isAppFile,
   })
 }

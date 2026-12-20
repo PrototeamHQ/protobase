@@ -26,6 +26,7 @@ description: The API every resource gets, with filters, writes, errors and the t
 - [Errors](/reference/api/#errors): Every error is a problem document with a stable type and per-field details.
 - [Audit events](/reference/api/#audit-events): Reveals of sensitive values and organization changes are published as audit events.
 - [Error reporting](/reference/api/#error-reporting): Server and admin app errors go to a Sentry-compatible error tracker when a DSN is set.
+- [Error releases and tags](/reference/api/#error-reporting): Every error, the server's and the browser's, names the release deployed and carries the app's tags, such as which app of a shared project it came from, set in the config or the environment with no code of the app's.
 - [JWT authentication](/reference/api/#authentication): The API accepts tokens from another identity provider, or a check of your own.
 - [CORS](/reference/api/#cors): Websites on other origins can call the API once their origins are listed.
 - [Typed client](/reference/client/): A typed fetch client and React hooks for the API.

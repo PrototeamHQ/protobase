@@ -74,6 +74,15 @@ describe('startErrorReporting', () => {
     }
   })
 
+  it('names the release and puts the tags on every error', async () => {
+    const fake = await tracker()
+    server = fake.server
+    const reporter = await startErrorReporting({ dsn: fake.dsn, release: 'a1b2c3', tags: { app: 'console' } })
+    reporter.report(new Error('boom'))
+    expect(await reporter.flush(2000)).toBe(true)
+    expect(fake.received[0]!.items[2]).toMatchObject({ release: 'a1b2c3', tags: { app: 'console' } })
+  })
+
   it('sends an error reported twice to the same DSN once', async () => {
     const fake = await tracker()
     server = fake.server
