@@ -424,6 +424,8 @@ export type ActionProps = {
   keep?: string
   /** `md` draws its button full size, such as a page's main action or a plan tile's; small by default. */
   size?: 'sm' | 'md'
+  /** `false` only holds its button while it runs, greyed, with no spinner. */
+  spinner?: boolean
 }
 /** How an `Action` block's dialog words one of its action's inputs, over what the action declares; `label` `false` shows none, nor a lone required mark. */
 export type ActionInputWording = {
