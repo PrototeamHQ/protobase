@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { validationErrors } from './form-validation'
 import { cn } from '../../lib/cn'
 import { useDensity } from '../../primitives/density'
 import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
@@ -33,7 +34,7 @@ const shown = (value: unknown) => (value === undefined || value === null ? '' : 
 // A text prop with its `{{path}}`s filled where the input draws, `@form` and `@data` included
 const filledText = (scope: ValueScope, value: unknown) => (typeof value === 'string' ? fillText(value, (path) => valueText(scopeValue(scope, path))) : undefined)
 
-type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; minLength?: number; minLengthText?: string; requiredText?: string; emailText?: string; unchanged?: unknown }
+type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; minLength?: number; minLengthText?: string; requiredText?: string; emailText?: string; patterns?: Array<{ match: string; text: string }>; checkAs?: 'trimmed-lowercase'; unchanged?: unknown }
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
@@ -43,10 +44,13 @@ const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules 
   const box = 'type' in props && props.type === 'checkbox'
   // A box to tick that names no default starts unticked, so the form sends false rather than nothing
   const fallback = filledValue(scope, 'defaultValue' in props ? props.defaultValue : undefined, wholePlaceholder) ?? (box ? false : undefined)
-  const input = useFormInput(props.name, { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'password' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback })
+  const rule = { label: typeof props.label === 'string' ? props.label : '', required: props.required === true, ...('type' in props && props.type && props.type !== 'secret' && props.type !== 'secret-multiline' && props.type !== 'password' && props.type !== 'multiline' && props.type !== 'checkbox' && { type: props.type }), ...rules(scope), fallback }
+  const input = useFormInput(props.name, rule)
+  // A live input says its first problem as it is typed, in place of its help, an empty answer's too
+  const live = 'live' in props && props.live === true ? validationErrors(new Map([[props.name, rule]]), { [props.name]: input.value })[0]?.message : undefined
   const error = input.errors.map((entry) => errorText(entry, texts)).join(' ') || undefined
   // Its help, or the first of its help's lines that holds, such as one once it holds a value
-  const help = Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help)
+  const help = live ?? (Array.isArray(props.help) ? lineOf(props.help, (path) => scopeValue(scope, path)) : filledText(scope, props.help))
   const field = { name: props.name, label: filledText(scope, props.label) ?? '', required: props.required === true, help, error, ...(props.label === false && { labelHidden: true }), ...(props.label !== false && props.labelHidden === true && { labelHidden: true, labelForReaders: true }) }
   return { props, scope, input, field }
 }
@@ -64,7 +68,7 @@ const controls = {
  * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
  */
 export const InputBlock = ({ node, className }: BlockProps) => {
-  const { pattern, patternText, changed, minLength, spin, browserChecks, required, type: kind } = propsOf<InputProps>(node)
+  const { pattern, patternText, changed, minLength, spin, browserChecks, required, type: kind, patterns, checkAs, requiredText } = propsOf<InputProps>(node)
   // What the browser says of an answer too short for `minLength`, and with `browserChecks` of one left out or no email
   // address, in its own words as it says them, read as it draws and as it changes
   const [tooShort, setTooShort] = useState<string>()
@@ -84,6 +88,9 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(pattern !== undefined && { pattern }),
     ...(patternText !== undefined && { patternText }),
     ...(minLength !== undefined && { minLength }),
+    ...(patterns !== undefined && { patterns }),
+    ...(requiredText !== undefined && { requiredText }),
+    ...(checkAs !== undefined && { checkAs }),
     ...(tooShort !== undefined && { minLengthText: tooShort }),
     ...(missing !== undefined && { requiredText: missing }),
     ...(mismatch !== undefined && { emailText: mismatch }),
