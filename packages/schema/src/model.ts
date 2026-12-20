@@ -1692,11 +1692,16 @@ export type DialogButton = {
   /** Its text. */
   label: string
   /**
-   * The line the dialog shows once its calls succeeded, in place of the done toast, its `{{…}}` filled from the form,
-   * such as "The server took the test email: it is on its way to you."; under the inputs, until an answer changes or a
-   * button is pressed again.
+   * The line the dialog shows once its calls succeeded, in place of the done toast, its `{{…}}` filled from the form
+   * and its named calls' answers, `@data.<name>`, such as "The server took the test email: it is on its way to you.";
+   * under the inputs, until an answer changes or a button is pressed again. As lines, the first whose `when` holds.
    */
-  ran?: string
+  ran?: string | DialogButtonLine[]
+  /**
+   * Lines of a call that answered yet refused, the first whose `when` holds over its answer, such as `[{ when:
+   * '@data.test.delivered = false', text: '{{@data.test.error}}' }]`: it shows as the dialog's red line, as a failure does.
+   */
+  refused?: string | DialogButtonLine[]
   /** Its text while its calls run, such as "Sending…", beside the spinner. */
   sending?: string
   /** `line`: a refusal that names no input shows as a red line under the inputs, the server's words alone, until an answer changes. */
@@ -1709,8 +1714,13 @@ export type DialogButton = {
     call: string
     /** What it posts, its slots filled as a call step's `body` is. */
     body?: Record<string, unknown>
+    /** What its `ran` and `refused` lines read its answer as, `@data.<name>`. */
+    name?: string
   }>
 }
+
+/** A line of a dialog button's `ran` or `refused`: `text` while `when` holds, or always without it. */
+export type DialogButtonLine = { when?: string; text: string }
 
 /** A step of a flow action (`a.flow`): a dialog it opens, an API function it calls, or a page it goes to. */
 export type FlowStep =

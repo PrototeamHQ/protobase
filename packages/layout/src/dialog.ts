@@ -40,6 +40,8 @@ export type DialogProps = {
    * it was, and else ends the flow as without it.
    */
   stays?: boolean | string
+  /** Holds Cancel while its calls run, as a dialog that must not close mid-save does; it stays usable by default. */
+  holdCancel?: boolean
   children?: LayoutChildren
 }
 

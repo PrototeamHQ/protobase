@@ -11,7 +11,7 @@ import type { LayoutChildren, LayoutNode } from './node'
  * it and Hide, such as a hint on where it goes. Once it showed the secret the page reads again, its function reads
  * too, so a line of when it was last revealed reads the reveal it audited.
  */
-export type RevealProps = Styled & { label?: string | LayoutNode; masked?: string; children?: LayoutChildren } & ({ field: string; reveal?: never } | { reveal: string; field?: never })
+export type RevealProps = Styled & { label?: string | LayoutNode; masked?: string; /** Its button's text while it asks the server, such as "Revealing". */ busy?: string; children?: LayoutChildren } & ({ field: string; reveal?: never } | { reveal: string; field?: never })
 
 export const Reveal = defineBlock<RevealProps>('Reveal', false)
 
