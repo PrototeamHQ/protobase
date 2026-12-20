@@ -38,16 +38,9 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
   const refreshPage = useRefreshPage()
   const reloadPage = useReloadPage()
   const stepUp = useStepUp()
-  const [running, setRunningState] = useState(false)
+  const [running, setRunning] = useState(false)
   // How its runs go, which `@action.<name>` reads
   const report = useReportRun()
-  // A run's start and end, which an `ActionGroup` around the button hears too, and the page's `@action.<name>.running`
-  const setRunning = (on: boolean) => {
-    if (on) report.started(action.name)
-    else report.stopped(action.name)
-    setRunningState(on)
-    outcome.busy(on)
-  }
   // What the calls before the first dialog answered, once that dialog is open
   const [opened, setOpened] = useState<FlowAnswers>()
   if (action.run?.kind !== 'flow') throw new Error(`The shell action "${action.name}" is no flow`)
@@ -98,20 +91,25 @@ export const useShellFlow = (action: ActionModel, around: ValueScope = { stack: 
 
   // The calls before its first dialog, with none open around them, ask the person to confirm it's them over the page when the server wants it
   const run = async () => {
+    // Its start and end, which an `ActionGroup` around the button hears too, and the page's `@action.<name>.running`
     setRunning(true)
+    outcome.busy(true)
+    report.started(action.name)
     await call(lead, none, true).then((answers) => (parts.length > 0 ? setOpened(answers) : end(answers)), fail)
     setRunning(false)
+    outcome.busy(false)
+    report.ended(action.name)
   }
 
   /** Runs a dialog's calls with what was answered; after the last dialog's, ends the flow. A failure it throws keeps the dialog open. */
   const submit = async (calls: CallStep[], answers: FlowAnswers, last: boolean) => {
     report.started(action.name)
-    const reached = await call(calls, answers).catch((error: unknown) => {
-      if (error instanceof StepUpDeclined) report.stopped(action.name)
-      else report.failed(action.name, error)
-      throw error
-    })
-    if (!last) report.stopped(action.name)
+    const reached = await call(calls, answers)
+      .catch((error: unknown) => {
+        if (!(error instanceof StepUpDeclined)) report.failed(action.name, error)
+        throw error
+      })
+      .finally(() => report.ended(action.name))
     if (last) end(reached)
     return reached
   }

@@ -9,7 +9,8 @@ import { useFormScope } from './flow-form'
 /**
  * The values a path reads where a block draws: the records around it, the page's parameters, and the dialog's `@form`
  * and `@data`; with `reads`, what the block fills from, such as its props, the state its paths name too, `@form.valid`
- * or `@action.merge.running`, so it draws again when one of those changes and for no other state.
+ * or `@action.merge.running`, so it draws again when one of those changes and for no other state. The dialog's answers
+ * come from its form's context, so a change of one draws every block of the dialog that reads this again.
  */
 export const useValueScope = (reads?: unknown): ValueScope => {
   const stack = useScopeStack()

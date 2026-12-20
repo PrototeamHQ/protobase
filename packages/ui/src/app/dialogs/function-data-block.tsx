@@ -30,7 +30,8 @@ const failureMessage = (error: unknown) => (isApiError(error) ? (error.errors[0]
 export const FunctionDataBlock = ({ node, children, className }: BlockProps) => {
   const { name, function: called, query = {}, failed, failure, loading, loadingClassName, failureClassName } = propsOf<FunctionDataProps>(node)
   const form = useFlowForm()
-  const scope = useValueScope()
+  // The state its query names, such as `{{@theme.dark}}`, which it sends and reads again by when that changes
+  const scope = useValueScope(query)
   // The function of the resource the dialog opens on, from the API that serves it
   const resource = useScopeStack().find((frame) => 'model' in frame)?.model.name ?? ''
   const client = useResourceClient(resource)
