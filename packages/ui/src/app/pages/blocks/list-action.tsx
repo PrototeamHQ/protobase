@@ -30,7 +30,7 @@ type ListActionProps = Omit<ActionProps, 'resource'> & { model: ResourceModel; i
  * then it shows disabled with why, and opens a dialog that says so, offering the actions those conditions name on their
  * records. `intro` and `inputs` word its dialog.
  */
-export const ListActionButton = ({ model, items, name, label, variant, count, title, disable, all = false, intro, inputs, className }: ListActionProps) => {
+export const ListActionButton = ({ model, items, name, label, variant, count, title, disable, all = false, intro, inputs, waitsForAnswers, className }: ListActionProps) => {
   const { views, resources } = useAdminMeta()
   const runner = useActionRunner(model.name, undefined)
   const titleOf = useRecordTitle()
@@ -44,7 +44,7 @@ export const ListActionButton = ({ model, items, name, label, variant, count, ti
   const shownVariant = variant ?? action.variant ?? 'secondary'
   const nameOf = (record: (typeof records)[number]) => quoted(titleOf(model, views[model.name], record.record, record.key))
   const value = (path: string) => valueText(scopeValue(scope, path))
-  const wording = filledWording({ title, intro, inputs }, value)
+  const wording = filledWording({ title, intro, inputs, waitsForAnswers }, value)
   const readiness = listReadiness(
     records.map((record) => {
       // All or none takes no record the person may not change, where a run on each refuses it and runs on the rest
