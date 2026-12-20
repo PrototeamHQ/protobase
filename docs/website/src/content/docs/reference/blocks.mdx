@@ -578,6 +578,9 @@ What it holds, usable only once the person confirmed it's them in the last `minu
 | `title`, `why` | Its confirmation's own words in place of **Confirm it's you** and the line under it, `{minutes}` being how recent it must be. |
 | `confirmed` | The line once confirmed, in place of how long it holds, `{minutes}` its minutes. |
 | `place` | `after` asks under what it holds, such as below a Password section, in place of above it. |
+| `words` | The app's own words for what it asks with, each in place of Protobase's: `usePasskey`, `authenticatorCode`, `emailCode`, `emailNewCode`, `codeSent` (`{minutes}` how long the code works), `emailedCode`, `confirm`, and what it says when a passkey or a code does not work, `passkeyRefused` and `codeRefused`, such as `{ usePasskey: 'Use your passkey', emailNewCode: 'Send another', passkeyRefused: 'That passkey did not work.' }`. Startup stops on another name. |
+
+A `StepUp` that holds nothing asks where it stands and blocks nothing: what follows it stays usable, and the server refuses what needs a recent strong sign-in without one.
 
 ```tsx
 <StepUp minutes={15}>

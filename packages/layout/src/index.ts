@@ -129,7 +129,7 @@ export { LogStream, logCursorParam, type LogLine, type LogPage, type LogStreamPr
 export { Refresh, type RefreshProps } from './refresh'
 export { Reveal, revealedName, type RevealProps } from './reveal'
 export { Close, Open, type CloseProps, type OpenProps } from './open-blocks'
-export { StepUp, type StepUpProps } from './step-up'
+export { StepUp, stepUpWordKeys, type StepUpProps, type StepUpWords } from './step-up'
 export { Diff, type DiffNotes, type DiffProps } from './diff'
 export {
   BooleanField,
