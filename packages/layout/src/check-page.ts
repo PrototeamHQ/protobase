@@ -228,9 +228,14 @@ const nodeProblems = (node: LayoutNode, scope: Scope, input: NodeInput): string[
     case 'Reveal':
       if (model) problems.push(...revealProblems(node, model, reveals))
       break
+    case 'FileInput': {
+      const send = node.props.send as { function?: unknown } | undefined
+      if (functions && send && typeof send.function === 'string' && !functions.has(send.function)) problems.push(`send: no function "${send.function}"; add functions/${send.function}.ts`)
+      if (functions && node.props.function !== undefined && !functions.has(String(node.props.function))) problems.push(`no function "${node.props.function}"; add functions/${node.props.function}.ts`)
+      break
+    }
     case 'Image':
     case 'FunctionData':
-    case 'FileInput':
     case 'Connect':
     case 'Call':
     case 'LogStream':

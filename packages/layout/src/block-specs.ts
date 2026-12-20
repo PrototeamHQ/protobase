@@ -9,7 +9,7 @@ import { isCountedText } from './counted-text'
 // What each built-in block accepts at runtime, for trees written without TypeScript or built by hand. The types in
 // blocks.ts say the same for the compiler.
 
-type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
+type Kind = 'shown' | 'transValues' | 'transComponents' | 'choices' | 'sort' | 'filter' | 'pagination' | 'referenceLink' | 'text' | 'content' | 'texts' | 'integer' | 'elements' | 'values' | 'span' | 'columns' | 'format' | 'variant' | 'mode' | 'label' | 'amount' | 'scalar' | 'address' | 'chartType' | 'bucket' | 'range' | 'cardsLayout' | 'cardRowLayout' | 'cardWidth' | 'cardMinWidth' | 'cardGap' | 'pageWidth' | 'rowButton' | 'textAs' | 'boolean' | 'toolCalls' | 'tableColumns' | 'locales' | 'intlOptions' | 'dateFormat' | 'textFormat' | 'graphLayout' | 'graphDirection' | 'diffNotes' | 'formChoices' | 'inputType' | 'query' | 'formColumns' | 'focusZone' | 'noticeLevel' | 'panelSide' | 'names' | 'bannerTone' | 'functionChoices' | 'selectChoices' | 'fileSend' | 'idList' | 'go' | 'actionDisable' | 'intro' | 'inputWording' | 'fieldControl' | 'rules' | 'inputLabel' | 'items' | 'recordDefault' | 'countedShown' | 'requiredWhen'
 
 type PropSpec = { kind: Kind; required?: true }
 
@@ -256,7 +256,7 @@ const specs: Record<string, BlockSpec> = {
   Section: { children: true, props: { title: required('shown'), help: optional('shown'), columns: optional('formColumns') } },
   Steps: { children: true, props: {} },
   Step: { children: true, props: { name: required('text'), label: required('shown') } },
-  FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text') } },
+  FileInput: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), accept: optional('text'), query: optional('query'), required: optional('boolean'), send: optional('fileSend') } },
   Connect: { children: true, props: { name: required('text'), function: required('text'), label: required('shown'), help: optional('shown'), query: optional('query') } },
   FunctionData: { children: true, props: { name: required('text'), function: required('text'), query: optional('query') } },
   Input: { children: false, props: { ...formInput, type: optional('inputType'), placeholder: optional('text'), trim: optional('boolean') } },
@@ -396,6 +396,10 @@ const checks: Record<Kind, [test: (value: LayoutValue) => boolean, expected: str
   functionChoices: [
     (value) => checks.formChoices[0](value) || (isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.search === undefined || typeof value.search === 'string') && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((name) => ['function', 'query', 'search'].includes(name))),
     "a list of choices, such as [{ id: 'sender', name: 'Own' }], one slot holding them, such as '{{from_choices}}', or a function that answers them, such as { function: 'app-users', search: 'q' }",
+  ],
+  fileSend: [
+    (value) => isObject(value) && !isLayoutNode(value) && typeof value.function === 'string' && (value.path === undefined || typeof value.path === 'string') && (value.query === undefined || checks.query[0](value.query)) && Object.keys(value).every((key) => ['function', 'path', 'query'].includes(key)),
+    "the function the file goes to, such as { function: 'apps', path: '/{{@data.answer.id}}/spreadsheet' }",
   ],
   selectChoices: [
     (value) => checks.functionChoices[0](value) || (Array.isArray(value) && value.every((item) => isChoice(item, true) || typeof item === 'string')),

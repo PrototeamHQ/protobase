@@ -228,9 +228,12 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
       return node.props.function === undefined || access.functions?.(String(node.props.function)) ? node : null
     // A function read only for who may call it, with what draws its answer, a call only for who may join it, and a log
     // for who may call its function
+    case 'FileInput': {
+      const send = node.props.send as { function?: unknown } | undefined
+      return access.functions?.(String(node.props.function)) && (send === undefined || access.functions(String(send.function))) ? node : null
+    }
     case 'FunctionData':
     case 'FunctionCall':
-    case 'FileInput':
     case 'Connect':
     case 'Call':
     case 'LogStream':

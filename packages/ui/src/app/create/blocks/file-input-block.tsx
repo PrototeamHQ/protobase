@@ -8,6 +8,8 @@ import { ErrorBanner } from '../../error-banner'
 import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
 import { Problem } from '../../pages/problem'
 import { RecordScope } from '../../pages/record-scope'
+import { FormFileInput } from '../../page-form/form-file-input'
+import { useKeptFiles } from '../../page-form/kept-files'
 import { useCreateSession } from '../create-session'
 import { useRecordForm } from '../record-form'
 import { answerValues } from './answer-values'
@@ -17,9 +19,12 @@ const shown = (value: unknown) => (typeof value === 'string' ? value : undefined
 
 /**
  * A file the person picks, sent as it is to an API function; its answer is `@data.<name>`, its `values` fill the form's
- * fields, and the children draw with the answer as their record, to preview what the file holds.
+ * fields, and the children draw with the answer as their record, to preview what the file holds. In a page's form, the
+ * form keeps the file and sends it on (`FormFileInput`).
  */
-export const FileInputBlock = ({ node, children, className }: BlockProps) => {
+export const FileInputBlock = (props: BlockProps) => (useKeptFiles() ? <FormFileInput {...props} /> : <CreateFileInput {...props} />)
+
+const CreateFileInput = ({ node, children, className }: BlockProps) => {
   const id = useId()
   const session = useCreateSession()
   const form = useRecordForm()
