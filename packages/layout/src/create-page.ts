@@ -48,7 +48,17 @@ export type FieldControl = 'segmented'
  * unless it gives its own, or by `control` for an enum or a boolean. On a record page's blocks it shows the value, and
  * the editor while the record is edited.
  */
-export type FieldInputProps = { source: string; label?: Shown; help?: Shown; control?: FieldControl }
+export type FieldInputProps = {
+  source: string
+  label?: Shown
+  help?: Shown
+  control?: FieldControl
+  /**
+   * On a create page, refuses the field empty when Create is pressed, while it shows: always with `true`, or while a
+   * condition over the form holds, such as `"@form.os_type = 'windows11'"`.
+   */
+  required?: boolean | string
+}
 
 /** A titled part of a form, its `FieldInput`s in `columns` (2, the default, beside each other on a wide screen). */
 export type SectionProps = { title: Shown; help?: Shown; columns?: 1 | 2; children?: LayoutChildren }

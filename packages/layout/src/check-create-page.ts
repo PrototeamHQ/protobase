@@ -5,6 +5,8 @@ import { fieldControlProblem, isCreatePageTree } from './create-page'
 import { isCreatable, type CreateSectionTitles } from './create-sections'
 import { defaultCreatePage } from './default-create-page'
 import { createFormNames, treeScope } from './form-inputs'
+import { askedTogether } from './form-branches'
+import { conditionFindings } from './check-condition'
 import type { LayoutNode } from './node'
 import { pruneTree, type CallerAccess } from './prune-page'
 import { label, mapTree, walkTree } from './walk'
@@ -27,7 +29,7 @@ export const createPageProblems = (tree: LayoutNode): string[] => {
   const { inputs, data, counts } = createFormNames(tree)
   return [
     ...structureProblems(tree, treeScope(tree), { create: true }),
-    ...twice(inputs).map((name) => `two <FieldInput>s ask for "${name}"; @form.${name} reads one`),
+    ...askedTogether(tree, (node) => (node.type === 'FieldInput' && typeof node.props.source === 'string' ? node.props.source : undefined)).map((name) => `two <FieldInput>s ask for "${name}" where both can show; @form.${name} reads one, so ask for it once, or in different branches of a <Show> or <Switch>`),
     ...twice(data).map((name) => `two inputs or reads are named "${name}"; @data.${name} reads one`),
     ...(counts.length > 1 ? ['a form holds one <CreateCount>, which says how many records it makes'] : []),
     ...counts.filter((name) => inputs.includes(name)).map((name) => `<CreateCount name="${name}"> takes the name of a <FieldInput>'s field; @form.${name} reads one`),
@@ -69,7 +71,7 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
   if (!model) return { problems: [`unknown resource "${view.resource}"`], warnings: [] }
   const problems: string[] = []
   const asked = createFormNames(tree).inputs
-  walkTree(tree, (node, { path }) => {
+  walkTree(tree, (node, { path, scope }) => {
     if (!node.custom && node.type === 'CreateCount') problems.push(...countProblems(node, path, model, asked, mostAtOnce))
     // A connection's mark goes into the address beside the fields' values, so it cannot share a field's name
     if (!node.custom && node.type === 'Connect' && Object.hasOwn(model.fields, String(node.props.name))) problems.push(`${path}: "${node.props.name}" is a field of ${model.name}; name the connection apart from the fields, as its mark goes into the address beside theirs`)
@@ -80,6 +82,8 @@ export const createPageFindings = (tree: LayoutNode, view: ViewModel, input: Pag
     else if (!isCreatable(model, field, view.fields[name])) problems.push(`${path}: a new ${model.name} record takes no "${name}": it is read-only, its tenant, left off the create form, or JSON without a field type`)
     const control = fieldControlProblem(node.props.control, field?.type)
     if (control) problems.push(`${path}: ${control}`)
+    // A field required only while a condition over the form holds, such as an installer only for Windows
+    if (typeof node.props.required === 'string') problems.push(...conditionFindings(node.props.required, { models: input.models, scope, params: new Set() }).problems.map((problem) => `${path}: required: ${problem}`))
   }, { path: label(tree), scope: treeScope(tree) })
   const found = treeFindings(tree, input)
   return { problems: [...problems, ...found.problems], warnings: found.warnings }
