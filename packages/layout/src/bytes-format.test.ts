@@ -6,6 +6,9 @@ describe('bytesText', () => {
     expect(bytesText('1610612736', 'en')).toBe('1.5 GiB')
     expect(bytesText(10 * 1024 ** 2, 'en')).toBe('10 MiB')
     expect(bytesText(1536, 'nl')).toBe('1,5 KiB')
+    // A whole amount below ten keeps its decimal, as one with a fraction shows it
+    expect(bytesText(1024 ** 3, 'en')).toBe('1.0 GiB')
+    expect(bytesText(3 * 1024 ** 3, 'nl')).toBe('3,0 GiB')
   })
 
   it('writes a count below a KiB in words', () => {
@@ -14,7 +17,7 @@ describe('bytesText', () => {
   })
 
   it('keeps the sign of a negative count, and writes a value that is no whole number as it is', () => {
-    expect(bytesText(-2048, 'en')).toBe('-2 KiB')
+    expect(bytesText(-2048, 'en')).toBe('-2.0 KiB')
     expect(bytesText('soon', 'en')).toBe('soon')
     expect(bytesText(1.5, 'en')).toBe('1.5')
   })

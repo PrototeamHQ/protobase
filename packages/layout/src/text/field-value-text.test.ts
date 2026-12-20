@@ -17,7 +17,7 @@ describe('field formats in the text form', () => {
   })
 
   it("takes the block's own format over the view's", () => {
-    expect(renderText(Field({ source: 'size', label: 'Raw', format: 'bytes' }), { record: { size: 2048 }, locale: 'en' })).toBe('**Raw**: 2 KiB')
+    expect(renderText(Field({ source: 'size', label: 'Raw', format: 'bytes' }), { record: { size: 2048 }, locale: 'en' })).toBe('**Raw**: 2.0 KiB')
   })
 
   it('reads table cells in their format', () => {
