@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { cn } from '../../lib/cn'
 import { useDensity } from '../../primitives/density'
 import { formChoices, functionChoicesOf, lineOf, scopeValue, type RecordInputProps, type ChecklistProps, type ChoiceInputProps, type FormChoice, type FunctionChoices, type InputProps, type TypedConfirmProps, type ValueScope } from '@protobase/layout'
@@ -33,7 +33,7 @@ const shown = (value: unknown) => (value === undefined || value === null ? '' : 
 // A text prop with its `{{path}}`s filled where the input draws, `@form` and `@data` included
 const filledText = (scope: ValueScope, value: unknown) => (typeof value === 'string' ? fillText(value, (path) => valueText(scopeValue(scope, path))) : undefined)
 
-type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; unchanged?: unknown }
+type Rules = { matches?: string; every?: Array<string | number>; pattern?: string; patternText?: string; minLength?: number; minLengthText?: string; requiredText?: string; unchanged?: unknown }
 
 const useInput = (node: BlockProps['node'], rules: (scope: ValueScope) => Rules = () => ({})) => {
   const props = propsOf<InputProps | ChoiceInputProps | TypedConfirmProps | ChecklistProps | RecordInputProps>(node)
@@ -64,11 +64,16 @@ const controls = {
  * several, masked and never offered to save; its `placeholder` in the empty box, and with `trim` no spaces at its ends.
  */
 export const InputBlock = ({ node, className }: BlockProps) => {
-  const { pattern, patternText, changed } = propsOf<InputProps>(node)
+  const { pattern, patternText, changed, minLength } = propsOf<InputProps>(node)
+  // What the browser says of an answer too short for `minLength`, in its own words, as it says them
+  const [tooShort, setTooShort] = useState<string>()
+  const heard = (box: HTMLInputElement | HTMLTextAreaElement) => minLength !== undefined && setTooShort(box.validity.tooShort ? box.validationMessage : undefined)
   // A rename that must change its name is refused while it is the name it started from
   const { props, scope, input, field } = useInput(node, (inner) => ({
     ...(pattern !== undefined && { pattern }),
     ...(patternText !== undefined && { patternText }),
+    ...(minLength !== undefined && { minLength }),
+    ...(tooShort !== undefined && { minLengthText: tooShort }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
   const { type = 'text', placeholder, suffix, trim, disabled, value, transform, look, autoComplete = 'new-password' } = props as InputProps
@@ -132,9 +137,15 @@ export const InputBlock = ({ node, className }: BlockProps) => {
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'multiline' ? (
-          <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => typed(event.target.value)} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
+          <Textarea value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => {
+            heard(event.target)
+            typed(event.target.value)
+          }} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
         ) : (
-          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => typed(event.target.value)} />
+          <Input {...controls[type]} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
+              heard(event.target)
+              typed(event.target.value)
+            }} />
         )}
       </Field>
     </div>
@@ -171,7 +182,9 @@ const ChoicePictures = ({ name, images }: { name: string; images: readonly strin
  * and its images, which step one by one.
  */
 export const SelectBlock = ({ node, className }: BlockProps) => {
-  const { props, scope, input, field } = useInput(node)
+  // Its own words for a pick left out, such as "Pick the person from the app's users"
+  const { requiredText } = propsOf<ChoiceInputProps>(node)
+  const { props, scope, input, field } = useInput(node, () => (requiredText === undefined ? {} : { requiredText }))
   // A compact form's cards keep room above their label
   const density = useDensity()
   const choice = props as ChoiceInputProps
