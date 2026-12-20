@@ -66,4 +66,8 @@ describe('the confirm, checklist and function choice inputs', () => {
     expect(dialogProblems(<Dialog title="x"><Checklist name="boxes" label={false} choices={['Tests pass']} required /></Dialog>)).toEqual([])
     expect(dialogProblems(<Dialog title="x"><Checklist name="boxes" label={true as never} choices={['Tests pass']} /></Dialog>)[0]).toContain('"label" must be')
   })
+
+  it('take a dialog that waits for its answers', () => {
+    expect(dialogProblems(<Dialog title="Sign off" waitsForAnswers><Checklist name="checked" label="Each" choices={['a']} all /></Dialog>)).toEqual([])
+  })
 })

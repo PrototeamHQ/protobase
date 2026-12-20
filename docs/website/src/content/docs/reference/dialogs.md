@@ -100,6 +100,8 @@ Each input is named by `name`, which `@form.<name>` reads and a problem's `field
 - **`emptyText`** names a `Select`'s empty choice, offered while its value is empty, as react-admin's `SelectInput` names it.
 - **An input a `Show` hides** keeps its value, its `defaultValue` until it is changed, so `{{@form.signature}}` still reads it. A `defaultValue` with a slot in it is filled where the input draws, so an input hidden from the start holds none until it first draws.
 
+A `Dialog` with `waitsForAnswers` holds its buttons until every input it shows is answered as these checks want, rather than saying what is missing when pressed, such as **Approve** until each box of a sign-off `Checklist` with `all` is ticked; a page's `Form` takes it too.
+
 Before the flow goes on, the browser refuses a required input left empty (`required`), one that is no email address (`invalid-email`), number (`invalid-number`) or day of the calendar as `YYYY-MM-DD` (`invalid-date`), a typed confirmation that is not its text (`not-typed`, with that `text`) and a checklist with `all` with a box left (`not-all-ticked`), each under its input. <gap>A dialog cannot ask for a time of day or a custom input because only `Input`, `Select`, `Segmented`, `TypedConfirm`, `Checklist`, `RecordInput` and `ItemsInput` are implemented.</gap>
 
 ```tsx
